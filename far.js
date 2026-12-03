@@ -47,6 +47,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
         if(r.dur<P.minH*3600000&&r.dist<P.target)up(1,'kürzer als '+P.minH+' h');
         if(r.sv&&r.sv.lv)up(r.sv.lv,'Start '+S0.n+': '+r.sv.why.join(', '));if(!r.sv)up(1,'Startwetter unbekannt');
         if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
+        if(r.mtn)up(1,'Landung im Hochgebirge – nichts Besseres gefunden');
         if(!B.isIt(r.end.lat,r.end.lon)&&!(r.end.lat>45.8&&r.end.lat<47.9&&r.end.lon>5.9&&r.end.lon<10.5))nm.push('Luftraum ausserhalb CH/IT nicht geprüft');
         r.lv=lv;r.notes=nm}else{r.lv=2;r.notes=[r.why]}
       r.site=S0;res.push(r)}
@@ -135,6 +136,7 @@ function judgeNight(r,S){
     if(mn.illum*100<P.moonMin||mn.upShare<0.5)up(1,'wenig Mondlicht ('+Math.round(mn.illum*100)+' %, '+Math.round(mn.upShare*100)+' % über Horizont)')}
   else up(1,'Landung noch vor Sonnenuntergang – keine Nachtfahrt');
   if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
+  if(r.mtn)up(1,'Landung im Hochgebirge – nichts Besseres gefunden');
   if(r.site.id==='belp')nm.push('Start im CTR Bern-Belp: Freigabe der Flugverkehrsleitung nötig');
   r.lv=lv;r.notes=nm;
 }
@@ -180,6 +182,7 @@ function judgeRegion(r,m){
   const e=r.S?B.evalHour(r.S,r.t0,SET.th):null;r.sv=e;
   if(e&&e.lv)up(e.lv,'Start: '+e.why.join(', '));if(!e)up(1,'Startwetter nicht geprüft');
   if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
+  if(r.mtn)up(1,'Landung im Hochgebirge – nichts Besseres gefunden');
   if(m!=='ch')nm.push('Lufträume aus der EU-Datei ('+(m==='fr'?'FR':'DE')+') – Stand prüfen');
   r.lv=lv;r.notes=nm;
 }
@@ -221,6 +224,7 @@ function judgeGas(r,S){
   const h=r.dur/3600000;if(h<G.minH)up(2,'nur '+h.toFixed(0)+' h');else if(h<G.goodH)up(1,h.toFixed(0)+' h (Ziel '+G.goodH+' h)');
   const mn=FAR.moonNight(r.t0,r.land.t,(r.path[0].lat+r.land.lat)/2,(r.path[0].lon+r.land.lon)/2);r.moon=mn;
   if(mn.nightH>0&&mn.illum*100<G.moonMin)up(1,'wenig Mond ('+Math.round(mn.illum*100)+' %)');
+  if(r.mtn)up(1,'Landung im Hochgebirge – nichts Besseres gefunden');
   if(r.seaH)nm.push('Meer '+r.seaH.toFixed(1)+' h, danach noch '+r.leftH.toFixed(0)+' h Ballast');
   if(r.land.lon>=31||r.land.lat>=61.5||r.land.lon<=-9.5||r.land.lat<=38.5)up(1,'Windfeld endet – Fahrt evtl. länger möglich');
   if(FG.gas.idxAll){const al=airAlong(r),hd=al.filter(a=>a.inside&&a.sev==='hard'),wn=al.filter(a=>a.inside&&a.sev!=='hard');if(hd.length)up(2,'Klasse A/Verbot in Fahrhöhe: '+hd.map(a=>a.z.n).slice(0,2).join(', '));if(wn.length)nm.push(wn.length+' Lufträume in Fahrhöhe (Freigabe/Aktivierung)')}
@@ -260,7 +264,7 @@ function weitHtml(){
     if(b0)h+='<div class="hero l'+b0.lv+' clk" data-wi="'+b0.i+'"><div class="big">'+lamp(b0.lv)+' Beste Weitfahrt: '+Math.round(b0.dist)+' km ab '+esc((b0.site||S0).n)+'</div><div class="note">Start '+fDH(b0.t0)+' · '+hm(b0.dur)+' · Landung '+fHM(b0.end.t)+' bei '+esc(placeTxt(b0.end.lat,b0.end.lon))+' · Richtung '+B.rose(B.bearing((b0.site||S0).lat,(b0.site||S0).lon,b0.end.lat,b0.end.lon))+'</div></div>';
     h+=top10({title:'Weitfahrt ab '+((st.start||S0).n),rankTxt:'bestes Wetter, dann weiteste Strecke',rows:okL,attr:r=>'data-wi="'+r.i+'"',
       cols:[['',r=>lamp(r.lv)],['Start',r=>fDH(r.t0)],['Distanz',r=>'<b>'+Math.round(r.dist)+' km</b>'],['nach 6 h',r=>Math.round(r.d6)+' km'],['Dauer',r=>hm(r.dur)],['Landung',r=>fHM(r.end.t)+' <span class="note">(SU '+fHM(r.ss)+')</span>'],['Landeort',r=>esc(placeTxt(r.end.lat,r.end.lon))],['Richtung',r=>B.rose(B.bearing((r.site||S0).lat,(r.site||S0).lon,r.end.lat,r.end.lon))],['max. Höhe',r=>Math.round(r.maxAlt)+' m'],['Hinweise',r=>'<span class="note">'+esc((r.notes||[]).join(' · '))+'</span>']],
-      note:'Landung spätestens '+P.sunBuf+' min vor Sonnenuntergang am Landeort, an Land, nicht über 1300 m. Höhe je 30 min frei gewählt (600 m bis Höhenlimit), Geländeabstand über der Geländehülle, harte Lufträume CH/IT gemieden; Lufträume in Deutschland, Frankreich und Österreich nicht geprüft.'});
+      note:'Landung spätestens '+P.sunBuf+' min vor Sonnenuntergang am Landeort, an Land; Hochgebirge (ab 1800 m oder schroffes Gelände) als Landeort gemieden – zählt nur halb. Höhe je 30 min frei gewählt (600 m bis Höhenlimit), Geländeabstand über der Geländehülle, harte Lufträume CH/IT gemieden; Lufträume in Deutschland, Frankreich und Österreich nicht geprüft.'});
   }
   return h;
 }
@@ -312,7 +316,7 @@ function renderGas(){
     if(b0)h+='<div class="hero l'+b0.lv+' clk" data-gi="'+b0.i+'"><div class="big">'+lamp(b0.lv)+' Beste Leistungsfahrt – '+(gl?'Zeit':'Strecke')+': '+esc(b0.site.n)+' – '+(gl?Math.round(b0.dur/36e5)+' h':Math.round(b0.dist)+' km')+'</div><div class="note">Start '+fDH(b0.t0)+' ('+SLOTN[b0.slot]+') · '+Math.round(b0.dist)+' km in '+Math.round(b0.dur/36e5)+' h · Landung '+fDH(b0.land.t)+' bei '+esc(placeTxt(b0.land.lat,b0.land.lon))+(b0.notes.length?'<br>'+esc(b0.notes.join(' · ')):'')+'</div></div>';
     h+=top10({title:'Gasfahrten',rankTxt:'bestes Wetter, dann '+(gl?'längste Dauer':'weiteste Strecke'),rows:okS,valid:r=>goodR(r)&&!!r.land,attr:r=>'data-gi="'+r.i+'"',
       cols:[['',r=>lamp(r.lv)],['Startort',r=>esc(r.site.n)],['Start',r=>fDH(r.t0)+'<br><span class="note">'+SLOTN[r.slot]+(r.we?' · Wochenende':'')+'</span>'],['Distanz',r=>'<b>'+Math.round(r.dist)+' km</b>'],['Dauer',r=>Math.round(r.dur/36e5)+' h'],['Landung',r=>fDH(r.land.t)],['Landeort',r=>esc(placeTxt(r.land.lat,r.land.lon))+' · '+B.rose(B.bearing(r.site.lat,r.site.lon,r.land.lat,r.land.lon))],['Mond',r=>r.moon?Math.round(r.moon.illum*100)+' %':'–'],['Meer',r=>r.seaH?r.seaH.toFixed(1)+' h':'–'],['Ballast übrig',r=>Math.round(r.ballastLeft)+' kg'],['max. Höhe',r=>Math.round(r.maxFt/100)*100+' ft'],['Hinweise',r=>'<span class="note">'+esc(r.notes.join(' · '))+'</span>']],
-      note:'Höhe alle 3 h gewählt (1800 ft bis Höhenlimit), Steigen nur bei Tag oder direkt nach dem Start; jedes Steigen kostet sofort Ballast (Gasgesetz), dazu der Dauerverbrauch. Gelandet wird bei Tag an Land, nicht über 1500 m; nach einer Meeresstrecke nur mit noch '+G.seaReserveH+' h Ballast. Windfeld Europa im 3°-Raster (grob). <b>Nicht geprüft:</b> gesperrte Länder, Gewitter unterwegs, Vereisung, Tagesgang der Höhe durch die Sonne.'});
+      note:'Höhe alle 3 h gewählt (1800 ft bis Höhenlimit), Steigen nur bei Tag oder direkt nach dem Start; jedes Steigen kostet sofort Ballast (Gasgesetz), dazu der Dauerverbrauch. Gelandet wird an Land zwischen Beginn der bürgerlichen Morgendämmerung und Ende der bürgerlichen Abenddämmerung (Sonne höher als −6°), also auch nach Sonnenuntergang; Hochgebirge (ab 1800 m oder schroffes Gelände) wird als Landeort gemieden – solche Landungen zählen nur halb; nach einer Meeresstrecke nur mit noch '+G.seaReserveH+' h Ballast. Windfeld Europa im 3°-Raster (grob). <b>Nicht geprüft:</b> gesperrte Länder, Gewitter unterwegs, Vereisung, Tagesgang der Höhe durch die Sonne.'});
   }
   el.innerHTML=h;markSel();
 }

@@ -35,4 +35,5 @@ ok(r.ok&&r.dist>300&&r.end.t<=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set-30*600
  const east=r=>r.ok&&r.end.lon>7.656,early=r=>{const q=r.path.filter(x=>x.t<Date.UTC(2026,11,1,10));return Math.max(...q.map(x=>x.alt))};
  console.log('  Warten/Wechsel: mit Vorausschau',r1.ok&&Math.round(r1.dist),'km, Ende',r1.end.lat.toFixed(2),r1.end.lon.toFixed(2),'vor 10 UTC max',early(r1),'m | ohne',r0.ok&&Math.round(r0.dist),'km Ende',r0.end.lon.toFixed(2),'| Vorausschau',tp,'ms');
  ok(east(r1)&&r1.dist>=250&&early(r1)<2200&&r1.dist>=(r0.ok?r0.dist:0)-5,'Vorausschau: wartet tief und wechselt dann in den starken Wind ('+Math.round(r1.dist)+' km statt '+(r0.ok?Math.round(r0.dist):0)+' km)')}
+ok(FAR.hiMtn(46.55,7.98)===true&&FAR.hiMtn(47.02,7.66)===false&&FAR.hiMtn(48.14,11.58)===false,'Hochgebirge: Jungfraugebiet ja, Hasle nein, München nein');
 console.log(fails?fails+' FEHLER':'alle Far-Tests bestanden');process.exit(fails?1:0);
