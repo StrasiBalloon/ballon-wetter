@@ -3,10 +3,11 @@
    zwischen (KV-Namespace „CACHE“) und hängt Schlüssel aus den Umgebungsvariablen an – die Schlüssel stehen
    nie im Browser und nie im Repository.
    Erlaubte Quellen: Open-Meteo, meteoblue, ballonfrieden.ch. */
-const ALLOW = [/^api\.open-meteo\.com$/, /^customer-api\.open-meteo\.com$/, /(^|\.)ballonfrieden\.ch$/, /^my\.meteoblue\.com$/];
+const ALLOW = [/^api\.open-meteo\.com$/, /^customer-api\.open-meteo\.com$/, /^(customer-)?historical-forecast-api\.open-meteo\.com$/, /(^|\.)ballonfrieden\.ch$/, /^my\.meteoblue\.com$/];
 
 function ttlFor(u) {
   const h = u.hostname, p = u.pathname;
+  if (/historical-forecast-api/.test(h)) return 30 * 86400;                // vergangene Prognosen ändern sich nicht
   if (/open-meteo/.test(h) && /elevation/.test(p)) return 30 * 86400;      // Gelände ändert sich nicht
   if (/open-meteo/.test(h) && !u.searchParams.get('hourly') && u.searchParams.get('daily') === 'temperature_2m_max') return 30 * 86400; // Geländeabfrage über Prognose-API
   if (/open-meteo/.test(h)) return 45 * 60;                                  // Modelle laufen alle 1–6 h
@@ -72,6 +73,8 @@ export async function onRequest({ request, env, waitUntil }) {
 
   /* Schlüssel nur serverseitig anhängen */
   if (env.OM_KEY && t.hostname === 'api.open-meteo.com') { t.hostname = 'customer-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
+  let freeHist = null;
+  if (env.OM_KEY && t.hostname === 'historical-forecast-api.open-meteo.com') { freeHist = t.toString(); t.hostname = 'customer-historical-forecast-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
   if (/meteoblue/.test(t.hostname) && (t.searchParams.get('apikey') === '@server' || !t.searchParams.get('apikey'))) {
     if (!env.MB_KEY) return J({ error: true, error_message: 'meteoblue-Schlüssel ist auf dem Server nicht hinterlegt' }, 400);
     t.searchParams.set('apikey', env.MB_KEY);
@@ -80,6 +83,8 @@ export async function onRequest({ request, env, waitUntil }) {
   let r;
   try { r = await fetch(t.toString(), { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0', 'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8' } }) }
   catch (e) { return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
+  /* Historical Forecast mit Kundenschlüssel nicht verfügbar? Dann über den freien Zugang */
+  if (freeHist && !r.ok) { try { const r2 = await fetch(freeHist, { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }); if (r2.ok) r = r2 } catch (e) {} }
 
   const headers = { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'x-bw-cache': 'MISS', ...(rlN != null ? { 'x-bw-rl': String(rlN) } : {}), 'cache-control': r.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
   if (!r.ok || !env.CACHE) return new Response(r.body, { status: r.status, headers });

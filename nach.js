@@ -1,0 +1,145 @@
+/* Ballon-Wetter – Reiter „Nachrechnen“: echte Fahrten (Gordon Bennett 2026 ab Gladbeck oder eigenes GPX) mit der damaligen
+   Modellprognose vergleichen. Drei Fragen:
+   1. Drift: Wie gut passte der Modellwind zur tatsächlichen Bewegung des Ballons auf seiner Höhe (je Höhenband)?
+   2. Nachgefahren: Wo wäre der Ballon mit dem Modellwind gelandet, wenn er genau die Höhen des Piloten gefahren wäre?
+   3. Optimum: Welche Distanz hätte die Rechnung des Tools mit derselben Prognose als beste Fahrt vorgeschlagen?
+   Die GPS-Spuren werden bereinigt (Störungen durch Jamming/Spoofing: Sprünge über 100 km/h, unmögliche Höhenwechsel). */
+(function(){
+'use strict';
+const B=window.B,FAR=window.FAR,W=window.BW,$=s=>document.querySelector(s);
+const{SET,esc,fHM,fDH}=W;
+const yieldUI=()=>new Promise(r=>setTimeout(r,10));
+const N={src:'gbr',model:'best_match',busy:false,msg:'',err:'',res:null,sel:null,gpx:null};
+SET.corr=SET.corr||null;
+if(SET.corr&&SET.corr.on){B.CORR.k=SET.corr.k;B.CORR.dd=SET.corr.dd;B.CORR.on=true}
+const MODELS=[['best_match','Bestes Modell (wie die Prognose im Tool)'],['icon_eu','ICON-EU (DWD, 7 km)'],['ecmwf_ifs025','ECMWF IFS (25 km)'],['gfs_seamless','GFS (NOAA)']];
+const PLH=[1000,975,950,925,900,850,800,700,600,500];
+const altColor=z=>'hsl('+Math.round(225-225*B.clamp((z-300)/5200,0,1))+',85%,44%)';
+const med=a=>{if(!a.length)return NaN;const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
+const wrap=d=>((d+540)%360)-180;
+
+/* ---------- Spuren lesen und bereinigen ---------- */
+function clean(pts,ref){
+  pts=pts.filter(p=>isFinite(p.lat)&&isFinite(p.lon)&&isFinite(p.t)).sort((a,b)=>a.t-b.t);const out=[];
+  for(const p of pts){if(p.alt!=null&&(p.alt>7000||p.alt<-100))p.alt=null;
+    if(out.length){const q=out[out.length-1],dt=Math.max(60,(p.t-q.t)/1000),v=B.distG(q.lat,q.lon,p.lat,p.lon)/(dt/3600);if(v>100)continue;
+      if(p.alt!=null&&q.alt!=null&&Math.abs(p.alt-q.alt)/dt>15)p.alt=null}
+    out.push(p)}
+  /* Start = letzter Punkt vor der ersten Bewegung > 1 km, Landung = ab hier stillstehend */
+  const o=ref||out[0];if(!o)return[];let i0=out.findIndex(p=>B.distG(o.lat,o.lon,p.lat,p.lon)>1);if(i0<0)return[];i0=Math.max(0,i0-1);
+  let r=out.slice(i0),k=r.length-1;const e=r[k];while(k>1&&B.distG(r[k].lat,r[k].lon,e.lat,e.lon)<1)k--;return r.slice(0,k+2)}
+function parseGPX(txt,name){const pts=[];const re=/<(?:trkpt|rtept|wpt)\b[^>]*?lat="([-\d.]+)"[^>]*?lon="([-\d.]+)"[^>]*>([\s\S]*?)<\/(?:trkpt|rtept|wpt)>/g;let m;
+  while((m=re.exec(txt))){const e=/<ele>([-\d.]+)<\/ele>/.exec(m[3]),t=/<time>([^<]+)<\/time>/.exec(m[3]);if(!t)continue;pts.push({lat:+m[1],lon:+m[2],alt:e?+e[1]:null,t:Date.parse(t[1])})}
+  /* Variante mit lon vor lat */
+  if(!pts.length){const re2=/<(?:trkpt|rtept|wpt)\b[^>]*?lon="([-\d.]+)"[^>]*?lat="([-\d.]+)"[^>]*>([\s\S]*?)<\/(?:trkpt|rtept|wpt)>/g;while((m=re2.exec(txt))){const e=/<ele>([-\d.]+)<\/ele>/.exec(m[3]),t=/<time>([^<]+)<\/time>/.exec(m[3]);if(!t)continue;pts.push({lat:+m[2],lon:+m[1],alt:e?+e[1]:null,t:Date.parse(t[1])})}}
+  const p=clean(pts);if(p.length<3)return null;return mkTrack(name.replace(/\.gpx$/i,'').replace(/_Positions$/,''),p)}
+function mkTrack(id,p){const a=p[0],e=p[p.length-1],al=p.filter(q=>q.alt!=null).map(q=>q.alt);
+  return{id,pts:p,t0:a.t,t1:e.t,dist:B.distG(a.lat,a.lon,e.lat,e.lon),maxAlt:al.length?Math.max(...al):null,avgAlt:al.length?al.reduce((s,x)=>s+x,0)/al.length:null}}
+async function loadGBR(){const j=await (await fetch('gbr2026.json')).json();
+  return{name:j.event+' ab '+j.site.n,tracks:j.teams.map(t=>mkTrack(t.id,t.p.map(q=>({t:t.t0+q[0]*60000,lat:q[1],lon:q[2],alt:q[3]})))),note:j.quelle}}
+const at=(tr,t)=>{const p=tr.pts;if(t<=p[0].t)return p[0];for(let i=1;i<p.length;i++)if(p[i].t>=t){const a=p[i-1],b=p[i],f=(t-a.t)/Math.max(1,b.t-a.t);return{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f,t}}return p[p.length-1]};
+const altAt=(tr,t)=>{let best=null,bd=1e18;for(const q of tr.pts)if(q.alt!=null){const d=Math.abs(q.t-t);if(d<bd){bd=d;best=q.alt}}return best};
+
+/* ---------- Windfeld der damaligen Prognose (Open-Meteo „Historical Forecast“) ---------- */
+const iso=t=>new Date(t).toISOString().slice(0,10);
+async function histField(tracks,model,gas){
+  let a=90,b=-90,c=180,d=-180,t0=1e18,t1=0;for(const tr of tracks){for(const p of tr.pts){a=Math.min(a,p.lat);b=Math.max(b,p.lat);c=Math.min(c,p.lon);d=Math.max(d,p.lon)}t0=Math.min(t0,tr.t0);t1=Math.max(t1,tr.t1)}
+  const big=gas||b-a>4||d-c>6,mg=big?3:1,dy=big?1:0.25,dx=big?1.5:0.375;
+  const lats=[],lons=[];for(let y=Math.floor(a-mg);y<=Math.ceil(b+mg)+1e-9;y+=dy)lats.push(+y.toFixed(3));for(let x=Math.floor(c-mg*1.5);x<=Math.ceil(d+mg*1.5)+1e-9;x+=dx)lons.push(+x.toFixed(3));
+  const tEnd=Math.max(t1,gas?t0+72*36e5:t1)+6*36e5;
+  const rows=new Array(lats.length);let k=0,done=0;
+  await Promise.all([0,1,2].map(async()=>{while(k<lats.length){const y=k++;const pts=lons.map(x=>[lats[y],x]);
+    const u=new URL(B.urlField(pts,model,PLH,1));u.hostname='historical-forecast-api.open-meteo.com';u.searchParams.delete('forecast_days');u.searchParams.set('start_date',iso(t0-36e5));u.searchParams.set('end_date',iso(tEnd));
+    const S=B.parseOM(await W.om(u.toString(),30*864e5));if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig (Zeile '+(y+1)+')'};rows[y]=S;done++;N.msg='Lade damalige Prognose … '+done+'/'+lats.length+' Zeilen';render()}}));
+  const F=B.buildField(rows,lats,lons,PLH);F.hist={model,t0,t1:tEnd,lats:lats.length,lons:lons.length,dy,dx};return F}
+
+/* ---------- Auswertungen ---------- */
+const BANDS=[[0,500],[500,1000],[1000,2000],[2000,3000],[3000,9000]];
+function drift(F,tr){const P=tr.pts,seg=[];let i=0;
+  while(i<P.length-1){let j=i+1;while(j<P.length&&P[j].t-P[i].t<30*60000)j++;if(j>=P.length)break;const a=P[i],b=P[j],h=(b.t-a.t)/36e5;
+    if(h<=1.6&&a.alt!=null&&b.alt!=null&&Math.abs(a.alt-b.alt)<600){const ml=(a.lat+b.lat)/2,ae=(b.lon-a.lon)*Math.cos(ml*B.R)*111.32/h,an=(b.lat-a.lat)*111.32/h,z=(a.alt+b.alt)/2,w=B.windF0(F,ml,(a.lon+b.lon)/2,z,(a.t+b.t)/2),me=w[0]*3.6,mn=w[1]*3.6;
+      seg.push({z,t:a.t,as:Math.hypot(ae,an),ms:Math.hypot(me,mn),ah:B.heading(ae,an),mh:B.heading(me,mn),ve:Math.hypot(ae-me,an-mn)})}
+    i=j}
+  return seg}
+function stats(seg){const s=seg.filter(x=>x.ms>=5&&x.as>=3);return{n:seg.length,k:med(s.map(x=>x.as/x.ms)),dd:med(s.map(x=>wrap(x.ah-x.mh))),ve:Math.sqrt(seg.reduce((q,x)=>q+x.ve*x.ve,0)/Math.max(1,seg.length)),mae:med(s.map(x=>Math.abs(wrap(x.ah-x.mh))))}}
+function replay(F,tr,corr){const dt=600;let out=false;let lat=tr.pts[0].lat,lon=tr.pts[0].lon,t=tr.t0,z=altAt(tr,t)||500;const path=[{lat,lon,t,alt:z}],err={};
+  const W0=(a,b,zz,tt)=>{const w=B.windF0(F,a,b,zz,tt);if(!corr)return w;const sp=Math.hypot(w[0],w[1])*corr.k,th=Math.atan2(w[0],w[1])+corr.dd*B.R;return[sp*Math.sin(th),sp*Math.cos(th)]};
+  while(t<tr.t1){const za=altAt(tr,t+dt*500);if(za!=null)z=za;const w=W0(lat,lon,z,t+dt*500),m=B.advance(lat,lon,w[0],w[1],dt/2),w2=W0(m[0],m[1],z,t+dt*500),p=B.advance(lat,lon,w2[0],w2[1],dt);if(B.fieldOutside(F,p[0],p[1])){out=true;break}lat=p[0];lon=p[1];t+=dt*1000;path.push({lat,lon,t,alt:z});
+    for(const h of[6,12,24])if(err[h]==null&&t-tr.t0>=h*36e5){const q=at(tr,t);err[h]=B.distG(lat,lon,q.lat,q.lon)}}
+  const e=tr.pts[tr.pts.length-1];err.end=B.distG(lat,lon,e.lat,e.lon);const rd=B.distG(tr.pts[0].lat,tr.pts[0].lon,lat,lon);
+  return{path,err,dist:rd,end:{lat,lon,t},out}}
+const POTC={};
+async function optimum(F,tr,gas){
+  const s=tr.pts[0];if(gas){const G=Object.assign({},FAR.GAS0,SET.gas||{}),k=Math.round(tr.t0/36e5)+'|'+s.lat.toFixed(1)+'|'+s.lon.toFixed(1);
+    if(!POTC[k])POTC[k]=FAR.gasPot(F,s.lat,s.lon,tr.t0,Math.min(F.tv1,tr.t0+72*36e5),G,G.maxFt||16000);await yieldUI();
+    return FAR.gasSim(F,s.lat,s.lon,tr.t0,G,{K:60,pot:POTC[k]})}
+  const P=SET.far||{},o={maxH:Math.max(2,(tr.t1-tr.t0)/36e5+1),maxAlt:P.maxAlt||4000,clr:P.clr||300,tLand:tr.t1+36e5,sunBuf:null};
+  const pot=FAR.hotPot(F,s.lat,s.lon,tr.t0,o.tLand,o);return FAR.longSim(F,s.lat,s.lon,B.elev(s.lat,s.lon)||400,tr.t0,Object.assign({},o,{pot,K:60}))}
+
+async function run(){if(N.busy)return;N.busy=true;N.err='';N.res=null;N.sel=null;N.msg='Lade Spuren …';render();
+  try{let set;if(N.src==='gbr')set=await loadGBR();else{if(!N.gpx||!N.gpx.length)throw new Error('Bitte zuerst GPX-Dateien wählen');set={name:'Eigene Spuren',tracks:N.gpx}}
+    const tracks=set.tracks.filter(t=>t.pts.length>=3);if(!tracks.length)throw new Error('Keine brauchbare Spur');
+    const gas=tracks.some(t=>t.t1-t.t0>12*36e5);
+    if(W.newAct)W.newAct('nach');N.msg='Lade damalige Prognose ('+MODELS.find(m=>m[0]===N.model)[1]+') …';render();
+    const F=await histField(tracks,N.model,gas);
+    const out=[];let all=[];
+    for(const tr of tracks){N.msg='Rechne '+tr.id+' nach …';render();await yieldUI();
+      const seg=drift(F,tr),st=stats(seg),rp=replay(F,tr);all=all.concat(seg);out.push({tr,seg,st,rp,opt:null})}
+    out.sort((a,b)=>b.tr.dist-a.tr.dist);
+    const bands=BANDS.map(b=>Object.assign({b},stats(all.filter(x=>x.z>=b[0]&&x.z<b[1])))),tot=stats(all);
+    N.res={set,F,out,bands,tot,gas};N.sel=0;
+    /* Korrektur gegenprüfen: Nachfahren mit Korrektur */
+    if(isFinite(tot.k)&&isFinite(tot.dd)){const c={k:tot.k,dd:tot.dd};for(const r of out)r.rpc=replay(F,r.tr,c)}
+    render();
+    for(const r of out){N.msg='Optimum der Rechnung für '+r.tr.id+' …';render();await yieldUI();try{r.opt=await optimum(F,r.tr,gas)}catch(e){r.opt={ok:false,why:String(e.message||e)}}}
+    N.msg='';
+  }catch(e){N.err=W.errText?W.errText(e):String(e&&e.message||e);N.msg=''}
+  N.busy=false;render()}
+
+/* ---------- Darstellung ---------- */
+const f0=x=>x==null||x!==x?'–':Math.round(x),pc=k=>k!==k?'–':(k>=1?'+':'−')+Math.abs(Math.round((k-1)*100))+' %',dg=d=>d!==d?'–':(d>=0?'+':'−')+Math.abs(Math.round(d))+'°';
+function profile(r){const tr=r.tr,p=tr.pts.filter(q=>q.alt!=null);if(p.length<2)return'';const Wd=900,Hh=200,L=48,t0=tr.t0,T=(tr.t1-t0)/36e5,mx=Math.max(1000,Math.ceil((tr.maxAlt||1000)/500)*500+300);
+  const X=t=>L+(t-t0)/36e5/T*(Wd-L-10),Y=z=>Hh-22-B.clamp(z,0,mx)/mx*(Hh-30);let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" class="chart">';
+  for(let z=0;z<=mx;z+=mx>3000?1000:500)s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(z)+'" y2="'+Y(z)+'" stroke="rgba(127,142,163,.3)"/><text x="4" y="'+(Y(z)+4)+'" font-size="10" fill="var(--mut)">'+z+' m</text>';
+  const hs=T>30?6:T>12?3:1;for(let h=0;h<=T;h+=hs)s+='<text x="'+X(t0+h*36e5)+'" y="'+(Hh-6)+'" font-size="10" text-anchor="middle" fill="var(--mut)">'+fDH(t0+h*36e5)+'</text>';
+  for(let i=1;i<p.length;i++)s+='<line x1="'+X(p[i-1].t).toFixed(1)+'" y1="'+Y(p[i-1].alt).toFixed(1)+'" x2="'+X(p[i].t).toFixed(1)+'" y2="'+Y(p[i].alt).toFixed(1)+'" stroke="'+altColor(p[i].alt)+'" stroke-width="2.6"/>';
+  return s+'</svg><div class="note">Gefahrene Höhe (GPS, m ü. M.) von '+esc(tr.id)+'.</div>'}
+function showMap(){const R=N.res;if(!R||!W.mapN)return;const r=R.out[N.sel];if(!r)return;const tr=r.tr,s=tr.pts[0],e=tr.pts[tr.pts.length-1];
+  const lines=[{pts:tr.pts.map(q=>Object.assign({},q,{alt:q.alt||500})),colorFn:q=>altColor(q.alt),width:3.4,label:tr.id+' '+Math.round(tr.dist)+' km'},
+    {pts:r.rp.path,color:'#c0392b',width:2.2,dash:[7,5],label:'Modell mit Pilotenhöhen'}];
+  if(r.opt&&r.opt.ok&&r.opt.path)lines.push({pts:r.opt.path,color:'#18864b',width:2.4,dash:[2,4],label:'Optimum Rechnung '+Math.round(r.opt.dist)+' km'});
+  const others=R.out.filter((x,i)=>i!==N.sel).map(x=>({pts:x.tr.pts,color:'rgba(90,110,130,.45)',width:1.2}));
+  W.mapN.setOverlay({lines:others.concat(lines),marks:[{lat:s.lat,lon:s.lon,label:'Start '+fDH(tr.t0),color:'#18864b'},{lat:e.lat,lon:e.lon,label:'Landung '+fDH(tr.t1),color:'#c0392b',kind:'land'}]},window.boundsOf(tr.pts.concat(r.rp.path),0.5,0.3),'n'+tr.id+N.model)}
+function render(){const el=$('#n-main');if(!el)return;
+  let h='<div class="card"><h2><span class="stn">1</span>Fahrten wählen</h2><div class="grid2"><label>Spuren<select data-n="src"><option value="gbr"'+(N.src==='gbr'?' selected':'')+'>Gordon Bennett 2026 ab Gladbeck (23 Teams)</option><option value="gpx"'+(N.src==='gpx'?' selected':'')+'>Eigene GPX-Dateien</option></select></label>'+
+    '<label>Modell der damaligen Prognose<select data-n="model">'+MODELS.map(m=>'<option value="'+m[0]+'"'+(N.model===m[0]?' selected':'')+'>'+esc(m[1])+'</option>').join('')+'</select></label></div>'+
+    (N.src==='gpx'?'<div class="row" style="margin-top:8px"><input type="file" id="n-file" accept=".gpx,application/gpx+xml" multiple> <span class="note">'+(N.gpx?N.gpx.length+' Spur(en) gelesen: '+N.gpx.map(t=>esc(t.id)+' '+Math.round(t.dist)+' km').join(', '):'Heissluft oder Gas, mit Zeit und Höhe je Punkt')+'</span></div>':'')+
+    '<div class="row" style="margin-top:10px"><button class="pri" data-nrun="1"'+(N.busy?' disabled':'')+'>Nachrechnen</button><span class="note">'+esc(N.msg||'')+'</span></div>'+(N.err?'<div class="box l2">'+esc(N.err)+'</div>':'')+
+    '<div class="note">Das Tool lädt die Prognose, die damals vorlag (Open-Meteo „Historical Forecast“, gespeicherte Modellläufe), und vergleicht sie mit den echten Spuren. GPS-Störungen (Jamming/Spoofing) werden herausgefiltert: Sprünge schneller als 100 km/h, unmögliche Höhenwechsel und Punkte vor dem Start.</div></div>';
+  const R=N.res;
+  if(R){const T=R.tot,cor=SET.corr&&SET.corr.on;
+    h+='<div class="card"><h2><span class="stn">2</span>Wie gut war die Prognose? · '+esc(R.set.name)+'</h2><div class="tw"><table><tr><th>Höhe</th><th>Abschnitte (30 min)</th><th>Wind real gegenüber Modell</th><th>Richtung real gegenüber Modell</th><th>typische Richtungsabweichung</th><th>Vektorfehler (RMS)</th></tr>'+
+      R.bands.filter(b=>b.n).map(b=>'<tr><td>'+b.b[0]+'–'+(b.b[1]>8000?'…':b.b[1])+' m</td><td>'+b.n+'</td><td>'+pc(b.k)+'</td><td>'+dg(b.dd)+'</td><td>'+(b.mae===b.mae?Math.round(b.mae)+'°':'–')+'</td><td>'+f0(b.ve)+' km/h</td></tr>').join('')+
+      '<tr><td><b>alle</b></td><td><b>'+T.n+'</b></td><td><b>'+pc(T.k)+'</b></td><td><b>'+dg(T.dd)+'</b></td><td><b>'+(T.mae===T.mae?Math.round(T.mae)+'°':'–')+'</b></td><td><b>'+f0(T.ve)+' km/h</b></td></tr></table></div>'+
+      '<div class="note">Verglichen wird je halbe Stunde die echte Bewegung des Ballons mit dem Modellwind auf seiner GPS-Höhe am selben Ort und zur selben Zeit (Median). „+10 %“ = der Ballon war 10 % schneller als das Modell; „+8°“ = er fuhr 8° weiter rechts (im Uhrzeigersinn).</div>'+
+      (isFinite(T.k)&&isFinite(T.dd)?'<div class="box '+(cor?'l0':'l1')+'" style="margin-top:8px"><b>Korrektur aus dieser Nachrechnung:</b> Wind ×'+T.k.toFixed(2)+', Richtung '+dg(T.dd)+'. Mit Korrektur landen die nachgefahrenen Spuren im Median '+f0(med(R.out.filter(r=>r.rpc).map(r=>r.rpc.err.end)))+' km statt '+f0(med(R.out.map(r=>r.rp.err.end)))+' km neben der echten Landung. '+
+        (cor?'<b>Aktiv</b> für alle Rechnungen (seit '+esc(SET.corr.src||'')+'). <button data-ncorr="off">ausschalten</button>':'<button data-ncorr="on">für alle Rechnungen übernehmen</button>')+
+        '<div class="note">Vorsicht: Eine Korrektur aus einer einzigen Wetterlage gilt nicht allgemein. Erst übernehmen, wenn mehrere Nachrechnungen in dieselbe Richtung zeigen.</div></div>':'')+'</div>';
+    h+='<div class="card"><h2><span class="stn">3</span>Fahrten: echt, nachgefahren und Optimum der Rechnung</h2><div class="tw"><table><tr><th>Rang</th><th>Team</th><th>Start</th><th>Dauer</th><th>Distanz (WGS84)</th><th>Ø / max. Höhe</th><th>Drift Modell (Stärke / Richtung)</th><th>nachgefahren: Abweichung nach 6 h / 12 h / Landung</th><th>Optimum der Rechnung</th></tr>'+
+      R.out.map((r,i)=>{const tr=r.tr,o=r.opt;return'<tr class="clk'+(i===N.sel?' sel':'')+'" data-ni="'+i+'"><td>'+(i+1)+'</td><td><b>'+esc(tr.id)+'</b></td><td>'+fDH(tr.t0)+'</td><td>'+((tr.t1-tr.t0)/36e5).toFixed(1)+' h</td><td><b>'+Math.round(tr.dist)+' km</b></td><td>'+f0(tr.avgAlt)+' / '+f0(tr.maxAlt)+' m</td><td>'+pc(r.st.k)+' / '+dg(r.st.dd)+'</td><td>'+f0(r.rp.err[6])+' / '+f0(r.rp.err[12])+' / '+f0(r.rp.err.end)+' km'+(r.rp.out?' <span class="note">(Feldrand)</span>':'')+'</td><td>'+(o?o.ok?Math.round(o.dist)+' km'+(o.dist>tr.dist?' <span class="note">(+'+Math.round(o.dist-tr.dist)+')</span>':''):'<span class="note">'+esc(o.why||'–')+'</span>':'<span class="note">…</span>')+'</td></tr>'}).join('')+'</table></div>'+
+      '<div class="note">Nachgefahren = Modellwind entlang der Höhen, die der Pilot wirklich gefahren ist – zeigt, wie gut die Prognose seine Fahrt vorhergesagt hätte. Optimum = beste Fahrt, die das Tool mit derselben Prognose und deinen Gasballon-Einstellungen gerechnet hätte (Start zur selben Zeit am selben Ort). Liegt das Optimum deutlich unter dem Sieger, unterschätzt das Tool; liegt es weit darüber, ist es zu optimistisch.</div></div>';
+    const r=R.out[N.sel];
+    if(r)h+='<div class="card"><h2><span class="stn">4</span>'+esc(r.tr.id)+' auf der Karte</h2><div class="note">Farbig = echte Spur (Farbe nach Höhe), rot gestrichelt = Modell mit den Höhen des Piloten, grün gepunktet = Optimum der Rechnung, grau = übrige Teams.</div>'+profile(r)+'</div>';
+  }
+  el.innerHTML=h;if(R)setTimeout(showMap,0)}
+document.addEventListener('change',async e=>{const t=e.target;if(!t)return;
+  if(t.dataset&&t.dataset.n){N[t.dataset.n]=t.value;N.res=null;render();return}
+  if(t.id==='n-file'&&t.files){const out=[];for(const f of t.files){try{const tr=parseGPX(await f.text(),f.name);if(tr)out.push(tr)}catch(_){}}N.gpx=out;render()}});
+document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
+  if(t.closest('[data-nrun]')){run();return}
+  const c=t.closest('[data-ncorr]');if(c){const R=N.res;if(c.dataset.ncorr==='on'&&R){SET.corr={on:true,k:+R.tot.k.toFixed(3),dd:+R.tot.dd.toFixed(1),src:R.set.name+', '+MODELS.find(m=>m[0]===N.model)[1]};B.CORR.k=SET.corr.k;B.CORR.dd=SET.corr.dd;B.CORR.on=true}else{SET.corr=null;B.CORR.on=false;B.CORR.k=1;B.CORR.dd=0}W.saveSet();render();return}
+  const r=t.closest('[data-ni]');if(r&&N.res){N.sel=+r.dataset.ni;render()}});
+function boot(){if(!$('#n-map'))return;W.mapN=new window.VMap($('#n-map'),{eu:true});W.mapN.fit({minLat:48,maxLat:62,minLon:2,maxLon:36});render()}
+window.BWN={N,run,render,boot,parseGPX,clean,drift,stats,replay,histField,loadGBR};
+if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
+})();

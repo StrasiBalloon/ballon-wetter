@@ -43,7 +43,7 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','praxis.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
@@ -213,5 +213,37 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const L1=W0.uniLayer(z=>[10,1],400,3000,0),L2=W0.uniLayer(z=>z<1000?[10,0]:[-10,0],400,3000,0),L3=W0.uniLayer(z=>[Math.sin(z/150)*10,Math.cos(z/150)*10],400,3000,0);
    const wd=document.querySelector('#w-detail').innerHTML+document.querySelector('#r-rest').innerHTML;
    ok(Math.abs(m[0]-5)<0.3&&L1&&L1.hi-L1.lo>=2500&&L2&&L2.lo>=1000&&!L3&&!/data-atcsv|data-mw=/.test(wd),'Mittelwind automatisch: gleichmässig '+(L1&&L1.lo+'–'+L1.hi)+' m, Ost/West-Wechsel nur oben '+(L2&&L2.lo+'–'+L2.hi)+' m, drehender Wind keiner, kein CSV/Eingabe')}
+  {const N=globalThis.BWN,B0=globalThis.B;await wait(100);
+   const g='<gpx><trk><trkseg>'+[[0,47.0,7.6,600],[10,47.0,7.6,620],[20,47.02,7.65,900],[30,47.04,7.70,1100],[40,52.0,30.0,1100],[50,47.06,7.75,1150],[60,47.08,7.80,1200],[70,47.10,7.85,1200],[80,47.10,7.85,450],[90,47.10,7.85,450]].map(q=>'<trkpt lat="'+q[1]+'" lon="'+q[2]+'"><ele>'+q[3]+'</ele><time>'+new Date(Date.UTC(2026,7,28,6,q[0])).toISOString()+'</time></trkpt>').join('')+'</trkseg></trk></gpx>';
+   const tr=N.parseGPX(g,'TEST.gpx');
+   ok(tr&&tr.pts.length===6&&!tr.pts.some(p=>p.lon>20)&&Math.abs(tr.dist-B0.distG(47,7.6,47.1,7.85))<0.5,'GPX bereinigt: Spoofing-Sprung entfernt, '+(tr&&tr.pts.length)+' Punkte, '+(tr&&tr.dist.toFixed(1))+' km');
+   N.N.src='gbr';const c0=calls.length;await N.run();const R=N.N.res,h=document.querySelector('#n-main').innerHTML;
+   const top=R&&R.out[0],nOpt=R?R.out.filter(r=>r.opt&&r.opt.ok).length:0;
+   console.log('DBGN',R&&R.out.length,top&&top.tr.id,top&&top.tr.dist,R&&R.tot.n,R&&R.tot.ve,R&&R.out.every(r=>isFinite(r.rp.err.end)),nOpt,/Wie gut war die Prognose/.test(h),/Optimum der Rechnung/.test(h),(h.match(/.{60}(NaN|undefined).{40}/)||[''])[0]);
+   ok(R&&R.out.length===23&&top.tr.id==='SUI-2'&&Math.abs(top.tr.dist-1555)<8&&R.tot.n>300&&isFinite(R.tot.ve)&&R.out.every(r=>isFinite(r.rp.err.end))&&nOpt>=10&&/Wie gut war die Prognose/.test(h)&&/Optimum der Rechnung/.test(h)&&!/NaN|undefined/.test(h),
+     'Nachrechnen Gordon Bennett 2026: '+(R?R.out.length:0)+' Teams, Sieger '+(top&&top.tr.id+' '+Math.round(top.tr.dist)+' km')+', '+(R&&R.tot.n)+' Drift-Abschnitte, Optimum bei '+nOpt+' Teams, '+(calls.length-c0)+' Abrufe'+(N.N.err?' ERR '+N.N.err:''))}
+  {const F=globalThis.BWF,P=globalThis.BWP,B0=globalThis.B,FR=globalThis.FAR;await wait(100);
+   /* Sicherheit: Vereisung, Sauerstoff, DABS */
+   const r={path:[{lat:46.6,lon:8.0,t:Date.UTC(2026,11,4,8),alt:3000},{lat:46.5,lon:8.1,t:Date.UTC(2026,11,4,9),alt:4100},{lat:46.4,lon:8.2,t:Date.UTC(2026,11,4,10),alt:3500}]};
+   const wx=[{p:r.path[1],lb:{cc:90,T:-8},lev:[{z:2000,T:2,ws:50,wd:0},{z:3000,T:-4,ws:55,wd:0},{z:4000,T:-8,ws:60,wd:0},{z:5000,T:-12,ws:65,wd:0}]}];
+   F.dabsItems().push({id:'W9999/26',from:'2026-12-04T07:00:00Z',to:'2026-12-04T12:00:00Z',lo:{m:0,agl:true},hi:{m:4572,fl:150},lat:46.5,lon:8.1,r:20,txt:'TEST FIRING AREA'});
+   const sf=F.safety(r,wx).map(x=>x[1]).join(' | ');
+   ok(/Vereisung/.test(sf)&&/Sauerstoff/.test(sf)&&/Leewellen/.test(sf)&&/DABS W9999\/26/.test(sf),'Sicherheit: Vereisung, Leewellen, Sauerstoff, DABS erkannt');
+   /* Gas: gesperrte Länder, Sonnenuntergang */
+   ok(FR.forbidden(53.9,27.56,['BY','RU','UA'])==='BY'&&FR.forbidden(54.7,20.5,['RU'])==='RU'&&!FR.forbidden(60.46,26.39,['BY','RU','UA']),'Gas: Belarus/Russland/Kaliningrad gesperrt, Finnland frei');
+   const gr=(F.FG.gas.res||[]).filter(x=>x.ok);ok(gr.every(x=>x.path.every(q=>!FR.forbidden(q.lat,q.lon,['BY','RU','UA']))),'Gas: keine Fahrt durch gesperrte Länder ('+gr.length+' geprüft)');
+   ok(gr.every(x=>Math.abs(x.dist-B0.distG(x.path[0].lat,x.path[0].lon,x.land.lat,x.land.lon))<0.01),'Gas: Distanz auf dem WGS84-Ellipsoid');
+   /* Crew-Link */
+   const rr={path:[{lat:47.0,lon:7.6,t:Date.UTC(2026,11,4,8),alt:600},{lat:47.2,lon:8.0,t:Date.UTC(2026,11,4,8,30),alt:1500},{lat:47.5,lon:8.8,t:Date.UTC(2026,11,4,10),alt:900}]},dp=P.dec(P.enc(rr));
+   ok(dp.length===3&&Math.abs(dp[2].lat-47.5)<1e-3&&Math.abs(dp[2].lon-8.8)<1e-3&&dp[2].t===rr.path[2].t&&dp[1].alt===1500,'Crew-Link: Fahrweg verlustarm im Link');
+   /* Briefing */
+   document.querySelector('#w-detail').innerHTML='<div class="card"><h2>T</h2><button>weg</button><p>Steuerplan</p></div>';globalThis.print=()=>{globalThis.PRINTED=1};P.brief('#w-detail');await wait(300);
+   const pb=document.querySelector('#printbox').innerHTML;ok(/Fahrtbriefing/.test(pb)&&/Steuerplan/.test(pb)&&!/<button/.test(pb)&&globalThis.PRINTED===1,'Briefing: Druckansicht ohne Knöpfe');
+   /* Robustheit über Modelle */
+   const wr=(F.FG.weit.res||[]).find(F.goodR);if(wr){F.routeDetail(F.asRoute(wr,'T-rob-'+Date.now()),'#w-detail');await wait(2500);const c0=calls.length;await F.robust('#w-detail');const rb=document.querySelector('#rob-w-detail').innerHTML;
+     ok(/Steuerplan in anderen Modellen/.test(rb)&&/von 3/.test(rb)&&!/NaN|undefined/.test(rb)&&calls.slice(c0).some(u=>/models=ecmwf_ifs025/.test(u)),'Robustheit: Steuerplan in ICON/ECMWF/GFS nachgefahren ('+(calls.length-c0)+' Abrufe)')}
+   /* Neuplanung in der Luft (Gas) */
+   P.RP.kind='gas';P.rpMount();document.querySelector('#rp-pos').value='51.0, 9.0';document.querySelector('#rp-alt').value='1500';document.querySelector('#rp-bal').value='300';document.querySelector('#rp-h').value='24';
+   await P.rpRun();await wait(2500);const gd=document.querySelector('#g-detail').innerHTML;if(P.RP.stack)console.log('STACK',P.RP.stack.split('\n').slice(0,6).join(' | '));ok(!P.RP.msg&&/Neu geplant ab/.test(gd)&&/Steuerplan/.test(gd),'Neuplanung in der Luft (Gas): '+(P.RP.msg||'Fortsetzung gerechnet'))}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();

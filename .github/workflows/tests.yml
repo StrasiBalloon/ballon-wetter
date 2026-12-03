@@ -1,0 +1,24 @@
+# Automatische Tests bei jeder Änderung: Rechenkern, Weitfahrt/Gas, Simulation, Wolken, Seite (mit Testwetter, ohne Netz).
+# Schlägt ein Test fehl, schickt GitHub eine Mail an den Besitzer des Repositorys.
+name: Tests
+on:
+  push:
+    branches: [main, pro]
+    paths-ignore: ['airspace*.json', 'dabs*.json']
+  workflow_dispatch:
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Tests
+        working-directory: test
+        run: |
+          set -eo pipefail
+          for t in t_core t_far t_sim t_cloud t_std t_strasi t_mtn t_page; do
+            if [ -f "$t.js" ]; then echo "== $t"; node "$t.js" | tail -3; fi
+          done

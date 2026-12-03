@@ -1,0 +1,11 @@
+require('../core.js');const B=globalThis.B;let fail=0;const ok=(c,m)=>{console.log((c?'ok   ':'FEHL ')+m);if(!c)fail++};
+const mk=(d120,s120,d850,s850,s700,d700)=>({elev:930,mtn:Object.assign({},B.MTN0.schangnau),h:{wind_speed_120m:[s120,s120,s120],wind_direction_120m:[d120,d120,d120],wind_speed_850hPa:[s850,s850,s850],wind_direction_850hPa:[d850,d850,d850],wind_speed_700hPa:[s700,s700,s700],wind_direction_700hPa:[d700||270,d700||270,d700||270]}});
+const th=B.TH0,hz=Array.from({length:24},(_,k)=>k>=4&&k<=9?[1200,1500,1900,2100,2100,2000]:[950,950,980,1000,1000,1000]);
+let S=mk(160,8,150,12,15),r=B.mtnCheck(S,[0,1,2],th);ok(r.lv===0&&B.rose(r.hd)==='NNW','Wind aus SSO → Fahrt NNW entlang Emme: grün ('+B.rose(r.hd)+' '+r.sp.toFixed(0)+' km/h) '+r.why.join('; '));
+S=mk(270,8,260,15,20);r=B.mtnCheck(S,[0,1,2],th);ok(r.lv===2&&/ins Gebirge/.test(r.why.join()),'Wind aus W → Fahrt O: rot · '+r.why.join('; '));
+S=mk(200,8,205,12,15);r=B.mtnCheck(S,[0,1,2],th);ok(r.lv===1,'Wind aus SSW → Fahrt NNO: knapp ausserhalb (Achtung) · '+B.rose(r.hd)+' '+r.why.join('; '));
+S=mk(160,8,150,12,15);S.hz=hz;S.mtn.sec=[0,359];r=B.mtnCheck(S,[0,1,2],th);ok(r.lv===0,'NNW mit Gelände: flach in Fahrtrichtung → grün '+r.why.join('; '));
+S=mk(290,10,280,20,20);S.hz=hz;S.mtn.sec=[0,359];r=B.mtnCheck(S,[0,1,2],th);ok(r.obs&&r.lv>=1&&/Gelände/.test(r.why.join()),'Fahrt nach OSO gegen Hohgant: Gelände-Warnung · '+r.why.join('; '));
+S=mk(160,8,150,12,55,200);r=B.mtnCheck(S,[0,1,2],th);ok(r.lv===2&&/Föhn/.test(r.why.join()),'Südwind 3000 m 55 km/h → Föhn rot · '+r.why.join('; '));
+S=mk(160,1,150,2,10);r=B.mtnCheck(S,[0,1,2],th);ok(r.lv===1&&/kaum Fahrwind/.test(r.why.join()),'Windstille → Achtung · '+r.why.join('; '));
+process.exit(fail?1:0);

@@ -25,6 +25,8 @@ function renderSet(){
     '<div class="note">Aktiver Ballon '+B0.id+' (Reiter Tragkraft): '+mixTxt(SET.lift.ball===B0.id&&SET.lift.mix||B0.cyl)+' → <b>Fahrzeit höchstens '+end.toFixed(1)+' h</b> (Reserve '+H.res+' %)'+(H.useFuel?' – begrenzt Weitfahrt, Nachtfahrt, Regionen und Alpenüberquerung zusätzlich zu deren eigener Höchstdauer.':' – Begrenzung ausgeschaltet.')+'</div></div>';
   h+='<div class="card"><h2><span class="stn">3</span>Gasballon – Fahrtgrenzen</h2><div class="grid2">'+
     num('gas.maxFt','Höhe max. (MSL)',500)+num('gas.seaReserveH','Nach Meer noch Ballast für (h)',0.5)+num('gas.launchWind','Startwind max. (km/h)',1)+num('gas.launchGust','Startböen max. (km/h)',1)+'</div>'+
+    '<div class="row" style="margin-top:8px"><b>Nicht befahren:</b>'+[['BY','Belarus'],['RU','Russland (mit Kaliningrad)'],['UA','Ukraine']].map(c=>'<label><input type="checkbox" data-gforbid="'+c[0]+'"'+((G.forbid||[]).includes(c[0])?' checked':'')+'> '+c[1]+'</label>').join('')+'</div>'+
+    '<div class="note">Gordon-Bennett-Reglement der letzten Jahre: diese Länder sind gesperrt. Die Rechnung fährt nicht hinein (grobe Umrisse, ± 20 km) – massgebend sind Reglement und Briefing des Rennens.</div>'+
     '<div class="note">Hülle, Besatzung und Ballast stellst du im Reiter Tragkraft ein, Fahrtdauer, Startzeiten und Startorte im Reiter Gasballon.</div></div>';
   const PX=W.ST.proxy;
   h+='<div class="note" style="margin:0 4px 10px">Änderungen werden sofort gespeichert und gelten bei der nächsten Berechnung („berechnen“ im jeweiligen Reiter).</div>';
@@ -88,7 +90,7 @@ function renderLift(){
     '<div class="note">Rechenweg wie Blatt „Tragkraft“ eurer Tabelle: Temperaturprofil aus dem Modell ('+R.grad.toFixed(2)+' °C/100 m im Mittel), Luftdruck aus dem QNH, Luftdichte 0,3485 · p / T, Tragkraft je m³ = Dichte × (T<sub>Hülle</sub> − T<sub>aussen</sub>) / (273,15 + T<sub>Hülle</sub>); max. Fahrthöhe in 100-m-Schritten. Gasverbrauch aus Blatt „Gasverbrauch“, umgerechnet auf das Startgewicht'+(eco?' (der Eco Flight selbst rechnet mit dem an eurer Referenzfahrt geeichten Verbrauch)':'')+'. Massgebend bleiben Flughandbuch, Wägebericht und eure Ladeliste.</div></div>';
   /* 5 Gasballon */
   h+='<div class="card"><h2><span class="stn">5</span>Gasballon – Hülle, Besatzung und Ballast</h2><div class="grid2">'+
-    num('gas.volume','Hülle (m³)',10)+num('gas.crew','Besatzung',1)+num('gas.ballastKg','Ballast beim Start (kg)',25)+num('gas.reserveKg','Landereserve (kg)',5)+num('gas.lowH','Voller Ballast reicht (h tief)',1)+'</div>'+
+    num('gas.volume','Hülle (m³)',10)+num('gas.crew','Besatzung',1)+num('gas.ballastKg','Ballast beim Start (kg)',25)+num('gas.reserveKg','Landereserve (kg)',5)+num('gas.lowH','Voller Ballast reicht (h tief)',1)+num('gas.sunsetPct','Ballast bei Sonnenuntergang (% der Masse)',0.5)+'</div>'+
     (FAR&&FAR.maxBallast?'<div class="note">Ballast max. bei '+G.crew+' Personen: '+FAR.maxBallast(G)+' kg · Startmasse '+Math.round(FAR.mass0(G))+' kg · Verbrauch tief ≈ '+(FAR.mass0(G)*FAR.rateK(G)).toFixed(1)+' kg/h (Modell aus Race Control, Flughandbuch NL-STU). Das Wetter der Gasfahrten steckt direkt in deren Berechnung (Ballastverbrauch je Höhe).</div>':'')+'</div>';
   el.innerHTML=h;
 }
@@ -104,6 +106,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
     if(a[1].startsWith('cyl.')){o.cyl=Object.assign({},W.ballOf(a[0]).cyl);o.cyl[a[1].slice(4)]=Math.max(0,Math.round(v))}else o[a[1]]=v;W.saveSet();render();rest();return}
   if(t.dataset.cv){const a=t.dataset.cv.split('|'),v=+t.value;if(v!==v)return;SET.hot.cyl=SET.hot.cyl||{};(SET.hot.cyl[a[0]]=SET.hot.cyl[a[0]]||{})[a[1]]=v;W.saveSet();render();return}
   if(t.dataset.hball){SET.hot.ball=SET.lift.ball=t.dataset.hball;SET.lift.mix=null;SET.lift.o2=null;W.saveSet();render();rest();return}
+  if(t.dataset.gforbid){const G=SET.gas,k=t.dataset.gforbid;G.forbid=(G.forbid||[]).filter(x=>x!==k);if(t.checked)G.forbid.push(k);W.saveSet();render();return}
   if(t.dataset.lsrc){SET.lift.src=t.value;W.saveSet();render();return}
   if(t.dataset.eco||t.dataset.ecopn||t.dataset.ecopi||t.dataset.ecob){setTimeout(render,0);return}
   if(t.dataset.lv){const k=t.dataset.lv,v=t.dataset.str?t.value:+t.value;if(v!==v)return;SET.lift[k]=v;if(k==='ball'){SET.lift.mix=null;SET.lift.o2=null;SET.hot.ball=v}W.saveSet();render();rest();return}

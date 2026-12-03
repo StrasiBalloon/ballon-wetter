@@ -10,6 +10,14 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const uv=(kmh,d)=>{const m=kmh/3.6;return[-m*Math.sin(d*R),-m*Math.cos(d*R)]};
 const heading=(u,v)=>(Math.atan2(u,v)/R+360)%360;                 /* Kurs, wohin es geht */
 const dist=(a,b,c,d)=>Math.hypot((d-b)*Math.cos((a+c)/2*R)*111.32,(c-a)*111.32); /* km */
+/* Distanz auf dem WGS84-Ellipsoid (Vincenty) in km – so werten FAI und Gordon Bennett; Rückfall auf Grosskreis bei fehlender Konvergenz */
+function distG(lat1,lon1,lat2,lon2){const a=6378137,f=1/298.257223563,b=a*(1-f),L=(lon2-lon1)*R,U1=Math.atan((1-f)*Math.tan(lat1*R)),U2=Math.atan((1-f)*Math.tan(lat2*R));
+  const sU1=Math.sin(U1),cU1=Math.cos(U1),sU2=Math.sin(U2),cU2=Math.cos(U2);let lam=L,it=0,sS,cS,sig,cA2,c2m;
+  do{const sl=Math.sin(lam),cl=Math.cos(lam);sS=Math.sqrt((cU2*sl)**2+(cU1*sU2-sU1*cU2*cl)**2);if(sS===0)return 0;cS=sU1*sU2+cU1*cU2*cl;sig=Math.atan2(sS,cS);
+    const sA=cU1*cU2*sl/sS;cA2=1-sA*sA;c2m=cA2?cS-2*sU1*sU2/cA2:0;const C=f/16*cA2*(4+f*(4-3*cA2)),lp=lam;lam=L+(1-C)*f*sA*(sig+C*sS*(c2m+C*cS*(-1+2*c2m*c2m)));if(Math.abs(lam-lp)<1e-12)break}while(++it<200);
+  if(it>=200){const p1=lat1*R,p2=lat2*R,h=Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(L/2)**2;return 2*6371.0088*Math.asin(Math.sqrt(h))}
+  const u2=cA2*(a*a-b*b)/(b*b),A=1+u2/16384*(4096+u2*(-768+u2*(320-175*u2))),Bq=u2/1024*(256+u2*(-128+u2*(74-47*u2)));
+  const ds=Bq*sS*(c2m+Bq/4*(cS*(-1+2*c2m*c2m)-Bq/6*c2m*(-3+4*sS*sS)*(-3+4*c2m*c2m)));return b*A*(sig-ds)/1000}
 const bearing=(a,b,c,d)=>(Math.atan2((d-b)*Math.cos((a+c)/2*R),c-a)/R+360)%360;
 const ROSE=['N','NNO','NO','ONO','O','OSO','SO','SSO','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const rose=d=>ROSE[Math.round((((d%360)+360)%360)/22.5)%16];
@@ -143,7 +151,10 @@ function shearFn(F,lat,lon,t,zLo,zHi){const st=150,z0=Math.floor(zLo/st)*st,n=Ma
   const w=k=>W[k]||(W[k]=windF(F,lat,lon,z0+k*st,t));
   return(a,b)=>{const lo=Math.min(a,b),hi=Math.max(a,b);if(hi-lo<1)return 0;let m=0;const k0=Math.max(0,Math.floor((lo-z0)/st)),k1=Math.min(n,Math.ceil((hi-z0)/st));
     for(let k=k0;k+2<=Math.max(k1,k0+2);k++){const p=w(k),q=w(k+2);m=Math.max(m,Math.hypot(q[0]-p[0],q[1]-p[1])*3.6)}return m}}
-function windF(F,lat,lon,z,t){
+/* Wind mit optionaler Korrektur aus nachgerechneten Fahrten (B.CORR={k,dd}: Faktor Stärke, Drehung in Grad, im Uhrzeigersinn) */
+const CORR={k:1,dd:0,on:false};
+function windF(F,lat,lon,z,t){const w=windF0(F,lat,lon,z,t);if(!CORR.on||!w)return w;const sp=Math.hypot(w[0],w[1])*CORR.k,th=Math.atan2(w[0],w[1])+CORR.dd*R;return[sp*Math.sin(th),sp*Math.cos(th)]}
+function windF0(F,lat,lon,z,t){
   if(F.blend)return blendWind(F,lat,lon,z,t);
   const ny=F.lats.length,nx=F.lons.length;
   const fy=ny>1?clamp((lat-F.lats[0])/(F.lats[1]-F.lats[0]),0,ny-1.001):0,iy=fy|0,wy=fy-iy;
@@ -495,7 +506,7 @@ function potential(F,o){
     let s=0,w=0;const q=(v,ww)=>{if(ww>0&&v===v){s+=v*ww;w+=ww}};q(A[y*nx+x],(1-dy)*(1-dx));q(A[y*nx+x+1],(1-dy)*dx);q(A[(y+1)*nx+x],dy*(1-dx));q(A[(y+1)*nx+x+1],dy*dx);return w>0.15?s/w:NaN};
   for(let k=nT-1;k>=0;k--){const t=t0+k*stepMs,A=V[k],Nx=k<nT-1?V[k+1]:null;
     for(let c=0;c<N;c++){let b=o.term(LA[c],LO[c],t);
-      if(Nx)for(const z of o.levels){if(z<G[c])continue;const w=windF(F,LA[c],LO[c],z,t),m=advance(LA[c],LO[c],w[0],w[1],dtS/2),w2=windF(F,m[0],m[1],z,t+stepMs/2),p=advance(LA[c],LO[c],w2[0],w2[1],dtS),v=ip(Nx,p[0],p[1]);if(v===v&&!(v<=b))b=v}
+      if(Nx)for(const z of o.levels){if(z<G[c])continue;const w=windF(F,LA[c],LO[c],z,t),m=advance(LA[c],LO[c],w[0],w[1],dtS/2),w2=windF(F,m[0],m[1],z,t+stepMs/2),p=advance(LA[c],LO[c],w2[0],w2[1],dtS);if(o.block&&o.block(p[0],p[1]))continue;const v=ip(Nx,p[0],p[1]);if(v===v&&!(v<=b))b=v}
       A[c]=b}}
   return{ms:Date.now()-T0,nT,N,t0,stepMs,at(lat,lon,t){const k=Math.min(nT-1,Math.max(0,Math.ceil((t-t0)/stepMs-0.01)));return ip(V[k],lat,lon)}};
 }
@@ -629,7 +640,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

@@ -13,9 +13,10 @@ const full=FAR.fixMass(s)+FAR.maxBallast(s),hrs=Math.log(full/(FAR.fixMass(s)+25
 const lats=[38,41,44,47,50,53,56,59,62],lons=[];for(let x=-10;x<=32.1;x+=3.5)lons.push(+x.toFixed(1));const PL=[950,925,850,700,600,500];
 function field(w){const om=mock.make(w,{}),rows=lats.map(la=>B.parseOM(om('https://x/v1/forecast?'+B.qs({latitude:lons.map(()=>la).join(','),longitude:lons.join(','),hourly:PL.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa']).flat().join(','),forecast_days:8,timezone:'GMT'}))));return B.buildField(rows,lats,lons,PL)}
 const t0=Date.UTC(2026,10,30,17);let T=Date.now();
-let F=field(()=>({sp:40,dir:260}));let r=FAR.gasSim(F,51.57,6.99,t0,{},{K:60});
+let F=field(()=>({sp:40,dir:260}));let r=FAR.gasSim(F,51.57,6.99,t0,{forbid:[]},{K:60});const rF=FAR.gasSim(F,51.57,6.99,t0,{},{K:60});
 console.log('  West 40 km/h:',r.ok,r.why||'',Math.round(r.dist),'km',(r.dur/36e5).toFixed(1),'h, Meer',r.seaH,'h, Ende',r.land&&r.land.lat.toFixed(2),r.land&&r.land.lon.toFixed(2),'Ballast übrig',Math.round(r.ballastLeft),Date.now()-T,'ms');
-ok(r.ok&&r.dist>1200&&r.dur>=24*36e5&&FAR.isLand(r.land.lat,r.land.lon)&&FAR.sunElev(r.land.lat,r.land.lon,r.land.t)>3,'Gas Gladbeck bei Westwind: weit nach Osten, ≥24 h, Landung bei Tag an Land');
+ok(r.ok&&r.dist>1200&&r.dur>=24*36e5&&FAR.isLand(r.land.lat,r.land.lon)&&FAR.sunElev(r.land.lat,r.land.lon,r.land.t)>-6,'Gas Gladbeck bei Westwind (ohne Ländersperre): weit nach Osten, ≥24 h, Landung an Land vor Ende der bürgerlichen Dämmerung');
+ok(rF.ok&&rF.path.every(q=>!FAR.forbidden(q.lat,q.lon,FAR.GAS0.forbid)),'Gas mit Ländersperre (BY/RU/UA): '+Math.round(rF.dist)+' km, keine Fahrt hinein');
 ok(r.path.every((p,i)=>i===0||p.M<=r.path[i-1].M+1e-6)&&r.ballastLeft>=25-1e-6,'Ballast nimmt nur ab, Reserve bleibt');
 F=field(()=>({sp:35,dir:110}));r=FAR.gasSim(F,51.57,6.99,t0,{},{K:60});
 console.log('  OSO 35 km/h (Nordsee):',r.ok,r.why||'',Math.round(r.dist||0),'km',r.dur&&(r.dur/36e5).toFixed(1),'h, Meer',r.seaH,'h, Ballast übrig',r.leftH&&r.leftH.toFixed(1),'h, Ende',r.land&&r.land.lat.toFixed(2),r.land&&r.land.lon.toFixed(2));

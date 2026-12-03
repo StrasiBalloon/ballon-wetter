@@ -1,0 +1,46 @@
+# DABS (Daily Airspace Bulletin Switzerland) mehrmals täglich laden und als dabs.json (heute) / dabs_next.json (morgen) ablegen.
+# Quelle: DABS-Archiv des SHV (airspace.shv-fsvl.ch), Rückfall skybriefing. Zeiten in UTC: 02:40, 07:40, 11:40, 15:40 (nach den Ausgaben 09/13/16 Uhr).
+name: DABS
+on:
+  schedule:
+    - cron: '40 2,7,11,15 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  dabs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: pdftotext
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
+      - name: DABS laden
+        run: |
+          get() { # $1 = Datum YYYY-MM-DD, $2 = Ausgabedatei
+            YMD=$(date -d "$1" +%y%m%d)
+            for V in 4 3 2 1; do
+              if curl -fsSL -m 60 -o /tmp/d.pdf "https://airspace.shv-fsvl.ch/dabs-archive/$YMD/$V" && head -c 5 /tmp/d.pdf | grep -q '%PDF'; then
+                pdftotext -layout /tmp/d.pdf /tmp/d.txt && node tools/dabs.js /tmp/d.txt "$1" "$V" > "$2" && echo "$1 Version $V: $(grep -o '"id"' "$2" | wc -l) Meldungen" && return 0
+              fi
+            done
+            echo "$1: keine DABS gefunden"; return 1
+          }
+          TODAY=$(TZ=Europe/Zurich date +%F); NEXT=$(TZ=Europe/Zurich date -d tomorrow +%F)
+          get "$TODAY" dabs.json || true
+          get "$NEXT" dabs_next.json || true
+      - name: Speichern (main und pro)
+        run: |
+          git config user.name "DABS-Bot"
+          git config user.email "actions@users.noreply.github.com"
+          ls dabs*.json 2>/dev/null || exit 0
+          cp dabs*.json /tmp/
+          git add dabs*.json
+          git diff --cached --quiet || (git commit -m "DABS $(TZ=Europe/Zurich date '+%F %H:%M')" && git push)
+          git fetch origin pro || exit 0
+          git checkout -B pro origin/pro
+          cp /tmp/dabs*.json .
+          git add dabs*.json
+          git diff --cached --quiet || (git commit -m "DABS $(TZ=Europe/Zurich date '+%F %H:%M')" && git push origin pro)

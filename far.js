@@ -12,19 +12,24 @@ if(!SET.gas.bittAdded){SET.gas.bittAdded=1;if(!SET.gas.sites.includes('bitterfel
 if(!SET.gas.stgAdded){SET.gas.stgAdded=1;if(!SET.gas.sites.includes('stuttgart'))SET.gas.sites.push('stuttgart')}
 if(!SET.gas.goal)SET.gas.goal='dist';
 const GSITES=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80},{id:'stuttgart',n:'Stuttgart (Cannstatter Wasen)',lat:48.7935,lon:9.2197,elev0:225}];
-const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
+const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={robust,dabsItems,safety,prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
 
 /* ---------- Daten ---------- */
 const FINEW=!(window.claude&&window.claude.use),rngW=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
 const WGRID=FINEW?{lats:rngW(43.5,51.5,0.5),lons:rngW(2,14,0.75)}:{lats:[43.5,44.5,45.5,46.5,47.5,48.5,49.5,50.5,51.5],lons:[2,3.5,5,6.5,8,9.5,11,12.5,14]},WPL=[950,925,900,850,800,700,600];
-const GGRID={lats:[38,41,44,47,50,53,56,59,62],lons:[-10,-6.5,-3,0.5,4,7.5,11,14.5,18,21.5,25,28.5,32]},GPL=[950,925,850,700,600,500];
-async function grid(G,pl,agl,extra,fd){
+/* Gasballon-Feld Europa: auf der eigenen Seite 1,5° × 2° (17 × 22 Punkte), im Claude-Artefakt grob 3° × 3,5° */
+const GGRID=FINEW?{lats:rngW(38,62,1.5),lons:rngW(-10,32,2)}:{lats:[38,41,44,47,50,53,56,59,62],lons:[-10,-6.5,-3,0.5,4,7.5,11,14.5,18,21.5,25,28.5,32]},GPL=[950,925,850,700,600,500];
+async function grid(G,pl,agl,extra,fd,model){
   const rows=[];for(let y=0;y<G.lats.length;y+=3){const la=G.lats.slice(y,y+3),pts=[];for(const a of la)for(const b of G.lons)pts.push([a,b]);
     const vars=(agl?B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat():[]).concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa','cloud_cover_'+p+'hPa']).flat()).concat(extra||[]);
-    const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'})));
+    const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'})));
     if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig'};for(let k=0;k<la.length;k++)rows.push(S.slice(k*G.lons.length,(k+1)*G.lons.length))}
   return B.buildField(rows,G.lats,G.lons,pl);
 }
+/* Gasvorrat und Verbrauch je Höhe für die Heissluft-Weitfahrt (nur wenn „Fahrzeit aus dem Gasvorrat begrenzen“ an ist) */
+function fuelOpt(F){try{if(!SET.hot||!SET.hot.useFuel||!window.BWE||!window.BWE.rateLh)return null;const X=W.liftFor('weit'),R=X.R,m=R.total,V=R.b.vol,L=R.fuelL;if(!(L>0&&V>0&&m>0))return null;
+  const T=(z,la,lo,t)=>{const v=F&&F.tt&&B.tempF?B.tempF(F,la,lo,z,t):null;return v!=null?v:15-6.5*z/1000};
+  return{L,res:L*(SET.hot.res||20)/100,T,rate:(Tc,z)=>{const r=window.BWE.rateLh(Tc,z,m,V);return r?r.lh:null}}}catch(e){return null}}
 async function weitField(){if(!FG.weit.F)FG.weit.F=await grid(WGRID,WPL,true);return FG.weit.F}
 function startEval(S,t){return S?B.evalHour(S,t,SET.th):null}
 
@@ -41,7 +46,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
     const POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
       const j=jobs[i],dk=new Date(j.tLand).toISOString().slice(0,10);if(!POT[dk]){const t0d=Math.min(...jobs.filter(q=>new Date(q.tLand).toISOString().slice(0,10)===dk).map(q=>q.t));POT[dk]=FAR.hotPot(F,S0.lat,S0.lon,t0d,Math.min(j.tLand+20*60000,t0d+W.hotMaxH(P.maxH)*36e5+36e5),{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf})}
-      const r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[dk]});r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
+      const r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[dk],fuel:fuelOpt(F)});r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
       if(r.ok){const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
         if(r.dist<P.target*0.8)up(2,'nur '+Math.round(r.dist)+' km');else if(r.dist<P.target)up(1,'nur '+Math.round(r.dist)+' km (Ziel '+P.target+')');
         if(r.dur<P.minH*3600000&&r.dist<P.target)up(1,'kürzer als '+P.minH+' h');
@@ -119,7 +124,7 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
       const j=jobs[i],S=j.s.id==='belp'?st.belp:W.S1(j.s.id),el=S&&S.elev!=null?S.elev:j.s.elev0;
       const pk=j.s.id+'|'+Math.floor(j.ss/864e5);if(!POT[pk]){const T=jobs.filter(q=>q.s.id===j.s.id&&Math.floor(q.ss/864e5)===Math.floor(j.ss/864e5)).map(q=>q.t);POT[pk]=FAR.hotPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.max(...T)+W.hotMaxH(P.nMaxH)*36e5,{maxAlt:P.maxAlt,clr:P.clr,sunBuf:null})}
-      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,K:60,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[pk]});
+      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,K:60,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[pk],fuel:fuelOpt(F)});
       r.i=i;r.site=j.s;r.off=j.off;r.ss=j.ss;judgeNight(r,S);res.push(r)}
     st.res=res;st.msg='';
   }catch(e){st.err=W.errText(e)}
@@ -163,9 +168,10 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
           return{p,score:Math.min(run,sp*P.maxH)}}).sort((x,y)=>y.score-x.score);
         const pick=[];for(const x of sc){if(pick.length>=P.cCand)break;if(pick.every(y=>B.dist(y.p.lat,y.p.lon,x.p.lat,x.p.lon)>25))pick.push(x)}
         for(const x of pick)jobs.push({p:x.p,t,tLand:su.set-P.sunBuf*60000})}}
-    const res=[];
+    const res=[],POTR={};
     for(let i=0;i<jobs.length;i++){if(i%2===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
-      const j=jobs[i],r=FAR.longSim(F,j.p.lat,j.p.lon,j.p.elev,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:50,inside,cloud:W.cloudOpt(),shear:W.shearLim()});
+      const j=jobs[i],pk=j.p.lat.toFixed(2)+'|'+j.p.lon.toFixed(2)+'|'+new Date(j.tLand).toISOString().slice(0,10);if(!POTR[pk]){try{POTR[pk]=FAR.hotPot(F,j.p.lat,j.p.lon,j.t,j.tLand+20*60000,{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf,inside,res:0.25})}catch(_){POTR[pk]=null}}
+      const r=FAR.longSim(F,j.p.lat,j.p.lon,j.p.elev,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:50,inside,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POTR[pk],fuel:fuelOpt(F)});
       r.i=i;r.site={id:'p'+i,n:placeTxt(j.p.lat,j.p.lon),lat:j.p.lat,lon:j.p.lon,elev0:j.p.elev};res.push(r)}
     /* Startwetter für die besten Kandidaten (ein Abruf für alle) */
     const top=res.filter(r=>r.ok).sort((x,y)=>y.dist-x.dist).slice(0,40);
@@ -228,7 +234,7 @@ function judgeGas(r,S){
   if(r.seaH)nm.push('Meer '+r.seaH.toFixed(1)+' h, danach noch '+r.leftH.toFixed(0)+' h Ballast');
   if(r.land.lon>=31||r.land.lat>=61.5||r.land.lon<=-9.5||r.land.lat<=38.5)up(1,'Windfeld endet – Fahrt evtl. länger möglich');
   if(FG.gas.idxAll){const al=airAlong(r),hd=al.filter(a=>a.inside&&a.sev==='hard'),wn=al.filter(a=>a.inside&&a.sev!=='hard');if(hd.length)up(2,'Klasse A/Verbot in Fahrhöhe: '+hd.map(a=>a.z.n).slice(0,2).join(', '));if(wn.length)nm.push(wn.length+' Lufträume in Fahrhöhe (Freigabe/Aktivierung)')}
-  nm.push('Lufträume nur DE, FR, AT, NL, BE, PL, CZ, DK, CH, IT; gesperrte Länder nicht geprüft');
+  nm.push('Lufträume nur DE, FR, AT, NL, BE, PL, CZ, DK, CH, IT'+((G.forbid||[]).length?'; gesperrt und gemieden: '+G.forbid.join(', ')+' (grobe Umrisse)':'; gesperrte Länder nicht geprüft'));
   r.lv=lv;r.notes=nm;
 }
 
@@ -356,7 +362,7 @@ function airAlong(r){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};
+const DET={};Object.assign(window.BWF,{GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));
@@ -442,6 +448,18 @@ function altChartG(p,F,o){
   for(let i=1;i<p.length;i++)s+='<line x1="'+X(p[i-1].t).toFixed(1)+'" y1="'+Y(p[i-1].alt).toFixed(1)+'" x2="'+X(p[i].t).toFixed(1)+'" y2="'+Y(p[i].alt).toFixed(1)+'" stroke="'+altColor(p[i].alt)+'" stroke-width="3.2" stroke-linecap="round" data-tip="'+esc(fHM(p[i].t)+' · '+Math.round(p[i].alt)+' m MSL ('+Math.round(p[i].alt/FT/100)*100+' ft)')+'"/>';
   return s+'</svg><div class="note">Linie = Fahrhöhe (Farbe nach Höhe), braun = Gelände unter dem Fahrweg, gestrichelt = vorsichtige Geländehülle. Grau = Wolken (dunkel ab '+cov+' % = in Wolken), rot/gelb hinterlegt = harte bzw. Freigabe-Lufträume über dem Fahrweg (Maus darüber = Klasse, Stelle, Frequenz).</div>';
 }
+/* ---------- Robustheit: denselben Steuerplan (Höhen je Zeitabschnitt) in anderen Modellen nachfahren ---------- */
+const RMOD=[['icon_seamless','ICON (DWD)'],['ecmwf_ifs025','ECMWF IFS'],['gfs_seamless','GFS (NOAA)']],RFLD={};
+async function robust(sel){const r=DET[sel],box=$('#rob-'+sel.slice(1));if(!r||!box||!r.path)return;
+  const gas=r.kind==='gas',G=gas?GGRID:WGRID,pl=gas?GPL:WPL,p=r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:(q.ft||0)*FT}));
+  const S=planSegs(p),segs=S.map(s=>({t0:s.t0,t1:s.t1,z:s.z}));segs[segs.length-1].t1=p[p.length-1].t+1;const l0=p[0],le=p[p.length-1],D0=B.distG(l0.lat,l0.lon,le.lat,le.lon),rows=[];
+  for(const[m,n]of RMOD){box.innerHTML='<div class="note">Lade '+n+' …</div>';const k=m+'|'+(gas?'g':'w');
+    try{if(!RFLD[k])RFLD[k]=await grid(G,pl,!gas,null,8,m);const e=B.replay(RFLD[k],l0.lat,l0.lon,segs,le.t);rows.push({n,e,d:B.distG(l0.lat,l0.lon,e.lat,e.lon),off:B.distG(le.lat,le.lon,e.lat,e.lon),out:e.out})}
+    catch(err){rows.push({n,err:W.errText(err)})}}
+  const ok=rows.filter(x=>x.d!=null&&!x.out),good=ok.filter(x=>x.d>=0.8*D0).length;
+  box.innerHTML='<h3>Steuerplan in anderen Modellen</h3><div class="tw"><table><tr><th>Modell</th><th>Endpunkt</th><th>Distanz</th><th>Abstand zum geplanten Landeort</th></tr><tr><td><b>Plan</b></td><td>'+placeTxt(le.lat,le.lon)+'</td><td><b>'+Math.round(D0)+' km</b></td><td>–</td></tr>'+
+    rows.map(x=>x.err?'<tr><td>'+esc(x.n)+'</td><td colspan="3" class="note">'+esc(x.err)+'</td></tr>':'<tr><td>'+esc(x.n)+'</td><td>'+(x.out?'verlässt das Windfeld':placeTxt(x.e.lat,x.e.lon))+'</td><td>'+Math.round(x.d)+' km</td><td>'+Math.round(x.off)+' km</td></tr>').join('')+'</table></div>'+
+    '<div class="box l'+(good===ok.length&&ok.length?0:good>=ok.length/2?1:2)+'">Die Taktik trägt in <b>'+good+' von '+ok.length+'</b> weiteren Modellen auf mindestens 80 % der geplanten Distanz. '+(good<ok.length?'Wo sie abfällt, hängt die Fahrt an Details der Prognose – Höhenwechsel im Flug an den Windmessungen orientieren.':'Die Fahrt ist robust gegen Modellfehler.')+'</div>'}
 /* ---------- Steuerplan: Fahrt in Abschnitte gleicher Höhe zerlegen und für jeden Wechsel prüfen, was er 1 h früher oder später kostet ---------- */
 function planSegs(p){const S=[];
   for(const q of p){const s=S[S.length-1];if(s&&Math.abs(s.z-q.alt)<200){s.t1=q.t;s.zs.push(q.alt);s.z=s.zs.reduce((a,b)=>a+b,0)/s.zs.length;s.q1=q}else S.push({t0:q.t,t1:q.t,z:q.alt,zs:[q.alt],q0:q,q1:q})}
@@ -479,6 +497,33 @@ function routeExtra(r,F,o){
     '<div class="note">Spalten = Ort des Ballons zur jeweiligen Zeit ('+(gas?'alle 3 h':dur>6?'stündlich':'alle 30 min')+'), Wind und Wolken aus dem Modellfeld der Berechnung.</div>';
   return'<div class="routex">'+h+'</div>';
 }
+/* ---------- Sicherheit entlang der Fahrt: Vereisung, Leewellen/Rotoren, Sauerstoff ---------- */
+function safety(r,wx){const out=[],cov=(SET.cloud&&SET.cloud.cov)||60,P=r.path.map(q=>({t:q.t,lat:q.lat,lon:q.lon,alt:q.alt!=null?q.alt:(q.ft||0)*FT}));
+  /* Vereisung: Fahrhöhe in Wolken bei 0 bis −20 °C */
+  const ice=(wx||[]).filter(x=>x&&x.lb&&x.lb.cc>=cov&&x.lb.T<=0&&x.lb.T>=-20);
+  if(ice.length)out.push([2,'Vereisungsgefahr: Fahrhöhe in Wolken bei '+Math.round(Math.max(...ice.map(x=>x.lb.T)))+' bis '+Math.round(Math.min(...ice.map(x=>x.lb.T)))+' °C ('+ice.map(x=>fHM(x.p.t)).slice(0,4).join(', ')+'). Hülle, Brenner und Ventile können vereisen.']);
+  /* Leewellen/Rotoren: über Gebirge, Wind auf Kammhöhe stark und quer zum Kamm, stabile Schichtung darüber */
+  const lee=[];for(const x of wx||[]){if(!x||!x.lev||x.lev.length<3)continue;const tm=B.terrMax(x.p.lat,x.p.lon);if(tm==null||tm<1500)continue;
+    const L=x.lev,ip=(z,k)=>{for(let i=1;i<L.length;i++)if(z<=L[i].z){const a=L[i-1],b=L[i],w=B.clamp((z-a.z)/((b.z-a.z)||1),0,1);return a[k]!=null&&b[k]!=null?a[k]+(b[k]-a[k])*w:null}return L[L.length-1][k]};
+    const ws=ip(tm,'ws'),wd=ip(tm,'wd'),T1=ip(tm,'T'),T2=ip(tm+2000,'T');if(ws==null||wd==null||T1==null||T2==null)continue;
+    const cross=Math.abs(Math.cos(wd*B.R))*ws,lapse=(T1-T2)/2;if(ws>=40&&cross>=30&&lapse<5)lee.push({t:x.p.t,ws,lapse,tm})}
+  if(lee.length){const m=lee.reduce((a,b)=>b.ws>a.ws?b:a);out.push([m.ws>=60?2:1,'Leewellen/Rotoren möglich: Wind auf Kammhöhe ('+Math.round(m.tm)+' m) bis '+Math.round(m.ws)+' km/h quer zum Kamm bei stabiler Schichtung ('+m.lapse.toFixed(1)+' K/km) – Turbulenz im Lee, starke Ab- und Aufwinde ('+lee.map(x=>fHM(x.t)).slice(0,3).join(', ')+').'])}
+  /* DABS: aktive Gebiete (Schiessen, Drohnen, TEMPO-Zonen) entlang der Fahrt – landesweite Meldungen (Radius ab 100 km) nur als Liste */
+  const D=dabsItems(),hit=new Map();
+  for(const it of D){if(it.r>=100)continue;const f0=Date.parse(it.from),t0=Date.parse(it.to);
+    for(const q of P){if(q.t<f0||q.t>t0)continue;if(B.dist(q.lat,q.lon,it.lat,it.lon)>it.r+1)continue;const g=it.lo.agl||it.hi.agl?(B.elev(q.lat,q.lon)||0):0,lo=it.lo.m+(it.lo.agl?g:0),hi=it.hi.m+(it.hi.agl?g:0);if(q.alt>=lo-100&&q.alt<=hi+100){hit.set(it.id,{it,t:q.t});break}}}
+  for(const{it,t}of hit.values())out.push([1,'DABS '+it.id+' ('+it.from.slice(11,16)+'–'+it.to.slice(11,16)+' UTC, '+(it.lo.fl?'FL'+it.lo.fl:it.lo.m+' m')+'–'+(it.hi.fl?'FL'+it.hi.fl:it.hi.m+' m')+') berührt um '+fHM(t)+': '+it.txt.slice(0,140)]);
+  /* Sauerstoff (EASA, vereinfacht): über 13 000 ft immer, über 10 000 ft ab 30 min */
+  let above=0,mx=0;for(let i=1;i<P.length;i++){if(P[i].alt>3048)above+=(P[i].t-P[i-1].t);mx=Math.max(mx,P[i].alt)}
+  if(mx>3962)out.push([1,'Sauerstoff nötig: Fahrt bis '+Math.round(mx)+' m ('+Math.round(mx/FT/100)*100+' ft), über 13 000 ft immer Sauerstoff.']);
+  else if(above>30*6e4)out.push([1,'Sauerstoff nötig: '+Math.round(above/6e4)+' min über 10 000 ft (3050 m) – ab 30 min Pflicht.']);
+  else if(mx>3048)out.push([0,'Kurz über 10 000 ft ('+Math.round(above/6e4)+' min) – Sauerstoff mitnehmen empfohlen.']);
+  return out}
+/* DABS-Dateien (heute/morgen) einmal laden; die tägliche Aktion auf GitHub legt sie ab */
+let DABS=null;function dabsItems(){if(!DABS){DABS=[];for(const n of['dabs.json','dabs_next.json'])fetch(n,{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&Array.isArray(j.items)){DABS.push(...j.items);DABS.meta=(DABS.meta||[]).concat({date:j.date,version:j.version,stand:j.stand})}}).catch(()=>{})}return DABS}
+dabsItems();
+function safetyHtml(r,wx){const s=safety(r,wx);if(!s.length)return'<div class="box l0" style="margin:8px 0"><b>Sicherheit entlang der Fahrt:</b> keine Hinweise auf Vereisung, Leewellen oder Sauerstoffbedarf.</div>';
+  const lv=Math.max(...s.map(x=>x[0]));return'<div class="box l'+lv+'" style="margin:8px 0"><b>Sicherheit entlang der Fahrt</b><ul style="margin:4px 0 0 18px;padding:0">'+s.map(x=>'<li>'+esc(x[1])+'</li>').join('')+'</ul><div class="note">Aus dem Modell an den Wetterpunkten der Route. Vereisung: Wolken ab '+((SET.cloud&&SET.cloud.cov)||60)+' % bei 0 bis −20 °C auf Fahrhöhe. Leewellen: Gelände über 1500 m, Wind auf Kammhöhe ab 40 km/h, davon mind. 30 km/h quer zum Alpenkamm, Temperaturabnahme darüber unter 5 K/km. Sauerstoff nach EASA (vereinfacht). DABS: '+(dabsItems().meta&&dabsItems().meta.length?dabsItems().meta.map(m=>m.date+' V'+m.version).join(', '):'noch nicht geladen')+' – ersetzt nicht das offizielle Briefing.</div></div>'}
 function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   el=el||$('#g-detail');if(!el)return;const f0=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0),ftr=m=>Math.round(m/FT/100)*100;
   let h='<div class="card"><h2>'+esc(r.title||('Fahrt '+fDH(r.t0)))+'</h2><div class="row" style="justify-content:space-between"><div class="note">Start '+fDH(r.t0)+' · Landung '+fDH(r.land.t)+' · '+Math.round(r.dist)+' km · Dauer '+hm(r.land.t-r.t0)+'</div><button class="pri" data-gpxd="'+sel+'">⬇ GPX speichern</button></div><div class="note" data-gpxm="'+sel+'"></div>';
@@ -488,6 +533,9 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
     if(lk&&w0){const X=W.liftFor(lk),R=X.R,c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
       h+='<div class="box l'+c+' liftline"><b>Tragkraft für diese Fahrt</b> ('+esc(R.b.id)+', '+(1+R.pax.length)+' Pers., '+esc(R.parts.join(', ')||'keine Flaschen')+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m (höchster Punkt) · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg'+(R.mtowOk?'':' <b>(über MTOW!)</b>')+' · <a href="#lift">Ballon und Gewichte im Reiter Tragkraft</a></div>'}}
   try{const F=r.F||fieldFor(sel);if(F)h+=planHtml(r,F)}catch(e){}
+  h+='<div class="row" style="margin:8px 0"><button data-brief="'+sel+'">Briefing drucken / PDF</button><button data-crew="'+sel+'">Link für die Crew</button><span class="note" id="crew-'+sel.slice(1)+'"></span></div>';
+  if(wx)h+='<div id="rob-'+sel.slice(1)+'"><button data-robust="'+sel+'">Steuerplan mit anderen Modellen prüfen</button> <span class="note">ICON, ECMWF, GFS – zeigt, ob die Taktik auch dort trägt (lädt 3 Windfelder)</span></div>';
+  if(wx)try{h+=safetyHtml(r,wx)}catch(e){}
   try{const F=r.F||fieldFor(sel);if(F)h+=routeExtra(r,F,{idx:r.idx||FG.gas.idx||chIdx(),noAlt:r.noAlt,ceil:r.ceil})}catch(e){h+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}
   if(err)h+='<div class="box l1">Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
   h+='<h3>Vertikalprofil</h3>'+profSvg(r,wx,air);
@@ -512,6 +560,7 @@ async function showBorder(){const m=SET.far.mode;if(!W.mapW)return;if(!isReg(m))
   try{await grenzen()}catch(e){return}const L=borderLines(m);if(!L.length)return;const pts=L[0].pts;W.mapW.setOverlay({lines:L,marks:[]},window.boundsOf(pts,0.15,0.1),'grenze'+m)}
 function bindFar(){
   document.addEventListener('click',e=>{const t=e.target;
+    {const rb=t&&t.closest&&t.closest('[data-robust]');if(rb){robust(rb.dataset.robust);return}}
     const gd=t.closest&&t.closest('[data-gpxd]');if(gd){const r=DET[gd.dataset.gpxd];if(r){const m=document.querySelector('[data-gpxm="'+gd.dataset.gpxd+'"]');W.saveFile(W.gpxName((r.kind==='gas'?'gasfahrt-':'fahrt-')+((r.site&&r.site.n)||'').split(' (')[0],r.t0),B.gpxMulti(r.title||'Fahrt',[{name:r.title||'Fahrt',path:r.path}]),'application/gpx+xml',m)}return}
     if(t.closest('#w-run'))runMode();else if(t.closest('#g-run'))runGas();
     

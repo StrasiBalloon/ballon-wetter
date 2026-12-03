@@ -31,7 +31,16 @@ function isLand(lat,lon){const j=LAND.j;if(!j)return null;const r=Math.floor((la
 
 /* ---------- Gasballon: Ballast und Grenzen (Race Control / Flughandbuch NL-STU) ---------- */
 const SIZES=[280,380,510,640,840,1000],MINB={280:30,380:45,510:45,640:60,840:60,1000:75},MAXM={280:319,380:433,510:581,640:729,840:957,1000:1140},TOT={280:102,380:119,510:143,640:165,840:186,1000:140};
-const FT=0.3048,GAS0={volume:1000,crew:2,ballastKg:700,reserveKg:25,lowH:100,maxFt:10000,minH:12,goodH:24,maxH:72,seaReserveH:3,moonMin:50,launchWind:22,launchGust:28};
+const FT=0.3048,GAS0={volume:1000,crew:2,ballastKg:700,reserveKg:25,lowH:100,maxFt:10000,minH:12,goodH:24,maxH:72,seaReserveH:3,moonMin:50,launchWind:22,launchGust:28,sunsetPct:2,forbid:['BY','RU','UA']};
+/* Gebiete, in die beim Gasballon nicht gefahren werden darf (Gordon-Bennett-Reglement der letzten Jahre). Grobe Umrisse (± 20 km) –
+   massgebend sind Reglement und Briefing. [lat,lon]-Ringe. */
+const FORBID={
+  BY:[[51.5,23.6],[52.1,23.2],[52.7,23.9],[53.9,23.5],[54.3,25.5],[55.2,26.6],[55.7,28.2],[56.1,28.7],[55.6,30.9],[54.8,30.8],[54.2,31.8],[53.8,32.7],[53.2,32.5],[53.1,31.4],[52.1,31.8],[51.5,30.6],[51.3,30.2],[51.5,29.2],[51.4,27.8],[51.6,26.0],[51.9,25.0],[51.6,24.0]],
+  RU:[[70,31],[72,60],[42,60],[43.4,39.9],[45.2,37.3],[46.1,38.2],[47.3,38.3],[49.0,40.1],[50.0,37.6],[50.4,35.6],[51.2,35.4],[51.6,34.2],[52.3,33.8],[52.3,31.8],[53.1,31.4],[53.2,32.5],[53.8,32.7],[54.2,31.8],[54.8,30.8],[55.6,30.9],[56.1,28.7],[56.4,28.2],[57.5,27.8],[58.0,27.5],[59.4,28.0],[60.5,27.8],[61.4,29.6],[62.9,31.5],[64.5,29.6],[66.0,29.9],[68.4,28.4],[69.7,30.0]],
+  RUK:[[54.33,19.6],[54.36,22.79],[54.97,22.84],[55.08,22.0],[55.29,21.27],[55.2,20.5],[54.95,19.95],[54.6,19.6]],
+  UA:[[51.5,23.6],[51.6,24.0],[51.9,25.0],[51.6,26.0],[51.4,27.8],[51.5,29.2],[51.3,30.2],[51.5,30.6],[52.1,31.8],[52.3,31.8],[52.3,33.8],[51.6,34.2],[51.2,35.4],[50.4,35.6],[50.0,37.6],[49.0,40.1],[47.3,38.3],[46.1,38.2],[45.2,36.6],[44.4,33.4],[45.4,29.7],[46.4,30.0],[47.2,29.1],[48.3,27.5],[48.0,26.6],[47.7,25.0],[47.95,23.2],[48.4,22.2],[49.0,22.6],[50.4,24.0]]};
+function inPoly(R,lat,lon){let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++){const a=R[i],b=R[j];if(((a[0]>lat)!==(b[0]>lat))&&lon<(b[1]-a[1])*(lat-a[0])/(b[0]-a[0])+a[1])c=!c}return c}
+function forbidden(lat,lon,list){if(!list||!list.length)return null;for(const k of list){if(FORBID[k]&&inPoly(FORBID[k],lat,lon))return k;if(k==='RU'&&inPoly(FORBID.RUK,lat,lon))return k}return null}
 function rho(ft){const h=Math.min(ft,36000)*FT,T=288.15-0.0065*h,p=101325*Math.pow(T/288.15,5.2559);return p/(287.05*T)}
 function tier(v){for(const s of SIZES)if(v<=s*1.05)return s;return 1000}
 function maxBallast(s){const k=tier(s.volume);return Math.max(0,Math.round(MAXM[k]-TOT[k]-s.crew*77-10))}
@@ -54,7 +63,8 @@ function gasSim(F,lat0,lon0,t0,s0,opt){
   const s=Object.assign({},GAS0,s0),k=rateK(s),Mend=fixMass(s)+s.reserveKg,dt=1800,K=(opt&&opt.K)||70,maxFt=Math.min(s.maxFt,GLEV[GLEV.length-1]);
   const tEnd=Math.min(t0+s.maxH*3600000,F.tv1);const levels=GLEV.filter(f=>f<=maxFt);
   const elevAt=(a,b)=>{const e=B.elev?B.elev(a,b):null;return e==null?0:e};
-  const root0={lat:lat0,lon:lon0,ft:levels[0],M:mass0(s),t:t0,par:null,sea:0,seaSeen:false,best:null,d:0};
+  const sF=opt&&opt.startFt?levels.reduce((a,b)=>Math.abs(b-opt.startFt)<Math.abs(a-opt.startFt)?b:a,levels[0]):levels[0];
+  const root0={lat:lat0,lon:lon0,ft:sF,M:mass0(s),t:t0,par:null,sea:0,seaSeen:false,best:null,d:0};
   let beam=[root0],bestAll=null,steps=0;const nStep=Math.floor((tEnd-t0)/1000/dt);
   for(let i=0;i<nStep;i++){
     const decide=i%6===0,next=[];
@@ -63,9 +73,13 @@ function gasSim(F,lat0,lon0,t0,s0,opt){
       for(const ft of opts){
         let M=n.M;const z=ft*FT;
         if(ft>n.ft&&ft>1800){const c=carry(ft,s);if(M>c)M=c}
-        M*=Math.exp(-k*dt/3600);if(M<=Mend)continue;
+        M*=Math.exp(-k*dt/3600);
+        /* Sonnenuntergang: das Gas kühlt ab, der Ballon verliert seine Überhitzung – Ballast in % der Masse */
+        if(s.sunsetPct&&sunElev(n.lat,n.lon,n.t)>0&&sunElev(n.lat,n.lon,n.t+dt*1000)<=0)M-=M*s.sunsetPct/100;
+        if(M<=Mend)continue;
         const t=n.t,w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
+        if(s.forbid&&forbidden(p[0],p[1],s.forbid))continue;
         if(opt&&opt.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?null:n.ft*FT,z,t,opt.cloud)||B.cloudF(F,p[0],p[1],z,t+dt*1000)>=opt.cloud.cov))continue;
         const g=elevAt(p[0],p[1]);if(z<g+300)continue;
         if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1);if(h.hard)continue}
@@ -88,14 +102,14 @@ function gasSim(F,lat0,lon0,t0,s0,opt){
   const path=[];for(let n=bestAll.node;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.ft*FT,ft:n.ft,t:n.t,sea:isLand(n.lat,n.lon)===false,M:n.M});path.reverse();
   let seaH=0,maxSea=0,cur=0;for(const p of path){if(p.sea){cur+=0.5;seaH+=0.5;maxSea=Math.max(maxSea,cur)}else cur=0}
   const used=mass0(s)-bestAll.M;
-  return{ok:true,t0,land:{lat:bestAll.lat,lon:bestAll.lon,t:bestAll.t},mtn:!!bestAll.mtn,dist:bestAll.d,dur:bestAll.t-t0,leftH:bestAll.left,ballastUsed:used,ballastLeft:bestAll.M-fixMass(s),seaH,maxSea,path,maxFt:Math.max.apply(null,path.map(p=>p.ft))};
+  return{ok:true,t0,land:{lat:bestAll.lat,lon:bestAll.lon,t:bestAll.t},mtn:!!bestAll.mtn,dist:B.distG?B.distG(lat0,lon0,bestAll.lat,bestAll.lon):bestAll.d,dur:bestAll.t-t0,leftH:bestAll.left,ballastUsed:used,ballastLeft:bestAll.M-fixMass(s),seaH,maxSea,path,maxFt:Math.max.apply(null,path.map(p=>p.ft))};
 }
 
 /* ---------- Heissluft-Weitfahrt: Strahlsuche über Fahrhöhe (Entscheid alle 30 min), Landung bei Tag an Land ---------- */
 function longSim(F,lat0,lon0,elev0,t0,o){
   const dt=600,K=o.K||90,tEnd=Math.min(t0+o.maxH*3600000,o.tLand,F.tv1+1800000),alts=[];for(let a=600;a<=o.maxAlt;a+=300)alts.push(a);
   const terr=(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return g==null?(B.DEM&&B.DEM.grids.length&&B.elev(a,b)!=null?B.elev(a,b):1300):g};
-  const root0={lat:lat0,lon:lon0,alt:elev0,t:t0,par:null,d:0,wn:null};let beam=[root0],best=null;
+  const root0={lat:lat0,lon:lon0,alt:elev0,t:t0,par:null,d:0,wn:null,fuel:o.fuel?o.fuel.L:null};let beam=[root0],best=null;
   const N=Math.floor((tEnd-t0)/1000/dt);
   for(let i=0;i<N;i++){const next=[];
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
@@ -107,7 +121,9 @@ function longSim(F,lat0,lon0,elev0,t0,o){
         if(o.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?elev0:n.alt,a,t,o.cloud)||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
         const g=terr(p[0],p[1]);if(i>0&&a<g+o.clr)continue;
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
-        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:B.dist(lat0,lon0,p[0],p[1]),wn,g})}}
+        /* Höhe kostet Gas: Verbrauch je Schritt aus Lufttemperatur und Höhe (Eco-Physik, an eurer Referenzfahrt geeicht) plus 1 l je 100 m Steigen */
+        let fuel=null;if(o.fuel){const T=o.fuel.T(z,p[0],p[1],t),lh=o.fuel.rate(T,z);if(lh==null)continue;fuel=n.fuel-lh*dt/3600-Math.max(0,z-(i===0?elev0:n.alt))/100;if(fuel<o.fuel.res)continue}
+        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel})}}
     if(!next.length)break;
     const buck=new Map();for(const c of next){const key=Math.round(c.lat*10)+'|'+Math.round(c.lon*7)+'|'+c.alt,q=buck.get(key);if(!q||c.d>q.d)buck.set(key,c)}
     const pot=o.pot;for(const c of buck.values()){const pv=pot?pot.at(c.lat,c.lon,c.t):NaN,w3=(c.wn?c.wn.length:0)*3;c.sc=(pv===pv?Math.max(pv,c.d):c.d)-w3;c.sg=c.d-w3}
@@ -116,17 +132,17 @@ function longSim(F,lat0,lon0,elev0,t0,o){
       if(isLand(c.lat,c.lon)===true&&(o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000)){c.v=landVal(c.d,c.lat,c.lon);if(!best||c.v>best.v)best=c}}
   }
   if(!best)return{ok:false,t0,why:'keine Landung an Land gefunden'};
-  const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn});path.reverse();
+  const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});path.reverse();
   const at=h=>{let q=null;for(const p of path)if(p.t-t0<=h*3600000)q=p;return q?B.dist(lat0,lon0,q.lat,q.lon):0};
-  return{ok:true,t0,path,end:path[path.length-1],mtn:best.v<best.d,dist:best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt))};
+  return{ok:true,t0,path,end:path[path.length-1],fuelLeft:best.fuel,mtn:best.v<best.d,dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt))};
 }
 
 /* Vorausschau-Felder je Startort: Gasballon (Landung an Land, Sonne höher als −6°: von der bürgerlichen Morgen- bis zur bürgerlichen Abenddämmerung) und Heissluft-Weitfahrt (Landung an Land vor Sonnenuntergang) */
-function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT);
-  return B.potential(F,{t0,t1,dtH:1,res:0.5,levels,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
+function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid;
+  return B.potential(F,{t0,t1,dtH:1,res:0.5,levels,block:fb&&fb.length?(a,b)=>!!forbidden(a,b,fb):null,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
     term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
-  return B.potential(F,{t0,t1,dtH:0.5,res:0.2,levels,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
-    term:(a,b,t)=>{if(isLand(a,b)===false)return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
-root.FAR={moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot,hiMtn};
+  return B.potential(F,{t0,t1,dtH:0.5,res:o.res||0.2,levels,block:o.inside?(a,b)=>!o.inside(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
+    term:(a,b,t)=>{if(isLand(a,b)===false||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
+root.FAR={moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot,hiMtn,forbidden,FORBID};
 })(typeof window!=='undefined'?window:globalThis);
