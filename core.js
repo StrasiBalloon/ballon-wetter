@@ -55,7 +55,7 @@ const windVars=pl=>[].concat(...AGL.map(a=>['wind_speed_'+a+'m','wind_direction_
 const FC='https://api.open-meteo.com/v1/forecast?';
 function urlSurface(sites){return FC+qs({latitude:sites.map(s=>s.lat).join(','),longitude:sites.map(s=>s.lon).join(','),hourly:SURF.join(','),daily:'sunrise,sunset',forecast_days:8,wind_speed_unit:'kmh',timezone:TZ})}
 function urlProfile(s){return FC+qs({latitude:s.lat,longitude:s.lon,hourly:windVars(PL_PROF).concat(PL_PROF.map(p=>'cloud_cover_'+p+'hPa'),['freezing_level_height','cloud_cover_low','cloud_cover_mid','cloud_cover_high']).join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:TZ})}
-function urlField(pts,model,pl){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:windVars(pl).concat(pl.map(p=>'cloud_cover_'+p+'hPa')).join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'})}
+function urlField(pts,model,pl,fd){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:windVars(pl).concat(pl.map(p=>'cloud_cover_'+p+'hPa')).join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'})}
 const FOG_PL=[1000,975,950,925,900,850];
 function urlLanding(pts){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:['temperature_2m','dew_point_2m','relative_humidity_2m','visibility','cloud_cover_low','precipitation','wind_speed_10m','wind_gusts_10m','wind_direction_10m'].concat(...FOG_PL.map(p=>['relative_humidity_'+p+'hPa','geopotential_height_'+p+'hPa'])).join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'})}
 
@@ -137,6 +137,12 @@ function blendWind(F,lat,lon,z,t){
     u+=p.share*a;v+=p.share*b;W+=p.share}
   return W?[u/W,v/W]:[0,0];
 }
+/* Windscherung: liefert eine Funktion (z0,z1) → grösste Windänderung (Vektor, km/h) über 300 m zwischen z0 und z1 an diesem Ort/Zeitpunkt.
+   Damit steigt/sinkt die Rechnung nicht durch Scherschichten (z. B. von 20 auf 150 km/h), die Turbulenz bringen. */
+function shearFn(F,lat,lon,t,zLo,zHi){const st=150,z0=Math.floor(zLo/st)*st,n=Math.max(2,Math.ceil((zHi-z0)/st)+3),W=[];
+  const w=k=>W[k]||(W[k]=windF(F,lat,lon,z0+k*st,t));
+  return(a,b)=>{const lo=Math.min(a,b),hi=Math.max(a,b);if(hi-lo<1)return 0;let m=0;const k0=Math.max(0,Math.floor((lo-z0)/st)),k1=Math.min(n,Math.ceil((hi-z0)/st));
+    for(let k=k0;k+2<=Math.max(k1,k0+2);k++){const p=w(k),q=w(k+2);m=Math.max(m,Math.hypot(q[0]-p[0],q[1]-p[1])*3.6)}return m}}
 function windF(F,lat,lon,z,t){
   if(F.blend)return blendWind(F,lat,lon,z,t);
   const ny=F.lats.length,nx=F.lons.length;
@@ -426,7 +432,7 @@ function buildPlain(o){
 }
 
 /* ---------- Luftraum ---------- */
-const CATS=[['A','Klasse A (TMA/CTA Mailand): VFR verboten','hard'],['P','Verbotszonen (P)','hard'],['MIL','Malpensa / Linate / Bergamo (CTR, ATZ)','hard'],['CTR','übrige Kontrollzonen & ATZ (Freigabe nötig)','warn'],['TMA','TMA/CTA Klasse C/D (Freigabe nötig)','warn'],['R','Beschränkungszonen / TSA / TRA','warn'],['MATZ','militärische Flugplatzzonen','warn'],['Q','Gefahrenzonen (zeitweise aktiv)','off'],['E','Klasse E (Funk/Transponder)','off']];
+const CATS=[['A','Klasse A (TMA/CTA Mailand) – liegt über der ganzen Ebene, Standard: ignorieren','off'],['P','Verbotszonen (P)','hard'],['MIL','Malpensa / Linate / Bergamo (CTR, ATZ)','hard'],['CTR','übrige Kontrollzonen & ATZ (Freigabe nötig)','warn'],['TMA','TMA/CTA Klasse C/D (Freigabe nötig)','warn'],['R','Beschränkungszonen / TSA / TRA','warn'],['MATZ','militärische Flugplatzzonen','warn'],['Q','Gefahrenzonen (zeitweise aktiv)','off'],['E','Klasse E (Funk/Transponder)','off']];
 function prepZones(zones,cat,margin,ceil){
   const out=[];
   for(const z of zones){const sev=cat[z.k]||'off';if(sev==='off')continue;if(z.f>=ceil&&!z.fa)continue;
@@ -476,13 +482,14 @@ function descend(o,n){
 function simulate(o){
   const F=o.F,dt=600,pl=o.plain,sunSet=o.sunSet,tLim=Math.min(o.t0+o.maxH*3600000,sunSet-o.sunBuf*60000),N=Math.floor((tLim-o.t0)/600000);
   const root={lat:o.lat,lon:o.lon,alt:o.elev+10,t:o.t0,par:null,pen:0,d:pl.d(o.lat,o.lon),mx:o.elev+10};root.s=root.d;
-  let beam=[root];const cand=[];let best=root,pruneT=0,pruneZ=0,pruneC=0;
+  let beam=[root];const cand=[];let best=root,pruneT=0,pruneZ=0,pruneC=0,pruneS=0;
   for(let k=1;k<=N;k++){
     const nx=new Map();
     for(const n of beam){
       let last=null;
       for(let j=-3;j<=3;j++){
         const a=clamp(n.alt+j*300,o.elev+10,o.ceil);if(a===last)continue;last=a;
+        if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=shearFn(F,n.lat,n.lon,n.t,o.elev,o.ceil));if(sf(n.alt,a)>o.shear){pruneS=(pruneS||0)+1;continue}}
         const w=windF(F,n.lat,n.lon,(n.alt+a)/2,n.t+dt*500),p=advance(n.lat,n.lon,w[0],w[1],dt),lat=p[0],lon=p[1];
         if(!pl.inside(lat,lon))continue;
         if(o.cloud&&(cloudBlock(F,n.lat,n.lon,n.alt,a,n.t,o.cloud)||cloudF(F,lat,lon,a,n.t+dt*1000)>=o.cloud.cov)){pruneC=(pruneC||0)+1;continue}
@@ -516,14 +523,14 @@ function simulate(o){
   if(!ok){chosen=best;land={pts:[],end:best,warn:[],ok:false};
     const top=Object.entries(reasons).sort((a,b)=>b[1]-a[1])[0];
     why=top?top[0]:(best.d>6?'flaches Gelände in Italien nicht erreicht (noch '+Math.round(best.d)+' km)':'keine zulässige Landung gefunden');
-    if(beam.length===0||best===root)why=pruneC>pruneT+pruneZ?'kein wolkenfreier Weg (Wolken in Fahrhöhe)':'kein zulässiger Weg (Gelände/Luftraum/Windfeld)'}
+    if(beam.length===0||best===root)why=pruneC>pruneT+pruneZ+pruneS?'kein wolkenfreier Weg (Wolken in Fahrhöhe)':pruneS>pruneT+pruneZ?'nur durch starke Windscherung (Turbulenz) möglich':'kein zulässiger Weg (Gelände/Luftraum/Windfeld)'}
   const path=[];for(let n=chosen;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,tw:n.tw,rq:n.rq,tm:n.tm,mt:n.mt});path.reverse();
   land.pts.forEach(p=>path.push(p));
   const warns=new Set(land.warn);path.forEach(p=>{if(p.wn)p.wn.forEach(x=>warns.add(x))});
   for(let i=0;i<path.length;i++){const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],s=(b.t-a.t)/1000||1;path[i].u=(b.lon-a.lon)*111320*Math.cos(path[i].lat*R)/s;path[i].v=(b.lat-a.lat)*111320/s;path[i].it=isIt(path[i].lat,path[i].lon)}
   const e=path[path.length-1],itN=path.find(p=>p.it),mtP=path.filter(p=>p.mt);
   return{needMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm+p.rq)):0,twMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tw)):0,rqMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.rq)):0,topMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm)):0,t0:o.t0,ok,why,path,end:e,sunSet,tLim,warns:[...warns],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),dur:e.t-o.t0,itAfter:itN?itN.t-o.t0:null,dBest:best.d,depth:ok?land.depth:null,
-    dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ,pruneC}};
+    dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ,pruneC,pruneS}};
 }
 /* mehrere Spuren in einer GPX-Datei (z. B. Trajektorien je Modell); Punkte {lat,lon,alt (m) oder ft,t} */
 function gpxMulti(name,tracks){
@@ -586,6 +593,6 @@ function osmParseApi(j){
 }
 
 root.B={blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

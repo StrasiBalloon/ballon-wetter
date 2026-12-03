@@ -12,10 +12,11 @@ if(!SET.gas.bittAdded){SET.gas.bittAdded=1;if(!SET.gas.sites.includes('bitterfel
 if(!SET.gas.stgAdded){SET.gas.stgAdded=1;if(!SET.gas.sites.includes('stuttgart'))SET.gas.sites.push('stuttgart')}
 if(!SET.gas.goal)SET.gas.goal='dist';
 const GSITES=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80},{id:'stuttgart',n:'Stuttgart (Cannstatter Wasen)',lat:48.7935,lon:9.2197,elev0:225}];
-const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
+const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
 
 /* ---------- Daten ---------- */
-const WGRID={lats:[43.5,44.5,45.5,46.5,47.5,48.5,49.5,50.5,51.5],lons:[2,3.5,5,6.5,8,9.5,11,12.5,14]},WPL=[950,925,900,850,800,700,600];
+const FINEW=!(window.claude&&window.claude.use),rngW=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
+const WGRID=FINEW?{lats:rngW(43.5,51.5,0.5),lons:rngW(2,14,0.75)}:{lats:[43.5,44.5,45.5,46.5,47.5,48.5,49.5,50.5,51.5],lons:[2,3.5,5,6.5,8,9.5,11,12.5,14]},WPL=[950,925,900,850,800,700,600];
 const GGRID={lats:[38,41,44,47,50,53,56,59,62],lons:[-10,-6.5,-3,0.5,4,7.5,11,14.5,18,21.5,25,28.5,32]},GPL=[950,925,850,700,600,500];
 async function grid(G,pl,agl,extra,fd){
   const rows=[];for(let y=0;y<G.lats.length;y+=3){const la=G.lats.slice(y,y+3),pts=[];for(const a of la)for(const b of G.lons)pts.push([a,b]);
@@ -38,7 +39,7 @@ async function runWeit(){
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){const tt=Date.parse(S.daily.time[d]+'T12:00:00Z'),su=B.sunTimes(tt,S0.lat,S0.lon);
       for(let t=Math.ceil((su.rise+20*60000)/3600000)*3600000;t<=su.set-P.minH*3600000-P.sunBuf*60000;t+=P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
-      const j=jobs[i],r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt()});r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
+      const j=jobs[i],r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt(),shear:W.shearLim()});r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
       if(r.ok){const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
         if(r.dist<P.target*0.8)up(2,'nur '+Math.round(r.dist)+' km');else if(r.dist<P.target)up(1,'nur '+Math.round(r.dist)+' km (Ziel '+P.target+')');
         if(r.dur<P.minH*3600000&&r.dist<P.target)up(1,'kürzer als '+P.minH+' h');
@@ -77,10 +78,10 @@ const RNAME={ch:'der Schweiz',fr:'Frankreichs',de:'Deutschlands',bw:'Baden-Würt
 function nSites(){const ss=W.sites(),g=id=>ss.find(x=>x.id===id);return[Object.assign({elev0:600},g('waldhaus')),Object.assign({elev0:640},g('gruenenmatt')),BELP].filter(x=>x&&x.lat)}
 let GRZ=null;async function grenzen(){if(!GRZ)GRZ=await fetch('grenzen.json').then(r=>{if(!r.ok)throw new Error('Landesgrenzen nicht geladen (HTTP '+r.status+')');return r.json()});return GRZ}
 /* feineres Windfeld für Schweiz und Baden-Württemberg: 0,5° statt 1,5° (4 Abrufe) */
-const CGRID={lats:[45.5,46,46.5,47,47.5,48,48.5,49,49.5,50],lons:[5.5,6,6.5,7,7.5,8,8.5,9,9.5,10,10.5,11]};
+const CGRID=FINEW?{lats:rngW(45.5,50,0.25),lons:rngW(5.5,11,0.375)}:{lats:[45.5,46,46.5,47,47.5,48,48.5,49,49.5,50],lons:[5.5,6,6.5,7,7.5,8,8.5,9,9.5,10,10.5,11]};
 const rng=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
 /* Windfelder je Gebiet: Schweiz/BW 0,5° (≈ 50 km), Frankreich 1° (≈ 100 km), Deutschland 0,75° (≈ 75 km) */
-const RGRID={ch:CGRID,bw:CGRID,fr:{lats:rng(41.5,51.5,1),lons:rng(-5,10,1)},de:{lats:rng(47,55.25,0.75),lons:rng(5.5,15.25,0.75)}};
+const RGRID={ch:CGRID,bw:CGRID,fr:FINEW?{lats:rng(41.5,51.5,0.5),lons:rng(-5,10,0.75)}:{lats:rng(41.5,51.5,1),lons:rng(-5,10,1)},de:FINEW?{lats:rng(47,55.25,0.5),lons:rng(5.5,15.25,0.75)}:{lats:rng(47,55.25,0.75),lons:rng(5.5,15.25,0.75)}};
 const RRES={ch:'0,5° (≈ 50 km)',bw:'0,5° (≈ 50 km)',fr:'1° (≈ 100 km)',de:'0,75° (≈ 75 km)'};
 async function fineField(m){const k=m==='bw'?'ch':m||'ch';FG.cFs=FG.cFs||{};if(!FG.cFs[k])FG.cFs[k]=await grid(RGRID[k],WPL,true);FG.cF=FG.cFs.ch;return FG.cFs[k]}
 /* Gelände für Frankreich und Deutschland (die eingebauten Raster decken nur den Alpenraum): Punkte alle 0,2° × 0,3° (≈ 22 km) innerhalb der Grenze,
@@ -114,7 +115,7 @@ async function runNacht(){
     jobs.sort((a,b)=>a.t-b.t);const res=[];
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
       const j=jobs[i],S=j.s.id==='belp'?st.belp:W.S1(j.s.id),el=S&&S.elev!=null?S.elev:j.s.elev0;
-      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,K:60,cloud:W.cloudOpt()});
+      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,K:60,cloud:W.cloudOpt(),shear:W.shearLim()});
       r.i=i;r.site=j.s;r.off=j.off;r.ss=j.ss;judgeNight(r,S);res.push(r)}
     st.res=res;st.msg='';
   }catch(e){st.err=W.errText(e)}
@@ -159,7 +160,7 @@ async function runRegion(m){
         for(const x of pick)jobs.push({p:x.p,t,tLand:su.set-P.sunBuf*60000})}}
     const res=[];
     for(let i=0;i<jobs.length;i++){if(i%2===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
-      const j=jobs[i],r=FAR.longSim(F,j.p.lat,j.p.lon,j.p.elev,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:50,inside,cloud:W.cloudOpt()});
+      const j=jobs[i],r=FAR.longSim(F,j.p.lat,j.p.lon,j.p.elev,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:50,inside,cloud:W.cloudOpt(),shear:W.shearLim()});
       r.i=i;r.site={id:'p'+i,n:placeTxt(j.p.lat,j.p.lon),lat:j.p.lat,lon:j.p.lon,elev0:j.p.elev};res.push(r)}
     /* Startwetter für die besten Kandidaten (ein Abruf für alle) */
     const top=res.filter(r=>r.ok).sort((x,y)=>y.dist-x.dist).slice(0,40);

@@ -25,7 +25,7 @@ const EPL=[950,925,900,850,800,700,600,500,400];
 const EXTRA=['temperature_2m','temperature_80m','temperature_120m','temperature_180m'].concat(EPL.map(p=>'temperature_'+p+'hPa'));
 /* Feld um den Startplatz: ±1,5° Breite, ±2,5° Länge (Eco-Fahrten sind langsam) – halbiert die Abfragelast gegenüber einem grossen Feld */
 /* Feld um den Start: Eco Race (lange Strecken) 0,75° bis ±4,5° Breite/±6,75° Länge, sonst 0,5° bis ±1,5°/±2,5° */
-const ecoGrid=()=>{const E=SET.eco,big=E.score==='ratio',s=big?0.75:0.5,ny=big?6:3,nx=big?9:5,la0=Math.round(E.lat/s)*s,lo0=Math.round(E.lon/s)*s,L=[],O=[];for(let k=-ny;k<=ny;k++)L.push(+(la0+k*s).toFixed(3));for(let k=-nx;k<=nx;k++)O.push(+(lo0+k*s).toFixed(3));return{lats:L,lons:O}};
+const ecoGrid=()=>{const E=SET.eco,big=E.score==='ratio',fine=!(window.claude&&window.claude.use),s=fine?0.5:big?0.75:0.5,ny=fine?8:big?6:3,nx=fine?12:big?9:5,la0=Math.round(E.lat/s)*s,lo0=Math.round(E.lon/s)*s,L=[],O=[];for(let k=-ny;k<=ny;k++)L.push(+(la0+k*s).toFixed(3));for(let k=-nx;k<=nx;k++)O.push(+(lo0+k*s).toFixed(3));return{lats:L,lons:O}};
 const LPK=0.51;/* kg Propan je Liter */
 const pStd=z=>1013.25*Math.pow(1-2.25577e-5*Math.max(0,z),5.25588);
 /* nötige Hüllentemperatur und Differenz (K) für Gleichgewicht */
@@ -54,6 +54,7 @@ function ecoSim(F,o){
   for(let i=0;i<N;i++){const next=[];
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
       for(const a of opts){const g0=terr(n.lat,n.lon);if(a<g0+o.clr&&!(i===0&&a<=o.elev+o.clr+150))continue;
+        if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=B.shearFn(F,n.lat,n.lon,n.t,o.elev,o.maxAlt));if(sf(n.alt,a)>o.shear)continue}
         const t=n.t,w1=B.windF(F,n.lat,n.lon,a,t),mid=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,mid[0],mid[1],a,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?o.elev:n.alt,a,t,o.cloud)||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
@@ -100,7 +101,7 @@ async function run(){
     if(!FAR.LAND.j)throw new Error('Land/Meer-Daten (land.json) nicht geladen – Seite neu öffnen.');
     const res=[];for(let i=0;i<T.length;i++){if(i%2===0){ST.msg='Berechne Start '+(i+1)+' von '+T.length+' …';render();await new Promise(r=>setTimeout(r,0))}
       const t0=T[i],su=B.sunTimes(t0,E.lat,E.lon);if(t0<F.tv0||t0>=F.tv1){res.push({ok:false,t0,why:'ausserhalb der Prognose'});continue}
-      const O={lat:E.lat,lon:E.lon,elev:E.elev,t0,night:!!E.night,tLand:E.night?t0+18*36e5:su.set-(E.sunBuf||30)*60000+20*60000,sunBuf:E.sunBuf,maxAlt:E.maxAlt,clr:E.clr,kmh:E.kmh,V:S.b.vol,m0:S.m0,fuelL:S.fuelL,resL:S.resL,launchKg:+E.launchKg||0,idx,cloud:W.cloudOpt(),K:90};
+      const O={lat:E.lat,lon:E.lon,elev:E.elev,t0,night:!!E.night,tLand:E.night?t0+18*36e5:su.set-(E.sunBuf||30)*60000+20*60000,sunBuf:E.sunBuf,maxAlt:E.maxAlt,clr:E.clr,kmh:E.kmh,V:S.b.vol,m0:S.m0,fuelL:S.fuelL,resL:S.resL,launchKg:+E.launchKg||0,idx,cloud:W.cloudOpt(),shear:W.shearLim(),K:90};
       let r;if(E.score==='ratio'){/* Dinkelbach: maximiere Strecke − λ·kg, λ = bestes km/kg der Vorrunde */
         let lam=0.4;for(let it=0;it<4;it++){const q=ecoSim(F,Object.assign({},O,{lam,K:70}));if(!q.ok){if(!r)r=q;break}if(!r||!r.ok||q.kmkg>r.kmkg)r=q;if(Math.abs(q.kmkg-lam)<0.01)break;lam=q.kmkg}
         if(r&&r.ok)r.score=r.kmkg}
@@ -165,6 +166,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if(t.closest('[data-ecolift]')){W.SET.lift.src='eco';W.saveSet()}
   const r=t.closest('[data-ei]');if(r){ST.sel=+r.dataset.ei;render();const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}});
 function boot(){try{W.mapE=new window.VMap($('#e-map'),{eu:true});W.pkRegister('eco',{map:()=>W.mapE,cur:()=>SET.eco.cust||null,set:(n,lat,lon)=>{const el=B.elev(lat,lon);SET.eco.cust={n,lat,lon};Object.assign(SET.eco,{name:n,lat,lon,elev:el!=null?Math.round(el):SET.eco.elev});ST.res=null;ST.sel=null},del:()=>{SET.eco.cust=null;Object.assign(SET.eco,{name:SITES_E[0].n,lat:SITES_E[0].lat,lon:SITES_E[0].lon,elev:SITES_E[0].elev})},render:()=>{render();try{W.mapE.setOverlay({lines:[],marks:[{lat:SET.eco.lat,lon:SET.eco.lon,label:'Start '+SET.eco.name,color:'#18864b'}]})}catch(e){}}});W.mapE.fit({minLat:SET.eco.lat-1.2,maxLat:SET.eco.lat+1.2,minLon:SET.eco.lon-1.9,maxLon:SET.eco.lon+1.9})}catch(e){}render()}
-window.BWE={run,render,ecoSim,rateLh,need,get CAL(){return CAL},CAL0,refHours,calib,ST,setup,boot};
+async function prefetch(){const T=starts();if(!T.length)return;const fd=Math.min(16,Math.max(8,Math.ceil((Math.max(...T)-Date.now())/864e5)+2));await field(fd)}
+window.BWE={prefetch,run,render,ecoSim,rateLh,need,get CAL(){return CAL},CAL0,refHours,calib,ST,setup,boot};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
 })();

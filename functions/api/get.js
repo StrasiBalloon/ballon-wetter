@@ -31,10 +31,21 @@ export async function onRequest({ request, env, waitUntil }) {
   const ck = new URL(t.toString()); ck.searchParams.delete('apikey');
   const key = 'v1:' + await sha(ck.toString());
 
+  /* Wer darf neu abrufen? Nur der Admin (Standard david@strasmann.eu, änderbar über die Umgebungsvariable ADMIN) holt nach Ablauf
+     der normalen Frist frische Daten. Alle anderen bekommen, was im gemeinsamen Speicher liegt (bis 26 h alt) – fehlt etwas, wird es
+     einmal abgerufen und gespeichert. So kostet ein weiterer Nutzer keine weiteren Abrufe. */
+  const who = (request.headers.get('cf-access-authenticated-user-email') || '').toLowerCase();
+  const admins = String(env.ADMIN || 'david@strasmann.eu').toLowerCase().split(/[,;\s]+/).filter(Boolean);
+  const admin = !who || admins.includes(who);
+  const keep = ttl >= 86400 ? ttl : Math.max(ttl, 26 * 3600);
   if (env.CACHE) {
     try {
-      const hit = await env.CACHE.get(key, { type: 'stream', cacheTtl: 60 });
-      if (hit) return new Response(hit, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=' + Math.min(ttl, 600), 'x-bw-cache': 'HIT' } });
+      const { value: hit, metadata: md } = await env.CACHE.getWithMetadata(key, { type: 'stream', cacheTtl: 60 });
+      if (hit) {
+        const age = md && md.t ? (Date.now() - md.t) / 1000 : 0;
+        if (!admin || age <= ttl) return new Response(hit, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=' + Math.min(ttl, 600), 'x-bw-cache': 'HIT', 'x-bw-age': String(Math.round(age)) } });
+        try { await hit.cancel() } catch (e) {}
+      }
     } catch (e) {}
   }
 
@@ -54,6 +65,6 @@ export async function onRequest({ request, env, waitUntil }) {
   /* KV braucht einen Text bzw. Stream mit bekannter Länge – darum einmal ganz lesen */
   const body = await r.text();
   /* nc=1: nicht zwischenspeichern (Massenabrufe wie das einmalige Europa-Gelände, schont das KV-Schreibkontingent) */
-  if (body.length < 24e6 && new URL(request.url).searchParams.get('nc') !== '1') waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, ttl) }).catch(() => {}));
+  if (body.length < 24e6 && new URL(request.url).searchParams.get('nc') !== '1') waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, keep), metadata: { t: Date.now() } }).catch(() => {}));
   return new Response(body, { status: r.status, headers });
 }

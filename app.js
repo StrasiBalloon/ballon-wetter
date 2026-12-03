@@ -106,8 +106,10 @@ function liftWxR(){if(SET.lift.auto===false)return null;try{
   return{prof,qnh:Math.round(q),key:'region',wx:{n:S.n,t:S.t[i],src:prof.length>2?'850/700 hPa':'Nullgradgrenze/Standard'}}}catch(e){return null}}
 const hotEnd=()=>{const r=liftCalc(Object.assign({},SET.lift,liftWxR()||{},{ball:SET.hot.ball,mix:SET.lift.ball===SET.hot.ball?SET.lift.mix:null}));return r.endH||99};
 const hotMaxH=x=>SET.hot&&SET.hot.useFuel?Math.min(x,hotEnd()):x;
+if(!SET.A.catV2){SET.A.cat=SET.A.cat||{};SET.A.cat.A='off';SET.A.catV2=1}
+const shearLim=()=>{const v=+((SET.std||{}).shear);return v>0?v:null};
 const cloudOpt=()=>SET.cloud&&SET.cloud.on?{cov:+SET.cloud.cov||60,thru:+SET.cloud.thru||0}:null;
-SET.std=Object.assign({lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.5},SET.std);
+SET.std=Object.assign({lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.5,shear:25},SET.std);
 const saveSet=()=>LS.set('bw2set',JSON.stringify(SET.mbKey==='@server'?Object.assign({},SET,{mbKey:undefined}):SET));
 if(!SET.src||SET.srcV!==2){SET.src='parallel';SET.srcV=2}
 /* ZIP-Version: Schlüssel aus schluessel.js (nur lokal, nie im Artefakt) */
@@ -127,7 +129,7 @@ let MCP=null,DL=null,mapR=null,mapA=null;
 /* ---------- Connector-Zugriff ---------- */
 const sem=n=>{let a=0;const q=[];const nx=()=>{if(a>=n||!q.length)return;a++;const j=q.shift();j[0]().then(j[1],j[2]).finally(()=>{a--;nx()})};return fn=>new Promise((res,rej)=>{q.push([fn,res,rej]);nx()})};
 const qGen=sem(2),qOvp=sem(1),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function stat(t){if(t!==undefined)ST.statTxt=t;$('#stat').textContent=(ST.statTxt||'')+' · Connector-Abrufe in dieser Sitzung: '+ST.calls}
+function stat(t){if(t!==undefined)ST.statTxt=t;const P=ST.proxy;$('#stat').textContent=(ST.statTxt||'')+(P?' · '+(P.user?P.user+(P.admin?' – lädt frische Daten':' – Daten aus dem gemeinsamen Speicher (bis 26 h)'):'Zwischenserver')+' · Abrufe: '+ST.calls:' · Connector-Abrufe in dieser Sitzung: '+ST.calls)}
 /* Ausserhalb von Claude: zuerst direkt bei der Quelle (Open-Meteo, meteoblue – gratis, keine Firecrawl-Credits).
    Blockiert eine Quelle den direkten Abruf aus dem Browser (z. B. ballonfrieden.ch), über die Firecrawl-API
    mit eigenem Schlüssel (nur in diesem Browser gespeichert). */
@@ -411,17 +413,25 @@ async function loadProfile(s){
   ST.prof[s.id]={k,busy:true};
   try{const P=B.parseOM(await om(B.urlProfile(s)))[0];ST.prof[s.id]=Object.assign(P,{k,lat:s.lat,lon:s.lon})}catch(e){ST.prof[s.id]={k,err:errText(e)}}
 }
-async function fetchField(lats,lons,model,pl,rowsOnly){
+/* Raster des Region-Windfelds: auf der eigenen Seite (Zwischenserver/direkt) 13×13 Punkte im Abstand ~8 km (0,075° × 0,1125°, ±50 km) –
+   so fein, dass die echte Auflösung von ICON-D2 (wirksam ≈ 4–5 Gitterweiten ≈ 10 km) erhalten bleibt; im Claude-Artefakt (Connector) 5×5 Punkte ~22 km. */
+const inClaude=()=>!!(window.claude&&window.claude.use);
+const regGrid=()=>{const f=!inClaude(),n=f?6:2,sy=f?0.075:0.2,sx=f?0.1125:0.3,dy=[],dx=[];for(let k=-n;k<=n;k++){dy.push(+(k*sy).toFixed(4));dx.push(+(k*sx).toFixed(4))}return{dy,dx,n:2*n+1,km:Math.round(sy*111),ext:Math.round(n*sy*111)}};
+/* feines Windfeld: grosse Raster werden in Pakete zu höchstens 60 Punkten aufgeteilt und parallel geladen (max. 4 gleichzeitig) */
+async function fetchField(lats,lons,model,pl,rowsOnly,fd){
   const pts=[];for(const a of lats)for(const b of lons)pts.push([a,b]);const nx=lons.length;
   let S;
-  try{if(rowsOnly)throw{code:'parse'};S=B.parseOM(await om(B.urlField(pts,model,pl)));if(S.length!==pts.length)throw{code:'parse',message:'unvollständig'}}
-  catch(e){if(e.code!=='parse')throw e;const rs=await Promise.all(lats.map((_,y)=>om(B.urlField(pts.slice(y*nx,y*nx+nx),model,pl)).then(B.parseOM)));S=[];for(const r of rs){if(r.length!==nx)throw{code:'parse',message:'Antwort unvollständig'};S=S.concat(r)}}
+  if(pts.length>60){const CH=[];for(let i=0;i<pts.length;i+=60)CH.push(pts.slice(i,i+60));const out=new Array(CH.length);let k=0;
+    await Promise.all([0,1,2,3].map(async()=>{while(k<CH.length){const i=k++;const r=B.parseOM(await om(B.urlField(CH[i],model,pl,fd)));if(r.length!==CH[i].length)throw{code:'parse',message:'Windfeld unvollständig'};out[i]=r}}));
+    S=[].concat(...out);const rows=[];for(let y=0;y<lats.length;y++)rows.push(S.slice(y*nx,y*nx+nx));return B.buildField(rows,lats,lons,pl)}
+  try{if(rowsOnly)throw{code:'parse'};S=B.parseOM(await om(B.urlField(pts,model,pl,fd)));if(S.length!==pts.length)throw{code:'parse',message:'unvollständig'}}
+  catch(e){if(e.code!=='parse')throw e;const rs=await Promise.all(lats.map((_,y)=>om(B.urlField(pts.slice(y*nx,y*nx+nx),model,pl,fd)).then(B.parseOM)));S=[];for(const r of rs){if(r.length!==nx)throw{code:'parse',message:'Antwort unvollständig'};S=S.concat(r)}}
   const rows=[];for(let y=0;y<lats.length;y++)rows.push(S.slice(y*nx,y*nx+nx));
   return B.buildField(rows,lats,lons,pl);
 }
 async function loadFields(g){
   if(ST.fields[g.id])return;const fd=ST.fields[g.id]={busy:true,m:{}};
-  const lats=[-0.3,0,0.3].map(d=>+(g.lat+d).toFixed(3)),lons=[-0.45,0,0.45].map(d=>+(g.lon+d).toFixed(3));
+  const RG=regGrid(),lats=RG.dy.map(d=>+(g.lat+d).toFixed(4)),lons=RG.dx.map(d=>+(g.lon+d).toFixed(4));
   loadMB(g);
   await Promise.all(MODELS.filter(m=>m[0]!=='mb').map(async m=>{
     try{const F=await fetchField(lats,lons,m[0],B.PL_REG);fd.m[m[0]]=F.tv0===Infinity?{err:'keine Höhenwinde verfügbar'}:F}catch(e){fd.m[m[0]]={err:errText(e)}}
@@ -750,11 +760,11 @@ function renderTraj(){
   lines.forEach(l=>{l.t0=t0});if(mapR)mapR.setOverlay({lines,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}]},window.boundsOf(all,0.07,0.3),S.id+'|'+S.lat);
   ST.gpxR={name:'Trajektorien '+S.n.split(' (')[0]+' '+fDay(t0)+' '+fHM(t0),t0,tracks:lines.map(l=>({name:l.label,path:l.pts.map(q=>({lat:q.lat,lon:q.lon,alt:q.alt!=null?q.alt:q.z!=null?q.z:l.z!=null?l.z:S.elev,t:t0+(q.min||0)*60000}))}))};
   let f='<div class="row" style="margin:6px 0"><button class="pri" data-gpxr="1">⬇ GPX speichern ('+lines.length+' Spur'+(lines.length===1?'':'en')+')</button><span class="note" id="r-gpxm"></span></div><div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
-  if(out)f+='<div class="box l1">Mindestens eine Trajektorie verlässt das geladene Windfeld (±33 km um den Startplatz); dahinter ist der Wind des Rasterrands eingefroren.</div>';
+  if(out)f+='<div class="box l1">Mindestens eine Trajektorie verlässt das geladene Windfeld (±'+regGrid().ext+' km um den Startplatz); dahinter ist der Wind des Rasterrands eingefroren.</div>';
   if(hasP){const sh=B.shear(P,clamp(Math.round((t0-P.t[0])/3600000),0,P.t.length-1));f+='<div class="note">Richtungsscherung Boden–1500 m: '+Math.round(sh)+'°'+(sh>=100?' – Boxfahrt/Rückkehr Richtung Startplatz denkbar.':'.')+'</div>'}
   if(cmp){f+='<details '+(ST.open.cmp?'open':'')+' data-open="cmp" style="margin-top:8px"><summary>Modellvergleich je Höhe (Endpunkte nach '+Q.dur+' min)</summary><div class="tw"><table><tr><th>Höhe</th>'+avail.map(m=>'<th>'+m.n+'</th>').join('')+'<th>Streuung</th><th>Richtungsspanne</th><th>Urteil</th><th>Wolken</th></tr>'+
     cmp.rows.map((r,i)=>'<tr><td>+'+cOffs[i]+' m ('+Math.round(r.z)+' m)</td>'+r.ends.map(e=>'<td>'+e.d.toFixed(1)+' km'+(e.d>=1?' nach '+B.rose(e.br):'')+'</td>').join('')+'<td>'+r.sep.toFixed(1)+' km</td><td>'+Math.round(r.dsp)+'°</td><td><span class="chip l'+r.lv+'">'+['einig','mässig','uneinig'][r.lv]+'</span></td><td>'+(r.cl==null?'–':'<span class="chip l'+(r.cl>=(SET.cloud.cov||60)?2:r.cl>=30?1:0)+'">'+(r.cl>=(SET.cloud.cov||60)?'in Wolken':r.cl>=30?'Wolkenfetzen':'frei')+' '+Math.round(r.cl)+' %</span>')+'</td></tr>').join('')+
-    '</table></div><div class="note">Gerechnet je Modell mit einem räumlichen Windfeld (3×3 Punkte, ±0,30° / ±0,45° um den Startplatz, bodennahe Winde 10–180 m + Druckflächen bis 600 hPa), 2-min-Schritte. „einig“: Endpunkte ≤ 35 % der Fahrstrecke (min. 3 km) auseinander; „mässig“: ≤ 70 % (min. 6 km).'+
+    '</table></div><div class="note">Gerechnet je Modell mit einem räumlichen Windfeld ('+regGrid().n+'×'+regGrid().n+' Punkte im Abstand ~'+regGrid().km+' km, ±'+regGrid().ext+' km um den Startplatz, bodennahe Winde 10–180 m + Druckflächen bis 600 hPa), 2-min-Schritte. „einig“: Endpunkte ≤ 35 % der Fahrstrecke (min. 3 km) auseinander; „mässig“: ≤ 70 % (min. 6 km).'+
     (c.fd?' Nicht verfügbar: '+(MODELS.filter(m=>!avail.some(a=>a.id===m[0])&&(m[0]!=='mb'||c.fd.m.mb)).map(m=>m[1]+(c.fd.m[m[0]]&&c.fd.m[m[0]].err?' ('+esc(c.fd.m[m[0]].err)+')':' (Zeitraum)')).join(', ')||'–')+'.':'')+'</div></details>'}
   f+=mbPanel(c);
   f+='<div class="note" style="margin-top:6px">Gegenprobe auf der Webseite: <a href="https://www.meteoblue.com/en/weather/aviation/trajectories/1.BSL+Ballonwiese_47.019N7.656E569_Europe%2FZurich">meteoblue-Trajektorien Ballonwiese</a>. Abweichungen zwischen Modellen sind normal – darum der Vergleich oben.</div>';
@@ -864,7 +874,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});

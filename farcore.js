@@ -93,6 +93,7 @@ function longSim(F,lat0,lon0,elev0,t0,o){
   for(let i=0;i<N;i++){const next=[];
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
       for(const a0 of opts){const g0=terr(n.lat,n.lon),a=Math.max(a0,i===0?a0:0);if(i>0&&a<g0+o.clr)continue;
+        if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=B.shearFn(F,n.lat,n.lon,n.t,Math.min(elev0,600),o.maxAlt));if(sf(i===0?elev0+50:n.alt,i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a)>o.shear)continue}
         const z=i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a,t=n.t,w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.inside&&!o.inside(p[0],p[1]))continue;

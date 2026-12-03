@@ -1,0 +1,25 @@
+# Luftraum täglich um 03:00 Uhr Schweizer Zeit neu von openAIP laden (zwei UTC-Zeiten wegen Sommer-/Winterzeit; das Skript läuft nur um 3 Uhr Zürich).
+name: Luftraum täglich
+on:
+  schedule:
+    - cron: '0 1 * * *'
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  luftraum:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: openAIP laden
+        run: node tools/luftraum.js ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+      - name: Speichern
+        run: |
+          git config user.name "Luftraum-Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add airspace.json airspace_eu.json index.html
+          git diff --cached --quiet || (git commit -m "Luftraum openAIP $(TZ=Europe/Zurich date +%F)" && git push)

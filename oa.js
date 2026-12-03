@@ -31,6 +31,8 @@
       else if(c==='AL'){const a=alt(r);cur.f=a.v;cur.fa=a.agl}
       else if(c==='AH'){const a=alt(r);cur.c=a.v;cur.ca=a.agl}
       else if(c==='DP'){const p=coord(r);if(p)cur.pts.push(p)}
+      else if(c==='AF')cur.fq=r;
+      else if(c==='AG')cur.st=r;
     }
     flush();return out;
   }
@@ -59,7 +61,8 @@
       const pts=[];let last=null;
       for(const p of z.pts){const q=[+p[0].toFixed(3),+p[1].toFixed(3)];if(!last||q[0]!==last[0]||q[1]!==last[1]){pts.push(q);last=q}}
       if(pts.length<3)continue;
-      res.push({n:z.n,cl:z.cl,ty:z.ty,k:cat,f:Math.round(z.f),c:Math.round(z.c),fa:z.fa?1:0,ca:z.ca?1:0,b:[+a.toFixed(3),+b.toFixed(3),+c.toFixed(3),+d.toFixed(3)],pts});
+      const o={n:z.n,cl:z.cl,ty:z.ty,k:cat,f:Math.round(z.f),c:Math.round(z.c),fa:z.fa?1:0,ca:z.ca?1:0,b:[+a.toFixed(3),+b.toFixed(3),+c.toFixed(3),+d.toFixed(3)],pts};
+      if(z.cc)o.cc=z.cc;if(z.fq)o.fq=z.fq;if(z.st)o.st=z.st;res.push(o);
     }
     return res;
   }

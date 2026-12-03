@@ -5,7 +5,10 @@ const B=window.B,MD=window.MapData,W=window.BW,clamp=B.clamp,$=s=>document.query
 const{ST,A,SET,esc,fHM,fDay,fDH,hm,chip,lamp,LVN,HASLE,sortRows,sth,sortNote,fbar,fpass}=W;
 const P=SET.A;
 const altColor=z=>'hsl('+Math.round(225-225*clamp((z-300)/5700,0,1))+',85%,44%)';
-const GRID={lats:[44.8,45.3,45.8,46.3,46.8,47.3,47.8],lons:[6.6,7.3,8.0,8.7,9.4,10.1]},GRID_E=[10.8,11.5,12.2,12.9,13.6];
+const rngA=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
+/* Windfeld Alpen: auf der eigenen Seite 0,15° × 0,2° (~17 × 15 km, 21 × 19 Punkte, mit Osten 21 × 36), im Claude-Artefakt grob wie bisher (~55 km) */
+const FINEA=!(window.claude&&window.claude.use);
+const GRID=FINEA?{lats:rngA(44.8,47.8,0.15),lons:rngA(6.6,10.2,0.2)}:{lats:[44.8,45.3,45.8,46.3,46.8,47.3,47.8],lons:[6.6,7.3,8.0,8.7,9.4,10.1]},GRID_E=FINEA?rngA(10.4,13.6,0.2):[10.8,11.5,12.2,12.9,13.6];
 /* Osten (Dolomiten, Venetien, Friaul) nur, wenn Toblach gewählt ist */
 const eastOn=()=>(P.sites||[]).includes('toblach');
 /* Gelände Osten 12.0–13.9°E: Copernicus-DEM-Punktwerte über Open-Meteo, 4 Abrufe, danach im Browser gespeichert */
@@ -40,10 +43,10 @@ async function run(){
   try{
     if(!B.DEM.grids.length)throw new Error('Geländedaten (dem.json) nicht geladen – Seite neu öffnen.');
     if(!ST.air)throw new Error('Luftraumdaten (airspace.json) nicht geladen – Berechnung ohne Luftraum wäre irreführend.');
-    const E=eastOn(),lons=E?GRID.lons.concat(GRID_E):GRID.lons,gk=P.model+(E?'|E':'');REFS=E?REFS0.concat(REFS_E):REFS0;
+    const E=eastOn(),lons=E?GRID.lons.concat(GRID_E):GRID.lons,gk=P.model+(E?'|E':'')+'|'+Math.min(8,(+P.days||3)+1);REFS=E?REFS0.concat(REFS_E):REFS0;
     if(E)await ensureDemEast();
-    if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,true);
-    const F=A.grid[gk];if(F.tv0===Infinity)throw new Error('Das gewählte Modell liefert keine Höhenwinde.');
+    if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,!FINEA,Math.min(8,(+P.days||3)+1));
+    A.gk=gk;const F=A.grid[gk];if(F.tv0===Infinity)throw new Error('Das gewählte Modell liefert keine Höhenwinde.');
     if(!ST.surf)await W.loadSurface().catch(()=>{});
     const SS=allS().filter(s=>P.sites.includes(s.id));if(!SS.length)throw new Error('Kein Startort gewählt.');
     {const AS=allS(),key=AS.map(s=>s.id+s.lat+','+s.lon).join('|');if(!A.ssurf||A.ssKey!==key)try{const Pm=B.parseOM(await W.om(B.urlSurface(AS)));A.ssurf={};A.ssKey=key;AS.forEach((s,i)=>{if(Pm[i])A.ssurf[s.id]=Pm[i]})}catch(e){A.ssurf=null}}
@@ -61,7 +64,7 @@ async function run(){
     const res=[];
     for(let i=0;i<starts.length;i++){
       A.msg='Berechne '+starts[i].S.n+' · Start '+(i+1)+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen) …';render();await yieldUI();
-      const S=starts[i].S,r=B.simulate({cloud:W.cloudOpt(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil:P.ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx});
+      const S=starts[i].S,r=B.simulate({cloud:W.cloudOpt(),shear:W.shearLim(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil:P.ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx});
       r.i=i;r.site=S;r.sv=A.ssurf&&A.ssurf[S.id]?B.evalHour(A.ssurf[S.id],r.t0,SET.th):null;res.push(r);
     }
     /* Wetter am Landeort (Nebel, Bodenwind): ein gebündelter Abruf je 8 Punkte */
@@ -86,7 +89,6 @@ function judge(r){
   else up(1,'keine Nebel-/Winddaten für den Landeort');
   if(r.sv){if(r.sv.lv)up(r.sv.lv,'Start '+r.site.n.split(' (')[0]+': '+r.sv.why.join(', '))}else up(1,'Wetter am Startort nicht geladen');
   if(r.warns.length)up(1,r.warns.length+' Freigabe-/Warnzone'+(r.warns.length>1?'n':'')+' berührt');
-  if(r.twMax>=45)up(1,'Gipfelwind bis '+Math.round(r.twMax)+' km/h – Turbulenz und Leewellen möglich');
   if(r.pastData)up(1,'Fahrt reicht über das Prognoseende');
   r.lv=lv;
 }
@@ -99,7 +101,7 @@ function altChart(r){
   for(let z=0;z<=ym;z+=1000)s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(z)+'" y2="'+Y(z)+'" stroke="rgba(127,142,163,.3)"/><text x="4" y="'+(Y(z)+4)+'" font-size="10" fill="var(--mut)">'+z+' m</text>';
   for(let h=0;h<=T;h+=T>8?2:1)s+='<text x="'+X(t0+h*3600000)+'" y="'+(Hh-7)+'" font-size="10" text-anchor="middle" fill="var(--mut)">'+fHM(t0+h*3600000)+'</text>';
   /* Wolken entlang des Fahrwegs (Bedeckung je 200 m aus dem Windfeld des Modells) */
-  {const F=A.grid&&A.grid[P.model+(eastOn()?'|E':'')],cov=(W.SET.cloud&&W.SET.cloud.cov)||60;if(F&&F.cl)for(let i=0;i<p.length;i++){const n=p[i],x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
+  {const F=A.grid&&A.grid[A.gk],cov=(W.SET.cloud&&W.SET.cloud.cov)||60;if(F&&F.cl)for(let i=0;i<p.length;i++){const n=p[i],x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
     for(let z=200;z<ym;z+=200){const cc=B.cloudF(F,n.lat,n.lon,z,n.t);if(cc<15)continue;const dense=cc>=cov;
       s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(z+100).toFixed(1)+'" height="'+Math.max(1,Y(z-100)-Y(z+100)).toFixed(1)+'" fill="'+(dense?'#4b5563':'#8b95a3')+'" fill-opacity="'+(0.15+0.7*Math.pow(cc/100,1.3)).toFixed(2)+'" data-tip="'+esc('<b>Wolken '+Math.round(cc)+' %</b>'+(dense?' – in Wolken':'')+'<br>'+(z-100)+'–'+(z+100)+' m · '+fHM(n.t))+'"/>'}}}
   /* Lufträume über dem Fahrweg (alle aktiven Kategorien) */
@@ -139,7 +141,7 @@ function render(){
   }
   if(r){
     const p=r.path;$('#a-maptitle').innerHTML='<span class="seltag">Ausgewählt</span>'+esc('Fahrweg · Start '+r.site.n+' '+fDH(r.t0)+(r.ok?'':' (keine zulässige Landung – bester Versuch)'));
-    if(window.BWF&&window.BWF.routeDetail)setTimeout(()=>window.BWF.routeDetail(Object.assign(window.BWF.asRoute(r,'Alpenüberquerung ab '+r.site.n+' · '+fDH(r.t0)+(r.ok?' · '+Math.round(r.dflown||0)+' km':' (bester Versuch)'),'hot',r.site),{F:A.grid&&(A.grid[P.model+(eastOn()?'|E':'')]||A.grid[P.model]),noAlt:true,idx:A.idx}),'#a-detail'),0);
+    if(window.BWF&&window.BWF.routeDetail)setTimeout(()=>window.BWF.routeDetail(Object.assign(window.BWF.asRoute(r,'Alpenüberquerung ab '+r.site.n+' · '+fDH(r.t0)+(r.ok?' · '+Math.round(r.dflown||0)+' km':' (bester Versuch)'),'hot',r.site),{F:A.grid&&(A.grid[A.gk]),noAlt:true,idx:A.idx}),'#a-detail'),0);
     const hr=p.filter((n,i)=>i>0&&!n.desc&&Math.round((n.t-r.t0)/600000)%6===0);
     if(W.mapA)W.mapA.setOverlay({lines:[{pts:p,colorFn:n=>altColor(n.alt),width:4,color:'#222',ticks:hr.map(n=>({lat:n.lat,lon:n.lon,label:fHM(n.t)+' · '+Math.round(n.alt/100)*100+' m'}))}],
       marks:[{lat:r.site.lat,lon:r.site.lon,label:'Start '+r.site.n.split(' (')[0]+' '+fHM(r.t0),color:'#18864b'},{lat:r.end.lat,lon:r.end.lon,label:(r.ok?'Landung ':'Ende ')+fHM(r.end.t),color:r.ok?'#18864b':'#cf2e22',kind:'land'}]},window.boundsOf(p.concat([r.site]),0.4,0.15),'r'+r.site.id+r.t0);
@@ -157,7 +159,7 @@ function render(){
       refs.map((x,i)=>'<tr><th>'+REFS[i][2]+'</th>'+cols.map(t=>{const fg=B.fogAt(x.P,clamp(Math.round((t-x.P.t[0])/3600000),0,x.P.t.length-1),P.fogBase);return'<td title="'+esc(fg.txt)+'" style="background:'+['rgba(24,134,75,.2)','rgba(185,122,0,.28)','rgba(207,46,34,.28)'][fg.lv]+'">'+esc(fg.short)+'</td>'}).join('')+'</tr>').join('')+
       '</table></div><div class="note">Basis über Grund aus dem Feuchteprofil des Modells geschätzt (±100 m). Grün = frei oder Basis ≥ '+(P.fogBase+100)+' m, gelb = knapp/Dunst, rot = Bodennebel oder Basis unter '+P.fogBase+' m.</div></details>';
   }
-  const F=A.grid[P.model+(eastOn()?'|E':'')]||A.grid[P.model],HP=ST.prof.hasle;
+  const F=A.grid[A.gk],HP=ST.prof.hasle;
   if(F&&F.tv0!==Infinity){
     const t1=Math.ceil(Math.max(Date.now(),F.tv0)/3600000/3)*3*3600000,cols=[];for(let t=t1;t<=F.tv1&&cols.length<18;t+=3*3600000)cols.push({l:W.fT(t,{weekday:'short'})+' '+W.fT(t,{hour:'2-digit'}),t,sel:r&&Math.abs(t-r.t0)<5400000});
     const ok=HP&&HP.t,ix=t=>clamp(Math.round((t-HP.t[0])/3600000),0,HP.t.length-1),g=k=>t=>ok&&HP.h[k]&&t<=HP.t[HP.t.length-1]?HP.h[k][ix(t)]:null;
@@ -170,7 +172,7 @@ function render(){
     B.CATS.map(c=>'<tr><td>'+esc(c[1])+'</td><td>'+(cnt[c[0]]||0)+'</td><td><select data-cat="'+c[0]+'"><option value="hard"'+(P.cat[c[0]]==='hard'?' selected':'')+'>hart – nie hinein</option><option value="warn"'+(P.cat[c[0]]==='warn'?' selected':'')+'>Warnung (wird gemieden, wenn möglich)</option><option value="off"'+(P.cat[c[0]]==='off'?' selected':'')+'>ignorieren</option></select></td></tr>').join('')+'</table></div>':'<div class="box l2">Luftraumdatei nicht geladen.</div>')+
     '<div class="row" style="margin-top:8px"><button id="a-live">Luftraum live von openAIP aktualisieren (2 grosse Abrufe)</button><span class="note" id="a-livem"></span></div>'+
     '<h3>Eigene OpenAir-Datei ergänzen</h3><div class="row"><input type="file" id="a-file" accept=".txt,.air,.openair"><button id="a-imp">Importieren</button><span class="note" id="a-impm"></span></div><textarea id="a-ta" placeholder="OpenAir-Text (Version 2 mit AY-Zeilen) hier einfügen …"></textarea>'+
-    '<div class="note">Klasse A und Verbotszonen sind harte Sperren, ebenso die CTR/ATZ von Malpensa, Linate und Bergamo. Grenzen in m MSL (FL mit Standarddruck umgerechnet, nicht QNH). Aktivierungszeiten und NOTAM fehlen.</div></details>';
+    '<div class="note">Verbotszonen und die CTR/ATZ von Malpensa, Linate und Bergamo sind harte Sperren. Die Klasse-A-CTA Mailand liegt über der ganzen Ebene und wird standardmässig ignoriert (oben umstellbar). Grenzen in m MSL (FL mit Standarddruck umgerechnet, nicht QNH). Aktivierungszeiten und NOTAM fehlen.</div></details>';
   hd.innerHTML=h;ft.innerHTML=f;rs.innerHTML=rest;document.querySelectorAll('#t-alpen [data-i]').forEach(el=>el.classList.toggle('sel',+el.dataset.i===A.sel));
 }
 async function saveGPX(){
@@ -208,13 +210,13 @@ const _sim=B.buildIndex;B.buildIndex=function(z){return A.idx=_sim(z)};
 function renderInfo(){
   const air=ST.air;
   ($('#info-main')||$('#t-annahmen')).innerHTML='<div class="card"><h2>Nicht zur alleinigen Flugplanung</h2><p>Dieses Werkzeug rechnet mit frei verfügbaren Modelldaten und vereinfachten Annahmen. Es ersetzt weder Flugwetterberatung noch AIP, NOTAM, DABS oder die eigene Beurteilung vor Ort.</p>'+
-  '<h3>Höhenwahl über den Alpen</h3><ul><li>Das Höhenlimit ist eine Obergrenze, kein Ziel. Die Route sucht die tiefste sinnvolle Höhe über die Berge.</li><li>Überhöhung über dem Gelände = Gipfelwind (km/h) × einstellbarer Faktor (Standard 15 m je km/h), mindestens die Mindest-Überhöhung, höchstens 1500 m. Beispiel: 40 km/h → 600 m, 60 km/h → 900 m. Das ist eine Faustformel gegen Turbulenz und Lee, keine Messung; Rotoren und Leewellen bildet kein Modell ab.</li><li>Gerechnet wird gegen eine Geländehülle (höchster Punkt im Umkreis von rund 4 km plus Zuschlag), weil das Modellgelände Gipfel zu tief zeigt.</li><li>Ab 45 km/h Gipfelwind wird das Fenster gelb.</li></ul>'+
+  '<h3>Höhenwahl über den Alpen</h3><ul><li>Starker Gipfelwind macht die Fahrt nicht gelb – er fliesst als Überhöhung direkt in die Route ein (Gipfelwind × Faktor, siehe unten). Wie schnell der Ballon oben fährt (auch 150 km/h und mehr), spielt keine Rolle.</li><li>Windscherung: Höhenwechsel nur, wenn sich der Wind auf keinem 300-m-Abschnitt zwischen alter und neuer Höhe um mehr als den eingestellten Wert ändert (Einstellungen, Standard 25 km/h) – kein Sprung von 20 auf 150 km/h auf einmal.</li><li>Das Höhenlimit ist eine Obergrenze, kein Ziel. Die Route sucht die tiefste sinnvolle Höhe über die Berge.</li><li>Überhöhung über dem Gelände = Gipfelwind (km/h) × einstellbarer Faktor (Standard 15 m je km/h), mindestens die Mindest-Überhöhung, höchstens 1500 m. Beispiel: 40 km/h → 600 m, 60 km/h → 900 m. Das ist eine Faustformel gegen Turbulenz und Lee, keine Messung; Rotoren und Leewellen bildet kein Modell ab.</li><li>Gerechnet wird gegen eine Geländehülle (höchster Punkt im Umkreis von rund 4 km plus Zuschlag), weil das Modellgelände Gipfel zu tief zeigt.</li><li>Ab 45 km/h Gipfelwind wird das Fenster gelb.</li></ul>'+
   '<h3>Bergstartplätze (Region)</h3><ul><li>Für Schangnau, Entlebuch, Thun, Interlaken, Adelboden und Gstaad prüft die Ampel zusätzlich die <b>Fahrtrichtung</b> in den ersten zwei Stunden (Mittel aus Wind 120 m über Grund und 850 hPa ≈ 1500 m) gegen einen sicheren Sektor – z. B. Schangnau NNW entlang der Emme. Knapp daneben = gelb, mehr als 25° daneben = rot.</li><li><b>Gelände:</b> Höhen je 15°-Richtung in 1,5–14 km (DEM 90 m). Daraus das nötige Steigen, um mit 300 m Überhöhung über das Hindernis zu kommen; über 1,5 m/s gelb, über 3 m/s rot.</li><li><b>Höhenwind/Föhn:</b> Wind auf 700 hPa (≈ 3000 m) über 30 km/h gelb, über 45 km/h rot; aus Süd als Föhn gekennzeichnet.</li><li>Nicht erfasst: Talwind- und Hangwindsysteme, Kaltluftabfluss, Lee-Rotoren im Detail. Die Sektoren ausser Schangnau sind Vorschläge – unter „Grenzwerte &amp; Einstellungen“ anpassen.</li></ul><h3>Wettermodelle</h3><ul><li><b>Vorschau 7 Tage:</b> Tage 1–2 mit dem feinen ICON-D2, bis etwa Tag 5 ICON-EU, danach nur noch ECMWF/GFS (grob). Ab Tag 4–5 ist die Prognose ein Trend: gut für die Frage „lohnt es sich, den Tag freizuhalten“, nicht für Richtung und Nebel im Detail. Der Modellvergleich hat dann weniger Modelle.</li><li>Daten: Open-Meteo. Bodenwerte und Höhenprofil mit dem jeweils besten Modell je Ort; Trajektorienvergleich mit ICON-D2 (~2 km, 48 h), ICON-EU (~7 km), ECMWF IFS (~25 km, wenige Druckflächen) und GFS (~13–25 km).</li><li>Die Windfelder für die Trajektorien werden nur an 3×3 Punkten (Abstand ~33 km) abgefragt und dazwischen interpoliert; die Feinstruktur von ICON-D2 geht dabei grösstenteils verloren.</li><li><b>Föhn, Talwinde, Bergwind, Kaltluftseen, Wellen und Rotoren sind nicht aufgelöst.</b> Gerade in Bodennähe und in den Alpen kann der wirkliche Wind deutlich abweichen.</li><li>meteoblue rechnet mit einem eigenen Modell (NEMS). Unterschiede zu den hier gezeigten Modellen sind erwartbar; der Modellvergleich zeigt, wie sicher die Richtung ist.</li><li>Trajektorien gelten für konstante Höhe über Meer; Auf- und Abstieg sowie die Bodenwind-Schicht beim Start sind nicht berücksichtigt.</li></ul>'+
   '<h3>Nebel</h3><ul><li>Nebel und Hochnebel sind die schwächste Stelle der Modelle. Die Basis wird aus Feuchteprofil und Taupunktabstand geschätzt (±100 m oder schlechter). Vor dem Start Webcams, Satellitenbild und Meldungen (METAR Malpensa, Turin, Novara) prüfen.</li></ul>'+
-  '<h3>Alpenüberquerung</h3><ul><li>Windfeld 6×6 Punkte (~55 km Abstand), Schritt 10 min, Höhenwechsel ±1,5 m/s, perfekte Höhensteuerung – das Ergebnis ist optimistisch.</li><li>Gelände: Modellgelände ICON-D2 (~2 km). Gipfel und Grate sind darin mehrere hundert Meter zu tief. Der Geländeabstand wird gegen das Maximum im Umkreis von ~4 km gerechnet, ist aber <b>kein</b> Nachweis der Hindernisfreiheit.</li><li>„Flaches Gelände“: Modellhöhe unter dem Grenzwert und Umgebung (±5 km) nicht mehr als 100 m höher, in Italien, kein See. Landefelder, Leitungen, Reisfelder, Bebauung werden nicht geprüft.</li><li>Sonnenzeiten sind berechnet (±3 min, ohne Horizont). Sauerstoff, Kälte, Brennstoff und Leistung sind nicht modelliert; 6000 m liegt über FL195.</li><li>Die Klasse-A-CTA Mailand (ca. 2900–5940 m) liegt laut openAIP über der ganzen Ebene östlich von etwa 8,3°E. Solange Klasse A als harte Sperre gilt, findet die Suche Abstiege aus grosser Höhe deshalb fast nur westlich davon (Canavese, Raum Turin–Asti). Die Wirkung ist im Tab unter „Lufträume in der Berechnung“ umstellbar.</li><li>Die Landesgrenze wird für die Rechnung grob angenähert (Alpenhauptkamm, Tessin ausgenommen).</li></ul>'+
+  '<h3>Alpenüberquerung</h3><ul><li>Windfeld '+GRID.lats.length+'×'+(GRID.lons.length+(eastOn()?GRID_E.length:0))+' Punkte (Abstand ~'+Math.round((GRID.lats[1]-GRID.lats[0])*111)+' km), Schritt 10 min, Höhenwechsel ±1,5 m/s, perfekte Höhensteuerung – das Ergebnis ist optimistisch.</li><li>Gelände: Modellgelände ICON-D2 (~2 km). Gipfel und Grate sind darin mehrere hundert Meter zu tief. Der Geländeabstand wird gegen das Maximum im Umkreis von ~4 km gerechnet, ist aber <b>kein</b> Nachweis der Hindernisfreiheit.</li><li>„Flaches Gelände“: Modellhöhe unter dem Grenzwert und Umgebung (±5 km) nicht mehr als 100 m höher, in Italien, kein See. Landefelder, Leitungen, Reisfelder, Bebauung werden nicht geprüft.</li><li>Sonnenzeiten sind berechnet (±3 min, ohne Horizont). Sauerstoff, Kälte, Brennstoff und Leistung sind nicht modelliert; 6000 m liegt über FL195.</li><li>Die Klasse-A-CTA Mailand (ca. 2900–5940 m) liegt laut openAIP über der ganzen Ebene östlich von etwa 8,3°E. Solange Klasse A als harte Sperre gilt, findet die Suche Abstiege aus grosser Höhe deshalb fast nur westlich davon (Canavese, Raum Turin–Asti). Die Wirkung ist im Tab unter „Lufträume in der Berechnung“ umstellbar.</li><li>Die Landesgrenze wird für die Rechnung grob angenähert (Alpenhauptkamm, Tessin ausgenommen).</li></ul>'+
   '<h3>Luftraum</h3><ul><li>Quelle: openAIP-Exporte Schweiz + Italien, Stand '+esc(air?air.stand:'2026-11-30')+', Lizenz CC BY-NC. <b>Kein amtliches AIP.</b> Aktivierungszeiten (HX), NOTAM, temporäre Zonen und Änderungen seit dem Stand fehlen.</li><li>Auf der Karte erscheinen nur Kontrollzonen (CTR, fast alle Klasse D) sowie rot die Zonen von Malpensa, Linate und Bergamo. Die Berechnung berücksichtigt zusätzlich Klasse A, Verbots-, Beschränkungs- und TMA-Zonen gemäss Einstellung.</li></ul>'+
   '<h3>Karte</h3><ul><li><b>Echte Kartenkacheln (swisstopo, OpenTopoMap usw.) lassen sich in dieser Seite nicht anzeigen</b> – die Sicherheitsrichtlinie der Seite blockiert fremde Bilder. Die Karte wird deshalb selbst aus Vektordaten gezeichnet.</li><li>Eingebaut: Relief aus Modellgelände (Alpenraum ~2 km, Rand ~7 km), Seen, Flüsse, Grenzen, Gletscher, Siedlungsflächen (Natural Earth); für die Schweiz Autobahnen, Hauptstrassen, Hauptbahnlinien, Flüsse, Hochspannungsleitungen und Orte aus OpenStreetMap (Stand 30.11.2026).</li><li>Beim Hineinzoomen in der Schweiz werden Nebenstrassen, Wald, Siedlungen, Bäche, Wege, Gebäude und Leitungen live aus OpenStreetMap nachgeladen (je Kachel 1 Connector-Abruf, im Browser gespeichert), dazu feineres Relief (90-m-Höhenmodell, 100 Punkte je Abruf).</li><li>Italien: im Überblick nur Natural Earth und von Hand ergänzte Orte – keine Strassen und Bahnen. OSM-Details dort nur auf Knopfdruck in sehr kleinen Ausschnitten (ca. 1 km), weil die Datenquelle sonst zu gross wird.</li><li>Einige Orte, Gipfel und Flussläufe (Emme, Ilfis u. a.) sind von Hand ergänzt und nur ungefähr platziert. OSM-Daten können Lücken haben – insbesondere sind <b>nicht alle Leitungen und Seilbahnen</b> erfasst.</li><li>© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth (gemeinfrei) · Höhendaten: Open-Meteo / DWD ICON, Copernicus DEM.</li></ul>'+
-  '<h3>Kosten</h3><ul><li>Jeder Datenabruf läuft über deinen Firecrawl-Connector (ca. 1 Credit). Region: 6 Abrufe beim Öffnen, +1 je weiterem Startplatz (Bergplätze +5). Alpenüberquerung: 7–9 je Berechnung. Kartendetails: 1 je Kachel, einmalig. Wetterdaten werden 40 min zwischengespeichert; der Zähler steht oben in der Kopfzeile.</li></ul></div>';
+  '<h3>Datenabruf und Kosten</h3><ul><li><b>Eigene Seite (ballon-wetter.pages.dev):</b> Alle Wetterdaten laufen über den eigenen Zwischenserver mit dem Open-Meteo-Abo (und meteoblue) und liegen im gemeinsamen Speicher für alle Nutzer.</li><li>Beim <b>ersten Öffnen des Tages</b> lädt das Tool einmal automatisch alle Wetterdaten (Region, Alpenüberquerung, Weitfahrt inkl. Schweiz/Frankreich/Deutschland, Eco Flight, Gasballon). Die Trajektorien rechnet es erst, wenn du „berechnen“ drückst – ohne neue Abrufe.</li><li><b>Neu abrufen</b> (frische Modellläufe nach 45 min) darf nur david@strasmann.eu. Alle anderen bekommen die gespeicherten Daten (bis 26 h alt); fehlt etwas, wird es einmal abgerufen und gespeichert – ein weiterer Nutzer kostet so keine zusätzlichen Abrufe.</li><li>Windfelder fein: Region 13 × 13 Punkte (~8 km), Alpen ~17 × 15 km, Weitfahrt 0,5° × 0,75°, Schweiz 0,25° × 0,375°. Grosse Felder werden in Paketen zu 60 Punkten geladen.</li><li><b>Im Claude-Artefakt:</b> Abrufe über die Connectors (Firecrawl / Parallel Search, ca. 1 Credit je Abruf) mit gröberen Windfeldern; der Zähler steht oben in der Kopfzeile.</li></ul></div>';
 }
 
 /* ---------- Start ---------- */
@@ -245,9 +247,23 @@ async function boot(){
   getJSON('airspace.json').then(j=>{ST.air={zones:j.zones,stand:j.stand,src:'eingebauter Stand'};MD.setAir(j.zones);renderInfo();render()}).catch(()=>{ST.air=null;render()});
   $('#reload').onclick=()=>{W.mem.clear();W.LS.keys('bw2c|').forEach(k=>{if(!/elevation/.test(k))W.LS.del(k)});ST.fields={};ST.prof={};ST.strasi={};ST.surf=null;A.grid={};A.res=null;A.land=null;if(window.BWF){const G=window.BWF.FG;G.weit={};G.gas={};G.night={};window.BWF.renderWeit();window.BWF.renderGas()}render();W.loadRegion()};
   try{W.MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null}catch(e){W.MCP=null}
-  W.loadRegion();
+  W.loadRegion();autoAll();
   try{W.DL=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(e){}
 }
-window.BWA={run,render,judge,ranked,altChart,boot};
+/* Beim ersten Öffnen des Tages (eigene Seite mit Zwischenserver) lädt das Tool einmal automatisch alle Wetterdaten: Windfelder für
+   Alpenüberquerung, Weitfahrt (Hasle, Schweiz, Frankreich, Deutschland), Eco Flight und Gasballon – gerechnet wird erst auf Knopfdruck.
+   Die Daten liegen im gemeinsamen Speicher; nur der Admin holt nach Ablauf frische Daten. */
+async function prefetchA(){const E=eastOn(),lons=E?GRID.lons.concat(GRID_E):GRID.lons,fd=Math.min(8,(+P.days||3)+1),gk=P.model+(E?'|E':'')+'|'+fd;
+  if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,!FINEA,fd);A.gk=gk}
+async function autoAll(){try{
+  const P0=await W.proxyOK();if(!P0)return;const day=new Date().toISOString().slice(0,10),k='bwAuto|'+(P0.user||'-');
+  const rl=$('#reload');if(rl&&P0.admin===false){rl.hidden=true}
+  if(W.LS.get(k)===day)return;W.LS.set(k,day);
+  await new Promise(r=>setTimeout(r,2500));
+  const steps=[['Alpenüberquerung',prefetchA],['Weitfahrt und Länder',()=>window.BWF&&window.BWF.prefetch()],['Eco Flight',()=>window.BWE&&window.BWE.prefetch()]];
+  for(const s of steps){try{W.stat('Erster Aufruf heute – lade Wetter: '+s[0]+' …');await s[1]()}catch(e){}}
+  W.stat('Wetterdaten für alle Reiter geladen – rechnen jetzt ohne weitere Abrufe.');
+}catch(e){}}
+window.BWA={run,render,judge,ranked,altChart,boot,autoAll};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
