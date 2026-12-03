@@ -1,0 +1,480 @@
+/* Ballon-Wetter v2 – Rechenkern (ohne DOM, in Node testbar). Exportiert als globales B. */
+(function(root){
+'use strict';
+const R=Math.PI/180;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+
+/* ---------- Geometrie ----------
+   Windrichtung d = Richtung, AUS der der Wind kommt (Grad, 0 = Nord, 90 = Ost).
+   uv() liefert die Driftkomponenten in m/s: u nach Osten, v nach Norden (also WOHIN die Luft strömt). */
+const uv=(kmh,d)=>{const m=kmh/3.6;return[-m*Math.sin(d*R),-m*Math.cos(d*R)]};
+const heading=(u,v)=>(Math.atan2(u,v)/R+360)%360;                 /* Kurs, wohin es geht */
+const dist=(a,b,c,d)=>Math.hypot((d-b)*Math.cos((a+c)/2*R)*111.32,(c-a)*111.32); /* km */
+const bearing=(a,b,c,d)=>(Math.atan2((d-b)*Math.cos((a+c)/2*R),c-a)/R+360)%360;
+const ROSE=['N','NNO','NO','ONO','O','OSO','SO','SSO','S','SSW','SW','WSW','W','WNW','NW','NNW'];
+const rose=d=>ROSE[Math.round((((d%360)+360)%360)/22.5)%16];
+const angDiff=(a,b)=>{let d=Math.abs(a-b)%360;return d>180?360-d:d};
+/* Position um (u,v) m/s über dt Sekunden verschieben */
+function advance(lat,lon,u,v,dt){const la=lat+v*dt/111320;return[la,lon+u*dt/(111320*Math.cos((lat+la)/2*R))]}
+function pip(p,lat,lon){/* p: [[lon,lat],...] */let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const xi=p[i][0],yi=p[i][1],xj=p[j][0],yj=p[j][1];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)ins=!ins}return ins}
+
+/* ---------- Open-Meteo ---------- */
+const TZ='Europe/Zurich';
+function qs(p){return Object.entries(p).filter(([k,v])=>v!==undefined&&v!==null).map(([k,v])=>k+'='+encodeURIComponent(v).replace(/%2C/g,',')).join('&')}
+function extractJSON(v,d=0){
+  if(d>12||v==null)return null;
+  if(typeof v==='string'){
+    const i=v.search(/[\[{]/);if(i<0)return null;
+    const e=Math.max(v.lastIndexOf(']'),v.lastIndexOf('}'));if(e<i)return null;
+    try{return extractJSON(JSON.parse(v.slice(i,e+1)),d+1)}catch(_){return null}
+  }
+  if(Array.isArray(v)){
+    if(v.length&&v[0]&&typeof v[0]==='object'&&(v[0].hourly||v[0].elevation!==undefined))return v;
+    for(const x of v){const r=extractJSON(x,d+1);if(r)return r}return null;
+  }
+  if(typeof v==='object'){
+    if(v.hourly||Array.isArray(v.elevation)||Array.isArray(v.elements)||(v.error===true&&v.reason))return v;
+    for(const k of Object.keys(v)){const r=extractJSON(v[k],d+1);if(r)return r}
+  }
+  return null;
+}
+function parseOM(j){
+  return(Array.isArray(j)?j:[j]).map(r=>{
+    const off=r.utc_offset_seconds||0,o={lat:r.latitude,lon:r.longitude,elev:r.elevation,h:r.hourly,daily:r.daily,prof:{},cprof:{}};
+    o.t=r.hourly.time.map(s=>Date.parse(s+':00Z')-off*1000);
+    o.hIdx={};r.hourly.time.forEach((s,i)=>o.hIdx[s]=i);
+    return o;
+  });
+}
+const AGL=[10,80,120,180];
+const SURF=['temperature_2m','dew_point_2m','relative_humidity_2m','precipitation','cloud_cover','cloud_cover_low','cloud_cover_mid','cloud_cover_high','visibility','wind_speed_10m','wind_direction_10m','wind_gusts_10m','cape','freezing_level_height'];
+const PL_PROF=[950,925,900,850,800,750,700,650,600,550,500,450,400];
+const PL_REG=[950,925,900,850,800,700,600];
+const PL_ALP=[950,900,850,800,700,600,500,400];
+const windVars=pl=>[].concat(...AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']),...pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa']));
+const FC='https://api.open-meteo.com/v1/forecast?';
+function urlSurface(sites){return FC+qs({latitude:sites.map(s=>s.lat).join(','),longitude:sites.map(s=>s.lon).join(','),hourly:SURF.join(','),daily:'sunrise,sunset',forecast_days:8,wind_speed_unit:'kmh',timezone:TZ})}
+function urlProfile(s){return FC+qs({latitude:s.lat,longitude:s.lon,hourly:windVars(PL_PROF).concat(PL_PROF.map(p=>'cloud_cover_'+p+'hPa'),['freezing_level_height','cloud_cover_low','cloud_cover_mid','cloud_cover_high']).join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:TZ})}
+function urlField(pts,model,pl){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:windVars(pl).join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'})}
+const FOG_PL=[1000,975,950,925,900,850];
+function urlLanding(pts){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:['temperature_2m','dew_point_2m','relative_humidity_2m','visibility','cloud_cover_low','precipitation','wind_speed_10m','wind_gusts_10m','wind_direction_10m'].concat(...FOG_PL.map(p=>['relative_humidity_'+p+'hPa','geopotential_height_'+p+'hPa'])).join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'})}
+
+/* ---------- meteoblue Forecast API (Pakete profilewind-1h + profileheight-1h, je Abruf ein Punkt) ---------- */
+const PL_MB=[950,900,850,800,750,700,650,600,550,500];
+function mbUrl(lat,lon,key,domain){return'https://my.meteoblue.com/packages/profilewind-1h_profileheight-1h?'+qs({lat,lon,domain:domain||undefined,tz:'UTC',timeformat:'timestamp_utc',windSpeedUnit:'km/h',forecastDays:7,format:'json',apikey:key})}
+function mbFind(v,d){d=d||0;if(d>12||v==null)return null;
+  if(typeof v==='string'){const i=v.indexOf('{');if(i<0)return null;const e=v.lastIndexOf('}');if(e<i)return null;try{return mbFind(JSON.parse(v.slice(i,e+1)),d+1)}catch(_){return null}}
+  if(Array.isArray(v)){for(const x of v){const r=mbFind(x,d+1);if(r)return r}return null}
+  if(typeof v==='object'){if(v.data_1h||v.error_message||(v.error===true))return v;for(const k of Object.keys(v)){const r=mbFind(v[k],d+1);if(r)return r}}
+  return null}
+function mbParse(j,lat,lon){
+  const D=j&&j.data_1h;if(!D||!D.time)throw{code:'mb',message:(j&&(j.error_message||j.message))||'Antwort ohne Profildaten'};
+  const t=D.time.map(x=>typeof x==='number'?(x<1e11?x*1000:x):Date.parse(String(x).replace(' ','T')+(String(x).length<=16?':00Z':'')));
+  const h={};let n=0;
+  for(const p of PL_MB){const sp=D['windspeedprofile_'+p+'_mb'],dr=D['winddirectionprofile_'+p+'_mb'],g=D['heightprofile_'+p+'_mb'];
+    if(sp&&dr&&g){h['wind_speed_'+p+'hPa']=sp;h['wind_direction_'+p+'hPa']=dr;h['geopotential_height_'+p+'hPa']=g;n++}}
+  if(!n)throw{code:'mb',message:'Antwort ohne Wind- oder Höhenprofil (Paket nicht freigeschaltet?)'};
+  const m=j.metadata||{};
+  return{lat:m.latitude!=null?m.latitude:lat,lon:m.longitude!=null?m.longitude:lon,elev:m.height!=null?m.height:0,t,h,prof:{},cprof:{},run:m.modelrun_utc};
+}
+
+/* ---------- Windprofile ---------- */
+function profAt(p,z){/* p: [[z,u,v],...] aufsteigend; linear, ausserhalb konstant */
+  if(!p.length)return[0,0];
+  if(z<=p[0][0])return[p[0][1],p[0][2]];
+  for(let i=1;i<p.length;i++)if(z<=p[i][0]){const a=p[i-1],b=p[i],w=(z-a[0])/((b[0]-a[0])||1);return[a[1]+(b[1]-a[1])*w,a[2]+(b[2]-a[2])*w]}
+  const l=p[p.length-1];return[l[1],l[2]];
+}
+function scal(p,z){if(!p.length)return 0;if(z<=p[0][0])return p[0][1];for(let i=1;i<p.length;i++)if(z<=p[i][0]){const a=p[i-1],b=p[i],w=(z-a[0])/((b[0]-a[0])||1);return a[1]+(b[1]-a[1])*w}return p[p.length-1][1]}
+/* Profil eines Punktes zur Stunde i: bodennahe Winde (10/80/120/180 m ü. Grund) + Druckflächen darüber */
+function buildProfile(S,i,pl){
+  const pts=[],e=S.elev||0;let top=0;
+  for(const a of AGL){const sp=S.h['wind_speed_'+a+'m'],dr=S.h['wind_direction_'+a+'m'];if(sp&&dr&&sp[i]!=null&&dr[i]!=null){pts.push([e+a].concat(uv(sp[i],dr[i])));top=a}}
+  const minG=e+Math.max(60,top+50);let npl=0;
+  for(const p of pl){const g=S.h['geopotential_height_'+p+'hPa'],sp=S.h['wind_speed_'+p+'hPa'],dr=S.h['wind_direction_'+p+'hPa'];
+    if(g&&sp&&dr&&g[i]!=null&&sp[i]!=null&&dr[i]!=null&&g[i]>minG){pts.push([g[i]].concat(uv(sp[i],dr[i])));npl++}}
+  pts.sort((a,b)=>a[0]-b[0]);pts.npl=npl;return pts;
+}
+function siteProfile(S,i){return S.prof[i]||(S.prof[i]=buildProfile(S,i,PL_PROF))}
+function windS(S,t,z){const f=clamp((t-S.t[0])/3600000,0,S.t.length-1.001),i=f|0,w=f-i;const a=profAt(siteProfile(S,i),z),b=profAt(siteProfile(S,i+1),z);return[a[0]+(b[0]-a[0])*w,a[1]+(b[1]-a[1])*w]}
+function cloudProf(S,i){if(S.cprof[i])return S.cprof[i];const pts=[];for(const p of PL_PROF){const g=S.h['geopotential_height_'+p+'hPa'],c=S.h['cloud_cover_'+p+'hPa'];if(g&&c&&g[i]!=null&&c[i]!=null&&g[i]>(S.elev||0)+30)pts.push([g[i],c[i]])}pts.sort((a,b)=>a[0]-b[0]);return S.cprof[i]=pts}
+function cloudS(S,t,z){const f=clamp((t-S.t[0])/3600000,0,S.t.length-1.001),i=f|0,w=f-i;const a=scal(cloudProf(S,i),z),b=scal(cloudProf(S,i+1),z);return a+(b-a)*w}
+
+/* ---------- Räumliches Windfeld ----------
+   rows[iy][ix] = geparste Open-Meteo-Punkte. Je Punkt und Stunde eine Tabelle u,v auf festen MSL-Höhen (DZ-Schritte).
+   valid[i] = 1, wenn alle Punkte zur Stunde i ein Profil mit mindestens einer Druckfläche haben. */
+const DZ=100,NZ=71;
+function buildField(rows,lats,lons,pl){
+  const S0=rows[0][0],nh=S0.t.length,F={t0:S0.t[0],nh,tEnd:S0.t[nh-1],lats,lons,tab:[],e:[],valid:new Uint8Array(nh).fill(1)};
+  rows.forEach((row,iy)=>{F.tab[iy]=[];F.e[iy]=[];row.forEach((S,ix)=>{
+    const tb=new Float32Array(nh*NZ*2);F.e[iy][ix]=S.elev||0;
+    for(let i=0;i<nh;i++){const p=buildProfile(S,i,pl);if(!p.npl||p.length<2)F.valid[i]=0;
+      for(let k=0;k<NZ;k++){const w=profAt(p,k*DZ);tb[(i*NZ+k)*2]=w[0];tb[(i*NZ+k)*2+1]=w[1]}}
+    F.tab[iy][ix]=tb;
+  })});
+  let a=-1,b=-1;for(let i=0;i<nh;i++)if(F.valid[i]){if(a<0)a=i;b=i}
+  F.tv0=a<0?Infinity:F.t0+a*3600000;F.tv1=b<0?-Infinity:F.t0+b*3600000;
+  return F;
+}
+/* Wind (u,v in m/s) am Ort/Höhe/Zeit: bilinear im Raum, linear in Zeit und Höhe.
+   Bodennah (<300 m ü. Grund) wird geländefolgend interpoliert, ab 1500 m ü. Grund auf gleicher MSL-Höhe, dazwischen gleitend. */
+/* Mischfeld (Strasi): gewichtete Modelle, Bodenkorrektur (Faktor, Richtungsdrehung) klingt bis 600 m über Grund aus */
+function blendWind(F,lat,lon,z,t){
+  let u=0,v=0,W=0;const f=clamp(1-(z-F.elev)/600,0,1),bk=F.bucket?F.bucket(t):0;
+  for(const p of F.blend){if(t<p.F.tv0-3600000||t>p.F.tv1+3600000)continue;const w=windF(p.F,lat,lon,z,t);let a=w[0],b=w[1];
+    if(f>0&&p.corr){const cb=p.corr.b[bk],k=1+(cb.k-1)*f,sp=Math.hypot(a,b)*k,th=Math.atan2(a,b)+cb.dd*f*R;a=sp*Math.sin(th);b=sp*Math.cos(th)}
+    u+=p.share*a;v+=p.share*b;W+=p.share}
+  return W?[u/W,v/W]:[0,0];
+}
+function windF(F,lat,lon,z,t){
+  if(F.blend)return blendWind(F,lat,lon,z,t);
+  const ny=F.lats.length,nx=F.lons.length;
+  const fy=ny>1?clamp((lat-F.lats[0])/(F.lats[1]-F.lats[0]),0,ny-1.001):0,iy=fy|0,wy=fy-iy;
+  const fx=nx>1?clamp((lon-F.lons[0])/(F.lons[1]-F.lons[0]),0,nx-1.001):0,ix=fx|0,wx=fx-ix;
+  const fh=clamp((t-F.t0)/3600000,0,F.nh-1.001),ih=fh|0,wh=fh-ih;
+  const y1=Math.min(iy+1,ny-1),x1=Math.min(ix+1,nx-1);
+  const e00=F.e[iy][ix],e01=F.e[iy][x1],e10=F.e[y1][ix],e11=F.e[y1][x1];
+  const eI=(e00*(1-wx)+e01*wx)*(1-wy)+(e10*(1-wx)+e11*wx)*wy,agl=z-eI,wt=agl<=300?1:agl>=1500?0:(1500-agl)/1200;
+  let u=0,v=0;
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++){
+    const yy=a?y1:iy,xx=b?x1:ix,wab=(a?wy:1-wy)*(b?wx:1-wx);if(wab===0)continue;
+    const tb=F.tab[yy][xx],zi=z+(F.e[yy][xx]-eI)*wt,fz=clamp(zi/DZ,0,NZ-1.001),iz=fz|0,wz=fz-iz;
+    for(let c=0;c<2;c++){const k0=((ih+c)*NZ+iz)*2,w=wab*(c?wh:1-wh);
+      u+=(tb[k0]*(1-wz)+tb[k0+2]*wz)*w;v+=(tb[k0+1]*(1-wz)+tb[k0+3]*wz)*w}
+  }
+  return[u,v];
+}
+const fieldCovers=(F,t0,t1)=>t0>=F.tv0-1&&t1<=F.tv1+3600000;
+function fieldOutside(F,lat,lon){return lat<F.lats[0]||lat>F.lats[F.lats.length-1]||lon<F.lons[0]||lon>F.lons[F.lons.length-1]}
+
+/* ---------- Trajektorie auf konstanter Höhe (Mittelpunktverfahren, 2-min-Schritte) ---------- */
+function traj(wind,lat0,lon0,z,t0,durMin,stepMin){
+  const st=stepMin||2,dt=st*60;let lat=lat0,lon=lon0;const path=[{lat,lon,min:0}];
+  for(let m=st;m<=durMin+1e-6;m+=st){
+    const t=t0+(m-st)*60000,w1=wind(lat,lon,z,t),mid=advance(lat,lon,w1[0],w1[1],dt/2),w2=wind(mid[0],mid[1],z,t+dt*500),n=advance(lat,lon,w2[0],w2[1],dt);
+    lat=n[0];lon=n[1];path.push({lat,lon,min:m});
+  }
+  return path;
+}
+/* Standardfahrt: tief fahren (geländefolgend) -> steigen -> oben bleiben -> sinken bis Boden. 30-s-Schritte.
+   P: lowMin, lowAgl (m ü. Grund), top (m MSL), holdMin, climb, sink (m/s). ground(lat,lon) -> m MSL oder null. */
+function flight(wind,ground,lat0,lon0,elev0,t0,P){
+  const dt=30,gnd=(a,b)=>{const g=ground?ground(a,b):null;return g==null?elev0:g};
+  let lat=lat0,lon=lon0,alt=elev0+5,s=0,ph=0,hold=0;const path=[{lat,lon,alt,min:0,ph:0,g:elev0}];
+  for(let k=0;k<720;k++){
+    const g=gnd(lat,lon);let tgt,rate;
+    if(ph===0){tgt=g+P.lowAgl;rate=alt<tgt?Math.min(P.climb,2.5):Math.min(P.sink,2.5);if(s>=P.lowMin*60)ph=1}
+    if(ph===1){tgt=Math.max(P.top,g+P.lowAgl);rate=P.climb;if(alt>=tgt-1){ph=2;hold=0}}
+    if(ph===2){tgt=alt;rate=0;hold+=dt;if(hold>P.holdMin*60)ph=3}
+    if(ph===3){tgt=g;rate=P.sink}
+    const na=alt<tgt?Math.min(tgt,alt+rate*dt):Math.max(tgt,alt-rate*dt),zm=(alt+na)/2,t=t0+s*1000;
+    const w1=wind(lat,lon,zm,t),mid=advance(lat,lon,w1[0],w1[1],dt/2),w2=wind(mid[0],mid[1],zm,t+dt*500),n=advance(lat,lon,w2[0],w2[1],dt);
+    lat=n[0];lon=n[1];alt=na;s+=dt;const g2=gnd(lat,lon);if(alt<g2)alt=g2;
+    path.push({lat,lon,alt,min:s/60,ph,g:g2});
+    if(ph===3&&alt<=g2+1)break;
+  }
+  return path;
+}
+/* Modellvergleich: Endpunkte je Höhe, grösster Abstand, Urteil 0 einig / 1 mässig / 2 uneinig */
+function compare(models,lat0,lon0,alts,t0,durMin){
+  const rows=alts.map(z=>{
+    const ends=models.map(m=>{const p=traj((a,b,c,d)=>windF(m.F,a,b,c,d),lat0,lon0,z,t0,durMin),e=p[p.length-1];return{id:m.id,path:p,e,d:dist(lat0,lon0,e.lat,e.lon),br:bearing(lat0,lon0,e.lat,e.lon)}});
+    let sep=0,dsp=0;for(let a=0;a<ends.length;a++)for(let c=a+1;c<ends.length;c++){sep=Math.max(sep,dist(ends[a].e.lat,ends[a].e.lon,ends[c].e.lat,ends[c].e.lon));if(ends[a].d>1.5&&ends[c].d>1.5)dsp=Math.max(dsp,angDiff(ends[a].br,ends[c].br))}
+    const mean=ends.reduce((s,x)=>s+x.d,0)/(ends.length||1);
+    const lv=ends.length<2?1:sep<=Math.max(3,0.35*mean)?0:sep<=Math.max(6,0.7*mean)?1:2;
+    return{z,ends,sep,mean,dsp,lv};
+  });
+  return{rows,lv:rows.reduce((m,r)=>Math.max(m,r.lv),0)};
+}
+function shear(S,i){const p=siteProfile(S,i),hd=[0,300,600,1000,1500].map(a=>{const w=profAt(p,(S.elev||0)+10+a);return{h:heading(w[0],w[1]),s:Math.hypot(w[0],w[1])*3.6}});let mx=0;for(const a of hd)for(const b of hd)if(a.s>3&&b.s>3)mx=Math.max(mx,angDiff(a.h,b.h));return mx}
+
+/* ---------- Go / Achtung / No-Go ---------- */
+const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1.5};
+function judge(m,th){
+  let lv=0;const why=[],up=(l,t)=>{lv=Math.max(lv,l);why.push(t)};
+  if(m.wind>th.wNo)up(2,'Bodenwind '+Math.round(m.wind)+' km/h');else if(m.wind>th.wGo)up(1,'Bodenwind '+Math.round(m.wind)+' km/h');
+  if(m.gust>th.gNo)up(2,'Böen '+Math.round(m.gust)+' km/h');else if(m.gust>th.gGo)up(1,'Böen '+Math.round(m.gust)+' km/h');
+  if(m.precip>th.pNo)up(2,'Niederschlag '+m.precip.toFixed(1)+' mm');else if(m.precip>th.pGo)up(1,'Niederschlag '+m.precip.toFixed(1)+' mm');
+  if(m.vis!=null){if(m.vis<th.visNo*1000)up(2,'Sicht '+(m.vis/1000).toFixed(1)+' km');else if(m.vis<th.visGo*1000)up(1,'Sicht '+(m.vis/1000).toFixed(1)+' km')}
+  if(m.cape>th.capeNo)up(2,'Gewitterneigung (CAPE '+Math.round(m.cape)+')');else if(m.cape>th.capeGo)up(1,'CAPE '+Math.round(m.cape));
+  if(m.spread!=null&&m.spread<th.spread)up(1,'Nebel-/Hochnebelgefahr (Taupunktabstand '+m.spread.toFixed(1)+' °C)');
+  return{lv,why};
+}
+function evalWin(S,d,win,th,now){
+  if(!S.daily||!S.daily.time[d])return null;
+  const date=S.daily.time[d],sr=S.daily.sunrise[d],ss=S.daily.sunset[d];
+  const srH=+sr.slice(11,13)+(+sr.slice(14,16)>30?1:0),ssH=+ss.slice(11,13);
+  const hrs=win==='am'?[srH,srH+1,srH+2]:[ssH-3,ssH-2,ssH-1];
+  const idx=hrs.map(h=>S.hIdx[date+'T'+String(h).padStart(2,'0')+':00']).filter(i=>i!=null);
+  if(!idx.length)return null;
+  const g=k=>idx.map(i=>S.h[k]?S.h[k][i]:null).filter(x=>x!=null),mx=k=>{const a=g(k);return a.length?Math.max.apply(null,a):null},mn=k=>{const a=g(k);return a.length?Math.min.apply(null,a):null};
+  const m={idx,hrs,date,sr,ss,start:S.t[idx[0]],end:S.t[idx[idx.length-1]]+3600000,wind:mx('wind_speed_10m'),gust:mx('wind_gusts_10m'),precip:g('precipitation').reduce((a,b)=>a+b,0),
+    cl:mx('cloud_cover_low'),cc:mx('cloud_cover'),vis:mn('visibility'),cape:mx('cape'),dir:S.h.wind_direction_10m[idx[0]]};
+  const sp=idx.map(i=>S.h.temperature_2m[i]-S.h.dew_point_2m[i]).filter(x=>!isNaN(x));m.spread=sp.length?Math.min.apply(null,sp):null;
+  const j=judge(m,th);m.lv=j.lv;m.why=j.why;m.past=m.end<(now||Date.now());
+  return m;
+}
+function evalHour(S,t,th){
+  if(!S||t>S.t[S.t.length-1]+3600000||t<S.t[0]-3600000)return null;
+  const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),h=S.h;
+  const m={wind:h.wind_speed_10m[i],gust:h.wind_gusts_10m[i],precip:h.precipitation[i],vis:h.visibility?h.visibility[i]:null,cape:h.cape?h.cape[i]:0,spread:h.temperature_2m[i]-h.dew_point_2m[i],dir:h.wind_direction_10m[i]};
+  return Object.assign(m,judge(m,th));
+}
+
+/* ---------- Sonne ---------- */
+function sunTimes(t,lat,lon){
+  const d=new Date(t),day0=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),doy=Math.floor((day0-Date.UTC(d.getUTCFullYear(),0,0))/864e5);
+  const Bq=(360/365*(doy-81))*R,et=9.87*Math.sin(2*Bq)-7.53*Math.cos(Bq)-1.5*Math.sin(Bq),dec=23.45*R*Math.sin(Bq);
+  const c=(Math.sin(-0.833*R)-Math.sin(lat*R)*Math.sin(dec))/(Math.cos(lat*R)*Math.cos(dec));
+  const H=Math.acos(clamp(c,-1,1))/R,noon=720-4*lon-et;
+  return{rise:day0+(noon-4*H)*60000,set:day0+(noon+4*H)*60000};
+}
+
+/* ---------- Nebel / Hochnebel am Landeort ---------- */
+function fogAt(P,i,minBase){
+  const h=P.h,e=P.elev||0,vis=h.visibility?h.visibility[i]:null,t=h.temperature_2m[i],td=h.dew_point_2m[i],rh0=h.relative_humidity_2m[i],cl=(h.cloud_cover_low&&h.cloud_cover_low[i])||0,spread=t-td;
+  if((vis!=null&&vis<1000)||(rh0>=98&&spread<0.6))return{lv:2,short:'Nebel',base:0,txt:'Bodennebel'+(vis!=null?' (Sicht '+Math.round(vis)+' m)':'')};
+  let base=null,pH=2,pR=rh0;
+  if(rh0>=94)base=Math.max(0,spread*125);
+  else for(const p of FOG_PL){
+    const g=h['geopotential_height_'+p+'hPa'],rh=h['relative_humidity_'+p+'hPa'];if(!g||!rh||g[i]==null||rh[i]==null)continue;
+    const agl=g[i]-e;if(agl<=5)continue;
+    if(rh[i]>=94){base=pH+(agl-pH)*(94-pR)/((rh[i]-pR)||1);break}
+    pH=agl;pR=rh[i];
+  }
+  if(base!=null&&cl>=50){
+    const b10=Math.round(base/10)*10;
+    if(base<minBase)return{lv:2,short:'Stratus '+b10+' m',base,txt:'tiefe Wolkendecke, Basis ≈ '+b10+' m über Grund (unter '+minBase+' m)'};
+    if(base<minBase+100)return{lv:1,short:'Hochnebel knapp '+b10+' m',base,txt:'Hochnebel, Basis ≈ '+b10+' m über Grund (knapp über dem Minimum)'};
+    return{lv:0,short:'Hochnebel '+b10+' m',base,txt:'Hochnebel, Basis ≈ '+b10+' m über Grund – in Ordnung'};
+  }
+  if(vis!=null&&vis<3000&&rh0>=92)return{lv:1,short:'Dunst '+(vis/1000).toFixed(1)+' km',base,txt:'Dunst/Nebelschwaden, Sicht '+(vis/1000).toFixed(1)+' km'};
+  return{lv:0,short:'frei',base,txt:'nebelfrei'};
+}
+/* schlechtester Wert von 1 h vor bis 1 h nach Landung + Bodenwind zur Landezeit */
+function landingWx(P,t,minBase){
+  if(!P||t>P.t[P.t.length-1]+3600000)return null;
+  const ix=x=>clamp(Math.round((x-P.t[0])/3600000),0,P.t.length-1);let w=null;
+  for(const dh of[-1,0,1]){const f=fogAt(P,ix(t+dh*3600000),minBase);if(!w||f.lv>w.lv)w=f}
+  const i=ix(t);return{fog:w,wind:P.h.wind_speed_10m[i],gust:P.h.wind_gusts_10m[i],dir:P.h.wind_direction_10m[i],precip:P.h.precipitation[i]};
+}
+
+/* ---------- Gelände ----------
+   Statische Raster (dem.json: ICON-D2 ~2 km, ICON-EU ~7 km Modellgelände) + nachgeladene feine Kacheln (Open-Meteo Elevation, 90-m-DEM). */
+const DEM={grids:[],fine:new Map(),FL:[0.01,0.005,0.0025],ver:0};
+function gridVal(g,lat,lon){
+  const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)return null;
+  const iy=Math.min(fy|0,g.ny-2),ix=Math.min(fx|0,g.nx-2),wy=fy-iy,wx=fx-ix,z=g.z,k=iy*g.nx+ix,a=z[k],b=z[k+1],c=z[k+g.nx],d=z[k+g.nx+1];
+  if(a<-900||b<-900||c<-900||d<-900)return null;
+  return(a*(1-wx)+b*wx)*(1-wy)+(c*(1-wx)+d*wx)*wy;
+}
+const fineKey=(L,ty,tx)=>L*1e10+(ty+50000)*1e5+(tx+50000);
+function fineTileOf(L,lat,lon){const s=DEM.FL[L];return[Math.floor(lat/(10*s)),Math.floor(lon/(15*s))]}
+function fineTilePts(L,ty,tx){const s=DEM.FL[L],la=[],lo=[];for(let i=0;i<10;i++)for(let j=0;j<10;j++){la.push(+((ty*10+i+0.5)*s).toFixed(5));lo.push(+((tx*10+j+0.5)*s*1.5).toFixed(5))}return{la,lo}}
+function fineGet(L,iy,ix){const ty=Math.floor(iy/10),tx=Math.floor(ix/10),a=DEM.fine.get(fineKey(L,ty,tx));return a?a[(iy-ty*10)*10+(ix-tx*10)]:null}
+function fineVal(L,lat,lon){
+  const s=DEM.FL[L],gy=lat/s-0.5,gx=lon/(1.5*s)-0.5,iy=Math.floor(gy),ix=Math.floor(gx),wy=gy-iy,wx=gx-ix;
+  const a=fineGet(L,iy,ix),b=fineGet(L,iy,ix+1),c=fineGet(L,iy+1,ix),d=fineGet(L,iy+1,ix+1);
+  if(a!=null&&b!=null&&c!=null&&d!=null)return(a*(1-wx)+b*wx)*(1-wy)+(c*(1-wx)+d*wx)*wy;
+  const n=fineGet(L,Math.round(gy),Math.round(gx));return n==null?null:n;
+}
+function elev(lat,lon,fine){
+  if(fine!==false&&DEM.fine.size)for(let L=DEM.FL.length-1;L>=0;L--){const v=fineVal(L,lat,lon);if(v!=null)return v}
+  for(const g of DEM.grids){const v=gridVal(g,lat,lon);if(v!=null)return v}
+  return null;
+}
+/* konservative Geländehülle: Maximum im Umkreis von ±2 Rasterzellen (~4 km) plus halbe Reliefspanne dort –
+   das Modellgelände glättet Gipfel um mehrere hundert Meter, die Spanne ist ein Mass dafür. */
+function terrMax(lat,lon){
+  for(const g of DEM.grids){
+    const cy=Math.round((lat-g.lat0)/g.dlat),cx=Math.round((lon-g.lon0)/g.dlon);if(cy<0||cx<0||cy>=g.ny||cx>=g.nx)continue;
+    let m=-1e9,lo=1e9,bad=false;const r=g.dlat<0.03?2:1;
+    for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900){bad=true;continue}if(v>m)m=v;if(v<lo)lo=v}
+    if(m>-1e8&&!bad)return m+0.5*(m-lo);
+  }
+  return null;
+}
+
+/* ---------- Italien / flaches Gelände ---------- */
+const CREST=[[6.62,45.12],[6.80,45.82],[7.17,45.87],[7.66,45.98],[7.87,45.94],[8.03,46.10],[8.15,46.25],[8.38,46.46],[8.47,46.30],[8.60,46.12],[8.85,46.07],[9.03,45.83],[9.12,46.04],[9.25,46.45],[9.33,46.50],[9.60,46.30],[9.90,46.38],[10.05,46.25],[10.13,46.42],[10.45,46.55],[10.47,46.86],[10.73,46.79],[11.10,46.91],[11.32,46.98],[11.51,47.00],[11.75,47.03],[12.04,47.09],[12.21,47.07],[12.30,46.90],[12.37,46.74],[12.72,46.63],[12.94,46.60],[13.28,46.56],[13.71,46.52]];
+const TICINO=[[8.38,46.46],[8.47,46.25],[8.60,46.12],[8.72,46.10],[8.85,46.07],[8.78,45.99],[8.90,45.83],[9.04,45.82],[9.09,45.90],[9.02,45.96],[9.12,46.04],[9.08,46.12],[9.25,46.23],[9.16,46.30],[9.25,46.45],[9.0,46.62],[8.5,46.55]];
+function crestLat(lon){const Bd=CREST;if(lon<Bd[0][0]||lon>Bd[Bd.length-1][0])return null;for(let i=1;i<Bd.length;i++)if(lon<=Bd[i][0]){const a=Bd[i-1],b=Bd[i],w=(lon-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*w}return null}
+const isIt=(lat,lon)=>{const b=crestLat(lon);return b!=null&&lat<b&&!pip(TICINO,lat,lon)};
+/* Maske "flaches Gelände in Italien" + Abstandsfeld (km; innerhalb negativ = Tiefe in der Ebene) */
+function buildPlain(o){
+  const g={lat0:o.lat0,lon0:o.lon0,dlat:0.04,dlon:0.06};g.ny=Math.round((o.lat1-o.lat0)/g.dlat)+1;g.nx=Math.round((o.lon1-o.lon0)/g.dlon)+1;
+  const flat=new Uint8Array(g.ny*g.nx),lakes=o.lakes||[];
+  /* Seen, die in Natural Earth fehlen (Lago Maggiore Südteil, Varese/Comabbio/Monate, Viverone, Candia, Orta): grobe Sperrkästen */
+  const LB=[[45.70,46.02,8.46,8.74],[45.74,45.86,8.62,8.80],[45.39,45.45,8.00,8.07],[45.31,45.34,7.89,7.93],[45.74,45.88,8.36,8.44]];
+  const inLake=(la,lo)=>LB.some(b=>la>=b[0]&&la<=b[1]&&lo>=b[2]&&lo<=b[3])||lakes.some(l=>la>=l.b[0]&&la<=l.b[1]&&lo>=l.b[2]&&lo<=l.b[3]&&pip(l.q,la,lo));
+  for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++){
+    const la=g.lat0+y*g.dlat,lo=g.lon0+x*g.dlon,e=elev(la,lo,false);if(e==null||e>o.maxElev||!isIt(la,lo)||inLake(la,lo))continue;
+    let ok=true;for(const dy of[-0.05,0,0.05])for(const dx of[-0.07,0,0.07]){const v=elev(la+dy,lo+dx,false);if(v==null||v>o.maxElev+100||e-v>120)ok=false}
+    if(ok)flat[y*g.nx+x]=1;
+  }
+  const F=[],N=[];for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++)(flat[y*g.nx+x]?F:N).push([g.lat0+y*g.dlat,g.lon0+x*g.dlon]);
+  const D=new Float32Array(g.ny*g.nx);
+  for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++){const la=g.lat0+y*g.dlat,lo=g.lon0+x*g.dlon,k=Math.cos(la*R),list=flat[y*g.nx+x]?N:F;let m=1e9;
+    for(const p of list){const d=Math.hypot((p[0]-la),(p[1]-lo)*k);if(d<m)m=d}
+    D[y*g.nx+x]=flat[y*g.nx+x]?-Math.min(m*111.32,25):Math.min(m*111.32,999)}
+  g.flat=flat;g.D=D;g.n=F.length;
+  g.isFlat=(la,lo)=>{const y=Math.round((la-g.lat0)/g.dlat),x=Math.round((lo-g.lon0)/g.dlon);return y>=0&&x>=0&&y<g.ny&&x<g.nx&&flat[y*g.nx+x]===1};
+  g.d=(la,lo)=>{const y=clamp(Math.round((la-g.lat0)/g.dlat),0,g.ny-1),x=clamp(Math.round((lo-g.lon0)/g.dlon),0,g.nx-1);return D[y*g.nx+x]};
+  g.inside=(la,lo)=>la>=o.lat0&&la<=o.lat1&&lo>=o.lon0&&lo<=o.lon1;
+  return g;
+}
+
+/* ---------- Luftraum ---------- */
+const CATS=[['A','Klasse A (TMA/CTA Mailand): VFR verboten','hard'],['P','Verbotszonen (P)','hard'],['MIL','Malpensa / Linate / Bergamo (CTR, ATZ)','hard'],['CTR','übrige Kontrollzonen & ATZ (Freigabe nötig)','warn'],['TMA','TMA/CTA Klasse C/D (Freigabe nötig)','warn'],['R','Beschränkungszonen / TSA / TRA','warn'],['MATZ','militärische Flugplatzzonen','warn'],['Q','Gefahrenzonen (zeitweise aktiv)','off'],['E','Klasse E (Funk/Transponder)','off']];
+function prepZones(zones,cat,margin,ceil){
+  const out=[];
+  for(const z of zones){const sev=cat[z.k]||'off';if(sev==='off')continue;if(z.f>=ceil&&!z.fa)continue;
+    const dl=margin/111.32,dn=margin/(111.32*Math.cos(46*R));out.push(Object.assign({},z,{sev,bi:[z.b[0]-dl,z.b[1]+dl,z.b[2]-dn,z.b[3]+dn]}))}
+  return out;
+}
+function buildIndex(zs){const m=new Map();for(const z of zs){const b=z.bi;for(let a=Math.floor(b[0]*4);a<=Math.floor(b[1]*4);a++)for(let o=Math.floor(b[2]*4);o<=Math.floor(b[3]*4);o++){const k=a*100000+o;let l=m.get(k);if(!l){l=[];m.set(k,l)}l.push(z)}}return m}
+const EMPTY=[];
+const zonesAt=(idx,lat,lon)=>idx.get(Math.floor(lat*4)*100000+Math.floor(lon*4))||EMPTY;
+function inZ(z,lat,lon,m){
+  if(lat<z.bi[0]||lat>z.bi[1]||lon<z.bi[2]||lon>z.bi[3])return false;
+  if(pip(z.pts,lat,lon))return true;if(!(m>0))return false;
+  const dl=m/111.32,dn=m/(111.32*Math.cos(lat*R)),q=0.707;
+  return pip(z.pts,lat+dl,lon)||pip(z.pts,lat-dl,lon)||pip(z.pts,lat,lon+dn)||pip(z.pts,lat,lon-dn)||pip(z.pts,lat+dl*q,lon+dn*q)||pip(z.pts,lat+dl*q,lon-dn*q)||pip(z.pts,lat-dl*q,lon+dn*q)||pip(z.pts,lat-dl*q,lon-dn*q);
+}
+/* Zonen, die die Höhenspanne lo..hi am Ort schneiden: {hard:Zone|null, warn:[Zonen]}; Puffer nur für harte Zonen */
+function zoneHit(idx,lat,lon,lo,hi,ground,margin){
+  const zl=zonesAt(idx,lat,lon);let hard=null;const warn=[];
+  for(const z of zl){const fl=z.fa?ground+z.f:z.f,ch=z.ca?ground+z.c:z.c;if(hi<fl||lo>ch)continue;
+    if(z.sev==='hard'){if(inZ(z,lat,lon,margin)){hard=z;break}}else if(inZ(z,lat,lon,0))warn.push(z)}
+  return{hard,warn};
+}
+
+/* ---------- Alpenüberquerung: Strahlsuche über die Höhenwahl ----------
+   o: {F, lat, lon, elev, t0, maxH, ceil, clr, margin, desc (m/s), sun:{set}, sunBuf (min), K, plain, idx}
+   Schritt 10 min; Höhenänderung je Schritt −900…+900 m (±1,5 m/s). */
+function descend(o,n){
+  const step=300,drop=o.desc*step;let lat=n.lat,lon=n.lon,alt=n.alt,t=n.t;const pts=[],warn=new Set();let why='';
+  for(let k=0;k<80;k++){
+    const g0=elev(lat,lon,false);if(g0==null){why='Abstieg ausserhalb der Geländedaten';break}
+    let na=alt-drop,frac=1;
+    const w=windF(o.F,lat,lon,Math.max(g0,alt-drop/2),t),p=advance(lat,lon,w[0],w[1],step),g1=elev(p[0],p[1],false);
+    if(g1==null){why='Abstieg ausserhalb der Geländedaten';break}
+    if(na<=g1){frac=clamp((alt-g1)/((alt-g1)+(g1-na)||1),0.05,1);na=g1}
+    const q=frac<1?advance(lat,lon,w[0],w[1],step*frac):p,g=frac<1?(elev(q[0],q[1],false)||g1):g1;if(frac<1)na=g;
+    const hit=zoneHit(o.idx,q[0],q[1],na,alt,g,o.margin);
+    if(hit.hard){why='Abstieg durch '+hit.hard.n;lat=q[0];lon=q[1];break}
+    hit.warn.forEach(z=>warn.add(z.n));
+    lat=q[0];lon=q[1];t+=step*1000*frac;alt=na;
+    pts.push({lat,lon,alt,t,desc:true});
+    if(frac<1||alt<=g+1)break;
+  }
+  const e=pts.length?pts[pts.length-1]:n;let ok=!why;
+  if(ok&&!o.plain.isFlat(e.lat,e.lon)){ok=false;why=isIt(e.lat,e.lon)?'Landung nicht in flachem Gelände':'Landung nicht in Italien'}
+  return{ok,why,pts,end:e,warn:[...warn],depth:-o.plain.d(e.lat,e.lon)};
+}
+function simulate(o){
+  const F=o.F,dt=600,pl=o.plain,sunSet=o.sunSet,tLim=Math.min(o.t0+o.maxH*3600000,sunSet-o.sunBuf*60000),N=Math.floor((tLim-o.t0)/600000);
+  const root={lat:o.lat,lon:o.lon,alt:o.elev+10,t:o.t0,par:null,pen:0,d:pl.d(o.lat,o.lon),mx:o.elev+10};root.s=root.d;
+  let beam=[root];const cand=[];let best=root,pruneT=0,pruneZ=0;
+  for(let k=1;k<=N;k++){
+    const nx=new Map();
+    for(const n of beam){
+      let last=null;
+      for(let j=-3;j<=3;j++){
+        const a=clamp(n.alt+j*300,o.elev+10,o.ceil);if(a===last)continue;last=a;
+        const w=windF(F,n.lat,n.lon,(n.alt+a)/2,n.t+dt*500),p=advance(n.lat,n.lon,w[0],w[1],dt),lat=p[0],lon=p[1];
+        if(!pl.inside(lat,lon))continue;
+        const g=elev(lat,lon,false);if(g==null)continue;
+        const flat=pl.isFlat(lat,lon),tm=flat?g:(terrMax(lat,lon)||g);
+        /* Überhöhung über Bergen wächst mit dem Wind auf Gipfelhöhe (Turbulenz, Lee): wk m je km/h (Standard 15), mind. clr, max. 1500 m */
+        let rq=o.clr,tw=0;if(!flat){const ws=windF(F,lat,lon,tm,n.t+dt*500);tw=Math.hypot(ws[0],ws[1])*3.6;rq=Math.min(1500,Math.max(o.clr,tw*(o.wk==null?15:o.wk)))}
+        if(k>=3&&a<tm+rq){pruneT++;continue}
+        const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin);
+        if(hit.hard){pruneZ++;continue}
+        const exc=a-(tm+rq);let pen=n.pen+(hit.warn.length?3:0)+(a>4500?(a-4500)/1000*0.3:0)+(k>=3&&exc>300?(exc-300)/1000*0.25:0);
+        const d=pl.d(lat,lon),nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,mx:Math.max(n.mx,a),wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat};
+        const key=Math.round(lat*30)+'|'+Math.round(lon*22)+'|'+Math.round(a/600),old=nx.get(key);
+        if(!old||nd.s<old.s)nx.set(key,nd);
+      }
+    }
+    if(!nx.size)break;
+    beam=[...nx.values()].sort((a,b)=>a.s-b.s).slice(0,o.K||120);
+    if(beam[0].d<best.d)best=beam[0];
+    let c=0;for(const n of beam){if(n.d<=6){cand.push(n);if(++c>=40)break}}
+  }
+  /* Landekandidaten: Abstieg rechnen, beste zulässige Landung wählen */
+  let chosen=null,land=null,bc=1e9,tried=0;const reasons={};
+  cand.sort((a,b)=>a.s-b.s);
+  for(const c of cand){if(++tried>2500)break;const L=descend(o,c);
+    if(L.ok&&L.end.t>tLim){L.ok=false;L.why=L.end.t>sunSet-o.sunBuf*60000?'Landung zu spät (Sonnenuntergang)':'maximale Fahrzeit überschritten'}
+    if(!L.ok){reasons[L.why]=(reasons[L.why]||0)+1;continue}
+    const cost=c.pen+L.warn.length*2+(L.end.t-o.t0)/3600000+Math.max(0,c.mx-4000)/1000*0.5-Math.min(L.depth,10)*0.15;
+    if(cost<bc){bc=cost;chosen=c;land=L}}
+  const ok=!!chosen;let why='';
+  if(!ok){chosen=best;land={pts:[],end:best,warn:[],ok:false};
+    const top=Object.entries(reasons).sort((a,b)=>b[1]-a[1])[0];
+    why=top?top[0]:(best.d>6?'flaches Gelände in Italien nicht erreicht (noch '+Math.round(best.d)+' km)':'keine zulässige Landung gefunden');
+    if(beam.length===0||best===root)why='kein zulässiger Weg (Gelände/Luftraum/Windfeld)'}
+  const path=[];for(let n=chosen;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,tw:n.tw,rq:n.rq,tm:n.tm,mt:n.mt});path.reverse();
+  land.pts.forEach(p=>path.push(p));
+  const warns=new Set(land.warn);path.forEach(p=>{if(p.wn)p.wn.forEach(x=>warns.add(x))});
+  for(let i=0;i<path.length;i++){const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],s=(b.t-a.t)/1000||1;path[i].u=(b.lon-a.lon)*111320*Math.cos(path[i].lat*R)/s;path[i].v=(b.lat-a.lat)*111320/s;path[i].it=isIt(path[i].lat,path[i].lon)}
+  const e=path[path.length-1],itN=path.find(p=>p.it),mtP=path.filter(p=>p.mt);
+  return{needMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm+p.rq)):0,twMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tw)):0,rqMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.rq)):0,topMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm)):0,t0:o.t0,ok,why,path,end:e,sunSet,tLim,warns:[...warns],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),dur:e.t-o.t0,itAfter:itN?itN.t-o.t0:null,dBest:best.d,depth:ok?land.depth:null,
+    dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ}};
+}
+function gpx(name,path){
+  const x=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+  const a=path[0],e=path[path.length-1],wp=(p,n)=>`<wpt lat="${p.lat.toFixed(5)}" lon="${p.lon.toFixed(5)}"><ele>${Math.round(p.alt)}</ele><time>${new Date(p.t).toISOString()}</time><name>${n}</name></wpt>`;
+  return'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ballon-Wetter Hasle v2" xmlns="http://www.topografix.com/GPX/1/1">'+wp(a,'Start')+wp(e,'Landung')+'<trk><name>'+x(name)+'</name><trkseg>'+
+    path.map(p=>`<trkpt lat="${p.lat.toFixed(5)}" lon="${p.lon.toFixed(5)}"><ele>${Math.round(p.alt)}</ele><time>${new Date(p.t).toISOString()}</time></trkpt>`).join('')+'</trkseg></trk></gpx>';
+}
+
+/* ---------- OSM-Detailkacheln ---------- */
+function dp(pts,tol){/* Douglas-Peucker auf flachem [lat,lon,lat,lon…] */
+  const n=pts.length/2;if(n<3)return pts;const keep=new Uint8Array(n);keep[0]=keep[n-1]=1;const st=[[0,n-1]];
+  while(st.length){const s=st.pop(),a=s[0],b=s[1],ax=pts[a*2+1]*0.69,ay=pts[a*2],dx=pts[b*2+1]*0.69-ax,dy=pts[b*2]-ay,l2=dx*dx+dy*dy||1e-14;let md=0,mi=-1;
+    for(let i=a+1;i<b;i++){const px=pts[i*2+1]*0.69-ax,py=pts[i*2]-ay;let t=(px*dx+py*dy)/l2;t=t<0?0:t>1?1:t;const d=Math.hypot(px-t*dx,py-t*dy);if(d>md){md=d;mi=i}}
+    if(md>tol){keep[mi]=1;st.push([a,mi],[mi,b])}}
+  const o=[];for(let i=0;i<n;i++)if(keep[i])o.push(pts[i*2],pts[i*2+1]);return o;
+}
+const r5=x=>Math.round(x*1e5)/1e5;
+/* Abfragegruppen je Detailstufe; Reihenfolge = Reihenfolge der "out count"-Trenner */
+const OSM_LV={
+  mid:{dlat:0.1,dlon:0.15,tol:0.00012,groups:[['road2','way["highway"~"^(secondary|tertiary|unclassified)$"]'],['rail','way["railway"~"^(rail|narrow_gauge|light_rail)$"]'],['stream','way["waterway"~"^(stream|canal)$"]'],['powmin','way["power"="minor_line"]'],['forest','way["landuse"="forest"];way["natural"="wood"]'],['resid','way["landuse"~"^(residential|industrial|commercial)$"]'],['water','way["natural"="water"]'],['pl','node["place"~"^(village|hamlet|suburb)$"]'],['peak','node["natural"="peak"]']]},
+  near:{dlat:0.03,dlon:0.045,tol:0.00003,groups:[['road3','way["highway"~"^(residential|living_street|service|road)$"]'],['track','way["highway"~"^(track|path|footway|cycleway|bridleway)$"]'],['bld','way["building"]'],['pow','way["power"="line"]'],['powmin','way["power"="minor_line"]'],['ditch','way["waterway"~"^(ditch|drain)$"]'],['pl','node["place"~"^(hamlet|isolated_dwelling|farm|locality|neighbourhood)$"]']]}
+};
+function osmTile(lv,lat,lon){const c=OSM_LV[lv];return[Math.floor(lat/c.dlat+1e-9),Math.floor(lon/c.dlon+1e-9)]}
+function osmBox(lv,ty,tx){const c=OSM_LV[lv];return[+(ty*c.dlat).toFixed(4),+(tx*c.dlon).toFixed(4),+((ty+1)*c.dlat).toFixed(4),+((tx+1)*c.dlon).toFixed(4)]}
+function osmUrl(lv,ty,tx){
+  const b=osmBox(lv,ty,tx).join(','),c=OSM_LV[lv];let q='[out:json][timeout:25];';
+  for(const g of c.groups){const node=/^node/.test(g[1]);q+='('+g[1].split(';').map(s=>s+'('+b+');').join('')+');'+(node?'out;':'out ids geom qt;')+'out count;'}
+  return'https://overpass.osm.ch/api/interpreter?data='+encodeURIComponent(q);
+}
+function osmParse(lv,j){
+  const c=OSM_LV[lv],out={};let gi=0;c.groups.forEach(g=>out[g[0]]=out[g[0]]||[]);
+  for(const e of j.elements||[]){
+    if(e.type==='count'){gi++;continue}
+    const g=c.groups[gi];if(!g)break;
+    if(e.type==='node'){const t=e.tags||{};if(t.name)out[g[0]].push([t.name,r5(e.lat),r5(e.lon),t.ele?Math.round(parseFloat(t.ele))||0:0,t.place||''])}
+    else if(e.type==='way'&&e.geometry){let seg=[];const segs=[seg];for(const p of e.geometry){if(p)seg.push(r5(p.lat),r5(p.lon));else if(seg.length){seg=[];segs.push(seg)}}
+      for(const s of segs)if(s.length>=4)out[g[0]].push(g[0]==='bld'?(s.length>12?dp(s,c.tol):s):dp(s,c.tol))}
+  }
+  return out;
+}
+/* api.openstreetmap.org map.json (für Italien, sehr kleine Ausschnitte): nodes/ways mit Tags */
+function osmParseApi(j){
+  const nodes=new Map(),out={road2:[],road3:[],track:[],rail:[],stream:[],bld:[],pow:[],powmin:[],forest:[],resid:[],water:[],pl:[],mw:[],pr:[]};
+  for(const e of j.elements||[])if(e.type==='node'){nodes.set(e.id,e);const t=e.tags;if(t&&t.name&&t.place)out.pl.push([t.name,r5(e.lat),r5(e.lon),0,t.place])}
+  for(const e of j.elements||[]){if(e.type!=='way'||!e.tags)continue;const t=e.tags;let k=null;
+    if(t.highway)k=/^(motorway|trunk)/.test(t.highway)?'mw':/^primary/.test(t.highway)?'pr':/^(secondary|tertiary|unclassified)/.test(t.highway)?'road2':/^(residential|living_street|service|road)$/.test(t.highway)?'road3':/^(track|path|footway|cycleway|bridleway)$/.test(t.highway)?'track':null;
+    else if(t.railway==='rail')k='rail';else if(t.power==='line')k='pow';else if(t.power==='minor_line')k='powmin';else if(t.building)k='bld';else if(t.waterway)k='stream';
+    else if(t.landuse==='forest'||t.natural==='wood')k='forest';else if(/^(residential|industrial|commercial)$/.test(t.landuse||''))k='resid';else if(t.natural==='water')k='water';
+    if(!k)continue;const s=[];for(const id of e.nodes||[]){const n=nodes.get(id);if(n)s.push(r5(n.lat),r5(n.lon))}if(s.length>=4)out[k].push(s)}
+  return out;
+}
+
+root.B={blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,fieldCovers,fieldOutside,traj,compare,shear,TH0,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
+  DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
+})(typeof window!=='undefined'?window:globalThis);

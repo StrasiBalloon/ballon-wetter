@@ -1,0 +1,333 @@
+/* Ballon-Wetter v2 – eigene Vektorkarte auf Canvas (Relief + Natural Earth + OSM), frei zoom- und verschiebbar. */
+(function(){
+'use strict';
+const B=window.B,R=B.R,clamp=B.clamp;
+const my=lat=>Math.log(Math.tan(Math.PI/4+lat*R/2))/R,imy=y=>(2*Math.atan(Math.exp(y*R))-Math.PI/2)/R;
+const CH=[[7.59,47.59],[7.95,47.56],[8.42,47.61],[8.62,47.80],[8.72,47.70],[9.00,47.66],[9.55,47.52],[9.48,47.25],[9.52,47.05],[9.88,46.92],[10.05,46.86],[10.45,46.87],[10.47,46.62],[10.05,46.25],[9.60,46.33],[9.33,46.50],[9.15,46.25],[9.03,45.83],[8.90,45.95],[8.72,46.00],[8.40,46.12],[8.15,46.19],[8.00,45.98],[7.87,45.94],[7.66,45.98],[7.40,45.90],[7.17,45.87],[6.95,45.90],[6.80,46.00],[6.81,46.39],[6.35,46.30],[6.12,46.14],[5.96,46.20],[6.10,46.35],[6.15,46.45],[6.45,46.60],[6.75,46.85],[6.95,47.15],[7.00,47.35],[7.30,47.45],[7.55,47.50]];
+const inCH=(lat,lon)=>B.pip(CH,lat,lon);
+
+/* ---------- gemeinsamer Datenbestand aller Karten ---------- */
+function feat(flat){/* flach [lat,lon,…] -> {q:[mercY,lon,…], b:[minY,maxY,minLon,maxLon]} */
+  const n=flat.length,q=new Float64Array(n);let a=1e9,b=-1e9,c=1e9,d=-1e9;
+  for(let i=0;i<n;i+=2){const y=my(flat[i]),x=flat[i+1];q[i]=y;q[i+1]=x;if(y<a)a=y;if(y>b)b=y;if(x<c)c=x;if(x>d)d=x}
+  return{q,b:[a,b,c,d]};
+}
+const flatOf=p=>{const f=[];for(const x of p)f.push(x[0],x[1]);return f};
+const MD={L:{},labels:[],lakeLab:[],rivLab:[],zones:[],zonesAll:[],tiles:new Map(),pend:new Map(),failed:new Map(),maps:new Set(),loader:null,auto:true,status:'',
+  add(kind,flats){const a=MD.L[kind]||(MD.L[kind]=[]);for(const f of flats)if(f.length>=4)a.push(feat(f))},
+  redraw(relief){MD.maps.forEach(m=>{if(relief)m._reliefKey='';m.draw()})},
+  setBase(b){
+    MD.add('urban',b.urban.map(x=>flatOf(x.p)));MD.add('glacier',b.glaciers.map(x=>flatOf(x.p)));MD.add('lake',b.lakes.map(x=>flatOf(x.p)));
+    MD.add('riverNE',b.rivers.map(x=>flatOf(x.p)));MD.add('border',b.border.map(x=>flatOf(x.p)));
+    for(const l of b.lakes)if(l.n)MD.lakeLab.push([l.n,l.c[0],l.c[1]]);
+    const seen={};for(const r of b.rivers){if(!r.n)continue;const m=r.p[r.p.length>>1];if(seen[r.n]&&seen[r.n].some(q=>Math.hypot(q[0]-m[0],q[1]-m[1])<0.5))continue;(seen[r.n]=seen[r.n]||[]).push(m);MD.rivLab.push([r.n,m[0],m[1]])}
+    for(const p of b.places)MD.labels.push({t:p[0],lat:p[1],lon:p[2],r:p[5],k:'pl',src:'ne'});
+    for(const p of b.peaks)MD.labels.push({t:p[0]+' '+p[3],lat:p[1],lon:p[2],r:p[4]==='p'?2:(p[3]>=4000?0:1),k:p[4]==='p'?'pass':'peak'});
+    for(const a of b.airports)MD.labels.push({t:'✈ '+a[0],lat:a[1],lon:a[2],r:1,k:'apt'});
+    MD.dedupe();MD.redraw();
+  },
+  setBaseEU(b){/* Europa ausserhalb des Alpen-Ausschnitts: Natural Earth 1:10m */
+    if(MD.hasEU)return;MD.hasEU=true;for(const l of MD.labels)if(l.src==='ne'&&l.need==null)l.need=l.r===0?45:l.r===1?300:undefined;
+    if(b.land)MD.add('landEU',b.land.map(x=>flatOf(x.p)));MD.add('range',b.ranges.map(x=>flatOf(x.p)));MD.add('urban',(b.urban||[]).map(x=>flatOf(x.p)));MD.add('lake',b.lakes.map(x=>flatOf(x.p)));
+    MD.add('riverNE',b.rivers.filter(x=>x.r===0).map(x=>flatOf(x.p)));MD.add('rivEU1',b.rivers.filter(x=>x.r===1).map(x=>flatOf(x.p)));MD.add('rivEU2',b.rivers.filter(x=>x.r===2).map(x=>flatOf(x.p)));
+    MD.add('border',b.border.map(x=>flatOf(x.p)));
+    if(b.roads){MD.add('roadEU1',b.roads.filter(x=>x.k===1).map(x=>flatOf(x.p)));MD.add('roadEU2',b.roads.filter(x=>x.k===2).map(x=>flatOf(x.p)));MD.add('roadEU3',b.roads.filter(x=>x.k===3).map(x=>flatOf(x.p)))}
+    for(const p of b.towns||[])MD.labels.push({t:p[0],lat:p[1],lon:p[2],r:p[4],need:p[3],k:'pl',src:'eu'});
+    for(const l of b.lakes)if(l.n)MD.labels.push({t:l.n,lat:l.c[0],lon:l.c[1],r:2,need:l.s<=2?90:l.s<=6?250:600,k:'lake',src:'eu'});
+    const seen={};for(const r of b.rivers){if(!r.n||r.r>1)continue;const m=r.p[r.p.length>>1];if(seen[r.n]&&seen[r.n].some(q=>Math.hypot(q[0]-m[0],q[1]-m[1])<1.2))continue;(seen[r.n]=seen[r.n]||[]).push(m);MD.rivLab.push([r.n,m[0],m[1],r.r?400:150])}
+    for(const r of b.ranges)MD.labels.push({t:r.n,lat:r.c[0],lon:r.c[1],r:1,need:r.s<=3?0:30,max:900,k:'rng',src:'eu'});
+    for(const c of b.countries)MD.labels.push({t:c[0].toUpperCase(),lat:c[1],lon:c[2],r:0,need:0,max:260,k:'cty',src:'eu'});
+    for(const p of b.places)MD.labels.push({t:p[0],lat:p[1],lon:p[2],r:p[4],need:p[3],k:'pl',src:'eu'});
+    for(const p of b.peaks)MD.labels.push({t:p[0]+' '+p[3],lat:p[1],lon:p[2],r:p[3]>=2500?0:1,k:'peak',src:'eu'});
+    for(const a of b.airports)MD.labels.push({t:'✈ '+a[0]+(a[3]?' ('+a[3]+')':''),lat:a[1],lon:a[2],r:1,need:a[4]===1?120:400,k:'apt',src:'eu'});
+    MD.redraw();
+  },
+  setOSM(o){
+    for(const k of['mw','pr','rail','riv','pow'])MD.add(k,o[k]);
+    for(const p of o.places){const r=p[4]==='city'?0:p[4]==='town'?1:p[3]>=2500?2:3;MD.labels.push({t:p[0],lat:p[1],lon:p[2],r,k:'pl',src:'osm'})}
+    MD.hasOSM=true;MD.dedupe();MD.redraw();
+  },
+  dedupe(){/* Natural-Earth-/Hand-Orte weglassen, wenn ein OSM-Ort in <3 km liegt */
+    const osm=MD.labels.filter(l=>l.src==='osm');if(!osm.length)return;const g=new Map();
+    for(const l of osm){const k=Math.round(l.lat*25)+'|'+Math.round(l.lon*18);(g.get(k)||g.set(k,[]).get(k)).push(l)}
+    MD.labels=MD.labels.filter(l=>{if(l.src!=='ne')return true;const y=Math.round(l.lat*25),x=Math.round(l.lon*18);
+      for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const o of g.get((y+a)+'|'+(x+b))||[])if(Math.hypot(o.lat-l.lat,(o.lon-l.lon)*0.69)<0.03){if(l.r<o.r)o.r=l.r;return false}return true});
+  },
+  setAirEU(zs){MD.zonesEUall=zs;MD.zonesEU=zs.map(z=>{const f=[];for(const p of z.pts)f.push(p[1],p[0]);return Object.assign(feat(f),{z})});MD.redraw()},
+  setAir(zs){MD.zonesAll=zs;MD.zones=zs.filter(z=>z.k==='CTR'||z.k==='MIL').map(z=>{const f=[];for(const p of z.pts)f.push(p[1],p[0]);return Object.assign(feat(f),{z})});MD.redraw()},
+  addTile(key,lv,data){
+    if(MD.tiles.has(key))return;MD.tiles.set(key,1);
+    for(const k of Object.keys(data)){const v=data[k];if(!v||!v.length)continue;
+      if(k==='pl'){for(const p of v)MD.labels.push({t:p[0],lat:p[1],lon:p[2],r:(p[4]==='village'||p[4]==='suburb')?3:4,k:'pl',src:'live'})}
+      else if(k==='peak'){for(const p of v)MD.labels.push({t:p[0]+(p[3]?' '+p[3]:''),lat:p[1],lon:p[2],r:3,k:'peak'})}
+      else MD.add(k,v)}
+  }
+};
+
+/* ---------- Darstellung ---------- */
+const HYPS=[[0,[178,214,168]],[300,[196,224,180]],[600,[214,230,188]],[1000,[232,236,196]],[1500,[238,226,178]],[2100,[224,200,156]],[2800,[204,178,152]],[3400,[200,190,190]],[4000,[234,234,240]],[4800,[255,255,255]]];
+function hyps(e){if(e<=0)return HYPS[0][1];for(let i=1;i<HYPS.length;i++)if(e<=HYPS[i][0]){const a=HYPS[i-1],b=HYPS[i],w=(e-a[0])/(b[0]-a[0]);return[a[1][0]+(b[1][0]-a[1][0])*w,a[1][1]+(b[1][1]-a[1][1])*w,a[1][2]+(b[1][2]-a[1][2])*w]}return HYPS[HYPS.length-1][1]}
+const dark=()=>window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;
+/* Ebenen: [Art, minS (px je Längengrad), Typ, Stil hell, Stil dunkel] in Zeichenreihenfolge */
+const LAYERS=[
+ ['range',0,'fill','rgba(140,120,70,.09)','rgba(200,170,120,.08)'],['urban',0,'fill','rgba(200,125,115,.30)'],['resid',1500,'fill','rgba(205,170,160,.45)'],['forest',1500,'fill','rgba(96,150,84,.38)'],['glacier',0,'fill','rgba(235,245,255,.75)'],
+ ['lake',0,'fill','#9cc9ea','#5d93bd'],['water',1500,'fill','#9cc9ea'],
+ ['ditch',9000,'line','#6fa8d6',0.7],['stream',1500,'line','#5f9fd2',0.9],['rivEU2',250,'line','#6aa3d4',0.8],['rivEU1',60,'line','#5a98cc',1.0],['riverNE',0,'line','#4f8fc6',1.3],['riv',300,'line','#4f8fc6',1.5],
+ ['border',0,'border','#b3261e',1.5],
+ ['track',9000,'dash','#8a6f52',0.9],['road3',5000,'line','#ffffff',1.4,'#8d8d8d'],['road2',1500,'line','#fffbe0',1.8,'#9a8f6a'],['roadEU3',130,'line','#c9b48f',0.8],['roadEU2',50,'line','#e6b45a',1.2],['pr',150,'line','#f7d36b',2.0,'#a8842c'],['roadEU1',18,'line','#d8602f',2.0],['mw',18,'line','#e8683a',2.6,'#9c3d1c'],
+ ['rail',250,'rail','#3a3a3a',1.3],['bld',9000,'fill','rgba(120,100,95,.75)'],
+ ['powmin',2500,'power','#9c27b0',0.9],['pow',450,'power','#c2185b',1.4]
+];
+
+class VMap{
+  constructor(host,opt){
+    this.opt=opt||{};this.host=host;host.classList.add('vmap');
+    host.innerHTML='<canvas></canvas><div class="vm-ctl"><button data-z="i" title="Hineinzoomen" aria-label="Hineinzoomen">+</button><button data-z="o" title="Herauszoomen" aria-label="Herauszoomen">−</button><button data-z="r" title="Auf Inhalt zurücksetzen" aria-label="Zurücksetzen">⟲</button></div><div class="vm-stat"></div><div class="vm-hint" hidden></div><div class="vm-tip" hidden></div><div class="vm-att">© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP</div>';
+    this.cv=host.querySelector('canvas');this.cx=this.cv.getContext('2d');this.stat=host.querySelector('.vm-stat');this.tip=host.querySelector('.vm-tip');this.pin=null;
+    this.bar=document.createElement('div');this.bar.className='vm-bar';this.bar.innerHTML='<button class="vm-more" hidden></button><span class="vm-info note">Karte: ziehen = verschieben · zoomen mit + / −, Doppelklick, Strg/⌘ + Mausrad (oder nach einem Klick in die Karte nur Mausrad) · Handy: zwei Finger · Maus über Station oder Fahrweg = Details · Klick = festhalten mit Link, sonst Höhe und Lufträume am Punkt</span>';
+    host.after(this.bar);this.more=this.bar.querySelector('.vm-more');this.info=this.bar.querySelector('.vm-info');
+    this.c={lat:46.6,lon:8.2};this.s=150;this.ov={lines:[],marks:[]};this.W=600;this.H=400;this._reliefKey='';this.fitB=null;
+    MD.maps.add(this);this._bind();
+    if(window.ResizeObserver)new ResizeObserver(()=>this.resize()).observe(host);
+    if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{this._reliefKey='';this.draw()});
+    this.resize();
+  }
+  resize(){const r=this.host.getBoundingClientRect();if(r.width<10||r.height<10)return;const d=Math.min(window.devicePixelRatio||1,2);this.W=r.width;this.H=r.height;this.dpr=d;this.cv.width=Math.round(r.width*d);this.cv.height=Math.round(r.height*d);
+    if(this._pendFit){const b=this._pendFit;this._pendFit=null;this.fit(b)}else this.draw();this._settle()}
+  /* Projektion */
+  X(lon){return(lon-this.c.lon)*this.s+this.W/2}
+  Yq(y){return(this._cy-y)*this.s+this.H/2}
+  Y(lat){return(my(this.c.lat)-my(lat))*this.s+this.H/2}
+  inv(x,y){return{lat:imy(my(this.c.lat)-(y-this.H/2)/this.s),lon:this.c.lon+(x-this.W/2)/this.s}}
+  bounds(){const a=this.inv(0,this.H),b=this.inv(this.W,0);return{minLat:a.lat,maxLat:b.lat,minLon:a.lon,maxLon:b.lon}}
+  fit(b,keep){
+    if(!b)return;this.fitB=b;if(this.W<50||this.host.offsetParent===null){this._pendFit=b;return}
+    const w=Math.max(b.maxLon-b.minLon,1e-4),h=Math.max(my(b.maxLat)-my(b.minLat),1e-4);
+    this.s=clamp(Math.min(this.W/w,this.H/h)*0.9,8,60000);this.c={lat:imy((my(b.maxLat)+my(b.minLat))/2),lon:(b.minLon+b.maxLon)/2};this.draw();this._settle();
+  }
+  /* Inhalt setzen; neu einpassen nur, wenn sich fitKey ändert oder der Inhalt nicht mehr sichtbar wäre */
+  setOverlay(ov,bounds,fitKey){
+    this.ov=ov||{lines:[],marks:[]};
+    if(bounds){const v=this.bounds(),out=bounds.minLat<v.minLat||bounds.maxLat>v.maxLat||bounds.minLon<v.minLon||bounds.maxLon>v.maxLon;
+      if(fitKey!==this._fitKey||out||this._pendFit){this._fitKey=fitKey;this.fit(bounds);return}this.fitB=bounds}
+    this.draw();
+  }
+  zoomAt(px,py,f){const p=this.inv(px,py),ns=clamp(this.s*f,8,60000);this.s=ns;this.c={lat:imy(my(p.lat)+(py-this.H/2)/ns),lon:p.lon-(px-this.W/2)/ns};
+    this.c.lat=clamp(this.c.lat,33,65);this.c.lon=clamp(this.c.lon,-14,36);this.draw();this._settle()}
+  _bind(){
+    const cv=this.cv,pts=new Map();let drag=null,pinch=null,moved=0;
+    const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+    /* Scrollen der Seite hat Vorrang: Mausrad zoomt nur mit Strg/⌘ (Trackpad-Pinch sendet Strg) oder nachdem in die Karte geklickt wurde */
+    const hint=this.host.querySelector('.vm-hint');let hintT=0;
+    const showHint=txt=>{hint.textContent=txt;hint.hidden=false;hint.classList.add('on');clearTimeout(hintT);hintT=setTimeout(()=>{hint.classList.remove('on');setTimeout(()=>{if(!hint.classList.contains('on'))hint.hidden=true},300)},1400)};
+    const mac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||'');
+    cv.addEventListener('wheel',e=>{
+      if(!(e.ctrlKey||e.metaKey||this.active)){showHint((mac?'⌘':'Strg')+' + Mausrad zum Zoomen – oder einmal in die Karte klicken');return}
+      e.preventDefault();const p=pos(e);this.zoomAt(p[0],p[1],Math.exp(-clamp(e.deltaY,-240,240)*0.0022))},{passive:false});
+    cv.addEventListener('pointerleave',()=>{this.active=false;this.host.classList.remove('vm-active')});
+    /* Touch: ein Finger scrollt die Seite, zwei Finger verschieben und zoomen die Karte, kurzes Tippen = Details */
+    let tc=null,tap=null;
+    const tpos=t=>{const r=cv.getBoundingClientRect();return[t.clientX-r.left,t.clientY-r.top]};
+    const two=e=>{const a=tpos(e.touches[0]),b=tpos(e.touches[1]);return{m:[(a[0]+b[0])/2,(a[1]+b[1])/2],d:Math.hypot(a[0]-b[0],a[1]-b[1])}};
+    cv.addEventListener('touchstart',e=>{if(e.touches.length>=2){e.preventDefault();tc=two(e);tap=null;this.tip.hidden=true}else{tap={p:tpos(e.touches[0]),t:Date.now()}}},{passive:false});
+    cv.addEventListener('touchmove',e=>{
+      if(e.touches.length>=2&&tc){if(e.cancelable)e.preventDefault();const n=two(e);
+        if(tc.d>5&&n.d>5)this.zoomAt(n.m[0],n.m[1],n.d/tc.d);
+        const dx=n.m[0]-tc.m[0],dy=n.m[1]-tc.m[1];if(dx||dy){this.c={lat:clamp(imy(my(this.c.lat)-dy/this.s),33,65),lon:clamp(this.c.lon-dx/this.s,-14,36)};this.draw();this._settle()}
+        tc=n;return}
+      if(tap){const p=tpos(e.touches[0]);if(Math.hypot(p[0]-tap.p[0],p[1]-tap.p[1])>10){tap=null;showHint('Karte mit zwei Fingern verschieben und zoomen')}}},{passive:false});
+    cv.addEventListener('touchend',e=>{if(e.touches.length<2)tc=null;if(tap&&!e.touches.length){if(Date.now()-tap.t<400)this._click(tap.p);tap=null}});
+    cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;this.active=true;this.host.classList.add('vm-active');pts.set(e.pointerId,pos(e));try{cv.setPointerCapture(e.pointerId)}catch(_){}
+      if(pts.size===1){drag={p:pos(e),c:Object.assign({},this.c)};moved=0}else if(pts.size===2){const a=[...pts.values()];pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);drag=null;moved=99}});
+    cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)&&e.pointerType!=='touch'&&!this.pin){const p=pos(e);this._showTip(this._hitAt(p[0],p[1]),p,false)}});
+    cv.addEventListener('pointerleave',()=>{if(!this.pin)this.tip.hidden=true});
+    this.tip.addEventListener('click',e=>{if(e.target.closest('[data-x]')){this.pin=null;this.tip.hidden=true}});
+    cv.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!pts.has(e.pointerId))return;const p=pos(e);pts.set(e.pointerId,p);
+      if(pinch&&pts.size===2){const a=[...pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(d>5&&pinch>5)this.zoomAt((a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,d/pinch);pinch=d}
+      else if(drag){const dx=p[0]-drag.p[0],dy=p[1]-drag.p[1];moved=Math.max(moved,Math.hypot(dx,dy));if(moved>3){this.c={lat:clamp(imy(my(drag.c.lat)+dy/this.s),33,65),lon:clamp(drag.c.lon-dx/this.s,-14,36)};this.draw();this._settle()}}});
+    const up=e=>{const had=pts.has(e.pointerId);pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(!pts.size){if(had&&drag&&moved<=3&&e.type==='pointerup')this._click(pos(e));drag=null}else if(pts.size===1){drag={p:[...pts.values()][0],c:Object.assign({},this.c)}}};
+    cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+    cv.addEventListener('dblclick',e=>{const p=pos(e);this.zoomAt(p[0],p[1],2)});
+    this.host.querySelector('.vm-ctl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.z==='r'){if(this.fitB)this.fit(this.fitB)}else this.zoomAt(this.W/2,this.H/2,b.dataset.z==='i'?1.8:1/1.8)});
+    this.more.addEventListener('click',()=>this.details(true));
+  }
+  /* Mouseover / Antippen: nächste Messstation oder nächster Wegpunkt einer Trajektorie (bis 14 px) */
+  _hitAt(x,y){
+    let best=null,bd=14;const v=this.view?this.view():null;
+    if(MD.stations&&MD.showSt!==false)for(const st of MD.stations){if(st.wind_mean==null)continue;const sx=this.X(st.lon),sy=this.Y(st.lat);if(sx<-20||sy<-20||sx>this.W+20||sy>this.H+20)continue;const d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'st',st,x:sx,y:sy}}}
+    if(best)return best;bd=12;
+    for(const l of this.ov.lines||[]){const p=l.pts||[];for(let i=0;i<p.length;i++){const sx=this.X(p[i].lon),sy=this.Y(p[i].lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'pt',l,i,x:sx,y:sy}}}}
+    if(best)return best;bd=14;
+    for(const mk of this.ov.marks||[]){const sx=this.X(mk.lon),sy=this.Y(mk.lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'mk',mk,x:sx,y:sy}}}
+    return best;
+  }
+  _tipHtml(h,pinned){
+    const es=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),f=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0);
+    const hm=t=>new Intl.DateTimeFormat('de-CH',{timeZone:'Europe/Zurich',weekday:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(t));
+    let s='';
+    if(h.k==='st'){const st=h.st,age=Math.round((Date.now()/1000-(st.wind_ts||st.ts||0))/60),sp=st.temp!=null&&st.dewpoint!=null?st.temp-st.dewpoint:null;
+      s='<b>'+es(st.name)+'</b> · '+f(st.height)+' m<br>Wind '+(st.wind_mean<2||st.wind_dir==null?'still':'aus '+B.rose(st.wind_dir)+' ('+f(st.wind_dir)+'°)')+' · <b>'+f(st.wind_mean)+' | '+f(st.gust)+' km/h</b><br>'+f(st.temp,1)+' °C · Spread '+f(sp,1)+' °C · '+f(st.humidity)+' % · QNH '+f(st.qnh)+'<br><span class="vm-dim">gemessen vor '+age+' min</span>'+
+        (pinned?'<br><a href="https://ballonfrieden.ch/wetterstationen/#'+encodeURIComponent(st.abbr||'')+'" target="_blank" rel="noopener">Station mit Verlauf öffnen ↗</a>':'<br><span class="vm-dim">Klick: Link zur Station</span>')}
+    else if(h.k==='pt'){const p=h.l.pts,q=p[h.i],a=p[Math.max(0,h.i-1)],b=p[Math.min(p.length-1,h.i+1)],tt=o=>o.t!=null?o.t:o.min!=null?o.min*60000:null,dt=tt(b)!=null&&tt(a)!=null?(tt(b)-tt(a))/1000:0;
+      let len=0;for(let i=1;i<=h.i;i++)len+=B.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon);
+      s='<b>'+es(h.l.label||'Trajektorie')+'</b>'+(q.t!=null?'<br>'+hm(q.t):'')+(q.min!=null?'<br>nach '+Math.round(q.min)+' min'+(h.l.t0?' · '+hm(h.l.t0+q.min*60000):''):'')+
+        (q.alt!=null?'<br>Höhe '+Math.round(q.alt)+' m MSL'+(q.g!=null?' · '+Math.max(0,Math.round(q.alt-q.g))+' m über Grund':''):'')+
+        (dt>0?'<br>Fahrt '+f(B.dist(a.lat,a.lon,b.lat,b.lon)/dt*3600)+' km/h nach '+B.rose(B.bearing(a.lat,a.lon,b.lat,b.lon)):'')+
+        '<br>'+f(len,1)+' km ab Start · '+f(B.dist(p[0].lat,p[0].lon,q.lat,q.lon),1)+' km Luftlinie'+(q.tw?'<br>Gipfelwind '+f(q.tw)+' km/h · Überhöhung verlangt '+f(q.rq)+' m':'')+(q.wn&&q.wn.length?'<br>Zone: '+es(q.wn.join(', ')):'')+
+        '<br><span class="vm-dim">'+q.lat.toFixed(4)+'°N '+q.lon.toFixed(4)+'°E'+(function(){const e=B.elev(q.lat,q.lon);return e!=null?' · Gelände ≈ '+Math.round(e)+' m':''})()+'</span>'}
+    else{s='<b>'+es(h.mk.label||'')+'</b><br><span class="vm-dim">'+h.mk.lat.toFixed(4)+'°N '+h.mk.lon.toFixed(4)+'°E</span>'+(pinned?'<br><a href="https://www.openstreetmap.org/?mlat='+h.mk.lat.toFixed(5)+'&mlon='+h.mk.lon.toFixed(5)+'#map=14/'+h.mk.lat.toFixed(5)+'/'+h.mk.lon.toFixed(5)+'" target="_blank" rel="noopener">Ort auf OpenStreetMap ↗</a>':'')}
+    return(pinned?'<button data-x="1" aria-label="Schliessen" class="vm-x">×</button>':'')+s;
+  }
+  _showTip(h,p,pinned){
+    const t=this.tip;if(!h){if(!pinned)t.hidden=true;return}
+    t.innerHTML=this._tipHtml(h,pinned);t.hidden=false;t.classList.toggle('pin',!!pinned);
+    const w=t.offsetWidth||220,hh=t.offsetHeight||90;let x=h.x+14,y=h.y+14;if(x+w>this.W-6)x=h.x-w-14;if(y+hh>this.H-6)y=h.y-hh-14;t.style.left=Math.max(4,x)+'px';t.style.top=Math.max(4,y)+'px';
+  }
+  _click(p){
+    const hit=this._hitAt(p[0],p[1]);if(hit){this.pin=hit;this._showTip(hit,p,true);return}
+    if(this.pin){this.pin=null;this.tip.hidden=true}
+    const q=this.inv(p[0],p[1]),e=B.elev(q.lat,q.lon),zs=((this.opt.eu&&MD.zonesEUall)||MD.zonesAll).filter(z=>q.lat>=z.b[0]&&q.lat<=z.b[1]&&q.lon>=z.b[2]&&q.lon<=z.b[3]&&B.pip(z.pts,q.lat,q.lon));
+    const al=(v,agl)=>v>=90000?'unbegrenzt':Math.round(v)+' m'+(agl?' ü. Grund':'');
+    this.mark=q;this.info.textContent=q.lat.toFixed(4)+'°N '+q.lon.toFixed(4)+'°E'+(e!=null?' · Gelände ≈ '+Math.round(e)+' m':'')+' · Lufträume: '+(zs.length?zs.map(z=>z.n+' ['+(z.cl||z.ty)+', '+(z.f?al(z.f,z.fa):'Boden')+'–'+al(z.c,z.ca)+']').join('; '):'keine in den Daten');
+    this.draw();
+  }
+  _settle(){clearTimeout(this._st);this._st=setTimeout(()=>{this.draw(true);this.details(false)},260)}
+
+  /* ---------- Nachladen: feines Relief + OSM-Details ---------- */
+  details(manual){
+    if(!MD.loader||this.host.offsetParent===null)return;
+    const v=this.bounds(),wv=v.maxLon-v.minLon,sLat=this.s/Math.cos(this.c.lat*R),jobs=[],extra=[];
+    const want=(key,fn,auto)=>{if(MD.tiles.has(key)||MD.pend.has(key))return;const f=MD.failed.get(key);if(f&&!manual&&Date.now()-f<120000)return;(auto?jobs:extra).push([key,fn])};
+    /* Relief: feiner als das mitgelieferte 2-km-Raster, sobald dieses >14 px je Zelle zeigt */
+    if(0.02*sLat>14){let Lw=0;for(let i=B.DEM.FL.length-1;i>=0;i--)if(B.DEM.FL[i]*sLat>=6){Lw=i;break}
+      let autoDone=false;
+      for(let L=Lw;L>=0;L--){const t0=B.fineTileOf(L,v.minLat,v.minLon),t1=B.fineTileOf(L,v.maxLat,v.maxLon),n=(t1[0]-t0[0]+1)*(t1[1]-t0[1]+1),auto=!autoDone&&n<=6;
+        if(!auto&&(L!==Lw||n>24))continue;if(auto)autoDone=true;
+        for(let y=t0[0];y<=t1[0];y++)for(let x=t0[1];x<=t1[1];x++){if(B.DEM.fine.has(B.fineKey(L,y,x)))continue;want('dem/'+L+'/'+y+'/'+x,()=>MD.loader.dem(L,y,x),auto)}}}
+    /* OSM */
+    const lvls=[];if(wv<=0.5)lvls.push('mid');if(wv<=0.13)lvls.push('near');
+    for(const lv of lvls){const a=B.osmTile(lv,v.minLat,v.minLon),b=B.osmTile(lv,v.maxLat,v.maxLon),n=(b[0]-a[0]+1)*(b[1]-a[1]+1);if(n>20)continue;
+      for(let y=a[0];y<=b[0];y++)for(let x=a[1];x<=b[1];x++){const bx=B.osmBox(lv,y,x);if(!(inCH((bx[0]+bx[2])/2,(bx[1]+bx[3])/2)||inCH(bx[0],bx[1])||inCH(bx[2],bx[3])))continue;
+        want('osm/'+lv+'/'+y+'/'+x,()=>MD.loader.osm(lv,y,x).then(d=>({lv,d})),n<=6)}}
+    /* Italien / ausserhalb CH: nur auf Knopfdruck, nur sehr kleine Ausschnitte (api.openstreetmap.org) */
+    const mid=this.c;let itN=0;
+    if(wv<=0.05&&!inCH(mid.lat,mid.lon)){const dl=0.012,dn=0.016,y0=Math.floor(v.minLat/dl),y1=Math.floor(v.maxLat/dl),x0=Math.floor(v.minLon/dn),x1=Math.floor(v.maxLon/dn);
+      if((y1-y0+1)*(x1-x0+1)<=9)for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const k='it/'+y+'/'+x;if(MD.tiles.has(k)||MD.pend.has(k))continue;itN++;extra.push([k,()=>MD.loader.osmIt([+(x*dn).toFixed(4),+(y*dl).toFixed(4),+((x+1)*dn).toFixed(4),+((y+1)*dl).toFixed(4)]).then(d=>({lv:'it',d}))])}}
+    const run=manual?jobs.concat(extra):(MD.auto?jobs:[]),rest=manual?0:(MD.auto?extra.length:jobs.length+extra.length);
+    this.more.hidden=!rest;if(rest)this.more.textContent='Kartendetails für diesen Ausschnitt laden ('+rest+' Abruf'+(rest>1?'e':'')+')';
+    for(const j of run){const key=j[0];MD.pend.set(key,1);MD.setStatus();
+      j[1]().then(r=>{MD.pend.delete(key);if(r&&r.d)MD.addTile(key,r.lv,r.d);else MD.tiles.set(key,1);MD.setStatus();MD.redraw(key.startsWith('dem'))})
+        .catch(e=>{MD.pend.delete(key);MD.failed.set(key,Date.now());MD.setStatus('Kartendetails nicht ladbar ('+((e&&(e.message||e.code))||'Fehler')+') – Basiskarte bleibt.')})}
+  }
+
+  /* ---------- Zeichnen ---------- */
+  draw(full){if(this.pin&&this.tip){const h=this.pin,o=h.k==='st'?h.st:h.k==='pt'?h.l.pts[h.i]:h.mk;if(!o||(h.k==='pt'&&!(this.ov.lines||[]).includes(h.l))){this.pin=null;this.tip.hidden=true}else{h.x=this.X(o.lon);h.y=this.Y(o.lat);this._showTip(h,null,true)}}if(this._raf)return;this._full=this._full||full;this._raf=requestAnimationFrame(()=>{this._raf=0;const f=this._full;this._full=false;try{this._draw(f)}catch(e){console.error(e)}})}
+  _relief(){
+    const W=this.W,H=this.H,pad=0.2,rw=Math.round(clamp(W/1.7,200,560)),rh=Math.max(60,Math.round(rw*H/W));
+    const a=this.inv(-W*pad,H*(1+pad)),b=this.inv(W*(1+pad),-H*pad),key=[a.lat.toFixed(4),a.lon.toFixed(4),b.lat.toFixed(4),b.lon.toFixed(4),rw,B.DEM.ver,dark()].join();
+    if(key===this._reliefKey)return;this._reliefKey=key;
+    if(!B.DEM.grids.length){this._rel=null;return}
+    const cv=this._relCv||(this._relCv=document.createElement('canvas'));cv.width=rw;cv.height=rh;const cx=cv.getContext('2d'),im=cx.createImageData(rw,rh),Z=new Float32Array(rw*rh);
+    const y0=my(b.lat),y1=my(a.lat),dy=(y0-y1)/rh,dx=(b.lon-a.lon)/rw;
+    for(let y=0;y<rh;y++){const lat=imy(y0-(y+0.5)*dy);for(let x=0;x<rw;x++){const e=B.elev(lat,a.lon+(x+0.5)*dx);Z[y*rw+x]=e==null?NaN:e}}
+    const mpp=dx*111320*Math.cos(this.c.lat*R),ex=clamp(Math.sqrt(mpp/40),1.3,7)/(2*mpp),dk=dark()?0.6:1;
+    for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){
+      const e=Z[y*rw+x],k=(y*rw+x)*4;if(e!==e){im.data[k+3]=0;continue}
+      let zl=Z[y*rw+(x?x-1:x)],zr=Z[y*rw+(x<rw-1?x+1:x)],zu=Z[(y?y-1:y)*rw+x],zd=Z[(y<rh-1?y+1:y)*rw+x];if(zl!==zl)zl=e;if(zr!==zr)zr=e;if(zu!==zu)zu=e;if(zd!==zd)zd=e;
+      const gx=(zr-zl)*ex,gy=(zu-zd)*ex,sh=clamp((0.55*gx-0.55*gy+0.62)/(Math.hypot(gx,gy,1)*1.0),0,1.25),c=hyps(e),f=(0.52+0.62*sh)*dk;
+      im.data[k]=clamp(c[0]*f,0,255);im.data[k+1]=clamp(c[1]*f,0,255);im.data[k+2]=clamp(c[2]*f,0,255);im.data[k+3]=255;
+    }
+    cx.putImageData(im,0,0);this._rel={cv,lon0:a.lon,lon1:b.lon,y0,y1};
+  }
+  _path(f,close){const q=f.q,cx=this.cx,s=this.s,cl=this.c.lon,cy=this._cy,hw=this.W/2,hh=this.H/2;cx.moveTo((q[1]-cl)*s+hw,(cy-q[0])*s+hh);for(let i=2;i<q.length;i+=2)cx.lineTo((q[i+1]-cl)*s+hw,(cy-q[i])*s+hh);if(close)cx.closePath()}
+  _draw(full){
+    const cx=this.cx,W=this.W,H=this.H,s=this.s,dk=dark();if(!this.dpr)return;
+    cx.setTransform(this.dpr,0,0,this.dpr,0,0);this._cy=my(this.c.lat);
+    cx.fillStyle=dk?'#26303a':'#e9eedf';cx.fillRect(0,0,W,H);
+    if(MD.L.landEU){cx.fillStyle=dk?'#1f3a52':'#a9cfe9';cx.fillRect(0,0,W,H);cx.fillStyle=dk?'#26303a':'#e9eedf';cx.beginPath();for(const f of MD.L.landEU)this._path(f,true);cx.fill();cx.strokeStyle=dk?'#4d7fa8':'#6fa5d0';cx.lineWidth=0.8;cx.stroke()}
+    else if(MD.landImg){const L=MD.landImg;cx.imageSmoothingEnabled=false;cx.drawImage(L.cv,this.X(L.lon0),this.Yq(L.y1),(L.lon1-L.lon0)*s,(L.y1-L.y0)*s);cx.imageSmoothingEnabled=true}
+    if(full||!this._rel)this._relief();
+    if(this._rel){const r=this._rel;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';cx.drawImage(r.cv,this.X(r.lon0),this.Yq(r.y0),(r.lon1-r.lon0)*s,(r.y0-r.y1)*s)}
+    const v=this.bounds(),vy0=my(v.minLat),vy1=my(v.maxLat),vis=f=>f.b[1]>=vy0&&f.b[0]<=vy1&&f.b[3]>=v.minLon&&f.b[2]<=v.maxLon;
+    const zf=clamp(Math.log2(s/900)*0.22+1,0.75,2.2);cx.lineJoin='round';cx.lineCap='round';
+    for(const L of LAYERS){
+      const fs=MD.L[L[0]];if(!fs||s<L[1]||(L[0]==='range'&&s>700))continue;const col=dk&&L[2]==='fill'&&L[4]?L[4]:L[3];
+      if(L[2]==='fill'){cx.fillStyle=col;cx.beginPath();for(const f of fs)if(vis(f))this._path(f,true);cx.fill();if(L[0]==='lake'){cx.strokeStyle='#4f8fc6';cx.lineWidth=0.8;cx.stroke()}}
+      else{
+        cx.beginPath();for(const f of fs)if(vis(f))this._path(f,false);
+        const w=L[4]*zf;
+        if(L[2]==='line'){if(L[5]){cx.strokeStyle=L[5];cx.lineWidth=w+1.4;cx.stroke()}cx.strokeStyle=col;cx.lineWidth=w;cx.stroke()}
+        else if(L[2]==='dash'){cx.setLineDash([5,4]);cx.strokeStyle=col;cx.lineWidth=w;cx.stroke();cx.setLineDash([])}
+        else if(L[2]==='border'){cx.setLineDash([9,4,2,4]);cx.strokeStyle=col;cx.lineWidth=w;cx.stroke();cx.setLineDash([])}
+        else if(L[2]==='rail'){cx.strokeStyle=dk?'#d0d0d0':col;cx.lineWidth=w+1.2;cx.stroke();cx.setLineDash([6,6]);cx.strokeStyle=dk?'#333':'#fff';cx.lineWidth=w*0.7;cx.stroke();cx.setLineDash([])}
+        else if(L[2]==='power'){cx.strokeStyle=dk?'#ff6fae':col;cx.lineWidth=w;cx.setLineDash([10,3,2,3]);cx.stroke();cx.setLineDash([])}
+      }
+    }
+    this._grid(v,dk);
+    /* Kontrollzonen */
+    const labs=[];
+    const EU=this.opt.eu&&MD.zonesEU,ZL=EU?MD.zonesEU:MD.zones,ZC={A:['rgba(215,48,39,.13)','#c0392b',[]],P:['rgba(215,48,39,.20)','#a01010',[]],R:['rgba(230,126,34,.12)','#d35400',[6,4]],MIL:['rgba(215,48,39,.16)','#d73027',[]],CTR:['rgba(40,90,200,.12)','#2a5bd7',[7,4]],TMA:['rgba(40,90,200,.05)','#5b7fd9',[3,4]]};
+    for(const f of ZL){if(!vis(f))continue;const z=f.z,mil=z.k==='MIL'||(EU&&(z.k==='A'||z.k==='P')),c=EU?(ZC[z.k]||ZC.TMA):mil?ZC.MIL:ZC.CTR;if(EU&&s<120&&z.k==='TMA')continue;const thin=EU&&s<45&&!mil;cx.beginPath();this._path(f,true);if(!thin){cx.fillStyle=c[0];cx.fill()}cx.globalAlpha=thin?0.55:1;cx.strokeStyle=c[1];cx.lineWidth=thin?0.6:mil?1.8:1.3;cx.setLineDash(c[2]);cx.stroke();cx.setLineDash([]);cx.globalAlpha=1;
+      if(s>=(EU?420:260)){const al=(x,g)=>x>=90000?'UNL':Math.round(x)+(g?' m GND':' m');labs.push({t:z.n.replace(/\s*\(HX\)/,''),t2:(z.f?al(z.f,z.fa):'GND')+'–'+al(z.c,z.ca),x:this.X((f.b[2]+f.b[3])/2),y:this.Yq((f.b[0]+f.b[1])/2),p:EU?(mil?5:16):mil?1:6,col:mil?'#b3261e':'#2348b0',font:'600 11px system-ui,sans-serif'})}}
+    /* Overlays */
+    for(const l of this.ov.lines||[]){const p=l.pts;if(!p||p.length<2)continue;const w=l.width||3;
+      cx.lineWidth=w+2.4;cx.strokeStyle=dk?'rgba(0,0,0,.6)':'rgba(255,255,255,.85)';cx.beginPath();p.forEach((q,i)=>{const x=this.X(q.lon),y=this.Y(q.lat);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();
+      if(l.colorFn){for(let i=1;i<p.length;i++){cx.beginPath();cx.moveTo(this.X(p[i-1].lon),this.Y(p[i-1].lat));cx.lineTo(this.X(p[i].lon),this.Y(p[i].lat));cx.strokeStyle=l.colorFn(p[i]);cx.lineWidth=w;cx.stroke()}}
+      else{cx.strokeStyle=l.color;cx.lineWidth=w;if(l.dash)cx.setLineDash(l.dash);cx.stroke();cx.setLineDash([])}
+      for(const t of l.ticks||[]){const x=this.X(t.lon),y=this.Y(t.lat);cx.beginPath();cx.arc(x,y,3.6,0,7);cx.fillStyle='#fff';cx.fill();cx.strokeStyle=l.color||'#222';cx.lineWidth=1.6;cx.stroke();if(t.label)labs.push({t:t.label,x:x+6,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}
+      if(l.label){const e=p[p.length-1];labs.push({t:l.label,x:this.X(e.lon)+7,y:this.Y(e.lat)-5,p:2,col:l.color||(dk?'#fff':'#111'),font:'700 12px system-ui,sans-serif',left:true})}
+    }
+    /* Messstationen (aktuelle Werte): Pfeil = wohin der Wind weht, Farbe nach Ampel-Grenzwerten; ausgedünnt auf ein 30-px-Raster */
+    if(MD.stations&&MD.showSt!==false){const th=MD.stTh||{wGo:8,wNo:15,gGo:15,gNo:25},seen=new Set(),now=Date.now()/1000;
+      for(const st of MD.stations){if(st.lat<v.minLat||st.lat>v.maxLat||st.lon<v.minLon||st.lon>v.maxLon||st.wind_mean==null)continue;
+        const x=this.X(st.lon),y=this.Y(st.lat),key=Math.round(x/30)+'|'+Math.round(y/30);if(seen.has(key))continue;seen.add(key);
+        const old=now-(st.wind_ts||st.ts||0)>3600,g=st.gust,w=st.wind_mean,lv=(g!=null&&g>th.gNo)||w>th.wNo?2:(g!=null&&g>th.gGo)||w>th.wGo?1:0,col=old?'#9aa3af':['#1fa35c','#e0a800','#d93025'][lv];
+        cx.save();cx.translate(x,y);cx.lineWidth=3.6;cx.lineCap='round';
+        const shape=()=>{cx.beginPath();if(w<2||st.wind_dir==null){cx.arc(0,0,4,0,7)}else{cx.moveTo(0,8);cx.lineTo(0,-8);cx.moveTo(-4.5,-3);cx.lineTo(0,-8);cx.lineTo(4.5,-3)}};
+        if(!(w<2||st.wind_dir==null))cx.rotate((st.wind_dir+180)*Math.PI/180);
+        cx.strokeStyle=dk?'rgba(0,0,0,.7)':'rgba(255,255,255,.9)';cx.lineWidth=4.6;shape();cx.stroke();cx.strokeStyle=col;cx.lineWidth=2.4;shape();cx.stroke();cx.restore();
+        if(s>=700)labs.push({t:Math.round(w)+(g!=null?'|'+Math.round(g):'')+(s>=2500?' '+st.name:''),x:x+9,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}}
+    for(const m of this.ov.marks||[]){const x=this.X(m.lon),y=this.Y(m.lat);cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
+      labs.push({t:m.label,x:x+11,y:y+4,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true})}
+    if(this.mark){const x=this.X(this.mark.lon),y=this.Y(this.mark.lat);cx.strokeStyle=dk?'#fff':'#000';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-7,y);cx.lineTo(x+7,y);cx.moveTo(x,y-7);cx.lineTo(x,y+7);cx.stroke()}
+    /* Beschriftungen: wachsen und rücken mit dem Zoom nach */
+    const minS=[0,300,1100,2500,6000],fsz=[13,12,11.5,11,10.5],grow=s>=9000?2:s>=3000?1:0;
+    for(const l of MD.labels){if(l.lat<v.minLat||l.lat>v.maxLat||l.lon<v.minLon||l.lon>v.maxLon)continue;
+      if(l.max&&s>l.max)continue;let need=l.need!=null?l.need:minS[l.r];if(l.need!=null){}else if(l.k==='peak')need=l.r===0?150:l.r===1?450:3500;else if(l.k==='pass')need=900;else if(l.k==='apt')need=250;if(s<need)continue;
+      const x=this.X(l.lon),y=this.Y(l.lat),pk=l.k==='peak'||l.k==='pass';
+      if(l.k==='cty'){labs.push({t:l.t,x,y,p:6,center:true,col:dk?'rgba(230,230,230,.75)':'rgba(70,70,70,.72)',font:'600 '+(s<40?11:12.5)+'px system-ui,sans-serif'});continue}
+      if(l.k==='rng'){labs.push({t:l.t,x,y,p:9,center:true,col:dk?'#e0c49a':'#7a5a2e',font:'italic 11px system-ui,sans-serif'});continue}
+      if(l.k==='lake'){labs.push({t:l.t,x,y,p:15,center:true,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(10.5+grow)+'px system-ui,sans-serif'});continue}
+      labs.push({t:l.t,x,y,p:10+l.r*3+(pk?2:0)+(l.src==='live'?4:0),dot:l.k==='pl',tri:l.k==='peak',col:pk?(dk?'#e8c9a0':'#6b3f12'):l.k==='apt'?(dk?'#c9b6ff':'#4a2c8f'):(dk?'#f0f3f7':'#16202c'),font:(l.r<=1&&!pk?'600 ':pk?'italic ':'')+(fsz[Math.min(l.r,4)]+grow)+'px system-ui,sans-serif'})}
+    if(s>=250)for(const l of MD.lakeLab)labs.push({t:l[0],x:this.X(l[2]),y:this.Y(l[1]),p:14,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(11+grow)+'px system-ui,sans-serif',center:true});
+    for(const l of MD.rivLab)if(s>=(l[3]||500))labs.push({t:l[0],x:this.X(l[2]),y:this.Y(l[1]),p:22,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(10.5+grow)+'px system-ui,sans-serif',center:true});
+    labs.sort((a,b)=>a.p-b.p);const used=[];cx.textBaseline='alphabetic';
+    for(const l of labs){if(l.x<-60||l.x>W+20||l.y<-10||l.y>H+14)continue;cx.font=l.font;const tw=cx.measureText(l.t).width,h=13;
+      let bx=l.left?l.x:l.center?l.x-tw/2:l.x+6,by=l.left?l.y:l.center?l.y+4:l.y+4;const box=[bx-2,by-h,bx+tw+2,by+(l.t2?14:3)];
+      if(l.p>1&&used.some(u=>box[0]<u[2]&&box[2]>u[0]&&box[1]<u[3]&&box[3]>u[1]))continue;used.push(box);
+      if(l.dot){cx.beginPath();cx.arc(l.x,l.y,2.6,0,7);cx.fillStyle=dk?'#fff':'#222';cx.fill();cx.strokeStyle=dk?'#222':'#fff';cx.lineWidth=1;cx.stroke()}
+      if(l.tri){cx.beginPath();cx.moveTo(l.x,l.y-4);cx.lineTo(l.x+4,l.y+3);cx.lineTo(l.x-4,l.y+3);cx.closePath();cx.fillStyle=l.col;cx.fill()}
+      cx.lineWidth=3;cx.strokeStyle=dk?'rgba(15,20,26,.85)':'rgba(255,255,255,.88)';cx.strokeText(l.t,bx,by);cx.fillStyle=l.col;cx.fillText(l.t,bx,by);
+      if(l.t2){cx.font='10px system-ui,sans-serif';cx.strokeText(l.t2,bx,by+12);cx.fillText(l.t2,bx,by+12)}}
+    /* Massstab + Nordpfeil */
+    const kmpp=111.32*Math.cos(this.c.lat*R)/s,sb=[0.1,0.2,0.5,1,2,5,10,20,50,100,200].find(k=>k/kmpp>=70)||200,bw=sb/kmpp,bx=W-bw-14,by=H-26;
+    cx.fillStyle=dk?'rgba(20,26,33,.8)':'rgba(255,255,255,.85)';cx.fillRect(bx-6,by-16,bw+12,24);cx.strokeStyle=dk?'#fff':'#111';cx.lineWidth=2;cx.beginPath();cx.moveTo(bx,by-4);cx.lineTo(bx,by+2);cx.lineTo(bx+bw,by+2);cx.lineTo(bx+bw,by-4);cx.stroke();
+    cx.fillStyle=dk?'#fff':'#111';cx.font='11px system-ui,sans-serif';cx.fillText(sb<1?(sb*1000)+' m':sb+' km',bx+3,by-4);
+    cx.beginPath();cx.moveTo(W-22,54);cx.lineTo(W-16,72);cx.lineTo(W-28,72);cx.closePath();cx.fill();cx.fillText('N',W-26,84);
+  }
+  _grid(v,dk){
+    const cx=this.cx,span=v.maxLon-v.minLon,st=[5,2,1,0.5,0.2,0.1,0.05,0.02,0.01,0.005].find(x=>span/x>=3)||0.005,dg=st<0.01?3:st<0.1?2:st<1?1:0;
+    cx.strokeStyle=dk?'rgba(255,255,255,.16)':'rgba(40,50,70,.2)';cx.lineWidth=0.6;cx.fillStyle=dk?'rgba(255,255,255,.7)':'rgba(30,40,60,.75)';cx.font='10px system-ui,sans-serif';cx.beginPath();
+    for(let lo=Math.ceil(v.minLon/st)*st;lo<v.maxLon;lo+=st){const x=this.X(lo);cx.moveTo(x,0);cx.lineTo(x,this.H);cx.fillText(lo.toFixed(dg)+'°E',x+3,11)}
+    for(let la=Math.ceil(v.minLat/st)*st;la<v.maxLat;la+=st){const y=this.Y(la);cx.moveTo(0,y);cx.lineTo(this.W,y);cx.fillText(la.toFixed(dg)+'°N',3,y-3)}
+    cx.stroke();
+  }
+}
+MD.setStatus=function(msg){if(msg!==undefined)MD.status=msg;const n=MD.pend.size,t=n?'lädt '+n+' Kartenkachel'+(n>1?'n':'')+' …':(MD.status||'');MD.maps.forEach(m=>{m.stat.textContent=t;m.stat.hidden=!t});if(!n&&MD.status){clearTimeout(MD._cl);MD._cl=setTimeout(()=>{MD.status='';MD.setStatus()},7000)}};
+function boundsOf(pts,minHalf,pad){let a=90,b=-90,c=180,d=-180;for(const p of pts){a=Math.min(a,p.lat);b=Math.max(b,p.lat);c=Math.min(c,p.lon);d=Math.max(d,p.lon)}
+  const la=(a+b)/2,lo=(c+d)/2,hl=Math.max((b-a)/2*(1+pad),minHalf),ho=Math.max((d-c)/2*(1+pad),minHalf/Math.cos(la*R));return{minLat:la-hl,maxLat:la+hl,minLon:lo-ho,maxLon:lo+ho}}
+MD.setLand=function(j){try{const ny=j.ny,nx=j.nx,y0=my(j.lat0),y1=my(j.lat0+ny*j.d),H=Math.round(ny*1.4),cv=document.createElement('canvas');cv.width=nx;cv.height=H;const c=cv.getContext('2d'),img=c.createImageData(nx,H),rows=window.FAR&&window.FAR.LAND.rows;if(!rows)return;
+  for(let y=0;y<H;y++){const lat=imy(y1-(y+0.5)*(y1-y0)/H),r=Math.floor((lat-j.lat0)/j.d);if(r<0||r>=ny)continue;const row=rows[r];for(let x=0;x<nx;x++)if(!row[x]){const o=(y*nx+x)*4;img.data[o]=150;img.data[o+1]=190;img.data[o+2]=225;img.data[o+3]=255}}
+  c.putImageData(img,0,0);MD.landImg={cv,lon0:j.lon0,lon1:j.lon0+nx*j.d,y0,y1};MD.redraw()}catch(e){}};
+window.VMap=VMap;window.MapData=MD;window.boundsOf=boundsOf;window.inCH=inCH;
+})();

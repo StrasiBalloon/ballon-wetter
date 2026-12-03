@@ -1,0 +1,47 @@
+Ballon-Wetter Hasle v2 – Betrieb ausserhalb von Claude
+=======================================================
+
+Inhalt
+  index.html, *.js         die Seite (Region, Alpenüberquerung, Weitfahrt & Nacht, Gasballon)
+  *.json                   eingebaute Daten (Lufträume openAIP CH/IT, Relief, Karte, Land/Meer)
+  runner.js                Lauf ohne Browser (Node) für tägliche Auswertungen
+  start-mac-linux.sh       startet einen kleinen Webserver und öffnet die Seite
+  start-windows.bat        dasselbe für Windows
+
+1. Starten
+  Die Seite muss über einen Webserver geöffnet werden (nicht per Doppelklick auf index.html,
+  sonst kann der Browser die Datendateien nicht laden).
+    Mac/Linux:  im Ordner ./start-mac-linux.sh ausführen
+    Windows:    start-windows.bat doppelklicken
+    oder von Hand:  python3 -m http.server 8000  und  http://localhost:8000  öffnen
+  Python 3 muss installiert sein.
+
+2. Schlüssel und Datenabruf
+  Öffne die Datei schluessel.js mit einem Texteditor und trage deine Schlüssel ein:
+    firecrawl: "fc-…"     (https://www.firecrawl.dev/app/api-keys)
+    meteoblue: "…"        (dein meteoblue-Schlüssel, für NEMS4/Point+)
+  Speichern, Seite neu laden. Die Schlüssel stehen dann nur in dieser Datei auf deinem Rechner.
+  ACHTUNG: Ordner/ZIP mit eingetragenen Schlüsseln nicht weitergeben.
+
+  Ablauf beim Laden der Daten:
+    - mit Firecrawl-Schlüssel: Abrufe zuerst über die Firecrawl-API.
+    - Guthaben aufgebraucht, Schlüssel ungültig oder Firecrawl nicht erreichbar: die Seite schaltet
+      für den Rest der Sitzung automatisch um und lädt die Wettermodelle direkt und kostenlos bei
+      Open-Meteo (ICON-D2, ICON-EU, ECMWF, GFS). Oben erscheint dazu ein Hinweis.
+    - ohne Firecrawl-Schlüssel: immer direkt bei Open-Meteo.
+  Die Stationsdaten (ballonfrieden.ch) gehen direkt nur, wenn deren Server Abrufe aus dem Browser
+  zulässt; sonst fehlen nur die Messstationen (und damit das Strasi-Modell).
+  Hinweis: Open-Meteo ist gratis für nicht-kommerzielle Nutzung; für kommerzielle Nutzung
+  verlangt Open-Meteo ein Abo (Bedingungen auf open-meteo.com prüfen).
+
+3. runner.js (optional, für eigene Automatisierung)
+    node runner.js cache
+  Fehlende Daten stehen danach in cache/missing.json (URL und Dateiname). Jede URL abrufen
+  und die Antwort unter cache/<Dateiname> speichern, dann erneut starten, bis report.md entsteht.
+
+Hinweise
+  Modellrechnung ohne Gewähr, nicht zur alleinigen Flugplanung. Lufträume nur CH/IT (openAIP,
+  CC BY-NC, kein amtliches AIP). Messwerte: Wetterstationen Ballonteam Frieden (MeteoSchweiz u. a.).
+
+airspace_eu.json: Lufträume Europa (openAIP, CC BY-NC) für den Gasballon-Reiter. Kein amtliches AIP.
+basemap_eu.json: Europakarte (Natural Earth, gemeinfrei).

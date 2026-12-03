@@ -1,0 +1,582 @@
+/* Ballon-Wetter v2 – Daten laden, Oberfläche. Rechenkern: core.js (B), Karte: map.js (VMap, MapData). */
+(function(){
+'use strict';
+const B=window.B,MD=window.MapData,clamp=B.clamp;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fT=(ms,o)=>new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:B.TZ},o)).format(ms);
+const fHM=ms=>fT(ms,{hour:'2-digit',minute:'2-digit'});
+const fDay=ms=>fT(ms,{weekday:'short',day:'2-digit',month:'2-digit'});
+const fDH=ms=>fDay(ms)+' '+fHM(ms);
+const hm=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' h'};
+const p2=x=>String(x).padStart(2,'0');
+const LVN=['Go','mit Einschränkungen','nicht fahrbar'];
+const lamp=(lv,past)=>'<span class="lamp l'+(past?'x':lv)+'" title="'+(past?'vorbei':LVN[lv])+'" role="img" aria-label="'+(past?'vorbei':LVN[lv])+'"></span>';
+const chip=(lv,past)=>past?'<span class="chip lx">vorbei</span>':'<span class="chip l'+lv+'"><i class="dot"></i>'+LVN[lv]+'</span>';
+const arrow=(u,v,col)=>'<span class="ar" style="transform:rotate('+Math.round(B.heading(u,v))+'deg);color:'+col+'">↑</span>';
+const spCol=sp=>sp<10?'var(--go)':sp<20?'#6f9a12':sp<35?'var(--warn)':sp<55?'#d9641a':'var(--no)';
+
+/* ---------- Stammdaten & Einstellungen ---------- */
+const HASLE={id:'hasle',n:'Ballonwiese Blaser (Hasle)',lat:47.019,lon:7.656,g:'Tal',elev0:569};
+const SITES0=[HASLE,
+ {id:'waldhaus',n:'Waldhaus',lat:47.16161,lon:7.76475,g:'Tal'},{id:'gruenenmatt',n:'Grünenmatt',lat:47.00899,lon:7.7234,g:'Tal'},
+ {id:'affoltern',n:'Affoltern i.E.',lat:47.06496,lon:7.73395,g:'Tal'},{id:'weyer',n:'Weyer (Weier i.E.)',lat:47.06242,lon:7.75061,g:'Tal'},
+ {id:'schangnau',n:'Schangnau',lat:46.830,lon:7.850,g:'Berg'},{id:'entlebuch',n:'Entlebuch',lat:46.990,lon:8.060,g:'Berg'},{id:'thun',n:'Thun',lat:46.758,lon:7.628,g:'Berg'},
+ {id:'interlaken',n:'Interlaken',lat:46.686,lon:7.863,g:'Berg'},{id:'adelboden',n:'Adelboden',lat:46.492,lon:7.560,g:'Berg'},{id:'gstaad',n:'Gstaad',lat:46.475,lon:7.285,g:'Berg'}];
+const MODELS=[['icon_d2','ICON-D2','#18864b'],['icon_eu','ICON-EU','#235fb5'],['ecmwf_ifs025','ECMWF','#cf2e22'],['gfs_seamless','GFS','#b97a00'],['mb','meteoblue','#7b3fb5']];
+const FANCOL=['#444b55','#235fb5','#18864b','#b97a00','#d9641a','#cf2e22'];
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k){try{localStorage.removeItem(k)}catch(e){}},
+  keys(pre){const o=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(pre))o.push(k)}}catch(e){}return o},
+  set(k,v){for(const pre of[null,'bw2c|','bw2o|']){if(pre)LS.keys(pre).forEach(LS.del);try{localStorage.setItem(k,v);return true}catch(e){}}return false}};
+const SET=Object.assign({th:Object.assign({},B.TH0),wald:[47.16161,7.76475],auto:true,A:{ceil:6000,maxH:6,sunBuf:30,fogBase:200,clr:300,margin:2,desc:2.5,flatMax:350,step:60,model:'best_match',cat:Object.fromEntries(B.CATS.map(c=>[c[0],c[2]]))}},(()=>{try{return JSON.parse(LS.get('bw2set'))||{}}catch(e){return{}}})());
+SET.th=Object.assign({},B.TH0,SET.th);
+SET.std=Object.assign({lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.5},SET.std);
+const saveSet=()=>LS.set('bw2set',JSON.stringify(SET));
+if(!SET.src||SET.srcV!==2){SET.src='parallel';SET.srcV=2}
+/* ZIP-Version: Schlüssel aus schluessel.js (nur lokal, nie im Artefakt) */
+if(window.BW_KEYS){const K=window.BW_KEYS;if(K.firecrawl&&String(K.firecrawl).trim())SET.fcKey=String(K.firecrawl).trim();if(K.meteoblue&&String(K.meteoblue).trim())SET.mbKey=String(K.meteoblue).trim()}
+MD.auto=SET.auto!==false;
+const sites=()=>SITES0.map(s=>s.id==='waldhaus'?Object.assign({},s,{lat:+SET.wald[0],lon:+SET.wald[1]}):s);
+
+/* ---------- Zustand ---------- */
+const ST={surf:null,surfErr:null,surfAt:0,prof:{},fields:{},air:null,base:null,calls:0,open:{}};
+const Q={site:'hasle',day:null,win:'am',hour:null,dur:90,view:'fan',model:'auto',cmpOff:500};
+const A={res:null,sel:null,busy:false,msg:'',err:'',grid:{},land:null,plain:null};
+let MCP=null,DL=null,mapR=null,mapA=null;
+
+/* ---------- Connector-Zugriff ---------- */
+const sem=n=>{let a=0;const q=[];const nx=()=>{if(a>=n||!q.length)return;a++;const j=q.shift();j[0]().then(j[1],j[2]).finally(()=>{a--;nx()})};return fn=>new Promise((res,rej)=>{q.push([fn,res,rej]);nx()})};
+const qGen=sem(2),qOvp=sem(1),sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function stat(t){if(t!==undefined)ST.statTxt=t;$('#stat').textContent=(ST.statTxt||'')+' · Connector-Abrufe in dieser Sitzung: '+ST.calls}
+/* Ausserhalb von Claude: Firecrawl-API mit eigenem Schlüssel (nur in diesem Browser gespeichert), sonst direkter Abruf */
+async function scrapeOutside(url,maxAge){
+  ST.calls++;stat();
+  /* Mit Firecrawl-Schlüssel zuerst Firecrawl; ist das Guthaben aufgebraucht (oder Firecrawl gestört),
+     für den Rest der Sitzung direkt bei der Quelle laden – Open-Meteo-Modelle sind frei abrufbar. */
+  let fcErr=null;
+  if(SET.fcKey&&!ST.fcOff){try{const r=await fetch('https://api.firecrawl.dev/v2/scrape',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+SET.fcKey},body:JSON.stringify({url,formats:['rawHtml'],onlyMainContent:false,maxAge})});
+      const j=await r.json().catch(()=>null);if(r.ok&&j&&j.success!==false)return j.data||j;
+      fcErr='Firecrawl-API: '+((j&&(j.error||j.message))||('HTTP '+r.status));if(r.status===402||r.status===401||r.status===403||/credit/i.test(fcErr))ST.fcOff=fcErr}
+    catch(e){fcErr='Firecrawl-API nicht erreichbar ('+String(e&&e.message||e).slice(0,60)+')';ST.fcOff=fcErr}
+    if(ST.fcOff){const b=$('#stale');if(b){b.hidden=false;b.textContent='Firecrawl nicht nutzbar ('+String(ST.fcOff).slice(0,120)+') – lade die Daten jetzt direkt bei der Quelle (Open-Meteo frei).'}}}
+  const r=await fetch(url).catch(e=>{throw{code:'direct',message:(fcErr?fcErr+' · ':'')+'direkter Abruf '+new URL(url).host+' nicht möglich ('+String(e&&e.message||e).slice(0,60)+')'}});
+  if(!r.ok)throw{code:'direct',message:(fcErr?fcErr+' · ':'')+'Abruf '+new URL(url).host+': HTTP '+r.status};return{rawHtml:await r.text()};
+}
+/* Datenquelle in Claude: Firecrawl (Guthaben) oder Parallel Search (gratis, ohne Konto).
+   SET.src: 'auto' = Firecrawl, bei leerem Guthaben automatisch Parallel · 'firecrawl' · 'parallel' */
+const PAR='Parallel Search';
+/* Erster Parallel-Abruf allein (Freigabe-Abfrage von Claude), erst danach die übrigen parallel */
+let parGate=null;
+/* Grosse Open-Meteo-Mehrpunkt-Abfragen für Parallel in Teile zerlegen (je Antwort höchstens ~40 000 Werte ≈ 250 KB)
+   und die Teilantworten wieder zu einer Liste zusammensetzen – so bleibt jede Connector-Antwort klein. */
+function splitOM(url){
+  let u;try{u=new URL(url)}catch(_){return null}
+  if(!/open-meteo\.com$/.test(u.hostname))return null;
+  const la=(u.searchParams.get('latitude')||'').split(','),lo=(u.searchParams.get('longitude')||'').split(',');
+  if(la.length<2||la.length!==lo.length)return null;
+  const nv=(u.searchParams.get('hourly')||'').split(',').filter(Boolean).length+1,days=(+u.searchParams.get('forecast_days')||7)+(+u.searchParams.get('past_days')||0);
+  const per=nv*days*24,maxLoc=Math.max(1,Math.floor(40000/per));
+  if(la.length<=maxLoc)return null;
+  const out=[];for(let i=0;i<la.length;i+=maxLoc){const v=new URL(url);v.searchParams.set('latitude',la.slice(i,i+maxLoc).join(','));v.searchParams.set('longitude',lo.slice(i,i+maxLoc).join(','));out.push(v.toString())}
+  return out;
+}
+let parAct=0;const parQ=[];
+async function parSlot(fn){if(parAct>=4)await new Promise(r=>parQ.push(r));parAct++;try{return await fn()}finally{parAct--;const n=parQ.shift();if(n)n()}}
+async function scrapeParallel(url,objective){
+  const parts=splitOM(url);
+  if(parts){const rs=await Promise.all(parts.map(p=>scrapeParallel1(p,objective)));const all=[];
+    for(const r of rs){let j;try{j=JSON.parse(r.rawHtml)}catch(_){j=B.extractJSON(r.rawHtml)}if(!j)throw{code:'parallel',message:'Parallel Search: Teilantwort nicht lesbar'};if(j&&j.error)throw{code:'parallel',message:'Open-Meteo: '+(j.reason||'Fehler')};all.push(...(Array.isArray(j)?j:[j]))}
+    return{rawHtml:JSON.stringify(all)}}
+  return scrapeParallel1(url,objective);
+}
+async function scrapeParallel1(url,objective){
+  if(!parGate){let done;parGate=new Promise(r=>done=r);try{return await scrapeParallel0(url,objective)}finally{done()}}
+  await parGate;return parSlot(()=>scrapeParallel0(url,objective));
+}
+async function scrapeParallel0(url,objective){
+  ST.calls++;ST.parCalls=(ST.parCalls||0)+1;stat();
+  const waits=[3000,9000,20000];
+  for(let k=0;;k++){
+    try{const res=await MCP.callTool(PAR,'web_fetch',{urls:[url],full_content:true,allow_live_fetch:true,session_id:parSid(),objective:(objective||'Wetterdaten (JSON) für ein Ballonfahrt-Planungstool abrufen').slice(0,200)});
+      return parUnwrap(res)}
+    catch(e){const m=String((e&&(e.message||e.code))||e);
+      if(/server_not_connected|not_granted|not connected/i.test(m+(e&&e.code)))throw{code:'no_parallel',message:'Parallel Search ist nicht verbunden – in claude.ai unter Einstellungen → Connectors „Parallel Search“ hinzufügen (gratis, ohne Konto).'};
+      if(e&&e.code==='approval_required'||e&&e.code==='not_in_manifest')throw{code:e.code,message:'Parallel Search ist für diese Seite nicht freigegeben – „Wetter neu laden“ drücken und die Anfrage von Claude erlauben.'};
+      if(k<waits.length&&e&&e.retryable){stat('Warte auf Freigabe/Verbindung Parallel Search – neuer Versuch '+(k+1)+' …');await sleep(Math.max(e.retryAfterMs||0,waits[k])+Math.random()*800);continue}
+      if(k>=waits.length||!/overload|busy|timeout|timed out|rate.?limit|too many requests|\b429\b|\b50[0234]\b|temporar|unavailable|ECONN|network/i.test(m+' '+(e&&e.code||'')))throw e;
+      stat('Parallel Search ausgelastet – neuer Versuch '+(k+1)+' von '+waits.length+' …');await sleep(waits[k]+Math.random()*800)}
+  }
+}
+async function scrape(url,maxAge,objective){
+  if(!MCP){if(!window.claude||!window.claude.use)return scrapeOutside(url,maxAge);throw{code:'no_mcp',message:'Kein Connector-Zugriff in dieser Ansicht.'}}
+  const src=SET.src||'parallel';
+  if(src==='parallel')return scrapeParallel(url,objective);
+  if(src==='auto'&&ST.fcEmpty)return scrapeParallel(url,objective);
+  try{return await scrapeFC(url,maxAge,objective)}
+  catch(e){if(src==='auto'&&ST.fcEmpty){fcSwitchNote();return scrapeParallel(url,objective)}throw e}
+}
+/* Parallel liefert {extract_id, results:[{url, excerpts, full_content}], errors:[…]}; full_content ist die Rohantwort der Quelle */
+function parSid(){let s=LS.get('bw2parsid');if(!s){s='bw'+Array.from({length:30},()=>Math.floor(Math.random()*16).toString(16)).join('');LS.set('bw2parsid',s)}return s}
+function parUnwrap(res){
+  let p=res&&res.payload!==undefined?res.payload:res;
+  const find=v=>{if(v==null)return null;if(typeof v==='string'){const t=v.trim();if(t[0]==='{'&&/"results"/.test(t.slice(0,4000))){try{return find(JSON.parse(t))}catch(_){}}return null}
+    if(Array.isArray(v)){for(const x of v){const r=find(x);if(r)return r}return null}
+    if(typeof v==='object'){if(Array.isArray(v.results))return v;for(const k of['structuredContent','content','text','payload'])if(v[k]!=null){const r=find(v[k]);if(r)return r}}return null};
+  const o=find(p);
+  if(o){const r=o.results.find(x=>x&&typeof x.full_content==='string'&&x.full_content.length);
+    if(r)return{rawHtml:r.full_content};
+    const er=(o.errors||[]).map(e=>e&&(e.content||e.message||e.error_type||JSON.stringify(e))).join('; ');
+    throw{code:'parallel',message:'Parallel Search: '+(er||'keine Daten zurück (Seite leer oder nicht abrufbar)')}}
+  return unwrapPayload(p,res);
+}
+function fcSwitchNote(){const b=$('#stale');if(b&&!ST.fcNoted){ST.fcNoted=1;b.hidden=false;b.textContent='Firecrawl-Guthaben aufgebraucht – lade jetzt gratis über Parallel Search.'}}
+async function scrapeFC(url,maxAge,objective){
+  /* Überlastung / Zeitüberschreitung des Connectors: bis zu 3 Wiederholungen mit wachsender Pause */
+  const waits=[3000,8000,15000,25000];
+  /* Guthaben leer: nicht weiter anfragen (spart Wartezeit), bis die Seite neu geladen wird */
+  if(ST.fcEmpty)throw ST.fcEmpty;
+  for(let k=0;;k++){
+    ST.calls++;stat();
+    try{const res=await MCP.callTool('Firecrawl','firecrawl_scrape',{url,formats:['rawHtml'],onlyMainContent:false,maxAge,objective});
+      return await unwrapPayload(res&&res.payload!==undefined?res.payload:res,res)}
+    catch(e){const m=String((e&&(e.message||e.code))||e);
+      if(/Insufficient credits|out of credits|credits ran out|402/i.test(m)){ST.fcEmpty=e;throw e}
+      if(k>=waits.length||!/overload|busy|timeout|timed out|rate.?limit|too many requests|\b429\b|\b50[0234]\b|temporar|unavailable|ECONN|network/i.test(m))throw e;
+      stat('Connector überlastet – neuer Versuch '+(k+1)+' von '+waits.length+' …');await sleep(waits[k]+Math.random()*800)}
+  }
+}
+/* Grosse Firecrawl-Antworten kommen als eingebettete Ressource (z. B. firecrawl://results/…json) statt als Text:
+   Inhalt aus blob (Base64) oder text holen und an die Antwort hängen. Gibt [payload, …entpackte Texte] zurück. */
+function b64text(s){try{const bin=atob(s.replace(/\s+/g,'')),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TextDecoder('utf-8').decode(u)}catch(e){return null}}
+function shapeOf(v,d){d=d||0;if(v==null)return String(v);if(typeof v==='string')return'str('+v.length+')';if(d>2)return Array.isArray(v)?'[…]':'{…}';
+  if(Array.isArray(v))return'['+v.slice(0,3).map(x=>shapeOf(x,d+1)).join(',')+(v.length>3?',…':'')+']';return'{'+Object.keys(v).slice(0,8).map(k=>k+':'+shapeOf(v[k],d+1)).join(',')+'}'}
+async function unwrapPayload(p,res){
+  const out=[p],uris=[],seen=new Set();
+  (function walk(v,d){if(d>8||v==null||typeof v!=='object'||seen.has(v))return;seen.add(v);
+    if(typeof v.blob==='string'&&v.blob.length>16){const t=b64text(v.blob);if(t)out.push(t)}
+    if(typeof v.uri==='string'&&/^[a-z]+:\/\//.test(v.uri)&&!/^https?:/.test(v.uri)&&typeof v.text!=='string'&&typeof v.blob!=='string')uris.push(v.uri);
+    for(const k of Object.keys(v))walk(v[k],d+1)})(res&&typeof res==='object'?res:p,0);
+  if(out.length===1&&uris.length&&MCP&&typeof MCP.readResource==='function'){for(const u of uris){try{const r=await MCP.readResource('Firecrawl',u);out.push(r);const t=[];(function w(v,d){if(d>6||v==null||typeof v!=='object')return;if(typeof v.blob==='string'){const x=b64text(v.blob);if(x)t.push(x)}for(const k of Object.keys(v))w(v[k],d+1)})(r,0);t.forEach(x=>out.push(x))}catch(e){}}}
+  out.shape=shapeOf(res&&typeof res==='object'?res:p);out.uris=uris;
+  return out;
+}
+const mem=new Map(),TTL=40*60000;
+function om(url,ttl){
+  ttl=ttl||TTL;const c=mem.get(url);if(c&&Date.now()-c.t<ttl)return c.p;
+  const p=(async()=>{
+    const s=LS.get('bw2c|'+url);let old=null,oldT=0;if(s){const i=s.indexOf('|'),t=+s.slice(0,i);try{old=JSON.parse(s.slice(i+1));oldT=t}catch(e){}if(old&&Date.now()-t<ttl)return old}
+    let raw;try{raw=await qGen(()=>scrape(url,600000,'Open-Meteo Wetterdaten für ein Ballonfahrt-Planungstool abrufen'))}
+    catch(e){/* Connector nicht erreichbar: höchstens 12 h alte gespeicherte Daten weiterverwenden und das deutlich anzeigen */
+      if(old&&Date.now()-oldT<12*3600000){ST.stale=Math.min(ST.stale||Infinity,oldT);const b=$('#stale');if(b){b.hidden=false;b.textContent='Achtung: Der Connector ist gerade nicht erreichbar ('+String((e&&e.message)||e).slice(0,80)+'). Angezeigt werden gespeicherte Daten von '+fDH(ST.stale)+'.'}return old}
+      throw e}
+    const j=B.extractJSON(raw);
+    if(j==null)throw{code:'parse',message:'Antwort enthielt keine Wetterdaten'+(raw&&raw.uris&&raw.uris.length?' (der Connector lieferte nur einen Verweis '+raw.uris[0]+' ohne Inhalt)':'')+'. Antwortform: '+String(raw&&raw.shape||shapeOf(raw)).slice(0,220)};
+    if(j.error===true)throw{code:'om',message:j.reason||'Open-Meteo-Fehler'};
+    const str=JSON.stringify(j);if(str.length<700000)LS.set('bw2c|'+url,Date.now()+'|'+str);
+    return j;
+  })();
+  mem.set(url,{t:Date.now(),p});p.catch(()=>mem.delete(url));return p;
+}
+function errText(e){
+  const c=e&&e.code,m=String((e&&(e.message||e.text))||e||'');
+  if(/Insufficient credits|out of credits|credits ran out/i.test(m)){const r=/resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(m);return'Firecrawl-Guthaben für heute aufgebraucht – keine neuen Wetterdaten abrufbar'+(r?' bis '+fDH(Date.parse(r[1]))+' Uhr':'')+'. Bereits geladene Daten (bis 12 h alt) werden weiter angezeigt. Ohne Wartezeit: ZIP-Version im Browser öffnen (holt die Daten direkt bei Open-Meteo, ohne Firecrawl) oder Firecrawl-Guthaben aufstocken.'}
+  if(c==='no_parallel')return m;
+  if((c==='server_not_connected'||c==='not_granted'||c==='capability_disabled')&&(SET.src||'parallel')==='parallel')return'Parallel-Search-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Parallel Search“ hinzufügen (gratis, ohne Konto) und beim Laden den Zugriff erlauben.';
+  if(c==='server_not_connected'||c==='no_mcp'||c==='not_granted'||c==='capability_disabled')return'Firecrawl-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Firecrawl“ verbinden und die Seite dort öffnen.';
+  if(c==='needs_reauth')return'Firecrawl-Anmeldung abgelaufen – in claude.ai unter Connectors neu verbinden.';
+  if(c==='approval_required'||c==='consent_required')return'Freigabe nötig: „Wetter neu laden“ klicken und die Connector-Anfrage bestätigen.';
+  if(/overload|unavailable|\b(429|503|529)\b/i.test(String((e&&e.message)||e)))return'Der '+((SET.src||'parallel')==='parallel'?'Parallel-Search':'Firecrawl')+'-Connector ist überlastet (auch nach mehreren Wiederholungen). Das liegt nicht an der Seite und nicht an deinen Einstellungen – in ein paar Minuten „Wetter neu laden“ drücken.';
+  return'Fehler beim Laden: '+(e&&e.message?e.message:String(e))+(c?' ['+c+(e.server?' · '+e.server:'')+']':'');
+}
+/* Kartendetails: feines Relief (Elevation-API, 100 Punkte je Abruf) und OSM-Kacheln; dauerhaft im Browser gespeichert */
+const MONTH=30*864e5;
+MD.loader={
+  async dem(L,ty,tx){
+    const k='bw2d|'+L+'/'+ty+'/'+tx,p=B.fineTilePts(L,ty,tx);
+    const j=await om('https://api.open-meteo.com/v1/elevation?'+B.qs({latitude:p.la.join(','),longitude:p.lo.join(',')}),MONTH);
+    if(!j.elevation||j.elevation.length!==100)throw{message:'Höhendaten unvollständig'};
+    const a=j.elevation.map(x=>Math.round(x));B.DEM.fine.set(B.fineKey(L,ty,tx),a);B.DEM.ver++;LS.set(k,a.join(','));return null;
+  },
+  async osm(lv,ty,tx){
+    const k='bw2o|'+lv+'/'+ty+'/'+tx,s=LS.get(k);
+    if(s){const i=s.indexOf('|');if(Date.now()-(+s.slice(0,i))<MONTH){try{return JSON.parse(s.slice(i+1))}catch(e){}}}
+    return qOvp(async()=>{
+      let j=null;
+      for(let a=0;a<2&&!(j&&j.elements);a++){if(a)await sleep(2500);j=B.extractJSON(await scrape(B.osmUrl(lv,ty,tx)+(a?'%0A':''),a?0:MONTH,'OpenStreetMap-Kartendetails für die Karte eines Ballonfahrt-Planungstools abrufen'))}
+      if(!j||!j.elements)throw{message:'Overpass lieferte keine Daten'};
+      const d=B.osmParse(lv,j),str=JSON.stringify(d);if(str.length<350000)LS.set(k,Date.now()+'|'+str);
+      await sleep(400);return d;
+    });
+  },
+  async osmIt(bb){
+    return qOvp(async()=>{const j=B.extractJSON(await scrape('https://api.openstreetmap.org/api/0.6/map.json?bbox='+bb.join(','),MONTH,'OpenStreetMap-Kartendetails für die Karte eines Ballonfahrt-Planungstools abrufen'));
+      if(!j||!j.elements)throw{message:'OSM-API lieferte keine Daten'};return B.osmParseApi(j)});
+  }
+};
+
+/* ---------- Region: Daten ---------- */
+const siteOf=id=>sites().find(s=>s.id===id);
+const groupOf=s=>s.g==='Tal'?{id:'tal',lat:HASLE.lat,lon:HASLE.lon}:{id:s.id,lat:s.lat,lon:s.lon};
+async function loadSurface(){
+  const ss=sites(),P=B.parseOM(await om(B.urlSurface(ss)));
+  if(P.length!==ss.length)throw{code:'parse',message:'Antwort unvollständig'};
+  ST.surf=ss.map((s,i)=>Object.assign(P[i],s,{elev:P[i].elev!=null?P[i].elev:(s.elev0||500)}));ST.surfAt=Date.now();applyStrasi();
+}
+async function loadProfile(s){
+  const k=s.id+s.lat+s.lon;if(ST.prof[s.id]&&ST.prof[s.id].k===k)return;
+  ST.prof[s.id]={k,busy:true};
+  try{const P=B.parseOM(await om(B.urlProfile(s)))[0];ST.prof[s.id]=Object.assign(P,{k,lat:s.lat,lon:s.lon})}catch(e){ST.prof[s.id]={k,err:errText(e)}}
+}
+async function fetchField(lats,lons,model,pl,rowsOnly){
+  const pts=[];for(const a of lats)for(const b of lons)pts.push([a,b]);const nx=lons.length;
+  let S;
+  try{if(rowsOnly)throw{code:'parse'};S=B.parseOM(await om(B.urlField(pts,model,pl)));if(S.length!==pts.length)throw{code:'parse',message:'unvollständig'}}
+  catch(e){if(e.code!=='parse')throw e;const rs=await Promise.all(lats.map((_,y)=>om(B.urlField(pts.slice(y*nx,y*nx+nx),model,pl)).then(B.parseOM)));S=[];for(const r of rs){if(r.length!==nx)throw{code:'parse',message:'Antwort unvollständig'};S=S.concat(r)}}
+  const rows=[];for(let y=0;y<lats.length;y++)rows.push(S.slice(y*nx,y*nx+nx));
+  return B.buildField(rows,lats,lons,pl);
+}
+async function loadFields(g){
+  if(ST.fields[g.id])return;const fd=ST.fields[g.id]={busy:true,m:{}};
+  const lats=[-0.3,0,0.3].map(d=>+(g.lat+d).toFixed(3)),lons=[-0.45,0,0.45].map(d=>+(g.lon+d).toFixed(3));
+  loadMB(g);
+  await Promise.all(MODELS.filter(m=>m[0]!=='mb').map(async m=>{
+    try{const F=await fetchField(lats,lons,m[0],B.PL_REG);fd.m[m[0]]=F.tv0===Infinity?{err:'keine Höhenwinde verfügbar'}:F}catch(e){fd.m[m[0]]={err:errText(e)}}
+    renderTraj();
+  }));
+  fd.busy=false;renderTraj();
+}
+/* meteoblue als fünftes Modell: Schlüssel bleibt nur im Browser (localStorage), wird nie mitveröffentlicht */
+async function mbGet(lat,lon,domain){
+  const url=B.mbUrl(lat,lon,SET.mbKey,domain),c=mem.get(url);if(c&&Date.now()-c.t<TTL)return c.p;
+  const p=(async()=>{const j=B.mbFind(await qGen(()=>scrape(url,600000,'meteoblue Windprofil für ein Ballonfahrt-Planungstool abrufen')));
+    if(!j)throw{code:'mb',message:'meteoblue: keine lesbare Antwort'};
+    if(!j.data_1h)throw{code:'mb',message:'meteoblue: '+(j.error_message||j.message||'Fehler')};
+    return B.mbParse(j,lat,lon)})();
+  mem.set(url,{t:Date.now(),p});p.catch(()=>mem.delete(url));return p;
+}
+async function loadMB(g,force){
+  const fd=ST.fields[g.id];if(!fd)return;
+  if(!SET.mbKey){delete fd.m.mb;return}
+  if(fd.m.mb&&!force)return;
+  fd.m.mb={err:'lädt …'};fd.mbBusy=true;renderTraj();
+  const dom=SET.mbDomain==null?'NEMS4':SET.mbDomain,n3=SET.mbGrid===3;
+  const lats=n3?[-0.3,0,0.3].map(d=>+(g.lat+d).toFixed(3)):[g.lat],lons=n3?[-0.45,0,0.45].map(d=>+(g.lon+d).toFixed(3)):[g.lon];
+  try{
+    const rows=[];for(const la of lats)rows.push(await Promise.all(lons.map(lo=>mbGet(la,lo,dom))));
+    const F=B.buildField(rows,lats,lons,B.PL_MB);F.single=!n3;F.run=rows[0][0].run;
+    fd.m.mb=F.tv0===Infinity?{err:'keine Höhenwinde in der Antwort'}:F;
+  }catch(e){fd.m.mb={err:errText(e).replace('Fehler beim Laden: ','')}}
+  fd.mbBusy=false;renderTraj();
+}
+function mbPanel(c){
+  const m=c.fd&&c.fd.m.mb,has=!!SET.mbKey;
+  return'<details '+(ST.open.mb||!has?'open':'')+' data-open="mb" style="margin-top:8px"><summary>meteoblue als fünftes Modell'+(has?(m&&!m.err?' – aktiv':m?' – '+esc(m.err):''):' – API-Schlüssel eintragen')+'</summary>'+
+    '<div class="row" style="margin:6px 0"><label>API-Schlüssel <input id="mbkey" type="password" autocomplete="off" style="width:170px" placeholder="'+(has?'gespeichert (••••)':'meteoblue API-Key')+'"></label>'+
+    '<label>Modell <select id="mbdom">'+[['NEMS4','NEMS4 (wie Webseite)'],['','meteoblue-Standard'],['ICOND2','ICON-D2']].map(o=>'<option value="'+o[0]+'"'+((SET.mbDomain==null?'NEMS4':SET.mbDomain)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+
+    '<label>Windfeld <select id="mbgrid"><option value="1"'+(SET.mbGrid===3?'':' selected')+'>1 Punkt (1 Abruf)</option><option value="3"'+(SET.mbGrid===3?' selected':'')+'>3×3 Punkte (9 Abrufe)</option></select></label>'+
+    '<button id="mbsave" class="pri">Speichern &amp; laden</button>'+(has?'<button id="mbdel">Schlüssel löschen</button>':'')+'</div>'+
+    '<div class="note">Der Schlüssel wird nur in diesem Browser gespeichert und nicht mit dem Artefakt geteilt. Beim Abruf steht er in der Adresse und läuft über Firecrawl. Jeder Abruf kostet meteoblue- und Firecrawl-Credits. Abgerufen werden die Pakete profilewind-1h und profileheight-1h (Druckflächen 950–500 hPa, keine bodennahen Winde). Mit „1 Punkt“ gilt der Wind am Startplatz für die ganze Trajektorie.'+(m&&m.run?' Modelllauf: '+esc(String(m.run))+'.':'')+'</div></details>';
+}
+async function loadRegion(){
+  stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
+  try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
+  renderRegion();ensureSite();
+}
+/* ---------- Messstationen (ballonfrieden.ch: MeteoSchweiz, DWD, GeoSphere, Météo-France, Südtirol) ---------- */
+const STN_URL='https://ballonfrieden.ch/wetterstationen/api.php?a=latest';
+function stnFind(v,d){d=d||0;if(d>12||v==null)return null;
+  if(typeof v==='string'){const i=v.indexOf('{');if(i<0)return null;const e=v.lastIndexOf('}');if(e<i)return null;try{return stnFind(JSON.parse(v.slice(i,e+1)),d+1)}catch(_){return null}}
+  if(Array.isArray(v)){for(const x of v){const r=stnFind(x,d+1);if(r)return r}return null}
+  if(typeof v==='object'){if(Array.isArray(v.stations))return v;for(const k of Object.keys(v)){const r=stnFind(v[k],d+1);if(r)return r}}
+  return null}
+function loadStations(force){
+  if(ST.stnBusy)return ST.stnP;if(!force&&ST.stnTry&&Date.now()-ST.stnTry<10*60000)return Promise.resolve();
+  return ST.stnP=loadStations0();
+}
+async function loadStations0(){
+  ST.stnBusy=true;ST.stnTry=Date.now();ST.stnErr=null;renderStations();
+  try{const j=stnFind(await qGen(()=>scrape(STN_URL,300000,'Aktuelle Messwerte von Wetterstationen für ein Ballonfahrt-Planungstool lesen')));
+    if(!j)throw{message:'keine lesbare Antwort'};
+    ST.stn=j.stations.filter(s=>s&&s.lat>43.5&&s.lat<48.6&&s.lon>5&&s.lon<11.6);ST.stnAt=Date.now();
+    window.MapData.stations=ST.stn;window.MapData.stTh=SET.th;window.MapData.showSt=SET.showSt!==false;window.MapData.redraw&&window.MapData.redraw();
+  }catch(e){ST.stnErr=errText(e)}
+  ST.stnBusy=false;renderStations();
+}
+function renderStations(){
+  const el=$('#r-stn');if(!el)return;const S=siteOf(Q.site);
+  let h='<div class="card"><h2>Messwerte jetzt · Stationen um '+(S?esc(S.n.split(' (')[0]):'')+'</h2>';
+  if(!ST.stn){h+=ST.stnErr?'<div class="box l1">Stationen nicht geladen: '+esc(ST.stnErr)+'</div>':'<div class="note">'+(ST.stnBusy?'Lade Messstationen …':'Noch nicht geladen.')+'</div>';el.innerHTML=h+'<div class="row" style="margin-top:6px"><button id="stnload">Stationen laden</button></div></div>';return}
+  const th=SET.th,now=Date.now()/1000,near=S?ST.stn.map(s=>({s,d:B.dist(S.lat,S.lon,s.lat,s.lon)})).filter(x=>x.d<=45&&x.s.wind_mean!=null).sort((a,b)=>a.d-b.d).slice(0,10):[];
+  const f=(v,n)=>v==null?'–':(+v).toFixed(n||0);
+  const mS=S&&S1(S.id);let mod='';
+  if(mS){const i=clamp(Math.round((Date.now()-mS.t[0])/3600000),0,mS.t.length-1);mod='Modell für '+esc(S.n.split(' (')[0])+' zur selben Stunde: '+B.rose(mS.h.wind_direction_10m[i])+' '+f(mS.h.wind_speed_10m[i])+' | '+f(mS.h.wind_gusts_10m[i])+' km/h, '+f(mS.h.temperature_2m[i],1)+' °C.'}
+  h+=near.length?'<div class="tw"><table><tr><th></th><th>Station</th><th>Distanz</th><th>Höhe</th><th>Wind aus</th><th>Mittel | Böe km/h</th><th>Temp</th><th>Spread</th><th>Feuchte</th><th>QNH</th><th>gemessen</th></tr>'+
+    near.map(x=>{const s=x.s,age=Math.round((now-(s.wind_ts||s.ts))/60),g=s.gust,w=s.wind_mean,lv=(g!=null&&g>th.gNo)||w>th.wNo?2:(g!=null&&g>th.gGo)||w>th.wGo?1:0,sp=s.temp!=null&&s.dewpoint!=null?s.temp-s.dewpoint:null;
+      return'<tr><td>'+lamp(lv,age>60)+'</td><td><b>'+esc(s.name)+'</b></td><td>'+x.d.toFixed(0)+' km '+B.rose(B.bearing(S.lat,S.lon,s.lat,s.lon))+'</td><td>'+f(s.height)+' m</td><td>'+(w<2||s.wind_dir==null?'still':B.rose(s.wind_dir)+' '+f(s.wind_dir)+'°')+'</td><td>'+f(w)+' | '+f(g)+'</td><td>'+f(s.temp,1)+' °C</td><td'+(sp!=null&&sp<1.5?' style="color:var(--no);font-weight:700"':'')+'>'+f(sp,1)+'</td><td>'+f(s.humidity)+' %</td><td>'+f(s.qnh)+'</td><td>vor '+age+' min</td></tr>'}).join('')+'</table></div>':'<div class="note">Keine Station mit Windmessung im Umkreis von 45 km.</div>';
+  h+='<div class="row" style="margin-top:6px"><button id="stnload">Aktualisieren</button><label><input type="checkbox" id="stnshow"'+(SET.showSt!==false?' checked':'')+'> Stationen auf den Karten zeigen</label></div>'+
+    '<div class="note">'+mod+' Farbe nach deinen Grenzwerten für Bodenwind und Böen, grau = älter als 60 min. Spread unter 1,5 °C (rot) = Nebelgefahr. Auf den Karten: Pfeil zeigt, wohin der Wind weht; Zahlen = Mittel | Böe. Quelle: <a href="https://ballonfrieden.ch/wetterstationen/" target="_blank" rel="noopener">Wetterstationen Ballonteam Frieden</a> (Messwerte © MeteoSchweiz, DWD, GeoSphere Austria, Météo-France, Landeswetterdienst Südtirol), '+ST.stn.length+' Stationen im Kartengebiet, geladen '+fHM(ST.stnAt)+'. 10-Minuten-Werte, ohne Gewähr.</div></div>';
+  el.innerHTML=h;
+}
+/* ---------- Strasi-Modell: Modelle mit den Messungen der letzten 3 Tage korrigieren und gewichten ---------- */
+ST.strasi={};
+function applyStrasi(){
+  if(!ST.surf)return;
+  ST.surf=ST.surf.map(s=>{const raw=s._raw||s,X=ST.strasi[raw.id];
+    if(!X||X.err||!X.fc||SET.useStrasi===false||X.key!==raw.id+raw.lat+raw.lon)return raw;
+    const h=Object.assign({},raw.h),ix=new Map(X.fc.t.map((t,i)=>[t,i]));
+    for(const k of['wind_speed_10m','wind_gusts_10m','wind_direction_10m','temperature_2m','dew_point_2m'])h[k]=raw.h[k].slice();
+    raw.t.forEach((t,i)=>{const j=ix.get(t);if(j==null||X.fc.w[j]==null)return;h.wind_speed_10m[i]=X.fc.w[j];if(X.fc.g[j]!=null)h.wind_gusts_10m[i]=X.fc.g[j];if(X.fc.d[j]!=null)h.wind_direction_10m[i]=X.fc.d[j];if(X.fc.T[j]!=null)h.temperature_2m[i]=X.fc.T[j];if(X.fc.Td[j]!=null)h.dew_point_2m[i]=X.fc.Td[j]});
+    if(X.ens)raw.t.forEach((t,i)=>{const e=X.ens.byT.get(t);if(e){if(e.g75!=null&&e.g75>h.wind_gusts_10m[i])h.wind_gusts_10m[i]=e.g75;if(e.w75!=null&&e.w75>h.wind_speed_10m[i])h.wind_speed_10m[i]=e.w75}});
+    return Object.assign({},raw,{h,_raw:raw,strasi:true,ens:X.ens})});
+}
+async function runStrasi(){
+  const S0=siteOf(Q.site);if(!S0||ST.strasiBusy)return;const SM=window.Strasi;
+  ST.strasiBusy=true;ST.strasi[S0.id]={msg:'Lade Messstationen …'};renderStrasi();
+  try{
+    if(!ST.stn)await loadStations(true);if(!ST.stn)throw{message:'Messstationen nicht verfügbar'+(ST.stnErr?': '+ST.stnErr:'')};
+    const Sr=(S1(S0.id)||{})._raw||S1(S0.id),elev=Sr?Sr.elev:(S0.elev0||500);
+    const near=ST.stn.map(s=>({s,d:B.dist(S0.lat,S0.lon,s.lat,s.lon)})).filter(x=>x.d<=45&&x.s.wind_mean!=null&&Math.abs((x.s.height||elev)-elev)<=500).sort((a,b)=>a.d-b.d).slice(0,4);
+    if(!near.length)throw{message:'keine passende Messstation im Umkreis von 45 km (Höhe ±500 m)'};
+    const now=Date.now(),from=Math.floor(now/1000-3.3*86400);
+    ST.strasi[S0.id].msg='Lade Messreihen von '+near.length+' Stationen und die Modellwerte der letzten 3 Tage …';renderStrasi();
+    const pts=near.map(x=>[x.s.lat,x.s.lon]).concat([[S0.lat,S0.lon]]);
+    const url='https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>(+p[0]).toFixed(4)).join(','),longitude:pts.map(p=>(+p[1]).toFixed(4)).join(','),hourly:SM.VARS.join(','),models:SM.MODS.map(m=>m[0]).join(','),past_days:3,forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'});
+    const [omj,series]=await Promise.all([om(url),Promise.all(near.map(x=>qGen(()=>scrape('https://ballonfrieden.ch/wetterstationen/api.php?a=series&s='+encodeURIComponent(x.s.abbr)+'&from='+from,600000,'Messreihe einer Wetterstation für ein Ballonfahrt-Planungstool lesen')).then(p=>{const j=(function f(v,d){d=d||0;if(d>12||v==null)return null;if(typeof v==='string'){const i=v.indexOf('{'),e=v.lastIndexOf('}');if(i<0||e<i)return null;try{return f(JSON.parse(v.slice(i,e+1)),d+1)}catch(_){return null}}if(Array.isArray(v)){for(const y of v){const r=f(y,d+1);if(r)return r}return null}if(typeof v==='object'){if(Array.isArray(v.rows)&&Array.isArray(v.columns))return v;for(const k of Object.keys(v)){const r=f(v[k],d+1);if(r)return r}}return null})(p);return j})))]);
+    const locs=Array.isArray(omj)?omj:[omj];if(locs.length!==pts.length)throw{message:'Modellantwort unvollständig'};
+    const stations=[];near.forEach((x,i)=>{if(series[i]&&series[i].rows.length>60)stations.push({st:x.s,obs:SM.hourlyObs(series[i]),ms:SM.modelSeries(locs[i])})});
+    if(!stations.length)throw{message:'keine Messreihen erhalten'};
+    const out=SM.build(stations,{lat:S0.lat,lon:S0.lon,elev},SM.modelSeries(locs[locs.length-1]),now,B.dist);
+    if(!out.mods.length)throw{message:'zu wenige gemeinsame Daten von Messung und Modell'};
+    out.key=S0.id+S0.lat+S0.lon;out.at=now;out.nSt=stations.length;
+    /* Ensemble (ICON, 40 Läufe): Streuung und Risiko; mit der ICON-EU-Korrektur der Stationen korrigiert */
+    try{ST.strasi[S0.id]={msg:'Lade Ensemble (40 Läufe) …'};renderStrasi();
+      const ej=await om('https://ensemble-api.open-meteo.com/v1/ensemble?'+B.qs({latitude:S0.lat,longitude:S0.lon,hourly:'wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,dew_point_2m',models:'icon_seamless',forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'}));
+      const cm=out.mods.find(m=>m.id==='icon_eu')||out.mods.find(m=>m.id==='icon_d2')||out.mods[0];out.ens=SM.ensemble(Array.isArray(ej)?ej[0]:ej,cm&&cm.corr,SET.th)}catch(e){out.ensErr=errText(e).replace('Fehler beim Laden: ','')}
+    ST.strasi[S0.id]=out;
+  }catch(e){ST.strasi[S0.id]={err:errText(e).replace('Fehler beim Laden: ','')}}
+  ST.strasiBusy=false;applyStrasi();renderRegion();
+}
+function renderStrasi(){
+  const el=$('#r-strasi');if(!el)return;const S0=siteOf(Q.site),X=S0&&ST.strasi[S0.id],f=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0);
+  let h='<div class="card"><h2>Strasi-Modell · '+(S0?esc(S0.n.split(' (')[0]):'')+'</h2>';
+  if(!X||X.err||X.msg){h+=(X&&X.err?'<div class="box l1">Nicht berechnet: '+esc(X.err)+'</div>':'')+(X&&X.msg?'<div class="note">'+esc(X.msg)+'</div>':'<div class="note">Vergleicht die Messungen der nächsten Stationen aus den letzten 3 Tagen mit ICON-D2, ICON-EU, ECMWF und GFS, korrigiert jedes Modell (Windstärke, Richtung, Böen, Temperatur, Taupunkt – getrennt nach Tageszeit), gewichtet die Modelle nach ihrer Trefferquote und rechnet daraus eine eigene Bodenprognose für den Startplatz. Wird bei jedem „Wetter neu laden“ und bei jedem Startplatz automatisch gerechnet (etwa 6 Connector-Abrufe).</div><div class="row" style="margin-top:6px"><button id="strasirun">Jetzt rechnen</button></div>');el.innerHTML=h+'</div>';return}
+  const on=SET.useStrasi!==false,Sc=S1(S0.id),Sr=Sc&&(Sc._raw||Sc),th=SET.th;
+  h+='<div class="row" style="margin-bottom:6px"><label><input type="checkbox" id="strasiuse"'+(on?' checked':'')+'> In Ampel, Fenstern und Tabellen für diesen Startplatz verwenden</label><button id="strasirun">Neu rechnen</button><span class="note">gerechnet '+fHM(X.at)+' · '+X.nSt+' Stationen</span></div>';
+  if(Sr&&Sr.daily){const rows=[];for(let d=0;d<Sr.daily.time.length;d++)for(const w of['am','pm']){const a=B.evalWin(Sr,d,w,th),X2=Object.assign({},Sr,{h:(function(){const c=applyOne(Sr,X);return c})()}),b=B.evalWin(X2,d,w,th);if(!a||!b||a.past)continue;
+      const nm=X.fc.nm[X.fc.t.indexOf(a.start)]||0;
+      rows.push('<tr><td>'+fDay(a.start)+' '+(w==='am'?'Morgen':'Abend')+'</td><td>'+lamp(a.lv)+'</td><td>'+B.rose(a.dir)+' '+f(a.wind)+' | '+f(a.gust)+'</td><td>'+f(a.spread,1)+'</td><td>'+lamp(b.lv)+'</td><td><b>'+B.rose(b.dir)+' '+f(b.wind)+' | '+f(b.gust)+'</b></td><td><b>'+f(b.spread,1)+'</b></td><td>'+nm+'</td><td>'+(X.ens?(function(){const r=window.Strasi.ensWin(X.ens,a.idx.map(i=>Sr.t[i]),th);return r?lamp(r.lv)+' '+r.txt:'–'})():'–')+'</td></tr>')}
+    h+='<div class="tw"><table><tr><th>Fenster</th><th colspan="3">Modell roh (Wind aus, Mittel | Böe km/h, Spread °C)</th><th colspan="3">Strasi-Modell</th><th>Modelle</th><th>Ensemble-Sicherheit</th></tr>'+rows.join('')+'</table></div>'}
+  if(X.ensErr)h+='<div class="note">Ensemble nicht geladen: '+esc(X.ensErr)+'</div>';
+  h+='<details data-open="strasiv"'+(ST.open.strasiv?' open':'')+' style="margin-top:8px"><summary>Wie gut waren die Modelle? (Prüfung an den letzten 24 h)</summary><div class="tw"><table><tr><th>Modell</th><th>Gewicht</th><th>Windfehler roh</th><th>Windfehler korrigiert</th></tr>'+
+    X.mods.map(m=>'<tr><td><b>'+m.name+'</b></td><td>'+Math.round(m.share*100)+' %</td><td>'+f(m.maeR,1)+' km/h</td><td>'+f(m.maeC,1)+' km/h</td></tr>').join('')+'</table></div>'+
+    '<div class="tw"><table><tr><th>Station</th><th>Distanz</th><th>Höhe</th><th>Modell</th><th>Windfaktor</th><th>Richtung</th><th>Temp</th><th>Windfehler roh → korr.</th><th>Richtungsfehler roh → korr.</th><th>Stunden</th></tr>'+
+    X.ver.map(v=>{const c=v.tr.corr.all;return'<tr><td>'+esc(v.st)+'</td><td>'+v.d.toFixed(0)+' km</td><td>'+f(v.h)+' m</td><td>'+v.name+'</td><td>× '+c.k.toFixed(2)+'</td><td>'+(c.dd>=0?'+':'')+f(c.dd)+'°</td><td>'+(c.dT>=0?'+':'')+f(c.dT,1)+' °C</td><td>'+f(v.tr.raw.w,1)+' → '+(v.tr.cor?f(v.tr.cor.w,1):'–')+' km/h</td><td>'+f(v.tr.raw.d)+'° → '+(v.tr.cor?f(v.tr.cor.d):'–')+'°</td><td>'+v.tr.n+'</td></tr>'}).join('')+'</table></div></details>';
+  h+='<div class="note">Ensemble: 40 Läufe von ICON (DWD) mit der Stationskorrektur; „Sicherheit“ = Anteil der Läufe, in denen Bodenwind oder Böen über deinen Rot-Grenzwerten liegen. Für Ampel und Tabellen gilt beim Strasi-Modell als Böe der höhere Wert aus Strasi und dem 75-%-Wert des Ensembles. So wird gerechnet: Korrektur je Modell und Station aus rund 72 Stundenwerten, getrennt nach Nacht, Morgen, Tag und Abend; Übertragung auf den Startplatz gewichtet nach Distanz und Höhenunterschied; Modelle gewichtet nach ihrem Fehler am letzten Tag (gelernt an den zwei Tagen davor). Grenzen: 3 Tage sind eine kleine Stichprobe und gelten nur, solange die Wetterlage ähnlich bleibt – nach einem Wetterwechsel kann die Korrektur falsch liegen. Korrigiert werden nur Bodenwerte, nicht die Höhenwinde und Trajektorien. Die Station steht nicht am Startplatz. Messwerte: Wetterstationen Ballonteam Frieden.</div></div>';
+  el.innerHTML=h;
+}
+function applyOne(raw,X){const h=Object.assign({},raw.h),ix=new Map(X.fc.t.map((t,i)=>[t,i]));
+  for(const k of['wind_speed_10m','wind_gusts_10m','wind_direction_10m','temperature_2m','dew_point_2m'])h[k]=raw.h[k].slice();
+  raw.t.forEach((t,i)=>{const j=ix.get(t);if(j==null||X.fc.w[j]==null)return;h.wind_speed_10m[i]=X.fc.w[j];if(X.fc.g[j]!=null)h.wind_gusts_10m[i]=X.fc.g[j];if(X.fc.d[j]!=null)h.wind_direction_10m[i]=X.fc.d[j];if(X.fc.T[j]!=null)h.temperature_2m[i]=X.fc.T[j];if(X.fc.Td[j]!=null)h.dew_point_2m[i]=X.fc.Td[j]});return h}
+function ensureSite(){
+  loadStations();
+  const s=siteOf(Q.site);if(!s||!ST.surf)return;
+  if(!ST.prof[s.id]||ST.prof[s.id].k!==s.id+s.lat+s.lon)loadProfile(s).then(()=>{renderAir();renderTraj()});
+  loadFields(groupOf(s));
+  if(!ST.strasi[s.id]&&!ST.strasiBusy)runStrasi();
+}
+
+/* ---------- Region: Darstellung ---------- */
+const S1=id=>ST.surf&&ST.surf.find(s=>s.id===id);
+function pickWindow(){
+  const S=S1(Q.site);if(!S||Q.day!=null)return;
+  for(let d=0;d<S.daily.time.length;d++)for(const w of['am','pm']){const e=B.evalWin(S,d,w,SET.th);if(e&&!e.past){Q.day=d;Q.win=w;return}}
+  Q.day=0;
+}
+function renderRegion(){renderHead();renderTraj();renderAir();renderRest();renderStations();renderStrasi();const o=$('#r-out');if(o)o.innerHTML=outsideBox()}
+function outsideBox(){if(window.claude&&window.claude.use)return'';return'<div class="card"><h2>Betrieb ausserhalb von Claude</h2><div class="row"><label>Firecrawl-API-Schlüssel <input id="fckey" type="password" autocomplete="off" placeholder="'+(SET.fcKey?'gespeichert (••••)':'fc-…')+'" style="width:200px"></label><button id="fcsave">Speichern</button>'+(SET.fcKey?'<button id="fcdel">Löschen</button>':'')+'</div><div class="note">Ohne Schlüssel holt die Seite die Daten direkt (Open-Meteo geht so; die Stationsdaten nur, wenn der Server es erlaubt). Mit Schlüssel läuft alles über deine Firecrawl-API (Kosten wie im Connector). Der Schlüssel bleibt nur in diesem Browser.</div></div>'}
+function renderHead(){
+  const el=$('#r-head');
+  if(ST.surfErr){el.innerHTML='<div class="box l2">'+esc(errText(ST.surfErr))+'</div>';return}
+  if(!ST.surf){el.innerHTML='<div class="card">Lade Wetterdaten (Open-Meteo über deinen Firecrawl-Connector) …</div>';return}
+  pickWindow();const S=S1(Q.site),th=SET.th,nd=S.daily.time.length;
+  /* wichtigste Aussage: bestes Fenster */
+  const all=[];for(const s of ST.surf)for(let d=0;d<nd;d++)for(const w of['am','pm']){const e=B.evalWin(s,d,w,th);if(e&&!e.past)all.push({s,d,w,e})}
+  const rank=(a,b)=>a.e.lv-b.e.lv||a.e.start-b.e.start||a.e.wind-b.e.wind,tal=all.filter(x=>x.s.g==='Tal').sort(rank)[0],berg=all.filter(x=>x.s.g==='Berg').sort(rank)[0];
+  const line=x=>fDay(x.e.start)+' '+(x.w==='am'?'Morgen':'Abend')+' '+p2(x.e.hrs[0])+'–'+p2(x.e.hrs[x.e.hrs.length-1]+1)+' Uhr · '+esc(x.s.n);
+  let h='';
+  if(tal){h+='<div class="hero l'+tal.e.lv+'"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="note">Bodenwind max. '+Math.round(tal.e.wind)+' km/h, Böen '+Math.round(tal.e.gust)+' km/h, Niederschlag '+tal.e.precip.toFixed(1)+' mm'+(tal.e.why.length?' · '+esc(tal.e.why.join(', ')):' · keine Beanstandung im Modell')+
+      (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
+  h+='<div class="card"><div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+['Tal','Berg'].map(g=>'<optgroup label="'+(g==='Tal'?'Raum Hasle / Rüegsau':'Berge / Voralpen')+'">'+ST.surf.filter(s=>s.g===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div><div class="days">';
+  for(let d=0;d<nd;d++){
+    h+='<div class="day"><b>'+fDay(Date.parse(S.daily.time[d]+'T12:00:00Z'))+'</b> <span class="note">Sonne '+S.daily.sunrise[d].slice(11)+'–'+S.daily.sunset[d].slice(11)+(d>=4?' · Trend, nur grobe Modelle':'')+'</span>';
+    for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);
+      if(!e){h+='<div class="note" style="margin-top:6px">'+(w==='am'?'Morgen':'Abend')+': keine Daten</div>';continue}
+      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"><span><b>'+(w==='am'?'Morgen':'Abend')+' '+p2(e.hrs[0])+'–'+p2(e.hrs[e.hrs.length-1]+1)+'</b><small>'+Math.round(e.wind)+' / '+Math.round(e.gust)+' km/h aus '+B.rose(e.dir)+' · '+e.precip.toFixed(1)+' mm'+(e.vis!=null?' · Sicht '+(e.vis/1000).toFixed(0)+' km':'')+' · tiefe Wolken '+Math.round(e.cl||0)+'%</small>'+(e.why.length?'<small>'+esc(e.why.join(', '))+'</small>':'')+'</span>'+lamp(e.lv,e.past)+'</button>'}
+    h+='</div>';
+  }
+  h+='</div><div class="note" style="margin-top:6px">Fenster antippen – Trajektorien, Karte und Höhenwind darunter folgen der Auswahl. Bewertet werden Bodenwind, Böen, Niederschlag, Sicht, CAPE und Nebelgefahr (Grenzwerte unten einstellbar).</div></div>';
+  el.innerHTML=h;
+}
+/* Trajektorien + Modellvergleich */
+function trajCtx(){
+  const S=S1(Q.site);if(!S)return null;const ev=B.evalWin(S,Q.day||0,Q.win,SET.th);if(!ev)return null;
+  const hours=[];for(let x=4;x<=21;x++)if(S.hIdx[ev.date+'T'+p2(x)+':00']!=null)hours.push(x);
+  if(Q.hour==null||!hours.includes(Q.hour))Q.hour=ev.hrs[0];
+  const t0=S.t[S.hIdx[ev.date+'T'+p2(Q.hour)+':00']],fd=ST.fields[groupOf(S).id],t1=t0+Q.dur*60000;
+  const avail=fd?MODELS.filter(m=>fd.m[m[0]]&&!fd.m[m[0]].err&&B.fieldCovers(fd.m[m[0]],t0,t1)).map(m=>({id:m[0],n:m[1],c:m[2],F:fd.m[m[0]]})):[];
+  /* Strasi als eigenes Modell: Modelle nach Trefferquote gemischt, Bodenkorrektur bis 600 m über Grund */
+  const X=ST.strasi[S.id];
+  if(X&&X.mods&&SET.useStrasi!==false&&X.key===S.id+S.lat+S.lon){const parts=X.mods.map(m=>({m,a:avail.find(a=>a.id===m.id)})).filter(x=>x.a).map(x=>({F:x.a.F,share:x.m.share,corr:x.m.corr}));
+    if(parts.length){const F0=parts[0].F;avail.push({id:'strasi',n:'Strasi',c:'#c2185b',F:{blend:parts,elev:S.elev,bucket:window.Strasi.bucket,lats:F0.lats,lons:F0.lons,tv0:Math.min.apply(null,parts.map(p=>p.F.tv0)),tv1:Math.max.apply(null,parts.map(p=>p.F.tv1)),single:false}})}}
+  return{S,ev,hours,t0,fd,avail,X:X&&X.mods?X:null};
+}
+function renderTraj(){
+  const el=$('#r-traj'),ft=$('#r-foot');if(!ST.surf){el.innerHTML='';ft.innerHTML='';return}
+  const c=trajCtx();if(!c){el.innerHTML='<h2>Trajektorien</h2><div class="note">Für dieses Fenster liegen keine Daten vor.</div>';ft.innerHTML='';return}
+  const S=c.S,t0=c.t0,avail=c.avail,offs=[0,250,500,1000,1500,2000],alts=offs.map(o=>S.elev+10+o),cOffs=[0,500,1000,1500];
+  const prim=avail.find(m=>m.id===Q.model)||avail[0],P=ST.prof[S.id],hasP=P&&P.t&&t0<=P.t[P.t.length-1];
+  const wind=prim?(a,b,z,t)=>B.windF(prim.F,a,b,z,t):hasP?(a,b,z,t)=>B.windS(P,t,z):null;
+  const cmp=avail.length>=2?B.compare(avail,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur):null,av0=avail.filter(m=>m.id!=='strasi'),cmpV=av0.length>=2?(av0.length===avail.length?cmp:B.compare(av0,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur)):null;
+  let h='<h2>Trajektorien ab '+esc(S.n)+' · '+fDay(t0)+' '+fHM(t0)+'</h2>';
+  /* Urteil zuerst */
+  if(cmpV)h+='<div class="box l'+cmpV.lv+'"><b>Modellvergleich ('+avail.filter(m=>m.id!=='strasi').map(m=>m.n).join(', ')+'): '+['Modelle einig – Richtung belastbar.','Modelle mässig einig – Richtung mit Vorsicht verwenden.','Modelle uneinig – Richtung unsicher, nicht darauf planen.'][cmpV.lv]+'</b> Grösste Streuung der Endpunkte nach '+Q.dur+' min: '+Math.max.apply(null,cmpV.rows.map(r=>r.sep)).toFixed(1)+' km.</div>';
+  else if(c.fd&&c.fd.busy)h+='<div class="box">Lade Windfelder der vier Modelle (ICON-D2, ICON-EU, ECMWF, GFS) …</div>';
+  else if(avail.length===1)h+='<div class="box l1">Für diesen Zeitpunkt liefert nur '+avail[0].n+' Höhenwinde – kein Modellvergleich möglich.</div>';
+  else h+='<div class="box l1">Kein räumliches Windfeld für diesen Zeitpunkt (ICON-D2 reicht 48 h, ICON-EU ca. 5 Tage, ECMWF und GFS 7 Tage)'+(wind?' – Trajektorie nur mit dem Punktwind am Startplatz gerechnet.':'.')+(c.fd?' '+esc(Object.values(c.fd.m).filter(x=>x&&x.err).map(x=>x.err)[0]||''):'')+'</div>';
+  h+='<div class="row" style="margin-bottom:8px"><label>Startzeit <select data-q="hour" data-num="1">'+c.hours.map(x=>'<option value="'+x+'"'+(x===Q.hour?' selected':'')+'>'+p2(x)+':00</option>').join('')+'</select></label>'+
+    '<label>Dauer <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label>'+
+    '<label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label>'+
+    (Q.view==='std'?'':Q.view==='fan'?'<label>Modell <select data-q="model"><option value="auto">automatisch'+(prim?' ('+prim.n+')':'')+'</option>'+avail.map(m=>'<option value="'+m.id+'"'+(m.id===Q.model?' selected':'')+'>'+m.n+'</option>').join('')+'</select></label>':
+     '<label>Höhe <select data-q="cmpOff" data-num="1">'+cOffs.map(o=>'<option value="'+o+'"'+(o===Q.cmpOff?' selected':'')+'>+'+o+' m ü. Grund ('+Math.round(S.elev+10+o)+' m MSL)</option>').join('')+'</select></label>')+
+    chip(c.ev.lv,c.ev.past)+'</div>';
+  if(c.X&&c.S.strasi){const i=clamp(Math.round((c.t0-c.S.t[0])/3600000),0,c.S.t.length-1),hh=c.S.h,rw=c.S._raw.h,sp=hh.temperature_2m[i]-hh.dew_point_2m[i];
+    h+='<div class="box l0" style="margin-bottom:8px;border-left-color:#c2185b"><b>Strasi-Prognose '+fDay(c.t0)+' '+fHM(c.t0)+':</b> Bodenwind aus '+B.rose(hh.wind_direction_10m[i])+' ('+Math.round(hh.wind_direction_10m[i])+'°), <b>'+Math.round(hh.wind_speed_10m[i])+' | '+Math.round(hh.wind_gusts_10m[i])+' km/h</b>, '+hh.temperature_2m[i].toFixed(1)+' °C, Spread '+sp.toFixed(1)+' °C <span class="note">· Modell roh: '+B.rose(rw.wind_direction_10m[i])+' '+Math.round(rw.wind_speed_10m[i])+' | '+Math.round(rw.wind_gusts_10m[i])+' km/h, '+rw.temperature_2m[i].toFixed(1)+' °C</span></div>'}
+  if(Q.view==='std'){const p=SET.std;h+='<div class="row" style="margin-bottom:8px">'+[['lowMin','Tief fahren','min'],['lowAgl','Höhe tief','m ü. Grund'],['top','Reisehöhe','m MSL'],['holdMin','oben bleiben','min'],['climb','Steigen','m/s'],['sink','Sinken','m/s']].map(x=>'<label>'+x[1]+' <input type="number" step="any" data-std="'+x[0]+'" value="'+p[x[0]]+'" style="width:64px"> '+x[2]+'</label>').join('')+'</div>'}
+  el.innerHTML=h;
+  /* Karte */
+  let lines=[],leg='',foot='',out=false;const all=[{lat:S.lat,lon:S.lon}];
+  const ticks=p=>p.filter(q=>q.min>0&&q.min%30===0).map(q=>({lat:q.lat,lon:q.lon,label:q.min+'′'}));
+  if(Q.view==='cmp'&&cmp){
+    const r=cmp.rows[Math.max(0,cOffs.indexOf(Q.cmpOff))];
+    lines=r.ends.map((e,i)=>{const m=avail.find(x=>x.id===e.id);return{pts:e.path,color:m.c,width:3.2,label:m.n,ticks:i===0?ticks(e.path):ticks(e.path).map(t=>({lat:t.lat,lon:t.lon}))}});
+    leg=avail.map(m=>'<span><i class="sw" style="background:'+m.c+'"></i>'+m.n+'</span>').join('')+'<span>○ = 30-min-Marken</span>';
+  }else if(Q.view==='std'&&(avail.length||wind)){
+    const P=SET.std,gnd=(a,b)=>B.elev(a,b),srcs=avail.length?avail.map(m=>({n:m.n,c:m.c,w:(a,b,z,t)=>B.windF(m.F,a,b,z,t),F:m.F})):[{n:'Punktwind',c:'#444b55',w:wind}];
+    const fl=srcs.map(s=>({s,p:B.flight(s.w,gnd,S.lat,S.lon,S.elev,t0,P)}));
+    const tk=p=>{const o=[];let lp=0,nx=10;for(const q of p){if(q.ph!==lp){o.push({lat:q.lat,lon:q.lon,label:['','steigen','oben '+Math.round(q.alt)+' m','sinken'][q.ph]});lp=q.ph}else if(q.min>=nx){o.push({lat:q.lat,lon:q.lon,label:Math.round(q.min)+'′'});nx+=10}}return o};
+    lines=fl.map((f,i)=>({pts:f.p,color:f.s.c,width:3.2,label:f.s.n,ticks:i===0?tk(f.p):tk(f.p).map(t=>({lat:t.lat,lon:t.lon}))}));
+    fl.forEach(f=>{const e=f.p[f.p.length-1];if(f.s.F&&!f.s.F.single&&B.fieldOutside(f.s.F,e.lat,e.lon))out=true});
+    leg=srcs.map(s=>'<span><i class="sw" style="background:'+s.c+'"></i>'+s.n+'</span>').join('')+'<span>○ = Phasenwechsel / 10-min-Marken</span>';
+    let sep=0;const E=fl.map(f=>f.p[f.p.length-1]);for(let i=0;i<E.length;i++)for(let k=i+1;k<E.length;k++)sep=Math.max(sep,B.dist(E[i].lat,E[i].lon,E[k].lat,E[k].lon));
+    const mean=E.reduce((s,e)=>s+B.dist(S.lat,S.lon,e.lat,e.lon),0)/E.length,lv=E.length<2?1:sep<=Math.max(3,0.35*mean)?0:sep<=Math.max(6,0.7*mean)?1:2;
+    foot='<div class="box l'+lv+'" style="margin-top:8px"><b>Standardfahrt: '+(E.length<2?'nur eine Windquelle – kein Vergleich.':['Landeorte der Modelle liegen eng beieinander.','Landeorte streuen mässig.','Landeorte streuen stark – Route unsicher.'][lv])+'</b>'+(E.length>1?' Grösster Abstand der Landeorte: '+sep.toFixed(1)+' km.':'')+'</div>'+
+      '<div class="tw"><table><tr><th>Modell</th><th>Landung nach</th><th>Landeort</th><th>Fahrstrecke</th><th>tief (bis '+P.lowMin+' min)</th><th>max. Höhe</th><th>Gelände am Landeort</th></tr>'+
+      fl.map(f=>{const p=f.p,e=p[p.length-1],d=B.dist(S.lat,S.lon,e.lat,e.lon),lo=p.filter(q=>q.ph===0).pop()||p[0],dl=B.dist(S.lat,S.lon,lo.lat,lo.lon);let len=0;for(let i=1;i<p.length;i++)len+=B.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon);
+        return'<tr><td><i class="sw" style="background:'+f.s.c+'"></i>'+f.s.n+'</td><td>'+Math.round(e.min)+' min ('+fHM(t0+e.min*60000)+')</td><td>'+d.toFixed(1)+' km'+(d>=1?' nach '+B.rose(B.bearing(S.lat,S.lon,e.lat,e.lon)):'')+'</td><td>'+len.toFixed(1)+' km</td><td>'+dl.toFixed(1)+' km'+(dl>=0.5?' nach '+B.rose(B.bearing(S.lat,S.lon,lo.lat,lo.lon)):'')+'</td><td>'+Math.round(Math.max.apply(null,p.map(q=>q.alt)))+' m</td><td>'+Math.round(e.g)+' m</td></tr>'}).join('')+
+      '</table></div><div class="note">Ablauf: '+P.lowMin+' min in '+P.lowAgl+' m über Grund (geländefolgend), steigen mit '+P.climb+' m/s auf '+P.top+' m MSL, '+P.holdMin+' min oben, sinken mit '+P.sink+' m/s bis zum Boden. Gerechnet in 30-s-Schritten mit dem Wind der jeweiligen Höhe. Die Höhe über Grund stammt aus dem geglätteten Modellgelände; der Landeort ist nur der Punkt, an dem die Rechnung den Boden erreicht, keine geprüfte Landefläche.</div>';
+  }else if(wind){
+    lines=alts.map((z,i)=>{const p=B.traj(wind,S.lat,S.lon,z,t0,Q.dur);return{pts:p,color:FANCOL[i],width:3,label:Math.round(z)+' m',ticks:i===0?ticks(p):ticks(p).map(t=>({lat:t.lat,lon:t.lon}))}});
+    leg=alts.map((z,i)=>'<span><i class="sw" style="background:'+FANCOL[i]+'"></i>'+Math.round(z)+' m MSL (+'+offs[i]+' m)</span>').join('')+'<span>○ = 30-min-Marken</span>';
+    foot='<div class="note" style="margin-top:6px">Nach '+Q.dur+' min ('+(prim?prim.n+', räumliches Windfeld':'Punktwind am Startplatz')+'): '+lines.map((l,i)=>{const e=l.pts[l.pts.length-1],d=B.dist(S.lat,S.lon,e.lat,e.lon);return'+'+offs[i]+' m → '+d.toFixed(1)+' km'+(d>=1?' nach '+B.rose(B.bearing(S.lat,S.lon,e.lat,e.lon)):'')}).join(' · ')+'</div>';
+  }
+  lines.forEach(l=>{l.pts.forEach(p=>all.push(p));const e=l.pts[l.pts.length-1];if(prim&&!prim.F.single&&B.fieldOutside(prim.F,e.lat,e.lon))out=true});
+  lines.forEach(l=>{l.t0=t0});if(mapR)mapR.setOverlay({lines,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}]},window.boundsOf(all,0.07,0.3),S.id+'|'+S.lat);
+  let f='<div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
+  if(out)f+='<div class="box l1">Mindestens eine Trajektorie verlässt das geladene Windfeld (±33 km um den Startplatz); dahinter ist der Wind des Rasterrands eingefroren.</div>';
+  if(hasP){const sh=B.shear(P,clamp(Math.round((t0-P.t[0])/3600000),0,P.t.length-1));f+='<div class="note">Richtungsscherung Boden–1500 m: '+Math.round(sh)+'°'+(sh>=100?' – Boxfahrt/Rückkehr Richtung Startplatz denkbar.':'.')+'</div>'}
+  if(cmp){f+='<details '+(ST.open.cmp?'open':'')+' data-open="cmp" style="margin-top:8px"><summary>Modellvergleich je Höhe (Endpunkte nach '+Q.dur+' min)</summary><div class="tw"><table><tr><th>Höhe</th>'+avail.map(m=>'<th>'+m.n+'</th>').join('')+'<th>Streuung</th><th>Richtungsspanne</th><th>Urteil</th></tr>'+
+    cmp.rows.map((r,i)=>'<tr><td>+'+cOffs[i]+' m ('+Math.round(r.z)+' m)</td>'+r.ends.map(e=>'<td>'+e.d.toFixed(1)+' km'+(e.d>=1?' nach '+B.rose(e.br):'')+'</td>').join('')+'<td>'+r.sep.toFixed(1)+' km</td><td>'+Math.round(r.dsp)+'°</td><td><span class="chip l'+r.lv+'">'+['einig','mässig','uneinig'][r.lv]+'</span></td></tr>').join('')+
+    '</table></div><div class="note">Gerechnet je Modell mit einem räumlichen Windfeld (3×3 Punkte, ±0,30° / ±0,45° um den Startplatz, bodennahe Winde 10–180 m + Druckflächen bis 600 hPa), 2-min-Schritte. „einig“: Endpunkte ≤ 35 % der Fahrstrecke (min. 3 km) auseinander; „mässig“: ≤ 70 % (min. 6 km).'+
+    (c.fd?' Nicht verfügbar: '+(MODELS.filter(m=>!avail.some(a=>a.id===m[0])&&(m[0]!=='mb'||c.fd.m.mb)).map(m=>m[1]+(c.fd.m[m[0]]&&c.fd.m[m[0]].err?' ('+esc(c.fd.m[m[0]].err)+')':' (Zeitraum)')).join(', ')||'–')+'.':'')+'</div></details>'}
+  f+=mbPanel(c);
+  f+='<div class="note" style="margin-top:6px">Gegenprobe auf der Webseite: <a href="https://www.meteoblue.com/en/weather/aviation/trajectories/1.BSL+Ballonwiese_47.019N7.656E569_Europe%2FZurich">meteoblue-Trajektorien Ballonwiese</a>. Abweichungen zwischen Modellen sind normal – darum der Vergleich oben.</div>';
+  ft.innerHTML=f;
+}
+/* Wind & Wolken nach Höhe (Zeit horizontal, Höhe vertikal, hoch oben) */
+function airTable(o){/* o: cols[{l,t,sel,night}], rows[{l,z}], wind(z,t)->[u,v], cloud(z,t), top[{l,fn,fmt}], frz(t) */
+  let s='<div class="tw"><table class="air"><tr><th></th>'+o.cols.map(c=>'<th'+(c.sel?' class="selc"':'')+'>'+esc(c.l)+'</th>').join('')+'</tr>';
+  for(const L of o.top||[])s+='<tr><th>'+esc(L.l)+'</th>'+o.cols.map(c=>{const v=L.fn(c.t),cl=c.sel?' class="selc"':'';if(v==null||v!==v)return'<td'+cl+'></td>';return L.fmt?'<td'+cl+'>'+esc(L.fmt(v))+'</td>':'<td'+cl+' style="background:rgba(var(--cloud),'+(clamp(v,0,100)/100*0.85).toFixed(2)+')">'+Math.round(v)+'%</td>'}).join('')+'</tr>';
+  o.rows.forEach((r,ri)=>{const zUp=ri?o.rows[ri-1].z:1e9;
+    s+='<tr><th>'+esc(r.l)+'</th>'+o.cols.map(c=>{const w=o.wind(r.z,c.t),sp=Math.hypot(w[0],w[1])*3.6,cc=clamp(o.cloud?o.cloud(r.z,c.t)||0:0,0,100),fz=o.frz?o.frz(c.t):null,h=B.heading(w[0],w[1]);
+      return'<td class="'+(c.sel?'selc ':'')+(c.night?'night ':'')+(fz!=null&&fz>=r.z&&fz<zUp?'frz':'')+'" style="background:rgba(var(--cloud),'+(cc/100*0.85).toFixed(2)+')" title="'+Math.round(sp)+' km/h aus '+B.rose(h+180)+' (zieht nach '+B.rose(h)+'), Wolken '+Math.round(cc)+'%">'+arrow(w[0],w[1],spCol(sp))+' '+Math.round(sp)+(cc>=10?'<div class="cc">'+Math.round(cc)+'%</div>':'')+'</td>'}).join('')+'</tr>'});
+  return s+'</table></div><div class="note">Oben = hoch, unten = Boden (m MSL). Pfeil = Richtung, in die der Ballon getragen wird (Karten-Norden oben), Zahl = km/h, Farbe = Stärke. Grau hinterlegt und %-Zahl = Bedeckungsgrad der Wolken in dieser Höhe laut Modell. Blaue Linie = Nullgradgrenze.</div>';
+}
+function renderAir(){
+  const c=ST.surf&&trajCtx();let h='';
+  if(c){const S=c.S,P=ST.prof[S.id];
+    h='<div class="card"><h2>Wind &amp; Wolken nach Höhe · '+esc(S.n)+' · '+fDay(c.t0)+'</h2>';
+    if(!P||P.busy)h+='<div class="note">Lade Höhenprofil …</div>';else if(P.err)h+='<div class="box l2">'+esc(P.err)+'</div>';
+    else{const cols=[],sr=+c.ev.sr.slice(11,13),ss=+c.ev.ss.slice(11,13);for(let x=4;x<=21;x++){const i=P.hIdx[c.ev.date+'T'+p2(x)+':00'];if(i!=null)cols.push({l:p2(x),t:P.t[i],i,sel:x===Q.hour,night:x<sr||x>ss})}
+      const ix=t=>clamp(Math.round((t-P.t[0])/3600000),0,P.t.length-1),g=k=>t=>P.h[k]?P.h[k][ix(t)]:null;
+      const rows=[4000,3500,3000,2500,2000,1750,1500,1250,1000,750].filter(z=>z>S.elev+90).map(z=>({l:z+' m',z})).concat([{l:'+80 m',z:S.elev+80},{l:'Boden '+Math.round(S.elev)+' m',z:S.elev+10}]);
+      h+=airTable({cols,rows,wind:(z,t)=>B.windS(P,t,z),cloud:(z,t)=>B.cloudS(P,t,z),frz:g('freezing_level_height'),top:[{l:'Nullgradgrenze',fn:g('freezing_level_height'),fmt:v=>Math.round(v/10)*10+' m'},{l:'Wolken hoch',fn:g('cloud_cover_high')},{l:'Wolken mittel',fn:g('cloud_cover_mid')},{l:'Wolken tief',fn:g('cloud_cover_low')}]})}
+    h+='</div>';}
+  $('#r-rest').querySelector('#r-air')?$('#r-air').innerHTML=h:null;
+}
+function renderRest(){
+  const el=$('#r-rest');if(!ST.surf){el.innerHTML='';return}
+  const th=SET.th,ev0=B.evalWin(S1(Q.site),Q.day||0,Q.win,th);
+  let h='<div id="r-air"></div>';
+  if(ev0){h+='<details class="card" data-open="sites"'+(ST.open.sites?' open':'')+'><summary>Alle Startplätze im Vergleich · '+fDay(ev0.start)+' '+(Q.win==='am'?'Morgen':'Abend')+'</summary><div class="tw"><table><tr><th>Ort</th><th>Höhe</th><th>Urteil</th><th>Wind / Böen 10 m</th><th>Niederschlag</th><th>Sicht</th><th>Tiefe Wolken</th><th>Taupunktabstand</th><th>Hinweise</th></tr>'+
+    ST.surf.map(s=>({s,e:B.evalWin(s,Q.day||0,Q.win,th)})).filter(x=>x.e).sort((a,b)=>(a.s.g==='Tal'?0:1)-(b.s.g==='Tal'?0:1)||a.e.lv-b.e.lv||a.e.wind-b.e.wind).map(x=>'<tr class="clk'+(x.s.id===Q.site?' sel':'')+'" data-site="'+x.s.id+'"><td>'+esc(x.s.n)+(x.s.g==='Berg'?' <span class="note">(Berg)</span>':'')+'</td><td>'+Math.round(x.s.elev)+' m</td><td>'+chip(x.e.lv,x.e.past)+'</td><td>'+Math.round(x.e.wind)+' / '+Math.round(x.e.gust)+' km/h '+B.rose(x.e.dir)+'</td><td>'+x.e.precip.toFixed(1)+' mm</td><td>'+(x.e.vis!=null?(x.e.vis/1000).toFixed(0)+' km':'–')+'</td><td>'+Math.round(x.e.cl||0)+'%</td><td>'+(x.e.spread!=null?x.e.spread.toFixed(1)+' °C':'–')+'</td><td>'+esc(x.e.why.join(', ')||'–')+'</td></tr>').join('')+
+    '</table></div><div class="note">Zeile antippen wechselt den Startplatz. Die fünf Talplätze liegen in derselben oder benachbarten Modellzelle – Unterschiede sind klein und nicht überzubewerten.</div></details>'}
+  const T=[['wGo','Bodenwind grün bis (km/h)'],['wNo','Bodenwind rot über (km/h)'],['gGo','Böen grün bis (km/h)'],['gNo','Böen rot über (km/h)'],['pGo','Niederschlag Achtung über (mm/3 h)'],['pNo','Niederschlag No-Go über (mm/3 h)'],['visGo','Sicht Achtung unter (km)'],['visNo','Sicht No-Go unter (km)'],['capeGo','CAPE Achtung über (J/kg)'],['capeNo','CAPE No-Go über (J/kg)'],['spread','Nebel-Achtung: Taupunktabstand unter (°C)']];
+  h+='<details class="card" data-open="th"'+(ST.open.th?' open':'')+'><summary>Grenzwerte &amp; Einstellungen</summary><div class="grid2">'+T.map(t=>'<label>'+t[1]+'<input type="number" step="any" data-th="'+t[0]+'" value="'+th[t[0]]+'"></label>').join('')+
+    '</div><h3>Startplatz Waldhaus (Lage unsicher – bitte prüfen)</h3><div class="row"><label>Breite °N <input type="number" step="0.0001" data-wald="0" value="'+SET.wald[0]+'" style="width:110px"></label><label>Länge °E <input type="number" step="0.0001" data-wald="1" value="'+SET.wald[1]+'" style="width:110px"></label><span class="note">Tipp: Punkt auf der Karte antippen, Koordinaten ablesen. Ändern lädt die Bodenwerte neu (1 Abruf).</span></div>'+
+    '<h3>Karte</h3><div class="row"><label><input type="checkbox" data-auto="1"'+(MD.auto?' checked':'')+'> Kartendetails (OSM, feines Relief) beim Hineinzoomen automatisch laden – je Kachel 1 Connector-Abruf, wird im Browser gespeichert</label><button data-reset="th">Grenzwerte zurücksetzen</button></div></details>';
+  el.innerHTML=h;renderAir();
+}
+function bindRegion(){
+  const el=$('#t-region');
+  el.addEventListener('change',e=>{const t=e.target;
+    if(t.dataset.q){const k=t.dataset.q;Q[k]=t.dataset.num?+t.value:t.value;if(k==='site'){Q.hour=null;renderRegion();ensureSite()}else{renderTraj();renderAir()}}
+    else if(t.id==='strasiuse'){SET.useStrasi=t.checked;saveSet();applyStrasi();renderRegion()}
+    else if(t.id==='stnshow'){SET.showSt=t.checked;saveSet();window.MapData.showSt=t.checked;window.MapData.redraw()}
+    else if(t.dataset.std){const v=parseFloat(t.value);if(v===v&&v>0){SET.std[t.dataset.std]=v;saveSet();renderTraj()}}
+    else if(t.dataset.th){const v=parseFloat(t.value);if(v===v){SET.th[t.dataset.th]=v;saveSet();renderHead();renderTraj();renderRest()}}
+    else if(t.dataset.wald){const v=parseFloat(t.value);const i=+t.dataset.wald;if(v===v&&(i===0?(v>45.5&&v<48):(v>5.9&&v<10.6))){SET.wald[+t.dataset.wald]=v;saveSet();ST.fields={};loadRegion()}}
+    else if(t.dataset.auto){MD.auto=SET.auto=t.checked;saveSet();if(mapR)mapR.details(false)}});
+  el.addEventListener('click',e=>{
+    const w=e.target.closest('.win');if(w){Q.day=+w.dataset.d;Q.win=w.dataset.w;Q.hour=null;renderRegion();return}
+    const g=e.target.closest('[data-go]');if(g){const a=g.dataset.go.split('|');Q.site=a[0];Q.day=+a[1];Q.win=a[2];Q.hour=null;renderRegion();ensureSite();$('#r-traj').scrollIntoView({behavior:'smooth',block:'start'});return}
+    const r=e.target.closest('tr[data-site]');if(r){Q.site=r.dataset.site;Q.hour=null;renderRegion();ensureSite();return}
+    if(e.target.closest('#mbsave')||e.target.closest('#mbdel')){
+      const del=!!e.target.closest('#mbdel'),k=($('#mbkey').value||'').trim();
+      if(del){delete SET.mbKey}else{if(k)SET.mbKey=k;SET.mbDomain=$('#mbdom').value;SET.mbGrid=+$('#mbgrid').value}
+      saveSet();ST.open.mb=true;const s=siteOf(Q.site);if(s){const g=groupOf(s);if(ST.fields[g.id]){if(del){delete ST.fields[g.id].m.mb;renderTraj()}else loadMB(g,true)}}return}
+    if(e.target.closest('#fcsave')){const k=($('#fckey').value||'').trim();if(k){SET.fcKey=k;saveSet();mem.clear();loadRegion()}return}
+    if(e.target.closest('#fcdel')){delete SET.fcKey;saveSet();renderRegion();return}
+    if(e.target.closest('#stnload')){loadStations(true);return}
+    if(e.target.closest('#strasirun')){runStrasi();return}
+    if(e.target.closest('[data-reset]')){SET.th=Object.assign({},B.TH0);saveSet();renderRegion()}});
+  document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.open)ST.open[d.dataset.open]=d.open},true);
+}
+/* ---------- Sortierbare Tabellen: Klick auf einen Spaltenkopf mit ⇅ ---------- */
+SET.sort=SET.sort||{};const sortRender={};
+function sortRows(key,rows,defs){const s=SET.sort[key],d=s&&defs[s.k];if(!d)return rows;
+  return rows.slice().sort((a,b)=>{const x=d(a),y=d(b);if(x==null&&y==null)return 0;if(x==null)return 1;if(y==null)return -1;return(typeof x==='string'?x.localeCompare(y,'de'):x-y)*s.dir})}
+function sth(key,k,label,dir0){const s=SET.sort[key],on=s&&s.k===k;return'<th class="sk'+(on?' on':'')+'" data-sk="'+key+'|'+k+'|'+(dir0||1)+'" title="Nach dieser Spalte sortieren (nochmals tippen kehrt um)">'+label+' <span class="sa">'+(on?(s.dir>0?'▲':'▼'):'⇅')+'</span></th>'}
+function sortNote(key,def){const s=SET.sort[key];return s?'<button class="lnk" data-skreset="'+key+'">Sortierung zurücksetzen ('+def+')</button>':''}
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-sk],[data-skreset]');if(!t)return;e.stopPropagation();
+  if(t.dataset.skreset){delete SET.sort[t.dataset.skreset];saveSet();sortRender[t.dataset.skreset]&&sortRender[t.dataset.skreset]();return}
+  const[key,k,d0]=t.dataset.sk.split('|'),s=SET.sort[key];SET.sort[key]=s&&s.k===k?{k,dir:-s.dir}:{k,dir:+d0};saveSet();sortRender[key]&&sortRender[key]()},true);
+SET.filt=SET.filt||{};
+function fpass(key,r,site,t){const f=SET.filt[key]||{};if(f.site&&site!==f.site)return false;if(f.day&&dayKeyF(t)!==f.day)return false;if(f.we&&!isWE(t))return false;return true}
+const dayKeyF=t=>fT(t,{year:'numeric',month:'2-digit',day:'2-digit'});
+const isWE=t=>{const d=fT(t,{weekday:'short'}),h=+String(fT(t,{hour:'2-digit',hour12:false})).replace(/\D/g,'');return /^Sa/.test(d)||(/^So/.test(d)&&h<15)||(/^Fr/.test(d)&&h>=15)};
+function fbar(key,o){const f=SET.filt[key]||{},sel=(k,opts)=>'<select data-flt="'+key+'|'+k+'">'+opts.map(x=>'<option value="'+esc(x[0])+'"'+((f[k]||'')===x[0]?' selected':'')+'>'+esc(x[1])+'</option>').join('')+'</select>';
+  let h='<div class="row fbar"><b>Filter:</b>';
+  if(o.sites&&o.sites.length>1)h+='<label>Startort '+sel('site',[['','alle']].concat(o.sites.map(s=>[s.id,s.n])))+'</label>';
+  if(o.days&&o.days.length>1)h+='<label>Tag '+sel('day',[['','alle']].concat(o.days.map(t=>[dayKeyF(t),fDay(t)])))+'</label>';
+  if(o.we)h+='<label><input type="checkbox" data-flt="'+key+'|we"'+(f.we?' checked':'')+'> nur Wochenende (Fr ab 15 Uhr bis So)</label>';
+  if(f.site||f.day||f.we)h+='<button class="lnk" data-fltreset="'+key+'">Filter aufheben</button>';
+  return h+'</div>'}
+document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.flt)return;e.stopPropagation();const[key,k]=t.dataset.flt.split('|'),f=SET.filt[key]=SET.filt[key]||{};
+  f[k]=t.type==='checkbox'?t.checked:t.value;saveSet();sortRender[key]&&sortRender[key]()},true);
+document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-fltreset]');if(!t)return;e.stopPropagation();delete SET.filt[t.dataset.fltreset];saveSet();sortRender[t.dataset.fltreset]&&sortRender[t.dataset.fltreset]()},true);
+window.BW={fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+  set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
+/* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
+(()=>{const s=$('#src');if(!s)return;if(!(window.claude&&window.claude.use)){const l=s.closest&&s.closest('label');if(l)l.hidden=true;return}
+  s.value=SET.src||'parallel';s.onchange=()=>{SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')}})();
+})();
