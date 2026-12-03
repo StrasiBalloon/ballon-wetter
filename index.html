@@ -139,13 +139,14 @@ footer.bb{max-width:1180px;margin:0 auto;padding:18px 20px 34px;display:flex;ali
 footer.bb img{height:64px;width:auto}
 footer.bb b{color:var(--acc2)}
 @media(max-width:640px){header{padding:8px 10px;gap:8px}header .logo{height:36px}header .bt{font-size:15.5px}header .bs{display:none}nav{padding:0 6px}nav button{padding:10px 10px 8px}main{padding:12px 8px 32px}}
+.good{color:#18864b;font-weight:600}.bad{color:#c0392b;font-weight:600}
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><img class="logo" src="logo_mark.png" alt="Blaser Ballooning"><div><div class="bt">Blaser <span>Ballooning</span></div><div class="bs">Wetter &amp; Fahrtplanung · Hasle-Rüegsau</div></div></div>
   <div id="stat">Starte …</div>
-  <label class="note" title="Woher die Wetterdaten kommen">Quelle <select id="src"><option value="parallel">Parallel Search (gratis)</option><option value="auto">Firecrawl, bei leerem Guthaben Parallel</option><option value="firecrawl">nur Firecrawl</option></select></label>
+  <label class="note" title="Woher die Wetterdaten kommen">Quelle <select id="src"><option value="parallel">Parallel Search (gratis), bei Überlastung Firecrawl</option><option value="auto">Firecrawl, bei leerem Guthaben Parallel</option><option value="firecrawl">nur Firecrawl</option></select></label>
   <button id="reload" class="pri">Wetter neu laden</button>
 </header>
 <div class="bandline"></div>
