@@ -80,13 +80,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const c1=calls.length;await F.runGas();const g=F.FG.gas;
    ok(g.res&&g.res.length>=20&&!g.err&&calls.length-c1<=4,'Gasballon: '+(g.res?g.res.length:0)+' Starts, '+(g.res?g.res.filter(r=>r.ok).length:0)+' mit Landung, '+(calls.length-c1)+' Abrufe'+(g.err?' FEHLER '+g.err:''));
    const b=g.res&&g.res.filter(r=>r.ok).sort((a,b)=>b.dist-a.dist)[0];if(b)console.log('  bester Gas:',b.site.n,Math.round(b.dist),'km',Math.round(b.dur/36e5),'h Ende',b.land.lat.toFixed(2),b.land.lon.toFixed(2),b.notes.join(' | '));
-   ok(!/NaN|undefined/.test(document.querySelector('#g-head').innerHTML)&&/Startort × Tag/.test(document.querySelector('#g-head').innerHTML),'Gas-Seite ohne NaN, mit Übersicht');
-   {const gh=document.querySelector('#g-head').innerHTML;ok(/Bester Startplatz für eine Leistungsfahrt/.test(gh)&&/Bitterfeld-Wolfen/.test(gh)&&/data-sk="gsite\|dist/.test(gh),'Startplatz-Vergleich mit Bitterfeld, sortierbar');globalThis.BW.SET.gas.goal='dur';globalThis.BWF.renderGas();const gh2=document.querySelector('#g-head').innerHTML;ok(/Leistungsfahrt – Zeit/.test(gh2)&&!/NaN/.test(gh2),'Ziel Zeit umschaltbar');globalThis.BW.SET.gas.goal='dist';globalThis.BWF.renderGas()}
-   {const W2=globalThis.BW;W2.SET.sort.gas={k:'dist',dir:-1};F.renderGas();const d1=[...(h=>h.slice(h.indexOf('Gasfahrten (')))(document.querySelector('#g-head').innerHTML).matchAll(/<b>(\d+) km<\/b>/g)].map(m=>+m[1]);
-    const fs0=(F.FG.gas.res||[]).find(r=>r.ok&&r.site.id!=='gladbeck'&&!/Gladbeck/.test(r.site.n))||{site:{id:'burgkirchen',n:'Burgkirchen a. d. Alz'}};W2.SET.filt.gas={site:fs0.site.id};F.renderGas();const hf=document.querySelector('#g-head').innerHTML;delete W2.SET.filt.gas;
-    require('fs').writeFileSync('/tmp/hf.html',hf);ok(/Filter aufheben/.test(hf)&&!/<td>Gladbeck<\/td>/.test(hf)&&hf.includes('<td>'+fs0.site.n+'</td>'),'Gas-Filter nur '+fs0.site.n);
-    W2.SET.sort.gas={k:'t0',dir:1};F.renderGas();const hh=document.querySelector('#g-head').innerHTML;delete W2.SET.sort.gas;F.renderGas();
-    ok(d1.length>5&&d1.every((v,i)=>!i||d1[i-1]>=v)&&/data-sk="gas\|t0\|1"/.test(hh)&&/▲/.test(hh),'Gas-Tabelle sortierbar (Distanz absteigend: '+d1.slice(0,4).join(', ')+' …, Startzeit)')}
+   {const gh=document.querySelector('#g-head').innerHTML,n=(gh.match(/<tr class="clk" data-gi=/g)||[]).length,ids=[...gh.matchAll(/<tr class="clk" data-gi="(\d+)"/g)].map(m=>+m[1]);
+    ok(!/NaN|undefined/.test(gh)&&/Top 10 – Gasfahrten/.test(gh)&&n>=1&&n<=10&&ids.every(i=>F.FG.gas.res[i].ok&&F.FG.gas.res[i].path.length>1)&&!/Startort × Tag/.test(gh),'Gas: Top 10 ('+n+' Fahrten, alle mit Trajektorie), keine weiteren Listen');
+    globalThis.BW.SET.gas.goal='dur';globalThis.BWF.renderGas();const gh2=document.querySelector('#g-head').innerHTML;ok(/Leistungsfahrt – Zeit/.test(gh2)&&!/NaN/.test(gh2),'Ziel Zeit umschaltbar');globalThis.BW.SET.gas.goal='dist';globalThis.BWF.renderGas()}
    if(b){F.FG.gas.sel=b.i;F.renderGas()}
    {const wr=F.FG.weit.res&&F.FG.weit.res.find(r=>r.ok);if(wr){await F.routeDetail(F.asRoute(wr,'Weitfahrt Test'),'#w-detail');const d=document.querySelector('#w-detail').innerHTML;if(process.env.DUMP)require('fs').writeFileSync('/tmp/wdetail.html',d);ok(/Vertikalprofil/.test(d)&&/Wind auf Fahrhöhe/.test(d)&&/km\/h aus/.test(d)&&!/NaN|undefined/.test(d),'Weitfahrt-Detail: Profil, Wind auf Fahrhöhe, Wetter')}
 }
@@ -114,7 +110,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   console.log('Abrufe Alpenberechnung:',calls.length-a0);ok(calls.length-a0<=18,'Alpen: ≤ 18 Abrufe (mit Toblach: +4 Gelände Osten, einmalig)');
   const best=Am.ranked()[0];console.log('  bestes:',new Date(best.t0).toISOString(),best.ok,best.lv,best.notes.join(' | '));
   {const cnt={};A.res.forEach(r=>{const k=r.site.id+':'+(r.ok?'ok':r.why.replace(/[0-9]+/g,'N'));cnt[k]=(cnt[k]||0)+1});console.log(cnt)}
-  ok(/Startort × Tag/.test(document.querySelector('#a-head').innerHTML)&&/class="lamp l[012]"/.test(document.querySelector('#a-head').innerHTML),'Alpen: Übersicht Startort × Tag mit Farbpunkten');
+  {const ah=document.querySelector('#a-head').innerHTML,n=(ah.match(/<tr class="clk" data-i=/g)||[]).length;ok(/Top 10 – Alpenüberquerungen|Keine Fahrt mit gültiger Trajektorie/.test(ah)&&n<=10&&!/Startort × Tag/.test(ah),'Alpen: Top 10 ('+n+' Fahrten)')}
   ok(A.res.some(r=>r.ok),'mindestens ein Fenster erreicht die Ebene');
   ok(A.res.every(r=>r.t0>=globalThis.B.sunTimes(r.t0,r.site.lat,r.site.lon).rise),'kein Start vor Sonnenaufgang');
   ok(A.res.filter(r=>r.ok).every(r=>r.end.t<=r.sunSet-30*60000&&r.dur<=6*3600e3+1),'alle Landungen ≥30 min vor SU und ≤6 h');

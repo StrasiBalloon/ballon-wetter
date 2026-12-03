@@ -46,7 +46,7 @@ async function runWeit(){
       res.push(r)}
     st.res=res;st.sel=null;st.msg='';
   }catch(e){st.err=W.errText(e)}
-  st.busy=false;renderWeit();
+  st.busy=false;renderWeit();autoHero('#w-head');
 }
 /* ---------- Nachtfahrt (Heissluft ab Hasle, Mond) ---------- */
 function nightEval(){
@@ -115,7 +115,7 @@ async function runNacht(){
       r.i=i;r.site=j.s;r.off=j.off;r.ss=j.ss;judgeNight(r,S);res.push(r)}
     st.res=res;st.msg='';
   }catch(e){st.err=W.errText(e)}
-  st.busy=false;renderWeit();
+  st.busy=false;renderWeit();autoHero('#w-head');
 }
 function judgeNight(r,S){
   const P=SET.far,nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
@@ -165,7 +165,7 @@ async function runRegion(m){
     for(const r of res)judgeRegion(r,m);
     st.res=res;st.msg='';
   }catch(e){st.err=W.errText(e)}
-  st.busy=false;renderWeit();
+  st.busy=false;renderWeit();autoHero('#w-head');
 }
 function judgeRegion(r,m){
   const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
@@ -196,7 +196,7 @@ async function runGas(){
       const r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt()});r.i=i;r.site=j.s;r.slot=j.slot;r.we=isWeekend(j.t);judgeGas(r,st.surf[j.s.id]);res.push(r)}
     st.res=res;st.sel=null;st.msg='';
   }catch(e){st.err=W.errText(e)}
-  st.busy=false;renderGas();
+  st.busy=false;renderGas();autoHero('#g-head');
 }
 /* Wochenende: Start Freitag ab 15 Uhr bis Sonntag 15 Uhr (Ortszeit) – Fahrt fällt aufs Wochenende */
 function isWeekend(t){const wd=W.fT(t,{weekday:'short'}),h=parseInt(W.fT(t,{hour:'2-digit',hourCycle:'h23'}),10);return(/^Fr/.test(wd)&&h>=15)||/^Sa/.test(wd)||(/^So/.test(wd)&&h<15)}
@@ -224,6 +224,17 @@ function judgeGas(r,S){
 const placeTxt=(lat,lon)=>{let b=null,bd=1e9;for(const l of MD.labels||[]){if(l.k!=='pl'||l.r>1)continue;const d=B.dist(lat,lon,l.lat,l.lon);if(d<bd){bd=d;b=l}}return b&&bd<40?(bd<3?'bei '+b.t:Math.round(bd)+' km '+B.rose(B.bearing(b.lat,b.lon,lat,lon))+' von '+b.t):lat.toFixed(2)+'°N '+lon.toFixed(2)+'°E'};
 window.BWF.placeTxt=placeTxt;
 const dayKey=t=>W.fT(t,{year:'numeric',month:'2-digit',day:'2-digit'});
+/* ---------- Top 10: einheitliche Ergebnisliste in allen Reitern ---------- */
+const goodR=r=>!!(r&&r.ok&&r.path&&r.path.length>1&&isFinite(r.dist)&&r.dist>0.5);
+function top10(o){const L=o.rows.filter(o.valid||goodR).slice(0,10);
+  if(!L.length)return'<div class="card"><h2>Top 10'+(o.title?' – '+o.title:'')+'</h2><div class="box l2">Keine Fahrt mit gültiger Trajektorie und Landung gefunden. Andere Tage, Startzeiten oder Grenzen versuchen.</div></div>';
+  return'<div class="card top10c"><h2>Top 10'+(o.title?' – '+o.title:'')+'</h2><div class="tw"><table class="top10"><tr><th>#</th>'+o.cols.map(c=>'<th>'+c[0]+'</th>').join('')+'</tr>'+
+    L.map((r,k)=>'<tr class="clk" '+o.attr(r)+'><td><span class="rk">'+(k+1)+'</span></td>'+o.cols.map(c=>'<td>'+c[1](r)+'</td>').join('')+'</tr>').join('')+'</table></div>'+
+    '<div class="note">Zeile antippen: Fahrweg auf der Karte, darunter Vertikalprofil mit Wolken und Lufträumen, Lufträume entlang der Route, Wetter unterwegs und GPX. Gezeigt werden nur Fahrten mit gültiger Trajektorie und Landung'+(o.rankTxt?'; Reihenfolge: '+o.rankTxt:'')+'.</div>'+(o.note?'<div class="note">'+o.note+'</div>':'')+'</div>'}
+/* beste Fahrt nach dem Rechnen gleich auswählen (Karte, Profil, Details) */
+const autoSel=(attr,v)=>setTimeout(()=>{try{const el=document.querySelector('['+attr+'="'+v+'"]');if(el&&el.click)el.click()}catch(e){}},30);
+function autoHero(c){setTimeout(()=>{try{const el=document.querySelector(c+' .hero.clk');if(el&&el.click)el.click()}catch(e){}},30)}
+window.BWF.top10=top10;window.BWF.autoHero=autoHero;window.BWF.goodR=goodR;window.BWF.autoSel=autoSel;
 function matrix(rows,cols,cell){return'<div class="tw"><table class="mx"><tr><th></th>'+cols.map(c=>'<th>'+c.h+'</th>').join('')+'</tr>'+rows.map(r=>'<tr><th style="text-align:left">'+r.h+'</th>'+cols.map(c=>cell(r,c)).join('')+'</tr>').join('')+'</table></div>'}
 function showPath(map,r,label,start,extra){
   if(!r||!r.path)return;const p=r.path.map(q=>Object.assign({},q));
@@ -236,15 +247,11 @@ function weitHtml(){
     '<label>Tage voraus<select data-far="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label></div>'+
     '<div class="row" style="margin-top:8px"><button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Weitfahrten berechnen</button><span class="note">'+esc(st.msg||'')+'</span></div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
   if(st.res){
-    const dayT=[];st.res.forEach(r=>{if(!dayT.some(t=>dayKey(t)===dayKey(r.t0)))dayT.push(r.t0)});
-    h+='<div class="card">'+fbar('weit',{days:dayT,we:true})+'</div>';
-    const days=[...new Set(st.res.filter(r=>fpass('weit',r,'',r.t0)).map(r=>dayKey(r.t0)))];
-    const bestOf=k=>st.res.filter(r=>dayKey(r.t0)===k).sort((a,b)=>a.lv-b.lv||(b.dist||0)-(a.dist||0))[0];
-    h+='<div class="card"><h2>Übersicht</h2>'+matrix([{h:'Weitfahrt',k:'w'}],days.map(k=>({k,h:fDay(bestOf(k).t0)})),(r,c)=>{const b=bestOf(c.k);return'<td class="clk" data-wi="'+b.i+'" title="'+esc(LVN[b.lv]+(b.ok?' · '+Math.round(b.dist)+' km ab '+fHM(b.t0):''))+'">'+lamp(b.lv)+'</td>'})+'<div class="note">Farbe = bester Start des Tages. Punkt antippen für Karte.</div></div>';
-    const ok=sortRows('weit',st.res.filter(r=>r.ok&&fpass('weit',r,'',r.t0)).sort((a,b)=>a.lv-b.lv||b.dist-a.dist),{lv:r=>r.lv*1e5-r.dist,t0:r=>r.t0,dist:r=>r.dist,d6:r=>r.d6,dur:r=>r.dur,land:r=>r.end.t,ort:r=>placeTxt(r.end.lat,r.end.lon),dir:r=>B.bearing(HASLE.lat,HASLE.lon,r.end.lat,r.end.lon),alt:r=>r.maxAlt}),K='weit';
-    h+='<div class="card"><h2>Weitfahrten ('+ok.length+') '+sortNote(K,'bestes Wetter, dann weiteste Strecke')+'</h2><div class="tw"><table><tr>'+sth(K,'lv','')+sth(K,'t0','Start')+sth(K,'dist','Distanz',-1)+sth(K,'d6','nach 6 h',-1)+'<th>nach 8 h</th>'+sth(K,'dur','Dauer',-1)+sth(K,'land','Landung')+sth(K,'ort','Landeort')+sth(K,'dir','Richtung')+sth(K,'alt','max. Höhe')+'<th>Hinweise</th></tr>'+
-      ok.slice(0,60).map(r=>'<tr class="clk" data-wi="'+r.i+'"><td>'+lamp(r.lv)+'</td><td>'+fDH(r.t0)+'</td><td><b>'+Math.round(r.dist)+' km</b></td><td>'+Math.round(r.d6)+'</td><td>'+Math.round(r.d8)+'</td><td>'+hm(r.dur)+'</td><td>'+fHM(r.end.t)+' <span class="note">(Sonnenuntergang dort '+fHM(r.ss)+')</span></td><td>'+esc(placeTxt(r.end.lat,r.end.lon))+'</td><td>'+B.rose(B.bearing(HASLE.lat,HASLE.lon,r.end.lat,r.end.lon))+'</td><td>'+Math.round(r.maxAlt)+' m</td><td class="note">'+esc(r.notes.join(' · '))+'</td></tr>').join('')+'</table></div>'+
-      '<div class="note">Landung spätestens '+P.sunBuf+' min vor Sonnenuntergang am Landeort, an Land, nicht über 1300 m. Höhe je 30 min frei gewählt (600 m bis Höhenlimit), Geländeabstand über der Geländehülle, harte Lufträume CH/IT gemieden. Lufträume in Deutschland, Frankreich und Österreich sind <b>nicht</b> geprüft.</div></div>';
+    const okL=st.res.filter(goodR).sort((a,b)=>a.lv-b.lv||b.dist-a.dist),b0=okL[0];
+    if(b0)h+='<div class="hero l'+b0.lv+' clk" data-wi="'+b0.i+'"><div class="big">'+lamp(b0.lv)+' Beste Weitfahrt: '+Math.round(b0.dist)+' km ab Hasle</div><div class="note">Start '+fDH(b0.t0)+' · '+hm(b0.dur)+' · Landung '+fHM(b0.end.t)+' bei '+esc(placeTxt(b0.end.lat,b0.end.lon))+' · Richtung '+B.rose(B.bearing(HASLE.lat,HASLE.lon,b0.end.lat,b0.end.lon))+'</div></div>';
+    h+=top10({title:'Weitfahrt ab Hasle',rankTxt:'bestes Wetter, dann weiteste Strecke',rows:okL,attr:r=>'data-wi="'+r.i+'"',
+      cols:[['',r=>lamp(r.lv)],['Start',r=>fDH(r.t0)],['Distanz',r=>'<b>'+Math.round(r.dist)+' km</b>'],['nach 6 h',r=>Math.round(r.d6)+' km'],['Dauer',r=>hm(r.dur)],['Landung',r=>fHM(r.end.t)+' <span class="note">(SU '+fHM(r.ss)+')</span>'],['Landeort',r=>esc(placeTxt(r.end.lat,r.end.lon))],['Richtung',r=>B.rose(B.bearing(HASLE.lat,HASLE.lon,r.end.lat,r.end.lon))],['max. Höhe',r=>Math.round(r.maxAlt)+' m'],['Hinweise',r=>'<span class="note">'+esc((r.notes||[]).join(' · '))+'</span>']],
+      note:'Landung spätestens '+P.sunBuf+' min vor Sonnenuntergang am Landeort, an Land, nicht über 1300 m. Höhe je 30 min frei gewählt (600 m bis Höhenlimit), Geländeabstand über der Geländehülle, harte Lufträume CH/IT gemieden; Lufträume in Deutschland, Frankreich und Österreich nicht geprüft.'});
   }
   return h;
 }
@@ -273,19 +280,12 @@ function progHtml(m){
   if(!st.res)return h;
   const dayT=[];st.res.forEach(r=>{if(!dayT.some(t=>dayKey(t)===dayKey(r.t0)))dayT.push(r.t0)});
   const sitesF=night?nSites().filter(s=>st.res.some(r=>r.site.id===s.id)):null;
-  h+='<div class="card">'+fbar(K,{sites:sitesF||[],days:dayT,we:true})+'</div>';
-  const vis=st.res.filter(r=>fpass(K,r,r.site.id,r.t0)),okR=vis.filter(r=>r.ok),rank=(a,b)=>a.lv-b.lv||(b.dist||0)-(a.dist||0);
-  const best=okR.slice().sort(rank)[0];
-  h+='<div class="card"><h2>'+(night?'Beste Nachtfahrt':'Bester Startplatz innerhalb '+RNAME[m])+'</h2>'+(best?'<div class="hero l'+best.lv+' clk" data-ri="'+m+'|'+best.i+'"><div class="big">'+lamp(best.lv)+' '+esc(best.site.n)+' – '+Math.round(best.dist)+' km</div><div class="note">Start '+fDH(best.t0)+(night?' ('+best.off+' min vor Sonnenuntergang)':'')+' · '+hm(best.dur)+' · Landung '+fDH(best.end.t)+' bei '+esc(placeTxt(best.end.lat,best.end.lon))+' · Richtung '+B.rose(B.bearing(best.site.lat,best.site.lon,best.end.lat,best.end.lon))+(best.notes.length?'<br>'+esc(best.notes.join(' · ')):'')+'</div></div>':'<div class="box l2">Keine mögliche Fahrt im gewählten Zeitraum.</div>');
-  const days=[...new Set(vis.map(r=>dayKey(r.t0)))];
-  const bestDay=(k,sid)=>vis.filter(r=>dayKey(r.t0)===k&&(!sid||r.site.id===sid)).sort((a,b)=>(b.ok-a.ok)||rank(a,b))[0];
-  const rows=night?sitesF.filter(s=>vis.some(r=>r.site.id===s.id)).map(s=>({h:esc(s.n),sid:s.id})):[{h:'bester Start',sid:null}];
-  h+=matrix(rows,days.map(k=>({k,h:fDay(vis.find(r=>dayKey(r.t0)===k).t0)})),(r,c)=>{const b=bestDay(c.k,r.sid);return b?'<td class="clk" data-ri="'+m+'|'+b.i+'" title="'+esc(LVN[b.lv]+(b.ok?' · '+Math.round(b.dist)+' km'+(night?'':' ab '+b.site.n):''))+'">'+lamp(b.lv)+'</td>':'<td>–</td>'})+'<div class="note">Farbe = bestes Wetter, dann weiteste Strecke des Tages. Punkt antippen zeigt die Fahrt auf der Karte.</div></div>';
-  const ok=sortRows(K,okR.slice().sort(rank),{lv:r=>r.lv*1e5-r.dist,site:r=>r.site.n,t0:r=>r.t0,dist:r=>r.dist,dur:r=>r.dur,land:r=>r.end.t,ort:r=>placeTxt(r.end.lat,r.end.lon),dir:r=>B.bearing(r.site.lat,r.site.lon,r.end.lat,r.end.lon),alt:r=>r.maxAlt,moon:r=>r.moon?r.moon.illum:-1});
-  h+='<div class="card"><h2>'+(night?'Nachtfahrten':'Fahrten innerhalb '+RNAME[m])+' ('+ok.length+') '+sortNote(K,'bestes Wetter, dann weiteste Strecke')+'</h2><div class="tw"><table><tr>'+sth(K,'lv','')+sth(K,'site','Startplatz')+sth(K,'t0','Start')+sth(K,'dist','Distanz',-1)+sth(K,'dur','Dauer',-1)+sth(K,'land','Landung')+sth(K,'ort','Landeort')+sth(K,'dir','Richtung')+sth(K,'alt','max. Höhe')+(night?sth(K,'moon','Mond',-1):'')+'<th>Hinweise</th></tr>'+
-    ok.slice(0,80).map(r=>'<tr class="clk" data-ri="'+m+'|'+r.i+'"><td>'+lamp(r.lv)+'</td><td>'+esc(r.site.n)+(night?'':'<br><span class="note">'+r.site.lat.toFixed(3)+'°N '+r.site.lon.toFixed(3)+'°E · '+Math.round(r.site.elev0)+' m</span>')+'</td><td>'+fDH(r.t0)+(night?'<br><span class="note">'+r.off+' min vor SU '+fHM(r.ss)+'</span>':'')+'</td><td><b>'+Math.round(r.dist)+' km</b></td><td>'+hm(r.dur)+(night&&r.nightH?'<br><span class="note">davon '+r.nightH.toFixed(1)+' h Nacht</span>':'')+'</td><td>'+fDH(r.end.t)+'</td><td>'+esc(placeTxt(r.end.lat,r.end.lon))+'</td><td>'+B.rose(B.bearing(r.site.lat,r.site.lon,r.end.lat,r.end.lon))+'</td><td>'+Math.round(r.maxAlt)+' m</td>'+(night?'<td>'+(r.moon?Math.round(r.moon.illum*100)+' %':'–')+'</td>':'')+'<td class="note">'+esc(r.notes.join(' · '))+'</td></tr>').join('')+'</table></div>'+
-    '<div class="note">'+(night?'Gestartet wird '+P.nOff.join(' / ')+' min vor Sonnenuntergang am Startplatz; die Landung darf in der Nacht liegen (höchstens '+P.nMaxH+' h Fahrzeit). Bodenwetter wird stündlich am Startplatz geprüft. Die rechtlichen Voraussetzungen für Nachtfahrten (Berechtigung, Beleuchtung, Bewilligung) prüft das Tool nicht.':
-      'Gesucht wird auf einem Raster von etwa 10 km innerhalb '+RNAME[m]+' (Startplätze bis '+P.cMaxElev+' m ü. M.). Je Startzeit werden die '+P.cCand+' Plätze gerechnet, von denen der Wind am längsten innerhalb der Grenze bleibt. Der ganze Fahrweg muss innerhalb der Grenze liegen; Landung an Land, nicht über 1300 m, spätestens '+P.sunBuf+' min vor Sonnenuntergang. Lokale Winde sind nicht aufgelöst. '+(m==='ch'?'Lufträume Schweiz geprüft.':'Lufträume aus der europäischen Datei ('+(m==='fr'?'Frankreich':'Deutschland')+') geprüft.')+' Windfeld hier '+RRES[m]+'.')+'</div></div>';
+  const okR=st.res.filter(goodR),rank=(a,b)=>a.lv-b.lv||(b.dist||0)-(a.dist||0),okS=okR.slice().sort(rank),best=okS[0];
+  if(best)h+='<div class="hero l'+best.lv+' clk" data-ri="'+m+'|'+best.i+'"><div class="big">'+lamp(best.lv)+' '+(night?'Beste Nachtfahrt: ':'Bester Startplatz: ')+esc(best.site.n)+' – '+Math.round(best.dist)+' km</div><div class="note">Start '+fDH(best.t0)+(night?' ('+best.off+' min vor Sonnenuntergang)':'')+' · '+hm(best.dur)+' · Landung '+fDH(best.end.t)+' bei '+esc(placeTxt(best.end.lat,best.end.lon))+' · Richtung '+B.rose(B.bearing(best.site.lat,best.site.lon,best.end.lat,best.end.lon))+(best.notes.length?'<br>'+esc(best.notes.join(' · ')):'')+'</div></div>';
+  h+=top10({title:night?'Nachtfahrten':'Fahrten innerhalb '+RNAME[m],rankTxt:'bestes Wetter, dann weiteste Strecke',rows:okS,attr:r=>'data-ri="'+m+'|'+r.i+'"',
+    cols:[['',r=>lamp(r.lv)],['Startplatz',r=>esc(r.site.n)+(night?'':'<br><span class="note">'+r.site.lat.toFixed(3)+'°N '+r.site.lon.toFixed(3)+'°E · '+Math.round(r.site.elev0)+' m</span>')],['Start',r=>fDH(r.t0)+(night?'<br><span class="note">'+r.off+' min vor SU '+fHM(r.ss)+'</span>':'')],['Distanz',r=>'<b>'+Math.round(r.dist)+' km</b>'],['Dauer',r=>hm(r.dur)+(night&&r.nightH?'<br><span class="note">davon '+r.nightH.toFixed(1)+' h Nacht</span>':'')],['Landung',r=>fDH(r.end.t)],['Landeort',r=>esc(placeTxt(r.end.lat,r.end.lon))],['Richtung',r=>B.rose(B.bearing(r.site.lat,r.site.lon,r.end.lat,r.end.lon))],['max. Höhe',r=>Math.round(r.maxAlt)+' m']].concat(night?[['Mond',r=>r.moon?Math.round(r.moon.illum*100)+' %':'–']]:[]).concat([['Hinweise',r=>'<span class="note">'+esc(r.notes.join(' · '))+'</span>']]),
+    note:night?'Gestartet wird '+P.nOff.join(' / ')+' min vor Sonnenuntergang am Startplatz; die Landung darf in der Nacht liegen (höchstens '+P.nMaxH+' h Fahrzeit). Bodenwetter wird stündlich am Startplatz geprüft. Die rechtlichen Voraussetzungen für Nachtfahrten (Berechtigung, Beleuchtung, Bewilligung) prüft das Tool nicht.':
+      'Gesucht wird auf einem Raster innerhalb '+RNAME[m]+' (Startplätze bis '+P.cMaxElev+' m ü. M.). Je Startzeit werden die '+P.cCand+' Plätze gerechnet, von denen der Wind am längsten innerhalb der Grenze bleibt. Der ganze Fahrweg muss innerhalb der Grenze liegen; Landung an Land, nicht über 1300 m, spätestens '+P.sunBuf+' min vor Sonnenuntergang. '+(m==='ch'?'Lufträume Schweiz geprüft.':'Lufträume aus der europäischen Datei ('+(m==='fr'?'Frankreich':'Deutschland')+') geprüft.')+' Windfeld hier '+RRES[m]+'.'});
   return h;
 }
 function renderGas(){
@@ -299,28 +299,11 @@ function renderGas(){
     '<div class="row" style="margin-top:8px"><button id="g-run" class="pri"'+(st.busy?' disabled':'')+'>Gasfahrten berechnen</button><span class="note">'+esc(st.msg||'')+'</span></div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+
     '<div class="note">Ballon: '+G.volume+' m³, '+G.crew+' Personen, '+G.ballastKg+' kg Ballast, max. '+G.maxFt+' ft – ändern unter <a href="#setup">Einstellungen</a>. Ballast max. bei '+G.crew+' Personen: '+FAR.maxBallast(G)+' kg · Startmasse '+Math.round(FAR.mass0(G))+' kg · Verbrauch tief ≈ '+(FAR.mass0(G)*FAR.rateK(G)).toFixed(1)+' kg/h (Modell aus Race Control, Flughandbuch NL-STU).</div></div>';
   if(st.res){
-    const allSites=GSITES.filter(s=>st.res.some(r=>r.site.id===s.id)),dayT=[];st.res.forEach(r=>{if(!dayT.some(t=>dayKey(t)===dayKey(r.t0)))dayT.push(r.t0)});
-    h+='<div class="card">'+fbar('gas',{sites:allSites,days:dayT,we:true})+'</div>';
-    const fl=(SET.filt.gas||{}),sites=allSites.filter(s=>!fl.site||s.id===fl.site),days=[...new Set(st.res.filter(r=>fpass('gas',r,r.site.id,r.t0)).map(r=>dayKey(r.t0)))];
-    const best=(s,k)=>st.res.filter(r=>r.site.id===s.id&&dayKey(r.t0)===k&&fpass('gas',r,r.site.id,r.t0)).sort(gasRank)[0];
-    {/* Welcher Startplatz ist der beste für eine Leistungsfahrt? Ampel = Wetter der besten Fahrt dieses Startplatzes */
-      const SK='gsite',gl=G.goal==='dur',okF=st.res.filter(r=>r.ok&&fpass('gas',r,r.site.id,r.t0));
-      let rows=sites.map(s=>{const L=okF.filter(r=>r.site.id===s.id),top=L.slice().sort(gasRank)[0],bD=L.filter(r=>r.lv<2).sort((a,b)=>a.lv-b.lv||b.dist-a.dist)[0],bT=L.filter(r=>r.lv<2).sort((a,b)=>a.lv-b.lv||b.dur-a.dur)[0];
-        return{s,top,bD,bT,lv:top?top.lv:3,n0:L.filter(r=>r.lv===0).length,n1:L.filter(r=>r.lv===1).length}});
-      rows.sort((a,b)=>a.lv-b.lv||((b.top?gMet(b.top):-1)-(a.top?gMet(a.top):-1)));
-      const win=rows[0];
-      rows=sortRows(SK,rows,{lv:x=>x.lv*1e5-(x.top?gMet(x.top):0),site:x=>x.s.n,dist:x=>x.bD?x.bD.dist:null,dur:x=>x.bT?x.bT.dur:null,n:x=>x.n0*100+x.n1});
-      const fr=r=>r?fDH(r.t0):'–';
-      h+='<div class="card"><h2>Bester Startplatz für eine Leistungsfahrt – '+(gl?'Zeit':'Strecke')+' '+sortNote(SK,'bestes Wetter, dann '+(gl?'längste Dauer':'weiteste Strecke'))+'</h2>'+
-        (win&&win.top?'<div class="hero l'+win.lv+'"><div class="big">'+lamp(win.lv)+' '+esc(win.s.n)+' – '+(gl?Math.round(win.top.dur/36e5)+' h':Math.round(win.top.dist)+' km')+'</div><div class="note">Start '+fDH(win.top.t0)+' ('+SLOTN[win.top.slot]+') · '+Math.round(win.top.dist)+' km in '+Math.round(win.top.dur/36e5)+' h · Landung bei '+esc(placeTxt(win.top.land.lat,win.top.land.lon))+'</div></div>':'<div class="box l2">Kein Startplatz mit möglicher Fahrt im gewählten Zeitraum.</div>')+
-        '<div class="tw"><table><tr>'+sth(SK,'lv','Ampel')+sth(SK,'site','Startplatz')+sth(SK,'dist','Beste Strecke',-1)+sth(SK,'dur','Längste Dauer',-1)+sth(SK,'n','Starts grün / gelb',-1)+'</tr>'+
-        rows.map(x=>'<tr class="clk"'+(x.top?' data-gi="'+x.top.i+'"':'')+'><td>'+lamp(x.top?x.lv:2)+'</td><td><b>'+esc(x.s.n)+'</b></td><td>'+(x.bD?'<b>'+Math.round(x.bD.dist)+' km</b> <span class="note">'+fr(x.bD)+' · '+Math.round(x.bD.dur/36e5)+' h</span>':'–')+'</td><td>'+(x.bT?'<b>'+Math.round(x.bT.dur/36e5)+' h</b> <span class="note">'+fr(x.bT)+' · '+Math.round(x.bT.dist)+' km</span>':'–')+'</td><td>'+x.n0+' / '+x.n1+'</td></tr>').join('')+'</table></div>'+
-        '<div class="note">Ampel = Wetter der besten Fahrt dieses Startplatzes (grün = Go, gelb = mit Einschränkungen, rot = keine fahrbare Fahrt). Zeile antippen zeigt diese Fahrt auf der Karte. Ziel unter „Leistungsfahrt-Ziel“ umstellen. Berücksichtigt den Filter.</div></div>'}
-    h+='<div class="card"><h2>Übersicht: Startort × Tag</h2>'+matrix(sites.map(s=>({h:esc(s.n),s})),days.map(k=>{const t=st.res.find(r=>dayKey(r.t0)===k).t0,we=/^(Sa|So)/.test(W.fT(t,{weekday:'short'}));return{k,h:(we?'<b>':'')+fDay(t)+(we?'</b>':'')}}),(r,c)=>{const b=best(r.s,c.k);return b?'<td class="clk" data-gi="'+b.i+'" title="'+esc(LVN[b.lv]+(b.ok?' · '+Math.round(b.dist)+' km, '+Math.round(b.dur/36e5)+' h':''))+'">'+lamp(b.lv)+'</td>':'<td>–</td>'})+'</div>';
-    const K='gas',ok=sortRows(K,st.res.filter(r=>r.ok&&fpass(K,r,r.site.id,r.t0)).sort(gasRank),{lv:r=>r.lv*1e5-gMet(r),site:r=>r.site.n,t0:r=>r.t0,dist:r=>r.dist,dur:r=>r.dur,land:r=>r.land.t,ort:r=>placeTxt(r.land.lat,r.land.lon),moon:r=>r.moon?r.moon.illum:null,sea:r=>r.seaH||0,bal:r=>r.ballastLeft,alt:r=>r.maxFt});
-    h+='<div class="card"><h2>Gasfahrten ('+ok.length+') '+sortNote(K,'bestes Wetter, dann '+(G.goal==='dur'?'längste Dauer':'weiteste Strecke'))+'</h2><div class="tw"><table><tr>'+sth(K,'lv','')+sth(K,'site','Startort')+sth(K,'t0','Start')+sth(K,'dist','Distanz',-1)+sth(K,'dur','Dauer',-1)+sth(K,'land','Landung')+sth(K,'ort','Landeort')+sth(K,'moon','Mond',-1)+sth(K,'sea','Meer')+sth(K,'bal','Ballast übrig',-1)+sth(K,'alt','max. Höhe')+'<th>Hinweise</th></tr>'+
-      ok.slice(0,60).map(r=>'<tr class="clk" data-gi="'+r.i+'"><td>'+lamp(r.lv)+'</td><td>'+esc(r.site.n)+'</td><td>'+fDH(r.t0)+'<br><span class="note">'+SLOTN[r.slot]+(r.we?' · Wochenende':'')+'</span></td><td><b>'+Math.round(r.dist)+' km</b></td><td>'+Math.round(r.dur/36e5)+' h</td><td>'+fDH(r.land.t)+'</td><td>'+esc(placeTxt(r.land.lat,r.land.lon))+' · '+B.rose(B.bearing(r.site.lat,r.site.lon,r.land.lat,r.land.lon))+'</td><td>'+(r.moon?Math.round(r.moon.illum*100)+' %':'–')+'</td><td>'+(r.seaH?r.seaH.toFixed(1)+' h':'–')+'</td><td>'+Math.round(r.ballastLeft)+' kg</td><td>'+Math.round(r.maxFt/100)*100+' ft</td><td class="note">'+esc(r.notes.join(' · '))+'</td></tr>').join('')+'</table></div>'+
-      '<div class="note">Höhe alle 3 h gewählt (1800 ft bis Höhenlimit), Steigen nur bei Tag oder direkt nach dem Start; jedes Steigen kostet sofort Ballast (Gasgesetz), dazu der Dauerverbrauch. Gelandet wird bei Tag an Land, nicht über 1500 m; nach einer Meeresstrecke nur mit noch '+G.seaReserveH+' h Ballast. Windfeld Europa im 3°-Raster (grob). <b>Nicht geprüft:</b> Lufträume, gesperrte Länder, Gewitter unterwegs, Vereisung, Tagesgang der Höhe durch die Sonne.</div></div>';
+    const gl=G.goal==='dur',okS=st.res.filter(r=>goodR(r)&&r.land).sort(gasRank),b0=okS[0];
+    if(b0)h+='<div class="hero l'+b0.lv+' clk" data-gi="'+b0.i+'"><div class="big">'+lamp(b0.lv)+' Beste Leistungsfahrt – '+(gl?'Zeit':'Strecke')+': '+esc(b0.site.n)+' – '+(gl?Math.round(b0.dur/36e5)+' h':Math.round(b0.dist)+' km')+'</div><div class="note">Start '+fDH(b0.t0)+' ('+SLOTN[b0.slot]+') · '+Math.round(b0.dist)+' km in '+Math.round(b0.dur/36e5)+' h · Landung '+fDH(b0.land.t)+' bei '+esc(placeTxt(b0.land.lat,b0.land.lon))+(b0.notes.length?'<br>'+esc(b0.notes.join(' · ')):'')+'</div></div>';
+    h+=top10({title:'Gasfahrten',rankTxt:'bestes Wetter, dann '+(gl?'längste Dauer':'weiteste Strecke'),rows:okS,valid:r=>goodR(r)&&!!r.land,attr:r=>'data-gi="'+r.i+'"',
+      cols:[['',r=>lamp(r.lv)],['Startort',r=>esc(r.site.n)],['Start',r=>fDH(r.t0)+'<br><span class="note">'+SLOTN[r.slot]+(r.we?' · Wochenende':'')+'</span>'],['Distanz',r=>'<b>'+Math.round(r.dist)+' km</b>'],['Dauer',r=>Math.round(r.dur/36e5)+' h'],['Landung',r=>fDH(r.land.t)],['Landeort',r=>esc(placeTxt(r.land.lat,r.land.lon))+' · '+B.rose(B.bearing(r.site.lat,r.site.lon,r.land.lat,r.land.lon))],['Mond',r=>r.moon?Math.round(r.moon.illum*100)+' %':'–'],['Meer',r=>r.seaH?r.seaH.toFixed(1)+' h':'–'],['Ballast übrig',r=>Math.round(r.ballastLeft)+' kg'],['max. Höhe',r=>Math.round(r.maxFt/100)*100+' ft'],['Hinweise',r=>'<span class="note">'+esc(r.notes.join(' · '))+'</span>']],
+      note:'Höhe alle 3 h gewählt (1800 ft bis Höhenlimit), Steigen nur bei Tag oder direkt nach dem Start; jedes Steigen kostet sofort Ballast (Gasgesetz), dazu der Dauerverbrauch. Gelandet wird bei Tag an Land, nicht über 1500 m; nach einer Meeresstrecke nur mit noch '+G.seaReserveH+' h Ballast. Windfeld Europa im 3°-Raster (grob). <b>Nicht geprüft:</b> gesperrte Länder, Gewitter unterwegs, Vereisung, Tagesgang der Höhe durch die Sonne.'});
   }
   el.innerHTML=h;markSel();
 }
