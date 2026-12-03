@@ -50,8 +50,9 @@ export async function onRequest({ request, env, waitUntil }) {
   catch (e) { return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
 
   const headers = { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'x-bw-cache': 'MISS', 'cache-control': r.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
-  if (!r.ok || !env.CACHE || !r.body) return new Response(r.body, { status: r.status, headers });
-  const [a, b] = r.body.tee();
-  waitUntil(env.CACHE.put(key, b, { expirationTtl: Math.max(60, ttl) }).catch(() => {}));
-  return new Response(a, { status: r.status, headers });
+  if (!r.ok || !env.CACHE) return new Response(r.body, { status: r.status, headers });
+  /* KV braucht einen Text bzw. Stream mit bekannter Länge – darum einmal ganz lesen */
+  const body = await r.text();
+  if (body.length < 24e6) waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, ttl) }).catch(() => {}));
+  return new Response(body, { status: r.status, headers });
 }
