@@ -44,7 +44,7 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','praxis.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','praxis.js','land.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
@@ -94,7 +94,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    if(b){const c2=calls.length;await F.gasDetail(b);const d=document.querySelector('#g-detail').innerHTML;console.log('  Detail:',d.length,'Zeichen,',(d.match(/<tr>/g)||[]).length,'Zeilen, Lufträume',F.airAlong(b).length);ok(/Vertikalprofil/.test(d)&&/<svg/.test(d)&&!/NaN|undefined/.test(d)&&calls.length-c2===1&&/Wetter unterwegs/.test(d),'Gas-Detail: Profil, Wetter, Lufträume, 1 Abruf'+(/nicht geladen: ([^<]*)/.exec(d)||[''])[0]);require('fs').writeFileSync('/tmp/gasdetail.html','<meta charset=utf-8>'+d)}}
   W.Q.view='std';W.renderRegion();await wait(50);ok(W.mapR.ov.lines.length>=4&&/Standardfahrt/.test(document.querySelector('#r-foot').innerHTML)&&!/NaN/.test(document.querySelector('#r-foot').innerHTML),'Ansicht Standardfahrt: 4 Modellrouten, keine NaN');W.Q.view='cmp';
   $('#t-region').fire('change',{target:{dataset:{q:'site'},value:'thun'}});await wait(900);
-  ok(/Thun/.test($('#r-traj').innerHTML)&&calls.slice(n0).filter(u=>!globalThis.XC.has(u)&&!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).length===5,'Startplatz Thun: +5 Abrufe'+(globalThis.DBG?JSON.stringify(calls.slice(n0).filter(u=>!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).map(u=>u.slice(0,140))):''));
+  ok(/Thun/.test($('#r-traj').innerHTML)&&calls.slice(n0).filter(u=>!globalThis.XC.has(u)&&!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|overpass|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).length===5,'Startplatz Thun: +5 Abrufe'+(globalThis.DBG?JSON.stringify(calls.slice(n0).filter(u=>!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).map(u=>u.slice(0,140))):''));
   $('#t-region').fire('change',{target:{dataset:{q:'site'},value:'gruenenmatt'}});await wait(600);const n1=calls.length;
   ok(/Grünenmatt/.test($('#r-traj').innerHTML),'Startplatz Grünenmatt: +'+(n1-n0-5)+' Abruf (Talfeld wiederverwendet)');
   $('#t-region').fire('change',{target:{dataset:{th:'wGo'},value:'5'}});ok(globalThis.BW.SET.th.wGo===5&&/mit Einschränkungen|nicht fahrbar/.test($('#r-head').innerHTML),'Grenzwert geändert -> Urteil ändert');
@@ -246,5 +246,15 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    /* Neuplanung in der Luft (Gas) */
    P.RP.kind='gas';P.rpMount();document.querySelector('#rp-pos').value='51.0, 9.0';document.querySelector('#rp-alt').value='1500';document.querySelector('#rp-bal').value='300';document.querySelector('#rp-h').value='24';
    await P.rpRun();await wait(2500);const gd=document.querySelector('#g-detail').innerHTML;if(P.RP.stack)console.log('STACK',P.RP.stack.split('\n').slice(0,6).join(' | '));ok(!P.RP.msg&&/Neu geplant ab/.test(gd)&&/Steuerplan/.test(gd),'Neuplanung in der Luft (Gas): '+(P.RP.msg||'Fortsetzung gerechnet'))}
+  {const L=globalThis.BWL,sq=(a,b,c,d)=>[[a,c],[a,d],[b,d],[b,c],[a,c]].map(q=>({lat:q[0],lon:q[1]}));
+   /* Bahn von West nach Ost über Wald, dann Acker (mit Leitung am Nordrand), Landung im Acker */
+   const t0=Date.UTC(2026,11,5,9),track=[];for(let k=0;k<=9;k++)track.push({lat:47.000,lon:7.600+k*0.005,t:t0+k*5*60000,alt:600});
+   const r={kind:'hot',path:track},A=L.area(r);
+   const j={elements:[{type:'way',tags:{landuse:'forest'},geometry:sq(46.98,47.02,7.59,7.637)},{type:'way',tags:{landuse:'farmland'},geometry:sq(46.985,47.02,7.637,7.66)},
+     {type:'way',tags:{power:'line'},geometry:[{lat:47.008,lon:7.61},{lat:47.008,lon:7.66}]},{type:'way',tags:{highway:'track'},geometry:[{lat:46.996,lon:7.62},{lat:46.996,lon:7.66}]},
+     {type:'way',tags:{landuse:'residential'},geometry:sq(46.991,46.994,7.64,7.655)}]};
+   const X=L.analyse(j,A.bb,A.track,A.end);
+   ok(X.endCls===1&&!X.endPow&&X.fields.length>=1&&X.fields[0].ha>=4&&X.fields[0].road<0.6&&X.share>0.2&&X.cnt[2]>0&&X.cnt[4]>0&&X.pow>0,'Landeraum: Landung im Acker, '+X.fields.length+' Feld(er), grösstes '+Math.round(X.fields[0]&&X.fields[0].ha)+' ha, gut landbar '+Math.round(X.share*100)+' %, Wald/Siedlung/Leitung erkannt');
+   ok(/landuse/.test(L.query(A.bb))&&/power/.test(L.query(A.bb))&&A.bb[0]<47&&A.bb[2]>47,'Landeraum: Overpass-Abfrage um die letzten 45 min')}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();
