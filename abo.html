@@ -1,0 +1,24 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Jahresabo – Blaser Ballooning Wetter</title><link rel="icon" href="favicon.png"><link rel="stylesheet" href="pro.css"></head>
+<body><header><img src="logo_mark.png" alt=""><div><b>Blaser Ballooning Wetter</b><span>Jahresabo</span></div></header>
+<main><div class="card"><h1 id="hi">Jahresabo</h1><p id="st" class="note">Lade …</p></div>
+<div class="card" id="buy" hidden><h2>Jahresabo lösen</h2><div class="price"><span id="pr">100</span> CHF <span class="note">/ 365 Tage</span></div>
+<p>Unbegrenzte Nutzung aller Reiter: Region, Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon und Tragkraft – mit fein aufgelösten Windfeldern, täglich aktualisierten Lufträumen und dem eigenen Wetterdaten-Server. Bezahlt wird einmalig mit PayPal (oder Karte über PayPal); das Abo verlängert sich <b>nicht</b> automatisch.</p>
+<div id="pp"></div><div id="msg" class="msg"></div></div>
+<div class="card"><button class="sec" id="out">Abmelden</button> <a href="/" id="go" hidden><button>Zum Tool</button></a> <a href="admin.html" id="adm" hidden>Verwaltung</a>
+<p class="note">Fragen zum Abo: <a href="mailto:david@strasmann.eu">david@strasmann.eu</a> · <a href="agb.html">Nutzungsbedingungen &amp; Datenschutz</a></p></div></main>
+<script>
+const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},fD=t=>new Date(t).toLocaleDateString('de-CH');
+$('#out').onclick=async()=>{await fetch('/api/auth/logout',{method:'POST'});location.href='/login.html'};
+async function show(){const me=await (await fetch('/api/me')).json();if(!me.login){location.href='/login.html';return}
+  $('#hi').textContent='Hallo '+(me.vorname||me.email);$('#pr').textContent=me.price;$('#adm').hidden=!me.admin;$('#go').hidden=!me.active;
+  $('#st').innerHTML=me.admin?'Admin-Zugang – ohne Abo.':me.active?'Dein Abo ist aktiv bis <b>'+fD(me.until)+'</b>. Du kannst es jederzeit um weitere 365 Tage verlängern.':me.until?'Dein Abo ist am '+fD(me.until)+' abgelaufen.':'Du bist registriert. Mit dem Jahresabo schaltest du das Tool frei.';
+  $('#buy').hidden=me.admin;if(!me.admin)loadPP()}
+async function loadPP(){if(window.paypal)return;const c=await (await fetch('/api/pay/config')).json();if(!c.clientId){msg('Die Zahlung ist noch nicht eingerichtet – bitte melde dich bei david@strasmann.eu.');return}
+  const s=document.createElement('script');s.src='https://www.paypal.com/sdk/js?client-id='+encodeURIComponent(c.clientId)+'&currency=CHF&intent=capture&locale=de_CH';s.onload=()=>{
+    paypal.Buttons({style:{layout:'vertical',color:'blue',label:'pay'},
+      createOrder:async()=>{const j=await (await fetch('/api/pay/create',{method:'POST'})).json();if(!j.id){msg(j.reason||'Bestellung nicht möglich');throw new Error(j.reason)}return j.id},
+      onApprove:async d=>{msg('Zahlung wird verbucht …','note');const j=await (await fetch('/api/pay/capture',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderID:d.orderID})})).json();
+        if(j.ok){msg('Danke! Dein Abo ist aktiv bis '+fD(j.me.until)+'. Weiter zum Tool …','ok');setTimeout(()=>location.href='/',1800)}else msg(j.reason||'Zahlung nicht verbucht – bitte melde dich bei david@strasmann.eu')},
+      onError:e=>msg('PayPal meldet einen Fehler – bitte nochmals versuchen.')}).render('#pp')};document.head.appendChild(s)}
+show().catch(()=>{$('#st').textContent='Server nicht erreichbar.'});
+</script></body></html>

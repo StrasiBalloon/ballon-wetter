@@ -1,0 +1,19 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Anmelden – Blaser Ballooning Wetter</title><link rel="icon" href="favicon.png"><link rel="stylesheet" href="pro.css"></head>
+<body><header><img src="logo_mark.png" alt=""><div><b>Blaser Ballooning Wetter</b><span>Wetter &amp; Fahrtplanung für Heissluft- und Gasballone</span></div></header>
+<main><div class="card"><div class="tabs"><button id="t-in" class="on">Anmelden</button><button id="t-reg">Registrieren</button></div>
+<form id="f-in"><label>E-Mail<input type="email" name="email" autocomplete="username" required></label><label>Passwort<input type="password" name="passwort" autocomplete="current-password" required></label><button type="submit">Anmelden</button>
+<p class="note">Passwort vergessen? Schreib an <a href="mailto:david@strasmann.eu?subject=Ballon-Wetter%20Passwort">david@strasmann.eu</a> – du bekommst ein neues.</p></form>
+<form id="f-reg" hidden><label>Vorname<input type="text" name="vorname" autocomplete="given-name" required></label><label>Name<input type="text" name="name" autocomplete="family-name" required></label>
+<label>E-Mail<input type="email" name="email" autocomplete="email" required></label><label>Passwort (mind. 8 Zeichen)<input type="password" name="passwort" autocomplete="new-password" minlength="8" required></label>
+<label class="chk"><input type="checkbox" name="agb" required> <span>Ich akzeptiere die <a href="agb.html" target="_blank">Nutzungsbedingungen und den Datenschutz</a>.</span></label>
+<button type="submit">Registrieren und weiter zum Abo</button><p class="note">Jahresabo <b>100 CHF</b> für die unbegrenzte Nutzung während 365 Tagen, bezahlt mit PayPal. Kein automatisches Verlängern.</p></form>
+<div id="msg" class="msg"></div></div></main>
+<script>
+const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t};
+const tab=r=>{$('#f-in').hidden=r;$('#f-reg').hidden=!r;$('#t-in').classList.toggle('on',!r);$('#t-reg').classList.toggle('on',r);msg('')};
+$('#t-in').onclick=()=>tab(false);$('#t-reg').onclick=()=>tab(true);if(location.hash==='#registrieren')tab(true);
+async function send(url,f){const d=Object.fromEntries(new FormData(f));if(f.agb)d.agb=f.agb.checked;msg('Bitte warten …','note');
+  try{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});const j=await r.json();if(!j.ok)return msg(j.reason||'Fehler');location.href=j.me.active?'/':'/abo.html'}catch(e){msg('Server nicht erreichbar')}}
+$('#f-in').onsubmit=e=>{e.preventDefault();send('/api/auth/login',e.target)};$('#f-reg').onsubmit=e=>{e.preventDefault();send('/api/auth/register',e.target)};
+fetch('/api/me').then(r=>r.json()).then(j=>{if(j.login)location.href=j.active?'/':'/abo.html'}).catch(()=>{});
+</script></body></html>

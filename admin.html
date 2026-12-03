@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verwaltung – Blaser Ballooning Wetter</title><link rel="icon" href="favicon.png"><link rel="stylesheet" href="pro.css"><style>main{max-width:980px}</style></head>
+<body><header><img src="logo_mark.png" alt=""><div><b>Blaser Ballooning Wetter</b><span>Verwaltung der Abos</span></div></header>
+<main><div class="card"><h1>Nutzer und Abos</h1><p class="note" id="sum"></p><div style="overflow:auto"><table id="tb"></table></div></div>
+<div class="card"><h2>Abo von Hand verlängern / Passwort setzen</h2><label>E-Mail<input type="email" id="em"></label><label>Tage verlängern (z. B. 365 nach Banküberweisung)<input type="text" id="dy" placeholder="365"></label><label>Betrag CHF (für die Übersicht)<input type="text" id="chf" placeholder="100"></label><label>Neues Passwort (optional)<input type="text" id="pw"></label>
+<button id="save">Speichern</button> <button class="sec" id="stop">Abo beenden</button><div id="msg" class="msg"></div><p><a href="/">Zum Tool</a> · <a href="abo.html">Abo-Seite</a></p></div></main>
+<script>
+const $=s=>document.querySelector(s),fD=t=>t?new Date(t).toLocaleDateString('de-CH'):'–',esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function load(){const j=await (await fetch('/api/admin/users')).json();if(!j.users){$('#sum').textContent=j.reason||'kein Zugriff';return}const now=Date.now(),act=j.users.filter(u=>u.until>now);
+  $('#sum').textContent=j.users.length+' registriert · '+act.length+' mit aktivem Abo · Einnahmen gesamt '+j.users.reduce((a,u)=>a+u.chf,0)+' CHF';
+  $('#tb').innerHTML='<tr><th>Name</th><th>E-Mail</th><th>registriert</th><th>Abo bis</th><th>Zahlungen</th></tr>'+j.users.map(u=>'<tr><td>'+esc(u.vorname+' '+u.name)+'</td><td><a href="#" data-m="'+esc(u.email)+'">'+esc(u.email)+'</a></td><td>'+fD(u.created)+'</td><td'+(u.until>now?' class="ok"':'')+'>'+fD(u.until)+'</td><td>'+u.pays+' · '+u.chf+' CHF</td></tr>').join('')}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-m]');if(a){e.preventDefault();$('#em').value=a.dataset.m}});
+async function post(b){const j=await (await fetch('/api/admin/users',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)})).json();$('#msg').className='msg '+(j.ok?'ok':'err');$('#msg').textContent=j.ok?'gespeichert':(j.reason||'Fehler');load()}
+$('#save').onclick=()=>post({email:$('#em').value,days:+$('#dy').value||0,chf:+$('#chf').value||0,passwort:$('#pw').value||undefined});
+$('#stop').onclick=()=>{if(confirm('Abo von '+$('#em').value+' sofort beenden?'))post({email:$('#em').value,stop:true})};load();
+</script></body></html>

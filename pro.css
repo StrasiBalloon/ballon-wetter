@@ -1,0 +1,13 @@
+:root{--b1:#008bd2;--b2:#003a75;--b3:#4fb3e8;--red:#e30613;--bg:#f2f6fa;--mut:#5b6b7c}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:#13263a}
+header{background:linear-gradient(90deg,var(--b2),var(--b1));color:#fff;padding:14px 20px;display:flex;align-items:center;gap:12px}
+header img{height:38px;background:#fff;border-radius:8px;padding:3px}header b{font-size:18px}header span{opacity:.85;font-size:13px;display:block}
+main{max-width:560px;margin:28px auto;padding:0 16px}.card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(0,40,90,.08);padding:22px;margin-bottom:16px}
+h1{font-size:22px;margin:0 0 6px;color:var(--b2)}h2{font-size:17px;margin:0 0 10px;color:var(--b2)}p{line-height:1.5}
+label{display:block;margin:10px 0 4px;font-weight:600;font-size:14px}input[type=text],input[type=email],input[type=password]{width:100%;padding:10px 12px;border:1px solid #c8d4e0;border-radius:9px;font-size:15px}
+.chk{display:flex;gap:8px;align-items:flex-start;font-weight:400;margin-top:14px}.chk input{margin-top:3px}
+button{background:var(--b1);color:#fff;border:0;border-radius:9px;padding:11px 18px;font-size:15px;font-weight:700;cursor:pointer;margin-top:14px}button.sec{background:#fff;color:var(--b1);border:1px solid var(--b1)}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{margin:0;flex:1;background:#e6eef6;color:var(--b2)}.tabs button.on{background:var(--b1);color:#fff}
+.msg{margin-top:12px;font-size:14px}.err{color:var(--red)}.ok{color:#18864b}.note{color:var(--mut);font-size:13px;line-height:1.45}
+.price{font-size:30px;font-weight:800;color:var(--b2)}table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;border-bottom:1px solid #e3e9ef;text-align:left}
+a{color:var(--b1)}
