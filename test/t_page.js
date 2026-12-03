@@ -209,5 +209,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(!document.querySelector('#donate').textContent,'Spendenknopf ausgebaut')}
   {const F0=globalThis.BWF;let c=CHKDIR('Weitfahrt',F0.FG.weit.F,(F0.FG.weit.res||[]).filter(F0.goodR).map(x=>x.path));ok(c.n>20&&c.bad===0,c.txt);
    c=CHKDIR('Gasballon',F0.FG.gas.F,(F0.FG.gas.res||[]).filter(x=>x.ok).map(x=>x.path));ok(c.n>20&&c.bad===0,c.txt)}
+  {const W0=globalThis.BW;const wf=(z)=>z<1000?[10,0]:[0,10];const m=W0.meanWind(wf,500,1500,0);
+   const ids=Object.keys(W0.AT),id=ids[ids.length-1],csv=W0.airCsv(id)||'',wd=document.querySelector('#w-detail').innerHTML+document.querySelector('#r-rest').innerHTML;
+   ok(Math.abs(m[0]-5)<0.3&&Math.abs(m[1]-5)<0.3&&/Mittelwind \d+–\d+ m/.test(wd)&&/data-atcsv/.test(wd)&&/Richtung aus/.test(csv.split('\n')[0])&&/Mittelwind/.test(csv)&&!/NaN|undefined/.test(csv),'Mittelwind (Vektormittel '+m.map(x=>x.toFixed(2)).join('/')+') und CSV-Export ('+csv.split('\n').length+' Zeilen)')}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();

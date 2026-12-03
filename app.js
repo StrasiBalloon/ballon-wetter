@@ -793,14 +793,36 @@ function renderTraj(){
   ft.innerHTML=f;
 }
 /* Wind & Wolken nach Höhe (Zeit horizontal, Höhe vertikal, hoch oben) */
-function airTable(o){/* o: cols[{l,t,sel,night}], rows[{l,z}], wind(z,t)->[u,v], cloud(z,t), top[{l,fn,fmt}], frz(t) */
+/* Tabelle „Wind & Wolken nach Höhe“ – mit Mittelwind zwischen zwei frei wählbaren Höhen (Vektormittel nach der Trapezregel,
+   wie im Windy-Plugin „upper winds“) und CSV-Export. Jede Tabelle merkt sich ihre Daten unter einer Kennung. */
+const AT={};let atN=0;
+function meanWind(wind,lo,hi,t){if(hi<lo){const x=lo;lo=hi;hi=x}if(hi-lo<1){const w=wind(lo,t);return w}const n=Math.max(2,Math.ceil((hi-lo)/25));let su=0,sv=0,pw=wind(lo,t);
+  for(let k=1;k<=n;k++){const z=lo+(hi-lo)*k/n,w=wind(z,t);su+=(pw[0]+w[0])/2;sv+=(pw[1]+w[1])/2;pw=w}return[su/n,sv/n]}
+function mwCells(id){const o=AT[id];if(!o)return'';const lo=+SET.mw.lo,hi=+SET.mw.hi;
+  return'<th>Mittelwind '+Math.min(lo,hi)+'–'+Math.max(lo,hi)+' m</th>'+o.cols.map(c=>{const w=meanWind(o.wind,lo,hi,c.t),sp=Math.hypot(w[0],w[1])*3.6,h=B.heading(w[0],w[1]);
+    return'<td class="'+(c.sel?'selc ':'')+'mw" title="Mittelwind '+Math.round(sp)+' km/h aus '+Math.round((h+180)%360)+'° ('+B.rose(h+180)+'), zieht nach '+B.rose(h)+'">'+arrow(w[0],w[1],spCol(sp))+' '+Math.round(sp)+'<div class="cc">aus '+Math.round((h+180)%360)+'°</div></td>'}).join('')}
+function airTable(o){/* o: cols[{l,t,sel,night}], rows[{l,z}], wind(z,t)->[u,v], cloud(z,t), top[{l,fn,fmt}], frz(t), name */
+  const id='at'+(++atN);AT[id]=o;const ks=Object.keys(AT);if(ks.length>40)delete AT[ks[0]];
+  if(!SET.mw)SET.mw={lo:1000,hi:2000};
   let s='<div class="tw"><table class="air"><tr><th></th>'+o.cols.map(c=>'<th'+(c.sel?' class="selc"':'')+'>'+esc(c.l)+'</th>').join('')+'</tr>';
   for(const L of o.top||[])s+='<tr><th>'+esc(L.l)+'</th>'+o.cols.map(c=>{const v=L.fn(c.t),cl=c.sel?' class="selc"':'';if(v==null||v!==v)return'<td'+cl+'></td>';return L.fmt?'<td'+cl+'>'+esc(L.fmt(v))+'</td>':'<td'+cl+' style="background:rgba(var(--cloud),'+(clamp(v,0,100)/100*0.85).toFixed(2)+')">'+Math.round(v)+'%</td>'}).join('')+'</tr>';
   o.rows.forEach((r,ri)=>{const zUp=ri?o.rows[ri-1].z:1e9;
     s+='<tr><th>'+esc(r.l)+'</th>'+o.cols.map(c=>{const w=o.wind(r.z,c.t),sp=Math.hypot(w[0],w[1])*3.6,cc=clamp(o.cloud?o.cloud(r.z,c.t)||0:0,0,100),fz=o.frz?o.frz(c.t):null,h=B.heading(w[0],w[1]);
       return'<td class="'+(c.sel?'selc ':'')+(c.night?'night ':'')+(fz!=null&&fz>=r.z&&fz<zUp?'frz':'')+'" style="background:rgba(var(--cloud),'+(cc/100*0.85).toFixed(2)+')" title="'+Math.round(sp)+' km/h aus '+B.rose(h+180)+' (zieht nach '+B.rose(h)+'), Wolken '+Math.round(cc)+'%">'+arrow(w[0],w[1],spCol(sp))+' '+Math.round(sp)+(cc>=10?'<div class="cc">'+Math.round(cc)+'%</div>':'')+'</td>'}).join('')+'</tr>'});
-  return s+'</table></div><div class="note">Oben = hoch, unten = Boden (m MSL). Pfeil = Richtung, in die der Ballon getragen wird (Karten-Norden oben), Zahl = km/h, Farbe = Stärke. Grau hinterlegt und %-Zahl = Bedeckungsgrad der Wolken in dieser Höhe laut Modell. Blaue Linie = Nullgradgrenze.</div>';
+  s+='<tr class="mwrow" data-atmw="'+id+'">'+mwCells(id)+'</tr>';
+  return s+'</table></div><div class="row mwctl"><b>Mittelwind</b> von <input type="number" step="50" data-mw="lo" value="'+SET.mw.lo+'" style="width:78px"> bis <input type="number" step="50" data-mw="hi" value="'+SET.mw.hi+'" style="width:78px"> m MSL'+
+    '<button data-atcsv="'+id+'">Tabelle als CSV</button></div>'+
+    '<div class="note">Oben = hoch, unten = Boden (m MSL). Pfeil = Richtung, in die der Ballon getragen wird (Karten-Norden oben), Zahl = km/h, Farbe = Stärke. Grau hinterlegt und %-Zahl = Bedeckungsgrad der Wolken in dieser Höhe laut Modell. Blaue Linie = Nullgradgrenze. Mittelwind = Vektormittel des Windes über die gewählte Schicht (alle 25 m, Trapezregel) – „aus …°“ ist die meteorologische Richtung, aus der er kommt. CSV mit Semikolon, Richtungen „aus“ in Grad.</div>';
 }
+function airCsv(id){const o=AT[id];if(!o)return null;const lo=+SET.mw.lo,hi=+SET.mw.hi,L=[];
+  L.push(['Höhe'].concat(...o.cols.map(c=>[c.l+' Richtung aus (°)',c.l+' Wind (km/h)',c.l+' Wolken (%)'])).join(';'));
+  for(const T of o.top||[])L.push([T.l].concat(...o.cols.map(c=>{const v=T.fn(c.t);return[v==null||v!==v?'':Math.round(v),'','']})).join(';'));
+  for(const r of o.rows)L.push([Math.round(r.z)+' m'].concat(...o.cols.map(c=>{const w=o.wind(r.z,c.t),h=B.heading(w[0],w[1]);return[Math.round((h+180)%360),Math.round(Math.hypot(w[0],w[1])*3.6),o.cloud?Math.round(clamp(o.cloud(r.z,c.t)||0,0,100)):'']})).join(';'));
+  L.push(['Mittelwind '+Math.min(lo,hi)+'-'+Math.max(lo,hi)+' m'].concat(...o.cols.map(c=>{const w=meanWind(o.wind,lo,hi,c.t),h=B.heading(w[0],w[1]);return[Math.round((h+180)%360),Math.round(Math.hypot(w[0],w[1])*3.6),'']})).join(';'));
+  return'﻿'+L.join('\r\n')+'\r\n'}
+document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.mw)return;const v=+t.value;if(!isFinite(v))return;SET.mw[t.dataset.mw]=v;saveSet();
+  document.querySelectorAll('[data-mw="'+t.dataset.mw+'"]').forEach(x=>{if(x!==t)x.value=v});document.querySelectorAll('[data-atmw]').forEach(r=>{r.innerHTML=mwCells(r.dataset.atmw)})});
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-atcsv]');if(!b)return;const txt=airCsv(b.dataset.atcsv);if(txt)saveFile('wind-wolken-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv',txt,'text/csv',b.parentNode)});
 function renderAir(){
   const c=ST.surf&&trajCtx();let h='';
   if(c){const S=c.S,P=ST.prof[S.id];
@@ -896,7 +918,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={AT,meanWind,airCsv,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});
