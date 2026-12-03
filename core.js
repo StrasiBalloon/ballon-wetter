@@ -374,6 +374,14 @@ function elev(lat,lon,fine){
 }
 /* konservative Geländehülle: Maximum im Umkreis von ±2 Rasterzellen (~4 km) plus halbe Reliefspanne dort –
    das Modellgelände glättet Gipfel um mehrere hundert Meter, die Spanne ist ein Mass dafür. */
+/* Gelände für tiefes Fahren (Eco Flight): höchster der vier umliegenden Rasterpunkte des feinsten Rasters – weniger vorsichtig als terrMax,
+   das für Alpenüberquerungen zusätzlich ±2 Zellen und die halbe Reliefspanne aufschlägt */
+function terr4(lat,lon){
+  for(const g of DEM.grids){if(g.mx){const v=gridVal(g,lat,lon);if(v!=null)return v;continue}
+    const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;const iy=Math.min(fy|0,g.ny-2),ix=Math.min(fx|0,g.nx-2),k=iy*g.nx+ix,z=g.z;
+    const c=[z[k],z[k+1],z[k+g.nx],z[k+g.nx+1]];if(c.some(v=>v<-900))continue;return Math.max(...c)}
+  return null;
+}
 function terrMax(lat,lon){
   for(const g of DEM.grids){
     if(g.coarse){/* grobe Raster: eu2 ist schon Maximum-gefiltert, die Länder-Raster nehmen den höchsten der vier umliegenden Punkte */
@@ -570,5 +578,5 @@ function osmParseApi(j){
 
 root.B={blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
-  DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
+  DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);
