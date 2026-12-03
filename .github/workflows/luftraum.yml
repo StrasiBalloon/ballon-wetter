@@ -23,3 +23,13 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add airspace.json airspace_eu.json index.html
           git diff --cached --quiet || (git commit -m "Luftraum openAIP $(TZ=Europe/Zurich date +%F)" && git push)
+      - name: Abo-Version (Branch pro) mitziehen
+        run: |
+          git fetch origin pro || exit 0
+          cp airspace.json airspace_eu.json /tmp/
+          AV=$(grep -o '<meta name="airv" content="[^"]*">' index.html)
+          git checkout -B pro origin/pro
+          cp /tmp/airspace.json /tmp/airspace_eu.json .
+          python3 -c "import re,sys;p='index.html';s=open(p).read();open(p,'w').write(re.sub(r'<meta name=\"airv\" content=\"[^\"]*\">',sys.argv[1],s))" "$AV"
+          git add airspace.json airspace_eu.json index.html
+          git diff --cached --quiet || (git commit -m "Luftraum openAIP $(TZ=Europe/Zurich date +%F)" && git push origin pro)
