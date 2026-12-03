@@ -11,7 +11,7 @@ SET.gas=Object.assign({},FAR.GAS0,{days:7,slots:['ss','night','sr'],weekend:true
 if(!SET.gas.bittAdded){SET.gas.bittAdded=1;if(!SET.gas.sites.includes('bitterfeld'))SET.gas.sites.push('bitterfeld')}
 if(!SET.gas.goal)SET.gas.goal='dist';
 const GSITES=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80}];
-const FG={weit:{},gas:{},night:{},ch:{},bw:{}};window.BWF={nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
+const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
 
 /* ---------- Daten ---------- */
 const WGRID={lats:[43.5,44.5,45.5,46.5,47.5,48.5,49.5,50.5,51.5],lons:[2,3.5,5,6.5,8,9.5,11,12.5,14]},WPL=[950,925,900,850,800,700,600];
@@ -68,14 +68,35 @@ function nightEval(){
 
 /* ---------- Programme der Weitfahrt: Nachtfahrt, Weitfahrt innerhalb CH / Baden-Württemberg ---------- */
 const BELP={id:'belp',n:'Bern-Belp (Flughafen)',lat:46.9141,lon:7.4997,elev0:510};
-const FMODES=[['weit','Weitfahrt ab Hasle'],['nacht','Nachtfahrt'],['ch','Weitfahrt innerhalb der Schweiz'],['bw','Weitfahrt innerhalb Baden-Württemberg']];
-const RNAME={ch:'der Schweiz',bw:'Baden-Württembergs'};
+const FMODES=[['weit','1. Hasle – beliebige Richtung'],['ch','2. Switzerland – innerhalb der Schweiz'],['fr','3. France – innerhalb Frankreichs (Festland)'],['de','4. Germany – innerhalb Deutschlands'],['bw','5. Baden-Württemberg – innerhalb BW'],['nacht','Nachtfahrt ab Waldhaus / Grünenmatt / Bern-Belp']];
+const REG=['ch','fr','de','bw'],isReg=m=>REG.includes(m);
+const RNAME={ch:'der Schweiz',fr:'Frankreichs',de:'Deutschlands',bw:'Baden-Württembergs'};
 function nSites(){const ss=W.sites(),g=id=>ss.find(x=>x.id===id);return[Object.assign({elev0:600},g('waldhaus')),Object.assign({elev0:640},g('gruenenmatt')),BELP].filter(x=>x&&x.lat)}
 let GRZ=null;async function grenzen(){if(!GRZ)GRZ=await fetch('grenzen.json').then(r=>{if(!r.ok)throw new Error('Landesgrenzen nicht geladen (HTTP '+r.status+')');return r.json()});return GRZ}
 /* feineres Windfeld für Schweiz und Baden-Württemberg: 0,5° statt 1,5° (4 Abrufe) */
 const CGRID={lats:[45.5,46,46.5,47,47.5,48,48.5,49,49.5,50],lons:[5.5,6,6.5,7,7.5,8,8.5,9,9.5,10,10.5,11]};
-async function fineField(){if(!FG.cF)FG.cF=await grid(CGRID,WPL,true);return FG.cF}
-function runMode(){const m=SET.far.mode||'weit';return m==='nacht'?runNacht():m==='ch'||m==='bw'?runRegion(m):runWeit()}
+const rng=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
+/* Windfelder je Gebiet: Schweiz/BW 0,5° (≈ 50 km), Frankreich 1° (≈ 100 km), Deutschland 0,75° (≈ 75 km) */
+const RGRID={ch:CGRID,bw:CGRID,fr:{lats:rng(41.5,51.5,1),lons:rng(-5,10,1)},de:{lats:rng(47,55.25,0.75),lons:rng(5.5,15.25,0.75)}};
+const RRES={ch:'0,5° (≈ 50 km)',bw:'0,5° (≈ 50 km)',fr:'1° (≈ 100 km)',de:'0,75° (≈ 75 km)'};
+async function fineField(m){const k=m==='bw'?'ch':m||'ch';FG.cFs=FG.cFs||{};if(!FG.cFs[k])FG.cFs[k]=await grid(RGRID[k],WPL,true);FG.cF=FG.cFs.ch;return FG.cFs[k]}
+/* Gelände für Frankreich und Deutschland (die eingebauten Raster decken nur den Alpenraum): Punkte alle 0,2° × 0,3° (≈ 22 km) innerhalb der Grenze,
+   Copernicus-DEM 90 m über Open-Meteo, einmalig geladen und im Browser gespeichert. Gelände = höchster der vier umliegenden Punkte. */
+const DEMR={fr:{lat0:41.2,lon0:-5.4,dlat:0.2,dlon:0.3,ny:52,nx:52},de:{lat0:47.0,lon0:5.4,dlat:0.2,dlon:0.3,ny:42,nx:34}};
+async function ensureDemRegion(k,st){
+  if(B.DEM.grids.some(g=>g.id==='r'+k))return;const G=Object.assign({id:'r'+k,coarse:1,src:'Copernicus DEM 90 m (Open-Meteo), Punkte alle 0,2°×0,3°'},DEMR[k]),key='bw2demR_'+k,N=G.ny*G.nx;
+  let z=null;const c=await idbGet(key);if(c&&c.length===N)z=c;else{const s=W.LS.get(key);if(s){const a=s.split(',').map(Number);if(a.length===N)z=a}}
+  if(!z){const GZ=await grenzen(),rings=GZ[k],ins=new Uint8Array(N),need=new Uint8Array(N);
+    for(let i=0;i<G.ny;i++)for(let j=0;j<G.nx;j++)ins[i*G.nx+j]=rings.some(r=>B.pip(r,G.lat0+i*G.dlat,G.lon0+j*G.dlon))?1:0;
+    for(let i=0;i<G.ny;i++)for(let j=0;j<G.nx;j++)if(ins[i*G.nx+j])for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const y=i+a,x=j+b;if(y>=0&&x>=0&&y<G.ny&&x<G.nx)need[y*G.nx+x]=1}
+    const idx=[];for(let q=0;q<N;q++)if(need[q])idx.push(q);z=new Array(N).fill(-999);
+    for(let q=0;q<idx.length;q+=100){const part=idx.slice(q,q+100);if(st){st.msg='Lade Gelände '+(k==='fr'?'Frankreich':'Deutschland')+' (einmalig, '+(q/100+1)+' von '+Math.ceil(idx.length/100)+') …';renderWeit()}
+      const j=await W.om('https://api.open-meteo.com/v1/elevation?'+B.qs({latitude:part.map(p=>(G.lat0+Math.floor(p/G.nx)*G.dlat).toFixed(3)).join(','),longitude:part.map(p=>(G.lon0+(p%G.nx)*G.dlon).toFixed(3)).join(',')}),30*864e5);
+      if(!j||!j.elevation||j.elevation.length!==part.length)throw new Error('Geländedaten unvollständig');part.forEach((p,n)=>{z[p]=Math.round(j.elevation[n])})}
+    idbSet(key,z);try{W.LS.set(key,z.join(','))}catch(e){}}
+  G.z=z;B.DEM.grids.push(G);B.DEM.ver++;
+}
+function runMode(){const m=SET.far.mode||'weit';return m==='nacht'?runNacht():isReg(m)?runRegion(m):runWeit()}
 function chIdx(){return ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,SET.far.maxAlt+500)):null}
 
 async function runNacht(){
@@ -112,22 +133,24 @@ function judgeNight(r,S){
 }
 
 async function runRegion(m){
-  const st=FG[m];if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Landesgrenzen und Windfeld (4 Abrufe) …';renderWeit();
+  const st=FG[m];if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Landesgrenzen und Windfeld ('+Math.ceil(RGRID[m].lats.length/3)+' Abrufe) …';renderWeit();
   try{
     const GZ=await grenzen(),rings=GZ[m];if(!rings||!rings.length)throw new Error('Landesgrenze fehlt');
     const inside=(la,lo)=>rings.some(r=>B.pip(r,la,lo));
-    const F=await fineField();
+    const F=await fineField(m);if(m!=='ch')await ensureDemRegion('de'===m||'bw'===m?'de':'fr',st);
     let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null}
     const P=SET.far,R0=rings[0];let a=90,b=-90,c=180,d=-180;for(const q of R0){a=Math.min(a,q[1]);b=Math.max(b,q[1]);c=Math.min(c,q[0]);d=Math.max(d,q[0])}
     /* Kandidaten-Startplätze: Raster ~10 km innerhalb der Grenze, nicht höher als die Vorgabe */
-    const cand=[];for(let la=a+0.04;la<b;la+=0.09)for(let lo=c+0.06;lo<d;lo+=0.13)if(inside(la,lo)){const e=B.elev(la,lo);if(e==null||e<=P.cMaxElev)cand.push({lat:+la.toFixed(3),lon:+lo.toFixed(3),elev:e==null?450:e})}
+    /* grosse Länder: Raster so vergröbern, dass höchstens ~700 Kandidaten bleiben */
+    let sy=0.09,sx=0.13,cand=[];for(let tries=0;tries<4;tries++){cand=[];for(let la=a+sy/2;la<b;la+=sy)for(let lo=c+sx/2;lo<d;lo+=sx)if(inside(la,lo)){const e=B.elev(la,lo);if(e==null||e<=P.cMaxElev)cand.push({lat:+la.toFixed(3),lon:+lo.toFixed(3),elev:e==null?450:e})}
+      if(cand.length<=700)break;const f=Math.sqrt(cand.length/650);sy*=f;sx*=f}
     if(!cand.length)throw new Error('Keine Startplätze unter '+P.cMaxElev+' m gefunden.');
     const now=Date.now(),cLat=(a+b)/2,cLon=(c+d)/2,jobs=[];
     for(let dd=0;dd<P.days;dd++){const su=B.sunTimes(now+dd*864e5,cLat,cLon),tEnd=su.set-P.sunBuf*60000-2*36e5;
       for(let t=Math.ceil((su.rise+20*60000)/36e5)*36e5;t<=tEnd;t+=P.cStep*60000){if(t<=now||t<F.tv0||t>=F.tv1)continue;
         /* Vorauswahl: wie weit trägt der Wind (ca. 800 m über Grund) bis zur Grenze? */
         const sc=cand.map(p=>{const w=B.windF(F,p.lat,p.lon,p.elev+800,t),sp=Math.hypot(w[0],w[1])*3.6,h=B.heading(w[0],w[1]);let run=0,q=[p.lat,p.lon];
-          for(let k=0;k<150;k++){q=B.advance(q[0],q[1],Math.sin(h*B.R)*1000,Math.cos(h*B.R)*1000,3);if(!inside(q[0],q[1]))break;run+=3}
+          for(let k=0;k<300;k++){q=B.advance(q[0],q[1],Math.sin(h*B.R)*1000,Math.cos(h*B.R)*1000,3);if(!inside(q[0],q[1]))break;run+=3}
           return{p,score:Math.min(run,sp*P.maxH)}}).sort((x,y)=>y.score-x.score);
         const pick=[];for(const x of sc){if(pick.length>=P.cCand)break;if(pick.every(y=>B.dist(y.p.lat,y.p.lon,x.p.lat,x.p.lon)>25))pick.push(x)}
         for(const x of pick)jobs.push({p:x.p,t,tLand:su.set-P.sunBuf*60000})}}
@@ -150,7 +173,7 @@ function judgeRegion(r,m){
   const e=r.S?B.evalHour(r.S,r.t0,SET.th):null;r.sv=e;
   if(e&&e.lv)up(e.lv,'Start: '+e.why.join(', '));if(!e)up(1,'Startwetter nicht geprüft');
   if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
-  if(m==='bw')nm.push('Lufträume aus der EU-Datei (DE) – Stand prüfen');
+  if(m!=='ch')nm.push('Lufträume aus der EU-Datei ('+(m==='fr'?'FR':'DE')+') – Stand prüfen');
   r.lv=lv;r.notes=nm;
 }
 
@@ -207,8 +230,8 @@ function showPath(map,r,label,start,extra){
 }
 function weitHtml(){
   const P=SET.far,st=FG.weit;
-  const num=(k,l,s)=>'<label>'+l+'<input type="number" data-far="'+k+'" step="'+s+'" value="'+P[k]+'"></label>';
-  let h='<div class="card"><h2>Weitfahrt ab Hasle (Heissluft) – egal welche Richtung, Hauptsache weit</h2><div class="grid2">'+num('target','Mindestdistanz (km)',10)+num('minH','Fahrzeit mind. (h)',0.5)+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Höhe max. (m MSL)',100)+num('clr','Abstand Gelände (m)',50)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+
+  const num=(k,l,s)=>'<label>'+l+'<input type="number" data-far="'+k+'"'+(k==='maxAlt'?' data-u="m"':'')+' step="'+s+'" value="'+P[k]+'"></label>';
+  let h='<div class="card"><h2>Weitfahrt ab Hasle (Heissluft) – egal welche Richtung, Hauptsache weit</h2><div class="grid2">'+num('target','Mindestdistanz (km)',10)+num('minH','Fahrzeit mind. (h)',0.5)+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Höhe max. (MSL)',100)+num('clr','Abstand Gelände (m)',50)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+
     '<label>Tage voraus<select data-far="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label></div>'+
     '<div class="row" style="margin-top:8px"><button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Weitfahrten berechnen</button><span class="note">'+esc(st.msg||'')+'</span></div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
   if(st.res){
@@ -226,22 +249,23 @@ function weitHtml(){
 }
 function renderWeit(){
   const el=$('#w-head');if(!el)return;const m=SET.far.mode||'weit';
-  let h='<div class="card"><div class="row">'+FMODES.map(x=>'<button data-fmode="'+x[0]+'"'+(x[0]===m?' class="pri"':'')+'>'+x[1]+'</button>').join('')+'</div></div>';
+  let h='<div class="card"><div class="row"><label><b>Weitfahrt</b><select data-fmode="1">'+FMODES.slice(0,5).map(x=>'<option value="'+x[0]+'"'+(x[0]===m?' selected':'')+'>'+x[1]+'</option>').join('')+'<optgroup label="Nachtfahrt">'+FMODES.slice(5).map(x=>'<option value="'+x[0]+'"'+(x[0]===m?' selected':'')+'>'+x[1]+'</option>').join('')+'</optgroup></select></label>'+
+    (isReg(m)?'<span class="note">Start und ganzer Fahrweg innerhalb der Landesgrenze; das Tool sucht den Startplatz mit der weitesten Strecke.</span>':m==='weit'?'<span class="note">Start Hasle, Richtung egal – Hauptsache weit.</span>':'')+'</div></div>';
   h+=m==='weit'?weitHtml():progHtml(m);
   el.innerHTML=h;markSel();
 }
 /* Nachtfahrt / Weitfahrt innerhalb CH oder BW: Eingaben, bester Startplatz, Übersicht Tag, Tabelle */
 function progHtml(m){
   const P=SET.far,st=m==='nacht'?FG.night:FG[m],K='w'+m,night=m==='nacht';
-  const num=(k,l,s2)=>'<label>'+l+'<input type="number" data-far="'+k+'" step="'+s2+'" value="'+P[k]+'"></label>';
+  const num=(k,l,s2)=>'<label>'+l+'<input type="number" data-far="'+k+'"'+(k==='maxAlt'?' data-u="m"':'')+' step="'+s2+'" value="'+P[k]+'"></label>';
   let h='<div class="card">';
   if(night){
     h+='<h2>Nachtfahrt (Heissluft) – Start vor Sonnenuntergang, Fahrt in die Nacht</h2><div class="row" style="margin-bottom:8px"><b>Startplätze:</b>'+nSites().map(s=>'<label><input type="checkbox" data-nsite="'+s.id+'"'+(P.nSites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>'+
       '<div class="row" style="margin-bottom:8px"><b>Start vor Sonnenuntergang:</b>'+[60,120,180].map(o=>'<label><input type="checkbox" data-noff="'+o+'"'+(P.nOff.includes(o)?' checked':'')+'> '+o+' min</label>').join('')+'</div>'+
-      '<div class="grid2">'+num('nMaxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Höhe max. (m MSL)',100)+num('clr','Abstand Gelände (m)',50)+num('moonMin','Mond mind. (%)',5)+
+      '<div class="grid2">'+num('nMaxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Höhe max. (MSL)',100)+num('clr','Abstand Gelände (m)',50)+num('moonMin','Mond mind. (%)',5)+
       '<label>Tage voraus<select data-far="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label></div>';
   }else{
-    h+='<h2>Weitfahrt innerhalb '+RNAME[m]+' – bester Startplatz für die weiteste Strecke</h2><div class="grid2">'+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Höhe max. (m MSL)',100)+num('clr','Abstand Gelände (m)',50)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+num('cMaxElev','Startplatz höchstens (m ü. M.)',50)+num('cStep','Startzeiten alle (min)',30)+num('cCand','Startplätze je Startzeit',1)+
+    h+='<h2>Weitfahrt innerhalb '+RNAME[m]+' – bester Startplatz für die weiteste Strecke</h2><div class="grid2">'+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Höhe max. (MSL)',100)+num('clr','Abstand Gelände (m)',50)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+num('cMaxElev','Startplatz höchstens (m ü. M.)',50)+num('cStep','Startzeiten alle (min)',30)+num('cCand','Startplätze je Startzeit',1)+
       '<label>Tage voraus<select data-far="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label></div>';
   }
   h+='<div class="row" style="margin-top:8px"><button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>'+(night?'Nachtfahrten berechnen':'Besten Startplatz suchen')+'</button><span class="note">'+esc(st.msg||'')+'</span></div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
@@ -260,12 +284,12 @@ function progHtml(m){
   h+='<div class="card"><h2>'+(night?'Nachtfahrten':'Fahrten innerhalb '+RNAME[m])+' ('+ok.length+') '+sortNote(K,'bestes Wetter, dann weiteste Strecke')+'</h2><div class="tw"><table><tr>'+sth(K,'lv','')+sth(K,'site','Startplatz')+sth(K,'t0','Start')+sth(K,'dist','Distanz',-1)+sth(K,'dur','Dauer',-1)+sth(K,'land','Landung')+sth(K,'ort','Landeort')+sth(K,'dir','Richtung')+sth(K,'alt','max. Höhe')+(night?sth(K,'moon','Mond',-1):'')+'<th>Hinweise</th></tr>'+
     ok.slice(0,80).map(r=>'<tr class="clk" data-ri="'+m+'|'+r.i+'"><td>'+lamp(r.lv)+'</td><td>'+esc(r.site.n)+(night?'':'<br><span class="note">'+r.site.lat.toFixed(3)+'°N '+r.site.lon.toFixed(3)+'°E · '+Math.round(r.site.elev0)+' m</span>')+'</td><td>'+fDH(r.t0)+(night?'<br><span class="note">'+r.off+' min vor SU '+fHM(r.ss)+'</span>':'')+'</td><td><b>'+Math.round(r.dist)+' km</b></td><td>'+hm(r.dur)+(night&&r.nightH?'<br><span class="note">davon '+r.nightH.toFixed(1)+' h Nacht</span>':'')+'</td><td>'+fDH(r.end.t)+'</td><td>'+esc(placeTxt(r.end.lat,r.end.lon))+'</td><td>'+B.rose(B.bearing(r.site.lat,r.site.lon,r.end.lat,r.end.lon))+'</td><td>'+Math.round(r.maxAlt)+' m</td>'+(night?'<td>'+(r.moon?Math.round(r.moon.illum*100)+' %':'–')+'</td>':'')+'<td class="note">'+esc(r.notes.join(' · '))+'</td></tr>').join('')+'</table></div>'+
     '<div class="note">'+(night?'Gestartet wird '+P.nOff.join(' / ')+' min vor Sonnenuntergang am Startplatz; die Landung darf in der Nacht liegen (höchstens '+P.nMaxH+' h Fahrzeit). Bodenwetter wird stündlich am Startplatz geprüft. Die rechtlichen Voraussetzungen für Nachtfahrten (Berechtigung, Beleuchtung, Bewilligung) prüft das Tool nicht.':
-      'Gesucht wird auf einem Raster von etwa 10 km innerhalb '+RNAME[m]+' (Startplätze bis '+P.cMaxElev+' m ü. M.). Je Startzeit werden die '+P.cCand+' Plätze gerechnet, von denen der Wind am längsten innerhalb der Grenze bleibt. Der ganze Fahrweg muss innerhalb der Grenze liegen; Landung an Land, nicht über 1300 m, spätestens '+P.sunBuf+' min vor Sonnenuntergang. Windfeld 0,5° (≈ 50 km) – lokale Winde sind nicht aufgelöst. '+(m==='ch'?'Lufträume Schweiz geprüft.':'Lufträume aus der europäischen Datei (Deutschland) geprüft.'))+'</div></div>';
+      'Gesucht wird auf einem Raster von etwa 10 km innerhalb '+RNAME[m]+' (Startplätze bis '+P.cMaxElev+' m ü. M.). Je Startzeit werden die '+P.cCand+' Plätze gerechnet, von denen der Wind am längsten innerhalb der Grenze bleibt. Der ganze Fahrweg muss innerhalb der Grenze liegen; Landung an Land, nicht über 1300 m, spätestens '+P.sunBuf+' min vor Sonnenuntergang. Lokale Winde sind nicht aufgelöst. '+(m==='ch'?'Lufträume Schweiz geprüft.':'Lufträume aus der europäischen Datei ('+(m==='fr'?'Frankreich':'Deutschland')+') geprüft.')+' Windfeld hier '+RRES[m]+'.')+'</div></div>';
   return h;
 }
 function renderGas(){
   const el=$('#g-head'),G=SET.gas,st=FG.gas;if(!el)return;
-  const num=(k,l,s)=>'<label>'+l+'<input type="number" data-gas="'+k+'" step="'+s+'" value="'+G[k]+'"></label>';
+  const num=(k,l,s)=>'<label>'+l+'<input type="number" data-gas="'+k+'"'+(k==='maxFt'?' data-u="ft"':'')+' step="'+s+'" value="'+G[k]+'"></label>';
   let h='<div class="card"><h2>Gasballon – Startorte</h2><div class="row" style="margin-bottom:8px">'+GSITES.map(s=>'<label><input type="checkbox" data-gsite="'+s.id+'"'+(G.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="grid2">'+
     num('minH','Fahrzeit mind. (h)',1)+num('goodH','Fahrzeit Ziel (h)',1)+num('maxH','Fahrzeit max. (h)',1)+num('moonMin','Mond mind. (%)',5)+
     '<div class="lblx">Startzeiten<span class="slots">'+Object.keys(SLOTN).map(k=>'<label class="slot"><input type="checkbox" data-gslot="'+k+'"'+((G.slots||[]).includes(k)?' checked':'')+'> '+SLOTN[k]+'</label>').join('')+'</span></div>'+
@@ -412,12 +436,12 @@ function markSel(){const mk=(attr,v)=>document.querySelectorAll('['+attr+']').fo
 const selTitle=(id,txt)=>{const el=$(id);if(el)el.innerHTML='<span class="seltag">Ausgewählt</span>'+esc(txt)};
 const toMap=id=>{const el=$(id);if(el&&el.closest('.card')&&el.closest('.card').scrollIntoView)el.closest('.card').scrollIntoView({behavior:'smooth',block:'start'})};
 function borderLines(m){if(!GRZ||!GRZ[m])return[];return GRZ[m].filter(r=>r.length>8).map(r=>({pts:r.map(q=>({lat:q[1],lon:q[0]})),color:'#007fd1',width:1.6,dash:[6,4]}))}
-async function showBorder(){const m=SET.far.mode;if(!W.mapW)return;if(m!=='ch'&&m!=='bw'){W.mapW.setOverlay({lines:[],marks:[]});return}
+async function showBorder(){const m=SET.far.mode;if(!W.mapW)return;if(!isReg(m)){W.mapW.setOverlay({lines:[],marks:[]});return}
   try{await grenzen()}catch(e){return}const L=borderLines(m);if(!L.length)return;const pts=L[0].pts;W.mapW.setOverlay({lines:L,marks:[]},window.boundsOf(pts,0.15,0.1),'grenze'+m)}
 function bindFar(){
   document.addEventListener('click',e=>{const t=e.target;
     if(t.closest('#w-run'))runMode();else if(t.closest('#g-run'))runGas();
-    const fm=t.closest('[data-fmode]');if(fm){SET.far.mode=fm.dataset.fmode;W.saveSet();renderWeit();showBorder();return}
+    
     const ri=t.closest('[data-ri]');if(ri){const a=ri.dataset.ri.split('|'),m=a[0],st=m==='nacht'?FG.night:FG[m],r=st.res&&st.res[+a[1]];
       if(r&&r.ok){FG.rsel=ri.dataset.ri;FG.weit.sel=null;const nm=m==='nacht'?'Nachtfahrt':'Weitfahrt innerhalb '+RNAME[m];
         showPath(W.mapW,r,Math.round(r.dist)+' km',r.site,borderLines(m));selTitle('#w-maptitle',nm+' · '+r.site.n+' · Start '+fDH(r.t0)+' · '+Math.round(r.dist)+' km in '+hm(r.dur));markSel();toMap('#w-maptitle');
@@ -427,6 +451,7 @@ function bindFar(){
     if(gi&&FG.gas.res){const r=FG.gas.res[+gi.dataset.gi];if(r&&r.ok){FG.gas.sel=r.i;showPath(W.mapG,{path:r.path.map(p=>Object.assign({},p)),t0:r.t0},Math.round(r.dist)+' km',r.site);selTitle('#g-maptitle','Gasfahrt '+r.site.n+' · '+fDH(r.t0)+' · '+Math.round(r.dist)+' km in '+Math.round(r.dur/36e5)+' h');markSel();toMap('#g-maptitle');gasDetail(r)}}
   });
   document.addEventListener('change',e=>{const t=e.target;
+    if(t.dataset.fmode){SET.far.mode=t.value;W.saveSet();renderWeit();showBorder();return}
     if(t.dataset.far){const v=+t.value;if(v===v){SET.far[t.dataset.far]=v;W.saveSet()}}
     else if(t.dataset.nsite){const id=t.dataset.nsite;SET.far.nSites=nSites().map(x=>x.id).filter(x=>x===id?t.checked:SET.far.nSites.includes(x));W.saveSet()}
     else if(t.dataset.noff){const o=+t.dataset.noff;SET.far.nOff=[60,120,180].filter(x=>x===o?t.checked:SET.far.nOff.includes(x));if(!SET.far.nOff.length){SET.far.nOff=[o];t.checked=true}W.saveSet()}

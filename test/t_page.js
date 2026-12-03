@@ -72,7 +72,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    {const B=globalThis.B,F=st.F||F0w(),cov=globalThis.BW.SET.cloud.cov;let bad=0,n=0,hasCl=!!(F&&F.cl);for(const r of st.res.filter(r=>r.ok))for(const p of r.path){n++;if(B.cloudF(F,p.lat,p.lon,p.alt,p.t)>=cov)bad++}
      ok(hasCl&&bad===0&&n>0,'Weitfahrt wolkenfrei: '+n+' Wegpunkte, '+bad+' in Wolken (Wolkenfeld '+(hasCl?'vorhanden':'FEHLT')+')')}
    globalThis.BW.SET.far.mode='nacht';const cn=calls.length;await F.runNacht();globalThis.XC=new Set(calls.slice(cn));const nn=F.FG.night;ok(nn.res&&nn.res.filter(r=>r.ok).length>=3&&!nn.err&&!/NaN|undefined/.test(document.querySelector('#w-head').innerHTML),'Nachtfahrten: '+(nn.res||[]).filter(r=>r.ok).length+' möglich, '+(nn.res||[]).length+' gerechnet'+(nn.err?' FEHLER '+nn.err:''));
-   for(const m of['ch','bw']){globalThis.BW.SET.far.mode=m;const c2=calls.length,t0=Date.now();await F.runRegion(m);const R=F.FG[m],okR=(R.res||[]).filter(r=>r.ok),bst=okR.sort((a,b)=>b.dist-a.dist)[0],html=document.querySelector('#w-head').innerHTML;
+   for(const m of['ch','fr','de','bw']){globalThis.BW.SET.far.mode=m;const c2=calls.length,t0=Date.now();await F.runRegion(m);const R=F.FG[m],okR=(R.res||[]).filter(r=>r.ok),bst=okR.sort((a,b)=>b.dist-a.dist)[0],html=document.querySelector('#w-head').innerHTML;
      ok(R.res&&okR.length>=3&&!R.err&&!/NaN|undefined/.test(html)&&/Bester Startplatz/.test(html),'Weitfahrt innerhalb '+m.toUpperCase()+': '+okR.length+' Fahrten, beste '+(bst?Math.round(bst.dist)+' km ab '+bst.site.n:'–')+', '+(calls.length-c2)+' Abrufe, '+((Date.now()-t0)/1000).toFixed(1)+' s'+(R.err?' FEHLER '+R.err:''));
      const G=JSON.parse(require('fs').readFileSync('../grenzen.json','utf8'))[m],inside=(la,lo)=>G.some(r=>globalThis.B.pip(r,la,lo));
      calls.slice(c2).forEach(u=>globalThis.XC.add(u));ok(okR.every(r=>r.path.every(p=>inside(p.lat,p.lon))),'… alle Fahrwege innerhalb der Grenze')}
@@ -162,6 +162,6 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const Z=W2.liftCalc({ball:'M-120',pilot:100,pax:'',bag:7,qnh:1013,prof:[[600,10],[1460,4],[3010,-12]],hmax:2000,tenv:80,dur:1,fill:100});
    ok(Math.abs(Z.tTop-(4+(-16)*(540/1550)))<0.05,'Profil aus dem Modell: '+Z.tTop.toFixed(1)+' °C auf 2000 m');
    W2.SET.lift.auto=true;window.BWS.render();const m=document.querySelector('#s-main').innerHTML;
-   ok(/Tragkraft-Rechner/.test(m)&&/M-120/.test(m)&&/M-140/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Einstellungen: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wettermodell:<\/b>/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
+   ok(/Tragkraft-Rechner/.test(m)&&/M-120/.test(m)&&/M-145/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Einstellungen: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wettermodell:<\/b>/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();

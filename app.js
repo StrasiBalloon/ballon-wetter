@@ -35,7 +35,7 @@ SET.cloud=Object.assign({on:true,cov:60,thru:300},SET.cloud);
 /* Heissluftballon: Hülle und Gasvorrat; Fahrzeit aus dem Vorrat begrenzt alle Heissluft-Rechnungen */
 /* ---------- Heissluft-Flotte, Flaschen und Tragkraft – nach der Blaser-Tabelle „Tragkraft.xlsm“ ----------
    Ballone mit Kennzeichen: Volumen, max. Abfluggewicht, Korb, Brenner, Hülle, Kleinmaterial und Standard-Flaschen aus dem Blatt „Ballone“.
-   Typen ohne Kennzeichen (B-55, M-130, M-140): Hüllen- und Korbgewicht nach Angabe Blaser, Volumen/MTOW Ultramagic-Handbuch,
+   Typen ohne Kennzeichen (B-55, M-130, M-145): Hüllen- und Korbgewicht nach Angabe Blaser, Volumen/MTOW Ultramagic-Handbuch,
    Brenner BMK-008 einfach 15 kg, MK-32 doppelt 24 kg. */
 const CYL0={
   VA50:{n:'Schroeder VA 50',l:43,kg:21,empty:15},VA70:{n:'Schroeder VA 70',l:60,kg:30,empty:18},
@@ -45,18 +45,18 @@ const CYL0={
   KK:{n:'Kubicek King',l:82,kg:41,empty:24},KP:{n:'Kubicek Prince',l:72,kg:36,empty:22},KQ:{n:'Kubicek Queen',l:61,kg:31,empty:20}};
 /* Gasverbrauch (Liter/h) bei −10 … 25 °C (Temperatur auf 2000 m ü. M.) und Bezugsmasse; skaliert mit dem Startgewicht */
 const GASV={M120:{ref:1365,lh:[87.2,94,100,107,118,119,128,134.8]},BWW:{ref:1365,lh:[50,55,60,65,70,75,80,85]},B70:{ref:686,lh:[46,52,58,64,70,76,82,88]}};
-/* Flotte nach Typ. Hüllen nach Angabe Blaser (M-140: noch offen), Korb 40 kg, Kleinmaterial 10 kg (Tabelle), Brenner BMK-008 einfach 15 kg / MK-32 doppelt 24 kg.
+/* Flotte nach Typ. Hüllen nach Angabe Blaser (M-145: noch offen), Korb 40 kg, Kleinmaterial 10 kg (Tabelle), Brenner BMK-008 einfach 15 kg / MK-32 doppelt 24 kg.
    Volumen nach Ultramagic-Handbuch (die Tabelle rundet auf 2000/3600 m³ auf), max. Abfluggewicht B-70 und M-120 aus der Tabelle. Flaschen: Worthington (klein) und V70 (Schroeder VA 70). */
 const FLEET0=[
   {id:'B-55',vol:1549,mtow:500,bask:40,burn:15,env:45,misc:10,cyl:{WK:2},o2:false,gas:'B70',src:'Volumen/Abfluggewicht Ultramagic Suppl. 46'},
   {id:'B-70',vol:1982,mtow:686,bask:40,burn:15,env:60,misc:10,cyl:{WK:4},o2:false,gas:'B70',src:'Abfluggewicht und Gasverbrauch aus der Tabelle'},
   {id:'M-120',vol:3400,mtow:1365,bask:40,burn:24,env:95,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Abfluggewicht und Gasverbrauch aus der Tabelle'},
   {id:'M-130',vol:3680,mtow:1365,bask:40,burn:24,env:100,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Ultramagic FM04'},
-  {id:'M-140',vol:4105,mtow:1436,bask:40,burn:24,env:167,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'nicht im Handbuch – Werte der M-145, Hüllengewicht bitte eintragen',chk:1}];
+  {id:'M-145',vol:4105,mtow:1436,bask:40,burn:24,env:167,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Ultramagic FM04 – Hülle Standardgewicht, bitte euer Gewicht eintragen',chk:1}];
 FLEET0.forEach(b=>b.typ=b.id);
 const o2Kg=n=>Math.ceil(Math.max(1,n)/2)*8;/* Sauerstoff: 8 kg für bis 2 Personen, 16 kg für 3–4 Personen an Bord */
-const fixBall=id=>FLEET0.some(b=>b.id===id)?id:(/B-70/.test(id)?'B-70':/B-55/.test(id)?'B-55':'M-120');
-SET.hot=Object.assign({ball:'M-120',res:20,useFuel:false,fleet:{},cyl:{}},SET.hot);SET.hot.ball=fixBall(SET.hot.ball);
+const fixBall=id=>FLEET0.some(b=>b.id===id)?id:(/B-70/.test(id)?'B-70':/B-55/.test(id)?'B-55':/M-14/.test(id)?'M-145':'M-120');
+SET.hot=Object.assign({ball:'M-120',res:20,useFuel:false,fleet:{},cyl:{}},SET.hot);SET.hot.ball=fixBall(SET.hot.ball);if(SET.hot.fleet&&SET.hot.fleet['M-140']){SET.hot.fleet['M-145']=SET.hot.fleet['M-140'];delete SET.hot.fleet['M-140']}
 SET.lift=Object.assign({ball:'M-120',mix:null,fill:100,pilot:100,pax:'',bag:7,qnh:1013,hLow:1000,tLow:8.5,hHigh:2000,tHigh:2,hmax:2000,tenv:80,dur:2,auto:true},SET.lift);SET.lift.ball=fixBall(SET.lift.ball);
 const ballOf=id=>{const b=FLEET0.find(x=>x.id===id)||FLEET0[2],o=(SET.hot.fleet||{})[b.id]||{};return Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)})};
 const cylOf=k=>Object.assign({},CYL0[k]||CYL0.WK,(SET.hot.cyl||{})[k]||{});
@@ -763,7 +763,20 @@ function fbar(key,o){const f=SET.filt[key]||{},sel=(k,opts)=>'<select data-flt="
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.flt)return;e.stopPropagation();const[key,k]=t.dataset.flt.split('|'),f=SET.filt[key]=SET.filt[key]||{};
   f[k]=t.type==='checkbox'?t.checked:t.value;saveSet();sortRender[key]&&sortRender[key]()},true);
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-fltreset]');if(!t)return;e.stopPropagation();delete SET.filt[t.dataset.fltreset];saveSet();sortRender[t.dataset.fltreset]&&sortRender[t.dataset.fltreset]()},true);
-window.BW={o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+
+/* Höhenfelder in Meter und Fuss: zu jedem Feld mit data-u entsteht ein zweites Feld in der anderen Einheit; beide sind eingebbar. */
+const FTM=0.3048,uConv=(v,from)=>from==='m'?Math.round(v/FTM/10)*10:Math.round(v*FTM);
+function altPairs(root){if(!root||!root.querySelectorAll)return;root.querySelectorAll('input[data-u]').forEach(inp=>{if(inp.dataset.paired)return;inp.dataset.paired='1';const u=inp.dataset.u,o=u==='m'?'ft':'m',v=+inp.value;
+  const w=document.createElement('span');w.className='altp';inp.parentNode.insertBefore(w,inp);w.appendChild(inp);
+  inp.insertAdjacentHTML('afterend','<span class="unit">'+u+'</span><input type="number" data-uc="'+o+'" step="'+(o==='ft'?100:50)+'" value="'+(inp.value===''?'':uConv(v,u))+'"><span class="unit">'+o+'</span>')})}
+if(typeof document!=='undefined'&&document.addEventListener){
+  document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;
+    if(t.dataset.uc){const src=t.previousElementSibling&&t.previousElementSibling.previousElementSibling;if(!src||!src.dataset||!src.dataset.u)return;const v=+t.value;if(v!==v)return;
+      src.value=uConv(v,t.dataset.uc);try{src.dispatchEvent(new Event('change',{bubbles:true}))}catch(_){}}
+    else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
+  try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
+}
+window.BW={altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});
