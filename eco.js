@@ -18,6 +18,7 @@ if(!SET.eco.ref||!SET.eco.ref.climb)SET.eco.ref=Object.assign({},REF0);SET.eco.r
 const SITES_E=[{n:'Pontarlier (F)',lat:46.9035,lon:6.3547,elev:840},{n:'Montbéliard-Courcelles (LFSM)',lat:47.4870,lon:6.7906,elev:317}];
 if(!SET.eco.v3){Object.assign(SET.eco,{score:'ratio',night:true,maxAlt:5900,launchKg:6,reserve:10,v3:1})}
 SET.eco=Object.assign({score:'ratio',launchKg:6},SET.eco);
+if(!SET.eco.v4){SET.eco.o2=true;SET.eco.v4=1}/* Reglement: Sauerstoff für alle an Bord */
 const ST={};
 const EPL=[950,925,900,850,800,700,600,500,400];
 const EXTRA=['temperature_2m','temperature_80m','temperature_120m','temperature_180m'].concat(EPL.map(p=>'temperature_'+p+'hPa'));
