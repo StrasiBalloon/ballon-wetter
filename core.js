@@ -47,7 +47,7 @@ function parseOM(j){
   });
 }
 const AGL=[10,80,120,180];
-const SURF=['temperature_2m','dew_point_2m','relative_humidity_2m','precipitation','cloud_cover','cloud_cover_low','cloud_cover_mid','cloud_cover_high','visibility','wind_speed_10m','wind_direction_10m','wind_gusts_10m','cape','freezing_level_height'];
+const SURF=['temperature_2m','dew_point_2m','relative_humidity_2m','precipitation','cloud_cover','cloud_cover_low','cloud_cover_mid','cloud_cover_high','visibility','wind_speed_10m','wind_direction_10m','wind_gusts_10m','cape','freezing_level_height','wind_speed_120m','wind_direction_120m','wind_speed_850hPa','wind_direction_850hPa','wind_speed_700hPa','wind_direction_700hPa'];
 const PL_PROF=[950,925,900,850,800,750,700,650,600,550,500,450,400];
 const PL_REG=[950,925,900,850,800,700,600];
 const PL_ALP=[950,900,850,800,700,600,500,400];
@@ -189,7 +189,53 @@ function compare(models,lat0,lon0,alts,t0,durMin){
 function shear(S,i){const p=siteProfile(S,i),hd=[0,300,600,1000,1500].map(a=>{const w=profAt(p,(S.elev||0)+10+a);return{h:heading(w[0],w[1]),s:Math.hypot(w[0],w[1])*3.6}});let mx=0;for(const a of hd)for(const b of hd)if(a.s>3&&b.s>3)mx=Math.max(mx,angDiff(a.h,b.h));return mx}
 
 /* ---------- Go / Achtung / No-Go ---------- */
-const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1.5};
+const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1.5,mClr:300,mRateGo:1.5,mRateNo:3,mHiGo:30,mHiNo:45,mOut:25};
+/* ---------- Bergstartplätze: fahrbare Richtung (Fahrtrichtung = wohin der Ballon fährt, im Uhrzeigersinn von–bis) ---------- */
+const MTN0={
+  schangnau:{sec:[310,10],ok:'NNW entlang der Emme (Eggiwil – Signau)',risk:'nach O/SO Hohgant und Schrattenflue, nach S/SW Honegg und Thunersee'},
+  entlebuch:{sec:[0,70],ok:'N bis NO talauswärts Richtung Wolhusen/Luzern',risk:'nach S/SO Brienzer Rothorn und Schrattenflue',chk:1},
+  thun:{sec:[300,30],ok:'NW bis N durchs Aaretal Richtung Bern',risk:'nach S/SO Niesen, Stockhorn und Berner Oberland',chk:1},
+  interlaken:{sec:[235,290],ok:'W/SW über den Thunersee',risk:'nach S Jungfraugebiet, nach N Harder/Augstmatthorn',chk:1},
+  adelboden:{sec:[330,30],ok:'N durchs Engstligental Richtung Frutigen',risk:'nach S Wildstrubel und Gletscher, seitlich steile Flanken',chk:1},
+  gstaad:{sec:[250,320],ok:'W bis NW durchs Saanenland Richtung Château-d’Oex',risk:'nach S/SO Glacier 3000 und Wildhorn',chk:1}};
+const HZ_D=[1.5,3,5,7,10,14];
+/* Gelände je 15°-Richtung (0 = N) in 1,5/3/5/7/10/14 km, Copernicus-DEM 90 m über die Open-Meteo-Elevation-API, Stand 03.12.2026 */
+const HZ0={"schangnau": "1085 992 1151 1122 734 877;1159 1129 1102 1120 886 952;1296 1217 1045 851 1037 1051;1187 1321 995 827 1028 1047;1239 975 899 1286 1336 1046;1049 1010 1235 1534 1515 1022;958 1245 1303 1489 1557 1378;895 1178 1079 1391 1251 1574;894 949 1006 1178 1324 1213;919 961 1353 1767 1248 566;911 1169 1477 1797 1559 566;903 1215 1947 1512 1513 768;933 1119 1357 1459 1348 960;903 1296 1127 1364 1771 1612;870 1335 1159 1368 1421 1756;848 1152 1399 965 1180 1144;898 1176 1199 1266 972 1025;950 1119 992 961 903 846;978 951 1130 1048 1001 1054;993 909 1105 1060 916 1079;998 992 943 804 1006 842;1064 941 801 900 944 809;978 866 905 968 948 703;1028 934 975 1006 834 850", "entlebuch": "648 732 744 739 636 549;710 684 690 637 678 619;718 777 885 751 723 770;745 966 1001 761 810 730;802 913 856 583 510 540;864 917 858 885 804 746;873 987 934 998 1244 1327;902 1039 1170 1145 1691 1447;962 1014 1110 1263 1459 1162;875 947 1064 1138 1537 1278;808 806 1025 1649 1648 1211;769 923 1061 1232 1710 1581;837 972 1273 1267 1628 1328;759 908 1151 1520 1032 1037;712 770 784 757 1476 1480;684 722 720 804 795 827;790 999 1032 1037 1056 1154;875 824 980 999 1036 1006;819 866 1013 1071 1203 1241;840 929 1037 1214 1014 976;833 897 975 1008 984 848;905 687 907 1001 896 776;834 739 818 846 815 651;787 786 697 806 764 558", "thun": "573 638 761 793 700 658;581 621 794 998 833 902;658 602 888 861 1058 1131;713 769 697 847 991 1022;859 841 850 712 940 1030;917 1004 1021 988 959 1085;885 866 1100 1147 1221 1403;784 936 1029 1202 1404 1855;656 795 903 1028 1138 1241;594 585 558 558 558 558;562 558 558 558 616 975;560 558 558 687 644 1343;562 561 642 609 878 2337;564 563 597 660 951 1114;566 566 678 651 1561 925;568 572 646 673 1903 1197;568 575 638 690 1408 1635;565 567 630 692 924 1483;562 577 622 668 784 1171;561 560 609 611 769 1064;559 556 549 587 571 929;557 550 545 578 641 530;561 554 605 543 530 744;568 626 760 595 654 627", "interlaken": "1231 1089 1117 1336 1793 1007;1015 1590 1260 1610 1691 1021;788 1116 1543 1568 1461 1076;611 721 1159 1460 1378 1905;564 566 566 566 566 566;565 566 566 694 1293 1532;568 591 786 1635 2073 2049;569 776 1457 2137 2238 2107;571 735 1726 1780 1087 941;574 1052 1981 1039 1911 1624;575 991 1336 655 1414 1950;579 675 644 1598 1218 854;576 604 1294 2051 1769 2395;618 785 1196 1778 2210 2385;638 1092 1427 1548 1643 1748;562 573 795 1297 1184 1461;558 559 562 595 1208 893;571 568 558 558 573 732;581 637 607 807 558 630;628 922 1081 1618 818 558;949 1034 1503 1561 1430 1185;1193 964 1506 1631 1419 871;1337 861 1365 1840 1421 1250;1291 847 1419 1561 1294 1268", "adelboden": "1720 1662 1951 2134 1516 1046;1606 1559 1454 1688 1933 2125;1427 1241 1081 1009 865 832;1295 1223 1380 1625 912 1736;1180 1443 1811 2061 1129 1709;1226 1607 2058 2360 1320 2182;1288 1723 2256 1702 1277 1962;1346 1641 2326 1553 2614 2859;1505 1497 2648 2116 2394 2298;1461 1872 2670 2034 2286 2381;1394 1901 2364 2321 2263 1892;1292 1515 2094 2407 2396 1748;1288 1450 1903 2109 2570 2724;1421 1790 2350 2209 2838 2581;1435 1649 1840 2097 1519 2802;1412 1563 1704 1911 1087 1864;1455 1727 1900 1787 1065 1866;1613 1513 2089 2033 1044 2237;1791 1655 2381 1911 1134 1428;1950 1916 2187 2036 1576 1022;1912 2223 1944 1832 2316 1410;1815 2030 1836 1759 1347 1838;1735 1754 2102 1858 1337 1470;1703 1678 2314 2334 2180 1309", "gstaad": "1131 1216 1607 1778 1318 1328;1174 1238 1354 1765 1752 1458;1262 1441 1350 1294 1624 1084;1416 1745 1654 1372 1040 1583;1533 1826 1786 1772 1246 2056;1457 1595 1684 1593 1001 1972;1271 1275 1501 1714 1647 2031;1164 1366 1820 1642 1552 1176;1168 1645 1784 2013 1717 1327;1118 1344 2020 1841 1924 2080;1119 1369 1256 1305 1788 2790;1136 1588 1602 1456 1725 2445;1058 1318 1533 1455 1487 2092;1088 1066 1194 1212 1754 1706;1277 1370 1508 1912 1595 1865;1395 1656 1666 1763 1449 2142;1407 1425 1527 1840 1792 1693;1363 1311 1666 1879 1580 1389;1242 1606 1333 1154 1057 1518;1133 1077 1004 1152 1330 1427;1031 1006 1277 1277 1616 1645;1021 1133 1526 1617 1388 1251;1062 1437 1355 1471 1859 1012;1093 1397 1852 1790 1624 938"};
+for(const k in HZ0)if(MTN0[k])MTN0[k].hz=HZ0[k].split(';').map(r=>r.split(' ').map(Number));
+   /* km – Abstände der Geländeprobe je 15°-Richtung */
+const inSec=(h,a,b)=>a<=b?h>=a&&h<=b:h>=a||h<=b;
+const secOut=(h,a,b)=>inSec(h,a,b)?0:Math.min(angDiff(h,a),angDiff(h,b));
+function driftAt(S,idx){
+  const h=S.h;let u=0,v=0,n=0;
+  for(const i of idx.slice(0,2))for(const[ks,kd,w]of[['wind_speed_120m','wind_direction_120m',0.5],['wind_speed_850hPa','wind_direction_850hPa',0.5]]){
+    const sp=h[ks]&&h[ks][i],d=h[kd]&&h[kd][i];if(sp==null||d==null)continue;const q=uv(sp,d);u+=q[0]*w;v+=q[1]*w;n+=w}
+  if(!n)return null;u/=n;v/=n;
+  const hi=idx.map(i=>h.wind_speed_700hPa&&h.wind_speed_700hPa[i]).filter(x=>x!=null),hd=idx.map(i=>h.wind_direction_700hPa&&h.wind_direction_700hPa[i]).filter(x=>x!=null);
+  return{hd:heading(u,v),sp:Math.hypot(u,v)*3.6,hi:hi.length?Math.max.apply(null,hi):null,hiDir:hd.length?hd[0]:null};
+}
+/* Prüft Fahrtrichtung gegen den sicheren Sektor, Hindernisse in Fahrtrichtung (Steigrate bis zur Überhöhung) und Höhenwind/Föhn */
+function mtnCheck(S,idx,th){
+  const c=S.mtn;if(!c||!c.sec)return null;
+  const D=driftAt(S,idx);if(!D)return null;
+  let lv=0;const why=[],up=(l,t)=>{lv=Math.max(lv,l);why.push(t)};
+  const dir=rose(D.hd),okTxt=c.ok?' (fahrbar: '+c.ok+')':'';
+  if(D.sp<4)up(1,'kaum Fahrwind ('+Math.round(D.sp)+' km/h) – Richtung unbestimmt, Ballon bleibt im Tal');
+  else{const o=secOut(D.hd,c.sec[0],c.sec[1]);
+    if(o>(th.mOut||25))up(2,'Fahrtrichtung '+dir+' ins Gebirge'+okTxt);
+    else if(o>0)up(1,'Fahrtrichtung '+dir+' knapp ausserhalb des sicheren Sektors'+okTxt)}
+  let obs=null;
+  if(S.hz&&D.sp>=2){const k0=Math.round(D.hd/15)%24;
+    for(const k of[(k0+23)%24,k0,(k0+1)%24]){const row=S.hz[k];if(!row)continue;
+      row.forEach((e,j)=>{if(e==null)return;const need=e+(th.mClr||300)-(S.elev||0);if(need<=0)return;
+        const sec=HZ_D[j]/Math.max(D.sp,3)*3600,rate=need/sec;
+        if(!obs||rate>obs.rate)obs={rate,e,d:HZ_D[j],need,hd:k*15}})}
+    if(obs){const t='Gelände '+Math.round(obs.e)+' m in '+String(obs.d).replace('.',',')+' km Richtung '+rose(obs.hd)+' – nötig '+obs.rate.toFixed(1).replace('.',',')+' m/s Steigen auf '+Math.round(obs.e+(th.mClr||300))+' m';
+      if(obs.rate>(th.mRateNo||3))up(2,t);else if(obs.rate>(th.mRateGo||1.5))up(1,t)}}
+  if(D.hi!=null){const foehn=D.hiDir!=null&&D.hiDir>=140&&D.hiDir<=230;
+    if(D.hi>(th.mHiNo||45))up(2,(foehn?'Föhnlage: ':'')+'Höhenwind 3000 m '+Math.round(D.hi)+' km/h – Lee, Rotoren');
+    else if(D.hi>(th.mHiGo||30))up(1,(foehn?'Föhn möglich: ':'')+'Höhenwind 3000 m '+Math.round(D.hi)+' km/h');}
+  return{lv,why,hd:D.hd,sp:D.sp,hi:D.hi,obs};
+}
 function judge(m,th){
   let lv=0;const why=[],up=(l,t)=>{lv=Math.max(lv,l);why.push(t)};
   if(m.wind>th.wNo)up(2,'Bodenwind '+Math.round(m.wind)+' km/h');else if(m.wind>th.wGo)up(1,'Bodenwind '+Math.round(m.wind)+' km/h');
@@ -212,13 +258,15 @@ function evalWin(S,d,win,th,now){
     cl:mx('cloud_cover_low'),cc:mx('cloud_cover'),vis:mn('visibility'),cape:mx('cape'),dir:S.h.wind_direction_10m[idx[0]]};
   const sp=idx.map(i=>S.h.temperature_2m[i]-S.h.dew_point_2m[i]).filter(x=>!isNaN(x));m.spread=sp.length?Math.min.apply(null,sp):null;
   const j=judge(m,th);m.lv=j.lv;m.why=j.why;m.past=m.end<(now||Date.now());
+  const M=mtnCheck(S,idx,th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
   return m;
 }
 function evalHour(S,t,th){
   if(!S||t>S.t[S.t.length-1]+3600000||t<S.t[0]-3600000)return null;
   const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),h=S.h;
   const m={wind:h.wind_speed_10m[i],gust:h.wind_gusts_10m[i],precip:h.precipitation[i],vis:h.visibility?h.visibility[i]:null,cape:h.cape?h.cape[i]:0,spread:h.temperature_2m[i]-h.dew_point_2m[i],dir:h.wind_direction_10m[i]};
-  return Object.assign(m,judge(m,th));
+  Object.assign(m,judge(m,th));const M=mtnCheck(S,[i],th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
+  return m;
 }
 
 /* ---------- Sonne ---------- */
@@ -475,6 +523,6 @@ function osmParseApi(j){
 }
 
 root.B={blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,fieldCovers,fieldOutside,traj,compare,shear,TH0,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

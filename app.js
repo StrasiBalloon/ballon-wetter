@@ -36,7 +36,8 @@ if(!SET.src||SET.srcV!==2){SET.src='parallel';SET.srcV=2}
 /* ZIP-Version: Schlüssel aus schluessel.js (nur lokal, nie im Artefakt) */
 if(window.BW_KEYS){const K=window.BW_KEYS;if(K.firecrawl&&String(K.firecrawl).trim())SET.fcKey=String(K.firecrawl).trim();if(K.meteoblue&&String(K.meteoblue).trim())SET.mbKey=String(K.meteoblue).trim()}
 MD.auto=SET.auto!==false;
-const sites=()=>SITES0.map(s=>s.id==='waldhaus'?Object.assign({},s,{lat:+SET.wald[0],lon:+SET.wald[1]}):s);
+const mtnCfg=id=>B.MTN0[id]||SET.mtn&&SET.mtn[id]?Object.assign({},B.MTN0[id],SET.mtn&&SET.mtn[id]):null;
+const sites=()=>SITES0.map(s=>{const o=s.id==='waldhaus'?Object.assign({},s,{lat:+SET.wald[0],lon:+SET.wald[1]}):Object.assign({},s);if(s.g==='Berg')o.mtn=mtnCfg(s.id);return o});
 
 /* ---------- Zustand ---------- */
 const ST={surf:null,surfErr:null,surfAt:0,prof:{},fields:{},air:null,base:null,calls:0,open:{}};
@@ -62,18 +63,29 @@ async function fcApi(url,maxAge){
   if(r.status===402||r.status===401||r.status===403||/credit/i.test(m))ST.fcOff=m;
   throw{code:'fcapi',message:m};
 }
+/* Freie Wetter-APIs (Open-Meteo, meteoblue): bei Minutenlimit (HTTP 429, oft als „Failed to fetch“ ohne CORS-Kopf)
+   warten und erneut versuchen; höchstens 3 Abrufe gleichzeitig, damit das Limit gar nicht erst greift. */
+const FREE=/(^|\.)open-meteo\.com$|(^|\.)meteoblue\.com$/;
+let outAct=0;const outQ=[];
+async function outSlot(fn){if(outAct>=3)await new Promise(r=>outQ.push(r));outAct++;try{return await fn()}finally{outAct--;const n=outQ.shift();if(n)n()}}
 async function scrapeOutside(url,maxAge){
   ST.calls++;stat();
-  const host=new URL(url).host;ST.noDirect=ST.noDirect||{};
+  const host=new URL(url).host,free=FREE.test(host);ST.noDirect=ST.noDirect||{};
   let dErr=null;
   if(!ST.noDirect[host]){
-    try{const r=await fetch(url);const t=await r.text();
-      /* Fehlerantworten mit JSON (z. B. meteoblue „falscher Schlüssel“) trotzdem weitergeben, damit die Meldung lesbar ist */
-      if(r.ok||/^\s*[{[]/.test(t))return{rawHtml:t};
-      dErr='Abruf '+host+': HTTP '+r.status}
-    catch(e){ST.noDirect[host]=1;dErr='direkter Abruf '+host+' nicht möglich ('+String(e&&e.message||e).slice(0,60)+')'}}
+    const waits=free?[5000,20000,45000]:[];
+    for(let k=0;;k++){
+      try{const r=await outSlot(()=>fetch(url));const t=await r.text();
+        if(r.status===429||(r.status>=500&&free)){dErr='Abruf '+host+': HTTP '+r.status+(r.status===429?' (Minutenlimit)':'');if(k<waits.length){stat('Datenquelle '+host+' bremst (Minutenlimit) – neuer Versuch in '+Math.round(waits[k]/1000)+' s …');await sleep(waits[k]);continue}break}
+        /* Fehlerantworten mit JSON (z. B. meteoblue „falscher Schlüssel“) trotzdem weitergeben, damit die Meldung lesbar ist */
+        if(r.ok||/^\s*[{[]/.test(t))return{rawHtml:t};
+        dErr='Abruf '+host+': HTTP '+r.status;break}
+      catch(e){dErr='direkter Abruf '+host+' nicht möglich ('+String(e&&e.message||e).slice(0,60)+')';
+        if(k<waits.length){stat('Datenquelle '+host+' nicht erreichbar (evtl. Minutenlimit) – neuer Versuch in '+Math.round(waits[k]/1000)+' s …');await sleep(waits[k]);continue}
+        if(!free)ST.noDirect[host]=1;break}
+    }}
   else dErr='direkter Abruf '+host+' vom Server gesperrt';
-  if(!SET.fcKey)throw{code:'direct',message:dErr+(ST.noDirect[host]?' – für diese Quelle oben unter „API-Schlüssel“ einen Firecrawl-Schlüssel eintragen':'')};
+  if(!SET.fcKey)throw{code:'direct',message:dErr+(ST.noDirect[host]?' – für diese Quelle oben unter „API-Schlüssel“ einen Firecrawl-Schlüssel eintragen':free?' – Open-Meteo erlaubt pro Minute nur eine begrenzte Zahl Abfragen; kurz warten und neu laden':'')};
   try{return await fcApi(url,maxAge)}
   catch(e){throw{code:'direct',message:dErr+' · '+e.message}}
 }
@@ -119,7 +131,7 @@ async function scrapeParallel0(url,objective){
       if(/server_not_connected|not_granted|not connected/i.test(m+(e&&e.code)))throw{code:'no_parallel',message:'Parallel Search ist nicht verbunden – in claude.ai unter Einstellungen → Connectors „Parallel Search“ hinzufügen (gratis, ohne Konto).'};
       if(e&&e.code==='approval_required'||e&&e.code==='not_in_manifest')throw{code:e.code,message:'Parallel Search ist für diese Seite nicht freigegeben – „Wetter neu laden“ drücken und die Anfrage von Claude erlauben.'};
       if(k<waits.length&&e&&e.retryable){stat('Warte auf Freigabe/Verbindung Parallel Search – neuer Versuch '+(k+1)+' …');await sleep(Math.max(e.retryAfterMs||0,waits[k])+Math.random()*800);continue}
-      if(k>=waits.length||!/overload|busy|timeout|timed out|rate.?limit|too many requests|\b429\b|\b50[0234]\b|temporar|unavailable|ECONN|network/i.test(m+' '+(e&&e.code||'')))throw e;
+      if(k>=waits.length||!/overload|busy|timeout|timed out|rate.?limit|too many requests|\b429\b|\b50[0234]\b|temporar|unavailable|ECONN|network|failed to fetch|load failed|fetch failed/i.test(m+' '+(e&&e.code||'')))throw e;
       stat('Parallel Search ausgelastet – neuer Versuch '+(k+1)+' von '+waits.length+' …');await sleep(waits[k]+Math.random()*800)}
   }
 }
@@ -150,7 +162,7 @@ function parUnwrap(res){
     throw{code:'parallel',message:'Parallel Search: '+(er||'keine Daten zurück (Seite leer oder nicht abrufbar)')}}
   return unwrapPayload(p,res);
 }
-const isBusy=e=>/overload|busy|timeout|timed out|rate.?limit|too many requests|\b429\b|\b50[0234]\b|\b529\b|temporar|unavailable|ECONN|network/i.test(String((e&&(e.message||e.code))||e)+' '+(e&&e.code||''));
+const isBusy=e=>/overload|busy|timeout|timed out|rate.?limit|too many requests|\b429\b|\b50[0234]\b|\b529\b|temporar|unavailable|ECONN|network|failed to fetch|load failed|fetch failed/i.test(String((e&&(e.message||e.code))||e)+' '+(e&&e.code||''));
 function parSwitchNote(){const b=$('#stale');if(b&&!ST.parNoted){ST.parNoted=1;b.hidden=false;b.textContent='Parallel Search ist überlastet – lade die Wetterdaten jetzt über Firecrawl.'}}
 /* Ersatzweg Firecrawl, wenn Parallel nicht liefert; scheitert auch Firecrawl, beide Gründe melden */
 async function scrapeFCalt(url,maxAge,objective,pe){
@@ -171,7 +183,7 @@ async function scrapeFC(url,maxAge,objective){
       return await unwrapPayload(res&&res.payload!==undefined?res.payload:res,res)}
     catch(e){const m=String((e&&(e.message||e.code))||e);
       if(/Insufficient credits|out of credits|credits ran out|402/i.test(m)){ST.fcEmpty=e;throw e}
-      if(k>=waits.length||!/overload|busy|timeout|timed out|rate.?limit|too many requests|\b429\b|\b50[0234]\b|temporar|unavailable|ECONN|network/i.test(m))throw e;
+      if(k>=waits.length||!/overload|busy|timeout|timed out|rate.?limit|too many requests|\b429\b|\b50[0234]\b|temporar|unavailable|ECONN|network|failed to fetch|load failed|fetch failed/i.test(m))throw e;
       stat('Connector überlastet – neuer Versuch '+(k+1)+' von '+waits.length+' …');await sleep(waits[k]+Math.random()*800)}
   }
 }
@@ -216,6 +228,7 @@ function errText(e){
   if(c==='server_not_connected'||c==='no_mcp'||c==='not_granted'||c==='capability_disabled')return'Firecrawl-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Firecrawl“ verbinden und die Seite dort öffnen.';
   if(c==='needs_reauth')return'Firecrawl-Anmeldung abgelaufen – in claude.ai unter Connectors neu verbinden.';
   if(c==='approval_required'||c==='consent_required')return'Freigabe nötig: „Wetter neu laden“ klicken und die Connector-Anfrage bestätigen.';
+  if(/^(TypeError: )?(failed to fetch|load failed|fetch failed|networkerror[^·]*)$/i.test(m.trim()))return'Verbindung zum Connector kurz unterbrochen („'+m.trim()+'“, auch nach Wiederholungen). Netz/WLAN prüfen und „Neu rechnen“ bzw. „Wetter neu laden“ drücken.';
   if(/overload|unavailable|\b(429|503|529)\b/i.test(String((e&&e.message)||e)))return'Der '+((SET.src||'parallel')==='parallel'?'Parallel-Search':'Firecrawl')+'-Connector ist überlastet (auch nach mehreren Wiederholungen). Das liegt nicht an der Seite und nicht an deinen Einstellungen – in ein paar Minuten „Wetter neu laden“ drücken oder die Web-Version strasiballoon.github.io/ballon-wetter öffnen (ohne Connector).';
   return'Fehler beim Laden: '+(e&&e.message?e.message:String(e))+(c?' ['+c+(e.server?' · '+e.server:'')+']':'');
 }
@@ -252,6 +265,26 @@ async function loadSurface(){
   const ss=sites(),P=B.parseOM(await om(B.urlSurface(ss)));
   if(P.length!==ss.length)throw{code:'parse',message:'Antwort unvollständig'};
   ST.surf=ss.map((s,i)=>Object.assign(P[i],s,{elev:P[i].elev!=null?P[i].elev:(s.elev0||500)}));ST.surfAt=Date.now();applyStrasi();
+  for(const S of ST.surf){const z=ST.hz[S.id+S.lat+S.lon];if(z)S.hz=z}
+  loadHz();
+}
+/* Gelände um die Bergstartplätze: je 15°-Richtung Höhen in 1,5–14 km (Elevation-API, 2 Abrufe je Platz, 30 Tage gespeichert) */
+ST.hz={};
+async function loadHz(){
+  for(const S of(ST.surf||[]).filter(x=>x.g==='Berg')){
+    if(S.mtn&&S.mtn.hz){S.hz=S.mtn.hz;continue}
+    const key=S.id+S.lat+S.lon;if(ST.hz[key]){S.hz=ST.hz[key];continue}
+    const c=LS.get('bw2hz|'+key);
+    if(c){const i=c.indexOf('|');if(Date.now()-(+c.slice(0,i))<MONTH){try{S.hz=ST.hz[key]=JSON.parse(c.slice(i+1));continue}catch(e){}}}
+    const pts=[];for(let k=0;k<24;k++)for(const d of B.HZ_D){const q=B.advance(S.lat,S.lon,d*1000*Math.sin(k*15*B.R),d*1000*Math.cos(k*15*B.R),1);pts.push([+q[0].toFixed(5),+q[1].toFixed(5)])}
+    try{const el=[];for(let i=0;i<pts.length;i+=100){const part=pts.slice(i,i+100);
+        const j=await om('https://api.open-meteo.com/v1/elevation?'+B.qs({latitude:part.map(p=>p[0]).join(','),longitude:part.map(p=>p[1]).join(',')}),MONTH);
+        if(!j||!j.elevation||j.elevation.length!==part.length)throw{message:'Höhendaten unvollständig'};el.push(...j.elevation)}
+      const hz=[];for(let k=0;k<24;k++)hz.push(el.slice(k*B.HZ_D.length,(k+1)*B.HZ_D.length).map(x=>Math.round(x)));
+      S.hz=ST.hz[key]=hz;LS.set('bw2hz|'+key,Date.now()+'|'+JSON.stringify(hz))}
+    catch(e){S.hzErr=errText(e)}
+  }
+  if(ST.surf){renderHead();renderRest()}
 }
 async function loadProfile(s){
   const k=s.id+s.lat+s.lon;if(ST.prof[s.id]&&ST.prof[s.id].k===k)return;
@@ -449,10 +482,10 @@ function renderHead(){
     h+='<div class="day"><b>'+fDay(Date.parse(S.daily.time[d]+'T12:00:00Z'))+'</b> <span class="note">Sonne '+S.daily.sunrise[d].slice(11)+'–'+S.daily.sunset[d].slice(11)+(d>=4?' · Trend, nur grobe Modelle':'')+'</span>';
     for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);
       if(!e){h+='<div class="note" style="margin-top:6px">'+(w==='am'?'Morgen':'Abend')+': keine Daten</div>';continue}
-      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"><span><b>'+(w==='am'?'Morgen':'Abend')+' '+p2(e.hrs[0])+'–'+p2(e.hrs[e.hrs.length-1]+1)+'</b><small>'+Math.round(e.wind)+' / '+Math.round(e.gust)+' km/h aus '+B.rose(e.dir)+' · '+e.precip.toFixed(1)+' mm'+(e.vis!=null?' · Sicht '+(e.vis/1000).toFixed(0)+' km':'')+' · tiefe Wolken '+Math.round(e.cl||0)+'%</small>'+(e.why.length?'<small>'+esc(e.why.join(', '))+'</small>':'')+'</span>'+lamp(e.lv,e.past)+'</button>'}
+      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"><span><b>'+(w==='am'?'Morgen':'Abend')+' '+p2(e.hrs[0])+'–'+p2(e.hrs[e.hrs.length-1]+1)+'</b><small>'+Math.round(e.wind)+' / '+Math.round(e.gust)+' km/h aus '+B.rose(e.dir)+' · '+e.precip.toFixed(1)+' mm'+(e.vis!=null?' · Sicht '+(e.vis/1000).toFixed(0)+' km':'')+' · tiefe Wolken '+Math.round(e.cl||0)+'%'+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd)+' '+Math.round(e.drift.sp)+' km/h':'')+'</small>'+(e.why.length?'<small>'+esc(e.why.join(', '))+'</small>':'')+'</span>'+lamp(e.lv,e.past)+'</button>'}
     h+='</div>';
   }
-  h+='</div><div class="note" style="margin-top:6px">Fenster antippen – Trajektorien, Karte und Höhenwind darunter folgen der Auswahl. Bewertet werden Bodenwind, Böen, Niederschlag, Sicht, CAPE und Nebelgefahr (Grenzwerte unten einstellbar).</div></div>';
+  h+='</div><div class="note" style="margin-top:6px">Fenster antippen – Trajektorien, Karte und Höhenwind darunter folgen der Auswahl. Bewertet werden Bodenwind, Böen, Niederschlag, Sicht, CAPE und Nebelgefahr'+(S.mtn?'; am Bergstartplatz zusätzlich die Fahrtrichtung (Wind 120 m und 1500 m) gegen den sicheren Sektor – hier '+esc(S.mtn.ok||'')+' –, das Gelände in Fahrtrichtung bis 14 km (nötiges Steigen bis '+SET.th.mClr+' m über Grund) sowie Höhenwind und Föhn auf 3000 m'+(S.hzErr?' (Geländedaten fehlen: '+esc(S.hzErr)+')':S.hz?'':' (Geländedaten werden geladen …)'):'')+' (Grenzwerte unten einstellbar).</div>'+(S.mtn&&S.mtn.risk?'<div class="note"><b>Gefahrenrichtungen '+esc(S.n)+':</b> '+esc(S.mtn.risk)+(S.mtn.chk&&!(SET.mtn&&SET.mtn[S.id])?' · Sektor ist ein Vorschlag – bitte unter „Grenzwerte & Einstellungen“ prüfen.':'')+'</div>':'')+'</div>';
   el.innerHTML=h;
 }
 /* Trajektorien + Modellvergleich */
@@ -555,18 +588,20 @@ function renderRest(){
   const el=$('#r-rest');if(!ST.surf){el.innerHTML='';return}
   const th=SET.th,ev0=B.evalWin(S1(Q.site),Q.day||0,Q.win,th);
   let h='<div id="r-air"></div>';
-  if(ev0){h+='<details class="card" data-open="sites"'+(ST.open.sites?' open':'')+'><summary>Alle Startplätze im Vergleich · '+fDay(ev0.start)+' '+(Q.win==='am'?'Morgen':'Abend')+'</summary><div class="tw"><table><tr><th>Ort</th><th>Höhe</th><th>Urteil</th><th>Wind / Böen 10 m</th><th>Niederschlag</th><th>Sicht</th><th>Tiefe Wolken</th><th>Taupunktabstand</th><th>Hinweise</th></tr>'+
-    ST.surf.map(s=>({s,e:B.evalWin(s,Q.day||0,Q.win,th)})).filter(x=>x.e).sort((a,b)=>(a.s.g==='Tal'?0:1)-(b.s.g==='Tal'?0:1)||a.e.lv-b.e.lv||a.e.wind-b.e.wind).map(x=>'<tr class="clk'+(x.s.id===Q.site?' sel':'')+'" data-site="'+x.s.id+'"><td>'+esc(x.s.n)+(x.s.g==='Berg'?' <span class="note">(Berg)</span>':'')+'</td><td>'+Math.round(x.s.elev)+' m</td><td>'+chip(x.e.lv,x.e.past)+'</td><td>'+Math.round(x.e.wind)+' / '+Math.round(x.e.gust)+' km/h '+B.rose(x.e.dir)+'</td><td>'+x.e.precip.toFixed(1)+' mm</td><td>'+(x.e.vis!=null?(x.e.vis/1000).toFixed(0)+' km':'–')+'</td><td>'+Math.round(x.e.cl||0)+'%</td><td>'+(x.e.spread!=null?x.e.spread.toFixed(1)+' °C':'–')+'</td><td>'+esc(x.e.why.join(', ')||'–')+'</td></tr>').join('')+
+  if(ev0){h+='<details class="card" data-open="sites"'+(ST.open.sites?' open':'')+'><summary>Alle Startplätze im Vergleich · '+fDay(ev0.start)+' '+(Q.win==='am'?'Morgen':'Abend')+'</summary><div class="tw"><table><tr><th>Ort</th><th>Höhe</th><th>Urteil</th><th>Wind / Böen 10 m</th><th>Niederschlag</th><th>Sicht</th><th>Tiefe Wolken</th><th>Taupunktabstand</th><th>Fahrt (Berg)</th><th>Hinweise</th></tr>'+
+    ST.surf.map(s=>({s,e:B.evalWin(s,Q.day||0,Q.win,th)})).filter(x=>x.e).sort((a,b)=>(a.s.g==='Tal'?0:1)-(b.s.g==='Tal'?0:1)||a.e.lv-b.e.lv||a.e.wind-b.e.wind).map(x=>'<tr class="clk'+(x.s.id===Q.site?' sel':'')+'" data-site="'+x.s.id+'"><td>'+esc(x.s.n)+(x.s.g==='Berg'?' <span class="note">(Berg)</span>':'')+'</td><td>'+Math.round(x.s.elev)+' m</td><td>'+chip(x.e.lv,x.e.past)+'</td><td>'+Math.round(x.e.wind)+' / '+Math.round(x.e.gust)+' km/h '+B.rose(x.e.dir)+'</td><td>'+x.e.precip.toFixed(1)+' mm</td><td>'+(x.e.vis!=null?(x.e.vis/1000).toFixed(0)+' km':'–')+'</td><td>'+Math.round(x.e.cl||0)+'%</td><td>'+(x.e.spread!=null?x.e.spread.toFixed(1)+' °C':'–')+'</td><td>'+(x.e.drift?'nach '+B.rose(x.e.drift.hd)+' '+Math.round(x.e.drift.sp)+' km/h':'–')+'</td><td>'+esc(x.e.why.join(', ')||'–')+'</td></tr>').join('')+
     '</table></div><div class="note">Zeile antippen wechselt den Startplatz. Die fünf Talplätze liegen in derselben oder benachbarten Modellzelle – Unterschiede sind klein und nicht überzubewerten.</div></details>'}
-  const T=[['wGo','Bodenwind grün bis (km/h)'],['wNo','Bodenwind rot über (km/h)'],['gGo','Böen grün bis (km/h)'],['gNo','Böen rot über (km/h)'],['pGo','Niederschlag Achtung über (mm/3 h)'],['pNo','Niederschlag No-Go über (mm/3 h)'],['visGo','Sicht Achtung unter (km)'],['visNo','Sicht No-Go unter (km)'],['capeGo','CAPE Achtung über (J/kg)'],['capeNo','CAPE No-Go über (J/kg)'],['spread','Nebel-Achtung: Taupunktabstand unter (°C)']];
+  const T=[['wGo','Bodenwind grün bis (km/h)'],['wNo','Bodenwind rot über (km/h)'],['gGo','Böen grün bis (km/h)'],['gNo','Böen rot über (km/h)'],['pGo','Niederschlag Achtung über (mm/3 h)'],['pNo','Niederschlag No-Go über (mm/3 h)'],['visGo','Sicht Achtung unter (km)'],['visNo','Sicht No-Go unter (km)'],['capeGo','CAPE Achtung über (J/kg)'],['capeNo','CAPE No-Go über (J/kg)'],['spread','Nebel-Achtung: Taupunktabstand unter (°C)'],['mOut','Berg: Fahrtrichtung No-Go, wenn mehr als (°) ausserhalb des Sektors'],['mClr','Berg: Überhöhung über Gelände (m)'],['mRateGo','Berg: nötiges Steigen Achtung über (m/s)'],['mRateNo','Berg: nötiges Steigen No-Go über (m/s)'],['mHiGo','Berg: Höhenwind 3000 m Achtung über (km/h)'],['mHiNo','Berg: Höhenwind 3000 m No-Go über (km/h)']];
   h+='<details class="card" data-open="th"'+(ST.open.th?' open':'')+'><summary>Grenzwerte &amp; Einstellungen</summary><div class="grid2">'+T.map(t=>'<label>'+t[1]+'<input type="number" step="any" data-th="'+t[0]+'" value="'+th[t[0]]+'"></label>').join('')+
     '</div><h3>Startplatz Waldhaus (Lage unsicher – bitte prüfen)</h3><div class="row"><label>Breite °N <input type="number" step="0.0001" data-wald="0" value="'+SET.wald[0]+'" style="width:110px"></label><label>Länge °E <input type="number" step="0.0001" data-wald="1" value="'+SET.wald[1]+'" style="width:110px"></label><span class="note">Tipp: Punkt auf der Karte antippen, Koordinaten ablesen. Ändern lädt die Bodenwerte neu (1 Abruf).</span></div>'+
+    '<h3>Bergstartplätze – fahrbare Fahrtrichtung</h3><div class="note">Richtung, in die der Ballon fahren darf (wohin, nicht woher der Wind kommt), im Uhrzeigersinn von–bis in Grad (0 = N, 90 = O, 180 = S, 270 = W).</div><div class="tw"><table><tr><th>Startplatz</th><th>von °</th><th>bis °</th><th>fahrbar</th><th></th></tr>'+ST.surf.filter(x=>x.g==='Berg'&&x.mtn).map(x=>'<tr><td>'+esc(x.n)+'</td><td><input type="number" min="0" max="359" data-mtn="'+x.id+'|0" value="'+x.mtn.sec[0]+'" style="width:70px"></td><td><input type="number" min="0" max="359" data-mtn="'+x.id+'|1" value="'+x.mtn.sec[1]+'" style="width:70px"></td><td>'+B.rose(x.mtn.sec[0])+' – '+B.rose(x.mtn.sec[1])+' · '+esc(x.mtn.ok||'')+'</td><td>'+(SET.mtn&&SET.mtn[x.id]?'<button data-mtnreset="'+x.id+'">Vorschlag</button>':x.mtn.chk?'<span class="note">Vorschlag</span>':'')+'</td></tr>').join('')+'</table></div>'+
     '<h3>Karte</h3><div class="row"><label><input type="checkbox" data-auto="1"'+(MD.auto?' checked':'')+'> Kartendetails (OSM, feines Relief) beim Hineinzoomen automatisch laden – je Kachel 1 Connector-Abruf, wird im Browser gespeichert</label><button data-reset="th">Grenzwerte zurücksetzen</button></div></details>';
   el.innerHTML=h;renderAir();
 }
 function bindRegion(){
   const el=$('#t-region');
   el.addEventListener('change',e=>{const t=e.target;
+    if(t.dataset.mtn){const a=t.dataset.mtn.split('|'),v=((+t.value%360)+360)%360;if(isNaN(v))return;SET.mtn=SET.mtn||{};const c=SET.mtn[a[0]]=SET.mtn[a[0]]||{};const cur=mtnCfg(a[0]);c.sec=[cur.sec[0],cur.sec[1]];c.sec[+a[1]]=v;saveSet();for(const S of ST.surf)if(S.id===a[0])S.mtn=mtnCfg(S.id);ST.open.th=true;renderRegion();return}
     if(t.dataset.q){const k=t.dataset.q;Q[k]=t.dataset.num?+t.value:t.value;if(k==='site'){Q.hour=null;renderRegion();ensureSite()}else{renderTraj();renderAir()}}
     else if(t.id==='strasiuse'){SET.useStrasi=t.checked;saveSet();applyStrasi();renderRegion()}
     else if(t.id==='stnshow'){SET.showSt=t.checked;saveSet();window.MapData.showSt=t.checked;window.MapData.redraw()}
@@ -591,6 +626,7 @@ function bindRegion(){
       const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderRegion();return}
     if(e.target.closest('#stnload')){loadStations(true);return}
     if(e.target.closest('#strasirun')){runStrasi();return}
+    {const r=e.target.closest('[data-mtnreset]');if(r){if(SET.mtn)delete SET.mtn[r.dataset.mtnreset];saveSet();for(const S of ST.surf)if(S.id===r.dataset.mtnreset)S.mtn=mtnCfg(S.id);ST.open.th=true;renderRegion();return}}
     if(e.target.closest('[data-reset]')){SET.th=Object.assign({},B.TH0);saveSet();renderRegion()}});
   document.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.open)ST.open[d.dataset.open]=d.open},true);
 }

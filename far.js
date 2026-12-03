@@ -181,12 +181,31 @@ function renderGas(){
 }
 /* ---------- Gasfahrt im Detail: Lufträume und Wetter entlang der Route, Vertikalprofil ---------- */
 const FT=0.3048,WPL2=[1000,950,925,900,850,800,750,700,650,600,550,500];
+/* Lufträume Europa: kompakt gespeichert (Koordinaten ×1000, Differenzen), nach dem ersten Laden im Browser (IndexedDB)
+   abgelegt und beim Öffnen der Seite im Hintergrund vorbereitet – der Gasballon-Tab muss nicht mehr warten. */
+const AIRV='air-'+((typeof document!=='undefined'&&document.querySelector&&document.querySelector('meta[name=airv]'))||{}).content;
+function idb(){return new Promise((ok,no)=>{try{const r=indexedDB.open('bw2',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);setTimeout(()=>no('timeout'),3000)}catch(e){no(e)}})}
+async function idbGet(k){try{const db=await idb();return await new Promise(ok=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}catch(e){return null}}
+async function idbSet(k,v){try{const db=await idb();const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k)}catch(e){}}
+function airDecode(j){
+  if(j.enc!=='d1000')return j;
+  for(const z of j.zones){const f=z.p,pts=[];let x=0,y=0,a=90,b=-90,c=180,d=-180;
+    for(let i=0;i<f.length;i+=2){x+=f[i];y+=f[i+1];const lo=x/1000,la=y/1000;pts.push([lo,la]);if(la<a)a=la;if(la>b)b=la;if(lo<c)c=lo;if(lo>d)d=lo}
+    z.pts=pts;z.b=[a,b,c,d];delete z.p}
+  j.enc=null;return j;
+}
 async function loadAirEU(){
   if(FG.gas.air||FG.gas.airP)return FG.gas.airP;
-  return FG.gas.airP=fetch('airspace_eu.json').then(r=>r.json()).then(j=>{FG.gas.air=j.zones;FG.gas.airInfo=j.quelle+', Stand '+j.stand;MD.setAirEU&&MD.setAirEU(j.zones);
+  return FG.gas.airP=(async()=>{
+    let j=null;const t0=Date.now();
+    const c=await idbGet('airEU');if(c&&c.v===AIRV&&c.j)j=c.j;
+    if(!j){j=airDecode(await fetch('airspace_eu.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}));idbSet('airEU',{v:AIRV,j})}
+    FG.gas.air=j.zones;FG.gas.airInfo=j.quelle+', Stand '+j.stand;FG.gas.airMs=Date.now()-t0;MD.setAirEU&&MD.setAirEU(j.zones);
     const cat={A:'hard',P:'hard',R:'warn',MIL:'warn',CTR:'warn',TMA:'warn'};FG.gas.idx=B.buildIndex(B.prepZones(j.zones,cat,1,7000));
-    FG.gas.idxAll=B.buildIndex(j.zones.map(z=>Object.assign({},z,{bi:z.b})))}).catch(()=>{FG.gas.air=[]});
+    FG.gas.idxAll=B.buildIndex(j.zones.map(z=>Object.assign({},z,{bi:z.b})));
+  })().catch(e=>{FG.gas.air=[];FG.gas.airErr=String(e&&e.message||e)});
 }
+setTimeout(()=>{try{loadAirEU()}catch(e){}},2500);
 function airAlong(r){
   const idx=FG.gas.idxAll;if(!idx)return[];const L=new Map();
   r.path.forEach((p,i)=>{const z=p.ft*FT,g=B.elev(p.lat,p.lon)||200;
