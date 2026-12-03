@@ -61,6 +61,7 @@ function gasSim(F,lat0,lon0,t0,s0,opt){
         M*=Math.exp(-k*dt/3600);if(M<=Mend)continue;
         const t=n.t,w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
+        if(opt&&opt.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?null:n.ft*FT,z,t,opt.cloud)||B.cloudF(F,p[0],p[1],z,t+dt*1000)>=opt.cloud.cov))continue;
         const g=elevAt(p[0],p[1]);if(z<g+300)continue;
         if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1);if(h.hard)continue}
         const land=isLand(p[0],p[1]),c={lat:p[0],lon:p[1],ft,M,t:t+dt*1000,par:n,sea:n.sea+(land===false?0.5:0),seaSeen:n.seaSeen||land===false,best:n.best,d:B.dist(lat0,lon0,p[0],p[1])};
@@ -95,6 +96,7 @@ function longSim(F,lat0,lon0,elev0,t0,o){
         const z=i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a,t=n.t,w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.inside&&!o.inside(p[0],p[1]))continue;
+        if(o.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?elev0:n.alt,a,t,o.cloud)||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
         const g=terr(p[0],p[1]);if(i>0&&a<g+o.clr)continue;
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
         next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:B.dist(lat0,lon0,p[0],p[1]),wn,g})}}

@@ -59,7 +59,7 @@ async function run(){
     const res=[];
     for(let i=0;i<starts.length;i++){
       A.msg='Berechne '+starts[i].S.n+' · Start '+(i+1)+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen) …';render();await yieldUI();
-      const S=starts[i].S,r=B.simulate({F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:P.maxH,ceil:P.ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx});
+      const S=starts[i].S,r=B.simulate({cloud:W.cloudOpt(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil:P.ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx});
       r.i=i;r.site=S;r.sv=A.ssurf&&A.ssurf[S.id]?B.evalHour(A.ssurf[S.id],r.t0,SET.th):null;res.push(r);
     }
     /* Wetter am Landeort (Nebel, Bodenwind): ein gebündelter Abruf je 8 Punkte */
@@ -96,15 +96,19 @@ function altChart(r){
   let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" class="chart" role="img" aria-label="Höhenprofil">';
   for(let z=0;z<=ym;z+=1000)s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(z)+'" y2="'+Y(z)+'" stroke="rgba(127,142,163,.3)"/><text x="4" y="'+(Y(z)+4)+'" font-size="10" fill="var(--mut)">'+z+' m</text>';
   for(let h=0;h<=T;h+=T>8?2:1)s+='<text x="'+X(t0+h*3600000)+'" y="'+(Hh-7)+'" font-size="10" text-anchor="middle" fill="var(--mut)">'+fHM(t0+h*3600000)+'</text>';
+  /* Wolken entlang des Fahrwegs (Bedeckung je 200 m aus dem Windfeld des Modells) */
+  {const F=A.grid&&A.grid[P.model+(eastOn()?'|E':'')],cov=(W.SET.cloud&&W.SET.cloud.cov)||60;if(F&&F.cl)for(let i=0;i<p.length;i++){const n=p[i],x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
+    for(let z=200;z<ym;z+=200){const cc=B.cloudF(F,n.lat,n.lon,z,n.t);if(cc<15)continue;const dense=cc>=cov;
+      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(z+100).toFixed(1)+'" height="'+Math.max(1,Y(z-100)-Y(z+100)).toFixed(1)+'" fill="'+(dense?'#4b5563':'#8b95a3')+'" fill-opacity="'+(0.15+0.7*Math.pow(cc/100,1.3)).toFixed(2)+'" data-tip="'+esc('<b>Wolken '+Math.round(cc)+' %</b>'+(dense?' – in Wolken':'')+'<br>'+(z-100)+'–'+(z+100)+' m · '+fHM(n.t))+'"/>'}}}
   /* Lufträume über dem Fahrweg (alle aktiven Kategorien) */
   if(A.idx)for(let i=0;i<p.length;i++){const n=p[i],g=B.elev(n.lat,n.lon,false)||0,x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
     for(const z of B.zonesAt(A.idx,n.lat,n.lon)){if(!B.inZ(z,n.lat,n.lon,0))continue;const fl=z.fa?g+z.f:z.f,ch=Math.min(z.ca?g+z.c:z.c,ym);if(fl>=ym)continue;
-      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(ch).toFixed(1)+'" height="'+Math.max(1,Y(fl)-Y(ch)).toFixed(1)+'" fill="'+(z.sev==='hard'?'rgba(207,46,34,.28)':'rgba(185,122,0,.2)')+'"><title>'+esc(z.n)+'</title></rect>'}}
+      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(ch).toFixed(1)+'" height="'+Math.max(1,Y(fl)-Y(ch)).toFixed(1)+'" fill="'+(z.sev==='hard'?'rgba(207,46,34,.28)':'rgba(185,122,0,.2)')+'" data-tip="'+esc(window.BWF&&window.BWF.airTip?window.BWF.airTip(z,fl,z.ca?g+z.c:z.c):z.n)+'"/>'}}
   let tr='M'+X(t0)+','+Y(0)+' ',en='';p.forEach((n,i)=>{const x=X(n.t).toFixed(1);tr+='L'+x+','+Y(B.elev(n.lat,n.lon,false)||0).toFixed(1)+' ';const m=B.terrMax(n.lat,n.lon);if(m!=null)en+=(en?'L':'M')+x+','+Y(m).toFixed(1)+' '});tr+='L'+X(p[p.length-1].t)+','+Y(0)+' Z';
   s+='<path d="'+tr+'" fill="#8a7a6a" opacity=".6"/><path d="'+en+'" fill="none" stroke="#8a7a6a" stroke-dasharray="3 3"/>';
   s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(P.ceil)+'" y2="'+Y(P.ceil)+'" stroke="var(--no)" stroke-dasharray="6 4"/><text x="'+(Wd-12)+'" y="'+(Y(P.ceil)-3)+'" font-size="10" text-anchor="end" fill="var(--no)">Limit '+P.ceil+' m</text>';
   for(let i=1;i<p.length;i++)s+='<line x1="'+X(p[i-1].t).toFixed(1)+'" y1="'+Y(p[i-1].alt).toFixed(1)+'" x2="'+X(p[i].t).toFixed(1)+'" y2="'+Y(p[i].alt).toFixed(1)+'" stroke="'+altColor(p[i].alt)+'" stroke-width="3.2" stroke-linecap="round"/>';
-  return s+'</svg><div class="note">Braun = Modellgelände unter dem Fahrweg (~2 km Raster, Gipfel sind in Wirklichkeit höher), gestrichelt = konservative Hülle (Maximum im Umkreis ~4 km). Rot/gelb hinterlegt = harte bzw. Freigabe-Lufträume über dem Fahrweg.</div>';
+  return s+'</svg><div class="note">Braun = Modellgelände unter dem Fahrweg (~2 km Raster, Gipfel sind in Wirklichkeit höher), gestrichelt = konservative Hülle (Maximum im Umkreis ~4 km). Rot/gelb hinterlegt = harte bzw. Freigabe-Lufträume über dem Fahrweg, grau = Wolken (dunkel = in Wolken). Maus auf Luftraum oder Wolke zeigt Details mit Funkstelle und Frequenz.</div>';
 }
 
 function render(){
@@ -220,9 +224,9 @@ function renderInfo(){
 
 /* ---------- Start ---------- */
 function showTab(id){
-  if(!['region','alpen','weit','gas','annahmen'].includes(id))id='region';
+  if(!['region','alpen','weit','gas','setup','annahmen'].includes(id))id='region';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
-  ['region','alpen','weit','gas','annahmen'].forEach(t=>$('#t-'+t).hidden=t!==id);
+  ['region','alpen','weit','gas','setup','annahmen'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if(id==='setup'&&window.BWS)window.BWS.render();
   if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA)W.mapA.resize();if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
 }
 async function getJSON(f){const r=await fetch(f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()}

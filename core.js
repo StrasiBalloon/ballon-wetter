@@ -55,7 +55,7 @@ const windVars=pl=>[].concat(...AGL.map(a=>['wind_speed_'+a+'m','wind_direction_
 const FC='https://api.open-meteo.com/v1/forecast?';
 function urlSurface(sites){return FC+qs({latitude:sites.map(s=>s.lat).join(','),longitude:sites.map(s=>s.lon).join(','),hourly:SURF.join(','),daily:'sunrise,sunset',forecast_days:8,wind_speed_unit:'kmh',timezone:TZ})}
 function urlProfile(s){return FC+qs({latitude:s.lat,longitude:s.lon,hourly:windVars(PL_PROF).concat(PL_PROF.map(p=>'cloud_cover_'+p+'hPa'),['freezing_level_height','cloud_cover_low','cloud_cover_mid','cloud_cover_high']).join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:TZ})}
-function urlField(pts,model,pl){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:windVars(pl).join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'})}
+function urlField(pts,model,pl){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:windVars(pl).concat(pl.map(p=>'cloud_cover_'+p+'hPa')).join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'})}
 const FOG_PL=[1000,975,950,925,900,850];
 function urlLanding(pts){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:['temperature_2m','dew_point_2m','relative_humidity_2m','visibility','cloud_cover_low','precipitation','wind_speed_10m','wind_gusts_10m','wind_direction_10m'].concat(...FOG_PL.map(p=>['relative_humidity_'+p+'hPa','geopotential_height_'+p+'hPa'])).join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'})}
 
@@ -111,6 +111,11 @@ function buildField(rows,lats,lons,pl){
     for(let i=0;i<nh;i++){const p=buildProfile(S,i,pl);if(!p.npl||p.length<2)F.valid[i]=0;
       for(let k=0;k<NZ;k++){const w=profAt(p,k*DZ);tb[(i*NZ+k)*2]=w[0];tb[(i*NZ+k)*2+1]=w[1]}}
     F.tab[iy][ix]=tb;
+    /* Wolkenbedeckung je Höhe (aus cloud_cover_<p>hPa, falls abgefragt) */
+    if(pl.some(q=>S.h['cloud_cover_'+q+'hPa'])){F.cl=F.cl||[];F.cl[iy]=F.cl[iy]||[];const cb=new Uint8Array(nh*NZ);
+      for(let i=0;i<nh;i++){const pts=[];for(const q of pl){const g=S.h['geopotential_height_'+q+'hPa'],c=S.h['cloud_cover_'+q+'hPa'];if(g&&c&&g[i]!=null&&c[i]!=null)pts.push([g[i],c[i]])}
+        if(pts.length){pts.sort((a,b)=>a[0]-b[0]);for(let k=0;k<NZ;k++)cb[i*NZ+k]=Math.round(scal(pts,k*DZ))}}
+      F.cl[iy][ix]=cb}
   })});
   let a=-1,b=-1;for(let i=0;i<nh;i++)if(F.valid[i]){if(a<0)a=i;b=i}
   F.tv0=a<0?Infinity:F.t0+a*3600000;F.tv1=b<0?-Infinity:F.t0+b*3600000;
@@ -144,6 +149,22 @@ function windF(F,lat,lon,z,t){
   }
   return[u,v];
 }
+/* Wolkenbedeckung (%) am Ort/Höhe (m MSL)/Zeit; 0, wenn das Feld keine Wolkendaten hat */
+function cloudF(F,lat,lon,z,t){
+  if(F.blend)F=F.blend[0].F;if(!F.cl)return 0;
+  const ny=F.lats.length,nx=F.lons.length;
+  const fy=ny>1?clamp((lat-F.lats[0])/(F.lats[1]-F.lats[0]),0,ny-1.001):0,iy=fy|0,wy=fy-iy;
+  const fx=nx>1?clamp((lon-F.lons[0])/(F.lons[1]-F.lons[0]),0,nx-1.001):0,ix=fx|0,wx=fx-ix;
+  const fh=clamp((t-F.t0)/3600000,0,F.nh-1.001),ih=fh|0,wh=fh-ih,k=clamp(Math.round(z/DZ),0,NZ-1);
+  const y1=Math.min(iy+1,ny-1),x1=Math.min(ix+1,nx-1);let c=0;
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++){const wab=(a?wy:1-wy)*(b?wx:1-wx);if(!wab)continue;const row=F.cl[a?y1:iy];const cb=row&&row[b?x1:ix];if(!cb)continue;
+    c+=wab*(cb[ih*NZ+k]*(1-wh)+cb[Math.min(ih+1,F.nh-1)*NZ+k]*wh)}
+  return c;
+}
+/* Wolkendicke (m), die beim Steigen/Sinken von z0 auf z1 durchfahren wird (Bedeckung ≥ cov %) */
+function cloudThru(F,lat,lon,z0,z1,t,cov){if(!F.cl&&!(F.blend&&F.blend[0].F.cl))return 0;const a=Math.min(z0,z1),b=Math.max(z0,z1);let m=0;for(let z=a;z<=b;z+=50)if(cloudF(F,lat,lon,z,t)>=cov)m+=50;return m}
+/* Prüfregel für alle Rechnungen: Fahrhöhe wolkenfrei, Durchsteigen höchstens thru m Wolke */
+function cloudBlock(F,lat,lon,zFrom,zTo,t,o){if(!o)return false;if(cloudF(F,lat,lon,zTo,t)>=o.cov)return true;return zFrom!=null&&Math.abs(zTo-zFrom)>40&&cloudThru(F,lat,lon,zFrom,zTo,t,o.cov)>o.thru}
 const fieldCovers=(F,t0,t1)=>t0>=F.tv0-1&&t1<=F.tv1+3600000;
 function fieldOutside(F,lat,lon){return lat<F.lats[0]||lat>F.lats[F.lats.length-1]||lon<F.lons[0]||lon>F.lons[F.lons.length-1]}
 
@@ -179,10 +200,12 @@ function flight(wind,ground,lat0,lon0,elev0,t0,P){
 function compare(models,lat0,lon0,alts,t0,durMin){
   const rows=alts.map(z=>{
     const ends=models.map(m=>{const p=traj((a,b,c,d)=>windF(m.F,a,b,c,d),lat0,lon0,z,t0,durMin),e=p[p.length-1];return{id:m.id,path:p,e,d:dist(lat0,lon0,e.lat,e.lon),br:bearing(lat0,lon0,e.lat,e.lon)}});
+    /* Wolken: höchste Bedeckung entlang der Wege auf dieser Höhe */
+    let cl=0;for(let q=0;q<ends.length;q++){const F=models[q].F;for(const pp of ends[q].path)cl=Math.max(cl,cloudF(F,pp.lat,pp.lon,z,t0+(pp.min||0)*60000))}
     let sep=0,dsp=0;for(let a=0;a<ends.length;a++)for(let c=a+1;c<ends.length;c++){sep=Math.max(sep,dist(ends[a].e.lat,ends[a].e.lon,ends[c].e.lat,ends[c].e.lon));if(ends[a].d>1.5&&ends[c].d>1.5)dsp=Math.max(dsp,angDiff(ends[a].br,ends[c].br))}
     const mean=ends.reduce((s,x)=>s+x.d,0)/(ends.length||1);
     const lv=ends.length<2?1:sep<=Math.max(3,0.35*mean)?0:sep<=Math.max(6,0.7*mean)?1:2;
-    return{z,ends,sep,mean,dsp,lv};
+    return{z,ends,sep,mean,dsp,lv,cl};
   });
   return{rows,lv:rows.reduce((m,r)=>Math.max(m,r.lv),0)};
 }
@@ -423,7 +446,7 @@ function descend(o,n){
 function simulate(o){
   const F=o.F,dt=600,pl=o.plain,sunSet=o.sunSet,tLim=Math.min(o.t0+o.maxH*3600000,sunSet-o.sunBuf*60000),N=Math.floor((tLim-o.t0)/600000);
   const root={lat:o.lat,lon:o.lon,alt:o.elev+10,t:o.t0,par:null,pen:0,d:pl.d(o.lat,o.lon),mx:o.elev+10};root.s=root.d;
-  let beam=[root];const cand=[];let best=root,pruneT=0,pruneZ=0;
+  let beam=[root];const cand=[];let best=root,pruneT=0,pruneZ=0,pruneC=0;
   for(let k=1;k<=N;k++){
     const nx=new Map();
     for(const n of beam){
@@ -432,6 +455,7 @@ function simulate(o){
         const a=clamp(n.alt+j*300,o.elev+10,o.ceil);if(a===last)continue;last=a;
         const w=windF(F,n.lat,n.lon,(n.alt+a)/2,n.t+dt*500),p=advance(n.lat,n.lon,w[0],w[1],dt),lat=p[0],lon=p[1];
         if(!pl.inside(lat,lon))continue;
+        if(o.cloud&&(cloudBlock(F,n.lat,n.lon,n.alt,a,n.t,o.cloud)||cloudF(F,lat,lon,a,n.t+dt*1000)>=o.cloud.cov)){pruneC=(pruneC||0)+1;continue}
         const g=elev(lat,lon,false);if(g==null)continue;
         const flat=pl.isFlat(lat,lon),tm=flat?g:(terrMax(lat,lon)||g);
         /* Überhöhung über Bergen wächst mit dem Wind auf Gipfelhöhe (Turbulenz, Lee): wk m je km/h (Standard 15), mind. clr, max. 1500 m */
@@ -462,14 +486,14 @@ function simulate(o){
   if(!ok){chosen=best;land={pts:[],end:best,warn:[],ok:false};
     const top=Object.entries(reasons).sort((a,b)=>b[1]-a[1])[0];
     why=top?top[0]:(best.d>6?'flaches Gelände in Italien nicht erreicht (noch '+Math.round(best.d)+' km)':'keine zulässige Landung gefunden');
-    if(beam.length===0||best===root)why='kein zulässiger Weg (Gelände/Luftraum/Windfeld)'}
+    if(beam.length===0||best===root)why=pruneC>pruneT+pruneZ?'kein wolkenfreier Weg (Wolken in Fahrhöhe)':'kein zulässiger Weg (Gelände/Luftraum/Windfeld)'}
   const path=[];for(let n=chosen;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,tw:n.tw,rq:n.rq,tm:n.tm,mt:n.mt});path.reverse();
   land.pts.forEach(p=>path.push(p));
   const warns=new Set(land.warn);path.forEach(p=>{if(p.wn)p.wn.forEach(x=>warns.add(x))});
   for(let i=0;i<path.length;i++){const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],s=(b.t-a.t)/1000||1;path[i].u=(b.lon-a.lon)*111320*Math.cos(path[i].lat*R)/s;path[i].v=(b.lat-a.lat)*111320/s;path[i].it=isIt(path[i].lat,path[i].lon)}
   const e=path[path.length-1],itN=path.find(p=>p.it),mtP=path.filter(p=>p.mt);
   return{needMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm+p.rq)):0,twMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tw)):0,rqMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.rq)):0,topMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm)):0,t0:o.t0,ok,why,path,end:e,sunSet,tLim,warns:[...warns],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),dur:e.t-o.t0,itAfter:itN?itN.t-o.t0:null,dBest:best.d,depth:ok?land.depth:null,
-    dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ}};
+    dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ,pruneC}};
 }
 function gpx(name,path){
   const x=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
@@ -523,6 +547,6 @@ function osmParseApi(j){
 }
 
 root.B={blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

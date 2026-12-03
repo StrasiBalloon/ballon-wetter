@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="airv" content="2026-12-03">
+<meta name="airv" content="2026-12-03b">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GNG Ballooning Hot Air and Gasballoon</title>
 <link rel="icon" type="image/png" href="favicon.png">
@@ -141,13 +141,15 @@ footer.bb img{height:64px;width:auto}
 footer.bb b{color:var(--acc2)}
 @media(max-width:640px){header{padding:8px 10px;gap:8px}header .logo{height:36px}header .bt{font-size:15.5px}header .bs{display:none}nav{padding:0 6px}nav button{padding:10px 10px 8px}main{padding:12px 8px 32px}}
 .good{color:#18864b;font-weight:600}.bad{color:#c0392b;font-weight:600}
+#svgtip{position:fixed;z-index:9999;max-width:330px;background:#fff;color:#111;border:1px solid #c8d3e0;border-left:4px solid var(--acc,#007fd1);border-radius:8px;padding:8px 10px;font:12px/1.45 system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.2);pointer-events:none}
+@media (prefers-color-scheme:dark){#svgtip{background:#1d2430;color:#eef2f7;border-color:#3a4658}}
+[data-tip]{cursor:help}
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><img class="logo" src="logo_mark.png" alt="Blaser Ballooning"><div><div class="bt">Blaser <span>Ballooning</span></div><div class="bs">Wetter &amp; Fahrtplanung · Hasle-Rüegsau</div></div></div>
   <div id="stat">Starte …</div>
-  <label class="note" title="Woher die Wetterdaten kommen">Quelle <select id="src"><option value="parallel">Parallel Search (gratis), bei Überlastung Firecrawl</option><option value="auto">Firecrawl, bei leerem Guthaben Parallel</option><option value="firecrawl">nur Firecrawl</option></select></label>
   <button id="reload" class="pri">Wetter neu laden</button>
 </header>
 <div class="bandline"></div>
@@ -157,11 +159,11 @@ footer.bb b{color:var(--acc2)}
   <button data-tab="alpen">Alpenüberquerung</button>
   <button data-tab="weit">Weitfahrt</button>
   <button data-tab="gas">Gasballon</button>
+  <button data-tab="setup">Einstellungen</button>
   <button data-tab="annahmen">Annahmen &amp; Grenzen</button>
 </nav>
 <main>
   <section id="t-region">
-    <div id="r-out"></div>
     <div id="r-head"></div>
     <div class="card"><div id="r-traj"></div><div id="r-map"></div><div id="r-foot"></div></div>
     <div id="r-stn"></div>
@@ -184,6 +186,7 @@ footer.bb b{color:var(--acc2)}
     <div class="card"><h2 id="g-maptitle">Karte</h2><div id="g-map"></div><div class="note">Lufträume (openAIP): rot = Klasse A / Verbotszone (wird gemieden), orange = Beschränkungsgebiet (Aktivierung prüfen), blau = Kontrollzone / TMA (Freigabe). Fahrt in der Tabelle antippen für Wetter und Vertikalprofil.</div></div>
     <div id="g-detail"></div>
   </section>
+  <section id="t-setup" hidden><div id="s-main"></div><div id="s-keys"></div></section>
   <section id="t-annahmen" hidden></section>
 </main>
 <footer class="bb"><img src="logo_full.png" alt="Blaser swiss – worldwide since 1989"><div><b>Blaser Ballooning</b> · Blaser Swisslube, Hasle-Rüegsau<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.</div></footer>
@@ -196,5 +199,6 @@ footer.bb b{color:var(--acc2)}
 <script src="app.js"></script>
 <script src="far.js"></script>
 <script src="alps.js"></script>
+<script src="setup.js"></script>
 </body>
 </html>

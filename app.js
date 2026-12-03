@@ -30,6 +30,13 @@ const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k
   set(k,v){for(const pre of[null,'bw2c|','bw2o|']){if(pre)LS.keys(pre).forEach(LS.del);try{localStorage.setItem(k,v);return true}catch(e){}}return false}};
 const SET=Object.assign({th:Object.assign({},B.TH0),wald:[47.16161,7.76475],auto:true,A:{ceil:6000,maxH:6,sunBuf:30,fogBase:200,clr:300,margin:2,desc:2.5,flatMax:350,step:60,model:'best_match',cat:Object.fromEntries(B.CATS.map(c=>[c[0],c[2]]))}},(()=>{try{return JSON.parse(LS.get('bw2set'))||{}}catch(e){return{}}})());
 SET.th=Object.assign({},B.TH0,SET.th);
+/* Wolkenregel für alle Rechnungen: Fahrhöhe wolkenfrei (Bedeckung unter cov %), Durchsteigen höchstens thru m */
+SET.cloud=Object.assign({on:true,cov:60,thru:300},SET.cloud);
+/* Heissluftballon: Hülle und Gasvorrat; Fahrzeit aus dem Vorrat begrenzt alle Heissluft-Rechnungen */
+SET.hot=Object.assign({vol:4250,cyl:4,cylKg:20,burn:30,res:20,useFuel:false},SET.hot);
+const hotEnd=()=>{const h=SET.hot;return h.burn>0?h.cyl*h.cylKg*(1-h.res/100)/h.burn:99};
+const hotMaxH=x=>SET.hot&&SET.hot.useFuel?Math.min(x,hotEnd()):x;
+const cloudOpt=()=>SET.cloud&&SET.cloud.on?{cov:+SET.cloud.cov||60,thru:+SET.cloud.thru||0}:null;
 SET.std=Object.assign({lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.5},SET.std);
 const saveSet=()=>LS.set('bw2set',JSON.stringify(SET.mbKey==='@server'?Object.assign({},SET,{mbKey:undefined}):SET));
 if(!SET.src||SET.srcV!==2){SET.src='parallel';SET.srcV=2}
@@ -101,7 +108,7 @@ async function scrapeOutside(url,maxAge){
         if(!free)ST.noDirect[host]=1;break}
     }}
   else dErr='direkter Abruf '+host+' vom Server gesperrt';
-  if(!SET.fcKey)throw{code:'direct',message:dErr+(ST.noDirect[host]?' – für diese Quelle oben unter „API-Schlüssel“ einen Firecrawl-Schlüssel eintragen':free?' – Open-Meteo erlaubt pro Minute nur eine begrenzte Zahl Abfragen; kurz warten und neu laden':'')};
+  if(!SET.fcKey)throw{code:'direct',message:dErr+(ST.noDirect[host]?' – für diese Quelle unter „Einstellungen“ einen Firecrawl-Schlüssel eintragen':free?' – Open-Meteo erlaubt pro Minute nur eine begrenzte Zahl Abfragen; kurz warten und neu laden':'')};
   try{return await fcApi(url,maxAge)}
   catch(e){throw{code:'direct',message:dErr+' · '+e.message}}
 }
@@ -262,7 +269,7 @@ function errText(e){
   const c=e&&e.code,m=String((e&&(e.message||e.text))||e||'');
   if(/Insufficient credits|out of credits|credits ran out/i.test(m)){const r=/resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(m);return'Firecrawl-Guthaben für heute aufgebraucht – keine neuen Wetterdaten abrufbar'+(r?' bis '+fDH(Date.parse(r[1]))+' Uhr':'')+'. Bereits geladene Daten (bis 12 h alt) werden weiter angezeigt. Ohne Wartezeit: ZIP-Version im Browser öffnen (holt die Daten direkt bei Open-Meteo, ohne Firecrawl) oder Firecrawl-Guthaben aufstocken.'}
   if(c==='no_parallel')return m;
-  if(c==='omlimit'||/API request limit exceeded/i.test(m))return'Open-Meteo-Abfragelimit erreicht ('+m.slice(0,120)+'). Gratis gelten 600 Abrufe pro Minute, 5000 pro Stunde und 10 000 pro Tag, gezählt nach Orten × Variablen'+(MCP?'; im Artefakt teilt sich der Connector-Server das Kontingent mit anderen Nutzern':'')+'. Abhilfe: oben unter „API-Schlüssel“ einen Open-Meteo-API-Schlüssel eintragen (kostenpflichtiges Abo, ohne Minuten-/Stundenlimit) oder später neu laden.';
+  if(c==='omlimit'||/API request limit exceeded/i.test(m))return'Open-Meteo-Abfragelimit erreicht ('+m.slice(0,120)+'). Gratis gelten 600 Abrufe pro Minute, 5000 pro Stunde und 10 000 pro Tag, gezählt nach Orten × Variablen'+(MCP?'; im Artefakt teilt sich der Connector-Server das Kontingent mit anderen Nutzern':'')+'. Abhilfe: unter „Einstellungen“ einen Open-Meteo-API-Schlüssel eintragen (kostenpflichtiges Abo, ohne Minuten-/Stundenlimit) oder später neu laden.';
   if(c==='both'){const cr=/Insufficient credits|out of credits|credits ran out/i.test(m);return'Beide Datenwege gerade nicht nutzbar: Parallel Search ist überlastet'+(cr?' und das Firecrawl-Guthaben für heute ist aufgebraucht':' und Firecrawl lieferte nicht')+'. In ein paar Minuten „Wetter neu laden“ drücken – oder die Web-Version strasiballoon.github.io/ballon-wetter öffnen (holt die Daten direkt bei Open-Meteo, ohne Connector). Details: '+m.slice(0,200)}
   if((c==='server_not_connected'||c==='not_granted'||c==='capability_disabled')&&(SET.src||'parallel')==='parallel')return'Parallel-Search-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Parallel Search“ hinzufügen (gratis, ohne Konto) und beim Laden den Zugriff erlauben.';
   if(c==='server_not_connected'||c==='no_mcp'||c==='not_granted'||c==='capability_disabled')return'Firecrawl-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Firecrawl“ verbinden und die Seite dort öffnen.';
@@ -370,7 +377,7 @@ async function loadMB(g,force){
     const F=B.buildField(rows,lats,lons,B.PL_MB);F.single=!n3;F.run=rows[0][0].run;
     fd.m.mb=F.tv0===Infinity?{err:'keine Höhenwinde in der Antwort'}:F;
   }catch(e){fd.m.mb={err:errText(e).replace('Fehler beim Laden: ','')}}
-  fd.mbBusy=false;renderTraj();const o=$('#r-out');if(o)o.innerHTML=outsideBox();
+  fd.mbBusy=false;renderTraj();const o=$('#s-keys');if(o)o.innerHTML=outsideBox();
 }
 function mbPanel(c){
   const m=c.fd&&c.fd.m.mb,has=!!SET.mbKey;
@@ -496,18 +503,31 @@ function pickWindow(){
   for(let d=0;d<S.daily.time.length;d++)for(const w of['am','pm']){const e=B.evalWin(S,d,w,SET.th);if(e&&!e.past){Q.day=d;Q.win=w;return}}
   Q.day=0;
 }
-function renderRegion(){renderHead();renderTraj();renderAir();renderRest();renderStations();renderStrasi();const o=$('#r-out');if(o)o.innerHTML=outsideBox()}
+/* API-Schlüssel (Reiter Einstellungen): Klicks seitenweit abfangen */
+function renderKeys(){const o=$('#s-keys');if(o)o.innerHTML=outsideBox();renderRegion()}
+document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
+    if(e.target.closest('#fcsave')){const k=($('#fckey').value||'').trim();if(k){SET.fcKey=k;delete ST.fcOff;ST.noDirect={};saveSet();mem.clear();loadRegion();loadStations(true);renderKeys()}return}
+    if(e.target.closest('#fcdel')){delete SET.fcKey;delete ST.fcOff;saveSet();renderKeys();return}
+    if(e.target.closest('#omsave')){const k=($('#omkey').value||'').trim();if(k){SET.omKey=k;saveSet();mem.clear();ST.open.keys=true;loadRegion();renderKeys()}return}
+    if(e.target.closest('#omdel')){delete SET.omKey;saveSet();ST.open.keys=true;renderKeys();return}
+    if(e.target.closest('#mbsave2')||e.target.closest('#mbdel2')){
+      const del=!!e.target.closest('#mbdel2'),k=($('#mbkey2').value||'').trim();
+      if(del)delete SET.mbKey;else if(k)SET.mbKey=k;else return;
+      saveSet();ST.open.mb=true;for(const id in ST.fields){if(ST.fields[id])delete ST.fields[id].m.mb}
+      const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderKeys();return}
+});
+function renderRegion(){renderHead();renderTraj();renderAir();renderRest();renderStations();renderStrasi();const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
 function outsideBox(){const inC=!!(window.claude&&window.claude.use);
   const fc=!!SET.fcKey,mb=!!SET.mbKey,mbm=(()=>{for(const k in ST.fields){const m=ST.fields[k]&&ST.fields[k].m&&ST.fields[k].m.mb;if(m)return m}return null})();
   const fcSt=!fc?'nicht eingetragen':ST.fcOff?'<span class="bad">gestört: '+esc(String(ST.fcOff).slice(0,90))+'</span>':ST.fcApiCalls?'<span class="good">aktiv – '+ST.fcApiCalls+' Abrufe</span>':'gespeichert';
   const mbSt=!mb?'nicht eingetragen':mbm&&mbm.err?'<span class="bad">'+esc(String(mbm.err).slice(0,90))+'</span>':mbm?'<span class="good">aktiv'+(mbm.run?' – Lauf '+esc(String(mbm.run)):'')+'</span>':'gespeichert – wird mit der Trajektorie geladen';
   const om=!!SET.omKey,omSt=!om?'nicht eingetragen – gratis Zugang mit Limits':'<span class="good">Kunden-Server aktiv</span>';
   const px=ST.proxy?'<div class="row"><b>Eigener Zwischenserver</b><span class="note"><span class="good">aktiv</span> – '+(ST.proxyCalls||0)+' Abrufe, davon '+(ST.proxyHits||0)+' aus dem gemeinsamen Speicher'+(ST.proxy.om?' · Open-Meteo-Abo auf dem Server':'')+(ST.proxy.mb?' · meteoblue auf dem Server':'')+(ST.proxyErr?' · <span class="bad">'+esc(ST.proxyErr)+'</span>':'')+'</span></div>':'';
-  return'<details class="card" data-open="keys"'+(ST.open.keys||!inC?' open':'')+'><summary>API-Schlüssel'+(ST.proxy?' · Zwischenserver aktiv':'')+'</summary>'+px+
+  return'<div class="card"><h2>Datenquellen &amp; API-Schlüssel'+(ST.proxy?' · Zwischenserver aktiv':'')+'</h2>'+(inC?'<div class="row"><label>Abruf im Artefakt über <select id="src2">'+[['parallel','Parallel Search (gratis), bei Überlastung Firecrawl'],['auto','Firecrawl, bei leerem Guthaben Parallel'],['firecrawl','nur Firecrawl']].map(o=>'<option value="'+o[0]+'"'+((SET.src||'parallel')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label></div>':'')+px+
   '<div class="row"><label>Open-Meteo <input id="omkey" type="password" autocomplete="off" placeholder="'+(om?'gespeichert (••••)':'Open-Meteo API-Key (Abo)')+'" style="width:200px"></label><button id="omsave" class="pri">Speichern &amp; laden</button>'+(om?'<button id="omdel">Löschen</button>':'')+'<span class="note">'+omSt+'</span></div>'+
   (inC?'':'<div class="row"><label>Firecrawl <input id="fckey" type="password" autocomplete="off" placeholder="'+(fc?'gespeichert (••••)':'fc-…')+'" style="width:200px"></label><button id="fcsave" class="pri">Speichern &amp; laden</button>'+(fc?'<button id="fcdel">Löschen</button>':'')+'<span class="note">'+fcSt+'</span></div>')+
   '<div class="row"><label>meteoblue <input id="mbkey2" type="password" autocomplete="off" placeholder="'+(mb?'gespeichert (••••)':'meteoblue API-Key')+'" style="width:200px"></label><button id="mbsave2" class="pri">Speichern &amp; laden</button>'+(mb?'<button id="mbdel2">Löschen</button>':'')+'<span class="note">'+mbSt+'</span></div>'+
-  '<div class="note"><b>Open-Meteo</b> ist gratis nur für nicht-kommerzielle Nutzung und mit Limits (600 Abrufe/Minute, 5000/Stunde, 10 000/Tag je IP-Adresse, gewichtet nach Orten × Variablen). Mit einem Abo-Schlüssel nutzt das Tool den Kunden-Server ohne Minuten- und Stundenlimit'+(inC?' (der Schlüssel steht dann in der Abrufadresse und läuft über den Connector)':'')+'. '+(inC?'</div>':'')+(inC?'':'Open-Meteo und meteoblue holt die Seite direkt (meteoblue kostet nur meteoblue-Credits). Firecrawl wird nur für Quellen gebraucht, die den direkten Abruf aus dem Browser sperren – vor allem die Messstationen von ballonfrieden.ch und damit das Strasi-Modell. Die Schlüssel bleiben nur in diesem Browser gespeichert und werden nirgends hochgeladen. meteoblue erscheint als fünftes Modell im Trajektorienvergleich (Einstellungen dort unter „meteoblue als fünftes Modell“).</div>')+'</details>'}
+  '<div class="note"><b>Open-Meteo</b> ist gratis nur für nicht-kommerzielle Nutzung und mit Limits (600 Abrufe/Minute, 5000/Stunde, 10 000/Tag je IP-Adresse, gewichtet nach Orten × Variablen). Mit einem Abo-Schlüssel nutzt das Tool den Kunden-Server ohne Minuten- und Stundenlimit'+(inC?' (der Schlüssel steht dann in der Abrufadresse und läuft über den Connector)':'')+'. '+(inC?'</div>':'')+(inC?'':'Open-Meteo und meteoblue holt die Seite direkt (meteoblue kostet nur meteoblue-Credits). Firecrawl wird nur für Quellen gebraucht, die den direkten Abruf aus dem Browser sperren – vor allem die Messstationen von ballonfrieden.ch und damit das Strasi-Modell. Die Schlüssel bleiben nur in diesem Browser gespeichert und werden nirgends hochgeladen. meteoblue erscheint als fünftes Modell im Trajektorienvergleich (Einstellungen dort unter „meteoblue als fünftes Modell“).</div>')+'</div>'}
 function renderHead(){
   const el=$('#r-head');
   if(ST.surfErr){el.innerHTML='<div class="box l2">'+esc(errText(ST.surfErr))+'</div>';return}
@@ -598,8 +618,8 @@ function renderTraj(){
   let f='<div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
   if(out)f+='<div class="box l1">Mindestens eine Trajektorie verlässt das geladene Windfeld (±33 km um den Startplatz); dahinter ist der Wind des Rasterrands eingefroren.</div>';
   if(hasP){const sh=B.shear(P,clamp(Math.round((t0-P.t[0])/3600000),0,P.t.length-1));f+='<div class="note">Richtungsscherung Boden–1500 m: '+Math.round(sh)+'°'+(sh>=100?' – Boxfahrt/Rückkehr Richtung Startplatz denkbar.':'.')+'</div>'}
-  if(cmp){f+='<details '+(ST.open.cmp?'open':'')+' data-open="cmp" style="margin-top:8px"><summary>Modellvergleich je Höhe (Endpunkte nach '+Q.dur+' min)</summary><div class="tw"><table><tr><th>Höhe</th>'+avail.map(m=>'<th>'+m.n+'</th>').join('')+'<th>Streuung</th><th>Richtungsspanne</th><th>Urteil</th></tr>'+
-    cmp.rows.map((r,i)=>'<tr><td>+'+cOffs[i]+' m ('+Math.round(r.z)+' m)</td>'+r.ends.map(e=>'<td>'+e.d.toFixed(1)+' km'+(e.d>=1?' nach '+B.rose(e.br):'')+'</td>').join('')+'<td>'+r.sep.toFixed(1)+' km</td><td>'+Math.round(r.dsp)+'°</td><td><span class="chip l'+r.lv+'">'+['einig','mässig','uneinig'][r.lv]+'</span></td></tr>').join('')+
+  if(cmp){f+='<details '+(ST.open.cmp?'open':'')+' data-open="cmp" style="margin-top:8px"><summary>Modellvergleich je Höhe (Endpunkte nach '+Q.dur+' min)</summary><div class="tw"><table><tr><th>Höhe</th>'+avail.map(m=>'<th>'+m.n+'</th>').join('')+'<th>Streuung</th><th>Richtungsspanne</th><th>Urteil</th><th>Wolken</th></tr>'+
+    cmp.rows.map((r,i)=>'<tr><td>+'+cOffs[i]+' m ('+Math.round(r.z)+' m)</td>'+r.ends.map(e=>'<td>'+e.d.toFixed(1)+' km'+(e.d>=1?' nach '+B.rose(e.br):'')+'</td>').join('')+'<td>'+r.sep.toFixed(1)+' km</td><td>'+Math.round(r.dsp)+'°</td><td><span class="chip l'+r.lv+'">'+['einig','mässig','uneinig'][r.lv]+'</span></td><td>'+(r.cl==null?'–':'<span class="chip l'+(r.cl>=(SET.cloud.cov||60)?2:r.cl>=30?1:0)+'">'+(r.cl>=(SET.cloud.cov||60)?'in Wolken':r.cl>=30?'Wolkenfetzen':'frei')+' '+Math.round(r.cl)+' %</span>')+'</td></tr>').join('')+
     '</table></div><div class="note">Gerechnet je Modell mit einem räumlichen Windfeld (3×3 Punkte, ±0,30° / ±0,45° um den Startplatz, bodennahe Winde 10–180 m + Druckflächen bis 600 hPa), 2-min-Schritte. „einig“: Endpunkte ≤ 35 % der Fahrstrecke (min. 3 km) auseinander; „mässig“: ≤ 70 % (min. 6 km).'+
     (c.fd?' Nicht verfügbar: '+(MODELS.filter(m=>!avail.some(a=>a.id===m[0])&&(m[0]!=='mb'||c.fd.m.mb)).map(m=>m[1]+(c.fd.m[m[0]]&&c.fd.m[m[0]].err?' ('+esc(c.fd.m[m[0]].err)+')':' (Zeitraum)')).join(', ')||'–')+'.':'')+'</div></details>'}
   f+=mbPanel(c);
@@ -660,15 +680,6 @@ function bindRegion(){
       const del=!!e.target.closest('#mbdel'),k=($('#mbkey').value||'').trim();
       if(del){delete SET.mbKey}else{if(k)SET.mbKey=k;SET.mbDomain=$('#mbdom').value;SET.mbGrid=+$('#mbgrid').value}
       saveSet();ST.open.mb=true;const s=siteOf(Q.site);if(s){const g=groupOf(s);if(ST.fields[g.id]){if(del){delete ST.fields[g.id].m.mb;renderTraj()}else loadMB(g,true)}}return}
-    if(e.target.closest('#fcsave')){const k=($('#fckey').value||'').trim();if(k){SET.fcKey=k;delete ST.fcOff;ST.noDirect={};saveSet();mem.clear();loadRegion();loadStations(true)}return}
-    if(e.target.closest('#fcdel')){delete SET.fcKey;delete ST.fcOff;saveSet();renderRegion();return}
-    if(e.target.closest('#omsave')){const k=($('#omkey').value||'').trim();if(k){SET.omKey=k;saveSet();mem.clear();ST.open.keys=true;loadRegion()}return}
-    if(e.target.closest('#omdel')){delete SET.omKey;saveSet();ST.open.keys=true;renderRegion();return}
-    if(e.target.closest('#mbsave2')||e.target.closest('#mbdel2')){
-      const del=!!e.target.closest('#mbdel2'),k=($('#mbkey2').value||'').trim();
-      if(del)delete SET.mbKey;else if(k)SET.mbKey=k;else return;
-      saveSet();ST.open.mb=true;for(const id in ST.fields){if(ST.fields[id])delete ST.fields[id].m.mb}
-      const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderRegion();return}
     if(e.target.closest('#stnload')){loadStations(true);return}
     if(e.target.closest('#strasirun')){runStrasi();return}
     {const r=e.target.closest('[data-mtnreset]');if(r){if(SET.mtn)delete SET.mtn[r.dataset.mtnreset];saveSet();for(const S of ST.surf)if(S.id===r.dataset.mtnreset)S.mtn=mtnCfg(S.id);ST.open.th=true;renderRegion();return}}
@@ -698,9 +709,15 @@ function fbar(key,o){const f=SET.filt[key]||{},sel=(k,opts)=>'<select data-flt="
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.flt)return;e.stopPropagation();const[key,k]=t.dataset.flt.split('|'),f=SET.filt[key]=SET.filt[key]||{};
   f[k]=t.type==='checkbox'?t.checked:t.value;saveSet();sortRender[key]&&sortRender[key]()},true);
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-fltreset]');if(!t)return;e.stopPropagation();delete SET.filt[t.dataset.fltreset];saveSet();sortRender[t.dataset.fltreset]&&sortRender[t.dataset.fltreset]()},true);
-window.BW={omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
-(()=>{const s=$('#src');if(!s)return;if(!(window.claude&&window.claude.use)){const l=s.closest&&s.closest('label');if(l)l.hidden=true;return}
-  s.value=SET.src||'parallel';s.onchange=()=>{SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')}})();
+document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});
 })();
+
+/* Mouseover für Diagramme: jedes Element mit data-tip zeigt einen Hinweis (Maus: beim Überfahren, Touch: beim Antippen) */
+(function(){if(typeof document==='undefined'||!document.body||!document.body.appendChild||!document.createElement)return;const tip=document.createElement('div');tip.id='svgtip';tip.hidden=true;document.body.appendChild(tip);
+  const show=(el,x,y)=>{tip.innerHTML=el.getAttribute('data-tip');tip.hidden=false;const r=tip.getBoundingClientRect?tip.getBoundingClientRect():{width:200,height:60};let L=x+14,T=y+14;if(L+r.width>innerWidth-8)L=Math.max(4,x-r.width-14);if(T+r.height>innerHeight-8)T=Math.max(4,y-r.height-14);tip.style.left=L+'px';tip.style.top=T+'px'};
+  document.addEventListener('mousemove',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-tip]');if(el)show(el,e.clientX,e.clientY);else tip.hidden=true});
+  document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-tip]');if(el)show(el,e.clientX,e.clientY);else tip.hidden=true});
+  document.addEventListener('scroll',()=>{tip.hidden=true},true)})();
