@@ -220,7 +220,7 @@ function renderInfo(){
   '<h3>Sicherheit</h3><ul><li>Föhn Lugano–Zürich ab ±4 hPa, Leewellen, Vereisung, Sauerstoff (EASA), DABS (täglich, nur CH).</li></ul>'+
   '<h3>Luftraum</h3><ul><li>openAIP, Stand '+esc(air?air.stand:'–')+', täglich 03:00 aktualisiert. Kein amtliches AIP, ohne NOTAM ausserhalb CH.</li></ul>'+
   '<h3>Landeraum</h3><ul><li>OpenStreetMap: freie Felder, Wald, Wasser, Siedlung, Schutzgebiete, Leitungen, Wege. Vor Ort beurteilen.</li></ul>'+
-  '<h3>Daten</h3><ul><li>Gemeinsamer Speicher für alle Nutzer, frische Daten lädt nur der Admin. Windfelder: Region ~8 km, Alpen ~17 km.</li><li>Quellen: Open-Meteo, MeteoSchweiz, openAIP (CC BY-NC 4.0), OpenStreetMap, Kartenkacheln © OpenStreetMap / OpenTopoMap.</li></ul></div>';
+  '<h3>Daten</h3><ul><li>Gemeinsamer Speicher für alle Nutzer, frische Daten lädt nur der Admin. Windfelder: Region ~8 km, Alpen ~17 km.</li><li>Version '+(window.BW_VER?window.BW_VER.v+' vom '+window.BW_VER.d.split('-').reverse().join('.'):'?')+'.</li><li>Quellen: Open-Meteo, MeteoSchweiz, openAIP (CC BY-NC 4.0), OpenStreetMap, Kartenkacheln © OpenStreetMap / OpenTopoMap.</li></ul></div>';
 }
 
 /* ---------- Start ---------- */

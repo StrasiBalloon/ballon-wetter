@@ -1,8 +1,11 @@
-/* Ballon-Wetter v2 – Daten laden, Oberfläche. Rechenkern: core.js (B), Karte: map.js (VMap, MapData). */
+/* Versionsnummer: bei jeder Veröffentlichung erhöhen (auch C in sw.js). */
+window.BW_VER={v:'2.1.0',d:'2026-12-03'};
+/* Ballon-Wetter – Daten laden, Oberfläche. Rechenkern: core.js (B), Karte: map.js (VMap, MapData). */
 (function(){
 'use strict';
 const B=window.B,MD=window.MapData,clamp=B.clamp;
 const $=s=>document.querySelector(s);
+{const e=$('#ver');if(e){e.textContent='v'+window.BW_VER.v;e.title='Version '+window.BW_VER.v+' vom '+window.BW_VER.d.split('-').reverse().join('.')}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fT=(ms,o)=>new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:B.TZ},o)).format(ms);
 const fHM=ms=>fT(ms,{hour:'2-digit',minute:'2-digit'});

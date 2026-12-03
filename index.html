@@ -89,6 +89,7 @@ header .brand{display:flex;align-items:center;gap:12px;min-width:0}
 header .logo{height:46px;width:auto;display:block}
 header .bt{font-size:18px;font-weight:700;color:var(--acc2);line-height:1.15;letter-spacing:.01em}
 header .bt span{color:var(--acc)}
+header .ver{font-size:11px;font-weight:500;opacity:.7;margin-left:4px;letter-spacing:.02em}
 header .bs{font-size:12px;color:var(--mut);letter-spacing:.02em}
 header label.note{font-size:12px;color:var(--mut)}
 .bandline{height:4px;background:linear-gradient(90deg,var(--acc2),var(--acc) 60%,#2ea3f2)}
@@ -224,7 +225,7 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
 </head>
 <body>
 <header>
-  <div class="brand"><img class="logo" src="logo_mark.png" alt="Blaser Ballooning"><div><div class="bt">Blaser <span>Ballooning</span></div><div class="bs">Wetter &amp; Fahrtplanung · Hasle-Rüegsau</div></div></div>
+  <div class="brand"><img class="logo" src="logo_mark.png" alt="Blaser Ballooning"><div><div class="bt">Blaser <span>Ballooning</span> <small id="ver" class="ver"></small></div><div class="bs">Wetter &amp; Fahrtplanung · Hasle-Rüegsau</div></div></div>
   <div id="stat">Starte …</div>
   <button id="reload" class="pri">Wetter neu laden</button>
 </header>

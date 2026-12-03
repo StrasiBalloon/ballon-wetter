@@ -126,6 +126,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   $('#t-alpen').fire('click',{target:{id:'a-gpx',closest:()=>null}});await wait(100);ok(globalThis._saved&&/\.gpx$/.test(globalThis._saved.filename)&&globalThis._saved.data.size>500,'GPX über downloads gespeichert: '+(globalThis._saved&&globalThis._saved.filename));
   $('#t-alpen').fire('change',{target:{dataset:{p:'maxH'},value:'3'}});ok(W.SET.A.maxH===3,'Parameter änderbar');
   tabs[1].onclick();tabs[2].onclick();{const ih=$('#info-main').innerHTML;ok(/Nicht zur alleinigen Flugplanung/.test(ih)&&/CC BY-NC/.test(ih)&&/Kartenkacheln/.test(ih),'Tab Annahmen & Grenzen')}
+  {const v=(global.window||{}).BW_VER||{};const e=$('#ver');const sw=require('fs').readFileSync(require('path').join(__dirname,'..','sw.js'),'utf8');ok(/^\d+\.\d+\.\d+$/.test(v.v||'')&&e&&e.textContent==='v'+v.v&&/Version \d/.test($('#info-main').innerHTML)&&sw.includes("'bw-"+v.v+"'"),'Versionsnummer sichtbar, = Offline-Speicher')}
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
   ok(!/NaN/.test(($('#a-foot').innerHTML.match(/<svg[\s\S]*?<\/svg>/)||[''])[0]),'Höhenprofil-SVG ohne NaN');
