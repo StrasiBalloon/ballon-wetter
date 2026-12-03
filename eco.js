@@ -91,7 +91,7 @@ function starts(){
   for(let d=0;d<E.days;d++){const su=B.sunTimes(now+d*864e5,E.lat,E.lon);for(let t=Math.ceil((su.rise+E.from*36e5)/(15*60000))*15*60000;t<=su.rise+E.to*36e5;t+=E.step*60000)if(t>now)out.push(t)}
   return out;
 }
-async function run(){
+async function run(){W.newAct&&W.newAct('eco');
   if(ST.busy)return;ST.busy=true;ST.err='';ST.res=null;ST.sel=null;ST.msg='Lade Wind- und Temperaturfeld …';render();
   try{
     const E=SET.eco,S=setup(),T=starts();if(!T.length)throw new Error('Keine Startzeit im gewählten Zeitraum.');

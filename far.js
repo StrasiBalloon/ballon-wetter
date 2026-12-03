@@ -30,7 +30,7 @@ function startEval(S,t){return S?B.evalHour(S,t,SET.th):null}
 
 /* ---------- Weitfahrt (Heissluft ab Hasle oder eigenem Startplatz) ---------- */
 const wStart=()=>{const c=SET.far.cust;return c&&isFinite(+c.lat)&&isFinite(+c.lon)?{id:'cust',n:c.n||'Eigener Startplatz',lat:+c.lat,lon:+c.lon,elev0:Math.round(B.elev(+c.lat,+c.lon)||500)}:Object.assign({n:'Hasle'},HASLE)};
-async function runWeit(){
+async function runWeit(){W.newAct&&W.newAct('runWeit');
   const st=FG.weit;if(st.busy)return;st.busy=true;st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa (3 Abrufe) …';renderWeit();
   try{
     const S0=wStart(),cust=S0.id==='cust';if(S0.lat<WGRID.lats[0]+0.3||S0.lat>WGRID.lats[WGRID.lats.length-1]-0.3||S0.lon<WGRID.lons[0]+0.3||S0.lon>WGRID.lons[WGRID.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
@@ -103,7 +103,7 @@ async function ensureDemRegion(k,st){
 function runMode(){const m=SET.far.mode||'weit';return m==='nacht'?runNacht():isReg(m)?runRegion(m):runWeit()}
 function chIdx(){return ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,SET.far.maxAlt+500)):null}
 
-async function runNacht(){
+async function runNacht(){W.newAct&&W.newAct('runNacht');
   const st=FG.night;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld (3 Abrufe) …';renderWeit();
   try{
     const F=await weitField();if(!ST.surf)await W.loadSurface();
@@ -136,7 +136,7 @@ function judgeNight(r,S){
   r.lv=lv;r.notes=nm;
 }
 
-async function runRegion(m){
+async function runRegion(m){W.newAct&&W.newAct('runRegion');
   const st=FG[m];if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Landesgrenzen und Windfeld ('+Math.ceil(RGRID[m].lats.length/3)+' Abrufe) …';renderWeit();
   try{
     const GZ=await grenzen(),rings=GZ[m];if(!rings||!rings.length)throw new Error('Landesgrenze fehlt');
@@ -182,7 +182,7 @@ function judgeRegion(r,m){
 }
 
 /* ---------- Gasballon ---------- */
-async function runGas(){
+async function runGas(){W.newAct&&W.newAct('runGas');
   const st=FG.gas;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Europa (3 Abrufe) …';renderGas();
   try{
     if(!FAR.LAND.j)throw new Error('Land/Meer-Daten (land.json) nicht geladen – Seite neu öffnen.');

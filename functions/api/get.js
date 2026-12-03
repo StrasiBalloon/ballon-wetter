@@ -49,6 +49,27 @@ export async function onRequest({ request, env, waitUntil }) {
     } catch (e) {}
   }
 
+  /* Abrufgrenze: wer nicht Admin und nicht freigeschaltet ist (Spender, Liste in KV „cfg:frei“ bzw. Variable FREI), darf je 10 min
+     höchstens LIMIT (Standard 5) Aktionen ausführen, die neue Daten holen müssen. Eine Aktion = ein Klick (Kennung im Kopf x-bw-act),
+     egal wie viele Pakete sie lädt. Treffer aus dem gemeinsamen Speicher zählen nie. */
+  let rlN = null;
+  if (!admin && env.CACHE) {
+    const frei = String(env.FREI || '').toLowerCase().split(/[,;\s]+/).filter(Boolean).concat(((await env.CACHE.get('cfg:frei', { type: 'json' }).catch(() => null)) || []).map(x => String(x).toLowerCase()));
+    if (!frei.includes(who)) {
+      const LIM = +env.LIMIT || 5, now = Date.now(), act = (request.headers.get('x-bw-act') || 'x').slice(0, 80), rk = 'rl:' + who;
+      let rl = ((await env.CACHE.get(rk, { type: 'json' }).catch(() => null)) || []).filter(e => now - e.t < 600000);
+      if (!rl.some(e => e.a === act)) {
+        if (rl.length >= LIM) {
+          const wait = Math.max(30, Math.ceil((Math.min(...rl.map(e => e.t)) + 600000 - now) / 1000));
+          return J({ error: true, code: 'limit', max: LIM, wait, reason: LIM + ' Datenabrufe in 10 Minuten erreicht – bitte pausieren oder das Tool mit einer Spende unterstützen' }, 429);
+        }
+        rl.push({ a: act, t: now });
+        waitUntil(env.CACHE.put(rk, JSON.stringify(rl), { expirationTtl: 900 }).catch(() => {}));
+      }
+      rlN = rl.length;
+    }
+  }
+
   /* Schlüssel nur serverseitig anhängen */
   if (env.OM_KEY && t.hostname === 'api.open-meteo.com') { t.hostname = 'customer-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
   if (/meteoblue/.test(t.hostname) && (t.searchParams.get('apikey') === '@server' || !t.searchParams.get('apikey'))) {
@@ -60,7 +81,7 @@ export async function onRequest({ request, env, waitUntil }) {
   try { r = await fetch(t.toString(), { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0', 'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8' } }) }
   catch (e) { return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
 
-  const headers = { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'x-bw-cache': 'MISS', 'cache-control': r.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
+  const headers = { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'x-bw-cache': 'MISS', ...(rlN != null ? { 'x-bw-rl': String(rlN) } : {}), 'cache-control': r.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
   if (!r.ok || !env.CACHE) return new Response(r.body, { status: r.status, headers });
   /* KV braucht einen Text bzw. Stream mit bekannter Länge – darum einmal ganz lesen */
   const body = await r.text();

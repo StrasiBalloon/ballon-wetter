@@ -26,9 +26,15 @@ function renderSet(){
   h+='<div class="card"><h2><span class="stn">3</span>Gasballon – Fahrtgrenzen</h2><div class="grid2">'+
     num('gas.maxFt','Höhe max. (MSL)',500)+num('gas.seaReserveH','Nach Meer noch Ballast für (h)',0.5)+num('gas.launchWind','Startwind max. (km/h)',1)+num('gas.launchGust','Startböen max. (km/h)',1)+'</div>'+
     '<div class="note">Hülle, Besatzung und Ballast stellst du im Reiter Tragkraft ein, Fahrtdauer, Startzeiten und Startorte im Reiter Gasballon.</div></div>';
+  const PX=W.ST.proxy;
+  if(PX&&PX.admin&&PX.user)h+='<div class="card"><h2><span class="stn">4</span>Abrufgrenze und Spender (nur Admin)</h2><div class="note">Alle ausser dir dürfen je 10 Minuten höchstens '+(PX.limit||5)+' Aktionen ausführen, die neue Wetterdaten holen (Daten aus dem gemeinsamen Speicher zählen nicht). Danach erscheint der Hinweis zum Pausieren mit dem PayPal-Spendenlink an david@strasmann.eu; die Login-E-Mail des Spenders steht im Verwendungszweck. Hier trägst du Spender ein, die dann ohne Grenze abrufen dürfen.</div>'+
+    '<div class="row" style="margin-top:8px"><input type="email" id="frei-mail" placeholder="E-Mail des Spenders (Login)" style="width:260px"><button class="pri" id="frei-add">freischalten</button><span class="note" id="frei-msg"></span></div><div id="frei-list" class="row" style="margin-top:6px">'+(W.ST.freiList?W.ST.freiList.map(m=>'<span class="chip">'+esc(m)+' <button data-freidel="'+esc(m)+'" title="Freischaltung entfernen">×</button></span>').join('')||'<span class="note">noch niemand freigeschaltet</span>':'<span class="note">lade …</span>')+'</div></div>';
   h+='<div class="note" style="margin:0 4px 10px">Änderungen werden sofort gespeichert und gelten bei der nächsten Berechnung („berechnen“ im jeweiligen Reiter).</div>';
   el.innerHTML=h;
+  if(PX&&PX.admin&&PX.user&&!W.ST.freiList&&!W.ST.freiBusy)freiLoad();
 }
+async function frei(body){W.ST.freiBusy=true;try{const r=await fetch('/api/frei',body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const j=await r.json();if(j.list)W.ST.freiList=j.list;else{const m=$('#frei-msg');if(m)m.textContent=j.reason||'Fehler'}}catch(e){const m=$('#frei-msg');if(m)m.textContent='nicht erreichbar'}W.ST.freiBusy=false;renderSet()}
+function freiLoad(){frei(null)}
 /* ---------- Reiter „Tragkraft“: Ballon, Flaschen, Gewichte – Wetter automatisch aus dem Modell der gerechneten Fahrt ---------- */
 function renderLift(){
   const el=$('#l-main');if(!el)return;
@@ -108,6 +114,8 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
   else if(t.dataset.sb){put(t.dataset.sb,t.checked);W.saveSet();render();rest()}});
 function rest(){const F=window.BWF;try{F&&F.renderWeit&&F.renderWeit();F&&F.renderGas&&F.renderGas()}catch(e){}}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
+  if(t.closest('#frei-add')){const m=($('#frei-mail').value||'').trim();if(m)frei({add:m});return}
+  const fd=t.closest('[data-freidel]');if(fd){frei({del:fd.dataset.freidel});return}
   if(t.closest('[data-mixstd]')){const id=SET.lift.ball;SET.hot.fleet=SET.hot.fleet||{};const o=SET.hot.fleet[id]=SET.hot.fleet[id]||{};if(SET.lift.mix)o.cyl=Object.assign({},SET.lift.mix);if(SET.lift.o2!=null)o.o2=SET.lift.o2;SET.lift.mix=null;SET.lift.o2=null;W.saveSet();render();rest();return}
   if(t.closest('[data-mixreset]')){SET.lift.mix=null;SET.lift.o2=null;W.saveSet();render();rest();return}
   const r=t.closest('[data-freset]');if(r){if(SET.hot.fleet)delete SET.hot.fleet[r.dataset.freset];W.saveSet();render();rest();return}

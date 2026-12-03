@@ -129,7 +129,7 @@ let MCP=null,DL=null,mapR=null,mapA=null;
 /* ---------- Connector-Zugriff ---------- */
 const sem=n=>{let a=0;const q=[];const nx=()=>{if(a>=n||!q.length)return;a++;const j=q.shift();j[0]().then(j[1],j[2]).finally(()=>{a--;nx()})};return fn=>new Promise((res,rej)=>{q.push([fn,res,rej]);nx()})};
 const qGen=sem(2),qOvp=sem(1),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function stat(t){if(t!==undefined)ST.statTxt=t;const P=ST.proxy;$('#stat').textContent=(ST.statTxt||'')+(P?' · '+(P.user?P.user+(P.admin?' – lädt frische Daten':' – Daten aus dem gemeinsamen Speicher (bis 26 h)'):'Zwischenserver')+' · Abrufe: '+ST.calls:' · Connector-Abrufe in dieser Sitzung: '+ST.calls)}
+function stat(t){if(t!==undefined)ST.statTxt=t;const P=ST.proxy;$('#stat').textContent=(ST.statTxt||'')+(P?' · '+(P.user?P.user+(P.admin?' – lädt frische Daten':' – Daten aus dem gemeinsamen Speicher (bis 26 h)'):'Zwischenserver')+' · Abrufe: '+ST.calls+(ST.rl&&P.admin===false&&!P.free?' · neue Datenabrufe '+ST.rl+' von 5 in 10 min':''):' · Connector-Abrufe in dieser Sitzung: '+ST.calls)}
 /* Ausserhalb von Claude: zuerst direkt bei der Quelle (Open-Meteo, meteoblue – gratis, keine Firecrawl-Credits).
    Blockiert eine Quelle den direkten Abruf aus dem Browser (z. B. ballonfrieden.ch), über die Firecrawl-API
    mit eigenem Schlüssel (nur in diesem Browser gespeichert). */
@@ -157,14 +157,30 @@ async function proxyOK(){
     try{const r=await fetch('/api/ping',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();ST.proxy=j&&j.ok?j:null}catch(e){ST.proxy=null}
     if(ST.proxy&&ST.proxy.mb&&!SET.mbKey)SET.mbKey='@server';return ST.proxy})();
 }
+/* Abrufbegrenzung (eigene Seite): jede Nutzeraktion (berechnen, Region laden, neu laden) bekommt eine Kennung. Der Server zählt je Nutzer
+   die Aktionen, die wirklich neue Daten holen müssen (nicht aus dem gemeinsamen Speicher): 5 in 10 min, danach Pause oder Spende. */
+function newAct(n){ST.act=n+'-'+Date.now()}
+const PAYPAL='david@strasmann.eu';
+const ppUrl=(amt)=>'https://www.paypal.com/donate/?'+new URLSearchParams(Object.assign({business:PAYPAL,currency_code:'CHF',item_name:'Ballon-Wetter-Tool – Spende'+(ST.proxy&&ST.proxy.user?' von '+ST.proxy.user:''),no_recurring:'0'},amt?{amount:String(amt)}:{})).toString();
+function limitBox(){let el=$('#limitbox');if(!el){const h=$('#stat');if(!h||!h.parentNode)return;el=document.createElement('div');el.id='limitbox';h.parentNode.insertBefore(el,h.nextSibling)}
+  const L=ST.limit;if(!L||Date.now()>L.until){el.hidden=true;el.innerHTML='';return}
+  const min=Math.max(1,Math.ceil((L.until-Date.now())/60000));el.hidden=false;
+  el.innerHTML='<div class="box l1 limitbox"><b>Pause nötig:</b> '+L.max+' Datenabrufe in 10 Minuten sind erreicht. Neue Wetterdaten wieder in etwa <b>'+min+' min</b> – bereits geladene Daten und alle Berechnungen darauf laufen weiter.'+
+    '<div class="row" style="margin-top:8px"><span>Oder unterstütze das Tool privat mit einer Spende über PayPal an '+PAYPAL+':</span>'+[5,10,20,50].map(a=>'<a class="btn pri" target="_blank" rel="noopener" href="'+esc(ppUrl(a))+'">'+a+' CHF</a>').join('')+'<a class="btn" target="_blank" rel="noopener" href="'+esc(ppUrl(0))+'">Betrag frei</a></div>'+
+    '<div class="note">Nach der Spende schaltet David deinen Login ('+esc(ST.proxy&&ST.proxy.user||'deine E-Mail')+') ohne Abrufgrenze frei – die E-Mail steht automatisch im PayPal-Verwendungszweck.</div></div>';
+  clearTimeout(ST.limitT);ST.limitT=setTimeout(limitBox,30000)}
 async function scrapeOutside(url,maxAge){
   ST.calls++;stat();
   if(await proxyOK()){
-    try{const r=await outSlot(()=>fetch('/api/get?url='+encodeURIComponent(url)));const t=await r.text();
+    let lim=null;
+    try{const r=await outSlot(()=>fetch('/api/get?url='+encodeURIComponent(url),{headers:{'x-bw-act':ST.act||('p'+Math.floor(Date.now()/600000))}}));const t=await r.text();
+      if(r.status===429&&/"code":"limit"/.test(t)){let j={};try{j=JSON.parse(t)}catch(_){}ST.limit={until:Date.now()+(+j.wait||600)*1000,max:j.max||5};limitBox();lim={code:'limit',message:j.reason||'Abrufgrenze erreicht',wait:j.wait}}
+      else{const rl=r.headers.get('x-bw-rl');if(rl)ST.rl=rl;
       ST.proxyCalls=(ST.proxyCalls||0)+1;if(r.headers.get('x-bw-cache')==='HIT')ST.proxyHits=(ST.proxyHits||0)+1;
       if(r.ok||(/^\s*[{[]/.test(t)&&!/limit exceeded/i.test(t)&&r.status!==502))return{rawHtml:t};
-      ST.proxyErr='Zwischenserver: HTTP '+r.status+' '+t.slice(0,80)}
+      ST.proxyErr='Zwischenserver: HTTP '+r.status+' '+t.slice(0,80)}}
     catch(e){ST.proxyErr='Zwischenserver nicht erreichbar ('+String(e&&e.message||e).slice(0,60)+')'}
+    if(lim)throw lim;
     /* Zwischenserver scheitert (z. B. Open-Meteo-Limit für Cloudflare-Adressen): direkt versuchen */
   }
   const host=new URL(url).host,free=FREE.test(host);ST.noDirect=ST.noDirect||{};
@@ -342,6 +358,7 @@ function om(url,ttl){
 }
 function errText(e){
   const c=e&&e.code,m=String((e&&(e.message||e.text))||e||'');
+  if(c==='limit')return'Pause nötig: 5 Datenabrufe in 10 Minuten erreicht – neue Wetterdaten wieder in '+Math.max(1,Math.ceil((+e.wait||600)/60))+' min. Oder das Tool mit einer PayPal-Spende unterstützen (Hinweis oben).';
   if(/Insufficient credits|out of credits|credits ran out/i.test(m)){const r=/resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(m);return'Firecrawl-Guthaben für heute aufgebraucht – keine neuen Wetterdaten abrufbar'+(r?' bis '+fDH(Date.parse(r[1]))+' Uhr':'')+'. Bereits geladene Daten (bis 12 h alt) werden weiter angezeigt. Ohne Wartezeit: ZIP-Version im Browser öffnen (holt die Daten direkt bei Open-Meteo, ohne Firecrawl) oder Firecrawl-Guthaben aufstocken.'}
   if(c==='no_parallel')return m;
   if(c==='omlimit'||/API request limit exceeded/i.test(m))return'Open-Meteo-Abfragelimit erreicht ('+m.slice(0,120)+'). Gratis gelten 600 Abrufe pro Minute, 5000 pro Stunde und 10 000 pro Tag, gezählt nach Orten × Variablen'+(MCP?'; im Artefakt teilt sich der Connector-Server das Kontingent mit anderen Nutzern':'')+'. Abhilfe: unter „Einstellungen“ einen Open-Meteo-API-Schlüssel eintragen (kostenpflichtiges Abo, ohne Minuten-/Stundenlimit) oder später neu laden.';
@@ -528,7 +545,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
   document.addEventListener('keydown',e=>{const t=e.target;if(e.key==='Enter'&&t&&t.id&&/^pk-(ll|n)-/.test(t.id)){e.preventDefault();pkInput(t.id.replace(/^pk-(ll|n)-/,''))}});
   document.addEventListener('paste',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.pkin)setTimeout(()=>{if(parseLL(t.value))pkInput(t.dataset.pkin)},0)});
 }
-async function loadRegion(){
+async function loadRegion(){newAct('region');
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
   try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
   renderRegion();ensureSite();
@@ -874,7 +891,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});
