@@ -196,7 +196,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const eh=document.querySelector('#e-head').innerHTML;
    ok(/Tragkraft für diese Fahrt/.test(wd)&&/Tragkraft für diese Fahrt/.test(ed)&&srcs.includes('weit')&&srcs.includes('eco')&&/Modell der Berechnung/.test(lm)&&/data-eco="pilot"/.test(le)&&/Eco Flight/.test(le)&&/Reiter Tragkraft/.test(eh)&&!/data-eco="pilot"/.test(eh)&&!/NaN|undefined/.test(lm+le+wd),
      'Tragkraft automatisch aus gerechneten Fahrten: Quellen '+srcs.join(',')+', Eco-Ladung im Reiter Tragkraft')}
-  {const W0=globalThis.BW;W0.ST.limit={until:Date.now()+300000,max:5};W0.limitBox();const lb=document.querySelector('#limitbox').innerHTML,u=W0.ppUrl(10);delete W0.ST.limit;
+  {const W0=globalThis.BW;W0.ST.limit={until:Date.now()+300000,max:10};W0.limitBox();const lb=document.querySelector('#limitbox').innerHTML,u=W0.ppUrl(10);delete W0.ST.limit;
    const e=W0.errText({code:'limit',wait:240});
    ok(/Pause nötig/.test(lb)&&/paypal\.com\/donate/.test(lb)&&/business=david%40strasmann\.eu/.test(u)&&/amount=10/.test(u)&&/currency_code=CHF/.test(u)&&/4 min/.test(e),'Abrufgrenze: Hinweis mit PayPal-Spende ('+u.slice(0,70)+'…)')}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);

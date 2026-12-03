@@ -129,7 +129,7 @@ let MCP=null,DL=null,mapR=null,mapA=null;
 /* ---------- Connector-Zugriff ---------- */
 const sem=n=>{let a=0;const q=[];const nx=()=>{if(a>=n||!q.length)return;a++;const j=q.shift();j[0]().then(j[1],j[2]).finally(()=>{a--;nx()})};return fn=>new Promise((res,rej)=>{q.push([fn,res,rej]);nx()})};
 const qGen=sem(2),qOvp=sem(1),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function stat(t){if(t!==undefined)ST.statTxt=t;const P=ST.proxy;$('#stat').textContent=(ST.statTxt||'')+(P?' · '+(P.user?P.user+(P.admin?' – lädt frische Daten':' – Daten aus dem gemeinsamen Speicher (bis 26 h)'):'Zwischenserver')+' · Abrufe: '+ST.calls+(ST.rl&&P.admin===false&&!P.free?' · neue Datenabrufe '+ST.rl+' von 5 in 10 min':''):' · Connector-Abrufe in dieser Sitzung: '+ST.calls)}
+function stat(t){if(t!==undefined)ST.statTxt=t;const P=ST.proxy;$('#stat').textContent=(ST.statTxt||'')+(P?' · '+(P.user?P.user+(P.admin?' – lädt frische Daten':' – Daten aus dem gemeinsamen Speicher (bis 26 h)'):'Zwischenserver')+' · Abrufe: '+ST.calls+(ST.rl&&P.admin===false&&!P.free?' · neue Datenabrufe '+ST.rl+' von '+(P.limit||10)+' in 10 min':''):' · Connector-Abrufe in dieser Sitzung: '+ST.calls)}
 /* Ausserhalb von Claude: zuerst direkt bei der Quelle (Open-Meteo, meteoblue – gratis, keine Firecrawl-Credits).
    Blockiert eine Quelle den direkten Abruf aus dem Browser (z. B. ballonfrieden.ch), über die Firecrawl-API
    mit eigenem Schlüssel (nur in diesem Browser gespeichert). */
@@ -174,7 +174,7 @@ async function scrapeOutside(url,maxAge){
   if(await proxyOK()){
     let lim=null;
     try{const r=await outSlot(()=>fetch('/api/get?url='+encodeURIComponent(url),{headers:{'x-bw-act':ST.act||('p'+Math.floor(Date.now()/600000))}}));const t=await r.text();
-      if(r.status===429&&/"code":"limit"/.test(t)){let j={};try{j=JSON.parse(t)}catch(_){}ST.limit={until:Date.now()+(+j.wait||600)*1000,max:j.max||5};limitBox();lim={code:'limit',message:j.reason||'Abrufgrenze erreicht',wait:j.wait}}
+      if(r.status===429&&/"code":"limit"/.test(t)){let j={};try{j=JSON.parse(t)}catch(_){}ST.limit={until:Date.now()+(+j.wait||600)*1000,max:j.max||10};limitBox();lim={code:'limit',message:j.reason||'Abrufgrenze erreicht',wait:j.wait}}
       else{const rl=r.headers.get('x-bw-rl');if(rl)ST.rl=rl;
       ST.proxyCalls=(ST.proxyCalls||0)+1;if(r.headers.get('x-bw-cache')==='HIT')ST.proxyHits=(ST.proxyHits||0)+1;
       if(r.ok||(/^\s*[{[]/.test(t)&&!/limit exceeded/i.test(t)&&r.status!==502))return{rawHtml:t};
@@ -358,7 +358,7 @@ function om(url,ttl){
 }
 function errText(e){
   const c=e&&e.code,m=String((e&&(e.message||e.text))||e||'');
-  if(c==='limit')return'Pause nötig: 5 Datenabrufe in 10 Minuten erreicht – neue Wetterdaten wieder in '+Math.max(1,Math.ceil((+e.wait||600)/60))+' min. Oder das Tool mit einer PayPal-Spende unterstützen (Hinweis oben).';
+  if(c==='limit')return'Pause nötig: '+((ST.proxy&&ST.proxy.limit)||10)+' Datenabrufe in 10 Minuten erreicht – neue Wetterdaten wieder in '+Math.max(1,Math.ceil((+e.wait||600)/60))+' min. Oder das Tool mit einer PayPal-Spende unterstützen (Hinweis oben).';
   if(/Insufficient credits|out of credits|credits ran out/i.test(m)){const r=/resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(m);return'Firecrawl-Guthaben für heute aufgebraucht – keine neuen Wetterdaten abrufbar'+(r?' bis '+fDH(Date.parse(r[1]))+' Uhr':'')+'. Bereits geladene Daten (bis 12 h alt) werden weiter angezeigt. Ohne Wartezeit: ZIP-Version im Browser öffnen (holt die Daten direkt bei Open-Meteo, ohne Firecrawl) oder Firecrawl-Guthaben aufstocken.'}
   if(c==='no_parallel')return m;
   if(c==='omlimit'||/API request limit exceeded/i.test(m))return'Open-Meteo-Abfragelimit erreicht ('+m.slice(0,120)+'). Gratis gelten 600 Abrufe pro Minute, 5000 pro Stunde und 10 000 pro Tag, gezählt nach Orten × Variablen'+(MCP?'; im Artefakt teilt sich der Connector-Server das Kontingent mit anderen Nutzern':'')+'. Abhilfe: unter „Einstellungen“ einen Open-Meteo-API-Schlüssel eintragen (kostenpflichtiges Abo, ohne Minuten-/Stundenlimit) oder später neu laden.';
