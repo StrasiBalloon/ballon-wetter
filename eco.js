@@ -107,8 +107,11 @@ async function run(){
       else r=ecoSim(F,O);
       r.i=i;r.site={id:'eco',n:E.name,lat:E.lat,lon:E.lon,elev0:E.elev};res.push(r)}
     ST.res=res;ST.S=S;ST.msg='';
+    /* beste Fahrt gleich anzeigen: Karte, Fahrtverlauf, Vertikalprofil mit Wolken und Lufträumen, Wetter unterwegs */
+    const okR=res.filter(r=>r.ok).sort((a,b)=>b.score-a.score);ST.sel=okR.length?okR[0].i:null;
   }catch(e){ST.err=W.errText?W.errText(e):String(e.message||e)}
   ST.busy=false;render();
+  if(ST.sel!=null){const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}
 }
 
 /* ---------- Anzeige ---------- */
