@@ -19,3 +19,5 @@ Der Ordner `functions/api` enthält einen kleinen Zwischenserver für Cloudflare
 - `/api/ping` meldet dem Tool, dass der Zwischenserver da ist.
 
 Auf GitHub Pages gibt es den Zwischenserver nicht; dort lädt das Tool die Daten direkt.
+
+Adresse mit Zwischenserver: https://ballon-wetter.pages.dev/
