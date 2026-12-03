@@ -23,10 +23,12 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function getElev(la,lo){
   const u='https://api.open-meteo.com/v1/elevation?latitude='+la.join(',')+'&longitude='+lo.join(',');
   for(let a=0;a<8;a++){
-    try{const r=await fetch('/api/get?nc=1&url='+encodeURIComponent(u),{credentials:'same-origin'});
+    try{let r=await fetch('/api/get?nc=1&url='+encodeURIComponent(u),{credentials:'same-origin'});
+      if(r.status===429){const t=await r.clone().text();if(/Daily|Hourly/i.test(t)){log('Zwischenserver am Open-Meteo-Limit – frage direkt ab');r=await fetch(u)}}
       if(r.ok){const j=await r.json();if(j&&Array.isArray(j.elevation)&&j.elevation.length===la.length)return j.elevation}
+      if(r.status===429){const t=await r.clone().text();if(/Daily/i.test(t))throw new Error('Open-Meteo-Tageslimit erreicht – bitte morgen nochmals „Start“ drücken (bisherige Abrufe bleiben gespeichert)')}
       const w=r.status===429?65000:[3000,10000,30000,60000][Math.min(a,3)];log('Abruf '+r.status+' – warte '+w/1000+' s');await sleep(w)}
-    catch(e){log('Fehler '+e+' – neuer Versuch');await sleep(5000*(a+1))}}
+    catch(e){if(/Tageslimit/.test(e.message||''))throw e;log('Fehler '+e+' – neuer Versuch');await sleep(5000*(a+1))}}
   throw new Error('Abruf scheitert wiederholt');
 }
 $('#go').onclick=async()=>{

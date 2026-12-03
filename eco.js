@@ -16,7 +16,8 @@ if(!SET.eco.ref||!SET.eco.ref.climb)SET.eco.ref=Object.assign({},REF0);SET.eco.r
 const ST={};
 const EPL=[950,925,900,850,800,700,600];
 const EXTRA=['temperature_2m','temperature_80m','temperature_120m','temperature_180m'].concat(EPL.map(p=>'temperature_'+p+'hPa'));
-const ECOG={lats:[45,45.5,46,46.5,47,47.5,48,48.5,49,49.5],lons:[3.5,4,4.5,5,5.5,6,6.5,7,7.5,8,8.5,9,9.5,10,10.5]};
+/* Feld um den Startplatz: ±1,5° Breite, ±2,5° Länge (Eco-Fahrten sind langsam) – halbiert die Abfragelast gegenüber einem grossen Feld */
+const ecoGrid=()=>{const E=SET.eco,la0=Math.round(E.lat*2)/2,lo0=Math.round(E.lon*2)/2,L=[],O=[];for(let k=-3;k<=3;k++)L.push(la0+k*0.5);for(let k=-5;k<=5;k++)O.push(lo0+k*0.5);return{lats:L,lons:O}};
 const LPK=0.51;/* kg Propan je Liter */
 const pStd=z=>1013.25*Math.pow(1-2.25577e-5*Math.max(0,z),5.25588);
 /* nötige Hüllentemperatur und Differenz (K) für Gleichgewicht */
@@ -70,8 +71,8 @@ function ecoSim(F,o){
 
 /* ---------- Ablauf ---------- */
 async function field(fd){
-  const k='e'+fd;if(ST.F&&ST.Fk===k&&Date.now()-ST.Fat<45*60000)return ST.F;
-  ST.F=await window.BWF.grid(ECOG,EPL,true,EXTRA,fd);ST.Fk=k;ST.Fat=Date.now();return ST.F;
+  const G=ecoGrid(),k='e'+fd+'|'+G.lats[0]+'|'+G.lons[0];if(ST.F&&ST.Fk===k&&Date.now()-ST.Fat<45*60000)return ST.F;
+  ST.F=await window.BWF.grid(G,EPL,true,EXTRA,fd);ST.Fk=k;ST.Fat=Date.now();return ST.F;
 }
 function starts(){
   const E=SET.eco,now=Date.now(),out=[];
@@ -81,7 +82,7 @@ function starts(){
   return out;
 }
 async function run(){
-  if(ST.busy)return;ST.busy=true;ST.err='';ST.res=null;ST.sel=null;ST.msg='Lade Wind- und Temperaturfeld (4 Abrufe) …';render();
+  if(ST.busy)return;ST.busy=true;ST.err='';ST.res=null;ST.sel=null;ST.msg='Lade Wind- und Temperaturfeld (3 Abrufe) …';render();
   try{
     const E=SET.eco,S=setup(),T=starts();if(!T.length)throw new Error('Keine Startzeit im gewählten Zeitraum.');
     const fd=Math.min(16,Math.max(8,Math.ceil((Math.max(...T)-Date.now())/864e5)+2));const F=await field(fd);
@@ -122,7 +123,7 @@ function render(){
     h+='<div class="card"><h2>Beste Fahrt (Bewertung: Strecke + '+E.kmh+' km je Stunde)</h2>'+(bst?'<div class="hero l0 clk" data-ei="'+bst.i+'"><div class="big">Start '+fDH(bst.t0)+' – '+hm(bst.dur)+' in der Luft, '+f0(bst.dist)+' km</div><div class="note">Landung '+fDH(bst.end.t)+' bei '+esc(window.BWF.placeTxt(bst.end.lat,bst.end.lon))+' · Gas '+f0(bst.fuelUsed)+' l, Rest '+f0(bst.fuelLeft)+' l · Ø Luft '+bst.avgT.toFixed(1)+' °C, Ø '+f0(bst.avgLh)+' l/h · Hülle max. '+f0(bst.maxTe)+' °C · '+(bst.byFuel?'Ende durch Gasvorrat':'Ende durch Tageslicht/Landung')+(bst.warns.length?'<br>Freigabezonen: '+esc(bst.warns.slice(0,3).join(', ')):'')+'</div></div>':'<div class="box l2">Keine mögliche Fahrt.</div>');
     h+='<div class="tw"><table><tr><th>Start</th><th>Dauer</th><th>Strecke</th><th>Punkte</th><th>Ø Luft</th><th>Ø Gas</th><th>Gas Rest</th><th>Landung</th><th>Hinweis</th></tr>'+
       ST.res.slice().sort((a,b)=>(b.ok?b.score:-1)-(a.ok?a.score:-1)).map(r=>r.ok?'<tr class="clk" data-ei="'+r.i+'"><td>'+fDH(r.t0)+'</td><td><b>'+hm(r.dur)+'</b></td><td><b>'+f0(r.dist)+' km</b></td><td>'+f0(r.score)+'</td><td>'+r.avgT.toFixed(1)+' °C</td><td>'+f0(r.avgLh)+' l/h</td><td>'+f0(r.fuelLeft)+' l</td><td>'+esc(window.BWF.placeTxt(r.end.lat,r.end.lon))+'</td><td class="note">'+(r.byFuel?'Gas':'Tageslicht')+(r.warns.length?' · '+r.warns.length+' Freigabezone(n)':'')+'</td></tr>':'<tr><td>'+fDH(r.t0)+'</td><td colspan="8" class="note">'+esc(r.why)+'</td></tr>').join('')+'</table></div>'+
-      '<div class="note">Höhe alle 30 min frei gewählt ('+E.clr+' m über Gelände bis '+E.maxAlt+' m), wolkenfrei nach der Wolkenregel, harte Lufträume gemieden, Landung an Land vor Sonnenuntergang. Gasverbrauch je Schicht aus der Temperatur der Luft dort: kalte, dichte Luft braucht die kleinste Hüllentemperatur und damit am wenigsten Gas. Geeicht an eurer Referenzfahrt (siehe „Eichung Gasverbrauch“), Steigen kostet zusätzlich ≈ '+CLIMB_L+' l je 100 m. Single-Brenner: Leistung reicht für ruhiges Steigen; Steigraten über ≈ 2 m/s nicht einplanen. Windfeld 0,5° (≈ 50 km), Temperatur aus dem Modell (2 m, 80/120/180 m über Grund, Druckflächen 950–600 hPa).</div></div>';
+      '<div class="note">Höhe alle 30 min frei gewählt ('+E.clr+' m über Gelände bis '+E.maxAlt+' m), wolkenfrei nach der Wolkenregel, harte Lufträume gemieden, Landung an Land vor Sonnenuntergang. Gasverbrauch je Schicht aus der Temperatur der Luft dort: kalte, dichte Luft braucht die kleinste Hüllentemperatur und damit am wenigsten Gas. Geeicht an eurer Referenzfahrt (siehe „Eichung Gasverbrauch“), Steigen kostet zusätzlich ≈ '+CLIMB_L+' l je 100 m. Single-Brenner: Leistung reicht für ruhiges Steigen; Steigraten über ≈ 2 m/s nicht einplanen. Windfeld 0,5° (≈ 50 km) im Umkreis von ≈ 170 km um den Start, Temperatur aus dem Modell (2 m, 80/120/180 m über Grund, Druckflächen 950–600 hPa).</div></div>';
   }
   el.innerHTML=h;
   if(ST.sel!=null){const r=ST.res&&ST.res[ST.sel];if(r)detail(r)}
@@ -144,7 +145,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
   else if(t.dataset.ecom){E.mode=t.dataset.ecom;W.saveSet();render()}});
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;if(t.closest('#e-run'))run();
   const r=t.closest('[data-ei]');if(r){ST.sel=+r.dataset.ei;render();const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}});
-function boot(){try{W.mapE=new window.VMap($('#e-map'),{eu:true});W.mapE.fit({minLat:45.3,maxLat:48.6,minLon:4.2,maxLon:9.6})}catch(e){}render()}
+function boot(){try{W.mapE=new window.VMap($('#e-map'),{eu:true});W.mapE.fit({minLat:SET.eco.lat-1.2,maxLat:SET.eco.lat+1.2,minLon:SET.eco.lon-1.9,maxLon:SET.eco.lon+1.9})}catch(e){}render()}
 window.BWE={run,render,ecoSim,rateLh,need,get CAL(){return CAL},CAL0,refHours,calib,ST,setup,boot};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
 })();

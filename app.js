@@ -155,6 +155,7 @@ async function scrapeOutside(url,maxAge){
     const waits=free?[5000,20000,45000]:[];
     for(let k=0;;k++){
       try{const r=await outSlot(()=>fetch(url));const t=await r.text();
+        if(r.status===429&&/Daily API request limit/i.test(t)){dErr='Daily API request limit exceeded – Open-Meteo-Tageslimit für diese Adresse'+(ST.proxyErr&&/limit exceeded/i.test(ST.proxyErr)?' und für den Cloudflare-Zwischenserver':'')+' erreicht';ST.omDaily=1;break}
         if(r.status===429||(r.status>=500&&free)){dErr='Abruf '+host+': HTTP '+r.status+(r.status===429?' (Minutenlimit)':'');if(k<waits.length){stat('Datenquelle '+host+' bremst (Minutenlimit) – neuer Versuch in '+Math.round(waits[k]/1000)+' s …');await sleep(waits[k]);continue}break}
         /* Fehlerantworten mit JSON (z. B. meteoblue „falscher Schlüssel“) trotzdem weitergeben, damit die Meldung lesbar ist */
         if(r.ok||/^\s*[{[]/.test(t))return{rawHtml:t};
@@ -164,9 +165,9 @@ async function scrapeOutside(url,maxAge){
         if(!free)ST.noDirect[host]=1;break}
     }}
   else dErr='direkter Abruf '+host+' vom Server gesperrt';
-  if(!SET.fcKey)throw{code:'direct',message:dErr+(ST.noDirect[host]?' – für diese Quelle unter „Einstellungen“ einen Firecrawl-Schlüssel eintragen':free?' – Open-Meteo erlaubt pro Minute nur eine begrenzte Zahl Abfragen; kurz warten und neu laden':'')};
+  if(!SET.fcKey)throw{code:ST.omDaily&&free?'omlimit':'direct',message:dErr+(ST.noDirect[host]?' – für diese Quelle unter „Einstellungen“ einen Firecrawl-Schlüssel eintragen':free?' – Open-Meteo erlaubt pro Minute nur eine begrenzte Zahl Abfragen; kurz warten und neu laden':'')};
   try{return await fcApi(url,maxAge)}
-  catch(e){throw{code:'direct',message:dErr+' · '+e.message}}
+  catch(e){throw{code:ST.omDaily&&free?'omlimit':'direct',message:dErr+' · Firecrawl: '+String(e&&e.message||e).slice(0,120)}}
 }
 /* Datenquelle in Claude: Firecrawl (Guthaben) oder Parallel Search (gratis, ohne Konto).
    SET.src: 'auto' = Firecrawl, bei leerem Guthaben automatisch Parallel · 'firecrawl' · 'parallel' */
