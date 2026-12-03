@@ -33,32 +33,67 @@ SET.th=Object.assign({},B.TH0,SET.th);
 /* Wolkenregel für alle Rechnungen: Fahrhöhe wolkenfrei (Bedeckung unter cov %), Durchsteigen höchstens thru m */
 SET.cloud=Object.assign({on:true,cov:60,thru:300},SET.cloud);
 /* Heissluftballon: Hülle und Gasvorrat; Fahrzeit aus dem Vorrat begrenzt alle Heissluft-Rechnungen */
-/* Flotte (Ultramagic, Flughandbuch FM04 Rev. 30 und Supplement 46): Volumen, Lmax = höchste zulässige Gesamtmasse.
-   Hüllengewichte nach Angabe Blaser Ballooning, Korb 40 kg; Brennergewicht nach Handbuch (MK-21 einfach 17 kg, doppelt 24 kg). */
+/* ---------- Heissluft-Flotte, Flaschen und Tragkraft – nach der Blaser-Tabelle „Tragkraft.xlsm“ ----------
+   Ballone mit Kennzeichen: Volumen, max. Abfluggewicht, Korb, Brenner, Hülle, Kleinmaterial und Standard-Flaschen aus dem Blatt „Ballone“.
+   Typen ohne Kennzeichen (B-55, M-130, M-140): Hüllen- und Korbgewicht nach Angabe Blaser, Volumen/MTOW Ultramagic-Handbuch,
+   Brenner BMK-008 einfach 15 kg, MK-32 doppelt 24 kg. */
+const CYL0={
+  VA50:{n:'Schroeder VA 50',l:43,kg:21,empty:15},VA70:{n:'Schroeder VA 70',l:60,kg:30,empty:18},
+  WK:{n:'Worthington klein',l:40,kg:20,empty:14},WG:{n:'Worthington gross',l:60,kg:30,empty:19},
+  UM20:{n:'Ultramagic M20',l:40,kg:20,empty:15},UM30:{n:'Ultramagic M30',l:60,kg:30,empty:20},UM40:{n:'Ultramagic M40',l:80,kg:40,empty:24},
+  C57:{n:'Cameron 57 L',l:45,kg:23,empty:20},C75:{n:'Cameron 75 L',l:60,kg:30,empty:22},C90:{n:'Cameron 90 L',l:72,kg:36,empty:26},
+  KK:{n:'Kubicek King',l:82,kg:41,empty:24},KP:{n:'Kubicek Prince',l:72,kg:36,empty:22},KQ:{n:'Kubicek Queen',l:61,kg:31,empty:20}};
+/* Gasverbrauch (Liter/h) bei −10 … 25 °C (Temperatur auf 2000 m ü. M.) und Bezugsmasse; skaliert mit dem Startgewicht */
+const GASV={M120:{ref:1365,lh:[87.2,94,100,107,118,119,128,134.8]},BWW:{ref:1365,lh:[50,55,60,65,70,75,80,85]},B70:{ref:686,lh:[46,52,58,64,70,76,82,88]}};
 const FLEET0=[
-  {id:'B-55',vol:1549,env:45,bask:40,burn:17,lmax:500,cyl:'W',n:2,use:18,src:'Suppl. 46: 1549 m³, Lmax 500 kg (Korb C-1/C-2/CT-02/CT-03)'},
-  {id:'B-70',vol:1982,env:60,bask:40,burn:24,lmax:600,cyl:'W',n:3,use:22,src:'Suppl. 46: 1982 m³, Lmax 600 kg (Korb C-1/C-2/C-3/CT-02)'},
-  {id:'M-120',vol:3400,env:95,bask:40,burn:24,lmax:1173,cyl:'V70',n:4,use:35,src:'FM04: 3400 m³, Lmax 1173 kg'},
-  {id:'M-130',vol:3680,env:100,bask:40,burn:24,lmax:1365,cyl:'V70',n:4,use:38,src:'FM04: 3680 m³, Lmax 1365 kg (Korb C-3/C-4/C-5/C-7)'},
-  {id:'M-140',vol:4105,env:167,bask:40,burn:24,lmax:1436,cyl:'V70',n:4,use:42,src:'Nicht im Handbuch FM04 – Werte der M-145 (4105 m³, Lmax 1436 kg, Hülle 167 kg). Bitte eigenes Hüllengewicht eintragen.',chk:1}];
-/* Flaschen: Worthington 4100-U4-27 nach FM04 Kap. 6 (Alu, leer 14 kg, voll 34 kg); V70 ist ein Schätzwert (≈ 70 l Edelstahl) */
-const CYL0={W:{n:'Worthington 4100-U4-27 (Alu, 40 l)',empty:14,full:34},V70:{n:'V70 (≈ 70 l) – Schätzwert, bitte prüfen',empty:26,full:61,chk:1}};
-SET.hot=Object.assign({ball:'M-120',res:20,useFuel:false,fleet:{},cyl:{}},SET.hot);
-SET.lift=Object.assign({ball:'M-120',cyl:'',n:0,fill:100,pilot:85,pax:3,paxKg:80,extra:10,h0:570,t0:10,hmax:1500,tenv:100},SET.lift);
-const ballOf=id=>{const b=FLEET0.find(x=>x.id===id)||FLEET0[2];return Object.assign({},b,(SET.hot.fleet||{})[b.id]||{})};
-const cylOf=k=>Object.assign({},CYL0[k]||CYL0.W,(SET.hot.cyl||{})[k]||{});
-/* Tragkraft nach Ultramagic-Ladediagramm (Hülle 100 °C, ISA-Abnahme ab Starttemperatur bis zur geplanten Höchsthöhe) */
+  {id:'HB-BPH',typ:'M-120b',vol:3600,mtow:1365,bask:60,burn:24,env:112,misc:10,cyl:{WK:5},gas:'M120'},
+  {id:'HB-BWW',typ:'M-120b',vol:3600,mtow:1365,bask:55,burn:24,env:98,misc:15,cyl:{VA70:4,WK:2},gas:'BWW'},
+  {id:'HB-QVL',typ:'M-120b',vol:3600,mtow:1365,bask:60,burn:24,env:112,misc:10,cyl:{WK:5},gas:'M120'},
+  {id:'HB-QVG',typ:'M-120b',vol:3600,mtow:1365,bask:60,burn:24,env:112,misc:10,cyl:{VA70:4},gas:'M120'},
+  {id:'HB-QRS',typ:'M-120b',vol:3600,mtow:1365,bask:60,burn:24,env:112,misc:10,cyl:{WK:5},gas:'M120'},
+  {id:'HB-QXA',typ:'B-70',vol:2000,mtow:686,bask:35,burn:18,env:50,misc:10,cyl:{WK:4},gas:'B70'},
+  {id:'HB-QXI',typ:'B-70',vol:2000,mtow:686,bask:35,burn:18,env:50,misc:10,cyl:{WK:4},gas:'B70'},
+  {id:'HB-QXH',typ:'B-70',vol:2000,mtow:686,bask:35,burn:18,env:50,misc:10,cyl:{WK:4},gas:'B70'},
+  {id:'HB-QQT',typ:'B-70',vol:2000,mtow:686,bask:35,burn:18,env:65,misc:10,cyl:{WK:4},gas:'B70'},
+  {id:'HB-BPI',typ:'F-44',vol:3000,mtow:1173,bask:40,burn:25,env:115,misc:10,cyl:{WK:4},gas:'M120'},
+  {id:'B-55',typ:'B-55 (Typ)',vol:1549,mtow:500,bask:40,burn:15,env:45,misc:10,cyl:{WK:2},gas:'B70',src:'Volumen/MTOW Ultramagic Suppl. 46, Brenner BMK-008 einfach'},
+  {id:'M-130',typ:'M-130 (Typ)',vol:3680,mtow:1365,bask:40,burn:24,env:100,misc:10,cyl:{VA70:4},gas:'M120',src:'Volumen/MTOW Ultramagic FM04, Brenner MK-32 doppelt'},
+  {id:'M-140',typ:'M-140 (Typ)',vol:4105,mtow:1436,bask:40,burn:24,env:167,misc:10,cyl:{VA70:4},gas:'M120',src:'nicht im Handbuch FM04 – Werte der M-145; Hüllengewicht bitte eintragen',chk:1}];
+SET.hot=Object.assign({ball:'HB-BWW',res:20,useFuel:false,fleet:{},cyl:{}},SET.hot);
+if(!FLEET0.some(b=>b.id===SET.hot.ball))SET.hot.ball='HB-BWW';
+SET.lift=Object.assign({ball:'HB-BWW',mix:null,fill:100,pilot:100,pax:'',bag:7,qnh:1013,hLow:1000,tLow:8.5,hHigh:2000,tHigh:2,hmax:2000,tenv:80,dur:2,auto:true},SET.lift);
+if(!FLEET0.some(b=>b.id===SET.lift.ball))SET.lift.ball=SET.hot.ball;
+const ballOf=id=>{const b=FLEET0.find(x=>x.id===id)||FLEET0[1],o=(SET.hot.fleet||{})[b.id]||{};return Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)})};
+const cylOf=k=>Object.assign({},CYL0[k]||CYL0.WK,(SET.hot.cyl||{})[k]||{});
 const isaP=h=>101325*Math.pow(1-2.25577e-5*h,5.25588);
+/* Rechenweg wie Blatt „Tragkraft“: Temperaturgradient aus zwei Höhen, Luftdruck aus QNH, Dichte 0,3485·p/T,
+   Tragkraft je m³ = ρ·(T_Hülle − T_aussen)/(273,15 + T_Hülle); Startgewicht inkl. 7 kg Gepäck je Passagier. */
 function liftCalc(o){
-  const b=ballOf(o.ball),c=cylOf(o.cyl||b.cyl),n=o.n||b.n,te=(o.tenv||100)+273.15;
-  const tAt=h=>o.t0-0.0065*(h-o.h0),dr=(h)=>isaP(h)/287.05*(1/(tAt(h)+273.15)-1/te);
-  const hc=Math.max(o.hmax,o.h0),lift=b.vol*dr(hc),lift0=b.vol*dr(o.h0);
-  const empty=b.env+b.bask+b.burn,cylM=n*(c.empty+(o.fill/100)*(c.full-c.empty)),fuel=n*(o.fill/100)*(c.full-c.empty);
-  const people=o.pilot+o.pax*o.paxKg,total=empty+cylM+people+(o.extra||0),limit=Math.min(lift,b.lmax);
-  return{b,c,n,lift,lift0,tTop:tAt(hc),empty,cylM,fuel,people,total,limit,free:limit-total,byLmax:b.lmax<lift,
-    maxPax:Math.max(0,Math.floor((limit-(empty+cylM+o.pilot+(o.extra||0)))/o.paxKg)),endH:b.use>0?fuel*(1-SET.hot.res/100)/b.use:null};
+  const b=ballOf(o.ball),mix=o.mix&&Object.keys(o.mix).length?o.mix:b.cyl,fill=(o.fill==null?100:o.fill)/100;
+  /* Temperaturprofil: Punkte [Höhe, °C] aus dem Wettermodell (o.prof) oder die zwei Handwerte; dazwischen linear, ausserhalb mit dem nächsten Abschnitt verlängert */
+  const P=(o.prof&&o.prof.length>1?o.prof:[[o.hLow,o.tLow],[o.hHigh,o.tHigh]]).slice().sort((a,b)=>a[0]-b[0]);
+  const tAt=h=>{let i=0;while(i<P.length-2&&h>P[i+1][0])i++;const a=P[i],b=P[i+1],d=Math.max(1,b[0]-a[0]);return a[1]+(b[1]-a[1])*(h-a[0])/d};
+  const grad=(P[0][1]-P[P.length-1][1])/Math.max(1,P[P.length-1][0]-P[0][0]),T0=tAt(0);
+  const pAt=h=>o.qnh*Math.pow(1-0.0065*h/(273.15+T0),5.255),rho=h=>0.3485*pAt(h)/(273.15+tAt(h));
+  const lpm=h=>rho(h)*(o.tenv-tAt(h))/(273.15+o.tenv);
+  let cylM=0,fuelKg=0,fuelL=0,nCyl=0;const parts=[];
+  for(const k in mix){const n=+mix[k]||0;if(!n)continue;const c=cylOf(k);nCyl+=n;cylM+=n*(c.empty+fill*c.kg);fuelKg+=n*fill*c.kg;fuelL+=n*fill*c.l;parts.push(n+' × '+c.n)}
+  const pax=String(o.pax||'').split(/[;,\s]+/).map(Number).filter(x=>x>0),paxKg=pax.reduce((a,x)=>a+x,0),bag=pax.length*(o.bag||0);
+  const rmass=b.bask+b.burn+b.env+b.misc+cylM,people=o.pilot+paxKg,total=rmass+people+bag;
+  const need=total/b.vol,liftH=lpm(o.hmax)*b.vol;
+  let hMaxOk=-1;for(let h=0;h<=10000;h+=100){if(lpm(h)>=need)hMaxOk=h;else break}
+  const tGas=tAt(2000),G=GASV[b.gas]||GASV.M120,ti=Math.max(0,Math.min(7,Math.round((tGas+10)/5))),lh=G.lh[ti]*total/G.ref,use=lh*(o.dur||0);
+  return{prof:P,b,mix,parts,nCyl,cylM,fuelKg,fuelL,pax,paxKg,bag,rmass,people,total,grad:grad*100,T0,tTop:tAt(o.hmax),liftH,lpmTop:lpm(o.hmax),need,
+    surplus:liftH-total,tGas,tGasStep:ti*5-10,hMaxOk:hMaxOk<0?null:hMaxOk,mtowOk:total<=b.mtow,lh,use,resL:fuelL-use,resH:lh>0?(fuelL-use)/lh:null,endH:lh>0?fuelL*(1-SET.hot.res/100)/lh:null,landMass:total-fuelKg};
 }
-const hotEnd=()=>{const b=ballOf(SET.hot.ball),c=cylOf(b.cyl);return b.use>0?b.n*(c.full-c.empty)*(1-SET.hot.res/100)/b.use:99};
+/* Temperaturen und QNH für die Tragkraft aus dem Wettermodell: gewählter Startplatz und Fenster im Reiter Region, erste Stunde des Fensters */
+function liftWx(){if(SET.lift.auto===false)return null;try{
+  const S=S1(Q.site);if(!S||!S.h||!S.h.temperature_2m)return null;const ev=B.evalWin(S,Q.day||0,Q.win||'am',SET.th),i=ev&&ev.idx&&ev.idx.length?ev.idx[0]:0,h=S.h,v=k=>h[k]?h[k][i]:null;
+  const T=v('temperature_2m');if(T==null)return null;const q=v('pressure_msl')||1013.25,el=S.elev||500,prof=[[el,T]],hp=p=>44330.8*(1-Math.pow(p/q,0.190263));
+  for(const p of [850,700]){const t=v('temperature_'+p+'hPa'),hh=hp(p);if(t!=null&&hh>el+150)prof.push([Math.round(hh),t])}
+  if(prof.length<2){const fz=v('freezing_level_height');if(fz!=null&&fz>el+300)prof.push([fz,0]);else prof.push([el+1000,T-6.5])}
+  return{prof,qnh:Math.round(q),wx:{n:S.n,t:S.t[i],src:prof.length>2?'850/700 hPa':'Nullgradgrenze/Standard'}}}catch(e){return null}}
+const hotEnd=()=>{const r=liftCalc(Object.assign({},SET.lift,liftWx()||{},{ball:SET.hot.ball,mix:SET.lift.ball===SET.hot.ball?SET.lift.mix:null}));return r.endH||99};
 const hotMaxH=x=>SET.hot&&SET.hot.useFuel?Math.min(x,hotEnd()):x;
 const cloudOpt=()=>SET.cloud&&SET.cloud.on?{cov:+SET.cloud.cov||60,thru:+SET.cloud.thru||0}:null;
 SET.std=Object.assign({lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.5},SET.std);
@@ -733,7 +768,7 @@ function fbar(key,o){const f=SET.filt[key]||{},sel=(k,opts)=>'<select data-flt="
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.flt)return;e.stopPropagation();const[key,k]=t.dataset.flt.split('|'),f=SET.filt[key]=SET.filt[key]||{};
   f[k]=t.type==='checkbox'?t.checked:t.value;saveSet();sortRender[key]&&sortRender[key]()},true);
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-fltreset]');if(!t)return;e.stopPropagation();delete SET.filt[t.dataset.fltreset];saveSet();sortRender[t.dataset.fltreset]&&sortRender[t.dataset.fltreset]()},true);
-window.BW={FLEET0,CYL0,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});

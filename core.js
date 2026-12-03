@@ -47,7 +47,7 @@ function parseOM(j){
   });
 }
 const AGL=[10,80,120,180];
-const SURF=['temperature_2m','dew_point_2m','relative_humidity_2m','precipitation','cloud_cover','cloud_cover_low','cloud_cover_mid','cloud_cover_high','visibility','wind_speed_10m','wind_direction_10m','wind_gusts_10m','cape','freezing_level_height','wind_speed_120m','wind_direction_120m','wind_speed_850hPa','wind_direction_850hPa','wind_speed_700hPa','wind_direction_700hPa'];
+const SURF=['temperature_2m','dew_point_2m','relative_humidity_2m','precipitation','cloud_cover','cloud_cover_low','cloud_cover_mid','cloud_cover_high','visibility','wind_speed_10m','wind_direction_10m','wind_gusts_10m','cape','freezing_level_height','wind_speed_120m','wind_direction_120m','wind_speed_850hPa','wind_direction_850hPa','wind_speed_700hPa','wind_direction_700hPa','pressure_msl','temperature_850hPa','temperature_700hPa'];
 const PL_PROF=[950,925,900,850,800,750,700,650,600,550,500,450,400];
 const PL_REG=[950,925,900,850,800,700,600];
 const PL_ALP=[950,900,850,800,700,600,500,400];

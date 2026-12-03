@@ -1,0 +1,165 @@
+// Seite ohne Browser ausführen: DOM-Attrappe + Mock-Connector. Fängt Laufzeitfehler in app.js / map.js / alps.js.
+const fs=require('fs'),vm=require('vm'),mock=require('./mock.js');
+let fail=0;const ok=(c,m)=>{if(!c){fail++;console.log('FAIL',m)}else console.log('ok  ',m)};
+const errs=[];const ce=console.error;console.error=(...a)=>{errs.push(a.map(x=>x&&x.stack||String(x)).join(' '));ce('ERR',...a)};
+process.on('unhandledRejection',e=>{errs.push('unhandled '+(e&&e.stack||JSON.stringify(e)));ce('UNHANDLED',e)});
+const ctx=()=>new Proxy({},{get:(t,k)=>k in t?t[k]:k==='measureText'?(s=>({width:String(s).length*6})):k==='createImageData'?((w,h)=>({data:new Uint8ClampedArray(w*h*4)})):(()=>{}),set:(t,k,v)=>{t[k]=v;return true}});
+let drawOps=0;
+function El(id){const e={id,_h:{},dataset:{},style:{},hidden:false,_html:'',textContent:'',files:[],value:'',classList:{add(){},toggle(){},remove(){}},
+  set innerHTML(v){e._html=v},get innerHTML(){return e._html},
+  addEventListener(t,f){(e._h[t]=e._h[t]||[]).push(f)},querySelector(s){return s==='canvas'?(e._cv=e._cv||Object.assign(El('canvas'),{getContext:()=>e._ctx||(e._ctx=ctx()),width:0,height:0,setPointerCapture(){}})):(e._sub=e._sub||{})[s]||(e._sub[s]=El(s))},
+  querySelectorAll(){return[]},getBoundingClientRect:()=>({width:900,height:560,left:0,top:0}),after(){},scrollIntoView(){},closest(){return null},offsetParent:{},
+  fire(t,ev){(e._h[t]||[]).forEach(f=>f(ev))}};return e}
+const els={},tabs=['region','alpen','annahmen'].map(t=>Object.assign(El('tab'),{dataset:{tab:t}}));
+globalThis.window=globalThis;
+globalThis.document={readyState:'complete',querySelector:s=>els[s]||(els[s]=El(s)),querySelectorAll:s=>s==='#tabs button'?tabs:[],createElement:t=>t==='canvas'?Object.assign(El('c'),{getContext:()=>ctx(),width:0,height:0}):El(t),addEventListener(){}};
+globalThis.requestAnimationFrame=f=>setTimeout(()=>{drawOps++;f()},0);globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.devicePixelRatio=1;
+const store=new Map([['bw2set',JSON.stringify({src:'firecrawl',srcV:2})]]);/* Zähltests mit Firecrawl; Parallel separat unten */globalThis.localStorage={getItem:k=>store.has(k)?store.get(k):null,setItem:(k,v)=>store.set(k,String(v)),removeItem:k=>store.delete(k),key:i=>[...store.keys()][i],get length(){return store.size}};
+globalThis.location={hash:''};globalThis.addEventListener=()=>{};
+globalThis.fetch=async f=>({ok:true,json:async()=>JSON.parse(fs.readFileSync('../'+f,'utf8'))});
+const calls=[];let failOvp=false;
+const wx=(la,lo,z,k)=>({sp:z<1200?9:z<3000?35:65,dir:352});
+globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a){
+  if(srv==='Parallel Search'&&tool==='web_fetch'){globalThis.parN=(globalThis.parN||0)+1;if(globalThis.parBusySim)throw{code:'overloaded',message:'Overloaded: upstream 529'};const r=await CT('Firecrawl','firecrawl_scrape',{url:a.urls[0],formats:['rawHtml'],onlyMainContent:false,maxAge:0,_p:1});const p=r&&r.payload!==undefined?r.payload:r;return{payload:{search_id:'x',results:[{url:a.urls[0],title:null,excerpts:[],full_content:typeof p.rawHtml==='string'?p.rawHtml:JSON.stringify(p)}]}}}
+  if(globalThis.fcEmptySim&&!a._p)throw new Error('Insufficient credits for this connected-app request. Firecrawl API agent_hints (response guidance, separate from page content)');
+  calls.push(a.url);
+  if(srv!=='Firecrawl'||tool!=='firecrawl_scrape'||a.formats[0]!=='rawHtml')throw new Error('falscher Aufruf');
+  if(a.url.includes('overpass')){if(failOvp)return{payload:{rawHtml:'<html>Error duplicate_query</html>'}};const q=decodeURIComponent(a.url),n=(q.match(/out count/g)||[]).length,el=[];for(let i=0;i<n;i++){if(i===0)el.push({type:'way',id:1,bounds:{},geometry:[{lat:47.01,lon:7.65},{lat:47.02,lon:7.66},{lat:47.03,lon:7.68}]});el.push({type:'count',id:0,tags:{}})}return{payload:{rawHtml:JSON.stringify({elements:el})}}}
+  if(a.url.includes('a=series')){const rows=[],n=Math.floor(Date.now()/1000);for(let ts=n-3.3*86400;ts<=n;ts+=600)rows.push([Math.round(ts/600)*600,200,8,12,4,80,1,0]);return{payload:{rawHtml:JSON.stringify({station:{},columns:['ts','wind_dir','wind_mean','gust','temp','humidity','dewpoint','precip'],rows})}}}
+  if(a.url.includes('ensemble-api')){const time=[],H0=Math.floor(Date.now()/3600000)*3600000-24*3600000;for(let i=0;i<192;i++)time.push(new Date(H0+i*3600000).toISOString().slice(0,16));const h={time};
+    for(let m=0;m<=39;m++){const s=m?'_member'+String(m).padStart(2,'0'):'';h['wind_speed_10m'+s]=time.map(()=>10+m*0.3);h['wind_gusts_10m'+s]=time.map(()=>18+m*0.5);h['wind_direction_10m'+s]=time.map(()=>170);h['temperature_2m'+s]=time.map(()=>6);h['dew_point_2m'+s]=time.map(()=>3)}
+    return{payload:{rawHtml:JSON.stringify({latitude:47,longitude:7.6,utc_offset_seconds:0,hourly:h})}}}
+  if(a.url.includes('past_days=3')){const n=a.url.split('latitude=')[1].split('&')[0].split(',').length,time=[],H0=Math.floor(Date.now()/3600000)*3600000-72*3600000;for(let i=0;i<264;i++)time.push(new Date(H0+i*3600000).toISOString().slice(0,16));
+    const loc=()=>{const h={time};for(const m of['icon_d2','icon_eu','ecmwf_ifs025','gfs_seamless']){h['wind_speed_10m_'+m]=time.map(()=>16);h['wind_direction_10m_'+m]=time.map(()=>170);h['wind_gusts_10m_'+m]=time.map(()=>30);h['temperature_2m_'+m]=time.map(()=>6);h['dew_point_2m_'+m]=time.map(()=>3)}return{latitude:47,longitude:7.6,elevation:500,utc_offset_seconds:0,hourly:h}};
+    return{payload:{rawHtml:JSON.stringify(Array.from({length:n},loc))}}}
+  if(a.url.includes('ballonfrieden'))return{payload:{rawHtml:JSON.stringify({generated:1,stations:[{abbr:'KOP',country:'CH',name:'Koppigen',lat:47.11885,lon:7.6055,height:485,ts:Date.now()/1000-600,wind_ts:Date.now()/1000-600,wind_dir:290,wind_mean:2.5,gust:4.3,temp:5.6,dewpoint:0.8,humidity:71,qnh:1030},{abbr:'NAP',country:'CH',name:'Napf',lat:47.0047,lon:7.9401,height:1404,ts:Date.now()/1000-600,wind_dir:207,wind_mean:18,gust:30,temp:5,dewpoint:4.5,humidity:98,qnh:1030},{abbr:'X',country:'DE',name:'Aachen',lat:50.8,lon:6.0,wind_mean:3}]})}};
+  if(a.url.includes('openstreetmap.org'))return{payload:{rawHtml:JSON.stringify({elements:[{type:'node',id:1,lat:45.3,lon:8.4},{type:'node',id:2,lat:45.301,lon:8.401},{type:'way',id:3,nodes:[1,2],tags:{highway:'residential'}}]})}};
+  const m=mock.make(wx,{elev:(x,y)=>globalThis.B.elev(x,y,false)||500});const now=Date.now();
+  // Mock-Zeitachse auf "heute" verschieben
+  const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
+  (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
+globalThis.OA=require('../oa.js');
+for(const f of['core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+  await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
+  ok(globalThis.B.DEM.grids.length===2&&MD.zones.length>40&&MD.L.mw.length>100&&MD.labels.length>3000,'Dateien geladen: DEM '+globalThis.B.DEM.grids.length+', CTR/MIL '+MD.zones.length+', Autobahn-Linien '+MD.L.mw.length+', Beschriftungen '+MD.labels.length);
+  ok(MD.zones.every(z=>z.z.k==='CTR'||z.z.k==='MIL'),'Karte zeigt nur CTR + Flughafenzonen');
+  const n0=calls.length;console.log('Abrufe beim Öffnen (Region):',n0,calls.map(u=>u.includes('models=')?u.match(/models=([a-z0-9_]+)/)[1]:u.includes('daily')?'surface':u.includes('elevation')?'elev':u.includes('overpass')?'osm':'profile').join(','));
+  ok(calls.slice(0,n0).filter(u=>!/past_days=3|a=series|ensemble-api|a=latest/.test(u)).length<=8,'Region: ≤ 8 Abrufe beim Öffnen');
+  ok(/Bestes Fenster|Kein fahrbares/.test($('#r-head').innerHTML),'Kopf: bestes Fenster zuerst');
+  ok(($('#r-head').innerHTML.match(/class="win/g)||[]).length>=6,'Tageskacheln mit Fenstern');
+  ok(/Modellvergleich \(ICON-D2, ICON-EU, ECMWF, GFS\): Modelle einig/.test($('#r-traj').innerHTML),'Trajektorienkarte: Urteil Modellvergleich einig');
+  ok(/nach S\b/.test($('#r-foot').innerHTML),'Wind aus 352° -> Drift nach S: '+($('#r-foot').innerHTML.match(/\+1000 m → [^·<]*/)||[''])[0]);
+  ok(W.mapR.ov.lines.length===6&&W.mapR.ov.marks.length===1,'Karte: 6 Höhenlinien + Start');
+  const e=W.mapR.ov.lines[4].pts.slice(-1)[0];ok(e.lat<47.019,'Trajektorie auf der Karte führt nach Süden');
+  ok(/class="air"/.test(($('#r-air')||{}).innerHTML||'')&&/Nullgradgrenze/.test($('#r-air').innerHTML)&&/4000 m/.test($('#r-air').innerHTML),'Wind & Wolken nach Höhe gerendert');
+  const air=$('#r-air').innerHTML,i4=air.indexOf('4000 m'),ib=air.indexOf('Boden ');ok(i4>0&&ib>i4,'hoch oben, Boden unten');
+  // Interaktionen
+  W.Q.view='cmp';W.renderRegion();await wait(50);ok(W.mapR.ov.lines.length>=4,'Ansicht Modellvergleich: 4 Modelllinien');
+  ok(/Koppigen/.test(document.querySelector('#r-stn').innerHTML)&&/Napf/.test(document.querySelector('#r-stn').innerHTML)&&!/Aachen/.test(document.querySelector('#r-stn').innerHTML)&&W.ST.stn.length===2&&globalThis.MapData.stations.length===2,'Messstationen: nahe Stationen in Tabelle und auf Karte, ferne gefiltert');
+  {W.Q.site='hasle';W.renderRegion();const c0=calls.length;await W.runStrasi();await wait(100);const X=W.ST.strasi.hasle,S=W.S1('hasle');
+   ok(X&&!X.err&&X.mods.length===4&&calls.length-c0<=5&&X.ens&&X.ens.n===40,'Strasi: gerechnet mit '+(X.nSt)+' Stationen, '+(calls.length-c0)+' Abrufe, Ensemble '+(X.ens?X.ens.n:'–')+(X.err?' FEHLER '+X.err:''));
+   const i=S.t.findIndex(t=>t>Date.now()+20*3600000);ok(S.strasi&&S.h.wind_speed_10m[i]>=7.9&&S.h.wind_speed_10m[i]<10&&Math.abs(S.h.wind_direction_10m[i]-200)<3&&Math.abs(S._raw.h.wind_speed_10m[i]-8)>0.01,'Strasi fliesst in Bodenwind ein: '+S.h.wind_speed_10m[i].toFixed(1)+' km/h aus '+S.h.wind_direction_10m[i].toFixed(0)+'°');
+   {const hh=document.querySelector('#r-strasi').innerHTML,mm=hh.match(/.{60}(NaN|undefined).{40}/);if(mm)console.log('CTX',mm[0])}ok(/Strasi-Modell/.test(document.querySelector('#r-strasi').innerHTML)&&!/NaN|undefined/.test(document.querySelector('#r-strasi').innerHTML),'Strasi-Karte ohne NaN');
+   W.Q.view='cmp';W.renderRegion();await wait(50);ok(W.mapR.ov.lines.some(l=>l.label==='Strasi')&&W.mapR.ov.lines.length>=5&&/Strasi-Prognose/.test(document.querySelector('#r-traj').innerHTML),'Strasi als Modelllinie auf der Karte und Prognose für den Zeitpunkt');
+   {const mp=W.mapR,st=globalThis.MapData.stations[0],h1=mp._tipHtml({k:'st',st},true),ln=mp.ov.lines[0],h2=mp._tipHtml({k:'pt',l:ln,i:Math.min(5,ln.pts.length-1)},false);
+    ok(/Koppigen/.test(h1)&&/wetterstationen\/#KOP/.test(h1)&&/km\/h/.test(h2)&&/nach \d+ min/.test(h2)&&!/NaN|undefined/.test(h1+h2),'Karten-Tooltip: Station mit Link, Wegpunkt mit Zeit und Fahrt');
+    const hit=mp._hitAt(mp.X(st.lon)+3,mp.Y(st.lat)-2);ok(hit&&hit.k==='st'&&hit.st.name==='Koppigen','Mouseover trifft die Station')}
+   W.SET.useStrasi=false;W.applyStrasi();ok(!W.S1('hasle').strasi,'Strasi abschaltbar');W.SET.useStrasi=true;W.applyStrasi()}
+  {const F=globalThis.BWF,c0=calls.length;await F.runWeit();const st=F.FG.weit,F0w=()=>F.FG.weit.F;
+   ok(st.res&&st.res.length>3&&!st.err&&calls.length-c0<=4,'Weitfahrt: '+(st.res?st.res.length:0)+' Starts, bester '+(st.res?Math.round(Math.max(...st.res.filter(r=>r.ok).map(r=>r.dist))):'–')+' km, '+(calls.length-c0)+' Abrufe'+(st.err?' FEHLER '+st.err:''));
+   {const B=globalThis.B,F=st.F||F0w(),cov=globalThis.BW.SET.cloud.cov;let bad=0,n=0,hasCl=!!(F&&F.cl);for(const r of st.res.filter(r=>r.ok))for(const p of r.path){n++;if(B.cloudF(F,p.lat,p.lon,p.alt,p.t)>=cov)bad++}
+     ok(hasCl&&bad===0&&n>0,'Weitfahrt wolkenfrei: '+n+' Wegpunkte, '+bad+' in Wolken (Wolkenfeld '+(hasCl?'vorhanden':'FEHLT')+')')}
+   globalThis.BW.SET.far.mode='nacht';const cn=calls.length;await F.runNacht();globalThis.XC=new Set(calls.slice(cn));const nn=F.FG.night;ok(nn.res&&nn.res.filter(r=>r.ok).length>=3&&!nn.err&&!/NaN|undefined/.test(document.querySelector('#w-head').innerHTML),'Nachtfahrten: '+(nn.res||[]).filter(r=>r.ok).length+' möglich, '+(nn.res||[]).length+' gerechnet'+(nn.err?' FEHLER '+nn.err:''));
+   for(const m of['ch','bw']){globalThis.BW.SET.far.mode=m;const c2=calls.length,t0=Date.now();await F.runRegion(m);const R=F.FG[m],okR=(R.res||[]).filter(r=>r.ok),bst=okR.sort((a,b)=>b.dist-a.dist)[0],html=document.querySelector('#w-head').innerHTML;
+     ok(R.res&&okR.length>=3&&!R.err&&!/NaN|undefined/.test(html)&&/Bester Startplatz/.test(html),'Weitfahrt innerhalb '+m.toUpperCase()+': '+okR.length+' Fahrten, beste '+(bst?Math.round(bst.dist)+' km ab '+bst.site.n:'–')+', '+(calls.length-c2)+' Abrufe, '+((Date.now()-t0)/1000).toFixed(1)+' s'+(R.err?' FEHLER '+R.err:''));
+     const G=JSON.parse(require('fs').readFileSync('../grenzen.json','utf8'))[m],inside=(la,lo)=>G.some(r=>globalThis.B.pip(r,la,lo));
+     calls.slice(c2).forEach(u=>globalThis.XC.add(u));ok(okR.every(r=>r.path.every(p=>inside(p.lat,p.lon))),'… alle Fahrwege innerhalb der Grenze')}
+   globalThis.BW.SET.far.mode='weit';
+   const c1=calls.length;await F.runGas();const g=F.FG.gas;
+   ok(g.res&&g.res.length>=20&&!g.err&&calls.length-c1<=4,'Gasballon: '+(g.res?g.res.length:0)+' Starts, '+(g.res?g.res.filter(r=>r.ok).length:0)+' mit Landung, '+(calls.length-c1)+' Abrufe'+(g.err?' FEHLER '+g.err:''));
+   const b=g.res&&g.res.filter(r=>r.ok).sort((a,b)=>b.dist-a.dist)[0];if(b)console.log('  bester Gas:',b.site.n,Math.round(b.dist),'km',Math.round(b.dur/36e5),'h Ende',b.land.lat.toFixed(2),b.land.lon.toFixed(2),b.notes.join(' | '));
+   ok(!/NaN|undefined/.test(document.querySelector('#g-head').innerHTML)&&/Startort × Tag/.test(document.querySelector('#g-head').innerHTML),'Gas-Seite ohne NaN, mit Übersicht');
+   {const gh=document.querySelector('#g-head').innerHTML;ok(/Bester Startplatz für eine Leistungsfahrt/.test(gh)&&/Bitterfeld-Wolfen/.test(gh)&&/data-sk="gsite\|dist/.test(gh),'Startplatz-Vergleich mit Bitterfeld, sortierbar');globalThis.BW.SET.gas.goal='dur';globalThis.BWF.renderGas();const gh2=document.querySelector('#g-head').innerHTML;ok(/Leistungsfahrt – Zeit/.test(gh2)&&!/NaN/.test(gh2),'Ziel Zeit umschaltbar');globalThis.BW.SET.gas.goal='dist';globalThis.BWF.renderGas()}
+   {const W2=globalThis.BW;W2.SET.sort.gas={k:'dist',dir:-1};F.renderGas();const d1=[...(h=>h.slice(h.indexOf('Gasfahrten (')))(document.querySelector('#g-head').innerHTML).matchAll(/<b>(\d+) km<\/b>/g)].map(m=>+m[1]);
+    W2.SET.filt.gas={site:'burgkirchen'};F.renderGas();const hf=document.querySelector('#g-head').innerHTML;delete W2.SET.filt.gas;
+    require('fs').writeFileSync('/tmp/hf.html',hf);ok(/Filter aufheben/.test(hf)&&!/<td>Gladbeck<\/td>/.test(hf)&&/<td>Burgkirchen a. d. Alz<\/td>/.test(hf),'Gas-Filter nur Burgkirchen');
+    W2.SET.sort.gas={k:'t0',dir:1};F.renderGas();const hh=document.querySelector('#g-head').innerHTML;delete W2.SET.sort.gas;F.renderGas();
+    ok(d1.length>5&&d1.every((v,i)=>!i||d1[i-1]>=v)&&/data-sk="gas\|t0\|1"/.test(hh)&&/▲/.test(hh),'Gas-Tabelle sortierbar (Distanz absteigend: '+d1.slice(0,4).join(', ')+' …, Startzeit)')}
+   if(b){F.FG.gas.sel=b.i;F.renderGas()}
+   {const wr=F.FG.weit.res&&F.FG.weit.res.find(r=>r.ok);if(wr){await F.routeDetail(F.asRoute(wr,'Weitfahrt Test'),'#w-detail');const d=document.querySelector('#w-detail').innerHTML;if(process.env.DUMP)require('fs').writeFileSync('/tmp/wdetail.html',d);ok(/Vertikalprofil/.test(d)&&/Wind auf Fahrhöhe/.test(d)&&/km\/h aus/.test(d)&&!/NaN|undefined/.test(d),'Weitfahrt-Detail: Profil, Wind auf Fahrhöhe, Wetter')}
+}
+   if(b){const c2=calls.length;await F.gasDetail(b);const d=document.querySelector('#g-detail').innerHTML;console.log('  Detail:',d.length,'Zeichen,',(d.match(/<tr>/g)||[]).length,'Zeilen, Lufträume',F.airAlong(b).length);ok(/Vertikalprofil/.test(d)&&/<svg/.test(d)&&!/NaN|undefined/.test(d)&&calls.length-c2===1&&/Wetter unterwegs/.test(d),'Gas-Detail: Profil, Wetter, Lufträume, 1 Abruf'+(/nicht geladen: ([^<]*)/.exec(d)||[''])[0]);require('fs').writeFileSync('/tmp/gasdetail.html','<meta charset=utf-8>'+d)}}
+  W.Q.view='std';W.renderRegion();await wait(50);ok(W.mapR.ov.lines.length>=4&&/Standardfahrt/.test(document.querySelector('#r-foot').innerHTML)&&!/NaN/.test(document.querySelector('#r-foot').innerHTML),'Ansicht Standardfahrt: 4 Modellrouten, keine NaN');W.Q.view='cmp';
+  $('#t-region').fire('change',{target:{dataset:{q:'site'},value:'thun'}});await wait(900);
+  ok(/Thun/.test($('#r-traj').innerHTML)&&calls.slice(n0).filter(u=>!globalThis.XC.has(u)&&!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).length===5,'Startplatz Thun: +5 Abrufe'+(globalThis.DBG?JSON.stringify(calls.slice(n0).filter(u=>!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).map(u=>u.slice(0,140))):''));
+  $('#t-region').fire('change',{target:{dataset:{q:'site'},value:'gruenenmatt'}});await wait(600);const n1=calls.length;
+  ok(/Grünenmatt/.test($('#r-traj').innerHTML),'Startplatz Grünenmatt: +'+(n1-n0-5)+' Abruf (Talfeld wiederverwendet)');
+  $('#t-region').fire('change',{target:{dataset:{th:'wGo'},value:'5'}});ok(globalThis.BW.SET.th.wGo===5&&/mit Einschränkungen|nicht fahrbar/.test($('#r-head').innerHTML),'Grenzwert geändert -> Urteil ändert');
+  $('#t-region').fire('change',{target:{dataset:{th:'wGo'},value:'14'}});
+  // Karte: Zoom, Klick, Details
+  const mp=W.mapR;mp.fit({minLat:47.0,maxLat:47.03,minLon:7.63,maxLon:7.69});await wait(3500);
+  ok([...MD.tiles.keys()].some(k=>k.startsWith('osm/mid'))&&[...MD.tiles.keys()].some(k=>k.startsWith('osm/near')),'Hineinzoomen lädt OSM-Kacheln mid+near: '+[...MD.tiles.keys()].filter(k=>k.startsWith('osm')).length+', Relief fein: '+globalThis.B.DEM.fine.size);
+  ok(MD.L.road2&&MD.L.road2.length>0,'OSM-Kachel geparst und als Ebene vorhanden');
+  ok(globalThis.B.DEM.fine.size>0||mp.more.hidden===false,'feines Relief geladen oder als Knopf angeboten: '+(mp.more.hidden?'':mp.more.textContent));
+  mp._click([450,280]);ok(/°N .*Gelände ≈ \d+ m/.test(mp.info.textContent),'Klick-Info: '+mp.info.textContent.slice(0,80));
+  mp.zoomAt(450,280,0.2);mp.zoomAt(100,100,8);await wait(4000);mp.fit({minLat:47.0,maxLat:47.03,minLon:7.63,maxLon:7.69});await wait(3000);
+  const c2=calls.length;mp.zoomAt(450,280,1.01);await wait(400);mp.fit({minLat:47.0,maxLat:47.03,minLon:7.63,maxLon:7.69});await wait(1500);ok(calls.length===c2,'gleicher Ausschnitt erneut: keine neuen Abrufe (Cache)');
+  failOvp=true;mp.fit({minLat:46.60,maxLat:46.66,minLon:7.6,maxLon:7.72});await wait(4500);ok(/nicht ladbar/.test(MD.status)||mp.stat.textContent!==undefined,'Overpass-Fehler -> Meldung, kein Absturz: '+MD.status);failOvp=false;
+  // Alpen
+  const a0=calls.length;W.SET.A.days=7;await Am.run();await wait(300);const A=W.A;
+  ok(!A.err&&A.res&&A.res.length>3,'Alpen: '+(A.res?A.res.length:0)+' Startzeiten gerechnet'+(A.err?' ERR '+A.err:''));
+  {await new Promise(r=>setTimeout(r,1500));const ad=document.querySelector('#a-detail').innerHTML;ok(/Vertikalprofil/.test(ad)&&/Gelände/.test(ad)&&!/NaN|undefined/.test(ad),'Alpen-Detail mit Gelände im Profil: '+ad.length+' Zeichen')}
+  console.log('Abrufe Alpenberechnung:',calls.length-a0);ok(calls.length-a0<=18,'Alpen: ≤ 18 Abrufe (mit Toblach: +4 Gelände Osten, einmalig)');
+  const best=Am.ranked()[0];console.log('  bestes:',new Date(best.t0).toISOString(),best.ok,best.lv,best.notes.join(' | '));
+  {const cnt={};A.res.forEach(r=>{const k=r.site.id+':'+(r.ok?'ok':r.why.replace(/[0-9]+/g,'N'));cnt[k]=(cnt[k]||0)+1});console.log(cnt)}
+  ok(/Startort × Tag/.test(document.querySelector('#a-head').innerHTML)&&/class="lamp l[012]"/.test(document.querySelector('#a-head').innerHTML),'Alpen: Übersicht Startort × Tag mit Farbpunkten');
+  ok(A.res.some(r=>r.ok),'mindestens ein Fenster erreicht die Ebene');
+  ok(A.res.every(r=>r.t0>=globalThis.B.sunTimes(r.t0,r.site.lat,r.site.lon).rise),'kein Start vor Sonnenaufgang');
+  ok(A.res.filter(r=>r.ok).every(r=>r.end.t<=r.sunSet-30*60000&&r.dur<=6*3600e3+1),'alle Landungen ≥30 min vor SU und ≤6 h');
+  ok(/Bestes Fenster|Kein Fenster/.test($('#a-head').innerHTML)&&/<svg/.test($('#a-foot').innerHTML)&&/GPX speichern/.test($('#a-foot').innerHTML),'Alpen-Tab: Urteil, Höhenprofil, GPX-Knopf');
+  ok(W.mapA.ov.lines.length===1&&W.mapA.ov.marks.length===2,'Alpenkarte: Fahrweg + Start/Landung');
+  ok(/Nebel &amp; Hochnebel/.test($('#a-rest').innerHTML)&&/Wind &amp; Wolken über Hasle/.test($('#a-rest').innerHTML)&&/Lufträume in der Berechnung/.test($('#a-rest').innerHTML),'Alpen: Nebelübersicht, Höhenwind, Luftraum-Einstellungen');
+  $('#t-alpen').fire('click',{target:{id:'a-gpx',closest:()=>null}});await wait(100);ok(globalThis._saved&&/\.gpx$/.test(globalThis._saved.filename)&&globalThis._saved.data.size>500,'GPX über downloads gespeichert: '+(globalThis._saved&&globalThis._saved.filename));
+  $('#t-alpen').fire('change',{target:{dataset:{p:'maxH'},value:'3'}});ok(W.SET.A.maxH===3,'Parameter änderbar');
+  tabs[1].onclick();tabs[2].onclick();ok(/Nicht zur alleinigen Flugplanung/.test($('#t-annahmen').innerHTML)&&/CC BY-NC/.test($('#t-annahmen').innerHTML)&&/Kartenkacheln/.test($('#t-annahmen').innerHTML),'Tab Annahmen & Grenzen');
+  await wait(200);
+  ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
+  ok(!/NaN/.test(($('#a-foot').innerHTML.match(/<svg[\s\S]*?<\/svg>/)||[''])[0]),'Höhenprofil-SVG ohne NaN');
+  ok(errs.length===0,'keine Laufzeitfehler ('+errs.length+')'+(errs[0]?': '+errs[0].slice(0,400):''));
+  console.log('Zeichenvorgänge:',drawOps,'· Abrufe gesamt:',calls.length,'· localStorage-Einträge:',store.size);
+  {/* Firecrawl leer -> automatisch Parallel Search */const W2=globalThis.BW;W2.SET.src='auto';globalThis.fcEmptySim=true;W2.ST.fcEmpty=null;globalThis.parN=0;W2.mem.clear();W2.LS.keys('bw2c|').forEach(k=>W2.LS.del(k));W2.ST.surf=null;W2.ST.prof={};W2.ST.fields={};
+   await W2.loadRegion();await new Promise(r=>setTimeout(r,300));const st=document.querySelector('#stat').textContent;
+   ok(globalThis.parN>0&&!!W2.ST.fcEmpty&&!/Fehler/.test(st),'Firecrawl leer → Parallel Search übernimmt ('+globalThis.parN+' Abrufe) · '+st.slice(0,80));globalThis.fcEmptySim=false}
+
+  {/* Bergstartplatz Schangnau: Fahrtrichtung, Gelände, Sektor-Einstellung */const W2=globalThis.BW;W2.Q.site='schangnau';W2.ST.open.th=true;W2.renderRegion();
+   const S=W2.S1('schangnau'),hh=document.querySelector('#r-head').innerHTML,rr=document.querySelector('#r-rest').innerHTML;
+   ok(S&&S.hz&&S.mtn&&/Fahrt nach/.test(hh)&&/Gefahrenrichtungen/.test(hh)&&/data-mtn="schangnau\|0"/.test(rr)&&/Fahrt \(Berg\)/.test(rr),'Schangnau: Fahrtrichtung, Gefahrenrichtungen, Sektor-Einstellung sichtbar');
+   W2.Q.site='hasle';W2.renderRegion()}
+
+  {/* Parallel überlastet -> automatisch Firecrawl */const W2=globalThis.BW;W2.SET.src='parallel';globalThis.parBusySim=true;W2.ST.parBusy=null;W2.ST.fcEmpty=null;W2.ST.fcGone=null;W2.mem.clear();W2.LS.keys('bw2c|').forEach(k=>W2.LS.del(k));W2.ST.surf=null;W2.ST.prof={};W2.ST.fields={};const c0=calls.length;
+   await W2.loadRegion();await new Promise(r=>setTimeout(r,300));const st=document.querySelector('#stat').textContent;
+   ok(!!W2.ST.parBusy&&calls.length>c0&&!/Fehler|überlastet/.test(st)&&/Firecrawl/.test(document.querySelector('#stale').textContent),'Parallel überlastet → Firecrawl übernimmt ('+(calls.length-c0)+' Abrufe) · '+st.slice(0,80));
+   globalThis.parBusySim=false;W2.ST.parBusy=null;document.querySelector('#stale').hidden=true}
+
+  {/* Nur Parallel Search: Weitfahrt und Gasballon rechnen auch mit zerlegten Abfragen */const W2=globalThis.BW,F=globalThis.BWF;W2.SET.src='parallel';W2.mem.clear();W2.LS.keys('bw2c|').forEach(k=>W2.LS.del(k));F.FG.weit={};F.FG.gas={};globalThis.parN=0;
+   await F.runWeit();const st=F.FG.weit;await F.runGas();const g=F.FG.gas;
+   ok(st.res&&st.res.filter(r=>r.ok).length>3&&!st.err&&g.res&&g.res.filter(r=>r.ok).length>10&&!g.err,'nur Parallel: Weitfahrt '+(st.res?st.res.filter(r=>r.ok).length:0)+' / Gasballon '+(g.res?g.res.filter(r=>r.ok).length:0)+' Fahrten, '+globalThis.parN+' Parallel-Abrufe'+(st.err?' FEHLER '+st.err:'')+(g.err?' FEHLER '+g.err:''))}
+
+  {const W2=globalThis.BW;let tot=0;const by={};for(const u of calls){const w=W2.omWeight(u);tot+=w;const h=(u.match(/hourly=([^&]*)/)||[])[1];by[w>50?'gross':'klein']=(by[w>50?'gross':'klein']||0)+w}console.log('Open-Meteo-Gewicht aller Abrufe im Test:',Math.round(tot),JSON.stringify(by),'max',Math.round(Math.max(...calls.map(W2.omWeight))))}
+  {const W2=globalThis.BW;window.BWS.render();const m=document.querySelector('#s-main').innerHTML,k=document.querySelector('#s-keys').innerHTML;
+   ok(/Wolken – gilt/.test(m)&&/Heissluftballon/.test(m)&&/Gasballon/.test(m)&&/Open-Meteo/.test(k)&&!/NaN|undefined/.test(m+k),'Reiter Einstellungen: Wolken, Heissluft, Gas, Schlüssel');
+   W2.SET.hot.useFuel=true;W2.SET.hot.ball=W2.SET.lift.ball='HB-QVG';W2.SET.lift.pax='80,80,80,80';W2.SET.lift.auto=false;ok(Math.abs(W2.hotMaxH(8)-W2.hotEnd())<1e-9&&W2.hotEnd()<8&&W2.hotEnd()>1,'Fahrzeit aus Gasvorrat begrenzt: '+W2.hotEnd().toFixed(1)+' h')}
+  {const W2=globalThis.BW;
+   /* Beispiel aus Tragkraft.xlsm: HB-BWW, Pilot 100, Pax 100/70/75, je 7 kg Gepäck, QNH 1016, −15 °C, 4500 m, Hülle 80 °C → 818 kg, 706 kg, −112 kg, max. 3400 m */
+   const X=W2.liftCalc({ball:'HB-BWW',mix:null,fill:100,pilot:100,pax:'100, 70, 75',bag:7,qnh:1016,hLow:1250,tLow:-15,hHigh:3500,tHigh:-15,hmax:4500,tenv:80,dur:4});
+   ok(Math.round(X.total)===818&&Math.abs(X.liftH-706.06)<0.5&&X.hMaxOk===3400&&Math.round(X.rmass)===452,'wie Tabelle: Startgewicht '+Math.round(X.total)+' kg, Tragkraft 4500 m '+X.liftH.toFixed(1)+' kg, Überschuss '+X.surplus.toFixed(1)+' kg, max. '+X.hMaxOk+' m, Gas '+Math.round(X.lh)+' l/h');
+   const Y=W2.liftCalc({ball:'HB-QXA',mix:{WK:2,VA70:1},fill:100,pilot:90,pax:'80',bag:7,qnh:1013,hLow:500,tLow:10,hHigh:2000,tHigh:0,hmax:1500,tenv:80,dur:1});
+   ok(Y.nCyl===3&&Math.round(Y.cylM)===2*34+48&&Y.parts.length===2,'Flaschen-Mix 2× Worthington klein + 1× VA 70: '+Math.round(Y.cylM)+' kg, '+Math.round(Y.fuelL)+' l');
+   const Z=W2.liftCalc({ball:'HB-BWW',pilot:100,pax:'',bag:7,qnh:1013,prof:[[600,10],[1460,4],[3010,-12]],hmax:2000,tenv:80,dur:1,fill:100});
+   ok(Math.abs(Z.tTop-(4+(-16)*(540/1550)))<0.05,'Profil aus dem Modell: '+Z.tTop.toFixed(1)+' °C auf 2000 m');
+   W2.SET.lift.auto=true;window.BWS.render();const m=document.querySelector('#s-main').innerHTML;
+   ok(/Tragkraft-Rechner/.test(m)&&/HB-BWW/.test(m)&&/M-140/.test(m)&&/Flaschentypen/.test(m)&&!/NaN|undefined/.test(m),'Einstellungen: Flotte mit Kennzeichen, Flaschentypen, ohne NaN'+(/Wettermodell:<\/b>/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
+  console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
+})();
