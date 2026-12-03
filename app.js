@@ -98,7 +98,9 @@ if(!SET.src||SET.srcV!==2){SET.src='parallel';SET.srcV=2}
 if(window.BW_KEYS){const K=window.BW_KEYS;if(K.firecrawl&&String(K.firecrawl).trim())SET.fcKey=String(K.firecrawl).trim();if(K.meteoblue&&String(K.meteoblue).trim())SET.mbKey=String(K.meteoblue).trim();if(K.openmeteo&&String(K.openmeteo).trim())SET.omKey=String(K.openmeteo).trim()}
 MD.auto=SET.auto!==false;
 const mtnCfg=id=>B.MTN0[id]||SET.mtn&&SET.mtn[id]?Object.assign({},B.MTN0[id],SET.mtn&&SET.mtn[id]):null;
-const sites=()=>SITES0.map(s=>{const o=s.id==='waldhaus'?Object.assign({},s,{lat:+SET.wald[0],lon:+SET.wald[1]}):Object.assign({},s);if(s.g==='Berg')o.mtn=mtnCfg(s.id);return o});
+/* eigener Startplatz (Koordinaten oder Klick auf die Karte) – eigene Gruppe mit eigenem Windfeld */
+const custOK=()=>SET.cust&&isFinite(+SET.cust.lat)&&isFinite(+SET.cust.lon)&&Math.abs(+SET.cust.lat)<=90&&Math.abs(+SET.cust.lon)<=180;
+const sites=()=>SITES0.map(s=>{const o=s.id==='waldhaus'?Object.assign({},s,{lat:+SET.wald[0],lon:+SET.wald[1]}):Object.assign({},s);if(s.g==='Berg')o.mtn=mtnCfg(s.id);return o}).concat(custOK()?[{id:'cust',n:SET.cust.n||'Eigener Startplatz',lat:+SET.cust.lat,lon:+SET.cust.lon,g:'Eig'}]:[]);
 
 /* ---------- Zustand ---------- */
 const ST={surf:null,surfErr:null,surfAt:0,prof:{},fields:{},air:null,base:null,calls:0,open:{}};
@@ -442,6 +444,19 @@ function mbPanel(c){
     '<button id="mbsave" class="pri">Speichern &amp; laden</button>'+(has?'<button id="mbdel">Schlüssel löschen</button>':'')+'</div>'+
     '<div class="note">Der Schlüssel wird nur in diesem Browser gespeichert und nicht mit dem Artefakt geteilt. '+(window.claude&&window.claude.use?'Beim Abruf steht er in der Adresse und läuft über den Connector (Parallel Search bzw. Firecrawl). Jeder Abruf kostet meteoblue-Credits, über Firecrawl zusätzlich Firecrawl-Credits.':'Die Seite fragt meteoblue direkt ab; jeder Abruf kostet nur meteoblue-Credits.')+' Abgerufen werden die Pakete profilewind-1h und profileheight-1h (Druckflächen 950–500 hPa, keine bodennahen Winde). Mit „1 Punkt“ gilt der Wind am Startplatz für die ganze Trajektorie.'+(m&&m.run?' Modelllauf: '+esc(String(m.run))+'.':'')+'</div></details>';
 }
+function custBox(){const C=SET.cust||{},pick=mapR&&mapR.onPick;
+  return'<details class="cust"'+(SET.custOpen||pick?' open':'')+'><summary><b>Eigener Startplatz</b> – Koordinaten eingeben oder auf der Karte wählen</summary><div class="row" style="margin:6px 0">'+
+    '<label>Name<input type="text" id="c-n" value="'+esc(C.n||'')+'" placeholder="z. B. Napf" style="width:140px"></label>'+
+    '<label>Koordinaten<input type="text" id="c-ll" value="'+(custOK()?(+C.lat).toFixed(5)+', '+(+C.lon).toFixed(5):'')+'" placeholder="47.0161, 7.6503" style="width:170px"></label>'+
+    '<button data-cust="set">übernehmen</button><button data-cust="pick"'+(pick?' class="pri"':'')+'>'+(pick?'jetzt auf die Karte klicken …':'auf der Karte wählen')+'</button>'+(custOK()?'<button data-cust="del">entfernen</button>':'')+
+    '</div><div class="note">Format: Breite, Länge in Grad (z. B. 46.9035, 6.3547) – auch 46°54\'13"N 6°21\'17"E geht. Der Platz erscheint oben in der Auswahl unter „Eigener Startplatz“ und bekommt ein eigenes Windfeld (4 Modelle).</div></details>'}
+/* Koordinaten lesen: Dezimalgrad oder Grad/Minuten/Sekunden */
+function parseLL(s){s=String(s||'').trim();const dms=[...s.matchAll(/(\d+(?:[.,]\d+)?)\s*°\s*(?:(\d+(?:[.,]\d+)?)\s*['′]\s*)?(?:(\d+(?:[.,]\d+)?)\s*["″]\s*)?([NSEWO])?/gi)];
+  if(dms.length>=2)return dms.slice(0,2).map(m=>{let x=+m[1].replace(',','.')+(m[2]?+m[2].replace(',','.')/60:0)+(m[3]?+m[3].replace(',','.')/3600:0);if(/[SW]/i.test(m[4]||''))x=-x;return x});
+  const parts=s.includes(';')||/\s/.test(s.replace(/,\s+/g,' '))?s.replace(/,\s+/g,' ').split(/[\s;]+/):s.split(',');
+  const n=parts.map(x=>+x.replace(',','.')).filter(x=>x!==''&&isFinite(x));return n.length>=2?[n[0],n[1]]:null}
+function setCust(lat,lon,n){SET.cust={n:(n!=null&&n!==''?n:(SET.cust&&SET.cust.n))||'Eigener Startplatz',lat:+lat.toFixed(5),lon:+lon.toFixed(5)};SET.custOpen=true;saveSet();Q.site='cust';Q.hour=null;
+  if(mapR)mapR.onPick=null;ST.surf=null;delete ST.fields.cust;if(ST.prof)delete ST.prof.cust;if(ST.strasi)delete ST.strasi.cust;loadRegion()}
 async function loadRegion(){
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
   try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
@@ -570,7 +585,7 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
       saveSet();ST.open.mb=true;for(const id in ST.fields){if(ST.fields[id])delete ST.fields[id].m.mb}
       const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderKeys();return}
 });
-function renderRegion(){renderHead();renderTraj();renderAir();renderRest();renderStations();renderStrasi();const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
+function renderRegion(){if(ST.surf&&ST.surf.length&&!ST.surf.some(x=>x.id===Q.site))Q.site=ST.surf.some(x=>x.id==='hasle')?'hasle':ST.surf[0].id;renderHead();renderTraj();renderAir();renderRest();renderStations();renderStrasi();const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
 function outsideBox(){const inC=!!(window.claude&&window.claude.use);
   const fc=!!SET.fcKey,mb=!!SET.mbKey,mbm=(()=>{for(const k in ST.fields){const m=ST.fields[k]&&ST.fields[k].m&&ST.fields[k].m.mb;if(m)return m}return null})();
   const fcSt=!fc?'nicht eingetragen':ST.fcOff?'<span class="bad">gestört: '+esc(String(ST.fcOff).slice(0,90))+'</span>':ST.fcApiCalls?'<span class="good">aktiv – '+ST.fcApiCalls+' Abrufe</span>':'gespeichert';
@@ -594,7 +609,7 @@ function renderHead(){
   let h='';
   if(tal){h+='<div class="hero l'+tal.e.lv+'"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="note">Bodenwind max. '+Math.round(tal.e.wind)+' km/h, Böen '+Math.round(tal.e.gust)+' km/h, Niederschlag '+tal.e.precip.toFixed(1)+' mm'+(tal.e.why.length?' · '+esc(tal.e.why.join(', ')):' · keine Beanstandung im Modell')+
       (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
-  h+='<div class="card"><div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+['Tal','Berg'].map(g=>'<optgroup label="'+(g==='Tal'?'Raum Hasle / Rüegsau':'Berge / Voralpen')+'">'+ST.surf.filter(s=>s.g===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div><div class="days">';
+  h+='<div class="card"><div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+['Tal','Berg','Eig'].filter(g=>ST.surf.some(s=>s.g===g)).map(g=>'<optgroup label="'+(g==='Tal'?'Raum Hasle / Rüegsau':g==='Berg'?'Berge / Voralpen':'Eigener Startplatz')+'">'+ST.surf.filter(s=>s.g===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+custBox()+'<div class="days">';
   for(let d=0;d<nd;d++){
     h+='<div class="day"><b>'+fDay(Date.parse(S.daily.time[d]+'T12:00:00Z'))+'</b> <span class="note">Sonne '+S.daily.sunrise[d].slice(11)+'–'+S.daily.sunset[d].slice(11)+(d>=4?' · Trend, nur grobe Modelle':'')+'</span>';
     for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);
@@ -717,6 +732,10 @@ function renderRest(){
 }
 function bindRegion(){
   const el=$('#t-region');
+  el.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cust]');if(!b)return;const a=b.dataset.cust;
+    if(a==='set'){const v=parseLL(($('#c-ll')||{}).value);if(!v||Math.abs(v[0])>90||Math.abs(v[1])>180){stat('Koordinaten nicht lesbar – Format z. B. 47.0161, 7.6503');return}setCust(v[0],v[1],($('#c-n')||{}).value)}
+    else if(a==='pick'){if(!mapR)return;if(mapR.onPick){mapR.onPick=null;renderRegion();return}mapR.onPick=q=>setCust(q.lat,q.lon,($('#c-n')||{}).value);renderRegion();stat('Startplatz: auf die Karte klicken')}
+    else if(a==='del'){SET.cust=null;saveSet();if(Q.site==='cust')Q.site='hasle';ST.surf=null;loadRegion()}});
   el.addEventListener('change',e=>{const t=e.target;
     if(t.dataset.mtn){const a=t.dataset.mtn.split('|'),v=((+t.value%360)+360)%360;if(isNaN(v))return;SET.mtn=SET.mtn||{};const c=SET.mtn[a[0]]=SET.mtn[a[0]]||{};const cur=mtnCfg(a[0]);c.sec=[cur.sec[0],cur.sec[1]];c.sec[+a[1]]=v;saveSet();for(const S of ST.surf)if(S.id===a[0])S.mtn=mtnCfg(S.id);ST.open.th=true;renderRegion();return}
     if(t.dataset.q){const k=t.dataset.q;Q[k]=t.dataset.num?+t.value:t.value;if(k==='site'){Q.hour=null;renderRegion();ensureSite()}else{renderTraj();renderAir()}}

@@ -172,5 +172,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const d=new Date(Date.now()+864e5);W2.SET.eco.mode='date';W2.SET.eco.date=d.toISOString().slice(0,10);W2.SET.eco.time='09:30';await E.run();
    ok(!E.ST.err&&E.ST.res&&E.ST.res.length===1,'Eco Flight mit Datum '+W2.SET.eco.date+' 09:30: '+(E.ST.res&&E.ST.res[0].ok?(E.ST.res[0].dur/36e5).toFixed(1)+' h':(E.ST.res?E.ST.res[0].why:E.ST.err)));
    document.querySelector('#e-head');E.ST.sel=E.ST.res&&E.ST.res[0].ok?0:null;E.render();ok(!/NaN|undefined/.test(document.querySelector('#e-head').innerHTML),'Eco-Ansicht ohne NaN')}
+  {const W2=globalThis.BW;W2.SET.cust={n:'Napf',lat:47.0047,lon:7.9401};W2.ST.surf=null;W2.Q.site='cust';await W2.loadRegion();await wait(300);const h=document.querySelector('#r-head')?document.querySelector('#r-head').innerHTML:'';const all=Object.values(els).map(e=>e.innerHTML||'').join(' ');
+   ok(W2.ST.surf.some(s=>s.id==='cust'&&Math.abs(s.lat-47.0047)<1e-6)&&/Eigener Startplatz/.test(all)&&/Napf/.test(all)&&!/NaN/.test(all.slice(0,200000)),'Region: eigener Startplatz Napf in der Auswahl');W2.SET.cust=null;W2.Q.site='hasle'}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();
