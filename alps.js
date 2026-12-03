@@ -254,7 +254,6 @@ async function boot(){
   getJSON('basemap.json').then(j=>{ST.base=j;MD.setBase(j)}).then(()=>getJSON('basemap_eu.json')).then(j=>MD.setBaseEU&&MD.setBaseEU(j)).catch(()=>{});
   getJSON('osm_ch.json').then(j=>MD.setOSM(j)).catch(()=>{});
   getJSON('airspace.json').then(j=>{ST.air={zones:j.zones,stand:j.stand,src:'eingebauter Stand'};MD.setAir(j.zones);renderInfo();render()}).catch(()=>{ST.air=null;render()});
-  $('#reload').onclick=()=>{W.newAct('reload');W.mem.clear();W.LS.keys('bw2c|').forEach(k=>{if(!/elevation/.test(k))W.LS.del(k)});ST.fields={};ST.prof={};ST.strasi={};ST.surf=null;A.grid={};A.res=null;A.land=null;if(window.BWF){const G=window.BWF.FG;G.weit={};G.gas={};G.night={};window.BWF.renderWeit();window.BWF.renderGas()}render();W.loadRegion()};
   try{W.MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null}catch(e){W.MCP=null}
   W.loadRegion();autoAll();
   try{W.DL=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(e){}
@@ -266,7 +265,6 @@ async function prefetchA(){const E=eastOn(),lons=E?GRID.lons.concat(GRID_E):GRID
   if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,!FINEA,fd);A.gk=gk}
 async function autoAll(){try{
   const P0=await W.proxyOK();if(!P0)return;const day=new Date().toISOString().slice(0,10),k='bwAuto|'+(P0.user||'-');
-  const rl=$('#reload');if(rl&&P0.admin===false){rl.hidden=true}
   if(W.LS.get(k)===day)return;W.LS.set(k,day);W.newAct('auto-'+day);
   await new Promise(r=>setTimeout(r,2500));
   const steps=[['Alpenüberquerung',prefetchA],['Weitfahrt und Länder',()=>window.BWF&&window.BWF.prefetch()],['Eco Flight',()=>window.BWE&&window.BWE.prefetch()]];

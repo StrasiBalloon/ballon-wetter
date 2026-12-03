@@ -1,5 +1,5 @@
 /* Versionsnummer: bei jeder Veröffentlichung erhöhen (auch C in sw.js). */
-window.BW_VER={v:'2.1.0',d:'2026-12-03'};
+window.BW_VER={v:'2.1.1',d:'2026-12-03'};
 /* Ballon-Wetter – Daten laden, Oberfläche. Rechenkern: core.js (B), Karte: map.js (VMap, MapData). */
 (function(){
 'use strict';
@@ -160,7 +160,7 @@ async function proxyOK(){
     try{const r=await fetch('/api/ping',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();ST.proxy=j&&j.ok?j:null}catch(e){ST.proxy=null}
     if(ST.proxy&&ST.proxy.mb&&!SET.mbKey)SET.mbKey='@server';return ST.proxy})();
 }
-/* Abrufbegrenzung (eigene Seite): jede Nutzeraktion (berechnen, Region laden, neu laden) bekommt eine Kennung. Der Server zählt je Nutzer
+/* Abrufbegrenzung (eigene Seite): jede Nutzeraktion (berechnen, Region laden) bekommt eine Kennung. Der Server zählt je Nutzer
    die Aktionen, die wirklich neue Daten holen müssen (nicht aus dem gemeinsamen Speicher): 5 in 10 min, danach Pause oder Spende. */
 function newAct(n){ST.act=n+'-'+Date.now()}
 const PAYPAL='david@strasmann.eu';
@@ -251,7 +251,7 @@ async function scrapeParallel0(url,objective){
       return parUnwrap(res)}
     catch(e){const m=String((e&&(e.message||e.code))||e);
       if(/server_not_connected|not_granted|not connected/i.test(m+(e&&e.code)))throw{code:'no_parallel',message:'Parallel Search ist nicht verbunden – in claude.ai unter Einstellungen → Connectors „Parallel Search“ hinzufügen (gratis, ohne Konto).'};
-      if(e&&e.code==='approval_required'||e&&e.code==='not_in_manifest')throw{code:e.code,message:'Parallel Search ist für diese Seite nicht freigegeben – „Wetter neu laden“ drücken und die Anfrage von Claude erlauben.'};
+      if(e&&e.code==='approval_required'||e&&e.code==='not_in_manifest')throw{code:e.code,message:'Parallel Search ist für diese Seite nicht freigegeben – Seite neu laden und die Anfrage von Claude erlauben.'};
       if(k<waits.length&&e&&e.retryable){stat('Warte auf Freigabe/Verbindung Parallel Search – neuer Versuch '+(k+1)+' …');await sleep(Math.max(e.retryAfterMs||0,waits[k])+Math.random()*800);continue}
       if(k>=waits.length||!/overload|busy|timeout|timed out|rate.?limit|too many requests|\b429\b|\b50[0234]\b|temporar|unavailable|ECONN|network|failed to fetch|load failed|fetch failed/i.test(m+' '+(e&&e.code||'')))throw e;
       stat('Parallel Search ausgelastet – neuer Versuch '+(k+1)+' von '+waits.length+' …');await sleep(waits[k]+Math.random()*800)}
@@ -370,13 +370,13 @@ function errText(e){
   if(/Insufficient credits|out of credits|credits ran out/i.test(m)){const r=/resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(m);return'Firecrawl-Guthaben für heute aufgebraucht – keine neuen Wetterdaten abrufbar'+(r?' bis '+fDH(Date.parse(r[1]))+' Uhr':'')+'. Bereits geladene Daten (bis 12 h alt) werden weiter angezeigt. Ohne Wartezeit: ZIP-Version im Browser öffnen (holt die Daten direkt bei Open-Meteo, ohne Firecrawl) oder Firecrawl-Guthaben aufstocken.'}
   if(c==='no_parallel')return m;
   if(c==='omlimit'||/API request limit exceeded/i.test(m))return'Open-Meteo-Abfragelimit erreicht ('+m.slice(0,120)+'). Gratis gelten 600 Abrufe pro Minute, 5000 pro Stunde und 10 000 pro Tag, gezählt nach Orten × Variablen'+(MCP?'; im Artefakt teilt sich der Connector-Server das Kontingent mit anderen Nutzern':'')+'. Abhilfe: unter „Einstellungen“ einen Open-Meteo-API-Schlüssel eintragen (kostenpflichtiges Abo, ohne Minuten-/Stundenlimit) oder später neu laden.';
-  if(c==='both'){const cr=/Insufficient credits|out of credits|credits ran out/i.test(m);return'Beide Datenwege gerade nicht nutzbar: Parallel Search ist überlastet'+(cr?' und das Firecrawl-Guthaben für heute ist aufgebraucht':' und Firecrawl lieferte nicht')+'. In ein paar Minuten „Wetter neu laden“ drücken – oder die Web-Version strasiballoon.github.io/ballon-wetter öffnen (holt die Daten direkt bei Open-Meteo, ohne Connector). Details: '+m.slice(0,200)}
+  if(c==='both'){const cr=/Insufficient credits|out of credits|credits ran out/i.test(m);return'Beide Datenwege gerade nicht nutzbar: Parallel Search ist überlastet'+(cr?' und das Firecrawl-Guthaben für heute ist aufgebraucht':' und Firecrawl lieferte nicht')+'. In ein paar Minuten Seite neu laden – oder die Web-Version strasiballoon.github.io/ballon-wetter öffnen (holt die Daten direkt bei Open-Meteo, ohne Connector). Details: '+m.slice(0,200)}
   if((c==='server_not_connected'||c==='not_granted'||c==='capability_disabled')&&(SET.src||'parallel')==='parallel')return'Parallel-Search-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Parallel Search“ hinzufügen (gratis, ohne Konto) und beim Laden den Zugriff erlauben.';
   if(c==='server_not_connected'||c==='no_mcp'||c==='not_granted'||c==='capability_disabled')return'Firecrawl-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Firecrawl“ verbinden und die Seite dort öffnen.';
   if(c==='needs_reauth')return'Firecrawl-Anmeldung abgelaufen – in claude.ai unter Connectors neu verbinden.';
-  if(c==='approval_required'||c==='consent_required')return'Freigabe nötig: „Wetter neu laden“ klicken und die Connector-Anfrage bestätigen.';
-  if(/^(TypeError: )?(failed to fetch|load failed|fetch failed|networkerror[^·]*)$/i.test(m.trim()))return'Verbindung zum Connector kurz unterbrochen („'+m.trim()+'“, auch nach Wiederholungen). Netz/WLAN prüfen und „Neu rechnen“ bzw. „Wetter neu laden“ drücken.';
-  if(/overload|unavailable|\b(429|503|529)\b/i.test(String((e&&e.message)||e)))return'Der '+((SET.src||'parallel')==='parallel'?'Parallel-Search':'Firecrawl')+'-Connector ist überlastet (auch nach mehreren Wiederholungen). Das liegt nicht an der Seite und nicht an deinen Einstellungen – in ein paar Minuten „Wetter neu laden“ drücken oder die Web-Version strasiballoon.github.io/ballon-wetter öffnen (ohne Connector).';
+  if(c==='approval_required'||c==='consent_required')return'Freigabe nötig: Seite neu laden und die Connector-Anfrage bestätigen.';
+  if(/^(TypeError: )?(failed to fetch|load failed|fetch failed|networkerror[^·]*)$/i.test(m.trim()))return'Verbindung zum Connector kurz unterbrochen („'+m.trim()+'“, auch nach Wiederholungen). Netz/WLAN prüfen und „Neu rechnen“ bzw. Seite neu laden.';
+  if(/overload|unavailable|\b(429|503|529)\b/i.test(String((e&&e.message)||e)))return'Der '+((SET.src||'parallel')==='parallel'?'Parallel-Search':'Firecrawl')+'-Connector ist überlastet (auch nach mehreren Wiederholungen). Das liegt nicht an der Seite und nicht an deinen Einstellungen – in ein paar Minuten Seite neu laden oder die Web-Version strasiballoon.github.io/ballon-wetter öffnen (ohne Connector).';
   return'Fehler beim Laden: '+(e&&e.message?e.message:String(e))+(c?' ['+c+(e.server?' · '+e.server:'')+']':'');
 }
 /* Kartendetails: feines Relief (Elevation-API, 100 Punkte je Abruf) und OSM-Kacheln; dauerhaft im Browser gespeichert */
@@ -921,7 +921,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
 window.BW={scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
-document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});
+document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});
 })();
 
 /* Mouseover für Diagramme: jedes Element mit data-tip zeigt einen Hinweis (Maus: beim Überfahren, Touch: beim Antippen) */
