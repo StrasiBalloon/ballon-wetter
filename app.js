@@ -31,7 +31,7 @@ const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k
 const SET=Object.assign({th:Object.assign({},B.TH0),wald:[47.16161,7.76475],auto:true,A:{ceil:6000,maxH:6,sunBuf:30,fogBase:200,clr:300,margin:2,desc:2.5,flatMax:350,step:60,model:'best_match',cat:Object.fromEntries(B.CATS.map(c=>[c[0],c[2]]))}},(()=>{try{return JSON.parse(LS.get('bw2set'))||{}}catch(e){return{}}})());
 SET.th=Object.assign({},B.TH0,SET.th);
 SET.std=Object.assign({lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.5},SET.std);
-const saveSet=()=>LS.set('bw2set',JSON.stringify(SET));
+const saveSet=()=>LS.set('bw2set',JSON.stringify(SET.mbKey==='@server'?Object.assign({},SET,{mbKey:undefined}):SET));
 if(!SET.src||SET.srcV!==2){SET.src='parallel';SET.srcV=2}
 /* ZIP-Version: Schlüssel aus schluessel.js (nur lokal, nie im Artefakt) */
 if(window.BW_KEYS){const K=window.BW_KEYS;if(K.firecrawl&&String(K.firecrawl).trim())SET.fcKey=String(K.firecrawl).trim();if(K.meteoblue&&String(K.meteoblue).trim())SET.mbKey=String(K.meteoblue).trim();if(K.openmeteo&&String(K.openmeteo).trim())SET.omKey=String(K.openmeteo).trim()}
@@ -68,8 +68,24 @@ async function fcApi(url,maxAge){
 const FREE=/(^|\.)open-meteo\.com$|(^|\.)meteoblue\.com$/;
 let outAct=0;const outQ=[];
 async function outSlot(fn){if(outAct>=3)await new Promise(r=>outQ.push(r));outAct++;try{return await fn()}finally{outAct--;const n=outQ.shift();if(n)n()}}
+/* Eigener Zwischenserver (Cloudflare Pages Function /api/get): holt alles serverseitig, gemeinsamer Cache für alle Nutzer,
+   Schlüssel bleiben auf dem Server. Fehlt er (z. B. GitHub Pages), lädt die Seite wie bisher direkt. */
+async function proxyOK(){
+  if(ST.proxyP)return ST.proxyP;
+  return ST.proxyP=(async()=>{if(MCP||location.protocol==='file:')return null;
+    try{const r=await fetch('/api/ping',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();ST.proxy=j&&j.ok?j:null}catch(e){ST.proxy=null}
+    if(ST.proxy&&ST.proxy.mb&&!SET.mbKey)SET.mbKey='@server';return ST.proxy})();
+}
 async function scrapeOutside(url,maxAge){
   ST.calls++;stat();
+  if(await proxyOK()){
+    try{const r=await outSlot(()=>fetch('/api/get?url='+encodeURIComponent(url)));const t=await r.text();
+      ST.proxyCalls=(ST.proxyCalls||0)+1;if(r.headers.get('x-bw-cache')==='HIT')ST.proxyHits=(ST.proxyHits||0)+1;
+      if(r.ok||(/^\s*[{[]/.test(t)&&!/limit exceeded/i.test(t)&&r.status!==502))return{rawHtml:t};
+      ST.proxyErr='Zwischenserver: HTTP '+r.status+' '+t.slice(0,80)}
+    catch(e){ST.proxyErr='Zwischenserver nicht erreichbar ('+String(e&&e.message||e).slice(0,60)+')'}
+    /* Zwischenserver scheitert (z. B. Open-Meteo-Limit für Cloudflare-Adressen): direkt versuchen */
+  }
   const host=new URL(url).host,free=FREE.test(host);ST.noDirect=ST.noDirect||{};
   let dErr=null;
   if(!ST.noDirect[host]){
@@ -211,7 +227,7 @@ function omWeight(url){try{const u=new URL(url);if(!/open-meteo\.com$/.test(u.ho
   return nl*Math.max(1,nv/10)*Math.max(1,nd/14)}catch(e){return 1}}
 const OMB=[];
 async function omBudget(url){
-  if(SET.omKey||MCP)return;   /* im Artefakt läuft der Abruf über die Connector-Server (andere IP) */const w=omWeight(url);if(!w)return;
+  if(SET.omKey||MCP)return;if(await proxyOK())return;   /* im Artefakt läuft der Abruf über die Connector-Server (andere IP) */const w=omWeight(url);if(!w)return;
   for(;;){const now=Date.now();while(OMB.length&&now-OMB[0].t>3600000)OMB.shift();
     const m=OMB.filter(x=>now-x.t<60000).reduce((a,x)=>a+x.w,0),h=OMB.reduce((a,x)=>a+x.w,0);
     if(h+w>4500)throw{code:'omlimit',message:'Hourly API request limit exceeded (eigenes Budget: '+Math.round(h)+' von 5000 in der letzten Stunde)'};
@@ -486,7 +502,8 @@ function outsideBox(){const inC=!!(window.claude&&window.claude.use);
   const fcSt=!fc?'nicht eingetragen':ST.fcOff?'<span class="bad">gestört: '+esc(String(ST.fcOff).slice(0,90))+'</span>':ST.fcApiCalls?'<span class="good">aktiv – '+ST.fcApiCalls+' Abrufe</span>':'gespeichert';
   const mbSt=!mb?'nicht eingetragen':mbm&&mbm.err?'<span class="bad">'+esc(String(mbm.err).slice(0,90))+'</span>':mbm?'<span class="good">aktiv'+(mbm.run?' – Lauf '+esc(String(mbm.run)):'')+'</span>':'gespeichert – wird mit der Trajektorie geladen';
   const om=!!SET.omKey,omSt=!om?'nicht eingetragen – gratis Zugang mit Limits':'<span class="good">Kunden-Server aktiv</span>';
-  return'<details class="card" data-open="keys"'+(ST.open.keys||!inC?' open':'')+'><summary>API-Schlüssel</summary>'+
+  const px=ST.proxy?'<div class="row"><b>Eigener Zwischenserver</b><span class="note"><span class="good">aktiv</span> – '+(ST.proxyCalls||0)+' Abrufe, davon '+(ST.proxyHits||0)+' aus dem gemeinsamen Speicher'+(ST.proxy.om?' · Open-Meteo-Abo auf dem Server':'')+(ST.proxy.mb?' · meteoblue auf dem Server':'')+(ST.proxyErr?' · <span class="bad">'+esc(ST.proxyErr)+'</span>':'')+'</span></div>':'';
+  return'<details class="card" data-open="keys"'+(ST.open.keys||!inC?' open':'')+'><summary>API-Schlüssel'+(ST.proxy?' · Zwischenserver aktiv':'')+'</summary>'+px+
   '<div class="row"><label>Open-Meteo <input id="omkey" type="password" autocomplete="off" placeholder="'+(om?'gespeichert (••••)':'Open-Meteo API-Key (Abo)')+'" style="width:200px"></label><button id="omsave" class="pri">Speichern &amp; laden</button>'+(om?'<button id="omdel">Löschen</button>':'')+'<span class="note">'+omSt+'</span></div>'+
   (inC?'':'<div class="row"><label>Firecrawl <input id="fckey" type="password" autocomplete="off" placeholder="'+(fc?'gespeichert (••••)':'fc-…')+'" style="width:200px"></label><button id="fcsave" class="pri">Speichern &amp; laden</button>'+(fc?'<button id="fcdel">Löschen</button>':'')+'<span class="note">'+fcSt+'</span></div>')+
   '<div class="row"><label>meteoblue <input id="mbkey2" type="password" autocomplete="off" placeholder="'+(mb?'gespeichert (••••)':'meteoblue API-Key')+'" style="width:200px"></label><button id="mbsave2" class="pri">Speichern &amp; laden</button>'+(mb?'<button id="mbdel2">Löschen</button>':'')+'<span class="note">'+mbSt+'</span></div>'+
