@@ -50,13 +50,13 @@ export async function onRequest({ request, env, waitUntil }) {
   }
 
   /* Abrufgrenze: wer nicht Admin und nicht freigeschaltet ist (Spender, Liste in KV „cfg:frei“ bzw. Variable FREI), darf je 10 min
-     höchstens LIMIT (Standard 10) Aktionen ausführen, die neue Daten holen müssen. Eine Aktion = ein Klick (Kennung im Kopf x-bw-act),
+     höchstens LIMIT Aktionen (ausgeschaltet, solange die Variable LIMIT fehlt oder 0 ist) ausführen, die neue Daten holen müssen. Eine Aktion = ein Klick (Kennung im Kopf x-bw-act),
      egal wie viele Pakete sie lädt. Treffer aus dem gemeinsamen Speicher zählen nie. */
   let rlN = null;
-  if (!admin && env.CACHE) {
+  if (+env.LIMIT > 0 && !admin && env.CACHE) {
     const frei = String(env.FREI || '').toLowerCase().split(/[,;\s]+/).filter(Boolean).concat(((await env.CACHE.get('cfg:frei', { type: 'json' }).catch(() => null)) || []).map(x => String(x).toLowerCase()));
     if (!frei.includes(who)) {
-      const LIM = +env.LIMIT || 10, now = Date.now(), act = (request.headers.get('x-bw-act') || 'x').slice(0, 80), rk = 'rl:' + who;
+      const LIM = +env.LIMIT, now = Date.now(), act = (request.headers.get('x-bw-act') || 'x').slice(0, 80), rk = 'rl:' + who;
       let rl = ((await env.CACHE.get(rk, { type: 'json' }).catch(() => null)) || []).filter(e => now - e.t < 600000);
       if (!rl.some(e => e.a === act)) {
         if (rl.length >= LIM) {

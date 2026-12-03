@@ -129,7 +129,7 @@ let MCP=null,DL=null,mapR=null,mapA=null;
 /* ---------- Connector-Zugriff ---------- */
 const sem=n=>{let a=0;const q=[];const nx=()=>{if(a>=n||!q.length)return;a++;const j=q.shift();j[0]().then(j[1],j[2]).finally(()=>{a--;nx()})};return fn=>new Promise((res,rej)=>{q.push([fn,res,rej]);nx()})};
 const qGen=sem(2),qOvp=sem(1),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function stat(t){if(t!==undefined)ST.statTxt=t;const P=ST.proxy;$('#stat').textContent=(ST.statTxt||'')+(P?' · '+(P.user?P.user+(P.admin?' – lädt frische Daten':' – Daten aus dem gemeinsamen Speicher (bis 26 h)'):'Zwischenserver')+' · Abrufe: '+ST.calls+(ST.rl&&P.admin===false&&!P.free?' · neue Datenabrufe '+ST.rl+' von '+(P.limit||10)+' in 10 min':''):' · Connector-Abrufe in dieser Sitzung: '+ST.calls)}
+function stat(t){if(t!==undefined)ST.statTxt=t;const P=ST.proxy;$('#stat').textContent=(ST.statTxt||'')+(P?' · '+(P.user?P.user+(P.admin?' – lädt frische Daten':' – Daten aus dem gemeinsamen Speicher (bis 26 h)'):'Zwischenserver')+' · Abrufe: '+ST.calls:' · Connector-Abrufe in dieser Sitzung: '+ST.calls)}
 /* Ausserhalb von Claude: zuerst direkt bei der Quelle (Open-Meteo, meteoblue – gratis, keine Firecrawl-Credits).
    Blockiert eine Quelle den direkten Abruf aus dem Browser (z. B. ballonfrieden.ch), über die Firecrawl-API
    mit eigenem Schlüssel (nur in diesem Browser gespeichert). */
@@ -161,7 +161,12 @@ async function proxyOK(){
    die Aktionen, die wirklich neue Daten holen müssen (nicht aus dem gemeinsamen Speicher): 5 in 10 min, danach Pause oder Spende. */
 function newAct(n){ST.act=n+'-'+Date.now()}
 const PAYPAL='david@strasmann.eu';
-const ppUrl=(amt)=>'https://www.paypal.com/donate/?'+new URLSearchParams(Object.assign({business:PAYPAL,currency_code:'CHF',item_name:'Ballon-Wetter-Tool – Spende'+(ST.proxy&&ST.proxy.user?' von '+ST.proxy.user:''),no_recurring:'0'},amt?{amount:String(amt)}:{})).toString();
+const ppUrl=(amt)=>'https://www.paypal.com/donate/?'+new URLSearchParams(Object.assign({business:PAYPAL,currency_code:'CHF',item_name:'Ballon-Wetter-Tool (privat finanziert) – Spende'+(ST.proxy&&ST.proxy.user?' von '+ST.proxy.user:''),no_recurring:'0'},amt?{amount:String(amt)}:{})).toString();
+/* Spendenknopf in der Kopfzeile: die App ist komplett privat finanziert */
+function donateBox(show){const el=$('#donatebox');if(!el)return;if(show===undefined)show=el.hidden;el.hidden=!show;if(!show){el.innerHTML='';return}
+  el.innerHTML='<div class="box l0 limitbox"><b>Diese App ist aktuell komplett privat finanziert</b> – Server, Wetterdaten-Abos (Open-Meteo, meteoblue) und die Entwicklung bezahlt David Strasmann selbst. Wenn dir das Tool bei der Fahrtplanung hilft, freut er sich über einen Beitrag via PayPal an '+PAYPAL+'.'+
+    '<div class="row" style="margin-top:8px">'+[5,10,20,50].map(a=>'<a class="btn pri" target="_blank" rel="noopener" href="'+esc(ppUrl(a))+'">'+a+' CHF</a>').join('')+'<a class="btn" target="_blank" rel="noopener" href="'+esc(ppUrl(0))+'">Betrag frei</a><button data-donclose="1">schliessen</button></div></div>'}
+document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;if(t.closest('#donate'))donateBox();else if(t.closest('[data-donclose]'))donateBox(false)});
 function limitBox(){let el=$('#limitbox');if(!el){const h=$('#stat');if(!h||!h.parentNode)return;el=document.createElement('div');el.id='limitbox';h.parentNode.insertBefore(el,h.nextSibling)}
   const L=ST.limit;if(!L||Date.now()>L.until){el.hidden=true;el.innerHTML='';return}
   const min=Math.max(1,Math.ceil((L.until-Date.now())/60000));el.hidden=false;
@@ -891,7 +896,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});

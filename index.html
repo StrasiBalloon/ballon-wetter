@@ -209,7 +209,10 @@ header .brand{flex:0 1 auto}
 .stn{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;background:var(--b1);color:#fff;font-size:12px;font-weight:700;margin-right:8px;vertical-align:2px}
 .liftline{margin:8px 0}
 .liftline a{font-weight:600}
-.limitbox{margin:8px 0}
+.limitbox,#donatebox .box{margin:8px 0}
+#donatebox{padding:0 12px}
+button.don{background:#fff;color:var(--red);border:1px solid var(--red);font-weight:700}
+button.don:hover{background:var(--red);color:#fff}
 .limitbox .btn{display:inline-block;padding:6px 12px;border-radius:8px;border:1px solid var(--b1);color:var(--b1);text-decoration:none;font-weight:600;margin:2px 4px}
 .limitbox .btn.pri{background:var(--b1);color:#fff}
 </style>
@@ -218,8 +221,10 @@ header .brand{flex:0 1 auto}
 <header>
   <div class="brand"><img class="logo" src="logo_mark.png" alt="Blaser Ballooning"><div><div class="bt">Blaser <span>Ballooning</span></div><div class="bs">Wetter &amp; Fahrtplanung · Hasle-Rüegsau</div></div></div>
   <div id="stat">Starte …</div>
+  <button id="donate" class="don" title="Diese App ist komplett privat finanziert">♥ Unterstützen</button>
   <button id="reload" class="pri">Wetter neu laden</button>
 </header>
+<div id="donatebox" hidden></div>
 <div class="bandline"></div>
 <div id="stale" class="box l1" hidden style="margin:8px 16px 0"></div>
 <nav id="tabs">

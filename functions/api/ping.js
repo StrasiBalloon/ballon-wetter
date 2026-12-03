@@ -7,5 +7,5 @@ export async function onRequest({ request, env }) {
   let frei = String(env.FREI || '').toLowerCase().split(/[,;\s]+/).filter(Boolean);
   if (env.CACHE) try { frei = frei.concat(((await env.CACHE.get('cfg:frei', { type: 'json' })) || []).map(x => String(x).toLowerCase())) } catch (e) {}
   const admin = !who || admins.includes(who);
-  return new Response(JSON.stringify({ ok: true, cache: !!env.CACHE, om: !!env.OM_KEY, mb: !!env.MB_KEY, user: who || null, admin, free: admin || frei.includes(who), limit: +env.LIMIT || 10 }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  return new Response(JSON.stringify({ ok: true, cache: !!env.CACHE, om: !!env.OM_KEY, mb: !!env.MB_KEY, user: who || null, admin, free: admin || frei.includes(who), limit: +env.LIMIT || 0 }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 }
