@@ -1,4 +1,5 @@
 // Seite ohne Browser ausführen: DOM-Attrappe + Mock-Connector. Fängt Laufzeitfehler in app.js / map.js / alps.js.
+if(!globalThis.navigator)globalThis.navigator={userAgent:'node'};
 const fs=require('fs'),vm=require('vm'),mock=require('./mock.js');
 let fail=0;const ok=(c,m)=>{if(!c){fail++;console.log('FAIL',m)}else console.log('ok  ',m)};
 const errs=[];const ce=console.error;console.error=(...a)=>{errs.push(a.map(x=>x&&x.stack||String(x)).join(' '));ce('ERR',...a)};
