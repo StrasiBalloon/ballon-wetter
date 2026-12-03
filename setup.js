@@ -18,18 +18,18 @@ function renderSet(){
   const mixTxt=m=>Object.keys(m).filter(k=>+m[k]>0).map(k=>m[k]+'× '+esc(W.cylOf(k).n)).join(', ')||'–';
   let h='<div class="card"><h2><span class="stn">1</span>Wolken – gilt für alle Fahrten</h2><div class="row">'+chk('cloud.on','Fahrhöhe muss wolkenfrei sein')+'</div><div class="grid2">'+
     num('cloud.cov','„In Wolken“ ab Bedeckung (%)',5)+num('cloud.thru','Durchsteigen erlaubt bis Wolkendicke (m)',50)+'</div>'+
-    '<div class="note">Gilt für Weitfahrt, Nachtfahrt, Regionen, Alpenüberquerung, Eco Flight und Gasballon: Die Rechnung wählt nur Fahrhöhen, auf denen die Modell-Bedeckung unter '+(SET.cloud.cov)+' % liegt. Ein Wechsel der Höhe durch eine Wolkenschicht ist erlaubt, solange die durchfahrene Wolke höchstens '+SET.cloud.thru+' m dick ist. Die Bedeckung je Druckfläche ist ein Modellwert (≈ 300–500 m Auflösung) – Sicht und VMC-Mindestwerte vor Ort selbst beurteilen.</div></div>';
+    '<div class="note">Fahrhöhe nur unter '+(SET.cloud.cov)+' % Bedeckung, Durchsteigen bis '+SET.cloud.thru+' m Wolkendicke.</div></div>';
   h+='<div class="card"><h2><span class="stn">2</span>Heissluftballon – Fahrtgrenzen</h2><div class="grid2">'+
     num('hot.res','Reserve bei der Landung (%)',5)+num('std.climb','Steigrate max. (m/s)',0.5)+num('std.sink','Sinkrate max. (m/s)',0.5)+num('far.maxAlt','Höhe max. Weit-/Nachtfahrt (MSL)',100)+num('A.ceil','Höhenlimit Alpenüberquerung (MSL)',100)+num('far.clr','Mindestabstand zum Gelände (m)',50)+num('std.shear','Windscherung max. beim Steigen/Sinken (km/h je 300 m, 0 = aus)',5)+
     '</div><div class="note">Windscherung: Höhenwechsel nur, wenn sich der Wind zwischen alter und neuer Höhe auf keinem 300-m-Abschnitt um mehr als '+((SET.std||{}).shear||0)+' km/h ändert – also kein Sprung von 20 auf 150 km/h auf einmal (Turbulenz). Wie schnell der Wind oben ist, spielt keine Rolle. Gilt für Alpenüberquerung, Weitfahrt, Nachtfahrt, Regionen und Eco Flight.</div><div class="row" style="margin-top:6px">'+chk('hot.useFuel','Fahrzeit aus dem Gasvorrat des aktiven Ballons begrenzen')+'</div>'+
-    '<div class="note">Aktiver Ballon '+B0.id+' (Reiter Tragkraft): '+mixTxt(SET.lift.ball===B0.id&&SET.lift.mix||B0.cyl)+' → <b>Fahrzeit höchstens '+end.toFixed(1)+' h</b> (Reserve '+H.res+' %)'+(H.useFuel?' – begrenzt Weitfahrt, Nachtfahrt, Regionen und Alpenüberquerung zusätzlich zu deren eigener Höchstdauer.':' – Begrenzung ausgeschaltet.')+'</div></div>';
+    '<div class="note">Aktiver Ballon '+B0.id+' (Reiter Tragkraft): '+mixTxt(SET.lift.ball===B0.id&&SET.lift.mix||B0.cyl)+' → <b>Fahrzeit höchstens '+end.toFixed(1)+' h</b> (Reserve '+H.res+' %)'+(H.useFuel?'':' – aus')+'</div></div>';
   h+='<div class="card"><h2><span class="stn">3</span>Gasballon – Fahrtgrenzen</h2><div class="grid2">'+
     num('gas.maxFt','Höhe max. (MSL)',500)+num('gas.seaReserveH','Nach Meer noch Ballast für (h)',0.5)+num('gas.launchWind','Startwind max. (km/h)',1)+num('gas.launchGust','Startböen max. (km/h)',1)+'</div>'+
     '<div class="row" style="margin-top:8px"><b>Nicht befahren:</b>'+[['BY','Belarus'],['RU','Russland (mit Kaliningrad)'],['UA','Ukraine']].map(c=>'<label><input type="checkbox" data-gforbid="'+c[0]+'"'+((G.forbid||[]).includes(c[0])?' checked':'')+'> '+c[1]+'</label>').join('')+'</div>'+
-    '<div class="note">Gordon-Bennett-Reglement der letzten Jahre: diese Länder sind gesperrt. Die Rechnung fährt nicht hinein (grobe Umrisse, ± 20 km) – massgebend sind Reglement und Briefing des Rennens.</div>'+
-    '<div class="note">Hülle, Besatzung und Ballast stellst du im Reiter Tragkraft ein, Fahrtdauer, Startzeiten und Startorte im Reiter Gasballon.</div></div>';
+    '<div class="note">Grobe Umrisse (± 20 km), Reglement prüfen.</div>'+
+    '<div class="note">Hülle und Ballast im Reiter Tragkraft.</div></div>';
   const PX=W.ST.proxy;
-  h+='<div class="note" style="margin:0 4px 10px">Änderungen werden sofort gespeichert und gelten bei der nächsten Berechnung („berechnen“ im jeweiligen Reiter).</div>';
+  h+='<div class="note" style="margin:0 4px 10px">Wird sofort gespeichert.</div>';
   el.innerHTML=h;
 }
 async function frei(body){W.ST.freiBusy=true;try{const r=await fetch('/api/frei',body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const j=await r.json();if(j.list)W.ST.freiList=j.list;else{const m=$('#frei-msg');if(m)m.textContent=j.reason||'Fehler'}}catch(e){const m=$('#frei-msg');if(m)m.textContent='nicht erreichbar'}W.ST.freiBusy=false;renderSet()}
@@ -52,8 +52,8 @@ function renderLift(){
   h+='<div class="card"><h2><span class="stn">1</span>Wetter aus dem Modell – automatisch</h2><div class="grid2"><label>Wetter von<select data-lsrc="1">'+src+'</select></label></div>'+
     '<div class="row" style="margin-top:8px">'+chk('lift.auto','Temperaturen und QNH immer aus dem Wettermodell')+chk('lift.route','höchsten Punkt und Dauer aus der gewählten Fahrt übernehmen')+'</div>'+
     (WX?'<div class="note"><b>'+esc(WX.wx.n)+'</b>, Start '+W.fDH(WX.wx.t)+' ('+esc(WX.wx.src)+') – QNH '+WX.qnh+' hPa, '+WX.prof.slice(0,6).map(p=>p[1].toFixed(1)+' °C auf '+Math.round(p[0])+' m').join(' · ')+(route?'. Höchster Punkt der Fahrt '+f0(WX.route.hmax)+' m, Dauer '+(+WX.route.dur).toFixed(1)+' h':'')+'.</div>'+
-      '<div class="note">Rechnest du in Alpenüberquerung, Weitfahrt oder Eco Flight oder klickst dort eine andere Fahrt an, übernimmt die Tragkraft deren Start, Zeit und Temperaturen automatisch. Ohne gerechnete Fahrt gelten Startplatz und Fenster aus dem Reiter Region.</div>'
-     :'<div class="note">'+(SET.lift.auto===false?'Handwerte aktiv:':'Noch keine Wetterdaten – Region laden oder eine Fahrt rechnen. Bis dahin gelten die Handwerte:')+'</div><div class="grid2">'+lnum('qnh','QNH Startplatz (hPa)',1)+lnum('hLow','Höhe 1 (ü. M.)',10)+lnum('tLow','Temperatur Höhe 1 (°C)',0.5)+lnum('hHigh','Höhe 2 (ü. M.)',50)+lnum('tHigh','Temperatur Höhe 2 (°C)',0.5)+'</div>')+'</div>';
+      '<div class="note">Folgt automatisch der zuletzt gerechneten Fahrt, sonst Region.</div>'
+     :'<div class="note">'+(SET.lift.auto===false?'Handwerte aktiv:':'Noch keine Wetterdaten – Handwerte:')+'</div><div class="grid2">'+lnum('qnh','QNH Startplatz (hPa)',1)+lnum('hLow','Höhe 1 (ü. M.)',10)+lnum('tLow','Temperatur Höhe 1 (°C)',0.5)+lnum('hHigh','Höhe 2 (ü. M.)',50)+lnum('tHigh','Temperatur Höhe 2 (°C)',0.5)+'</div>')+'</div>';
 
   /* 2 Ballon und Flaschen */
   if(eco){const fl=W.FLEET0.map(b=>b.id);
@@ -61,7 +61,7 @@ function renderLift(){
       '<label>Brenner<select data-eco="burner"><option value="15"'+(+E.burner===15?' selected':'')+'>Single BMK-008 (15 kg)</option><option value="24"'+(+E.burner===24?' selected':'')+'>Doppel MK-32 (24 kg)</option></select></label>'+
       '<label>Worthington<input type="number" min="0" step="1" data-eco="wk" value="'+(+R.mix.WK||0)+'"></label><label>V70<input type="number" min="0" step="1" data-eco="v70" value="'+(+R.mix.VA70||0)+'"></label>'+
       '<label class="slot"><input type="checkbox" data-ecob="o2"'+(E.o2?' checked':'')+'> Sauerstoff ('+W.o2Kg(1+R.pax.length)+' kg)</label></div>'+
-      '<div class="note">Eigene Ladung für den Eco Flight (Reglement: Sauerstoff für alle an Bord). Gewichte je Ballontyp in der Flottentabelle unten bei „Wetter von“ = Region/Weitfahrt.</div></div>';
+      '<div class="note">Eigene Ladung für den Eco Flight.</div></div>';
   }else{
     h+='<div class="card"><h2><span class="stn">2</span>Ballon und Flaschen</h2><div class="tw"><table><tr><th>aktiv</th><th>Typ</th><th>Volumen (m³)</th><th>max. Abfluggewicht (kg)</th><th>Hülle (kg)</th><th>Korb (kg)</th><th>Brenner</th><th>Kleinmaterial (kg)</th><th>Worthington</th><th>V70</th><th>Sauerstoff</th><th>Rüstmasse mit vollen Flaschen (kg)</th><th></th></tr>'+
       FL.map(b=>{const fm=Object.keys(b.cyl).reduce((a,k)=>{const c=W.cylOf(k);return a+(+b.cyl[k]||0)*(c.kg+c.empty)},0);
@@ -72,7 +72,7 @@ function renderLift(){
       (SET.lift.mix||SET.lift.o2!=null?'<button data-mixstd="1">als Standard für '+esc(R.b.id)+' speichern</button><button data-mixreset="1">wie Typ</button>':'')+'</div>'+
       '<details style="margin-top:8px"><summary><b>Flaschen</b> (Inhalt und Gewichte aus der Tabelle, änderbar)</summary><div class="tw"><table><tr><th>Flasche</th><th>Inhalt (l)</th><th>Propan voll (kg)</th><th>Flasche leer (kg)</th><th>voll gesamt (kg)</th></tr>'+
       CK.map(k=>{const c=W.cylOf(k),ci=(f,st)=>'<input type="number" step="'+st+'" data-cv="'+k+'|'+f+'" value="'+c[f]+'" style="width:60px">';return'<tr><td>'+esc(k==='WK'?'Worthington':'V70 (Schroeder VA 70)')+'</td><td>'+ci('l',1)+'</td><td>'+ci('kg',0.5)+'</td><td>'+ci('empty',0.5)+'</td><td>'+(c.kg+c.empty)+'</td></tr>'}).join('')+'</table></div></details>'+
-      '<div class="note">Aktiven Ballon links anklicken – er gilt für Tragkraft, Fahrzeit-Grenze und alle Heissluft-Rechnungen. Flaschen-Setting je Typ frei einstellbar. Sauerstoff „ja“: +8 kg bei bis zu 2 Personen an Bord, +16 kg bei 3–4 Personen (je weitere 2 Personen +8 kg). Korb 40 kg, Brenner BMK-008 einfach 15 kg bzw. MK-32 doppelt 24 kg, Kleinmaterial 10 kg wie in der Tabelle. Volumen nach Ultramagic-Handbuch. <b>M-145</b>: Hülle noch mit Standardgewicht (167 kg) – bitte euer Gewicht eintragen.</div></div>';
+      '<div class="note">Aktiven Ballon anklicken. Sauerstoff: +8 kg je 2 Personen. <b>M-145</b>: Hüllengewicht noch Standard.</div></div>';
   }
   /* 3 Besatzung und Gewichte */
   const PW=R.pax;
@@ -87,11 +87,11 @@ function renderLift(){
     '<tr><td><b>Startgewicht</b> (max. Abfluggewicht '+R.b.mtow+' kg)</td><td><b>'+f0(R.total)+'</b></td></tr><tr><td>Landegewicht ohne Gas</td><td>'+f0(R.landMass)+'</td></tr>'+
     '<tr><td>benötigte Tragkraft je m³</td><td>'+R.need.toFixed(3)+'</td></tr><tr><td>Tragkraft auf '+L.hmax+' m (aussen '+R.tTop.toFixed(1)+' °C, Hülle '+L.tenv+' °C)</td><td>'+f0(R.liftH)+' <span class="note">('+R.lpmTop.toFixed(3)+'/m³)</span></td></tr>'+
     '<tr><td>Gasverbrauch ('+R.tGasStep+' °C auf 2000 m, '+L.dur+' h)</td><td>'+f0(R.lh)+' l/h · '+f0(R.use)+' l</td></tr><tr><td>Gasreserve nach '+L.dur+' h</td><td>'+f0(R.resL)+' l'+(R.resH!=null?' ≈ '+R.resH.toFixed(1)+' h':'')+'</td></tr></table></div>'+
-    '<div class="note">Rechenweg wie Blatt „Tragkraft“ eurer Tabelle: Temperaturprofil aus dem Modell ('+R.grad.toFixed(2)+' °C/100 m im Mittel), Luftdruck aus dem QNH, Luftdichte 0,3485 · p / T, Tragkraft je m³ = Dichte × (T<sub>Hülle</sub> − T<sub>aussen</sub>) / (273,15 + T<sub>Hülle</sub>); max. Fahrthöhe in 100-m-Schritten. Gasverbrauch aus Blatt „Gasverbrauch“, umgerechnet auf das Startgewicht'+(eco?' (der Eco Flight selbst rechnet mit dem an eurer Referenzfahrt geeichten Verbrauch)':'')+'. Massgebend bleiben Flughandbuch, Wägebericht und eure Ladeliste.</div></div>';
+    '<div class="note">Wie eure Tabelle „Tragkraft“. Massgebend: Flughandbuch und Wägebericht.</div></div>';
   /* 5 Gasballon */
   h+='<div class="card"><h2><span class="stn">5</span>Gasballon – Hülle, Besatzung und Ballast</h2><div class="grid2">'+
     num('gas.volume','Hülle (m³)',10)+num('gas.crew','Besatzung',1)+num('gas.ballastKg','Ballast beim Start (kg)',25)+num('gas.reserveKg','Landereserve (kg)',5)+num('gas.lowH','Voller Ballast reicht (h tief)',1)+num('gas.sunsetPct','Ballast bei Sonnenuntergang (% der Masse)',0.5)+'</div>'+
-    (FAR&&FAR.maxBallast?'<div class="note">Ballast max. bei '+G.crew+' Personen: '+FAR.maxBallast(G)+' kg · Startmasse '+Math.round(FAR.mass0(G))+' kg · Verbrauch tief ≈ '+(FAR.mass0(G)*FAR.rateK(G)).toFixed(1)+' kg/h (Modell aus Race Control, Flughandbuch NL-STU). Das Wetter der Gasfahrten steckt direkt in deren Berechnung (Ballastverbrauch je Höhe).</div>':'')+'</div>';
+    (FAR&&FAR.maxBallast?'<div class="note">Ballast max. bei '+G.crew+' Personen: '+FAR.maxBallast(G)+' kg · Startmasse '+Math.round(FAR.mass0(G))+' kg · Verbrauch tief ≈ '+(FAR.mass0(G)*FAR.rateK(G)).toFixed(1)+' kg/h.</div>':'')+'</div>';
   el.innerHTML=h;
 }
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;

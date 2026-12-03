@@ -10,7 +10,7 @@ const body=()=>document.body||document.querySelector('body');
 function brief(sel){const el=$(sel);if(!el)return;let box=$('#printbox');if(!box){box=document.createElement('div');box.id='printbox';body().appendChild(box)}
   let img='';try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c)img='<img src="'+c.toDataURL('image/png')+'" style="width:100%;border:1px solid #ccc;border-radius:6px">'}catch(e){}
   const now=new Date();box.innerHTML='<div class="pb-head"><b>Blaser Ballooning · Fahrtbriefing</b><span>erstellt '+now.toLocaleString('de-CH')+'</span></div>'+img+el.innerHTML.replace(/<button[^>]*>.*?<\/button>/g,'')+
-    '<div class="note" style="margin-top:10px">Planungshilfe aus Wettermodellen – ersetzt nicht das offizielle Flugwetter- und NOTAM-Briefing (DABS/skybriefing). Pilotin/Pilot entscheidet.</div>';
+    '<div class="note" style="margin-top:10px">Planungshilfe – ersetzt nicht das offizielle Briefing.</div>';
   const bd=body();if(bd&&bd.classList)bd.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>{if(bd&&bd.classList)bd.classList.remove('printing')},500)},120)}
 
 /* ---------- Crew-Link: Fahrweg kompakt in der Adresse (#crew=…) ---------- */
@@ -36,7 +36,7 @@ function rpHtml(){const G=SET.gas||{},c=SET.replan||{};
     (RP.kind==='gas'?'<label>Ballast noch (kg)<input type="number" id="rp-bal" step="10" value="'+(c.bal!=null?c.bal:Math.round((G.ballastKg||700)/2))+'"></label>':'<label>Gas noch (l)<input type="number" id="rp-fuel" step="10" value="'+(c.fuel||200)+'"></label>')+
     '<label>Fahrzeit noch höchstens (h)<input type="number" id="rp-h" step="1" value="'+(c.h||(RP.kind==='gas'?36:4))+'"></label></div>'+
     '<div class="row" style="margin-top:8px"><button id="rp-gps">GPS des Geräts</button><button class="pri" id="rp-go"'+(RP.busy?' disabled':'')+'>Rest der Fahrt neu rechnen</button><span class="note">'+esc(RP.msg)+'</span></div>'+
-    '<div class="note">Lädt den neusten Modelllauf und rechnet ab hier die beste Fortsetzung (mit Vorausschau und Steuerplan). Gas: die übrigen Werte aus dem Reiter Tragkraft (Hülle, Besatzung).</div><div id="rp-res"></div></div>'}
+    '<div class="note">Rechnet mit dem neusten Modelllauf ab hier.</div><div id="rp-res"></div></div>'}
 function rpMount(){for(const id of['#g-replan','#w-replan']){const el=$(id);if(el)el.innerHTML=rpHtml()}}
 async function rpRun(){if(RP.busy)return;const ll=W.parseLL?W.parseLL($('#rp-pos').value):null,pos=ll?{lat:+ll[0],lon:+ll[1]}:null;if(!pos){RP.msg='Position nicht erkannt';rpMount();return}
   const alt=+$('#rp-alt').value||1500,h=+$('#rp-h').value||12,bal=$('#rp-bal')?+$('#rp-bal').value:null,fuel=$('#rp-fuel')?+$('#rp-fuel').value:null;
