@@ -94,6 +94,7 @@ function longSim(F,lat0,lon0,elev0,t0,o){
       for(const a0 of opts){const g0=terr(n.lat,n.lon),a=Math.max(a0,i===0?a0:0);if(i>0&&a<g0+o.clr)continue;
         const z=i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a,t=n.t,w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
+        if(o.inside&&!o.inside(p[0],p[1]))continue;
         const g=terr(p[0],p[1]);if(i>0&&a<g+o.clr)continue;
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
         next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:B.dist(lat0,lon0,p[0],p[1]),wn,g})}}
