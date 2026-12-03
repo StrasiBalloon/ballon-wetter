@@ -200,6 +200,6 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const e=W0.errText({code:'limit',wait:240});
    ok(/Pause nötig/.test(lb)&&/paypal\.com\/donate/.test(lb)&&/business=david%40strasmann\.eu/.test(u)&&/amount=10/.test(u)&&/currency_code=CHF/.test(u)&&/4 min/.test(e),'Abrufgrenze: Hinweis mit PayPal-Spende ('+u.slice(0,70)+'…)')}
   {const W0=globalThis.BW;document.querySelector('#donatebox').hidden=true;W0.donateBox(true);const d=document.querySelector('#donatebox').innerHTML;
-   ok(/komplett privat finanziert/.test(d)&&/paypal\.com\/donate/.test(d)&&/50 CHF/.test(d),'Spendenknopf: Hinweis privat finanziert + PayPal')}
+   ok(!document.querySelector('#donate').textContent,'Spendenknopf ausgebaut')}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();
