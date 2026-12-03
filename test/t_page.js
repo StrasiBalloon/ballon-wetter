@@ -164,6 +164,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    W2.SET.lift.auto=true;window.BWS.render();const m=document.querySelector('#s-main').innerHTML;
    ok(/Tragkraft-Rechner/.test(m)&&/M-120/.test(m)&&/M-145/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Einstellungen: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wettermodell:<\/b>/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
   {const E=globalThis.BWE,W2=globalThis.BW;await wait(50);
+   {const R=W2.SET.eco.ref,h=E.refHours(E.CAL,R),r0=E.rateLh(R.T,R.z,R.m,R.V);ok(Math.abs(h-12)<0.05&&r0.lh>35&&r0.lh<45,'Eco-Eichung an Referenzfahrt: '+h.toFixed(2)+' h für 480 l, Start '+Math.round(r0.lh)+' l/h, Faktor '+(E.CAL/E.CAL0).toFixed(2))}
    const c=E.rateLh(-5,1000,800,3680),w=E.rateLh(10,1000,800,3680),hi=E.rateLh(-5,2500,800,3680);
    ok(c&&w&&hi&&c.lh<w.lh&&c.lh<hi.lh&&c.lh>30&&c.lh<120,'Eco-Physik: kalt '+Math.round(c.lh)+' l/h < warm '+Math.round(w.lh)+' l/h, tief < hoch '+Math.round(hi.lh)+' l/h (M-130, 800 kg)');
    W2.SET.eco.mode='days';W2.SET.eco.days=2;W2.SET.eco.from=0;W2.SET.eco.to=2;W2.SET.eco.step=60;const c0=calls.length;await E.run();const R=E.ST,okE=(R.res||[]).filter(r=>r.ok),b=okE.sort((x,y)=>y.score-x.score)[0],html=document.querySelector('#e-head').innerHTML;
