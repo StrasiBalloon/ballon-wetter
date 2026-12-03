@@ -34,7 +34,7 @@ SET.std=Object.assign({lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.
 const saveSet=()=>LS.set('bw2set',JSON.stringify(SET));
 if(!SET.src||SET.srcV!==2){SET.src='parallel';SET.srcV=2}
 /* ZIP-Version: Schlüssel aus schluessel.js (nur lokal, nie im Artefakt) */
-if(window.BW_KEYS){const K=window.BW_KEYS;if(K.firecrawl&&String(K.firecrawl).trim())SET.fcKey=String(K.firecrawl).trim();if(K.meteoblue&&String(K.meteoblue).trim())SET.mbKey=String(K.meteoblue).trim()}
+if(window.BW_KEYS){const K=window.BW_KEYS;if(K.firecrawl&&String(K.firecrawl).trim())SET.fcKey=String(K.firecrawl).trim();if(K.meteoblue&&String(K.meteoblue).trim())SET.mbKey=String(K.meteoblue).trim();if(K.openmeteo&&String(K.openmeteo).trim())SET.omKey=String(K.openmeteo).trim()}
 MD.auto=SET.auto!==false;
 const mtnCfg=id=>B.MTN0[id]||SET.mtn&&SET.mtn[id]?Object.assign({},B.MTN0[id],SET.mtn&&SET.mtn[id]):null;
 const sites=()=>SITES0.map(s=>{const o=s.id==='waldhaus'?Object.assign({},s,{lat:+SET.wald[0],lon:+SET.wald[1]}):Object.assign({},s);if(s.g==='Berg')o.mtn=mtnCfg(s.id);return o});
@@ -202,12 +202,35 @@ async function unwrapPayload(p,res){
   out.shape=shapeOf(res&&typeof res==='object'?res:p);out.uris=uris;
   return out;
 }
+/* Open-Meteo: kostenlos sind 600 Abrufe/Minute, 5000/Stunde, 10 000/Tag je IP. Gezählt wird gewichtet:
+   Orte × max(1, Variablen/10) × max(1, Tage/14). Wir halten ein eigenes Budget ein (Reserve für andere Abrufe)
+   und nutzen mit eigenem API-Schlüssel den Kunden-Server (keine Minuten-/Stundenlimits). */
+function omWeight(url){try{const u=new URL(url);if(!/open-meteo\.com$/.test(u.hostname))return 0;
+  const nl=(u.searchParams.get('latitude')||'').split(',').length,nv=['hourly','daily','current','minutely_15'].reduce((a,k)=>a+((u.searchParams.get(k)||'').split(',').filter(Boolean).length),0)*Math.max(1,(u.searchParams.get('models')||'').split(',').filter(Boolean).length);
+  const nd=(+u.searchParams.get('forecast_days')||7)+(+u.searchParams.get('past_days')||0);
+  return nl*Math.max(1,nv/10)*Math.max(1,nd/14)}catch(e){return 1}}
+const OMB=[];
+async function omBudget(url){
+  if(SET.omKey||MCP)return;   /* im Artefakt läuft der Abruf über die Connector-Server (andere IP) */const w=omWeight(url);if(!w)return;
+  for(;;){const now=Date.now();while(OMB.length&&now-OMB[0].t>3600000)OMB.shift();
+    const m=OMB.filter(x=>now-x.t<60000).reduce((a,x)=>a+x.w,0),h=OMB.reduce((a,x)=>a+x.w,0);
+    if(h+w>4500)throw{code:'omlimit',message:'Hourly API request limit exceeded (eigenes Budget: '+Math.round(h)+' von 5000 in der letzten Stunde)'};
+    if(m+w<=480||m===0){OMB.push({t:now,w});return}
+    stat('Open-Meteo-Minutenbudget ausgeschöpft ('+Math.round(m)+' von 600) – kurze Pause …');await sleep(5000)}
+}
+function omUrl(url){if(!SET.omKey)return url;try{const u=new URL(url);if(u.hostname!=='api.open-meteo.com')return url;u.hostname='customer-api.open-meteo.com';u.searchParams.set('apikey',SET.omKey);return u.toString()}catch(e){return url}}
 const mem=new Map(),TTL=40*60000;
 function om(url,ttl){
   ttl=ttl||TTL;const c=mem.get(url);if(c&&Date.now()-c.t<ttl)return c.p;
   const p=(async()=>{
     const s=LS.get('bw2c|'+url);let old=null,oldT=0;if(s){const i=s.indexOf('|'),t=+s.slice(0,i);try{old=JSON.parse(s.slice(i+1));oldT=t}catch(e){}if(old&&Date.now()-t<ttl)return old}
-    let raw;try{raw=await qGen(()=>scrape(url,600000,'Open-Meteo Wetterdaten für ein Ballonfahrt-Planungstool abrufen'))}
+    let raw;try{for(let k=0;;k++){const u=omUrl(url);await omBudget(u);raw=await qGen(()=>scrape(u,k?0:600000,'Open-Meteo Wetterdaten für ein Ballonfahrt-Planungstool abrufen'));
+        /* Open-Meteo-Limit: Minutenlimit → warten und neu versuchen; Stunden-/Tageslimit → klar melden */
+        const jj=B.extractJSON(raw);
+        if(jj&&jj.error&&/limit exceeded|too many/i.test(jj.reason||'')){
+          if(/hourly|daily|monthly/i.test(jj.reason)||k>=2)throw{code:'omlimit',message:jj.reason};
+          stat('Open-Meteo-Minutenlimit erreicht – neuer Versuch in 65 s …');await sleep(65000);continue}
+        break}}
     catch(e){/* Connector nicht erreichbar: höchstens 12 h alte gespeicherte Daten weiterverwenden und das deutlich anzeigen */
       if(old&&Date.now()-oldT<12*3600000){ST.stale=Math.min(ST.stale||Infinity,oldT);const b=$('#stale');if(b){b.hidden=false;b.textContent='Achtung: Der Connector ist gerade nicht erreichbar ('+String((e&&e.message)||e).slice(0,80)+'). Angezeigt werden gespeicherte Daten von '+fDH(ST.stale)+'.'}return old}
       throw e}
@@ -223,6 +246,7 @@ function errText(e){
   const c=e&&e.code,m=String((e&&(e.message||e.text))||e||'');
   if(/Insufficient credits|out of credits|credits ran out/i.test(m)){const r=/resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(m);return'Firecrawl-Guthaben für heute aufgebraucht – keine neuen Wetterdaten abrufbar'+(r?' bis '+fDH(Date.parse(r[1]))+' Uhr':'')+'. Bereits geladene Daten (bis 12 h alt) werden weiter angezeigt. Ohne Wartezeit: ZIP-Version im Browser öffnen (holt die Daten direkt bei Open-Meteo, ohne Firecrawl) oder Firecrawl-Guthaben aufstocken.'}
   if(c==='no_parallel')return m;
+  if(c==='omlimit'||/API request limit exceeded/i.test(m))return'Open-Meteo-Abfragelimit erreicht ('+m.slice(0,120)+'). Gratis gelten 600 Abrufe pro Minute, 5000 pro Stunde und 10 000 pro Tag, gezählt nach Orten × Variablen'+(MCP?'; im Artefakt teilt sich der Connector-Server das Kontingent mit anderen Nutzern':'')+'. Abhilfe: oben unter „API-Schlüssel“ einen Open-Meteo-API-Schlüssel eintragen (kostenpflichtiges Abo, ohne Minuten-/Stundenlimit) oder später neu laden.';
   if(c==='both'){const cr=/Insufficient credits|out of credits|credits ran out/i.test(m);return'Beide Datenwege gerade nicht nutzbar: Parallel Search ist überlastet'+(cr?' und das Firecrawl-Guthaben für heute ist aufgebraucht':' und Firecrawl lieferte nicht')+'. In ein paar Minuten „Wetter neu laden“ drücken – oder die Web-Version strasiballoon.github.io/ballon-wetter öffnen (holt die Daten direkt bei Open-Meteo, ohne Connector). Details: '+m.slice(0,200)}
   if((c==='server_not_connected'||c==='not_granted'||c==='capability_disabled')&&(SET.src||'parallel')==='parallel')return'Parallel-Search-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Parallel Search“ hinzufügen (gratis, ohne Konto) und beim Laden den Zugriff erlauben.';
   if(c==='server_not_connected'||c==='no_mcp'||c==='not_granted'||c==='capability_disabled')return'Firecrawl-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Firecrawl“ verbinden und die Seite dort öffnen.';
@@ -457,14 +481,16 @@ function pickWindow(){
   Q.day=0;
 }
 function renderRegion(){renderHead();renderTraj();renderAir();renderRest();renderStations();renderStrasi();const o=$('#r-out');if(o)o.innerHTML=outsideBox()}
-function outsideBox(){if(window.claude&&window.claude.use)return'';
+function outsideBox(){const inC=!!(window.claude&&window.claude.use);
   const fc=!!SET.fcKey,mb=!!SET.mbKey,mbm=(()=>{for(const k in ST.fields){const m=ST.fields[k]&&ST.fields[k].m&&ST.fields[k].m.mb;if(m)return m}return null})();
   const fcSt=!fc?'nicht eingetragen':ST.fcOff?'<span class="bad">gestört: '+esc(String(ST.fcOff).slice(0,90))+'</span>':ST.fcApiCalls?'<span class="good">aktiv – '+ST.fcApiCalls+' Abrufe</span>':'gespeichert';
   const mbSt=!mb?'nicht eingetragen':mbm&&mbm.err?'<span class="bad">'+esc(String(mbm.err).slice(0,90))+'</span>':mbm?'<span class="good">aktiv'+(mbm.run?' – Lauf '+esc(String(mbm.run)):'')+'</span>':'gespeichert – wird mit der Trajektorie geladen';
-  return'<div class="card"><h2>API-Schlüssel</h2>'+
-  '<div class="row"><label>Firecrawl <input id="fckey" type="password" autocomplete="off" placeholder="'+(fc?'gespeichert (••••)':'fc-…')+'" style="width:200px"></label><button id="fcsave" class="pri">Speichern &amp; laden</button>'+(fc?'<button id="fcdel">Löschen</button>':'')+'<span class="note">'+fcSt+'</span></div>'+
+  const om=!!SET.omKey,omSt=!om?'nicht eingetragen – gratis Zugang mit Limits':'<span class="good">Kunden-Server aktiv</span>';
+  return'<details class="card" data-open="keys"'+(ST.open.keys||!inC?' open':'')+'><summary>API-Schlüssel</summary>'+
+  '<div class="row"><label>Open-Meteo <input id="omkey" type="password" autocomplete="off" placeholder="'+(om?'gespeichert (••••)':'Open-Meteo API-Key (Abo)')+'" style="width:200px"></label><button id="omsave" class="pri">Speichern &amp; laden</button>'+(om?'<button id="omdel">Löschen</button>':'')+'<span class="note">'+omSt+'</span></div>'+
+  (inC?'':'<div class="row"><label>Firecrawl <input id="fckey" type="password" autocomplete="off" placeholder="'+(fc?'gespeichert (••••)':'fc-…')+'" style="width:200px"></label><button id="fcsave" class="pri">Speichern &amp; laden</button>'+(fc?'<button id="fcdel">Löschen</button>':'')+'<span class="note">'+fcSt+'</span></div>')+
   '<div class="row"><label>meteoblue <input id="mbkey2" type="password" autocomplete="off" placeholder="'+(mb?'gespeichert (••••)':'meteoblue API-Key')+'" style="width:200px"></label><button id="mbsave2" class="pri">Speichern &amp; laden</button>'+(mb?'<button id="mbdel2">Löschen</button>':'')+'<span class="note">'+mbSt+'</span></div>'+
-  '<div class="note">Open-Meteo und meteoblue holt die Seite direkt (meteoblue kostet nur meteoblue-Credits). Firecrawl wird nur für Quellen gebraucht, die den direkten Abruf aus dem Browser sperren – vor allem die Messstationen von ballonfrieden.ch und damit das Strasi-Modell. Die Schlüssel bleiben nur in diesem Browser gespeichert und werden nirgends hochgeladen. meteoblue erscheint als fünftes Modell im Trajektorienvergleich (Einstellungen dort unter „meteoblue als fünftes Modell“).</div></div>'}
+  '<div class="note"><b>Open-Meteo</b> ist gratis nur für nicht-kommerzielle Nutzung und mit Limits (600 Abrufe/Minute, 5000/Stunde, 10 000/Tag je IP-Adresse, gewichtet nach Orten × Variablen). Mit einem Abo-Schlüssel nutzt das Tool den Kunden-Server ohne Minuten- und Stundenlimit'+(inC?' (der Schlüssel steht dann in der Abrufadresse und läuft über den Connector)':'')+'. '+(inC?'</div>':'')+(inC?'':'Open-Meteo und meteoblue holt die Seite direkt (meteoblue kostet nur meteoblue-Credits). Firecrawl wird nur für Quellen gebraucht, die den direkten Abruf aus dem Browser sperren – vor allem die Messstationen von ballonfrieden.ch und damit das Strasi-Modell. Die Schlüssel bleiben nur in diesem Browser gespeichert und werden nirgends hochgeladen. meteoblue erscheint als fünftes Modell im Trajektorienvergleich (Einstellungen dort unter „meteoblue als fünftes Modell“).</div>')+'</details>'}
 function renderHead(){
   const el=$('#r-head');
   if(ST.surfErr){el.innerHTML='<div class="box l2">'+esc(errText(ST.surfErr))+'</div>';return}
@@ -619,6 +645,8 @@ function bindRegion(){
       saveSet();ST.open.mb=true;const s=siteOf(Q.site);if(s){const g=groupOf(s);if(ST.fields[g.id]){if(del){delete ST.fields[g.id].m.mb;renderTraj()}else loadMB(g,true)}}return}
     if(e.target.closest('#fcsave')){const k=($('#fckey').value||'').trim();if(k){SET.fcKey=k;delete ST.fcOff;ST.noDirect={};saveSet();mem.clear();loadRegion();loadStations(true)}return}
     if(e.target.closest('#fcdel')){delete SET.fcKey;delete ST.fcOff;saveSet();renderRegion();return}
+    if(e.target.closest('#omsave')){const k=($('#omkey').value||'').trim();if(k){SET.omKey=k;saveSet();mem.clear();ST.open.keys=true;loadRegion()}return}
+    if(e.target.closest('#omdel')){delete SET.omKey;saveSet();ST.open.keys=true;renderRegion();return}
     if(e.target.closest('#mbsave2')||e.target.closest('#mbdel2')){
       const del=!!e.target.closest('#mbdel2'),k=($('#mbkey2').value||'').trim();
       if(del)delete SET.mbKey;else if(k)SET.mbKey=k;else return;
@@ -653,7 +681,7 @@ function fbar(key,o){const f=SET.filt[key]||{},sel=(k,opts)=>'<select data-flt="
 document.addEventListener('change',e=>{const t=e.target;if(!t.dataset||!t.dataset.flt)return;e.stopPropagation();const[key,k]=t.dataset.flt.split('|'),f=SET.filt[key]=SET.filt[key]||{};
   f[k]=t.type==='checkbox'?t.checked:t.value;saveSet();sortRender[key]&&sortRender[key]()},true);
 document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest('[data-fltreset]');if(!t)return;e.stopPropagation();delete SET.filt[t.dataset.fltreset];saveSet();sortRender[t.dataset.fltreset]&&sortRender[t.dataset.fltreset]()},true);
-window.BW={fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 (()=>{const s=$('#src');if(!s)return;if(!(window.claude&&window.claude.use)){const l=s.closest&&s.closest('label');if(l)l.hidden=true;return}

@@ -11,5 +11,6 @@
    eingetragenen Schlüsseln nicht weitergeben und nicht ins Internet hochladen. */
 window.BW_KEYS = {
   firecrawl: "",
-  meteoblue: ""
+  meteoblue: "",
+  openmeteo: ""   // Open-Meteo-Abo-Schlüssel (customer-api), optional
 };
