@@ -150,16 +150,18 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   {const W2=globalThis.BW;let tot=0;const by={};for(const u of calls){const w=W2.omWeight(u);tot+=w;const h=(u.match(/hourly=([^&]*)/)||[])[1];by[w>50?'gross':'klein']=(by[w>50?'gross':'klein']||0)+w}console.log('Open-Meteo-Gewicht aller Abrufe im Test:',Math.round(tot),JSON.stringify(by),'max',Math.round(Math.max(...calls.map(W2.omWeight))))}
   {const W2=globalThis.BW;window.BWS.render();const m=document.querySelector('#s-main').innerHTML,k=document.querySelector('#s-keys').innerHTML;
    ok(/Wolken – gilt/.test(m)&&/Heissluftballon/.test(m)&&/Gasballon/.test(m)&&/Open-Meteo/.test(k)&&!/NaN|undefined/.test(m+k),'Reiter Einstellungen: Wolken, Heissluft, Gas, Schlüssel');
-   W2.SET.hot.useFuel=true;W2.SET.hot.ball=W2.SET.lift.ball='HB-QVG';W2.SET.lift.pax='80,80,80,80';W2.SET.lift.auto=false;ok(Math.abs(W2.hotMaxH(8)-W2.hotEnd())<1e-9&&W2.hotEnd()<8&&W2.hotEnd()>1,'Fahrzeit aus Gasvorrat begrenzt: '+W2.hotEnd().toFixed(1)+' h')}
+   W2.SET.hot.useFuel=true;W2.SET.hot.ball=W2.SET.lift.ball='M-120';W2.SET.lift.pax='80,80,80,80';W2.SET.lift.auto=false;ok(Math.abs(W2.hotMaxH(8)-W2.hotEnd())<1e-9&&W2.hotEnd()<8&&W2.hotEnd()>1,'Fahrzeit aus Gasvorrat begrenzt: '+W2.hotEnd().toFixed(1)+' h')}
   {const W2=globalThis.BW;
    /* Beispiel aus Tragkraft.xlsm: HB-BWW, Pilot 100, Pax 100/70/75, je 7 kg Gepäck, QNH 1016, −15 °C, 4500 m, Hülle 80 °C → 818 kg, 706 kg, −112 kg, max. 3400 m */
-   const X=W2.liftCalc({ball:'HB-BWW',mix:null,fill:100,pilot:100,pax:'100, 70, 75',bag:7,qnh:1016,hLow:1250,tLow:-15,hHigh:3500,tHigh:-15,hmax:4500,tenv:80,dur:4});
+   W2.SET.hot.fleet['M-120']={vol:3600,env:98,bask:55,misc:15};const X=W2.liftCalc({ball:'M-120',mix:null,fill:100,pilot:100,pax:'100, 70, 75',bag:7,qnh:1016,hLow:1250,tLow:-15,hHigh:3500,tHigh:-15,hmax:4500,tenv:80,dur:4});
    ok(Math.round(X.total)===818&&Math.abs(X.liftH-706.06)<0.5&&X.hMaxOk===3400&&Math.round(X.rmass)===452,'wie Tabelle: Startgewicht '+Math.round(X.total)+' kg, Tragkraft 4500 m '+X.liftH.toFixed(1)+' kg, Überschuss '+X.surplus.toFixed(1)+' kg, max. '+X.hMaxOk+' m, Gas '+Math.round(X.lh)+' l/h');
-   const Y=W2.liftCalc({ball:'HB-QXA',mix:{WK:2,VA70:1},fill:100,pilot:90,pax:'80',bag:7,qnh:1013,hLow:500,tLow:10,hHigh:2000,tHigh:0,hmax:1500,tenv:80,dur:1});
+   delete W2.SET.hot.fleet['M-120'];const Y=W2.liftCalc({ball:'B-70',mix:{WK:2,VA70:1},fill:100,pilot:90,pax:'80',bag:7,qnh:1013,hLow:500,tLow:10,hHigh:2000,tHigh:0,hmax:1500,tenv:80,dur:1});
    ok(Y.nCyl===3&&Math.round(Y.cylM)===2*34+48&&Y.parts.length===2,'Flaschen-Mix 2× Worthington klein + 1× VA 70: '+Math.round(Y.cylM)+' kg, '+Math.round(Y.fuelL)+' l');
-   const Z=W2.liftCalc({ball:'HB-BWW',pilot:100,pax:'',bag:7,qnh:1013,prof:[[600,10],[1460,4],[3010,-12]],hmax:2000,tenv:80,dur:1,fill:100});
+   const O=W2.liftCalc({ball:'M-120',o2:true,pilot:100,pax:'80,80,80',bag:7,qnh:1013,hLow:500,tLow:10,hHigh:2000,tHigh:0,hmax:1500,tenv:80,dur:1,fill:100}),O2=W2.liftCalc({ball:'M-120',o2:true,pilot:100,pax:'80',bag:7,qnh:1013,hLow:500,tLow:10,hHigh:2000,tHigh:0,hmax:1500,tenv:80,dur:1,fill:100});
+   ok(O.o2===16&&O2.o2===8,'Sauerstoff: 4 Personen 16 kg, 2 Personen 8 kg');
+   const Z=W2.liftCalc({ball:'M-120',pilot:100,pax:'',bag:7,qnh:1013,prof:[[600,10],[1460,4],[3010,-12]],hmax:2000,tenv:80,dur:1,fill:100});
    ok(Math.abs(Z.tTop-(4+(-16)*(540/1550)))<0.05,'Profil aus dem Modell: '+Z.tTop.toFixed(1)+' °C auf 2000 m');
    W2.SET.lift.auto=true;window.BWS.render();const m=document.querySelector('#s-main').innerHTML;
-   ok(/Tragkraft-Rechner/.test(m)&&/HB-BWW/.test(m)&&/M-140/.test(m)&&/Flaschentypen/.test(m)&&!/NaN|undefined/.test(m),'Einstellungen: Flotte mit Kennzeichen, Flaschentypen, ohne NaN'+(/Wettermodell:<\/b>/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
+   ok(/Tragkraft-Rechner/.test(m)&&/M-120/.test(m)&&/M-140/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Einstellungen: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wettermodell:<\/b>/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();
