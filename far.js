@@ -11,15 +11,15 @@ SET.gas=Object.assign({},FAR.GAS0,{days:7,slots:['ss','night','sr'],weekend:true
 if(!SET.gas.bittAdded){SET.gas.bittAdded=1;if(!SET.gas.sites.includes('bitterfeld'))SET.gas.sites.push('bitterfeld')}
 if(!SET.gas.goal)SET.gas.goal='dist';
 const GSITES=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80}];
-const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
+const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
 
 /* ---------- Daten ---------- */
 const WGRID={lats:[43.5,44.5,45.5,46.5,47.5,48.5,49.5,50.5,51.5],lons:[2,3.5,5,6.5,8,9.5,11,12.5,14]},WPL=[950,925,900,850,800,700,600];
 const GGRID={lats:[38,41,44,47,50,53,56,59,62],lons:[-10,-6.5,-3,0.5,4,7.5,11,14.5,18,21.5,25,28.5,32]},GPL=[950,925,850,700,600,500];
-async function grid(G,pl,agl){
+async function grid(G,pl,agl,extra,fd){
   const rows=[];for(let y=0;y<G.lats.length;y+=3){const la=G.lats.slice(y,y+3),pts=[];for(const a of la)for(const b of G.lons)pts.push([a,b]);
-    const vars=(agl?B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat():[]).concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa','cloud_cover_'+p+'hPa']).flat());
-    const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'})));
+    const vars=(agl?B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat():[]).concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa','cloud_cover_'+p+'hPa']).flat()).concat(extra||[]);
+    const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'})));
     if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig'};for(let k=0;k<la.length;k++)rows.push(S.slice(k*G.lons.length,(k+1)*G.lons.length))}
   return B.buildField(rows,G.lats,G.lons,pl);
 }
@@ -84,7 +84,7 @@ async function fineField(m){const k=m==='bw'?'ch':m||'ch';FG.cFs=FG.cFs||{};if(!
    Copernicus-DEM 90 m über Open-Meteo, einmalig geladen und im Browser gespeichert. Gelände = höchster der vier umliegenden Punkte. */
 const DEMR={fr:{lat0:41.2,lon0:-5.4,dlat:0.2,dlon:0.3,ny:52,nx:52},de:{lat0:47.0,lon0:5.4,dlat:0.2,dlon:0.3,ny:42,nx:34}};
 async function ensureDemRegion(k,st){
-  if(B.DEM.grids.some(g=>g.id==='r'+k))return;const G=Object.assign({id:'r'+k,coarse:1,src:'Copernicus DEM 90 m (Open-Meteo), Punkte alle 0,2°×0,3°'},DEMR[k]),key='bw2demR_'+k,N=G.ny*G.nx;
+  if(B.DEM.grids.some(g=>g.id==='r'+k||g.id==='eu2'))return;const G=Object.assign({id:'r'+k,coarse:1,src:'Copernicus DEM 90 m (Open-Meteo), Punkte alle 0,2°×0,3°'},DEMR[k]),key='bw2demR_'+k,N=G.ny*G.nx;
   let z=null;const c=await idbGet(key);if(c&&c.length===N)z=c;else{const s=W.LS.get(key);if(s){const a=s.split(',').map(Number);if(a.length===N)z=a}}
   if(!z){const GZ=await grenzen(),rings=GZ[k],ins=new Uint8Array(N),need=new Uint8Array(N);
     for(let i=0;i<G.ny;i++)for(let j=0;j<G.nx;j++)ins[i*G.nx+j]=rings.some(r=>B.pip(r,G.lat0+i*G.dlat,G.lon0+j*G.dlon))?1:0;
@@ -222,6 +222,7 @@ function judgeGas(r,S){
 
 /* ---------- Darstellung ---------- */
 const placeTxt=(lat,lon)=>{let b=null,bd=1e9;for(const l of MD.labels||[]){if(l.k!=='pl'||l.r>1)continue;const d=B.dist(lat,lon,l.lat,l.lon);if(d<bd){bd=d;b=l}}return b&&bd<40?(bd<3?'bei '+b.t:Math.round(bd)+' km '+B.rose(B.bearing(b.lat,b.lon,lat,lon))+' von '+b.t):lat.toFixed(2)+'°N '+lon.toFixed(2)+'°E'};
+window.BWF.placeTxt=placeTxt;
 const dayKey=t=>W.fT(t,{year:'numeric',month:'2-digit',day:'2-digit'});
 function matrix(rows,cols,cell){return'<div class="tw"><table class="mx"><tr><th></th>'+cols.map(c=>'<th>'+c.h+'</th>').join('')+'</tr>'+rows.map(r=>'<tr><th style="text-align:left">'+r.h+'</th>'+cols.map(c=>cell(r,c)).join('')+'</tr>').join('')+'</table></div>'}
 function showPath(map,r,label,start,extra){
@@ -467,6 +468,6 @@ function bootFar(){
   fetch('land.json').then(r=>r.json()).then(j=>{FAR.setLand(j);MD.setLand&&MD.setLand(j)}).catch(()=>{});
   bindFar();renderWeit();renderGas();
 }
-W.sortRender.gas=()=>renderGas();W.sortRender.gsite=()=>renderGas();W.sortRender.weit=()=>renderWeit();W.sortRender.wnacht=()=>renderWeit();W.sortRender.wch=()=>renderWeit();W.sortRender.wbw=()=>renderWeit();W.sortRender.nacht=()=>renderWeit();
+W.sortRender.gas=()=>renderGas();W.sortRender.gsite=()=>renderGas();W.sortRender.weit=()=>renderWeit();W.sortRender.wnacht=()=>renderWeit();W.sortRender.wch=()=>renderWeit();W.sortRender.wbw=()=>renderWeit();W.sortRender.wfr=()=>renderWeit();W.sortRender.wde=()=>renderWeit();W.sortRender.nacht=()=>renderWeit();
 window.BWF.boot=bootFar;window.BWF.nightEval=nightEval;
 })();

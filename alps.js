@@ -224,10 +224,10 @@ function renderInfo(){
 
 /* ---------- Start ---------- */
 function showTab(id){
-  if(!['region','alpen','weit','gas','setup','annahmen'].includes(id))id='region';
+  if(!['region','alpen','weit','eco','gas','setup','annahmen'].includes(id))id='region';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
-  ['region','alpen','weit','gas','setup','annahmen'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if(id==='setup'&&window.BWS)window.BWS.render();
-  if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA)W.mapA.resize();if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
+  ['region','alpen','weit','eco','gas','setup','annahmen'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if(id==='setup'&&window.BWS)window.BWS.render();
+  if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA)W.mapA.resize();if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='eco'&&W.mapE){W.mapE.resize();window.BWE&&window.BWE.render()}if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
 }
 async function getJSON(f){const r=await fetch(f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()}
 W.sortRender.alp=()=>render();
@@ -241,7 +241,10 @@ async function boot(){
   /* gespeicherte feine Reliefkacheln und abgelaufene Wetterdaten */
   for(const k of W.LS.keys('bw2d|')){const a=k.slice(5).split('/'),v=W.LS.get(k);if(v&&a.length===3){B.DEM.fine.set(B.fineKey(+a[0],+a[1],+a[2]),v.split(',').map(Number))}}
   for(const k of W.LS.keys('bw2c|')){const v=W.LS.get(k)||'',t=+v.slice(0,v.indexOf('|'));if(!(Date.now()-t<40*60000)&&!/elevation/.test(k))W.LS.del(k)}
-  getJSON('dem.json').then(j=>{B.DEM.grids=j.grids;B.DEM.ver++;MD.redraw(true)}).catch(()=>W.stat('Reliefdaten nicht geladen'));
+  getJSON('dem.json').then(j=>{B.DEM.grids=j.grids.concat(B.DEM.grids.filter(g=>g.coarse));B.DEM.ver++;MD.redraw(true)}).catch(()=>W.stat('Reliefdaten nicht geladen'));
+  /* Gelände ganz Europa (fest eingebaut, 0,1° × 0,15°, Maximum-gefiltert) – nach den feinen Rastern, damit diese Vorrang haben */
+  getJSON('dem_eu.json').then(j=>{if(!j||!j.b64)return;const s=atob(j.b64),z=new Int16Array(s.length);for(let i=0;i<s.length;i++)z[i]=s.charCodeAt(i)*(j.unit||20);
+    if(z.length!==j.ny*j.nx)return;B.DEM.grids=B.DEM.grids.filter(g=>g.id!=='eu2').concat([{id:'eu2',coarse:1,mx:1,src:j.src,lat0:j.lat0,lon0:j.lon0,dlat:j.dlat,dlon:j.dlon,ny:j.ny,nx:j.nx,z}]);B.DEM.ver++}).catch(()=>{});
   getJSON('basemap.json').then(j=>{ST.base=j;MD.setBase(j)}).then(()=>getJSON('basemap_eu.json')).then(j=>MD.setBaseEU&&MD.setBaseEU(j)).catch(()=>{});
   getJSON('osm_ch.json').then(j=>MD.setOSM(j)).catch(()=>{});
   getJSON('airspace.json').then(j=>{ST.air={zones:j.zones,stand:j.stand,src:'eingebauter Stand'};MD.setAir(j.zones);renderInfo();render()}).catch(()=>{ST.air=null;render()});

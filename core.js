@@ -116,6 +116,12 @@ function buildField(rows,lats,lons,pl){
       for(let i=0;i<nh;i++){const pts=[];for(const q of pl){const g=S.h['geopotential_height_'+q+'hPa'],c=S.h['cloud_cover_'+q+'hPa'];if(g&&c&&g[i]!=null&&c[i]!=null)pts.push([g[i],c[i]])}
         if(pts.length){pts.sort((a,b)=>a[0]-b[0]);for(let k=0;k<NZ;k++)cb[i*NZ+k]=Math.round(scal(pts,k*DZ))}}
       F.cl[iy][ix]=cb}
+    /* Lufttemperatur je Höhe (Eco Flight): bodennah aus temperature_2m/80m/120m/180m, darüber aus temperature_<p>hPa */
+    if(pl.some(q=>S.h['temperature_'+q+'hPa'])){F.tt=F.tt||[];F.tt[iy]=F.tt[iy]||[];const tb2=new Int16Array(nh*NZ),el=S.elev||0;
+      for(let i=0;i<nh;i++){const pts=[];for(const a of [2,80,120,180]){const v=S.h['temperature_'+a+'m'];if(v&&v[i]!=null)pts.push([el+a,v[i]])}
+        const top=pts.length?pts[pts.length-1][0]:el;for(const q of pl){const g=S.h['geopotential_height_'+q+'hPa'],c=S.h['temperature_'+q+'hPa'];if(g&&c&&g[i]!=null&&c[i]!=null&&g[i]>top+50)pts.push([g[i],c[i]])}
+        if(pts.length){pts.sort((a,b)=>a[0]-b[0]);for(let k=0;k<NZ;k++)tb2[i*NZ+k]=Math.round(scal(pts,k*DZ)*10)}}
+      F.tt[iy][ix]=tb2}
   })});
   let a=-1,b=-1;for(let i=0;i<nh;i++)if(F.valid[i]){if(a<0)a=i;b=i}
   F.tv0=a<0?Infinity:F.t0+a*3600000;F.tv1=b<0?-Infinity:F.t0+b*3600000;
@@ -150,6 +156,18 @@ function windF(F,lat,lon,z,t){
   return[u,v];
 }
 /* Wolkenbedeckung (%) am Ort/Höhe (m MSL)/Zeit; 0, wenn das Feld keine Wolkendaten hat */
+/* Lufttemperatur (°C) am Ort/Höhe/Zeit aus F.tt, null wenn nicht abgefragt */
+function tempF(F,lat,lon,z,t){
+  if(F.blend)F=F.blend[0].F;if(!F.tt)return null;
+  const ny=F.lats.length,nx=F.lons.length;
+  const fy=ny>1?clamp((lat-F.lats[0])/(F.lats[1]-F.lats[0]),0,ny-1.001):0,iy=fy|0,wy=fy-iy;
+  const fx=nx>1?clamp((lon-F.lons[0])/(F.lons[1]-F.lons[0]),0,nx-1.001):0,ix=fx|0,wx=fx-ix;
+  const fh=clamp((t-F.t0)/3600000,0,F.nh-1.001),ih=fh|0,wh=fh-ih,zk=clamp(z/DZ,0,NZ-1.001),k=zk|0,wk=zk-k;
+  const y1=Math.min(iy+1,ny-1),x1=Math.min(ix+1,nx-1),h1=Math.min(ih+1,F.nh-1);let c=0,W=0;
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++){const wab=(a?wy:1-wy)*(b?wx:1-wx);if(!wab)continue;const row=F.tt[a?y1:iy];const cb=row&&row[b?x1:ix];if(!cb)continue;
+    const v=(h,kk)=>cb[h*NZ+kk];const lo=v(ih,k)*(1-wh)+v(h1,k)*wh,hi=v(ih,k+1)*(1-wh)+v(h1,k+1)*wh;c+=wab*(lo*(1-wk)+hi*wk);W+=wab}
+  return W?c/W/10:null;
+}
 function cloudF(F,lat,lon,z,t){
   if(F.blend)F=F.blend[0].F;if(!F.cl)return 0;
   const ny=F.lats.length,nx=F.lons.length;
@@ -358,6 +376,10 @@ function elev(lat,lon,fine){
    das Modellgelände glättet Gipfel um mehrere hundert Meter, die Spanne ist ein Mass dafür. */
 function terrMax(lat,lon){
   for(const g of DEM.grids){
+    if(g.coarse){/* grobe Raster: eu2 ist schon Maximum-gefiltert, die Länder-Raster nehmen den höchsten der vier umliegenden Punkte */
+      if(g.mx){const v=gridVal(g,lat,lon);if(v!=null)return v;continue}
+      const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;const iy=Math.min(fy|0,g.ny-2),ix=Math.min(fx|0,g.nx-2),k=iy*g.nx+ix,z=g.z;
+      const c=[z[k],z[k+1],z[k+g.nx],z[k+g.nx+1]];if(c.some(v=>v<-900))continue;return Math.max(...c)}
     const cy=Math.round((lat-g.lat0)/g.dlat),cx=Math.round((lon-g.lon0)/g.dlon);if(cy<0||cx<0||cy>=g.ny||cx>=g.nx)continue;
     let m=-1e9,lo=1e9,bad=false;const r=g.dlat<0.03?2:1;
     for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900){bad=true;continue}if(v>m)m=v;if(v<lo)lo=v}
@@ -547,6 +569,6 @@ function osmParseApi(j){
 }
 
 root.B={blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

@@ -53,6 +53,7 @@ export async function onRequest({ request, env, waitUntil }) {
   if (!r.ok || !env.CACHE) return new Response(r.body, { status: r.status, headers });
   /* KV braucht einen Text bzw. Stream mit bekannter Länge – darum einmal ganz lesen */
   const body = await r.text();
-  if (body.length < 24e6) waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, ttl) }).catch(() => {}));
+  /* nc=1: nicht zwischenspeichern (Massenabrufe wie das einmalige Europa-Gelände, schont das KV-Schreibkontingent) */
+  if (body.length < 24e6 && new URL(request.url).searchParams.get('nc') !== '1') waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, ttl) }).catch(() => {}));
   return new Response(body, { status: r.status, headers });
 }

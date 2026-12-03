@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gelände Europa erzeugen – Ballon-Wetter</title>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:760px;margin:30px auto;padding:0 16px;color:#1f2937}button{font:inherit;padding:8px 16px;background:#007fd1;color:#fff;border:0;border-radius:6px;cursor:pointer}button:disabled{background:#9ca3af}
+.bar{height:14px;background:#e5e7eb;border-radius:7px;overflow:hidden;margin:12px 0}.bar i{display:block;height:100%;background:#007fd1;width:0}.note{color:#6b7280;font-size:13px}#log{font:12px monospace;white-space:pre-wrap;background:#f3f4f6;padding:8px;border-radius:6px;max-height:220px;overflow:auto}</style></head>
+<body>
+<h1>Gelände Europa einmalig erzeugen</h1>
+<p>Diese Seite holt das Gelände für ganz Europa (34–64° N, 12° W – 34° E) einmalig von Open-Meteo (Copernicus-DEM 90 m) über euren Cloudflare-Zwischenserver:
+Punkte alle 0,05° × 0,075° (≈ 5,5 km) auf Land, gespeichert als Raster 0,1° × 0,15° mit dem <b>höchsten</b> Punkt der Umgebung je Rasterpunkt (vorsichtig für den Geländeabstand).
+Am Ende wird die Datei <b>dem_eu.json</b> (≈ 130 kB) heruntergeladen – diese bitte im Chat hochladen, dann wird sie fest ins Tool eingebaut.</p>
+<p class="note">Dauer etwa 5–10 Minuten (rund 2000 Abrufe, gedrosselt wegen der Open-Meteo-Grenzen). Die Seite muss offen bleiben; bei einer Unterbrechung macht „Start“ dort weiter, wo sie aufgehört hat.</p>
+<button id="go">Start</button> <span id="st"></span>
+<div class="bar"><i id="pb"></i></div>
+<div id="log"></div>
+<script>
+'use strict';
+const LA0=34,LO0=-12,FY=0.05,FX=0.075,NYF=601,NXF=614,BATCH=100;
+const $=s=>document.querySelector(s),log=t=>{$('#log').textContent+=t+'\n';$('#log').scrollTop=1e9};
+function idb(){return new Promise((ok,no)=>{const r=indexedDB.open('bwdem',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})}
+async function iget(k){const db=await idb();return new Promise(ok=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}
+async function iset(k,v){const db=await idb();return new Promise(ok=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=ok;t.onerror=ok})}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function getElev(la,lo){
+  const u='https://api.open-meteo.com/v1/elevation?latitude='+la.join(',')+'&longitude='+lo.join(',');
+  for(let a=0;a<8;a++){
+    try{const r=await fetch('/api/get?nc=1&url='+encodeURIComponent(u),{credentials:'same-origin'});
+      if(r.ok){const j=await r.json();if(j&&Array.isArray(j.elevation)&&j.elevation.length===la.length)return j.elevation}
+      const w=r.status===429?65000:[3000,10000,30000,60000][Math.min(a,3)];log('Abruf '+r.status+' – warte '+w/1000+' s');await sleep(w)}
+    catch(e){log('Fehler '+e+' – neuer Versuch');await sleep(5000*(a+1))}}
+  throw new Error('Abruf scheitert wiederholt');
+}
+$('#go').onclick=async()=>{
+  $('#go').disabled=true;
+  try{
+    const land=await fetch('land.json').then(r=>r.json());
+    const rows=land.rle.map(s=>{const r=new Uint8Array(land.nx);let c=0,v=0;for(const n of s.split(',').map(Number)){if(v)r.fill(1,c,c+n);c+=n;v^=1}return r});
+    const isLand=(la,lo)=>{const r=Math.floor((la-land.lat0)/land.d),c=Math.floor((lo-land.lon0)/land.d);return r>=0&&c>=0&&r<land.ny&&c<land.nx&&rows[r][c]===1};
+    /* auch Punkte direkt an der Küste mitnehmen (Nachbarzelle Land) */
+    const want=[];for(let i=0;i<NYF;i++)for(let j=0;j<NXF;j++){const la=LA0+i*FY,lo=LO0+j*FX;if(isLand(la,lo)||isLand(la+0.03,lo)||isLand(la-0.03,lo)||isLand(la,lo+0.04)||isLand(la,lo-0.04))want.push(i*NXF+j)}
+    const nb=Math.ceil(want.length/BATCH);log(want.length+' Landpunkte, '+nb+' Abrufe');
+    const fine=(await iget('fine'))||new Int16Array(NYF*NXF);const done=new Set((await iget('done'))||[]);
+    let k=0,t0=Date.now(),n0=done.size;
+    const work=async()=>{while(true){const b=k++;if(b>=nb)return;if(done.has(b))continue;
+      const part=want.slice(b*BATCH,(b+1)*BATCH),la=part.map(p=>(LA0+Math.floor(p/NXF)*FY).toFixed(3)),lo=part.map(p=>(LO0+(p%NXF)*FX).toFixed(3));
+      const e=await getElev(la,lo);part.forEach((p,q)=>{fine[p]=Math.max(0,Math.round(e[q]))});done.add(b);
+      const d=done.size;$('#pb').style.width=(100*d/nb).toFixed(1)+'%';const rate=(d-n0)/((Date.now()-t0)/1000);$('#st').textContent=d+' / '+nb+' Abrufe'+(rate>0?' · noch ≈ '+Math.ceil((nb-d)/rate/60)+' min':'');
+      if(d%40===0){await iset('fine',fine);await iset('done',[...done])}
+      await sleep(700)}};
+    await Promise.all([work(),work(),work(),work()]);
+    await iset('fine',fine);await iset('done',[...done]);
+    /* Raster 0,1° × 0,15°: höchster Punkt im 3×3-Fenster des feinen Rasters, in 20-m-Stufen aufgerundet */
+    const NY=(NYF+1)/2|0,NX=(NXF+1)/2|0,out=new Uint8Array(NY*NX);
+    for(let i=0;i<NY;i++)for(let j=0;j<NX;j++){let m=0;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const y=2*i+a,x=2*j+b;if(y>=0&&x>=0&&y<NYF&&x<NXF)m=Math.max(m,fine[y*NXF+x])}out[i*NX+j]=Math.min(255,Math.ceil(m/20))}
+    let bin='';for(let q=0;q<out.length;q++)bin+=String.fromCharCode(out[q]);
+    const j={src:'Copernicus DEM 90 m über Open-Meteo, Punkte alle 0,05°×0,075°, je Rasterpunkt Maximum im 3×3-Fenster',stand:new Date().toISOString().slice(0,10),lat0:LA0,lon0:LO0,dlat:0.1,dlon:0.15,ny:NY,nx:NX,unit:20,b64:btoa(bin)};
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j)],{type:'application/json'}));a.download='dem_eu.json';document.body.appendChild(a);a.click();
+    log('Fertig: dem_eu.json heruntergeladen ('+Math.round(JSON.stringify(j).length/1024)+' kB). Bitte im Chat hochladen.');$('#st').textContent='fertig';
+  }catch(e){log('Abbruch: '+(e.message||e)+' – „Start“ macht später weiter.');$('#go').disabled=false}
+};
+</script>
+</body></html>

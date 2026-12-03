@@ -39,11 +39,11 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
-  ok(globalThis.B.DEM.grids.length===2&&MD.zones.length>40&&MD.L.mw.length>100&&MD.labels.length>3000,'Dateien geladen: DEM '+globalThis.B.DEM.grids.length+', CTR/MIL '+MD.zones.length+', Autobahn-Linien '+MD.L.mw.length+', Beschriftungen '+MD.labels.length);
+  ok(globalThis.B.DEM.grids.length>=2&&MD.zones.length>40&&MD.L.mw.length>100&&MD.labels.length>3000,'Dateien geladen: DEM '+globalThis.B.DEM.grids.length+', CTR/MIL '+MD.zones.length+', Autobahn-Linien '+MD.L.mw.length+', Beschriftungen '+MD.labels.length);
   ok(MD.zones.every(z=>z.z.k==='CTR'||z.z.k==='MIL'),'Karte zeigt nur CTR + Flughafenzonen');
   const n0=calls.length;console.log('Abrufe beim Öffnen (Region):',n0,calls.map(u=>u.includes('models=')?u.match(/models=([a-z0-9_]+)/)[1]:u.includes('daily')?'surface':u.includes('elevation')?'elev':u.includes('overpass')?'osm':'profile').join(','));
   ok(calls.slice(0,n0).filter(u=>!/past_days=3|a=series|ensemble-api|a=latest/.test(u)).length<=8,'Region: ≤ 8 Abrufe beim Öffnen');
@@ -163,5 +163,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(Math.abs(Z.tTop-(4+(-16)*(540/1550)))<0.05,'Profil aus dem Modell: '+Z.tTop.toFixed(1)+' °C auf 2000 m');
    W2.SET.lift.auto=true;window.BWS.render();const m=document.querySelector('#s-main').innerHTML;
    ok(/Tragkraft-Rechner/.test(m)&&/M-120/.test(m)&&/M-145/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Einstellungen: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wettermodell:<\/b>/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
+  {const E=globalThis.BWE,W2=globalThis.BW;await wait(50);
+   const c=E.rateLh(-5,1000,800,3680),w=E.rateLh(10,1000,800,3680),hi=E.rateLh(-5,2500,800,3680);
+   ok(c&&w&&hi&&c.lh<w.lh&&c.lh<hi.lh&&c.lh>30&&c.lh<120,'Eco-Physik: kalt '+Math.round(c.lh)+' l/h < warm '+Math.round(w.lh)+' l/h, tief < hoch '+Math.round(hi.lh)+' l/h (M-130, 800 kg)');
+   W2.SET.eco.mode='days';W2.SET.eco.days=2;W2.SET.eco.from=0;W2.SET.eco.to=2;W2.SET.eco.step=60;const c0=calls.length;await E.run();const R=E.ST,okE=(R.res||[]).filter(r=>r.ok),b=okE.sort((x,y)=>y.score-x.score)[0],html=document.querySelector('#e-head').innerHTML;
+   calls.slice(c0).forEach(u=>globalThis.XC&&globalThis.XC.add(u));
+   ok(!R.err&&okE.length>=1&&b.dur>36e5&&b.path.every(p=>p.T!=null||p===b.path[0])&&/Beste Fahrt/.test(html)&&!/NaN|undefined/.test(html),'Eco Flight Pontarlier: '+okE.length+' Fahrten, beste '+(b?(b.dur/36e5).toFixed(1)+' h / '+Math.round(b.dist)+' km, Ø '+b.avgT.toFixed(1)+' °C, '+Math.round(b.avgLh)+' l/h, Ende '+(b.byFuel?'Gas':'Tag'):'–')+', '+(calls.length-c0)+' Abrufe'+(R.err?' FEHLER '+R.err:''));
+   const d=new Date(Date.now()+864e5);W2.SET.eco.mode='date';W2.SET.eco.date=d.toISOString().slice(0,10);W2.SET.eco.time='09:30';await E.run();
+   ok(!E.ST.err&&E.ST.res&&E.ST.res.length===1,'Eco Flight mit Datum '+W2.SET.eco.date+' 09:30: '+(E.ST.res&&E.ST.res[0].ok?(E.ST.res[0].dur/36e5).toFixed(1)+' h':(E.ST.res?E.ST.res[0].why:E.ST.err)));
+   document.querySelector('#e-head');E.ST.sel=E.ST.res&&E.ST.res[0].ok?0:null;E.render();ok(!/NaN|undefined/.test(document.querySelector('#e-head').innerHTML),'Eco-Ansicht ohne NaN')}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();

@@ -159,6 +159,7 @@ footer.bb b{color:var(--acc2)}
   <button data-tab="region" class="on">Region</button>
   <button data-tab="alpen">Alpenüberquerung</button>
   <button data-tab="weit">Weitfahrt</button>
+  <button data-tab="eco">Eco Flight</button>
   <button data-tab="gas">Gasballon</button>
   <button data-tab="setup">Einstellungen</button>
   <button data-tab="annahmen">Annahmen &amp; Grenzen</button>
@@ -182,6 +183,11 @@ footer.bb b{color:var(--acc2)}
     <div class="card"><h2 id="w-maptitle">Karte</h2><div id="w-map"></div><div class="note">Fahrt in der Tabelle antippen: Fahrweg auf der Karte, darunter Wetter, Wind auf Fahrhöhe, Wolken, Inversionen und Lufträume.</div></div>
     <div id="w-detail"></div>
   </section>
+  <section id="t-eco" hidden>
+    <div id="e-head"></div>
+    <div class="card"><h2 id="e-maptitle">Karte</h2><div id="e-map"></div><div class="note">Fahrt in der Tabelle antippen: Fahrweg, Verlauf mit Lufttemperatur und Gasverbrauch, darunter Wetter und Lufträume.</div></div>
+    <div id="e-detail"></div>
+  </section>
   <section id="t-gas" hidden>
     <div id="g-head"></div>
     <div class="card"><h2 id="g-maptitle">Karte</h2><div id="g-map"></div><div class="note">Lufträume (openAIP): rot = Klasse A / Verbotszone (wird gemieden), orange = Beschränkungsgebiet (Aktivierung prüfen), blau = Kontrollzone / TMA (Freigabe). Fahrt in der Tabelle antippen für Wetter und Vertikalprofil.</div></div>
@@ -201,5 +207,6 @@ footer.bb b{color:var(--acc2)}
 <script src="far.js"></script>
 <script src="alps.js"></script>
 <script src="setup.js"></script>
+<script src="eco.js"></script>
 </body>
 </html>
