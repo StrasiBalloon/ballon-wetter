@@ -123,11 +123,8 @@ function render(){
     '<div class="row" style="margin-bottom:6px"><span class="note">Wertung: Luftlinie Start → Landung pro kg verbrauchtes Gas (Eco-Race-Reglement). Start:</span>'+SITES_E.map((s,i)=>'<button data-ecosite="'+i+'">'+esc(s.n)+'</button>').join('')+'</div>'+
     W.pickBox('eco')+
     '<div class="row" style="margin:8px 0"><b>Start:</b> <label>Ort<input type="text" data-eco="name" data-str="1" value="'+esc(E.name)+'" style="width:150px"></label>'+num('lat','Breite',0.001)+num('lon','Länge',0.001)+num('elev','Höhe Startplatz',10,'m')+'</div>'+
-    '<div class="grid2"><label>Ballon<select data-eco="ball" data-str="1">'+fl.map(id=>'<option'+(id===E.ball?' selected':'')+'>'+id+'</option>').join('')+'</select></label>'+
-    '<label>Brenner<select data-eco="burner"><option value="15"'+(+E.burner===15?' selected':'')+'>Single BMK-008 (15 kg)</option><option value="24"'+(+E.burner===24?' selected':'')+'>Doppel MK-32 (24 kg)</option></select></label>'+
-    num('pilot','Pilot (kg)',1)+'<label>Passagiere (Anzahl)<input type="number" min="0" max="8" step="1" data-ecopn="1" value="'+S.pax.length+'"></label>'+S.pax.map((w,i)=>'<label>Passagier '+(i+1)+' (kg)<input type="number" min="1" step="1" data-ecopi="'+i+'" value="'+w+'"></label>').join('')+
-    '<label>Worthington<input type="number" min="0" step="1" data-eco="wk" value="'+S.wk+'"></label><label>V70<input type="number" min="0" step="1" data-eco="v70" value="'+S.v70+'"></label>'+
-    '<label class="slot"><input type="checkbox" data-ecob="o2"'+(E.o2?' checked':'')+'> Sauerstoff</label>'+num('reserve','Landereserve Gas (%)',5)+
+    '<div class="box l0" style="margin:6px 0"><b>Ballon und Gewichte</b> (Reiter Tragkraft): '+esc(S.b.id)+', Brenner '+E.burner+' kg, '+S.wk+'× Worthington + '+S.v70+'× V70'+(S.o2?', Sauerstoff':'')+', Pilot '+f0(+E.pilot||0)+' kg'+(S.pax.length?' + '+S.pax.map(f0).join(' / ')+' kg':'')+' · <a href="#lift" data-ecolift="1">ändern im Reiter Tragkraft</a></div>'+
+    '<div class="grid2">'+num('reserve','Landereserve Gas (%)',5)+
     num('maxAlt','Höhe max. (MSL)',100,'m')+num('clr','Mindesthöhe über Gelände',25,'m')+num('launchKg','Gas für Aufrüsten/Start (kg)',1)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div>'+
     '<div class="row" style="margin-top:10px"><b>Wann:</b> <label class="slot"><input type="radio" name="ecomode" data-ecom="days"'+(E.mode!=='date'?' checked':'')+'> Tage voraus</label>'+
     '<label>Tage<select data-eco="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===E.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+num('from','Start ab Sonnenaufgang (h, − = vorher)',0.5)+num('to','bis Sonnenaufgang (h)',0.5)+num('step','alle (min)',15)+
@@ -165,6 +162,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
   else if(t.dataset.ecom){E.mode=t.dataset.ecom;W.saveSet();render()}});
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;if(t.closest('#e-run'))run();
   const es=t.closest('[data-ecosite]');if(es){const s=SITES_E[+es.dataset.ecosite];Object.assign(SET.eco,{name:s.n,lat:s.lat,lon:s.lon,elev:s.elev,cust:null});W.saveSet();render();try{W.mapE.fit({minLat:s.lat-1.2,maxLat:s.lat+1.2,minLon:s.lon-1.9,maxLon:s.lon+1.9})}catch(_){}return}
+  if(t.closest('[data-ecolift]')){W.SET.lift.src='eco';W.saveSet()}
   const r=t.closest('[data-ei]');if(r){ST.sel=+r.dataset.ei;render();const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}});
 function boot(){try{W.mapE=new window.VMap($('#e-map'),{eu:true});W.pkRegister('eco',{map:()=>W.mapE,cur:()=>SET.eco.cust||null,set:(n,lat,lon)=>{const el=B.elev(lat,lon);SET.eco.cust={n,lat,lon};Object.assign(SET.eco,{name:n,lat,lon,elev:el!=null?Math.round(el):SET.eco.elev});ST.res=null;ST.sel=null},del:()=>{SET.eco.cust=null;Object.assign(SET.eco,{name:SITES_E[0].n,lat:SITES_E[0].lat,lon:SITES_E[0].lon,elev:SITES_E[0].elev})},render:()=>{render();try{W.mapE.setOverlay({lines:[],marks:[{lat:SET.eco.lat,lon:SET.eco.lon,label:'Start '+SET.eco.name,color:'#18864b'}]})}catch(e){}}});W.mapE.fit({minLat:SET.eco.lat-1.2,maxLat:SET.eco.lat+1.2,minLon:SET.eco.lon-1.9,maxLon:SET.eco.lon+1.9})}catch(e){}render()}
 window.BWE={run,render,ecoSim,rateLh,need,get CAL(){return CAL},CAL0,refHours,calib,ST,setup,boot};

@@ -139,7 +139,7 @@ function render(){
   }
   if(r){
     const p=r.path;$('#a-maptitle').innerHTML='<span class="seltag">Ausgewählt</span>'+esc('Fahrweg · Start '+r.site.n+' '+fDH(r.t0)+(r.ok?'':' (keine zulässige Landung – bester Versuch)'));
-    if(window.BWF&&window.BWF.routeDetail)setTimeout(()=>window.BWF.routeDetail(window.BWF.asRoute(r,'Alpenüberquerung ab '+r.site.n+' · '+fDH(r.t0)+(r.ok?' · '+Math.round(r.dflown||0)+' km':' (bester Versuch)'),'hot',r.site),'#a-detail'),0);
+    if(window.BWF&&window.BWF.routeDetail)setTimeout(()=>window.BWF.routeDetail(Object.assign(window.BWF.asRoute(r,'Alpenüberquerung ab '+r.site.n+' · '+fDH(r.t0)+(r.ok?' · '+Math.round(r.dflown||0)+' km':' (bester Versuch)'),'hot',r.site),{F:A.grid&&(A.grid[P.model+(eastOn()?'|E':'')]||A.grid[P.model]),noAlt:true,idx:A.idx}),'#a-detail'),0);
     const hr=p.filter((n,i)=>i>0&&!n.desc&&Math.round((n.t-r.t0)/600000)%6===0);
     if(W.mapA)W.mapA.setOverlay({lines:[{pts:p,colorFn:n=>altColor(n.alt),width:4,color:'#222',ticks:hr.map(n=>({lat:n.lat,lon:n.lon,label:fHM(n.t)+' · '+Math.round(n.alt/100)*100+' m'}))}],
       marks:[{lat:r.site.lat,lon:r.site.lon,label:'Start '+r.site.n.split(' (')[0]+' '+fHM(r.t0),color:'#18864b'},{lat:r.end.lat,lon:r.end.lon,label:(r.ok?'Landung ':'Ende ')+fHM(r.end.t),color:r.ok?'#18864b':'#cf2e22',kind:'land'}]},window.boundsOf(p.concat([r.site]),0.4,0.15),'r'+r.site.id+r.t0);
@@ -219,9 +219,9 @@ function renderInfo(){
 
 /* ---------- Start ---------- */
 function showTab(id){
-  if(!['region','alpen','weit','eco','gas','setup','annahmen'].includes(id))id='region';
+  if(!['region','alpen','weit','eco','gas','lift','setup','annahmen'].includes(id))id='region';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
-  ['region','alpen','weit','eco','gas','setup','annahmen'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if(id==='setup'&&window.BWS)window.BWS.render();
+  ['region','alpen','weit','eco','gas','lift','setup','annahmen'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
   if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA)W.mapA.resize();if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='eco'&&W.mapE){W.mapE.resize();window.BWE&&window.BWE.render()}if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
 }
 async function getJSON(f){const r=await fetch(f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()}

@@ -364,14 +364,14 @@ async function routeDetail(r,sel){
   for(const p of r.path)if(!pts.length||p.t-pts[pts.length-1].t>=step-1)pts.push(p);
   if(pts[pts.length-1]!==r.path[r.path.length-1])pts.push(r.path[r.path.length-1]);
   let wx=null,err='';
-  try{const vars=['cape','precipitation','cloud_cover_low','cloud_cover_mid','cloud_cover_high','freezing_level_height','wind_speed_10m','wind_direction_10m','wind_gusts_10m','visibility','temperature_2m'].concat(...WPL2.map(p=>['temperature_'+p+'hPa','relative_humidity_'+p+'hPa','cloud_cover_'+p+'hPa','geopotential_height_'+p+'hPa','wind_speed_'+p+'hPa','wind_direction_'+p+'hPa']));
+  try{const vars=['cape','precipitation','cloud_cover_low','cloud_cover_mid','cloud_cover_high','freezing_level_height','wind_speed_10m','wind_direction_10m','wind_gusts_10m','visibility','temperature_2m','pressure_msl'].concat(...WPL2.map(p=>['temperature_'+p+'hPa','relative_humidity_'+p+'hPa','cloud_cover_'+p+'hPa','geopotential_height_'+p+'hPa','wind_speed_'+p+'hPa','wind_direction_'+p+'hPa']));
     const j=await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p.lat.toFixed(2)).join(','),longitude:pts.map(p=>p.lon.toFixed(2)).join(','),hourly:vars.join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'}));
     const L=Array.isArray(j)?j:[j];wx=pts.map((p,k)=>{const o=L[k];if(!o)return null;const t=o.hourly.time.map(s=>Date.parse(s+':00Z')),i=Math.max(0,Math.min(t.length-1,Math.round((p.t-t[0])/3600000))),H=o.hourly,g=(n)=>H[n]?H[n][i]:null;
       const lev=WPL2.map(q=>({p:q,z:g('geopotential_height_'+q+'hPa'),T:g('temperature_'+q+'hPa'),rh:g('relative_humidity_'+q+'hPa'),cc:g('cloud_cover_'+q+'hPa'),ws:g('wind_speed_'+q+'hPa'),wd:g('wind_direction_'+q+'hPa')})).filter(l=>l.z!=null&&l.T!=null&&l.z>(o.elevation||0)+20).sort((a,b)=>a.z-b.z);
       const inv=[];for(let k2=1;k2<lev.length;k2++){const d=lev[k2].T-lev[k2-1].T;if(d>0.3)inv.push({lo:lev[k2-1].z,hi:lev[k2].z,dT:d})}
       const zb=p.ft*FT;let lb=null;for(let k2=1;k2<lev.length;k2++)if(zb>=lev[k2-1].z&&zb<=lev[k2].z){const w=(zb-lev[k2-1].z)/(lev[k2].z-lev[k2-1].z),a=lev[k2-1],b=lev[k2];lb={T:a.T+(b.T-a.T)*w,rh:a.rh+(b.rh-a.rh)*w,cc:(a.cc||0)+((b.cc||0)-(a.cc||0))*w,ws:a.ws!=null&&b.ws!=null?a.ws+(b.ws-a.ws)*w:null,wd:(w<.5?a:b).wd}}
       if(!lb&&lev.length)lb=zb<lev[0].z?lev[0]:lev[lev.length-1];
-      return{p,lev,inv,lb,cape:g('cape'),pr:g('precipitation'),cl:g('cloud_cover_low'),cm:g('cloud_cover_mid'),chh:g('cloud_cover_high'),fz:g('freezing_level_height'),w:g('wind_speed_10m'),wd10:g('wind_direction_10m'),gu:g('wind_gusts_10m'),vis:g('visibility'),t2:g('temperature_2m')}})}
+      return{p,lev,inv,lb,cape:g('cape'),pr:g('precipitation'),cl:g('cloud_cover_low'),cm:g('cloud_cover_mid'),chh:g('cloud_cover_high'),fz:g('freezing_level_height'),w:g('wind_speed_10m'),wd10:g('wind_direction_10m'),gu:g('wind_gusts_10m'),vis:g('visibility'),t2:g('temperature_2m'),qnh:g('pressure_msl'),elev:o.elevation}})}
   catch(e){err=W.errText(e)}
   if(DET[sel]!==r)return;renderGasDetail(r,wx,airAlong(r),err,el,sel);
 }
@@ -402,9 +402,61 @@ function profSvg(r,wx,air){
   s+='<text x="'+L+'" y="'+(Hh-17)+'">Dunkelgrau = in Wolken (ab '+((SET.cloud&&SET.cloud.cov)||60)+' %), hellgrau = einzelne Wolken · orange gestrichelt = Inversion · blau gestrichelt = Nullgradgrenze · dunkel hinterlegt = Nacht</text><text x="'+L+'" y="'+(Hh-4)+'">Kästen = Lufträume (durchgezogen: in Fahrhöhe, gestrichelt: unter-/überfahren) · Maus darauf oder antippen zeigt Klasse, Grenzen, Funkstelle und Frequenz · Streifen unten: grün ruhig, gelb Schauer, rot Gewitter</text></svg>';
   return s;
 }
+/* ---------- Höhenprofil (wie Alpenüberquerung) und Wind & Wolken nach Höhe entlang der Fahrt – für Weitfahrt, Nacht, Regionen, Eco, Gas ---------- */
+function fieldFor(sel){
+  if(sel==='#w-detail'){const m=SET.far.mode||'weit';return m==='weit'||m==='nacht'?FG.weit.F:(FG.cFs||{})[m==='bw'?'ch':m]}
+  if(sel==='#g-detail')return FG.gas.F;
+  if(sel==='#e-detail2'||sel==='#e-detail')return window.BWE&&window.BWE.ST&&window.BWE.ST.F;
+  return null;
+}
+function altChartG(p,F,o){
+  const Wd=900,Hh=270,L=50,Bm=24,t0=p[0].t,T=Math.max(0.5,(p[p.length-1].t-t0)/3600000),top=Math.max(...p.map(q=>q.alt));
+  const ym=Math.max(2500,Math.ceil((Math.max(top,o.ceil||0)+700)/500)*500);
+  const X=t=>L+(t-t0)/3600000/T*(Wd-L-10),Y=z=>Hh-Bm-clamp(z,0,ym)/ym*(Hh-Bm-8),idx=o.idx;
+  const zs=ym>6000?2000:ym>3000?1000:500;
+  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" class="chart" role="img" aria-label="Höhenprofil">';
+  for(let z=0;z<=ym;z+=zs)s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(z)+'" y2="'+Y(z)+'" stroke="rgba(127,142,163,.3)"/><text x="4" y="'+(Y(z)+4)+'" font-size="10" fill="var(--mut)">'+z+' m</text>';
+  const hs=T>36?6:T>16?3:T>8?2:1;for(let h=0;h<=T;h+=hs)s+='<text x="'+X(t0+h*3600000)+'" y="'+(Hh-7)+'" font-size="10" text-anchor="middle" fill="var(--mut)">'+(T>20?fDH(t0+h*3600000):fHM(t0+h*3600000))+'</text>';
+  /* Wolken entlang des Fahrwegs */
+  const cov=(SET.cloud&&SET.cloud.cov)||60;
+  if(F&&F.cl)for(let i=0;i<p.length;i++){const n=p[i],x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
+    for(let z=200;z<ym;z+=200){const cc=B.cloudF(F,n.lat,n.lon,z,n.t);if(cc<15)continue;const dense=cc>=cov;
+      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(z+100).toFixed(1)+'" height="'+Math.max(1,Y(z-100)-Y(z+100)).toFixed(1)+'" fill="'+(dense?'#4b5563':'#8b95a3')+'" fill-opacity="'+(0.15+0.7*Math.pow(cc/100,1.3)).toFixed(2)+'" data-tip="'+esc(fHM(n.t)+' · '+z+' m: Wolken '+Math.round(cc)+' %'+(dense?' (in Wolken)':''))+'"/>'}}
+  /* Lufträume über dem Fahrweg */
+  if(idx)for(let i=0;i<p.length;i++){const n=p[i],g=B.elev(n.lat,n.lon,false)||0,x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
+    for(const z of B.zonesAt(idx,n.lat,n.lon)){if(!B.inZ(z,n.lat,n.lon,0))continue;const fl=z.fa?g+z.f:z.f,ch=Math.min(z.ca?g+z.c:z.c,ym);if(fl>=ym)continue;
+      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(ch).toFixed(1)+'" height="'+Math.max(1,Y(fl)-Y(ch)).toFixed(1)+'" fill="'+(z.sev==='hard'?'rgba(207,46,34,.28)':'rgba(185,122,0,.2)')+'" data-tip="'+esc(airTip(z,fl,ch,{tIn:n.t,tOut:n.t,inAlt:n.alt>=fl&&n.alt<=ch}))+'"/>'}}
+  /* Gelände unter dem Fahrweg und vorsichtige Hülle */
+  let tr='M'+X(t0)+','+Y(0)+' ',en='';p.forEach(n=>{const x=X(n.t).toFixed(1);tr+='L'+x+','+Y(B.elev(n.lat,n.lon,false)||0).toFixed(1)+' ';const m=B.terrMax(n.lat,n.lon);if(m!=null)en+=(en?'L':'M')+x+','+Y(m).toFixed(1)+' '});tr+='L'+X(p[p.length-1].t)+','+Y(0)+' Z';
+  s+='<path d="'+tr+'" fill="#8a7a6a" opacity=".6"/>'+(en?'<path d="'+en+'" fill="none" stroke="#8a7a6a" stroke-dasharray="3 3"/>':'');
+  if(o.ceil)s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(o.ceil)+'" y2="'+Y(o.ceil)+'" stroke="var(--no)" stroke-dasharray="6 4"/><text x="'+(Wd-12)+'" y="'+(Y(o.ceil)-3)+'" font-size="10" text-anchor="end" fill="var(--no)">Limit '+Math.round(o.ceil)+' m</text>';
+  for(let i=1;i<p.length;i++)s+='<line x1="'+X(p[i-1].t).toFixed(1)+'" y1="'+Y(p[i-1].alt).toFixed(1)+'" x2="'+X(p[i].t).toFixed(1)+'" y2="'+Y(p[i].alt).toFixed(1)+'" stroke="'+altColor(p[i].alt)+'" stroke-width="3.2" stroke-linecap="round" data-tip="'+esc(fHM(p[i].t)+' · '+Math.round(p[i].alt)+' m MSL ('+Math.round(p[i].alt/FT/100)*100+' ft)')+'"/>';
+  return s+'</svg><div class="note">Linie = Fahrhöhe (Farbe nach Höhe), braun = Gelände unter dem Fahrweg, gestrichelt = vorsichtige Geländehülle. Grau = Wolken (dunkel ab '+cov+' % = in Wolken), rot/gelb hinterlegt = harte bzw. Freigabe-Lufträume über dem Fahrweg (Maus darüber = Klasse, Stelle, Frequenz).</div>';
+}
+function routeExtra(r,F,o){
+  if(!F||!r.path||r.path.length<2)return'';o=o||{};
+  const p=r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:(q.ft||0)*FT}));
+  const gas=r.kind==='gas',dur=(p[p.length-1].t-p[0].t)/36e5,step=(gas?3:dur>6?1:0.5)*36e5,cols=[];
+  for(let t=p[0].t;t<=p[p.length-1].t+1;t+=step)cols.push({l:dur>20?fDH(t):fHM(t),t});
+  const at=t=>{let b=p[0];for(const q of p){if(q.t<=t+1)b=q;else break}return b};
+  const maxA=Math.max(...p.map(q=>q.alt)),top=Math.max(2000,Math.ceil((maxA+700)/500)*500),dz=top>5000?1000:top>3000?500:250,rows=[];
+  for(let z=top;z>=Math.max(300,Math.floor(Math.min(...p.map(q=>B.elev(q.lat,q.lon)||0))/dz)*dz+dz);z-=dz)rows.push({l:z+' m',z});
+  let h='';
+  if(!o.noAlt)h+='<h3>Höhenprofil</h3>'+altChartG(p,F,{idx:o.idx,ceil:o.ceil});
+  h+='<h3>Wind &amp; Wolken nach Höhe entlang der Fahrt</h3>'+W.airTable({cols,rows,wind:(z,t)=>{const q=at(t);return B.windF(F,q.lat,q.lon,z,t)},cloud:(z,t)=>{const q=at(t);return B.cloudF(F,q.lat,q.lon,z,t)},
+    top:[{l:'Fahrhöhe',fn:t=>at(t).alt,fmt:v=>Math.round(v)+' m'},{l:'Gelände',fn:t=>{const q=at(t);return B.elev(q.lat,q.lon)},fmt:v=>Math.round(v)+' m'}]})+
+    '<div class="note">Spalten = Ort des Ballons zur jeweiligen Zeit ('+(gas?'alle 3 h':dur>6?'stündlich':'alle 30 min')+'), Wind und Wolken aus dem Modellfeld der Berechnung.</div>';
+  return'<div class="routex">'+h+'</div>';
+}
 function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   el=el||$('#g-detail');if(!el)return;const f0=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0),ftr=m=>Math.round(m/FT/100)*100;
   let h='<div class="card"><h2>'+esc(r.title||('Fahrt '+fDH(r.t0)))+'</h2><div class="row" style="justify-content:space-between"><div class="note">Start '+fDH(r.t0)+' · Landung '+fDH(r.land.t)+' · '+Math.round(r.dist)+' km · Dauer '+hm(r.land.t-r.t0)+'</div><button class="pri" data-gpxd="'+sel+'">⬇ GPX speichern</button></div><div class="note" data-gpxm="'+sel+'"></div>';
+  if(r.kind!=='gas'){const lk=sel==='#a-detail'?'alpen':sel==='#e-detail2'?'eco':sel==='#w-detail'?'weit':null,w0=wx&&wx.find(x=>x&&x.t2!=null);
+    if(lk&&w0){const el0=w0.elev!=null?w0.elev:(B.elev(r.path[0].lat,r.path[0].lon)||400),prof=[[el0,w0.t2]].concat(w0.lev.filter(l=>l.z>el0+100&&l.z<9000).map(l=>[Math.round(l.z),l.T]));
+      W.liftSet(lk,{n:(r.title||'Fahrt').split(' · ')[0]+' ab '+((r.site&&r.site.n)||placeTxt(r.path[0].lat,r.path[0].lon)),t:r.t0,lat:r.path[0].lat,lon:r.path[0].lon,prof,qnh:w0.qnh?Math.round(w0.qnh):1013,maxAlt:Math.max(...r.path.map(q=>q.ft*FT)),dur:(r.land.t-r.t0)/36e5,src:'Modell der Berechnung am Startpunkt'})}
+    if(lk&&w0){const X=W.liftFor(lk),R=X.R,c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
+      h+='<div class="box l'+c+' liftline"><b>Tragkraft für diese Fahrt</b> ('+esc(R.b.id)+', '+(1+R.pax.length)+' Pers., '+esc(R.parts.join(', ')||'keine Flaschen')+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m (höchster Punkt) · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg'+(R.mtowOk?'':' <b>(über MTOW!)</b>')+' · <a href="#lift">Ballon und Gewichte im Reiter Tragkraft</a></div>'}}
+  try{const F=r.F||fieldFor(sel);if(F)h+=routeExtra(r,F,{idx:r.idx||FG.gas.idx||chIdx(),noAlt:r.noAlt,ceil:r.ceil})}catch(e){h+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}
   if(err)h+='<div class="box l1">Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
   h+='<h3>Vertikalprofil</h3>'+profSvg(r,wx,air);
   const hard=air.filter(a=>a.inside&&a.sev==='hard'),inn=air.filter(a=>a.inside);

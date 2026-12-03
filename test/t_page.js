@@ -145,7 +145,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 
   {const W2=globalThis.BW;let tot=0;const by={};for(const u of calls){const w=W2.omWeight(u);tot+=w;const h=(u.match(/hourly=([^&]*)/)||[])[1];by[w>50?'gross':'klein']=(by[w>50?'gross':'klein']||0)+w}console.log('Open-Meteo-Gewicht aller Abrufe im Test:',Math.round(tot),JSON.stringify(by),'max',Math.round(Math.max(...calls.map(W2.omWeight))))}
   {const W2=globalThis.BW;window.BWS.render();const m=document.querySelector('#s-main').innerHTML,k=document.querySelector('#s-keys').innerHTML;
-   ok(/Wolken – gilt/.test(m)&&/Heissluftballon/.test(m)&&/Gasballon/.test(m)&&/Open-Meteo/.test(k)&&!/NaN|undefined/.test(m+k),'Reiter Einstellungen: Wolken, Heissluft, Gas, Schlüssel');
+   ok(/Wolken – gilt/.test(m)&&/Heissluftballon – Fahrtgrenzen/.test(m)&&/Gasballon – Fahrtgrenzen/.test(m)&&!k&&!/omkey|API-Schlüssel/.test(m)&&!/NaN|undefined/.test(m),'Reiter Einstellungen: Wolken, Fahrtgrenzen Heissluft/Gas, keine Schlüssel-Eingabe mehr');
    W2.SET.hot.useFuel=true;W2.SET.hot.ball=W2.SET.lift.ball='M-120';W2.SET.lift.pax='80,80,80,80';W2.SET.lift.auto=false;ok(Math.abs(W2.hotMaxH(8)-W2.hotEnd())<1e-9&&W2.hotEnd()<8&&W2.hotEnd()>1,'Fahrzeit aus Gasvorrat begrenzt: '+W2.hotEnd().toFixed(1)+' h')}
   {const W2=globalThis.BW;
    /* Beispiel aus Tragkraft.xlsm: HB-BWW, Pilot 100, Pax 100/70/75, je 7 kg Gepäck, QNH 1016, −15 °C, 4500 m, Hülle 80 °C → 818 kg, 706 kg, −112 kg, max. 3400 m */
@@ -157,8 +157,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(O.o2===16&&O2.o2===8,'Sauerstoff: 4 Personen 16 kg, 2 Personen 8 kg');
    const Z=W2.liftCalc({ball:'M-120',pilot:100,pax:'',bag:7,qnh:1013,prof:[[600,10],[1460,4],[3010,-12]],hmax:2000,tenv:80,dur:1,fill:100});
    ok(Math.abs(Z.tTop-(4+(-16)*(540/1550)))<0.05,'Profil aus dem Modell: '+Z.tTop.toFixed(1)+' °C auf 2000 m');
-   W2.SET.lift.auto=true;window.BWS.render();const m=document.querySelector('#s-main').innerHTML;
-   ok(/Tragkraft-Rechner/.test(m)&&/M-120/.test(m)&&/M-145/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Einstellungen: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wettermodell:<\/b>/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
+   W2.SET.lift.auto=true;window.BWS.render();const m=document.querySelector('#l-main').innerHTML;
+   ok(/Ballon und Flaschen/.test(m)&&/Besatzung und Gewichte/.test(m)&&/Wetter aus dem Modell/.test(m)&&/Gasballon – Hülle/.test(m)&&/M-120/.test(m)&&/M-145/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Reiter Tragkraft: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wetter: (?!Handwerte)/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
   {const E=globalThis.BWE,W2=globalThis.BW;await wait(50);
    {const R=W2.SET.eco.ref,h=E.refHours(E.CAL,R),r0=E.rateLh(R.T,R.z,R.m,R.V);ok(Math.abs(h-R.h)<0.05&&r0.lh>40&&r0.lh<70,'Eco-Eichung an Referenzfahrt: '+h.toFixed(2)+' h für 480 l, Start '+Math.round(r0.lh)+' l/h, Faktor '+(E.CAL/E.CAL0).toFixed(2))}
    const c=E.rateLh(-5,1000,800,3680),w=E.rateLh(10,1000,800,3680),hi=E.rateLh(-5,2500,800,3680);
@@ -183,5 +183,18 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    W2.pkApply('alp',46.95,7.45,'Bern Test');const A2=globalThis.BW.SET.A;ok(A2.cust&&A2.sites.includes('cust')&&/Bern Test/.test(document.querySelector('#a-head').innerHTML),'Alpen: eigener Startplatz in der Startort-Auswahl');W2.PK.alp.del();
    W2.pkApply('eco',47.4870,6.7906,'Montbéliard Test');ok(W2.SET.eco.lat===47.487&&W2.SET.eco.name==='Montbéliard Test'&&/Montbéliard Test/.test(document.querySelector('#e-head').innerHTML),'Eco: eigener Startplatz übernommen');W2.PK.eco.del();
    ok(F.GSITES.some(s=>s.id==='stuttgart')&&W2.SET.gas.sites.includes('stuttgart'),'Gasballon: Startplatz Stuttgart')}
+  {const F=globalThis.BWF;await wait(300);const chk={};
+   const W0=globalThis.BW;W0.SET.far.mode='weit';if(!F.FG.weit.res)await F.runWeit();await wait(300);const wr=F.FG.weit.res.find(F.goodR);F.routeDetail(F.asRoute(wr,'T-weit-'+Date.now()),'#w-detail');await wait(2500);const wd=document.querySelector('#w-detail').innerHTML;chk.weit=/Höhenprofil/.test(wd)&&/Wind &amp; Wolken nach Höhe entlang/.test(wd);
+   const gr=F.FG.gas.res.find(r=>r.ok);F.gasDetail(Object.assign(gr,{key:null}));await wait(2500);const gd=document.querySelector('#g-detail').innerHTML;chk.gas=/Höhenprofil/.test(gd)&&/Wind &amp; Wolken nach Höhe entlang/.test(gd);
+   const ed=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;chk.eco=/Höhenprofil/.test(ed)&&/Wind &amp; Wolken nach Höhe entlang/.test(ed);
+   const ad=document.querySelector('#a-detail').innerHTML;chk.alp=/Wind &amp; Wolken nach Höhe entlang/.test(ad);
+   ok(chk.weit&&chk.gas&&chk.eco&&chk.alp&&!/NaN/.test(wd+gd+ed),'Höhenprofil + Wind & Wolken nach Höhe: '+JSON.stringify(chk))}
+  {const W0=globalThis.BW;await wait(200);const wd=document.querySelector('#w-detail').innerHTML;W0.SET.lift.src='auto';
+   const ed=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;
+   const srcs=Object.keys(W0.LIFT.src);window.BWS.render();const lm=document.querySelector('#l-main').innerHTML;
+   W0.SET.lift.src='eco';window.BWS.render();const le=document.querySelector('#l-main').innerHTML;W0.SET.lift.src='auto';window.BWS.render();
+   const eh=document.querySelector('#e-head').innerHTML;
+   ok(/Tragkraft für diese Fahrt/.test(wd)&&/Tragkraft für diese Fahrt/.test(ed)&&srcs.includes('weit')&&srcs.includes('eco')&&/Modell der Berechnung/.test(lm)&&/data-eco="pilot"/.test(le)&&/Eco Flight/.test(le)&&/Reiter Tragkraft/.test(eh)&&!/data-eco="pilot"/.test(eh)&&!/NaN|undefined/.test(lm+le+wd),
+     'Tragkraft automatisch aus gerechneten Fahrten: Quellen '+srcs.join(',')+', Eco-Ladung im Reiter Tragkraft')}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();

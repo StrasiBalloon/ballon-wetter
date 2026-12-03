@@ -64,7 +64,7 @@ const isaP=h=>101325*Math.pow(1-2.25577e-5*h,5.25588);
 /* Rechenweg wie Blatt „Tragkraft“: Temperaturgradient aus zwei Höhen, Luftdruck aus QNH, Dichte 0,3485·p/T,
    Tragkraft je m³ = ρ·(T_Hülle − T_aussen)/(273,15 + T_Hülle); Startgewicht inkl. 7 kg Gepäck je Passagier. */
 function liftCalc(o){
-  const b=ballOf(o.ball),mix=o.mix||b.cyl,fill=(o.fill==null?100:o.fill)/100;
+  const b=Object.assign(ballOf(o.ball),o.burn?{burn:+o.burn}:{}),mix=o.mix||b.cyl,fill=(o.fill==null?100:o.fill)/100;
   /* Temperaturprofil: Punkte [Höhe, °C] aus dem Wettermodell (o.prof) oder die zwei Handwerte; dazwischen linear, ausserhalb mit dem nächsten Abschnitt verlängert */
   const P=(o.prof&&o.prof.length>1?o.prof:[[o.hLow,o.tLow],[o.hHigh,o.tHigh]]).slice().sort((a,b)=>a[0]-b[0]);
   const tAt=h=>{let i=0;while(i<P.length-2&&h>P[i+1][0])i++;const a=P[i],b=P[i+1],d=Math.max(1,b[0]-a[0]);return a[1]+(b[1]-a[1])*(h-a[0])/d};
@@ -82,13 +82,29 @@ function liftCalc(o){
     surplus:liftH-total,tGas,tGasStep:ti*5-10,hMaxOk:hMaxOk<0?null:hMaxOk,mtowOk:total<=b.mtow,lh,use,resL:fuelL-use,resH:lh>0?(fuelL-use)/lh:null,endH:lh>0?fuelL*(1-SET.hot.res/100)/lh:null,landMass:total-fuelKg};
 }
 /* Temperaturen und QNH für die Tragkraft aus dem Wettermodell: gewählter Startplatz und Fenster im Reiter Region, erste Stunde des Fensters */
-function liftWx(){if(SET.lift.auto===false)return null;try{
+/* Wetter für die Tragkraft: jede gerechnete Fahrt (Alpen, Weitfahrt, Eco) meldet Start, Zeit, Temperaturprofil und QNH aus dem Modell ihrer Berechnung;
+   „automatisch“ nimmt die zuletzt gerechnete bzw. angeklickte Fahrt, sonst Startplatz und Fenster im Reiter Region. */
+const LIFT={src:{},last:null};
+const LSRC=[['auto','automatisch – zuletzt gerechnete Fahrt'],['region','Region – Startplatz und Fenster'],['alpen','Alpenüberquerung – gewählte Route'],['weit','Weitfahrt – gewählte Fahrt'],['eco','Eco Flight – gewählte Fahrt']];
+function liftSet(key,o){LIFT.src[key]=Object.assign({key},o);LIFT.last=key;clearTimeout(LIFT.tm);LIFT.tm=setTimeout(()=>{try{window.BWS&&window.BWS.render()}catch(e){}},60)}
+const liftKey=()=>{const s=SET.lift.src||'auto';return s==='auto'?(LIFT.last||'region'):s};
+/* Ladung je Fahrt: Eco Flight hat eine eigene Ladung (Reglement), alle anderen die Standard-Ladung */
+function liftLoad(key){key=key||liftKey();if(key==='eco'&&SET.eco){const E=SET.eco,b=ballOf(E.ball);return{lp:'eco',ball:E.ball,burn:+E.burner||b.burn,mix:{WK:E.wk==null?(+b.cyl.WK||0):E.wk,VA70:E.v70==null?(+b.cyl.VA70||0):E.v70},o2:!!E.o2,pilot:+E.pilot||0,pax:E.pax||'',bag:0,fill:100}}
+  return{lp:'std',ball:SET.lift.ball,mix:SET.lift.mix,o2:SET.lift.o2,pilot:SET.lift.pilot,pax:SET.lift.pax,bag:SET.lift.bag,fill:SET.lift.fill}}
+/* komplette Tragkraft für eine Fahrt: Ladung + Modellwetter + (optional) höchster Punkt und Dauer der Fahrt */
+function liftFor(key){key=key||liftKey();const WX=liftWx(key),o=Object.assign({},SET.lift,liftLoad(key),WX||{});
+  if(WX&&WX.route&&SET.lift.route!==false){if(WX.route.hmax)o.hmax=Math.round(WX.route.hmax/50)*50;if(WX.route.dur)o.dur=Math.round(WX.route.dur*4)/4}
+  return{o,WX,R:liftCalc(o),key}}
+function liftWx(key){if(SET.lift.auto===false)return null;key=key||liftKey();const so=LIFT.src[key];
+  if(key!=='region'&&so&&so.prof&&so.prof.length>1)return{prof:so.prof,qnh:so.qnh||1013,key,route:{hmax:so.maxAlt,dur:so.dur},wx:{n:so.n,t:so.t,src:so.src||'Modell der Berechnung'}};
+  return liftWxR()}
+function liftWxR(){if(SET.lift.auto===false)return null;try{
   const S=S1(Q.site);if(!S||!S.h||!S.h.temperature_2m)return null;const ev=B.evalWin(S,Q.day||0,Q.win||'am',SET.th),i=ev&&ev.idx&&ev.idx.length?ev.idx[0]:0,h=S.h,v=k=>h[k]?h[k][i]:null;
   const T=v('temperature_2m');if(T==null)return null;const q=v('pressure_msl')||1013.25,el=S.elev||500,prof=[[el,T]],hp=p=>44330.8*(1-Math.pow(p/q,0.190263));
   for(const p of [850,700]){const t=v('temperature_'+p+'hPa'),hh=hp(p);if(t!=null&&hh>el+150)prof.push([Math.round(hh),t])}
   if(prof.length<2){const fz=v('freezing_level_height');if(fz!=null&&fz>el+300)prof.push([fz,0]);else prof.push([el+1000,T-6.5])}
-  return{prof,qnh:Math.round(q),wx:{n:S.n,t:S.t[i],src:prof.length>2?'850/700 hPa':'Nullgradgrenze/Standard'}}}catch(e){return null}}
-const hotEnd=()=>{const r=liftCalc(Object.assign({},SET.lift,liftWx()||{},{ball:SET.hot.ball,mix:SET.lift.ball===SET.hot.ball?SET.lift.mix:null}));return r.endH||99};
+  return{prof,qnh:Math.round(q),key:'region',wx:{n:S.n,t:S.t[i],src:prof.length>2?'850/700 hPa':'Nullgradgrenze/Standard'}}}catch(e){return null}}
+const hotEnd=()=>{const r=liftCalc(Object.assign({},SET.lift,liftWxR()||{},{ball:SET.hot.ball,mix:SET.lift.ball===SET.hot.ball?SET.lift.mix:null}));return r.endH||99};
 const hotMaxH=x=>SET.hot&&SET.hot.useFuel?Math.min(x,hotEnd()):x;
 const cloudOpt=()=>SET.cloud&&SET.cloud.on?{cov:+SET.cloud.cov||60,thru:+SET.cloud.thru||0}:null;
 SET.std=Object.assign({lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.5},SET.std);
@@ -631,7 +647,8 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
       const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderKeys();return}
 });
 function renderRegion(){if(ST.surf&&ST.surf.length&&!ST.surf.some(x=>x.id===Q.site))Q.site=ST.surf.some(x=>x.id==='hasle')?'hasle':ST.surf[0].id;renderHead();renderTraj();renderAir();renderRest();renderStations();renderStrasi();const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
-function outsideBox(){const inC=!!(window.claude&&window.claude.use);
+function outsideBox(){return''}
+function outsideBoxOld(){const inC=!!(window.claude&&window.claude.use);
   const fc=!!SET.fcKey,mb=!!SET.mbKey,mbm=(()=>{for(const k in ST.fields){const m=ST.fields[k]&&ST.fields[k].m&&ST.fields[k].m.mb;if(m)return m}return null})();
   const fcSt=!fc?'nicht eingetragen':ST.fcOff?'<span class="bad">gestört: '+esc(String(ST.fcOff).slice(0,90))+'</span>':ST.fcApiCalls?'<span class="good">aktiv – '+ST.fcApiCalls+' Abrufe</span>':'gespeichert';
   const mbSt=!mb?'nicht eingetragen':mbm&&mbm.err?'<span class="bad">'+esc(String(mbm.err).slice(0,90))+'</span>':mbm?'<span class="good">aktiv'+(mbm.run?' – Lauf '+esc(String(mbm.run)):'')+'</span>':'gespeichert – wird mit der Trajektorie geladen';
@@ -663,6 +680,8 @@ function renderHead(){
     h+='</div>';
   }
   h+='</div><div class="note" style="margin-top:6px">Fenster antippen – Trajektorien, Karte und Höhenwind darunter folgen der Auswahl. Bewertet werden Bodenwind, Böen, Niederschlag, Sicht, CAPE und Nebelgefahr'+(S.mtn?'; am Bergstartplatz zusätzlich die Fahrtrichtung (Wind 120 m und 1500 m) gegen den sicheren Sektor – hier '+esc(S.mtn.ok||'')+' –, das Gelände in Fahrtrichtung bis 14 km (nötiges Steigen bis '+SET.th.mClr+' m über Grund) sowie Höhenwind und Föhn auf 3000 m'+(S.hzErr?' (Geländedaten fehlen: '+esc(S.hzErr)+')':S.hz?'':' (Geländedaten werden geladen …)'):'')+' (Grenzwerte unten einstellbar).</div>'+(S.mtn&&S.mtn.risk?'<div class="note"><b>Gefahrenrichtungen '+esc(S.n)+':</b> '+esc(S.mtn.risk)+(S.mtn.chk&&!(SET.mtn&&SET.mtn[S.id])?' · Sektor ist ein Vorschlag – bitte unter „Grenzwerte & Einstellungen“ prüfen.':'')+'</div>':'')+'</div>';
+  try{const X=liftFor('region'),R=X.R;if(X.WX){const c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
+    h+='<div class="box l'+c+' liftline"><b>Tragkraft</b> ('+esc(R.b.id)+', '+(1+R.pax.length)+' Pers., Wetter '+esc(X.WX.wx.n)+' '+fDH(X.WX.wx.t)+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg · <a href="#lift">Ballon und Gewichte im Reiter Tragkraft</a></div>'}}catch(e){}
   el.innerHTML=h;
 }
 /* Trajektorien + Modellvergleich */
@@ -845,7 +864,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});
