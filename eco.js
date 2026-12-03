@@ -13,11 +13,17 @@ if(!SET.eco.v2){Object.assign(SET.eco,{pilot:100,pax:'85',wk:0,v70:8,v2:1})}
    Pilot 100 + Copilot 85 kg; Höhe Ø ≈ 345 m MSL (≈ 80–150 m über Grund), Steigen gesamt 4116 m; Luft 8–16,7 °C, Ø 12,7 °C (ERA5), QNH ≈ 1021 hPa. */
 const REF0={l:480,h:9.42,T:12.7,z:345,m:734,V:3680,climb:4116,note:'Referenzfahrt 14.11.2020 (GPX): M-130, Single-Brenner, 8× V70, Pilot 100 kg + Copilot 85 kg, 9 h 25 min tief über Grund, 4116 m Steigen gesamt, Ø 12,7 °C – Gas leer'};
 if(!SET.eco.ref||!SET.eco.ref.climb)SET.eco.ref=Object.assign({},REF0);SET.eco.ref=Object.assign({},REF0,SET.eco.ref);
+/* Eco Race (Reglement 2025): gewertet wird die Luftlinie Start → Landung pro verbrauchtem kg Gas (Volumen/Isolation der Hülle fliessen
+   bei der Organisation ein). Nachtfahrt ist Pflichtausrüstung, Höhe bis FL195, ganz Europa. */
+const SITES_E=[{n:'Pontarlier (F)',lat:46.9035,lon:6.3547,elev:840},{n:'Montbéliard-Courcelles (LFSM)',lat:47.4870,lon:6.7906,elev:317}];
+if(!SET.eco.v3){Object.assign(SET.eco,{score:'ratio',night:true,maxAlt:5900,launchKg:6,reserve:10,v3:1})}
+SET.eco=Object.assign({score:'ratio',launchKg:6},SET.eco);
 const ST={};
-const EPL=[950,925,900,850,800,700,600];
+const EPL=[950,925,900,850,800,700,600,500,400];
 const EXTRA=['temperature_2m','temperature_80m','temperature_120m','temperature_180m'].concat(EPL.map(p=>'temperature_'+p+'hPa'));
 /* Feld um den Startplatz: ±1,5° Breite, ±2,5° Länge (Eco-Fahrten sind langsam) – halbiert die Abfragelast gegenüber einem grossen Feld */
-const ecoGrid=()=>{const E=SET.eco,la0=Math.round(E.lat*2)/2,lo0=Math.round(E.lon*2)/2,L=[],O=[];for(let k=-3;k<=3;k++)L.push(la0+k*0.5);for(let k=-5;k<=5;k++)O.push(lo0+k*0.5);return{lats:L,lons:O}};
+/* Feld um den Start: Eco Race (lange Strecken) 0,75° bis ±4,5° Breite/±6,75° Länge, sonst 0,5° bis ±1,5°/±2,5° */
+const ecoGrid=()=>{const E=SET.eco,big=E.score==='ratio',s=big?0.75:0.5,ny=big?6:3,nx=big?9:5,la0=Math.round(E.lat/s)*s,lo0=Math.round(E.lon/s)*s,L=[],O=[];for(let k=-ny;k<=ny;k++)L.push(+(la0+k*s).toFixed(3));for(let k=-nx;k<=nx;k++)O.push(+(lo0+k*s).toFixed(3));return{lats:L,lons:O}};
 const LPK=0.51;/* kg Propan je Liter */
 const pStd=z=>1013.25*Math.pow(1-2.25577e-5*Math.max(0,z),5.25588);
 /* nötige Hüllentemperatur und Differenz (K) für Gleichgewicht */
@@ -55,17 +61,18 @@ function ecoSim(F,o){
         const burn=r.lh*dt/3600+Math.max(0,a-n.alt)/100*CLIMB_L*n.m/850,fuel=n.fuel-burn;if(fuel<o.resL)continue;
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,k,A)=>A.indexOf(x)===k)}
         const d=B.dist(o.lat,o.lon,p[0],p[1]),hEl=(t+dt*1000-o.t0)/36e5;
-        next.push({lat:p[0],lon:p[1],alt:a,t:t+dt*1000,par:n,d,wn,fuel,m:n.m-burn*LPK,T:Tc,lh:r.lh,Te:r.Te,v:d+o.kmh*(hEl+(fuel-o.resL)/r.lh)})}}
+        const kg=(o.fuelL-fuel)*LPK+(o.launchKg||0);
+        next.push({lat:p[0],lon:p[1],alt:a,t:t+dt*1000,par:n,d,wn,fuel,kg,m:n.m-burn*LPK,T:Tc,lh:r.lh,Te:r.Te,v:o.lam!=null?d-o.lam*kg:d+o.kmh*(hEl+(fuel-o.resL)/r.lh)})}}
     if(!next.length)break;
     const buck=new Map();for(const c of next){const key=Math.round(c.lat*12)+'|'+Math.round(c.lon*8)+'|'+c.alt+'|'+Math.round(c.fuel/15),q=buck.get(key);if(!q||c.v>q.v)buck.set(key,c)}
     beam=[...buck.values()].sort((a,b)=>b.v-a.v+(a.wn?a.wn.length:0)*3-(b.wn?b.wn.length:0)*3).slice(0,K);
-    for(const c of beam){const dur=c.t-o.t0;if(dur<1800000)continue;const el=B.elev(c.lat,c.lon),sc=c.d+o.kmh*dur/36e5;
+    for(const c of beam){const dur=c.t-o.t0;if(dur<1800000)continue;const el=B.elev(c.lat,c.lon),sc=o.lam!=null?c.d-o.lam*c.kg:c.d+o.kmh*dur/36e5;
       if(FAR.isLand(c.lat,c.lon)!==false&&(el==null||el<1300)&&(!best||sc>best.sc)&&(o.night||o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000)){best=c;best.sc=sc}}
   }
   if(!best)return{ok:false,t0:o.t0,why:noT?'Temperaturfeld fehlt':'keine Fahrt mit Landung an Land gefunden'};
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,T:n.T,lh:n.lh,Te:n.Te,fuel:n.fuel,wn:n.wn});path.reverse();
   const legs=path.slice(1),avg=k=>legs.length?legs.reduce((a,p)=>a+p[k],0)/legs.length:null;
-  return{ok:true,t0:o.t0,path,end:path[path.length-1],dist:best.d,dur:best.t-o.t0,score:best.sc,warns:best.wn||[],maxAlt:Math.max(...path.map(p=>p.alt)),
+  return{ok:true,t0:o.t0,path,end:path[path.length-1],dist:best.d,dur:best.t-o.t0,score:best.sc,kg:best.kg,kmkg:best.d/Math.max(1,best.kg),warns:best.wn||[],maxAlt:Math.max(...path.map(p=>p.alt)),
     fuelUsed:o.fuelL-best.fuel,fuelLeft:best.fuel,avgT:avg('T'),avgLh:avg('lh'),maxTe:Math.max(...legs.map(p=>p.Te)),byFuel:best.fuel-o.resL<(best.lh||60)*dt/3600*1.5};
 }
 
@@ -82,7 +89,7 @@ function starts(){
   return out;
 }
 async function run(){
-  if(ST.busy)return;ST.busy=true;ST.err='';ST.res=null;ST.sel=null;ST.msg='Lade Wind- und Temperaturfeld (3 Abrufe) …';render();
+  if(ST.busy)return;ST.busy=true;ST.err='';ST.res=null;ST.sel=null;ST.msg='Lade Wind- und Temperaturfeld …';render();
   try{
     const E=SET.eco,S=setup(),T=starts();if(!T.length)throw new Error('Keine Startzeit im gewählten Zeitraum.');
     const fd=Math.min(16,Math.max(8,Math.ceil((Math.max(...T)-Date.now())/864e5)+2));const F=await field(fd);
@@ -91,7 +98,11 @@ async function run(){
     if(!FAR.LAND.j)throw new Error('Land/Meer-Daten (land.json) nicht geladen – Seite neu öffnen.');
     const res=[];for(let i=0;i<T.length;i++){if(i%2===0){ST.msg='Berechne Start '+(i+1)+' von '+T.length+' …';render();await new Promise(r=>setTimeout(r,0))}
       const t0=T[i],su=B.sunTimes(t0,E.lat,E.lon);if(t0<F.tv0||t0>=F.tv1){res.push({ok:false,t0,why:'ausserhalb der Prognose'});continue}
-      const r=ecoSim(F,{lat:E.lat,lon:E.lon,elev:E.elev,t0,night:!!E.night,tLand:E.night?t0+18*36e5:su.set-(E.sunBuf||30)*60000+20*60000,sunBuf:E.sunBuf,maxAlt:E.maxAlt,clr:E.clr,kmh:E.kmh,V:S.b.vol,m0:S.m0,fuelL:S.fuelL,resL:S.resL,idx,cloud:W.cloudOpt(),K:90});
+      const O={lat:E.lat,lon:E.lon,elev:E.elev,t0,night:!!E.night,tLand:E.night?t0+18*36e5:su.set-(E.sunBuf||30)*60000+20*60000,sunBuf:E.sunBuf,maxAlt:E.maxAlt,clr:E.clr,kmh:E.kmh,V:S.b.vol,m0:S.m0,fuelL:S.fuelL,resL:S.resL,launchKg:+E.launchKg||0,idx,cloud:W.cloudOpt(),K:90};
+      let r;if(E.score==='ratio'){/* Dinkelbach: maximiere Strecke − λ·kg, λ = bestes km/kg der Vorrunde */
+        let lam=0.4;for(let it=0;it<4;it++){const q=ecoSim(F,Object.assign({},O,{lam,K:70}));if(!q.ok){if(!r)r=q;break}if(!r||!r.ok||q.kmkg>r.kmkg)r=q;if(Math.abs(q.kmkg-lam)<0.01)break;lam=q.kmkg}
+        if(r&&r.ok)r.score=r.kmkg}
+      else r=ecoSim(F,O);
       r.i=i;r.site={id:'eco',n:E.name,lat:E.lat,lon:E.lon,elev0:E.elev};res.push(r)}
     ST.res=res;ST.S=S;ST.msg='';
   }catch(e){ST.err=W.errText?W.errText(e):String(e.message||e)}
@@ -104,13 +115,15 @@ function render(){
   const el=$('#e-head');if(!el)return;const E=SET.eco,S=setup(),fl=W.FLEET0.map(b=>b.id);
   const num=(k,l,st,u)=>'<label>'+l+'<input type="number" data-eco="'+k+'"'+(u?' data-u="'+u+'"':'')+' step="'+st+'" value="'+(E[k]==null?'':E[k])+'"></label>';
   let h='<div class="card"><h2>Eco Flight (Heissluft) – möglichst lange in der Luft, dabei weit</h2>'+
+    '<div class="row" style="margin-bottom:6px"><b>Wertung:</b><label class="slot"><input type="radio" name="ecosc" data-ecosc="ratio"'+(E.score==='ratio'?' checked':'')+'> Eco Race: Luftlinie pro kg Gas (Reglement)</label><label class="slot"><input type="radio" name="ecosc" data-ecosc="mix"'+(E.score!=='ratio'?' checked':'')+'> Strecke + Fahrzeit</label>'+
+      '<span class="note">Start:</span>'+SITES_E.map((s,i)=>'<button data-ecosite="'+i+'">'+esc(s.n)+'</button>').join('')+'</div>'+
     '<div class="row" style="margin-bottom:8px"><b>Start:</b> <label>Ort<input type="text" data-eco="name" data-str="1" value="'+esc(E.name)+'" style="width:150px"></label>'+num('lat','Breite',0.001)+num('lon','Länge',0.001)+num('elev','Höhe Startplatz',10,'m')+'</div>'+
     '<div class="grid2"><label>Ballon<select data-eco="ball" data-str="1">'+fl.map(id=>'<option'+(id===E.ball?' selected':'')+'>'+id+'</option>').join('')+'</select></label>'+
     '<label>Brenner<select data-eco="burner"><option value="15"'+(+E.burner===15?' selected':'')+'>Single BMK-008 (15 kg)</option><option value="24"'+(+E.burner===24?' selected':'')+'>Doppel MK-32 (24 kg)</option></select></label>'+
     num('pilot','Pilot (kg)',1)+'<label>Passagiere (Anzahl)<input type="number" min="0" max="8" step="1" data-ecopn="1" value="'+S.pax.length+'"></label>'+S.pax.map((w,i)=>'<label>Passagier '+(i+1)+' (kg)<input type="number" min="1" step="1" data-ecopi="'+i+'" value="'+w+'"></label>').join('')+
     '<label>Worthington<input type="number" min="0" step="1" data-eco="wk" value="'+S.wk+'"></label><label>V70<input type="number" min="0" step="1" data-eco="v70" value="'+S.v70+'"></label>'+
     '<label class="slot"><input type="checkbox" data-ecob="o2"'+(E.o2?' checked':'')+'> Sauerstoff</label>'+num('reserve','Landereserve Gas (%)',5)+
-    '<label class="slot"><input type="checkbox" data-ecob="night"'+(E.night?' checked':'')+'> Fahrt in die Nacht erlaubt</label>'+num('maxAlt','Höhe max. (MSL)',100,'m')+num('clr','Mindesthöhe über Gelände',25,'m')+num('kmh','Gewichtung: 1 h Fahrzeit = … km',1)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div>'+
+    '<label class="slot"><input type="checkbox" data-ecob="night"'+(E.night?' checked':'')+'> Fahrt in die Nacht erlaubt</label>'+num('maxAlt','Höhe max. (MSL)',100,'m')+num('clr','Mindesthöhe über Gelände',25,'m')+(E.score==='ratio'?num('launchKg','Gas für Aufrüsten/Start (kg)',1):num('kmh','Gewichtung: 1 h Fahrzeit = … km',1))+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div>'+
     '<div class="row" style="margin-top:10px"><b>Wann:</b> <label class="slot"><input type="radio" name="ecomode" data-ecom="days"'+(E.mode!=='date'?' checked':'')+'> Tage voraus</label>'+
     '<label>Tage<select data-eco="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===E.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+num('from','Start ab Sonnenaufgang + (h)',0.5)+num('to','bis Sonnenaufgang + (h)',0.5)+num('step','alle (min)',15)+
     '<label class="slot"><input type="radio" name="ecomode" data-ecom="date"'+(E.mode==='date'?' checked':'')+'> Datum</label><label>Datum<input type="date" data-eco="date" data-str="1" value="'+esc(E.date||'')+'"></label><label>Startzeit<input type="time" data-eco="time" data-str="1" value="'+esc(E.time||'08:00')+'"></label></div>'+
@@ -120,10 +133,11 @@ function render(){
       '</div><div class="note">'+esc(E.ref.note||'')+'. Das Modell rechnet mit diesen Werten genau '+E.ref.h+' h bis leer; daraus folgt der Verbrauch je Luftschicht für alle Eco-Rechnungen.</div></details>'+
     '<div class="row" style="margin-top:8px"><button id="e-run" class="pri"'+(ST.busy?' disabled':'')+'>Eco Flight berechnen</button><span class="note">'+esc(ST.msg||'')+'</span></div>'+(ST.err?'<div class="box l2">'+esc(ST.err)+'</div>':'')+'</div>';
   if(ST.res){const ok=ST.res.filter(r=>r.ok).sort((a,b)=>b.score-a.score),bst=ok[0];
-    h+='<div class="card"><h2>Beste Fahrt (Bewertung: Strecke + '+E.kmh+' km je Stunde)</h2>'+(bst?'<div class="hero l0 clk" data-ei="'+bst.i+'"><div class="big">Start '+fDH(bst.t0)+' – '+hm(bst.dur)+' in der Luft, '+f0(bst.dist)+' km</div><div class="note">Landung '+fDH(bst.end.t)+' bei '+esc(window.BWF.placeTxt(bst.end.lat,bst.end.lon))+' · Gas '+f0(bst.fuelUsed)+' l, Rest '+f0(bst.fuelLeft)+' l · Ø Luft '+bst.avgT.toFixed(1)+' °C, Ø '+f0(bst.avgLh)+' l/h · Hülle max. '+f0(bst.maxTe)+' °C · '+(bst.byFuel?'Ende durch Gasvorrat':'Ende durch Tageslicht/Landung')+(bst.warns.length?'<br>Freigabezonen: '+esc(bst.warns.slice(0,3).join(', ')):'')+'</div></div>':'<div class="box l2">Keine mögliche Fahrt.</div>');
-    h+='<div class="tw"><table><tr><th>Start</th><th>Dauer</th><th>Strecke</th><th>Punkte</th><th>Ø Luft</th><th>Ø Gas</th><th>Gas Rest</th><th>Landung</th><th>Hinweis</th></tr>'+
-      ST.res.slice().sort((a,b)=>(b.ok?b.score:-1)-(a.ok?a.score:-1)).map(r=>r.ok?'<tr class="clk" data-ei="'+r.i+'"><td>'+fDH(r.t0)+'</td><td><b>'+hm(r.dur)+'</b></td><td><b>'+f0(r.dist)+' km</b></td><td>'+f0(r.score)+'</td><td>'+r.avgT.toFixed(1)+' °C</td><td>'+f0(r.avgLh)+' l/h</td><td>'+f0(r.fuelLeft)+' l</td><td>'+esc(window.BWF.placeTxt(r.end.lat,r.end.lon))+'</td><td class="note">'+(r.byFuel?'Gas':'Tageslicht')+(r.warns.length?' · '+r.warns.length+' Freigabezone(n)':'')+'</td></tr>':'<tr><td>'+fDH(r.t0)+'</td><td colspan="8" class="note">'+esc(r.why)+'</td></tr>').join('')+'</table></div>'+
-      '<div class="note">Höhe alle 30 min frei gewählt ('+E.clr+' m über dem höchsten Geländepunkt der Umgebung (Raster ≈ 2–7 km) bis '+E.maxAlt+' m), wolkenfrei nach der Wolkenregel, harte Lufträume gemieden, Landung an Land vor Sonnenuntergang. Gasverbrauch je Schicht aus der Temperatur der Luft dort: kalte, dichte Luft braucht die kleinste Hüllentemperatur und damit am wenigsten Gas. Geeicht an eurer Referenzfahrt (siehe „Eichung Gasverbrauch“), Steigen kostet zusätzlich ≈ '+CLIMB_L+' l je 100 m. Single-Brenner: Leistung reicht für ruhiges Steigen; Steigraten über ≈ 2 m/s nicht einplanen. Windfeld 0,5° (≈ 50 km) im Umkreis von ≈ 170 km um den Start, Temperatur aus dem Modell (2 m, 80/120/180 m über Grund, Druckflächen 950–600 hPa).</div></div>';
+    const R=E.score==='ratio';
+    h+='<div class="card"><h2>Beste Fahrt (Wertung: '+(R?'Luftlinie pro kg Gas':'Strecke + '+E.kmh+' km je Stunde')+')</h2>'+(bst?'<div class="hero l0 clk" data-ei="'+bst.i+'"><div class="big">Start '+fDH(bst.t0)+' – '+(R?bst.kmkg.toFixed(2)+' km/kg · ':'')+f0(bst.dist)+' km in '+hm(bst.dur)+'</div><div class="note">Landung '+fDH(bst.end.t)+' bei '+esc(window.BWF.placeTxt(bst.end.lat,bst.end.lon))+' · verbraucht '+f0(bst.kg)+' kg Gas ('+f0(bst.fuelUsed)+' l'+(R?' + '+E.launchKg+' kg Start':'')+'), Rest '+f0(bst.fuelLeft)+' l · Ø Luft '+bst.avgT.toFixed(1)+' °C, Ø '+f0(bst.avgLh)+' l/h · Hülle max. '+f0(bst.maxTe)+' °C · '+(bst.byFuel?'Ende durch Gasvorrat':E.night?'Ende: beste Landung (Gas reicht weiter)':'Ende durch Tageslicht/Landung')+(bst.warns.length?'<br>Freigabezonen: '+esc(bst.warns.slice(0,3).join(', ')):'')+'</div></div>':'<div class="box l2">Keine mögliche Fahrt.</div>');
+    h+='<div class="tw"><table><tr><th>Start</th><th>Dauer</th><th>Strecke</th><th>'+(R?'km/kg':'Punkte')+'</th><th>Gas kg</th><th>Ø Luft</th><th>Ø Gas</th><th>Gas Rest</th><th>Landung</th><th>Hinweis</th></tr>'+
+      ST.res.slice().sort((a,b)=>(b.ok?b.score:-1)-(a.ok?a.score:-1)).map(r=>r.ok?'<tr class="clk" data-ei="'+r.i+'"><td>'+fDH(r.t0)+'</td><td><b>'+hm(r.dur)+'</b></td><td><b>'+f0(r.dist)+' km</b></td><td><b>'+(R?r.kmkg.toFixed(2):f0(r.score))+'</b></td><td>'+f0(r.kg)+'</td><td>'+r.avgT.toFixed(1)+' °C</td><td>'+f0(r.avgLh)+' l/h</td><td>'+f0(r.fuelLeft)+' l</td><td>'+esc(window.BWF.placeTxt(r.end.lat,r.end.lon))+'</td><td class="note">'+(r.byFuel?'Gas':'Tageslicht')+(r.warns.length?' · '+r.warns.length+' Freigabezone(n)':'')+'</td></tr>':'<tr><td>'+fDH(r.t0)+'</td><td colspan="9" class="note">'+esc(r.why)+'</td></tr>').join('')+'</table></div>'+
+      '<div class="note">Höhe alle 30 min frei gewählt ('+E.clr+' m über dem höchsten Geländepunkt der Umgebung (Raster ≈ 2–7 km) bis '+E.maxAlt+' m), wolkenfrei nach der Wolkenregel, harte Lufträume gemieden, Landung an Land'+(E.night?' (auch nachts – Nacht-VFR, wie im Reglement)':' vor Sonnenuntergang')+'.'+(R?' Eco-Race-Wertung: Luftlinie Start → Landung geteilt durch verbrauchtes Gas in kg (inkl. '+E.launchKg+' kg für Aufrüsten/Start); gesucht mit der Dinkelbach-Methode (Strecke − λ·kg, λ schrittweise = bestes km/kg). Die Korrektur für Volumen und Isolation der Hülle macht die Organisation.':'')+' Gasverbrauch je Schicht aus der Temperatur der Luft dort: kalte, dichte Luft braucht die kleinste Hüllentemperatur und damit am wenigsten Gas. Geeicht an eurer Referenzfahrt (siehe „Eichung Gasverbrauch“), Steigen kostet zusätzlich ≈ '+CLIMB_L+' l je 100 m. Single-Brenner: Leistung reicht für ruhiges Steigen; Steigraten über ≈ 2 m/s nicht einplanen. Windfeld '+(R?'0,75° (≈ 80 km) bis ≈ 500 km':'0,5° (≈ 50 km) bis ≈ 170 km')+' um den Start, Temperatur aus dem Modell (2 m, 80/120/180 m über Grund, Druckflächen 950–400 hPa).</div></div>';
   }
   el.innerHTML=h;
   if(ST.sel!=null){const r=ST.res&&ST.res[ST.sel];if(r)detail(r)}
@@ -141,9 +155,11 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
   else if(t.dataset.ecopn||t.dataset.ecopi){const P=String(E.pax||'').split(/[;,\s]+/).map(Number).filter(x=>x>0);
     if(t.dataset.ecopn){const n=Math.max(0,Math.min(8,Math.round(+t.value||0)));while(P.length<n)P.push(80);P.length=n}else{const v=Math.round(+t.value);if(v>0)P[+t.dataset.ecopi]=v}E.pax=P.join(',');W.saveSet();render()}
   else if(t.dataset.ecor){const v=+t.value;if(v!==v||v<=0)return;E.ref[t.dataset.ecor]=v;E.ref.note='eigene Referenzfahrt';calib();W.saveSet();render()}
+  else if(t.dataset.ecosc){E.score=t.dataset.ecosc;W.saveSet();render()}
   else if(t.dataset.ecob){E[t.dataset.ecob]=t.checked;W.saveSet();render()}
   else if(t.dataset.ecom){E.mode=t.dataset.ecom;W.saveSet();render()}});
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;if(t.closest('#e-run'))run();
+  const es=t.closest('[data-ecosite]');if(es){const s=SITES_E[+es.dataset.ecosite];Object.assign(SET.eco,{name:s.n,lat:s.lat,lon:s.lon,elev:s.elev});W.saveSet();render();try{W.mapE.fit({minLat:s.lat-1.2,maxLat:s.lat+1.2,minLon:s.lon-1.9,maxLon:s.lon+1.9})}catch(_){}return}
   const r=t.closest('[data-ei]');if(r){ST.sel=+r.dataset.ei;render();const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}});
 function boot(){try{W.mapE=new window.VMap($('#e-map'),{eu:true});W.mapE.fit({minLat:SET.eco.lat-1.2,maxLat:SET.eco.lat+1.2,minLon:SET.eco.lon-1.9,maxLon:SET.eco.lon+1.9})}catch(e){}render()}
 window.BWE={run,render,ecoSim,rateLh,need,get CAL(){return CAL},CAL0,refHours,calib,ST,setup,boot};
