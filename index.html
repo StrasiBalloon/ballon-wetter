@@ -145,6 +145,65 @@ footer.bb b{color:var(--acc2)}
 @media (prefers-color-scheme:dark){#svgtip{background:#1d2430;color:#eef2f7;border-color:#3a4658}}
 [data-tip]{cursor:help}
 .altp{display:flex;align-items:center;gap:3px}.altp input{flex:1;min-width:0;width:auto!important}span.unit{font-size:12px;color:var(--mut)}
+
+/* ===== Neugestaltung Dez. 2026: Blaser CI (Blau #008bd2, Marine #003a75, Rot #e30613, Silber), einheitliche Reiter ===== */
+:root{--b1:#008bd2;--b2:#003a75;--b3:#4fb3e8;--b4:#e6f3fb;--red:#e30613;--silver:#b2b2b2;--acc:#008bd2;--acc2:#003a75;--bg:#eef3f8;--line:#d6e1ec;--rad:10px;--shadow:0 2px 10px rgba(0,58,117,.08)}
+@media(prefers-color-scheme:dark){:root{--b4:#10263b;--bg:#0b1520;--card:#112233;--line:#22384f;--acc:#3aa8ec;--acc2:#9fd3f7}}
+body{background:var(--bg)}
+header{background:linear-gradient(110deg,var(--b2) 0%,#00559b 45%,var(--b1) 100%);color:#fff;padding:10px 22px;box-shadow:none}
+header .logo{background:#fff;border-radius:12px;padding:4px 6px;height:52px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+header .bt{color:#fff;font-size:20px}header .bt span{color:#bfe5fb}header .bs{color:rgba(255,255,255,.82)}
+#stat{color:rgba(255,255,255,.88);font-size:12px;background:rgba(255,255,255,.1);border-radius:99px;padding:5px 12px;flex:1;min-width:200px;max-height:3.2em;overflow:hidden}
+#reload{background:#fff;color:var(--b2);border-color:#fff;font-weight:700}#reload:hover{background:var(--b4);color:var(--b2)}
+.bandline{height:4px;background:linear-gradient(90deg,var(--red) 0 8%,var(--b3) 8% 100%)}
+nav{gap:6px;padding:8px 20px;background:var(--card);border-bottom:1px solid var(--line);box-shadow:0 3px 10px rgba(0,58,117,.06);scrollbar-width:thin}
+nav button{display:inline-flex;align-items:center;gap:7px;border:1px solid transparent;border-radius:99px;padding:8px 15px;color:var(--b2);background:transparent;font-weight:600}
+nav button .ico{width:18px;height:18px;flex:none;color:var(--b1)}
+nav button:hover{background:var(--b4);color:var(--b2)}
+nav button.on{background:var(--b1);color:#fff;border-color:var(--b1);box-shadow:0 2px 8px rgba(0,139,210,.35)}nav button.on .ico{color:#fff}
+@media(prefers-color-scheme:dark){nav button{color:#cfe6f7}nav button .ico{color:var(--b3)}}
+main{max-width:1320px;padding:18px 22px 40px}
+.phead{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:linear-gradient(120deg,var(--b2),var(--b1));color:#fff;border-radius:var(--rad);padding:16px 20px;margin-bottom:14px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.phead::after{content:"";position:absolute;right:-40px;top:-40px;width:180px;height:180px;border-radius:50%;background:rgba(255,255,255,.07)}
+.phead .pico{width:46px;height:46px;flex:none;background:rgba(255,255,255,.14);border-radius:12px;padding:9px;color:#fff}
+.phead .ptx{flex:1 1 320px;min-width:0}.phead h1{font-size:21px;margin:0;color:#fff;letter-spacing:.01em}.phead p{margin:3px 0 0;color:rgba(255,255,255,.86);font-size:13px}
+.psteps{display:flex;gap:6px;flex-wrap:wrap;margin:0;padding:0;list-style:none;counter-reset:st;position:relative;z-index:1}
+.psteps li{counter-increment:st;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:99px;padding:4px 12px 4px 5px;font-size:12px;display:flex;align-items:center;gap:6px;margin:0}
+.psteps li::before{content:counter(st);display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#fff;color:var(--b2);font-weight:800;font-size:11.5px}
+.card{border-radius:var(--rad);border:1px solid var(--line);box-shadow:var(--shadow);padding:16px 18px}
+.card h2,details.card>summary{color:var(--b2);font-size:16px;display:flex;align-items:center;gap:8px}
+.card h2::before,details.card>summary::before{content:"";width:5px;height:18px;border-radius:3px;background:linear-gradient(var(--b1),var(--b3));flex:none}
+@media(prefers-color-scheme:dark){.card h2,details.card>summary{color:#cfe6f7}}
+h3{color:var(--b1);letter-spacing:.05em}
+button,select,input,textarea{border-radius:8px;border-color:#c9d6e3;min-height:34px}
+button{background:var(--b4);border-color:#cfe2f1;color:var(--b2);font-weight:600}button:hover{background:#d4ebf8;border-color:var(--b1)}
+@media(prefers-color-scheme:dark){button{background:#163049;color:#d7ecfb;border-color:#24425f}}
+button.pri{background:var(--b1);border-color:var(--b1);color:#fff;box-shadow:0 2px 6px rgba(0,139,210,.3)}button.pri:hover{background:var(--b2);border-color:var(--b2)}
+.grid2{grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px 14px}
+.grid2 label{font-weight:600;color:#47596d}@media(prefers-color-scheme:dark){.grid2 label{color:var(--mut)}}
+.hero{border-radius:var(--rad);border:1px solid var(--line);border-left-width:7px;padding:14px 16px;box-shadow:var(--shadow)}
+.hero.l0{background:linear-gradient(90deg,rgba(31,163,92,.13),var(--card) 60%)}.hero.l1{background:linear-gradient(90deg,rgba(242,194,0,.18),var(--card) 60%)}.hero.l2{background:linear-gradient(90deg,rgba(227,6,19,.12),var(--card) 60%)}
+.hero .big{font-size:17px}
+.hero.clk{cursor:pointer}.hero.clk:hover{box-shadow:0 0 0 2px var(--b1),var(--shadow)}
+.tw{border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table{font-size:12.8px}th{background:var(--b4);color:var(--b2);position:sticky;top:0;z-index:1}@media(prefers-color-scheme:dark){th{color:#cfe6f7}}
+tbody tr:nth-child(even) td,table tr:nth-child(even) td{background:rgba(0,139,210,.035)}
+tr.clk:hover td{background:rgba(0,139,210,.1)}
+.day{border-radius:var(--rad);background:var(--card);box-shadow:0 1px 4px rgba(0,58,117,.05)}
+.win{border-radius:8px}
+.box{border-radius:8px}
+.vmap{border-radius:var(--rad);border-color:var(--line);box-shadow:inset 0 0 0 1px rgba(0,58,117,.04)}
+.chip.l0,.lamp.l0{background:#1fa35c}.chip.l2,.lamp.l2{background:var(--red)}
+footer.bb{max-width:1320px;background:var(--card);border-radius:var(--rad) var(--rad) 0 0;border:1px solid var(--line);border-bottom:0;margin-top:10px}
+details>summary{cursor:pointer}
+@media(min-width:1500px){main{max-width:1440px}}
+@media(max-width:900px){.psteps{width:100%}.phead{padding:14px}.phead h1{font-size:19px}}
+@media(max-width:640px){header{padding:8px 10px}header .logo{height:40px}#stat{order:3;flex-basis:100%;max-height:none}nav{padding:6px 8px;gap:4px}nav button{padding:7px 11px;font-size:13px}nav button span{display:none}nav button.on span{display:inline}
+  main{padding:12px 8px 32px}.card{padding:12px}.phead{gap:10px;padding:12px}.phead .pico{width:38px;height:38px;padding:7px}.phead p{font-size:12px}.psteps li{font-size:11px}.grid2{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}.vmap{height:58vh}}
+.grid2{align-items:end}
+.row .altp input{width:78px!important;flex:none}
+header .brand{flex:0 1 auto}
+@media(max-width:640px){header .brand{flex:1 1 auto}header .bt{font-size:16px}#reload{padding:6px 10px;font-size:12.5px;min-height:30px}header{gap:8px}}
 </style>
 </head>
 <body>
@@ -156,16 +215,17 @@ footer.bb b{color:var(--acc2)}
 <div class="bandline"></div>
 <div id="stale" class="box l1" hidden style="margin:8px 16px 0"></div>
 <nav id="tabs">
-  <button data-tab="region" class="on">Region</button>
-  <button data-tab="alpen">Alpenüberquerung</button>
-  <button data-tab="weit">Weitfahrt</button>
-  <button data-tab="eco">Eco Flight</button>
-  <button data-tab="gas">Gasballon</button>
-  <button data-tab="setup">Einstellungen</button>
-  <button data-tab="annahmen">Annahmen &amp; Grenzen</button>
+  <button data-tab="region" class="on"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><span>Region</span></button>
+  <button data-tab="alpen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 20 9 7l4 7 3-4 6 10z"/><path d="M8.2 8.6 9 7l1.3 2.4-1 .8z" fill="#fff" opacity=".85"/></svg><span>Alpenüberquerung</span></button>
+  <button data-tab="weit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 17c3-6 7-9 12-10" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="m13 4 6 3-4 5z"/><circle cx="4" cy="18" r="2.2"/></svg><span>Weitfahrt</span></button>
+  <button data-tab="eco"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19 13 11" stroke="#fff" stroke-width="1.6" opacity=".85"/></svg><span>Eco Flight</span></button>
+  <button data-tab="gas"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="8.5" r="6.5"/><path d="M9.5 15h5l-1 3h-3z"/><rect x="9.5" y="19" width="5" height="3" rx=".8"/></svg><span>Gasballon</span></button>
+  <button data-tab="setup"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 4.5-.1-2-2.3-.5a7 7 0 0 0-.8-1.9l1.3-2-1.4-1.4-2 1.3a7 7 0 0 0-1.9-.8L13.3 3h-2l-.5 2.3a7 7 0 0 0-1.9.8l-2-1.3L5.5 6.2l1.3 2a7 7 0 0 0-.8 1.9L3.7 10.6v2l2.3.5c.2.7.4 1.3.8 1.9l-1.3 2 1.4 1.4 2-1.3c.6.4 1.2.6 1.9.8l.5 2.3h2l.5-2.3c.7-.2 1.3-.4 1.9-.8l2 1.3 1.4-1.4-1.3-2c.4-.6.6-1.2.8-1.9z"/></svg><span>Einstellungen</span></button>
+  <button data-tab="annahmen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M12 10.5v6.5M12 7.2v.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><span>Annahmen &amp; Grenzen</span></button>
 </nav>
 <main>
   <section id="t-region">
+    <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><div class="ptx"><h1>Region</h1><p>Wetter-Fenster, Trajektorien und Messstationen für Hasle, die Berg-Startplätze oder einen eigenen Startplatz.</p></div><ol class="psteps"><li>Startplatz und Fenster wählen</li><li>Trajektorien prüfen</li><li>Karte, Stationen, Details</li></ol></div>
     <div id="r-head"></div>
     <div class="card"><div id="r-traj"></div><div id="r-map"></div><div id="r-foot"></div></div>
     <div id="r-stn"></div>
@@ -173,28 +233,32 @@ footer.bb b{color:var(--acc2)}
     <div id="r-rest"></div>
   </section>
   <section id="t-alpen" hidden>
+    <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 20 9 7l4 7 3-4 6 10z"/><path d="M8.2 8.6 9 7l1.3 2.4-1 .8z" fill="#fff" opacity=".85"/></svg><div class="ptx"><h1>Alpenüberquerung</h1><p>Beste Startzeit und Route über die Alpen nach Italien – mit Gelände, Föhn, Nebel und Lufträumen.</p></div><ol class="psteps"><li>Startorte und Grenzen einstellen</li><li>berechnen</li><li>Route, Profil, GPX</li></ol></div>
     <div id="a-head"></div>
     <div class="card" id="a-mapcard"><h2 id="a-maptitle">Karte</h2><div id="a-map"></div><div id="a-foot"></div></div>
     <div id="a-detail"></div>
     <div id="a-rest"></div>
   </section>
   <section id="t-weit" hidden>
+    <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 17c3-6 7-9 12-10" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="m13 4 6 3-4 5z"/><circle cx="4" cy="18" r="2.2"/></svg><div class="ptx"><h1>Weitfahrt</h1><p>Möglichst weit: ab Hasle, innerhalb der Schweiz, Frankreichs, Deutschlands, Baden-Württembergs – oder als Nachtfahrt.</p></div><ol class="psteps"><li>Programm wählen</li><li>berechnen</li><li>beste Fahrt, Karte, Details</li></ol></div>
     <div id="w-head"></div>
     <div class="card"><h2 id="w-maptitle">Karte</h2><div id="w-map"></div><div class="note">Fahrt in der Tabelle antippen: Fahrweg auf der Karte, darunter Wetter, Wind auf Fahrhöhe, Wolken, Inversionen und Lufträume.</div></div>
     <div id="w-detail"></div>
   </section>
   <section id="t-eco" hidden>
+    <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19 13 11" stroke="#fff" stroke-width="1.6" opacity=".85"/></svg><div class="ptx"><h1>Eco Flight</h1><p>Eco-Race-Wertung: Luftlinie Start → Landung pro kg Gas. Kalte, dichte Luft und guter Wind sparen Gas.</p></div><ol class="psteps"><li>Ballon, Gas und Zeit einstellen</li><li>berechnen</li><li>beste Fahrt, Profil, GPX</li></ol></div>
     <div id="e-head"></div>
     <div class="card"><h2 id="e-maptitle">Karte</h2><div id="e-map"></div><div class="note">Die beste Fahrt wird gleich gezeigt; eine andere Fahrt in der Tabelle antippen. Darunter: Fahrtverlauf mit Lufttemperatur und Gasverbrauch, Vertikalprofil mit Wolken, Inversionen und Lufträumen (Maus darüber = Klasse, Stelle, Frequenz), Lufträume entlang der Route und Wetter unterwegs.</div></div>
     <div id="e-detail"></div>
   </section>
   <section id="t-gas" hidden>
+    <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="8.5" r="6.5"/><path d="M9.5 15h5l-1 3h-3z"/><rect x="9.5" y="19" width="5" height="3" rx=".8"/></svg><div class="ptx"><h1>Gasballon</h1><p>Langstrecken- und Dauerfahrten ab den Gasballon-Startplätzen in ganz Europa – mit Ballast, Lufträumen und Meer.</p></div><ol class="psteps"><li>Startplätze und Zeiten wählen</li><li>berechnen</li><li>Fahrten, Karte, Details</li></ol></div>
     <div id="g-head"></div>
     <div class="card"><h2 id="g-maptitle">Karte</h2><div id="g-map"></div><div class="note">Lufträume (openAIP): rot = Klasse A / Verbotszone (wird gemieden), orange = Beschränkungsgebiet (Aktivierung prüfen), blau = Kontrollzone / TMA (Freigabe). Fahrt in der Tabelle antippen für Wetter und Vertikalprofil.</div></div>
     <div id="g-detail"></div>
   </section>
-  <section id="t-setup" hidden><div id="s-main"></div><div id="s-keys"></div></section>
-  <section id="t-annahmen" hidden></section>
+  <section id="t-setup" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 4.5-.1-2-2.3-.5a7 7 0 0 0-.8-1.9l1.3-2-1.4-1.4-2 1.3a7 7 0 0 0-1.9-.8L13.3 3h-2l-.5 2.3a7 7 0 0 0-1.9.8l-2-1.3L5.5 6.2l1.3 2a7 7 0 0 0-.8 1.9L3.7 10.6v2l2.3.5c.2.7.4 1.3.8 1.9l-1.3 2 1.4 1.4 2-1.3c.6.4 1.2.6 1.9.8l.5 2.3h2l.5-2.3c.7-.2 1.3-.4 1.9-.8l2 1.3 1.4-1.4-1.3-2c.4-.6.6-1.2.8-1.9z"/></svg><div class="ptx"><h1>Einstellungen</h1><p>Ballone, Flaschen, Tragkraft, Wolkenregel und Datenquellen – gilt für alle Reiter.</p></div><ol class="psteps"><li>Ballon und Flaschen</li><li>Tragkraft prüfen</li><li>Grenzen und Schlüssel</li></ol></div><div id="s-main"></div><div id="s-keys"></div></section>
+  <section id="t-annahmen" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M12 10.5v6.5M12 7.2v.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><div class="ptx"><h1>Annahmen &amp; Grenzen</h1><p>Was die Rechnungen annehmen und wo ihre Grenzen liegen.</p></div></div><div id="info-main"></div></section>
 </main>
 <footer class="bb"><img src="logo_full.png" alt="Blaser swiss – worldwide since 1989"><div><b>Blaser Ballooning</b> · Blaser Swisslube, Hasle-Rüegsau<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.</div></footer>
 <script src="schluessel.js"></script>

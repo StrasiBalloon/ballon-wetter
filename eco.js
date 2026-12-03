@@ -119,7 +119,7 @@ const f0=x=>Math.round(x),hm=W.hm,fDH=W.fDH;
 function render(){
   const el=$('#e-head');if(!el)return;const E=SET.eco,S=setup(),fl=W.FLEET0.map(b=>b.id);
   const num=(k,l,st,u)=>'<label>'+l+'<input type="number" data-eco="'+k+'"'+(u?' data-u="'+u+'"':'')+' step="'+st+'" value="'+(E[k]==null?'':E[k])+'"></label>';
-  let h='<div class="card"><h2>Eco Flight (Heissluft) – möglichst lange in der Luft, dabei weit</h2>'+
+  let h='<div class="card"><h2>Eco Flight – Eingaben</h2>'+
     '<div class="row" style="margin-bottom:6px"><span class="note">Wertung: Luftlinie Start → Landung pro kg verbrauchtes Gas (Eco-Race-Reglement). Start:</span>'+SITES_E.map((s,i)=>'<button data-ecosite="'+i+'">'+esc(s.n)+'</button>').join('')+'</div>'+
     '<div class="row" style="margin-bottom:8px"><b>Start:</b> <label>Ort<input type="text" data-eco="name" data-str="1" value="'+esc(E.name)+'" style="width:150px"></label>'+num('lat','Breite',0.001)+num('lon','Länge',0.001)+num('elev','Höhe Startplatz',10,'m')+'</div>'+
     '<div class="grid2"><label>Ballon<select data-eco="ball" data-str="1">'+fl.map(id=>'<option'+(id===E.ball?' selected':'')+'>'+id+'</option>').join('')+'</select></label>'+
