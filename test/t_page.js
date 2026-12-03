@@ -164,7 +164,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    W2.SET.lift.auto=true;window.BWS.render();const m=document.querySelector('#s-main').innerHTML;
    ok(/Tragkraft-Rechner/.test(m)&&/M-120/.test(m)&&/M-145/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Einstellungen: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wettermodell:<\/b>/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
   {const E=globalThis.BWE,W2=globalThis.BW;await wait(50);
-   {const R=W2.SET.eco.ref,h=E.refHours(E.CAL,R),r0=E.rateLh(R.T,R.z,R.m,R.V);ok(Math.abs(h-12)<0.05&&r0.lh>35&&r0.lh<45,'Eco-Eichung an Referenzfahrt: '+h.toFixed(2)+' h für 480 l, Start '+Math.round(r0.lh)+' l/h, Faktor '+(E.CAL/E.CAL0).toFixed(2))}
+   {const R=W2.SET.eco.ref,h=E.refHours(E.CAL,R),r0=E.rateLh(R.T,R.z,R.m,R.V);ok(Math.abs(h-R.h)<0.05&&r0.lh>40&&r0.lh<70,'Eco-Eichung an Referenzfahrt: '+h.toFixed(2)+' h für 480 l, Start '+Math.round(r0.lh)+' l/h, Faktor '+(E.CAL/E.CAL0).toFixed(2))}
    const c=E.rateLh(-5,1000,800,3680),w=E.rateLh(10,1000,800,3680),hi=E.rateLh(-5,2500,800,3680);
    ok(c&&w&&hi&&c.lh<w.lh&&c.lh<hi.lh&&c.lh>30&&c.lh<120,'Eco-Physik: kalt '+Math.round(c.lh)+' l/h < warm '+Math.round(w.lh)+' l/h, tief < hoch '+Math.round(hi.lh)+' l/h (M-130, 800 kg)');
    W2.SET.eco.mode='days';W2.SET.eco.days=2;W2.SET.eco.from=0;W2.SET.eco.to=2;W2.SET.eco.step=60;const c0=calls.length;await E.run();const R=E.ST,okE=(R.res||[]).filter(r=>r.ok),b=okE.sort((x,y)=>y.score-x.score)[0],html=document.querySelector('#e-head').innerHTML;
@@ -174,6 +174,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(!E.ST.err&&E.ST.res&&E.ST.res.length===1,'Eco Flight mit Datum '+W2.SET.eco.date+' 09:30: '+(E.ST.res&&E.ST.res[0].ok?(E.ST.res[0].dur/36e5).toFixed(1)+' h':(E.ST.res?E.ST.res[0].why:E.ST.err)));
    document.querySelector('#e-head');E.ST.sel=E.ST.res&&E.ST.res[0].ok?0:null;E.render();ok(!/NaN|undefined/.test(document.querySelector('#e-head').innerHTML),'Eco-Ansicht ohne NaN')}
   {const W2=globalThis.BW;W2.SET.cust={n:'Napf',lat:47.0047,lon:7.9401};W2.ST.surf=null;W2.Q.site='cust';await W2.loadRegion();await wait(300);const h=document.querySelector('#r-head')?document.querySelector('#r-head').innerHTML:'';const all=Object.values(els).map(e=>e.innerHTML||'').join(' ');
-   ok(W2.ST.surf.some(s=>s.id==='cust'&&Math.abs(s.lat-47.0047)<1e-6)&&/Eigener Startplatz/.test(all)&&/Napf/.test(all)&&!/NaN/.test(all.slice(0,200000)),'Region: eigener Startplatz Napf in der Auswahl');W2.SET.cust=null;W2.Q.site='hasle'}
+   ok(W2.ST.surf.some(s=>s.id==='cust'&&Math.abs(s.lat-47.0047)<1e-6)&&/Eigener Startplatz/.test(all)&&/Napf/.test(all)&&!/NaN/.test(all.slice(0,200000)),'Region: eigener Startplatz Napf in der Auswahl');W2.SET.cust=null;W2.Q.site='hasle';
+   document.querySelector('#c-ll').value='https://www.google.com/maps/place/Festgel%C3%A4nde+Unspunnen/@46.6872988,7.8604788,671m/data=!3m1!1e3!4m6!3m5!1s0x478fa5abe30d8c93:0x60e2e91e3ba45765!8m2!3d46.6866378!4d7.8615124!16s%2Fg%2F11v9j9d89k?entry=ttu';document.querySelector('#c-n').value='';
+   W2.custFromInput();await wait(400);ok(W2.SET.cust&&Math.abs(W2.SET.cust.lat-46.68664)<1e-4&&/Unspunnen/.test(W2.SET.cust.n)&&W2.Q.site==='cust'&&W2.ST.surf&&W2.ST.surf.some(s=>s.id==='cust'),'Google-Maps-Link → Startplatz '+(W2.SET.cust&&W2.SET.cust.n)+' '+(W2.SET.cust&&W2.SET.cust.lat)+', neu gerechnet');W2.SET.cust=null;W2.Q.site='hasle'}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();

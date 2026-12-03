@@ -189,7 +189,7 @@ class VMap{
     if(this.pin){this.pin=null;this.tip.hidden=true}
     const q=this.inv(p[0],p[1]),e=B.elev(q.lat,q.lon),zs=((this.opt.eu&&MD.zonesEUall)||MD.zonesAll).filter(z=>q.lat>=z.b[0]&&q.lat<=z.b[1]&&q.lon>=z.b[2]&&q.lon<=z.b[3]&&B.pip(z.pts,q.lat,q.lon));
     const al=(v,agl)=>v>=90000?'unbegrenzt':Math.round(v)+' m'+(agl?' ü. Grund':'');
-    this.mark=q;this.info.textContent=q.lat.toFixed(4)+'°N '+q.lon.toFixed(4)+'°E'+(e!=null?' · Gelände ≈ '+Math.round(e)+' m':'')+' · Lufträume: '+(zs.length?zs.map(z=>z.n+' ['+(z.cl||z.ty)+', '+(z.f?al(z.f,z.fa):'Boden')+'–'+al(z.c,z.ca)+']').join('; '):'keine in den Daten');
+    this.mark=q;if(this.onMark)try{this.onMark(q)}catch(e){}this.info.textContent=q.lat.toFixed(4)+'°N '+q.lon.toFixed(4)+'°E'+(e!=null?' · Gelände ≈ '+Math.round(e)+' m':'')+' · Lufträume: '+(zs.length?zs.map(z=>z.n+' ['+(z.cl||z.ty)+', '+(z.f?al(z.f,z.fa):'Boden')+'–'+al(z.c,z.ca)+']').join('; '):'keine in den Daten');
     this.draw();
   }
   _settle(){clearTimeout(this._st);this._st=setTimeout(()=>{this.draw(true);this.details(false)},260)}

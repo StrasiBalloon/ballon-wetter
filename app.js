@@ -447,16 +447,26 @@ function mbPanel(c){
 function custBox(){const C=SET.cust||{},pick=mapR&&mapR.onPick;
   return'<details class="cust"'+(SET.custOpen||pick?' open':'')+'><summary><b>Eigener Startplatz</b> – Koordinaten eingeben oder auf der Karte wählen</summary><div class="row" style="margin:6px 0">'+
     '<label>Name<input type="text" id="c-n" value="'+esc(C.n||'')+'" placeholder="z. B. Napf" style="width:140px"></label>'+
-    '<label>Koordinaten<input type="text" id="c-ll" value="'+(custOK()?(+C.lat).toFixed(5)+', '+(+C.lon).toFixed(5):'')+'" placeholder="47.0161, 7.6503" style="width:170px"></label>'+
+    '<label>Google-Maps-Link oder Koordinaten<input type="text" id="c-ll" value="'+(custOK()?(+C.lat).toFixed(5)+', '+(+C.lon).toFixed(5):'')+'" placeholder="Link einfügen oder 47.0161, 7.6503" style="width:320px"></label>'+
     '<button data-cust="set">übernehmen</button><button data-cust="pick"'+(pick?' class="pri"':'')+'>'+(pick?'jetzt auf die Karte klicken …':'auf der Karte wählen')+'</button>'+(custOK()?'<button data-cust="del">entfernen</button>':'')+
-    '</div><div class="note">Format: Breite, Länge in Grad (z. B. 46.9035, 6.3547) – auch 46°54\'13"N 6°21\'17"E geht. Der Platz erscheint oben in der Auswahl unter „Eigener Startplatz“ und bekommt ein eigenes Windfeld (4 Modelle).</div></details>'}
+    '</div>'+(ST.mark?'<div class="row" style="margin:4px 0"><button class="pri" data-cust="mark">Kartenpunkt '+ST.mark.lat.toFixed(4)+', '+ST.mark.lon.toFixed(4)+' als Startplatz übernehmen</button></div>':'')+'<div class="note">Eingabe: Google-Maps-Link (Ort teilen → Link kopieren, oder die Adresse aus der Browserzeile), Breite, Länge in Grad (z. B. 46.9035, 6.3547) oder 46°54\'13"N 6°21\'17"E – Enter oder „übernehmen“ rechnet neu. Oder einfach in die Karte klicken und den Kartenpunkt übernehmen. Der Platz erscheint oben in der Auswahl unter „Eigener Startplatz“ und bekommt ein eigenes Windfeld (4 Modelle).</div></details>'}
 /* Koordinaten lesen: Dezimalgrad oder Grad/Minuten/Sekunden */
-function parseLL(s){s=String(s||'').trim();const dms=[...s.matchAll(/(\d+(?:[.,]\d+)?)\s*°\s*(?:(\d+(?:[.,]\d+)?)\s*['′]\s*)?(?:(\d+(?:[.,]\d+)?)\s*["″]\s*)?([NSEWO])?/gi)];
+function parseLL(s){s=String(s||'').trim();
+  /* Google-Maps-Link: Ortsmarke (!3d…!4d…) vor Kartenmitte (@lat,lon), sonst q=/ll=/query= */
+  if(/google\.|goo\.gl|maps\./i.test(s)){let u=s;try{u=decodeURIComponent(s)}catch(e){}
+    let m=u.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/);if(m)return[+m[1],+m[2]];
+    m=u.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);if(m)return[+m[1],+m[2]];
+    m=u.match(/[?&](?:q|ll|query|center|destination)=(-?\d+(?:\.\d+)?)[, ]+(-?\d+(?:\.\d+)?)/);if(m)return[+m[1],+m[2]];
+    return null}const dms=[...s.matchAll(/(\d+(?:[.,]\d+)?)\s*°\s*(?:(\d+(?:[.,]\d+)?)\s*['′]\s*)?(?:(\d+(?:[.,]\d+)?)\s*["″]\s*)?([NSEWO])?/gi)];
   if(dms.length>=2)return dms.slice(0,2).map(m=>{let x=+m[1].replace(',','.')+(m[2]?+m[2].replace(',','.')/60:0)+(m[3]?+m[3].replace(',','.')/3600:0);if(/[SW]/i.test(m[4]||''))x=-x;return x});
   const parts=s.includes(';')||/\s/.test(s.replace(/,\s+/g,' '))?s.replace(/,\s+/g,' ').split(/[\s;]+/):s.split(',');
   const n=parts.map(x=>+x.replace(',','.')).filter(x=>x!==''&&isFinite(x));return n.length>=2?[n[0],n[1]]:null}
 function setCust(lat,lon,n){SET.cust={n:(n!=null&&n!==''?n:(SET.cust&&SET.cust.n))||'Eigener Startplatz',lat:+lat.toFixed(5),lon:+lon.toFixed(5)};SET.custOpen=true;saveSet();Q.site='cust';Q.hour=null;
   if(mapR)mapR.onPick=null;ST.surf=null;delete ST.fields.cust;if(ST.prof)delete ST.prof.cust;if(ST.strasi)delete ST.strasi.cust;loadRegion()}
+function custFromInput(){const raw=($('#c-ll')||{}).value||'',v=parseLL(raw);
+  if(!v||Math.abs(v[0])>90||Math.abs(v[1])>180){stat(/goo\.gl|maps\.app/i.test(raw)?'Kurzlink kann nicht aufgelöst werden – bitte den langen Link aus der Adresszeile von Google Maps einfügen':'Koordinaten nicht lesbar – Google-Maps-Link oder z. B. 47.0161, 7.6503');return}
+  let n=($('#c-n')||{}).value;if(!n){const m=raw.match(/\/place\/([^/@]+)/);if(m){try{n=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){n=m[1]}}}
+  setCust(v[0],v[1],n)}
 async function loadRegion(){
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
   try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
@@ -733,9 +743,12 @@ function renderRest(){
 function bindRegion(){
   const el=$('#t-region');
   el.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cust]');if(!b)return;const a=b.dataset.cust;
-    if(a==='set'){const v=parseLL(($('#c-ll')||{}).value);if(!v||Math.abs(v[0])>90||Math.abs(v[1])>180){stat('Koordinaten nicht lesbar – Format z. B. 47.0161, 7.6503');return}setCust(v[0],v[1],($('#c-n')||{}).value)}
+    if(a==='set')custFromInput();
+    else if(a==='mark'){if(ST.mark){const q=ST.mark;ST.mark=null;setCust(q.lat,q.lon,($('#c-n')||{}).value)}}
     else if(a==='pick'){if(!mapR)return;if(mapR.onPick){mapR.onPick=null;renderRegion();return}mapR.onPick=q=>setCust(q.lat,q.lon,($('#c-n')||{}).value);renderRegion();stat('Startplatz: auf die Karte klicken')}
     else if(a==='del'){SET.cust=null;saveSet();if(Q.site==='cust')Q.site='hasle';ST.surf=null;loadRegion()}});
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&(e.target.id==='c-ll'||e.target.id==='c-n')){e.preventDefault();custFromInput()}});
+  el.addEventListener('paste',e=>{if(e.target&&e.target.id==='c-ll')setTimeout(()=>{const v=parseLL(e.target.value);if(v)custFromInput()},0)});
   el.addEventListener('change',e=>{const t=e.target;
     if(t.dataset.mtn){const a=t.dataset.mtn.split('|'),v=((+t.value%360)+360)%360;if(isNaN(v))return;SET.mtn=SET.mtn||{};const c=SET.mtn[a[0]]=SET.mtn[a[0]]||{};const cur=mtnCfg(a[0]);c.sec=[cur.sec[0],cur.sec[1]];c.sec[+a[1]]=v;saveSet();for(const S of ST.surf)if(S.id===a[0])S.mtn=mtnCfg(S.id);ST.open.th=true;renderRegion();return}
     if(t.dataset.q){const k=t.dataset.q;Q[k]=t.dataset.num?+t.value:t.value;if(k==='site'){Q.hour=null;renderRegion();ensureSite()}else{renderTraj();renderAir()}}
@@ -795,7 +808,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});

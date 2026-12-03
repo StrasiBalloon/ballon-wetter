@@ -9,7 +9,10 @@ const W=window.BW,B=window.B,FAR=window.FAR,SET=W.SET,esc=W.esc,$=s=>document.qu
 const PONT={id:'pontarlier',n:'Pontarlier (F)',lat:46.9035,lon:6.3547,elev0:840};
 SET.eco=Object.assign({ball:'M-130',burner:15,pilot:85,pax:'',wk:null,v70:null,o2:false,reserve:15,mode:'days',days:3,date:'',time:'08:00',from:0,to:3,step:60,maxAlt:3000,clr:150,kmh:15,sunBuf:30,lat:PONT.lat,lon:PONT.lon,elev:PONT.elev0,name:PONT.n},SET.eco||{});
 if(!SET.eco.v2){Object.assign(SET.eco,{pilot:100,pax:'85',wk:0,v70:8,v2:1})}
-SET.eco.ref=Object.assign({l:480,h:12,T:12.5,z:800,m:734,V:3680,note:'Fahrt M-130, Single-Brenner, 8× V70, Pilot 100 kg + Copilot 85 kg, 10–15 °C, tief gefahren, 12 h bis leer'},SET.eco.ref||{});
+/* Referenzfahrt 14.11.2020 (GPX „141120_m_Duration“): Start 06:58 bei Stuttgart, Landung 16:23 bei Pforzheim, 9 h 25 min, 8× V70 leer gefahren,
+   Pilot 100 + Copilot 85 kg; Höhe Ø ≈ 345 m MSL (≈ 80–150 m über Grund), Steigen gesamt 4116 m; Luft 8–16,7 °C, Ø 12,7 °C (ERA5), QNH ≈ 1021 hPa. */
+const REF0={l:480,h:9.42,T:12.7,z:345,m:734,V:3680,climb:4116,note:'Referenzfahrt 14.11.2020 (GPX): M-130, Single-Brenner, 8× V70, Pilot 100 kg + Copilot 85 kg, 9 h 25 min tief über Grund, 4116 m Steigen gesamt, Ø 12,7 °C – Gas leer'};
+if(!SET.eco.ref||!SET.eco.ref.climb)SET.eco.ref=Object.assign({},REF0);SET.eco.ref=Object.assign({},REF0,SET.eco.ref);
 const ST={};
 const EPL=[950,925,900,850,800,700,600];
 const EXTRA=['temperature_2m','temperature_80m','temperature_120m','temperature_180m'].concat(EPL.map(p=>'temperature_'+p+'hPa'));
@@ -20,11 +23,11 @@ const pStd=z=>1013.25*Math.pow(1-2.25577e-5*Math.max(0,z),5.25588);
 function need(Tc,z,m,V){const T=Tc+273.15,rho=pStd(z)*100/(287.05*T),x=m/(V*rho);if(x>=0.95)return null;const Te=T/(1-x);return{Te:Te-273.15,dT:Te-T}}
 /* Eichung an einer echten Fahrt (Referenzfahrt, in den Eingaben änderbar): mit welchem Faktor geht der Gasvorrat bei dieser Temperatur,
    Höhe und Startmasse genau in der gefahrenen Zeit leer? Ausgangswert: Tabelle Gasverbrauch (M-120, 850 kg, 0 °C auf 2000 m). */
-const CAL0=(()=>{const n=need(0,2000,850,3400);return 100*850/1365/(n.dT*Math.pow(3400,2/3))})();
-function refHours(C,r){let m=r.m,f=r.l,t=0;const dt=1/60;while(f>0&&t<48){const n=need(r.T,r.z,m,r.V);if(!n)return t;const lh=C*Math.pow(r.V,2/3)*n.dT;f-=lh*dt;m-=lh*dt*LPK;t+=dt}return t}
-let CAL=CAL0;function calib(){const r=SET.eco.ref;try{const h=refHours(CAL0,r);CAL=r.h>0&&h>0?CAL0*h/r.h:CAL0}catch(e){CAL=CAL0}return CAL}calib();
-const rateLh=(Tc,z,m,V)=>{const n=need(Tc,z,m,V);if(!n||n.Te>120)return null;return{lh:CAL*Math.pow(V,2/3)*n.dT,Te:n.Te}};
 const CLIMB_L=1.0;/* Liter Zusatzgas je 100 m Steigen (Schätzwert, skaliert mit Masse) */
+const CAL0=(()=>{const n=need(0,2000,850,3400);return 100*850/1365/(n.dT*Math.pow(3400,2/3))})();
+function refHours(C,r){let m=r.m,f=r.l,t=0;const dt=1/60,cph=(r.climb||0)/Math.max(1,r.h)/100*CLIMB_L;while(f>0&&t<48){const n=need(r.T,r.z,m,r.V);if(!n)return t;const lh=C*Math.pow(r.V,2/3)*n.dT+cph*m/850;f-=lh*dt;m-=lh*dt*LPK;t+=dt}return t}
+let CAL=CAL0;function calib(){const r=SET.eco.ref;try{CAL=CAL0;if(r.h>0)for(let k=0;k<8;k++){const h=refHours(CAL,r);if(!(h>0))break;CAL*=h/r.h}}catch(e){CAL=CAL0}return CAL}calib();
+const rateLh=(Tc,z,m,V)=>{const n=need(Tc,z,m,V);if(!n||n.Te>120)return null;return{lh:CAL*Math.pow(V,2/3)*n.dT,Te:n.Te}};
 
 function setup(){
   const E=SET.eco,b=W.ballOf(E.ball),wk=E.wk==null?(+b.cyl.WK||0):E.wk,v70=E.v70==null?(+b.cyl.VA70||0):E.v70,cW=W.cylOf('WK'),cV=W.cylOf('VA70');
@@ -112,7 +115,7 @@ function render(){
     '<label class="slot"><input type="radio" name="ecomode" data-ecom="date"'+(E.mode==='date'?' checked':'')+'> Datum</label><label>Datum<input type="date" data-eco="date" data-str="1" value="'+esc(E.date||'')+'"></label><label>Startzeit<input type="time" data-eco="time" data-str="1" value="'+esc(E.time||'08:00')+'"></label></div>'+
     '<div class="note">Startmasse '+f0(S.m0)+' kg ('+esc(S.b.id)+', Hülle '+S.b.env+' kg, Korb '+S.b.bask+', Brenner '+E.burner+', Kleinmaterial '+S.b.misc+', '+S.wk+'× Worthington + '+S.v70+'× V70 = '+f0(S.fuelL)+' l Propan'+(S.o2?', Sauerstoff '+S.o2+' kg':'')+', Personen '+f0(S.people)+' kg). Gasvorrat bis zur Reserve '+f0(S.fuelL-S.resL)+' l.</div>'+
     '<details style="margin-top:8px"><summary><b>Eichung Gasverbrauch</b> – Referenzfahrt (Faktor '+(CAL/CAL0).toFixed(2)+' gegenüber Tabelle)</summary><div class="grid2" style="margin-top:6px">'+
-      ['l|Gas verbraucht (l)|10','h|Fahrzeit (h)|0.5','T|Ø Lufttemperatur (°C)|0.5','z|Ø Höhe (m MSL)|50','m|Startmasse (kg)|5','V|Hülle (m³)|10'].map(x=>{const a=x.split('|');return'<label>'+a[1]+'<input type="number" step="'+a[2]+'" data-ecor="'+a[0]+'" value="'+E.ref[a[0]]+'"></label>'}).join('')+
+      ['l|Gas verbraucht (l)|10','h|Fahrzeit (h)|0.25','T|Ø Lufttemperatur (°C)|0.5','z|Ø Höhe (m MSL)|50','climb|Steigen gesamt (m)|100','m|Startmasse (kg)|5','V|Hülle (m³)|10'].map(x=>{const a=x.split('|');return'<label>'+a[1]+'<input type="number" step="'+a[2]+'" data-ecor="'+a[0]+'" value="'+E.ref[a[0]]+'"></label>'}).join('')+
       '</div><div class="note">'+esc(E.ref.note||'')+'. Das Modell rechnet mit diesen Werten genau '+E.ref.h+' h bis leer; daraus folgt der Verbrauch je Luftschicht für alle Eco-Rechnungen.</div></details>'+
     '<div class="row" style="margin-top:8px"><button id="e-run" class="pri"'+(ST.busy?' disabled':'')+'>Eco Flight berechnen</button><span class="note">'+esc(ST.msg||'')+'</span></div>'+(ST.err?'<div class="box l2">'+esc(ST.err)+'</div>':'')+'</div>';
   if(ST.res){const ok=ST.res.filter(r=>r.ok).sort((a,b)=>b.score-a.score),bst=ok[0];

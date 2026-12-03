@@ -234,7 +234,7 @@ W.sortRender.alp=()=>render();
 async function boot(){
   document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{try{location.hash=b.dataset.tab}catch(e){}showTab(b.dataset.tab)});
   window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
-  W.mapR=new window.VMap($('#r-map'));W.mapA=new window.VMap($('#a-map'));
+  W.mapR=new window.VMap($('#r-map'));W.mapR.onMark=q=>{W.ST.mark=q;W.renderRegion()};W.mapA=new window.VMap($('#a-map'));
   W.mapR.fit({minLat:46.85,maxLat:47.2,minLon:7.35,maxLon:7.95});W.mapA.fit({minLat:44.8,maxLat:47.3,minLon:6.8,maxLon:9.9});
   window.BWF&&window.BWF.boot();
   W.bindRegion();bindAlps();renderInfo();render();W.renderRegion();showTab(location.hash.slice(1));
