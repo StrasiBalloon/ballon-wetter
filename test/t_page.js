@@ -177,5 +177,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   {const W2=globalThis.BW,B2=globalThis.B,E=globalThis.BWE,r=(E.ST.res||[]).find(x=>x.ok);const dd=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;
    const g=B2.gpxMulti('Eco',[{name:'Eco',path:r.path}]);await W2.saveFile(W2.gpxName('eco-test',r.t0),g,'application/gpx+xml',null);const sv=globalThis._saved;
    const gr=W2.ST.gpxR;ok(/data-gpxd/.test(dd)&&sv&&/\.gpx$/.test(sv.filename)&&(g.match(/<trkpt/g)||[]).length===r.path.length&&/<ele>\d+<\/ele>/.test(g)&&gr&&gr.tracks.length>=1&&gr.tracks[0].path.length>3,'GPX: Eco-Fahrt '+r.path.length+' Punkte gespeichert ('+(sv&&sv.filename)+'), Region '+(gr?gr.tracks.length:0)+' Spuren')}
+  {const W2=globalThis.BW,F=globalThis.BWF;W2.pkApply('far',47.3769,8.5417,'Zürich Test');W2.SET.far.mode='weit';await F.runWeit();const st=F.FG.weit,h=document.querySelector('#w-head').innerHTML;
+   ok(st.start&&st.start.n==='Zürich Test'&&st.res&&st.res.some(r=>r.ok&&r.site&&r.site.n==='Zürich Test'&&Math.abs(r.path[0].lat-47.3769)<0.01)&&/Weitfahrt ab Zürich Test/.test(h)&&/Eigener Startplatz/.test(h),'Weitfahrt ab eigenem Startplatz (Zürich): '+((st.res||[]).filter(r=>r.ok).length)+' Fahrten'+(st.err?' FEHLER '+st.err:''));
+   W2.PK.far.del();W2.saveSet();
+   W2.pkApply('alp',46.95,7.45,'Bern Test');const A2=globalThis.BW.SET.A;ok(A2.cust&&A2.sites.includes('cust')&&/Bern Test/.test(document.querySelector('#a-head').innerHTML),'Alpen: eigener Startplatz in der Startort-Auswahl');W2.PK.alp.del();
+   W2.pkApply('eco',47.4870,6.7906,'Montbéliard Test');ok(W2.SET.eco.lat===47.487&&W2.SET.eco.name==='Montbéliard Test'&&/Montbéliard Test/.test(document.querySelector('#e-head').innerHTML),'Eco: eigener Startplatz übernommen');W2.PK.eco.del();
+   ok(F.GSITES.some(s=>s.id==='stuttgart')&&W2.SET.gas.sites.includes('stuttgart'),'Gasballon: Startplatz Stuttgart')}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();

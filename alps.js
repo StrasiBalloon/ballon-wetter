@@ -26,6 +26,8 @@ async function ensureDemEast(){
 /* Startorte der Alpenüberquerung (Ortslage, nicht die genaue Startwiese) */
 const STARTS=[{id:'lausanne',n:'Lausanne',lat:46.545,lon:6.640,elev0:600},{id:'fribourg',n:'Fribourg',lat:46.806,lon:7.161,elev0:630},{id:'thun',n:'Thun',lat:46.758,lon:7.628,elev0:560},
   {id:'hasle',n:'Hasle (Ballonwiese)',lat:HASLE.lat,lon:HASLE.lon,elev0:HASLE.elev0},{id:'buochs',n:'Buochs',lat:46.974,lon:8.420,elev0:450},{id:'ebnat',n:'Ebnat-Kappel',lat:47.262,lon:9.125,elev0:640},{id:'gossau',n:'Gossau SG',lat:47.416,lon:9.250,elev0:640},{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220}];
+/* eigener Startplatz (SET.A.cust) zusätzlich zu den festen Startorten */
+const allS=()=>STARTS.concat(P.cust&&isFinite(+P.cust.lat)?[{id:'cust',n:P.cust.n||'Eigener Startplatz',lat:+P.cust.lat,lon:+P.cust.lon,elev0:Math.round(B.elev(+P.cust.lat,+P.cust.lon)||500)}]:[]);
 if(P.wk==null)P.wk=15;if(!P.sites)P.sites=STARTS.map(s=>s.id);if(!P.tobl){P.tobl=1;if(!P.sites.includes('toblach'))P.sites.push('toblach')}if(!P.days)P.days=3;
 const REFS0=[[45.07,7.69,'Turin'],[45.47,7.88,'Ivrea'],[45.32,8.42,'Vercelli'],[45.446,8.62,'Novara'],[45.19,9.16,'Pavia']],REFS_E=[[45.67,12.24,'Treviso'],[45.96,12.66,'Pordenone'],[46.06,13.24,'Udine']];
 let REFS=REFS0;
@@ -43,8 +45,8 @@ async function run(){
     if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,true);
     const F=A.grid[gk];if(F.tv0===Infinity)throw new Error('Das gewählte Modell liefert keine Höhenwinde.');
     if(!ST.surf)await W.loadSurface().catch(()=>{});
-    const SS=STARTS.filter(s=>P.sites.includes(s.id));if(!SS.length)throw new Error('Kein Startort gewählt.');
-    if(!A.ssurf)try{const Pm=B.parseOM(await W.om(B.urlSurface(STARTS)));A.ssurf={};STARTS.forEach((s,i)=>{if(Pm[i])A.ssurf[s.id]=Pm[i]})}catch(e){A.ssurf=null}
+    const SS=allS().filter(s=>P.sites.includes(s.id));if(!SS.length)throw new Error('Kein Startort gewählt.');
+    {const AS=allS(),key=AS.map(s=>s.id+s.lat+','+s.lon).join('|');if(!A.ssurf||A.ssKey!==key)try{const Pm=B.parseOM(await W.om(B.urlSurface(AS)));A.ssurf={};A.ssKey=key;AS.forEach((s,i)=>{if(Pm[i])A.ssurf[s.id]=Pm[i]})}catch(e){A.ssurf=null}}
     W.loadProfile(HASLE).then(render);
     const lakes=(ST.base?ST.base.lakes:[]).map(l=>{let a=90,b=-90,c=180,d=-180;const q=l.p.map(p=>{a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1]);return[p[1],p[0]]});return{b:[a,b,c,d],q}});
     A.msg='Suche flaches Gelände in Italien …';render();await yieldUI();
@@ -114,7 +116,7 @@ function altChart(r){
 function render(){
   const hd=$('#a-head'),ft=$('#a-foot'),rs=$('#a-rest');
   const num=(k,l,st,w)=>'<label>'+l+'<input type="number" data-p="'+k+'"'+(k==='ceil'?' data-u="m"':'')+' step="'+st+'" value="'+P[k]+'"></label>';
-  let h='<div class="card"><h2>Alpenüberquerung nach Italien</h2><div class="row" style="margin-bottom:8px"><b>Startorte:</b>'+STARTS.map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="grid2">'+
+  let h='<div class="card"><h2>Alpenüberquerung nach Italien</h2><div class="row" style="margin-bottom:8px"><b>Startorte:</b>'+allS().map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>'+W.pickBox('alp')+'<div class="grid2" style="margin-top:8px">'+
     '<label>Tage voraus<select data-p="days">'+[1,2,3,4,5,6,7].map(x=>'<option value="'+x+'"'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
     num('ceil','Höhenlimit – wird nur genutzt, wenn nötig (MSL)',100)+num('maxH','Max. Fahrzeit (h)',0.5)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+num('fogBase','Hochnebel-Basis mind. (m ü. Grund)',50)+num('flatMax','Flaches Gelände bis (m MSL)',10)+num('clr','Mindest-Überhöhung über Gelände (m)',50)+num('wk','Überhöhung je km/h Gipfelwind (m)',5)+num('margin','Puffer um harte Lufträume (km)',0.5)+num('desc','Sinkrate Abstieg (m/s)',0.5)+
     '<label>Startraster<select data-p="step">'+[30,60,120].map(x=>'<option value="'+x+'"'+(x===P.step?' selected':'')+'>alle '+x+' min</option>').join('')+'</select></label>'+
@@ -192,7 +194,7 @@ function bindAlps(){
   el.addEventListener('change',e=>{const t=e.target;
     if(t.dataset.p){const k=t.dataset.p;if(t.dataset.str)P[k]=t.value;else{const v=parseFloat(t.value);if(v===v)P[k]=v}
       P.maxH=clamp(P.maxH,2,12);P.wk=clamp(P.wk,0,50);P.ceil=clamp(P.ceil,2500,7000);P.desc=clamp(P.desc,1,5);P.sunBuf=clamp(P.sunBuf,0,180);W.saveSet();if(k==='fogBase'&&A.res){A.res.forEach(judge);A.sel=ranked()[0].i}render()}
-    else if(t.dataset.site){const id=t.dataset.site;P.sites=STARTS.map(s=>s.id).filter(x=>x===id?t.checked:P.sites.includes(x));W.saveSet()}
+    else if(t.dataset.site){const id=t.dataset.site;P.sites=allS().map(s=>s.id).filter(x=>x===id?t.checked:P.sites.includes(x));W.saveSet()}
     else if(t.dataset.cat){P.cat[t.dataset.cat]=t.value;W.saveSet()}
     else if(t.id==='a-file'&&t.files[0])t.files[0].text().then(x=>{$('#a-ta').value=x})});
   el.addEventListener('click',e=>{const t=e.target;
@@ -227,7 +229,7 @@ W.sortRender.alp=()=>render();
 async function boot(){
   document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{try{location.hash=b.dataset.tab}catch(e){}showTab(b.dataset.tab)});
   window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
-  W.mapR=new window.VMap($('#r-map'));W.mapR.onMark=q=>{W.ST.mark=q;W.renderRegion()};W.mapA=new window.VMap($('#a-map'));
+  W.mapR=new window.VMap($('#r-map'));W.mapR.onMark=q=>{W.ST.mark=q;W.renderRegion()};W.mapA=new window.VMap($('#a-map'));W.pkRegister('alp',{map:()=>W.mapA,cur:()=>P.cust||null,set:(n,lat,lon)=>{P.cust={n,lat,lon};if(!P.sites.includes('cust'))P.sites.push('cust');A.res=null;A.sel=null},del:()=>{P.cust=null;P.sites=P.sites.filter(x=>x!=='cust');A.res=null;A.sel=null},render:()=>{render();const c=allS().find(s=>s.id==='cust');if(c&&W.mapA)W.mapA.setOverlay({lines:[],marks:[{lat:c.lat,lon:c.lon,label:'Start '+c.n,color:'#18864b'}]})}});
   W.mapR.fit({minLat:46.85,maxLat:47.2,minLon:7.35,maxLon:7.95});W.mapA.fit({minLat:44.8,maxLat:47.3,minLon:6.8,maxLon:9.9});
   window.BWF&&window.BWF.boot();
   W.bindRegion();bindAlps();renderInfo();render();W.renderRegion();showTab(location.hash.slice(1));

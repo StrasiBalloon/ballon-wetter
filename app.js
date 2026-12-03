@@ -476,6 +476,32 @@ async function saveFile(filename,text,mime,msgEl){
   catch(e){if(msgEl)msgEl.innerHTML='Speichern hier nicht möglich – GPX-Text zum Kopieren:<textarea readonly style="width:100%;height:120px">'+esc(text)+'</textarea>';return false}
 }
 const gpxName=(s,t)=>(s+'-'+new Date(t||Date.now()).toISOString().slice(0,16).replace(/[-:T]/g,'')).toLowerCase().replace(/[^a-z0-9äöü._-]+/g,'-')+'.gpx';
+/* ---------- Eigener Startplatz für Alpen, Weitfahrt, Eco Flight (gleiche Bedienung wie in der Region) ----------
+   PK[key]={map:()=>VMap, cur:()=>{n,lat,lon}|null, set:(n,lat,lon)=>…, del:()=>…, render:()=>…} */
+const PK={},PKM={};
+function pickBox(key,open){const P=PK[key];if(!P)return'';const C=P.cur(),m=PKM[key],map=P.map&&P.map(),pick=map&&map.onPick;
+  return'<details class="cust"'+(open||pick||m?' open':'')+'><summary><b>Eigener Startplatz</b> – Google-Maps-Link, Koordinaten oder Klick auf die Karte</summary><div class="row" style="margin:6px 0">'+
+    '<label>Name<input type="text" id="pk-n-'+key+'" value="'+esc(C&&C.n||'')+'" placeholder="z. B. Napf" style="width:140px"></label>'+
+    '<label>Google-Maps-Link oder Koordinaten<input type="text" id="pk-ll-'+key+'" data-pkin="'+key+'" value="'+(C?(+C.lat).toFixed(5)+', '+(+C.lon).toFixed(5):'')+'" placeholder="Link einfügen oder 47.0161, 7.6503" style="width:300px"></label>'+
+    '<button data-pk="set|'+key+'">übernehmen</button><button data-pk="pick|'+key+'"'+(pick?' class="pri"':'')+'>'+(pick?'jetzt auf die Karte klicken …':'auf der Karte wählen')+'</button>'+(C?'<button data-pk="del|'+key+'">entfernen</button>':'')+'</div>'+
+    (m?'<div class="row" style="margin:4px 0"><button class="pri" data-pk="mark|'+key+'">Kartenpunkt '+m.lat.toFixed(4)+', '+m.lon.toFixed(4)+' als Startplatz übernehmen</button></div>':'')+
+    '<div class="note">'+(C?'Aktiv: <b>'+esc(C.n)+'</b> '+(+C.lat).toFixed(4)+'°N '+(+C.lon).toFixed(4)+'°E'+(B.elev(+C.lat,+C.lon)!=null?' · Gelände ≈ '+Math.round(B.elev(+C.lat,+C.lon))+' m':'')+'. ':'')+'Google-Maps-Link (lange Adresse aus der Browserzeile), Breite, Länge in Grad oder Grad/Minuten/Sekunden – Enter oder „übernehmen“. Oder in die Karte klicken und den Kartenpunkt übernehmen.</div></details>'}
+function pkApply(key,lat,lon,n){const P=PK[key];if(!P)return;const map=P.map&&P.map();if(map)map.onPick=null;PKM[key]=null;
+  if(!n){const raw=(document.querySelector('#pk-ll-'+key)||{}).value||'',m=raw.match(/\/place\/([^/@]+)/);if(m){try{n=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){n=m[1]}}}
+  P.set(n||'Eigener Startplatz',+lat.toFixed(5),+lon.toFixed(5));saveSet();P.render()}
+function pkInput(key){const raw=(document.querySelector('#pk-ll-'+key)||{}).value||'',v=parseLL(raw);
+  if(!v||Math.abs(v[0])>90||Math.abs(v[1])>180){stat(/goo\.gl|maps\.app/i.test(raw)?'Kurzlink kann nicht aufgelöst werden – bitte den langen Link aus der Adresszeile von Google Maps einfügen':'Koordinaten nicht lesbar – Google-Maps-Link oder z. B. 47.0161, 7.6503');return}
+  pkApply(key,v[0],v[1],(document.querySelector('#pk-n-'+key)||{}).value)}
+function pkRegister(key,o){PK[key]=o;const map=o.map&&o.map();if(map&&!map._pkHook){map._pkHook=1;const prev=map.onMark;map.onMark=q=>{if(prev)try{prev(q)}catch(e){}PKM[key]=q;o.render()}}}
+if(typeof document!=='undefined'&&document.addEventListener){
+  document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-pk]');if(!b)return;const a=b.dataset.pk.split('|'),key=a[1],P=PK[key];if(!P)return;
+    if(a[0]==='set')pkInput(key);
+    else if(a[0]==='mark'){const q=PKM[key];if(q)pkApply(key,q.lat,q.lon,(document.querySelector('#pk-n-'+key)||{}).value)}
+    else if(a[0]==='pick'){const map=P.map&&P.map();if(!map)return;if(map.onPick){map.onPick=null;P.render();return}map.onPick=q=>pkApply(key,q.lat,q.lon,(document.querySelector('#pk-n-'+key)||{}).value);P.render();stat('Startplatz: auf die Karte klicken')}
+    else if(a[0]==='del'){P.del();PKM[key]=null;saveSet();P.render()}});
+  document.addEventListener('keydown',e=>{const t=e.target;if(e.key==='Enter'&&t&&t.id&&/^pk-(ll|n)-/.test(t.id)){e.preventDefault();pkInput(t.id.replace(/^pk-(ll|n)-/,''))}});
+  document.addEventListener('paste',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.pkin)setTimeout(()=>{if(parseLL(t.value))pkInput(t.dataset.pkin)},0)});
+}
 async function loadRegion(){
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
   try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
@@ -819,7 +845,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});
