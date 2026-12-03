@@ -264,6 +264,6 @@ async function autoAll(){try{
   for(const s of steps){try{W.stat('Erster Aufruf heute – lade Wetter: '+s[0]+' …');await s[1]()}catch(e){}}
   W.stat('Wetterdaten für alle Reiter geladen – rechnen jetzt ohne weitere Abrufe.');
 }catch(e){}}
-window.BWA={run,render,judge,ranked,altChart,boot,autoAll};
+window.BWA={A,run,render,judge,ranked,altChart,boot,autoAll};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

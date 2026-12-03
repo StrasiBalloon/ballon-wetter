@@ -18,7 +18,11 @@ const store=new Map([['bw2set',JSON.stringify({src:'firecrawl',srcV:2})]]);/* Z�
 globalThis.location={hash:''};globalThis.addEventListener=()=>{};
 globalThis.fetch=async f=>({ok:true,json:async()=>JSON.parse(fs.readFileSync('../'+f,'utf8'))});
 const calls=[];let failOvp=false;
-const wx=(la,lo,z,k)=>({sp:z<1200?9:z<3000?35:65,dir:352});
+globalThis.CHKDIR=(name,F,paths)=>{const B0=globalThis.B;let n=0,bad=0,mx=0,ex='';for(const P of paths){if(!P||P.length<2)continue;for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k];const d=B0.dist(a.lat,a.lon,b.lat,b.lon);if(d<0.3)continue;
+   const za=a.alt!=null?a.alt:(a.ft||0)*0.3048,zb=b.alt!=null?b.alt:(b.ft||0)*0.3048,w=B0.windF(F,(a.lat+b.lat)/2,(a.lon+b.lon)/2,(za+zb)/2,(a.t+b.t)/2);if(!w||Math.hypot(w[0],w[1])<1)continue;
+   const hw=(Math.atan2(w[0],w[1])*180/Math.PI+360)%360,hb=B0.bearing(a.lat,a.lon,b.lat,b.lon),df=Math.abs(((hb-hw+540)%360)-180);n++;if(df>mx){mx=df;ex='(Kurs '+Math.round(hb)+'°, Wind nach '+Math.round(hw)+'°)'}if(df>45)bad++}}
+  return{n,bad,mx,ex,txt:'Richtung '+name+': '+n+' Abschnitte, '+bad+' gegen den Wind (>45°), grösste Abweichung '+Math.round(mx)+'° '+ex}};
+const wx=(la,lo,z,k)=>({sp:z<1200?9:z<3000?35:65,dir:((z<1200?300:z<3000?352:20)+12*Math.sin((k||0)/5)+(lo-8)*6+360)%360});
 globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a){
   if(srv==='Parallel Search'&&tool==='web_fetch'){globalThis.parN=(globalThis.parN||0)+1;if(globalThis.parBusySim)throw{code:'overloaded',message:'Overloaded: upstream 529'};const r=await CT('Firecrawl','firecrawl_scrape',{url:a.urls[0],formats:['rawHtml'],onlyMainContent:false,maxAge:0,_p:1});const p=r&&r.payload!==undefined?r.payload:r;return{payload:{search_id:'x',results:[{url:a.urls[0],title:null,excerpts:[],full_content:typeof p.rawHtml==='string'?p.rawHtml:JSON.stringify(p)}]}}}
   if(globalThis.fcEmptySim&&!a._p)throw new Error('Insufficient credits for this connected-app request. Firecrawl API agent_hints (response guidance, separate from page content)');
@@ -106,6 +110,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   // Alpen
   const a0=calls.length;W.SET.A.days=7;await Am.run();await wait(300);const A=W.A;
   ok(!A.err&&A.res&&A.res.length>3,'Alpen: '+(A.res?A.res.length:0)+' Startzeiten gerechnet'+(A.err?' ERR '+A.err:''));
+  {const A=globalThis.BWA.A,c=CHKDIR('Alpenüberquerung',A.grid[A.gk],(A.res||[]).filter(r=>r.ok||r.path).map(r=>r.path));ok(c.n>20&&c.bad===0,c.txt)}
   {await new Promise(r=>setTimeout(r,1500));const ad=document.querySelector('#a-detail').innerHTML;ok(/Vertikalprofil/.test(ad)&&/Gelände/.test(ad)&&!/NaN|undefined/.test(ad),'Alpen-Detail mit Gelände im Profil: '+ad.length+' Zeichen')}
   console.log('Abrufe Alpenberechnung:',calls.length-a0);ok(calls.length-a0<=18,'Alpen: ≤ 18 Abrufe (mit Toblach: +4 Gelände Osten, einmalig)');
   const best=Am.ranked()[0];console.log('  bestes:',new Date(best.t0).toISOString(),best.ok,best.lv,best.notes.join(' | '));
@@ -164,6 +169,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const c=E.rateLh(-5,1000,800,3680),w=E.rateLh(10,1000,800,3680),hi=E.rateLh(-5,2500,800,3680);
    ok(c&&w&&hi&&c.lh<w.lh&&c.lh<hi.lh&&c.lh>30&&c.lh<120,'Eco-Physik: kalt '+Math.round(c.lh)+' l/h < warm '+Math.round(w.lh)+' l/h, tief < hoch '+Math.round(hi.lh)+' l/h (M-130, 800 kg)');
    W2.SET.eco.mode='days';W2.SET.eco.days=2;W2.SET.eco.from=0;W2.SET.eco.to=2;W2.SET.eco.step=60;const c0=calls.length;await E.run();const R=E.ST,okE=(R.res||[]).filter(r=>r.ok),b=okE.sort((x,y)=>y.score-x.score)[0],html=document.querySelector('#e-head').innerHTML;
+   {const c=CHKDIR('Eco Flight',R.F||E.ST.F,(R.res||[]).filter(r=>r.ok).map(r=>r.path));ok(c.n>20&&c.bad===0,c.txt)}
    calls.slice(c0).forEach(u=>globalThis.XC&&globalThis.XC.add(u));
    ok(!R.err&&okE.length>=1&&b.dur>36e5&&b.path.every(p=>p.T!=null||p===b.path[0])&&/Beste Fahrt/.test(html)&&!/NaN|undefined/.test(html),'Eco Flight Pontarlier: '+okE.length+' Fahrten, beste '+(b?(b.dur/36e5).toFixed(1)+' h / '+Math.round(b.dist)+' km, Ø '+b.avgT.toFixed(1)+' °C, '+Math.round(b.avgLh)+' l/h, '+(b.kmkg?b.kmkg.toFixed(2)+' km/kg':'')+', Ende '+(b.byFuel?'Gas':'Tag'):'–')+', '+(calls.length-c0)+' Abrufe'+(R.err?' FEHLER '+R.err:''));
    await wait(4000);{const dd=document.querySelector('#e-detail').innerHTML+(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;ok(R.sel!=null&&/Fahrtverlauf/.test(dd)&&/Vertikalprofil/.test(dd)&&/Lufträume entlang/.test(dd)&&/<svg/.test(dd),'Eco: beste Fahrt sofort mit Fahrtverlauf, Vertikalprofil, Lufträumen')}
@@ -201,5 +207,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(/Pause nötig/.test(lb)&&/paypal\.com\/donate/.test(lb)&&/business=david%40strasmann\.eu/.test(u)&&/amount=10/.test(u)&&/currency_code=CHF/.test(u)&&/4 min/.test(e),'Abrufgrenze: Hinweis mit PayPal-Spende ('+u.slice(0,70)+'…)')}
   {const W0=globalThis.BW;document.querySelector('#donatebox').hidden=true;W0.donateBox(true);const d=document.querySelector('#donatebox').innerHTML;
    ok(!document.querySelector('#donate').textContent,'Spendenknopf ausgebaut')}
+  {const F0=globalThis.BWF;let c=CHKDIR('Weitfahrt',F0.FG.weit.F,(F0.FG.weit.res||[]).filter(F0.goodR).map(x=>x.path));ok(c.n>20&&c.bad===0,c.txt);
+   c=CHKDIR('Gasballon',F0.FG.gas.F,(F0.FG.gas.res||[]).filter(x=>x.ok).map(x=>x.path));ok(c.n>20&&c.bad===0,c.txt)}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();
