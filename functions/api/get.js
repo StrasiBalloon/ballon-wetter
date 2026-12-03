@@ -74,7 +74,7 @@ export async function onRequest({ request, env, waitUntil }) {
   /* Schlüssel nur serverseitig anhängen */
   if (env.OM_KEY && t.hostname === 'api.open-meteo.com') { t.hostname = 'customer-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
   let freeHist = null;
-  if (env.OM_KEY && t.hostname === 'historical-forecast-api.open-meteo.com') { freeHist = t.toString(); t.hostname = 'customer-historical-forecast-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
+  /* Historische Prognosen: im Kunden-Abo erst ab Professional-Plan – darum immer über den freien Zugang (kein Schlüssel) */
   if (/meteoblue/.test(t.hostname) && (t.searchParams.get('apikey') === '@server' || !t.searchParams.get('apikey'))) {
     if (!env.MB_KEY) return J({ error: true, error_message: 'meteoblue-Schlüssel ist auf dem Server nicht hinterlegt' }, 400);
     t.searchParams.set('apikey', env.MB_KEY);

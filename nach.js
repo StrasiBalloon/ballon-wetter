@@ -42,6 +42,12 @@ const altAt=(tr,t)=>{let best=null,bd=1e18;for(const q of tr.pts)if(q.alt!=null)
 
 /* ---------- Windfeld der damaligen Prognose (Open-Meteo „Historical Forecast“) ---------- */
 const iso=t=>new Date(t).toISOString().slice(0,10);
+/* Historische Prognosen gibt es bei Open-Meteo im Kunden-Abo erst ab dem Professional-Plan. Darum zuerst direkt vom Browser über den
+   freien Zugang (eigenes Kontingent des Geräts), erst im Notfall über den Zwischenserver bzw. die Connectors. */
+const HC=new Map();
+async function histGet(url){if(HC.has(url))return HC.get(url);let err=null;
+  if(!(window.claude&&window.claude.use)){try{const r=await fetch(url,{cache:'force-cache'});const j=await r.json();if(r.ok&&j&&!j.error){HC.set(url,j);return j}err=j&&j.reason}catch(e){err=String(e&&e.message||e)}}
+  try{const j=await W.om(url,30*864e5);HC.set(url,j);return j}catch(e){if(err)throw{code:'om',message:'Historische Prognose nicht verfügbar: '+err};throw e}}
 async function histField(tracks,model,gas){
   let a=90,b=-90,c=180,d=-180,t0=1e18,t1=0;for(const tr of tracks){for(const p of tr.pts){a=Math.min(a,p.lat);b=Math.max(b,p.lat);c=Math.min(c,p.lon);d=Math.max(d,p.lon)}t0=Math.min(t0,tr.t0);t1=Math.max(t1,tr.t1)}
   const big=gas||b-a>4||d-c>6,mg=big?3:1,dy=big?1:0.25,dx=big?1.5:0.375;
@@ -50,7 +56,7 @@ async function histField(tracks,model,gas){
   const rows=new Array(lats.length);let k=0,done=0;
   await Promise.all([0,1,2].map(async()=>{while(k<lats.length){const y=k++;const pts=lons.map(x=>[lats[y],x]);
     const u=new URL(B.urlField(pts,model,PLH,1));u.hostname='historical-forecast-api.open-meteo.com';u.searchParams.delete('forecast_days');u.searchParams.set('start_date',iso(t0-36e5));u.searchParams.set('end_date',iso(tEnd));
-    const S=B.parseOM(await W.om(u.toString(),30*864e5));if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig (Zeile '+(y+1)+')'};rows[y]=S;done++;N.msg='Lade damalige Prognose … '+done+'/'+lats.length+' Zeilen';render()}}));
+    const S=B.parseOM(await histGet(u.toString()));if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig (Zeile '+(y+1)+')'};rows[y]=S;done++;N.msg='Lade damalige Prognose … '+done+'/'+lats.length+' Zeilen';render()}}));
   const F=B.buildField(rows,lats,lons,PLH);F.hist={model,t0,t1:tEnd,lats:lats.length,lons:lons.length,dy,dx};return F}
 
 /* ---------- Auswertungen ---------- */
@@ -139,7 +145,11 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if(t.closest('[data-nrun]')){run();return}
   const c=t.closest('[data-ncorr]');if(c){const R=N.res;if(c.dataset.ncorr==='on'&&R){SET.corr={on:true,k:+R.tot.k.toFixed(3),dd:+R.tot.dd.toFixed(1),src:R.set.name+', '+MODELS.find(m=>m[0]===N.model)[1]};B.CORR.k=SET.corr.k;B.CORR.dd=SET.corr.dd;B.CORR.on=true}else{SET.corr=null;B.CORR.on=false;B.CORR.k=1;B.CORR.dd=0}W.saveSet();render();return}
   const r=t.closest('[data-ni]');if(r&&N.res){N.sel=+r.dataset.ni;render()}});
-function boot(){if(!$('#n-map'))return;W.mapN=new window.VMap($('#n-map'),{eu:true});W.mapN.fit({minLat:48,maxLat:62,minLon:2,maxLon:36});render()}
+/* Nur für den Admin sichtbar (david@strasmann.eu, Server-Variable ADMIN); im privaten Claude-Artefakt immer */
+async function showTab(){const b=document.querySelector('[data-tab="nach"]');if(!b)return;let ok=!!(window.claude&&window.claude.use);
+  if(!ok)try{const P=await W.proxyOK();ok=!!(P&&P.admin&&P.user)}catch(e){}
+  b.hidden=!ok;if(!ok){const s=$('#t-nach');if(s)s.hidden=true;if(location.hash==='#nach')location.hash='#region'}}
+function boot(){showTab();if(!$('#n-map'))return;W.mapN=new window.VMap($('#n-map'),{eu:true});W.mapN.fit({minLat:48,maxLat:62,minLon:2,maxLon:36});render()}
 window.BWN={N,run,render,boot,parseGPX,clean,drift,stats,replay,histField,loadGBR};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
 })();
