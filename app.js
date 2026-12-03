@@ -468,6 +468,14 @@ function custFromInput(){const raw=($('#c-ll')||{}).value||'',v=parseLL(raw);
   if(!v||Math.abs(v[0])>90||Math.abs(v[1])>180){stat(/goo\.gl|maps\.app/i.test(raw)?'Kurzlink kann nicht aufgelöst werden – bitte den langen Link aus der Adresszeile von Google Maps einfügen':'Koordinaten nicht lesbar – Google-Maps-Link oder z. B. 47.0161, 7.6503');return}
   let n=($('#c-n')||{}).value;if(!n){const m=raw.match(/\/place\/([^/@]+)/);if(m){try{n=decodeURIComponent(m[1].replace(/\+/g,' '))}catch(e){n=m[1]}}}
   setCust(v[0],v[1],n)}
+/* Datei speichern: im Browser als Download, in Claude über „downloads“, sonst Text zum Kopieren */
+async function saveFile(filename,text,mime,msgEl){
+  const blob=new Blob([text],{type:mime||'application/gpx+xml'});
+  try{if(!window.claude||!window.claude.use){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=filename;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);if(msgEl)msgEl.textContent='Gespeichert: '+filename;return true}
+    if(!DL)DL=await window.claude.use('downloads');if(!DL)throw 0;await DL.save({filename,data:blob});if(msgEl)msgEl.textContent='Gespeichert: '+filename;return true}
+  catch(e){if(msgEl)msgEl.innerHTML='Speichern hier nicht möglich – GPX-Text zum Kopieren:<textarea readonly style="width:100%;height:120px">'+esc(text)+'</textarea>';return false}
+}
+const gpxName=(s,t)=>(s+'-'+new Date(t||Date.now()).toISOString().slice(0,16).replace(/[-:T]/g,'')).toLowerCase().replace(/[^a-z0-9äöü._-]+/g,'-')+'.gpx';
 async function loadRegion(){
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
   try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
@@ -689,13 +697,14 @@ function renderTraj(){
         return'<tr><td><i class="sw" style="background:'+f.s.c+'"></i>'+f.s.n+'</td><td>'+Math.round(e.min)+' min ('+fHM(t0+e.min*60000)+')</td><td>'+d.toFixed(1)+' km'+(d>=1?' nach '+B.rose(B.bearing(S.lat,S.lon,e.lat,e.lon)):'')+'</td><td>'+len.toFixed(1)+' km</td><td>'+dl.toFixed(1)+' km'+(dl>=0.5?' nach '+B.rose(B.bearing(S.lat,S.lon,lo.lat,lo.lon)):'')+'</td><td>'+Math.round(Math.max.apply(null,p.map(q=>q.alt)))+' m</td><td>'+Math.round(e.g)+' m</td></tr>'}).join('')+
       '</table></div><div class="note">Ablauf: '+P.lowMin+' min in '+P.lowAgl+' m über Grund (geländefolgend), steigen mit '+P.climb+' m/s auf '+P.top+' m MSL, '+P.holdMin+' min oben, sinken mit '+P.sink+' m/s bis zum Boden. Gerechnet in 30-s-Schritten mit dem Wind der jeweiligen Höhe. Die Höhe über Grund stammt aus dem geglätteten Modellgelände; der Landeort ist nur der Punkt, an dem die Rechnung den Boden erreicht, keine geprüfte Landefläche.</div>';
   }else if(wind){
-    lines=alts.map((z,i)=>{const p=B.traj(wind,S.lat,S.lon,z,t0,Q.dur);return{pts:p,color:FANCOL[i],width:3,label:Math.round(z)+' m',ticks:i===0?ticks(p):ticks(p).map(t=>({lat:t.lat,lon:t.lon}))}});
+    lines=alts.map((z,i)=>{const p=B.traj(wind,S.lat,S.lon,z,t0,Q.dur);return{pts:p,z,color:FANCOL[i],width:3,label:Math.round(z)+' m',ticks:i===0?ticks(p):ticks(p).map(t=>({lat:t.lat,lon:t.lon}))}});
     leg=alts.map((z,i)=>'<span><i class="sw" style="background:'+FANCOL[i]+'"></i>'+Math.round(z)+' m MSL (+'+offs[i]+' m)</span>').join('')+'<span>○ = 30-min-Marken</span>';
     foot='<div class="note" style="margin-top:6px">Nach '+Q.dur+' min ('+(prim?prim.n+', räumliches Windfeld':'Punktwind am Startplatz')+'): '+lines.map((l,i)=>{const e=l.pts[l.pts.length-1],d=B.dist(S.lat,S.lon,e.lat,e.lon);return'+'+offs[i]+' m → '+d.toFixed(1)+' km'+(d>=1?' nach '+B.rose(B.bearing(S.lat,S.lon,e.lat,e.lon)):'')}).join(' · ')+'</div>';
   }
   lines.forEach(l=>{l.pts.forEach(p=>all.push(p));const e=l.pts[l.pts.length-1];if(prim&&!prim.F.single&&B.fieldOutside(prim.F,e.lat,e.lon))out=true});
   lines.forEach(l=>{l.t0=t0});if(mapR)mapR.setOverlay({lines,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}]},window.boundsOf(all,0.07,0.3),S.id+'|'+S.lat);
-  let f='<div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
+  ST.gpxR={name:'Trajektorien '+S.n.split(' (')[0]+' '+fDay(t0)+' '+fHM(t0),t0,tracks:lines.map(l=>({name:l.label,path:l.pts.map(q=>({lat:q.lat,lon:q.lon,alt:q.alt!=null?q.alt:q.z!=null?q.z:l.z!=null?l.z:S.elev,t:t0+(q.min||0)*60000}))}))};
+  let f='<div class="row" style="margin:6px 0"><button class="pri" data-gpxr="1">⬇ GPX speichern ('+lines.length+' Spur'+(lines.length===1?'':'en')+')</button><span class="note" id="r-gpxm"></span></div><div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
   if(out)f+='<div class="box l1">Mindestens eine Trajektorie verlässt das geladene Windfeld (±33 km um den Startplatz); dahinter ist der Wind des Rasterrands eingefroren.</div>';
   if(hasP){const sh=B.shear(P,clamp(Math.round((t0-P.t[0])/3600000),0,P.t.length-1));f+='<div class="note">Richtungsscherung Boden–1500 m: '+Math.round(sh)+'°'+(sh>=100?' – Boxfahrt/Rückkehr Richtung Startplatz denkbar.':'.')+'</div>'}
   if(cmp){f+='<details '+(ST.open.cmp?'open':'')+' data-open="cmp" style="margin-top:8px"><summary>Modellvergleich je Höhe (Endpunkte nach '+Q.dur+' min)</summary><div class="tw"><table><tr><th>Höhe</th>'+avail.map(m=>'<th>'+m.n+'</th>').join('')+'<th>Streuung</th><th>Richtungsspanne</th><th>Urteil</th><th>Wolken</th></tr>'+
@@ -743,7 +752,8 @@ function renderRest(){
 }
 function bindRegion(){
   const el=$('#t-region');
-  el.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cust]');if(!b)return;const a=b.dataset.cust;
+  el.addEventListener('click',e=>{const g=e.target.closest&&e.target.closest('[data-gpxr]');if(g&&ST.gpxR&&ST.gpxR.tracks.length){saveFile(gpxName('trajektorien-'+(siteOf(Q.site)||{id:'start'}).id,ST.gpxR.t0),B.gpxMulti(ST.gpxR.name,ST.gpxR.tracks),'application/gpx+xml',$('#r-gpxm'));return}
+    const b=e.target.closest&&e.target.closest('[data-cust]');if(!b)return;const a=b.dataset.cust;
     if(a==='set')custFromInput();
     else if(a==='mark'){if(ST.mark){const q=ST.mark;ST.mark=null;setCust(q.lat,q.lon,($('#c-n')||{}).value)}}
     else if(a==='pick'){if(!mapR)return;if(mapR.onPick){mapR.onPick=null;renderRegion();return}mapR.onPick=q=>setCust(q.lat,q.lon,($('#c-n')||{}).value);renderRegion();stat('Startplatz: auf die Karte klicken')}
@@ -809,7 +819,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – „Wetter neu laden“ drücken.')});

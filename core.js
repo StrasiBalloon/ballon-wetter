@@ -525,6 +525,15 @@ function simulate(o){
   return{needMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm+p.rq)):0,twMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tw)):0,rqMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.rq)):0,topMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm)):0,t0:o.t0,ok,why,path,end:e,sunSet,tLim,warns:[...warns],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),dur:e.t-o.t0,itAfter:itN?itN.t-o.t0:null,dBest:best.d,depth:ok?land.depth:null,
     dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ,pruneC}};
 }
+/* mehrere Spuren in einer GPX-Datei (z. B. Trajektorien je Modell); Punkte {lat,lon,alt (m) oder ft,t} */
+function gpxMulti(name,tracks){
+  const x=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c])),al=p=>Math.round(p.alt!=null?p.alt:p.ft!=null?p.ft*0.3048:0);
+  const tm=p=>p.t!=null&&isFinite(p.t)?'<time>'+new Date(p.t).toISOString()+'</time>':'';
+  const t0=tracks[0]&&tracks[0].path[0],wp=(p,n)=>'<wpt lat="'+p.lat.toFixed(5)+'" lon="'+p.lon.toFixed(5)+'"><ele>'+al(p)+'</ele>'+tm(p)+'<name>'+x(n)+'</name></wpt>';
+  return'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Blaser Ballooning – Ballon-Wetter" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>'+x(name)+'</name></metadata>'+(t0?wp(t0,'Start'):'')+
+    tracks.map(tr=>{const e=tr.path[tr.path.length-1];return wp(e,'Landung '+tr.name)}).join('')+
+    tracks.map(tr=>'<trk><name>'+x(tr.name)+'</name><trkseg>'+tr.path.map(p=>'<trkpt lat="'+p.lat.toFixed(5)+'" lon="'+p.lon.toFixed(5)+'"><ele>'+al(p)+'</ele>'+tm(p)+'</trkpt>').join('')+'</trkseg></trk>').join('')+'</gpx>';
+}
 function gpx(name,path){
   const x=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
   const a=path[0],e=path[path.length-1],wp=(p,n)=>`<wpt lat="${p.lat.toFixed(5)}" lon="${p.lon.toFixed(5)}"><ele>${Math.round(p.alt)}</ele><time>${new Date(p.t).toISOString()}</time><name>${n}</name></wpt>`;
@@ -578,5 +587,5 @@ function osmParseApi(j){
 
 root.B={blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
-  DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
+  DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

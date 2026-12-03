@@ -178,5 +178,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(W2.ST.surf.some(s=>s.id==='cust'&&Math.abs(s.lat-47.0047)<1e-6)&&/Eigener Startplatz/.test(all)&&/Napf/.test(all)&&!/NaN/.test(all.slice(0,200000)),'Region: eigener Startplatz Napf in der Auswahl');W2.SET.cust=null;W2.Q.site='hasle';
    document.querySelector('#c-ll').value='https://www.google.com/maps/place/Festgel%C3%A4nde+Unspunnen/@46.6872988,7.8604788,671m/data=!3m1!1e3!4m6!3m5!1s0x478fa5abe30d8c93:0x60e2e91e3ba45765!8m2!3d46.6866378!4d7.8615124!16s%2Fg%2F11v9j9d89k?entry=ttu';document.querySelector('#c-n').value='';
    W2.custFromInput();await wait(400);ok(W2.SET.cust&&Math.abs(W2.SET.cust.lat-46.68664)<1e-4&&/Unspunnen/.test(W2.SET.cust.n)&&W2.Q.site==='cust'&&W2.ST.surf&&W2.ST.surf.some(s=>s.id==='cust'),'Google-Maps-Link → Startplatz '+(W2.SET.cust&&W2.SET.cust.n)+' '+(W2.SET.cust&&W2.SET.cust.lat)+', neu gerechnet');W2.SET.cust=null;W2.Q.site='hasle'}
+  {const W2=globalThis.BW,B2=globalThis.B,E=globalThis.BWE,r=(E.ST.res||[]).find(x=>x.ok);const dd=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;
+   const g=B2.gpxMulti('Eco',[{name:'Eco',path:r.path}]);await W2.saveFile(W2.gpxName('eco-test',r.t0),g,'application/gpx+xml',null);const sv=globalThis._saved;
+   const gr=W2.ST.gpxR;ok(/data-gpxd/.test(dd)&&sv&&/\.gpx$/.test(sv.filename)&&(g.match(/<trkpt/g)||[]).length===r.path.length&&/<ele>\d+<\/ele>/.test(g)&&gr&&gr.tracks.length>=1&&gr.tracks[0].path.length>3,'GPX: Eco-Fahrt '+r.path.length+' Punkte gespeichert ('+(sv&&sv.filename)+'), Region '+(gr?gr.tracks.length:0)+' Spuren')}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();

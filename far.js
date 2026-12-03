@@ -386,7 +386,7 @@ async function routeDetail(r,sel){
       if(!lb&&lev.length)lb=zb<lev[0].z?lev[0]:lev[lev.length-1];
       return{p,lev,inv,lb,cape:g('cape'),pr:g('precipitation'),cl:g('cloud_cover_low'),cm:g('cloud_cover_mid'),chh:g('cloud_cover_high'),fz:g('freezing_level_height'),w:g('wind_speed_10m'),wd10:g('wind_direction_10m'),gu:g('wind_gusts_10m'),vis:g('visibility'),t2:g('temperature_2m')}})}
   catch(e){err=W.errText(e)}
-  if(DET[sel]!==r)return;renderGasDetail(r,wx,airAlong(r),err,el);
+  if(DET[sel]!==r)return;renderGasDetail(r,wx,airAlong(r),err,el,sel);
 }
 const ftm=m=>m==null?'–':Math.round(m/FT/100)*100+' ft ('+Math.round(m/10)*10+' m)';
 /* Text für das Mouseover eines Luftraums: Name, Klasse/Art, Grenzen, zuständige Stelle mit Frequenz */
@@ -415,9 +415,9 @@ function profSvg(r,wx,air){
   s+='<text x="'+L+'" y="'+(Hh-17)+'">Dunkelgrau = in Wolken (ab '+((SET.cloud&&SET.cloud.cov)||60)+' %), hellgrau = einzelne Wolken · orange gestrichelt = Inversion · blau gestrichelt = Nullgradgrenze · dunkel hinterlegt = Nacht</text><text x="'+L+'" y="'+(Hh-4)+'">Kästen = Lufträume (durchgezogen: in Fahrhöhe, gestrichelt: unter-/überfahren) · Maus darauf oder antippen zeigt Klasse, Grenzen, Funkstelle und Frequenz · Streifen unten: grün ruhig, gelb Schauer, rot Gewitter</text></svg>';
   return s;
 }
-function renderGasDetail(r,wx,air,err,el){
+function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   el=el||$('#g-detail');if(!el)return;const f0=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0),ftr=m=>Math.round(m/FT/100)*100;
-  let h='<div class="card"><h2>'+esc(r.title||('Fahrt '+fDH(r.t0)))+'</h2><div class="note">Start '+fDH(r.t0)+' · Landung '+fDH(r.land.t)+' · '+Math.round(r.dist)+' km · Dauer '+hm(r.land.t-r.t0)+'</div>';
+  let h='<div class="card"><h2>'+esc(r.title||('Fahrt '+fDH(r.t0)))+'</h2><div class="row" style="justify-content:space-between"><div class="note">Start '+fDH(r.t0)+' · Landung '+fDH(r.land.t)+' · '+Math.round(r.dist)+' km · Dauer '+hm(r.land.t-r.t0)+'</div><button class="pri" data-gpxd="'+sel+'">⬇ GPX speichern</button></div><div class="note" data-gpxm="'+sel+'"></div>';
   if(err)h+='<div class="box l1">Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
   h+='<h3>Vertikalprofil</h3>'+profSvg(r,wx,air);
   const hard=air.filter(a=>a.inside&&a.sev==='hard'),inn=air.filter(a=>a.inside);
@@ -441,6 +441,7 @@ async function showBorder(){const m=SET.far.mode;if(!W.mapW)return;if(!isReg(m))
   try{await grenzen()}catch(e){return}const L=borderLines(m);if(!L.length)return;const pts=L[0].pts;W.mapW.setOverlay({lines:L,marks:[]},window.boundsOf(pts,0.15,0.1),'grenze'+m)}
 function bindFar(){
   document.addEventListener('click',e=>{const t=e.target;
+    const gd=t.closest&&t.closest('[data-gpxd]');if(gd){const r=DET[gd.dataset.gpxd];if(r){const m=document.querySelector('[data-gpxm="'+gd.dataset.gpxd+'"]');W.saveFile(W.gpxName((r.kind==='gas'?'gasfahrt-':'fahrt-')+((r.site&&r.site.n)||'').split(' (')[0],r.t0),B.gpxMulti(r.title||'Fahrt',[{name:r.title||'Fahrt',path:r.path}]),'application/gpx+xml',m)}return}
     if(t.closest('#w-run'))runMode();else if(t.closest('#g-run'))runGas();
     
     const ri=t.closest('[data-ri]');if(ri){const a=ri.dataset.ri.split('|'),m=a[0],st=m==='nacht'?FG.night:FG[m],r=st.res&&st.res[+a[1]];
