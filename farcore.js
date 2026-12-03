@@ -73,8 +73,10 @@ function gasSim(F,lat0,lon0,t0,s0,opt){
     }
     if(!next.length)break;steps++;
     const buck=new Map();
-    for(const c of next){const key=Math.round(c.lat*2)+'|'+Math.round(c.lon*2)+'|'+c.ft,o=buck.get(key);const sc=c.d+(c.best?c.best.d*0.3:0)+(k>0?Math.log(c.M/Mend)/k:0)*2;c.sc=sc;if(!o||sc>o.sc)buck.set(key,c)}
-    beam=[...buck.values()].sort((a,b)=>b.sc-a.sc).slice(0,K);
+    const pot=opt&&opt.pot;
+    for(const c of next){const key=Math.round(c.lat*2)+'|'+Math.round(c.lon*2)+'|'+c.ft,o=buck.get(key);const pv=pot?pot.at(c.lat,c.lon,c.t):NaN;
+      const bh=(k>0?Math.log(c.M/Mend)/k:0)*2,sc=(pv===pv?Math.max(pv,c.best?c.best.d:0):c.d+(c.best?c.best.d*0.3:0))+bh;c.sc=sc;c.sg=c.d+(c.best?c.best.d*0.3:0)+bh;if(!o||sc+c.sg>o.sc+o.sg)buck.set(key,c)}
+    beam=B.diversePick([...buck.values()],K,c=>c.sc,c=>c.ft+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null);
     for(const c of beam)if(c.best&&(!bestAll||c.best.d>bestAll.d))bestAll=c.best;
   }
   if(!bestAll)return{ok:false,why:'keine Landung bei Tag an Land gefunden',t0};
@@ -103,7 +105,8 @@ function longSim(F,lat0,lon0,elev0,t0,o){
         next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:B.dist(lat0,lon0,p[0],p[1]),wn,g})}}
     if(!next.length)break;
     const buck=new Map();for(const c of next){const key=Math.round(c.lat*10)+'|'+Math.round(c.lon*7)+'|'+c.alt,q=buck.get(key);if(!q||c.d>q.d)buck.set(key,c)}
-    beam=[...buck.values()].sort((a,b)=>b.d-a.d+(a.wn?a.wn.length:0)*3-(b.wn?b.wn.length:0)*3).slice(0,K);
+    const pot=o.pot;for(const c of buck.values()){const pv=pot?pot.at(c.lat,c.lon,c.t):NaN,w3=(c.wn?c.wn.length:0)*3;c.sc=(pv===pv?Math.max(pv,c.d):c.d)-w3;c.sg=c.d-w3}
+    beam=B.diversePick([...buck.values()],K,c=>c.sc,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null);
     for(const c of beam){const dur=c.t-t0;if(dur<1800000)continue;const el=B.elev(c.lat,c.lon);
       if(isLand(c.lat,c.lon)===true&&(el==null||el<1300)&&(!best||c.d>best.d)&&(o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))best=c}
   }
@@ -113,5 +116,12 @@ function longSim(F,lat0,lon0,elev0,t0,o){
   return{ok:true,t0,path,end:path[path.length-1],dist:best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt))};
 }
 
-root.FAR={moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim};
+/* Vorausschau-Felder je Startort: Gasballon (Landung bei Tag an Land) und Heissluft-Weitfahrt (Landung an Land vor Sonnenuntergang) */
+function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT);
+  return B.potential(F,{t0,t1,dtH:1,res:0.5,levels,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
+    term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=3)return NaN;const e=B.elev?B.elev(a,b):0;if(e!=null&&e>1500)return NaN;return B.dist(lat0,lon0,a,b)}})}
+function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
+  return B.potential(F,{t0,t1,dtH:0.5,res:0.2,levels,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
+    term:(a,b,t)=>{if(isLand(a,b)===false)return NaN;const e=B.elev(a,b);if(e!=null&&e>=1300)return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return B.dist(lat0,lon0,a,b)}})}
+root.FAR={moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot};
 })(typeof window!=='undefined'?window:globalThis);

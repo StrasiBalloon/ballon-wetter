@@ -190,11 +190,11 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    W2.pkApply('eco',47.4870,6.7906,'Montbéliard Test');ok(W2.SET.eco.lat===47.487&&W2.SET.eco.name==='Montbéliard Test'&&/Montbéliard Test/.test(document.querySelector('#e-head').innerHTML),'Eco: eigener Startplatz übernommen');W2.PK.eco.del();
    ok(F.GSITES.some(s=>s.id==='stuttgart')&&W2.SET.gas.sites.includes('stuttgart'),'Gasballon: Startplatz Stuttgart')}
   {const F=globalThis.BWF;await wait(300);const chk={};
-   const W0=globalThis.BW;W0.SET.far.mode='weit';if(!F.FG.weit.res)await F.runWeit();await wait(300);const wr=F.FG.weit.res.find(F.goodR);F.routeDetail(F.asRoute(wr,'T-weit-'+Date.now()),'#w-detail');await wait(2500);const wd=document.querySelector('#w-detail').innerHTML;chk.weit=/Höhenprofil/.test(wd)&&/Wind &amp; Wolken nach Höhe entlang/.test(wd);
-   const gr=F.FG.gas.res.find(r=>r.ok);F.gasDetail(Object.assign(gr,{key:null}));await wait(2500);const gd=document.querySelector('#g-detail').innerHTML;chk.gas=/Höhenprofil/.test(gd)&&/Wind &amp; Wolken nach Höhe entlang/.test(gd);
-   const ed=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;chk.eco=/Höhenprofil/.test(ed)&&/Wind &amp; Wolken nach Höhe entlang/.test(ed);
-   const ad=document.querySelector('#a-detail').innerHTML;chk.alp=/Wind &amp; Wolken nach Höhe entlang/.test(ad);
-   ok(chk.weit&&chk.gas&&chk.eco&&chk.alp&&!/NaN/.test(wd+gd+ed),'Höhenprofil + Wind & Wolken nach Höhe: '+JSON.stringify(chk))}
+   const W0=globalThis.BW;W0.SET.far.mode='weit';if(!F.FG.weit.res)await F.runWeit();await wait(300);const wr=F.FG.weit.res.find(F.goodR);F.routeDetail(F.asRoute(wr,'T-weit-'+Date.now()),'#w-detail');await wait(2500);const wd=document.querySelector('#w-detail').innerHTML;chk.weit=/Höhenprofil/.test(wd)&&/Steuerplan/.test(wd)&&/Wind &amp; Wolken nach Höhe entlang/.test(wd);
+   const gr=F.FG.gas.res.find(r=>r.ok);F.gasDetail(Object.assign(gr,{key:null}));await wait(2500);const gd=document.querySelector('#g-detail').innerHTML;chk.gas=/Höhenprofil/.test(gd)&&/Steuerplan/.test(gd)&&/Wind &amp; Wolken nach Höhe entlang/.test(gd);
+   const ed=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;chk.eco=/Höhenprofil/.test(ed)&&/Steuerplan/.test(ed)&&/Wind &amp; Wolken nach Höhe entlang/.test(ed);
+   const ad=document.querySelector('#a-detail').innerHTML;chk.alp=/Wind &amp; Wolken nach Höhe entlang/.test(ad)&&/Steuerplan/.test(ad);
+   ok(chk.weit&&chk.gas&&chk.eco&&chk.alp&&!/NaN/.test(wd+gd+ed),'Höhenprofil + Steuerplan + Wind & Wolken nach Höhe: '+JSON.stringify(chk))}
   {const W0=globalThis.BW;await wait(200);const wd=document.querySelector('#w-detail').innerHTML;W0.SET.lift.src='auto';
    const ed=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;
    const srcs=Object.keys(W0.LIFT.src);window.BWS.render();const lm=document.querySelector('#l-main').innerHTML;

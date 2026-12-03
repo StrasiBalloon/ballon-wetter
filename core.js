@@ -479,6 +479,42 @@ function descend(o,n){
   if(ok&&!o.plain.isFlat(e.lat,e.lon)){ok=false;why=isIt(e.lat,e.lon)?'Landung nicht in flachem Gelände':'Landung nicht in Italien'}
   return{ok,why,pts,end:e,warn:[...warn],depth:-o.plain.d(e.lat,e.lon)};
 }
+/* ---------- Vorausschauende Bewertung (Leistungsfahrten) ----------
+   potential(): rechnet auf einem groben Raster rückwärts in der Zeit aus, welcher Endwert von jedem Ort zu jeder Zeit noch erreichbar ist,
+   wenn man ab dort die Höhen optimal wählt (alle Höhen frei wählbar, ohne Ballast/Gas – also eine optimistische Obergrenze).
+   term(lat,lon,t) = Wert, wenn man hier jetzt endet (z. B. Distanz zum Start, wenn Landung möglich), sonst NaN.
+   Die Strahlsuche bewertet ihre Fahrten dann nach dem erreichbaren Endwert statt nach der bisher gemachten Strecke –
+   Warten in langsamer Schicht und späteres Wechseln in einen starken Wind wird dadurch nicht mehr zu früh gestrichen. */
+function potential(F,o){
+  const T0=Date.now(),stepMs=o.dtH*3600000,dtS=o.dtH*3600,t0=o.t0,t1=Math.max(t0+stepMs,o.t1),nT=Math.max(2,Math.ceil((t1-t0)/stepMs)+1);
+  const la0=F.lats[0],la1=F.lats[F.lats.length-1],lo0=F.lons[0],lo1=F.lons[F.lons.length-1],ry=o.res,rx=o.res/Math.cos((la0+la1)/2*R);
+  const ny=Math.max(2,Math.floor((la1-la0)/ry)+1),nx=Math.max(2,Math.floor((lo1-lo0)/rx)+1),N=ny*nx,LA=new Float32Array(N),LO=new Float32Array(N),G=new Float32Array(N);
+  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=y*nx+x;LA[c]=la0+y*ry;LO[c]=lo0+x*rx;G[c]=o.ground?(o.ground(LA[c],LO[c])||0):0}
+  const V=[];for(let k=0;k<nT;k++)V.push(new Float32Array(N).fill(NaN));
+  const ip=(A,lat,lon)=>{const fy=(lat-la0)/ry,fx=(lon-lo0)/rx;if(!(fy>=0&&fx>=0&&fy<=ny-1&&fx<=nx-1))return NaN;const y=Math.min(ny-2,Math.floor(fy)),x=Math.min(nx-2,Math.floor(fx)),dy=fy-y,dx=fx-x;
+    let s=0,w=0;const q=(v,ww)=>{if(ww>0&&v===v){s+=v*ww;w+=ww}};q(A[y*nx+x],(1-dy)*(1-dx));q(A[y*nx+x+1],(1-dy)*dx);q(A[(y+1)*nx+x],dy*(1-dx));q(A[(y+1)*nx+x+1],dy*dx);return w>0.15?s/w:NaN};
+  for(let k=nT-1;k>=0;k--){const t=t0+k*stepMs,A=V[k],Nx=k<nT-1?V[k+1]:null;
+    for(let c=0;c<N;c++){let b=o.term(LA[c],LO[c],t);
+      if(Nx)for(const z of o.levels){if(z<G[c])continue;const w=windF(F,LA[c],LO[c],z,t),m=advance(LA[c],LO[c],w[0],w[1],dtS/2),w2=windF(F,m[0],m[1],z,t+stepMs/2),p=advance(LA[c],LO[c],w2[0],w2[1],dtS),v=ip(Nx,p[0],p[1]);if(v===v&&!(v<=b))b=v}
+      A[c]=b}}
+  return{ms:Date.now()-T0,nT,N,t0,stepMs,at(lat,lon,t){const k=Math.min(nT-1,Math.max(0,Math.ceil((t-t0)/stepMs-0.01)));return ip(V[k],lat,lon)}};
+}
+/* Auswahl für die Strahlsuche: 60 % nach Bewertung, der Rest so, dass verschiedene Taktiken (Höhenband × Richtung) überleben */
+function diversePick(arr,K,sc,band,sc2){if(arr.length<=K)return arr.sort((a,b)=>sc(b)-sc(a));
+  const S=new Set(),out=[],seen=new Map(),add=c=>{if(S.has(c))return false;S.add(c);out.push(c);const b=band(c);seen.set(b,(seen.get(b)||0)+1);return true};
+  const A=arr.slice().sort((a,b)=>sc(b)-sc(a));
+  if(sc2){/* je ein gutes Drittel nach Vorausschau und nach bisher gemachter Strecke – so geht keine der beiden Strategien verloren */
+    const n1=Math.ceil(K*0.35);for(let i=0;i<A.length&&out.length<n1;i++)add(A[i]);
+    const A2=arr.slice().sort((a,b)=>sc2(b)-sc2(a));for(let i=0;i<A2.length&&out.length<2*n1;i++)add(A2[i])}
+  else for(let i=0;i<A.length&&out.length<Math.ceil(K*0.6);i++)add(A[i]);
+  for(let i=0;i<A.length&&out.length<K;i++){const c=A[i];if(S.has(c))continue;const b=band(c);if((seen.get(b)||0)<2)add(c)}
+  for(let i=0;i<A.length&&out.length<K;i++)add(A[i]);
+  return out}
+/* Steuerplan nachfahren: feste Höhen je Zeitabschnitt (segs [{t0,t1,z}]) im Windfeld abfahren – für „was kostet ein Wechsel 1 h früher/später“ */
+function replay(F,lat,lon,segs,tEnd){let t=segs[0].t0;const dt=600;
+  while(t<tEnd){const s=segs.find(q=>t>=q.t0&&t<q.t1)||segs[segs.length-1],w=windF(F,lat,lon,s.z,t),m=advance(lat,lon,w[0],w[1],dt/2),w2=windF(F,m[0],m[1],s.z,t+dt*500),p=advance(lat,lon,w2[0],w2[1],dt);
+    if(fieldOutside(F,p[0],p[1]))return{lat,lon,t,out:true};lat=p[0];lon=p[1];t+=dt*1000}
+  return{lat,lon,t}}
 function simulate(o){
   const F=o.F,dt=600,pl=o.plain,sunSet=o.sunSet,tLim=Math.min(o.t0+o.maxH*3600000,sunSet-o.sunBuf*60000),N=Math.floor((tLim-o.t0)/600000);
   const root={lat:o.lat,lon:o.lon,alt:o.elev+10,t:o.t0,par:null,pen:0,d:pl.d(o.lat,o.lon),mx:o.elev+10};root.s=root.d;
@@ -501,13 +537,14 @@ function simulate(o){
         const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin);
         if(hit.hard){pruneZ++;continue}
         const exc=a-(tm+rq);let pen=n.pen+(hit.warn.length?3:0)+(a>4500?(a-4500)/1000*0.3:0)+(k>=3&&exc>300?(exc-300)/1000*0.25:0);
-        const d=pl.d(lat,lon),nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,mx:Math.max(n.mx,a),wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat};
+        const d=pl.d(lat,lon),pv=o.pot?o.pot.at(lat,lon,n.t+dt*1000):NaN,nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,sp:(pv===pv?Math.min(d,Math.max(0,-pv)):d)+pen,mx:Math.max(n.mx,a),wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat};
         const key=Math.round(lat*30)+'|'+Math.round(lon*22)+'|'+Math.round(a/600),old=nx.get(key);
-        if(!old||nd.s<old.s)nx.set(key,nd);
+        if(!old||nd.sp+nd.s<old.sp+old.s)nx.set(key,nd);
       }
     }
     if(!nx.size)break;
-    beam=[...nx.values()].sort((a,b)=>a.s-b.s).slice(0,o.K||120);
+    beam=diversePick([...nx.values()],o.K||120,n=>-n.sp,n=>Math.round(n.alt/900)+'|'+Math.floor(bearing(o.lat,o.lon,n.lat,n.lon)/45),o.pot?n=>-n.s:null);
+    beam.sort((a,b)=>a.s-b.s);
     if(beam[0].d<best.d)best=beam[0];
     let c=0;for(const n of beam){if(n.d<=6){cand.push(n);if(++c>=40)break}}
   }
@@ -593,6 +630,6 @@ function osmParseApi(j){
 }
 
 root.B={blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

@@ -38,8 +38,10 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
     const P=SET.far,idx=ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,P.maxAlt+500)):null,res=[],now=Date.now();
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){const tt=Date.parse(S.daily.time[d]+'T12:00:00Z'),su=B.sunTimes(tt,S0.lat,S0.lon);
       for(let t=Math.ceil((su.rise+20*60000)/3600000)*3600000;t<=su.set-P.minH*3600000-P.sunBuf*60000;t+=P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
+    const POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
-      const j=jobs[i],r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt(),shear:W.shearLim()});r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
+      const j=jobs[i],dk=new Date(j.tLand).toISOString().slice(0,10);if(!POT[dk]){const t0d=Math.min(...jobs.filter(q=>new Date(q.tLand).toISOString().slice(0,10)===dk).map(q=>q.t));POT[dk]=FAR.hotPot(F,S0.lat,S0.lon,t0d,Math.min(j.tLand+20*60000,t0d+W.hotMaxH(P.maxH)*36e5+36e5),{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf})}
+      const r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[dk]});r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
       if(r.ok){const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
         if(r.dist<P.target*0.8)up(2,'nur '+Math.round(r.dist)+' km');else if(r.dist<P.target)up(1,'nur '+Math.round(r.dist)+' km (Ziel '+P.target+')');
         if(r.dur<P.minH*3600000&&r.dist<P.target)up(1,'kürzer als '+P.minH+' h');
@@ -112,10 +114,11 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     const idx=chIdx(),now=Date.now(),jobs=[];
     for(const s of sites)for(let d=0;d<P.days;d++){const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
       for(const off of P.nOff){const t=Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
-    jobs.sort((a,b)=>a.t-b.t);const res=[];
+    jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
       const j=jobs[i],S=j.s.id==='belp'?st.belp:W.S1(j.s.id),el=S&&S.elev!=null?S.elev:j.s.elev0;
-      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,K:60,cloud:W.cloudOpt(),shear:W.shearLim()});
+      const pk=j.s.id+'|'+Math.floor(j.ss/864e5);if(!POT[pk]){const T=jobs.filter(q=>q.s.id===j.s.id&&Math.floor(q.ss/864e5)===Math.floor(j.ss/864e5)).map(q=>q.t);POT[pk]=FAR.hotPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.max(...T)+W.hotMaxH(P.nMaxH)*36e5,{maxAlt:P.maxAlt,clr:P.clr,sunBuf:null})}
+      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,K:60,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[pk]});
       r.i=i;r.site=j.s;r.off=j.off;r.ss=j.ss;judgeNight(r,S);res.push(r)}
     st.res=res;st.msg='';
   }catch(e){st.err=W.errText(e)}
@@ -195,9 +198,10 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     for(const s of GSITES.filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){const su=B.sunTimes(now+d*864e5,s.lat,s.lon),q=900000,rd=t=>Math.round(t/q)*q;
       const cand=[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
       for(const[k,tl]of cand)if(G.slots.includes(k)&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
-    jobs.sort((a,b)=>a.t-b.t);const res=[];
+    jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){const j=jobs[i];st.msg='Berechne '+j.s.n+' '+fDH(j.t)+' ('+(i+1)+' von '+jobs.length+') …';if(i%2===0){renderGas();await yieldUI()}
-      const r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt()});r.i=i;r.site=j.s;r.slot=j.slot;r.we=isWeekend(j.t);judgeGas(r,st.surf[j.s.id]);res.push(r)}
+      if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';renderGas();await yieldUI();const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=FAR.gasPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000)}
+      const r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[j.s.id]});r.i=i;r.site=j.s;r.slot=j.slot;r.we=isWeekend(j.t);judgeGas(r,st.surf[j.s.id]);res.push(r)}
     st.res=res;st.sel=null;st.msg='';
   }catch(e){st.err=W.errText(e)}
   st.busy=false;renderGas();autoHero('#g-head');
@@ -434,6 +438,28 @@ function altChartG(p,F,o){
   for(let i=1;i<p.length;i++)s+='<line x1="'+X(p[i-1].t).toFixed(1)+'" y1="'+Y(p[i-1].alt).toFixed(1)+'" x2="'+X(p[i].t).toFixed(1)+'" y2="'+Y(p[i].alt).toFixed(1)+'" stroke="'+altColor(p[i].alt)+'" stroke-width="3.2" stroke-linecap="round" data-tip="'+esc(fHM(p[i].t)+' · '+Math.round(p[i].alt)+' m MSL ('+Math.round(p[i].alt/FT/100)*100+' ft)')+'"/>';
   return s+'</svg><div class="note">Linie = Fahrhöhe (Farbe nach Höhe), braun = Gelände unter dem Fahrweg, gestrichelt = vorsichtige Geländehülle. Grau = Wolken (dunkel ab '+cov+' % = in Wolken), rot/gelb hinterlegt = harte bzw. Freigabe-Lufträume über dem Fahrweg (Maus darüber = Klasse, Stelle, Frequenz).</div>';
 }
+/* ---------- Steuerplan: Fahrt in Abschnitte gleicher Höhe zerlegen und für jeden Wechsel prüfen, was er 1 h früher oder später kostet ---------- */
+function planSegs(p){const S=[];
+  for(const q of p){const s=S[S.length-1];if(s&&Math.abs(s.z-q.alt)<200){s.t1=q.t;s.zs.push(q.alt);s.z=s.zs.reduce((a,b)=>a+b,0)/s.zs.length;s.q1=q}else S.push({t0:q.t,t1:q.t,z:q.alt,zs:[q.alt],q0:q,q1:q})}
+  for(let i=1;i<S.length;i++)S[i-1].t1=S[i].t0;
+  /* kurze Abschnitte (< 30 min, Steig-/Sinkphasen) dem Nachbarn zuschlagen */
+  for(let k=0;k<20;k++){const i=S.findIndex((s,j)=>S.length>1&&s.t1-s.t0<30*60000);if(i<0)break;const j=i>0?i-1:i+1,a=S[Math.min(i,j)],b=S[Math.max(i,j)],keep=i>0?a:b;
+    const m={t0:a.t0,t1:b.t1,z:keep.z,zs:keep.zs,q0:a.q0,q1:b.q1};S.splice(Math.min(i,j),2,m)}
+  return S}
+function planHtml(r,F){
+  if(!F||!r.path||r.path.length<4)return'';
+  const p=r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:(q.ft||0)*FT})),S=planSegs(p),tEnd=p[p.length-1].t,l0=p[0];
+  if(S.length<1)return'';
+  const segs=S.map(s=>({t0:s.t0,t1:s.t1,z:s.z}));segs[segs.length-1].t1=tEnd+1;
+  const D=sg=>{const e=B.replay(F,l0.lat,l0.lon,sg,tEnd);return e.out?null:B.dist(l0.lat,l0.lon,e.lat,e.lon)},D0=D(segs);
+  const shift=(i,dh)=>{if(i===0)return null;const s=segs.map(x=>Object.assign({},x)),tb=s[i].t0+dh*36e5;if(tb<=s[i-1].t0+600000||tb>=s[i].t1-600000)return null;s[i-1].t1=tb;s[i].t0=tb;const d=D(s);return d==null||D0==null?null:d-D0};
+  const fd=v=>v==null?'–':(v>=0?'+':'−')+Math.abs(Math.round(v))+' km',col=v=>v==null?'':v>5?' style="color:var(--ok,#18864b);font-weight:700"':v<-5?' style="color:var(--no,#cf2e22)"':'';
+  let h='<h3>Steuerplan</h3><div class="tw"><table><tr><th>Zeit</th><th>Höhe</th><th>Wind dort</th><th>Strecke im Abschnitt</th><th>Wechsel 1 h früher</th><th>1 h später</th></tr>';
+  S.forEach((s,i)=>{const w=B.windF(F,s.q0.lat,s.q0.lon,s.z,s.t0),sp=Math.hypot(w[0],w[1])*3.6,hd=B.heading(w[0],w[1]),dk=B.dist(s.q0.lat,s.q0.lon,s.q1.lat,s.q1.lon),e=shift(i,-1),l=shift(i,1);
+    h+='<tr><td>'+(i?'ab ':'Start ')+fDH(s.t0)+' – '+fHM(i<S.length-1?S[i+1].t0:tEnd)+'</td><td><b>'+Math.round(s.z/50)*50+' m</b> <span class="note">(FL '+String(Math.round(s.z/FT/100)).padStart(3,'0')+')</span></td><td>'+Math.round(sp)+' km/h nach '+B.rose(hd)+'</td><td>'+Math.round(dk)+' km</td>'+
+      (i?'<td'+col(e)+'>'+fd(e)+'</td><td'+col(l)+'>'+fd(l)+'</td>':'<td class="note" colspan="2">–</td>')+'</tr>'});
+  return h+'</table></div><div class="note">Abschnitte gleicher Höhe (± 200 m) der gerechneten Fahrt. Die letzten zwei Spalten zeigen, wie sich die Endentfernung zum Start ändert, wenn du in diese Höhe 1 h früher bzw. später wechselst (gleiches Windfeld, gleiche Höhen, ohne Ballast-/Gasrechnung). Grün = der Wechsel zu einer anderen Zeit brächte mehr – ein Hinweis, wo du in der Luft Spielraum hast.</div>';
+}
 function routeExtra(r,F,o){
   if(!F||!r.path||r.path.length<2)return'';o=o||{};
   const p=r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:(q.ft||0)*FT}));
@@ -457,6 +483,7 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
       W.liftSet(lk,{n:(r.title||'Fahrt').split(' · ')[0]+' ab '+((r.site&&r.site.n)||placeTxt(r.path[0].lat,r.path[0].lon)),t:r.t0,lat:r.path[0].lat,lon:r.path[0].lon,prof,qnh:w0.qnh?Math.round(w0.qnh):1013,maxAlt:Math.max(...r.path.map(q=>q.ft*FT)),dur:(r.land.t-r.t0)/36e5,src:'Modell der Berechnung am Startpunkt'})}
     if(lk&&w0){const X=W.liftFor(lk),R=X.R,c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
       h+='<div class="box l'+c+' liftline"><b>Tragkraft für diese Fahrt</b> ('+esc(R.b.id)+', '+(1+R.pax.length)+' Pers., '+esc(R.parts.join(', ')||'keine Flaschen')+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m (höchster Punkt) · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg'+(R.mtowOk?'':' <b>(über MTOW!)</b>')+' · <a href="#lift">Ballon und Gewichte im Reiter Tragkraft</a></div>'}}
+  try{const F=r.F||fieldFor(sel);if(F)h+=planHtml(r,F)}catch(e){}
   try{const F=r.F||fieldFor(sel);if(F)h+=routeExtra(r,F,{idx:r.idx||FG.gas.idx||chIdx(),noAlt:r.noAlt,ceil:r.ceil})}catch(e){h+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}
   if(err)h+='<div class="box l1">Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
   h+='<h3>Vertikalprofil</h3>'+profSvg(r,wx,air);

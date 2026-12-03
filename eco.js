@@ -68,7 +68,7 @@ function ecoSim(F,o){
         next.push({lat:p[0],lon:p[1],alt:a,t:t+dt*1000,par:n,d,wn,fuel,kg,m:n.m-burn*LPK,T:Tc,lh:r.lh,Te:r.Te,v:o.lam!=null?d-o.lam*kg:d+o.kmh*(hEl+(fuel-o.resL)/r.lh)})}}
     if(!next.length)break;
     const buck=new Map();for(const c of next){const key=Math.round(c.lat*12)+'|'+Math.round(c.lon*8)+'|'+c.alt+'|'+Math.round(c.fuel/15),q=buck.get(key);if(!q||c.v>q.v)buck.set(key,c)}
-    beam=[...buck.values()].sort((a,b)=>b.v-a.v+(a.wn?a.wn.length:0)*3-(b.wn?b.wn.length:0)*3).slice(0,K);
+    beam=B.diversePick([...buck.values()],K,c=>c.v-(c.wn?c.wn.length:0)*3,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(o.lat,o.lon,c.lat,c.lon)/45));
     for(const c of beam){const dur=c.t-o.t0;if(dur<1800000)continue;const el=B.elev(c.lat,c.lon),sc=o.lam!=null?c.d-o.lam*c.kg:c.d+o.kmh*dur/36e5;
       if(FAR.isLand(c.lat,c.lon)!==false&&(el==null||el<1300)&&(!best||sc>best.sc)&&(o.night||o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000)){best=c;best.sc=sc}}
   }
