@@ -91,6 +91,7 @@ header .bt{font-size:18px;font-weight:700;color:var(--acc2);line-height:1.15;let
 header .bt span{color:var(--acc)}
 #net{font-size:12px;border-radius:99px;padding:5px 12px;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,255,255,.16);color:#fff}#net.busy::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#bfe5fb;animation:netp 1s ease-in-out infinite}#net.idle{background:rgba(255,255,255,.08);color:rgba(255,255,255,.8)}@keyframes netp{50%{opacity:.25}}
 @media(max-width:640px){#net{order:4;flex-basis:100%;max-width:none}}
+.logday{margin:14px 0 4px;font-size:14px}.loglist{list-style:none;padding:0;margin:0}.loglist li{display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--line,#e5e8ee);align-items:flex-start}.logt{font-variant-numeric:tabular-nums;color:#667;min-width:3em}.logv{font-size:11px;background:#e8f1fb;color:#1c5a96;border-radius:99px;padding:1px 7px;white-space:nowrap}.logm{flex:1}.logb{display:block;font-size:12.5px;color:#556;margin-top:2px}mark{background:#ffe48a;padding:0 1px}
 header .ver{font-size:11px;font-weight:500;opacity:.7;margin-left:4px;letter-spacing:.02em}
 header .bs{font-size:12px;color:var(--mut);letter-spacing:.02em}
 header label.note{font-size:12px;color:var(--mut)}
@@ -243,6 +244,7 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
   <button data-tab="lift"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9 6a3 3 0 1 1 6 0h-1.6a1.4 1.4 0 1 0-2.8 0z"/><path d="M6.2 8h11.6l2.6 13H3.6z"/><path d="M9.5 15.5h5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><span>Tragkraft</span></button>
   <button data-tab="setup"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 4.5-.1-2-2.3-.5a7 7 0 0 0-.8-1.9l1.3-2-1.4-1.4-2 1.3a7 7 0 0 0-1.9-.8L13.3 3h-2l-.5 2.3a7 7 0 0 0-1.9.8l-2-1.3L5.5 6.2l1.3 2a7 7 0 0 0-.8 1.9L3.7 10.6v2l2.3.5c.2.7.4 1.3.8 1.9l-1.3 2 1.4 1.4 2-1.3c.6.4 1.2.6 1.9.8l.5 2.3h2l.5-2.3c.7-.2 1.3-.4 1.9-.8l2 1.3 1.4-1.4-1.3-2c.4-.6.6-1.2.8-1.9z"/></svg><span>Einstellungen</span></button>
   <button data-tab="annahmen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M12 10.5v6.5M12 7.2v.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><span>Annahmen &amp; Grenzen</span></button>
+  <button data-tab="log" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg><span>Log</span></button>
 </nav>
 <main>
   <section id="t-region">
@@ -283,6 +285,7 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
   <section id="t-lift" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9 6a3 3 0 1 1 6 0h-1.6a1.4 1.4 0 1 0-2.8 0z"/><path d="M6.2 8h11.6l2.6 13H3.6z"/><path d="M9.5 15.5h5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><div class="ptx"><h1>Tragkraft</h1><p>Ballon, Flaschen, Gewichte – Wetter automatisch.</p></div><ol class="psteps"><li>Wetter aus dem Modell (automatisch)</li><li>Ballon und Flaschen</li><li>Besatzung und Gewichte</li><li>Ergebnis prüfen</li></ol></div><div id="l-main"></div></section>
   <section id="t-setup" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 4.5-.1-2-2.3-.5a7 7 0 0 0-.8-1.9l1.3-2-1.4-1.4-2 1.3a7 7 0 0 0-1.9-.8L13.3 3h-2l-.5 2.3a7 7 0 0 0-1.9.8l-2-1.3L5.5 6.2l1.3 2a7 7 0 0 0-.8 1.9L3.7 10.6v2l2.3.5c.2.7.4 1.3.8 1.9l-1.3 2 1.4 1.4 2-1.3c.6.4 1.2.6 1.9.8l.5 2.3h2l.5-2.3c.7-.2 1.3-.4 1.9-.8l2 1.3 1.4-1.4-1.3-2c.4-.6.6-1.2.8-1.9z"/></svg><div class="ptx"><h1>Einstellungen</h1><p>Regeln und Grenzen für alle Rechnungen.</p></div><ol class="psteps"><li>Wolkenregel</li><li>Fahrtgrenzen Heissluft</li><li>Fahrtgrenzen Gas</li></ol></div><div id="s-main"></div></section>
   <section id="t-annahmen" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M12 10.5v6.5M12 7.2v.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><div class="ptx"><h1>Annahmen &amp; Grenzen</h1><p>Was das Tool annimmt.</p></div></div><div id="info-main"></div></section>
+  <section id="t-log" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg><div class="ptx"><h1>Log</h1><p>Was wurde wann geändert.</p></div></div><div id="log-main"></div></section>
 </main>
 <footer class="bb"><img src="logo_full.png" alt="Blaser swiss – worldwide since 1989"><div><b>Blaser Ballooning</b> · Blaser Swisslube, Hasle-Rüegsau<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.</div></footer>
 <script src="net.js"></script>
@@ -300,5 +303,6 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
 <script src="fog.js"></script>
 <script src="praxis.js"></script>
 <script src="land.js"></script>
+<script src="log.js"></script>
 </body>
 </html>

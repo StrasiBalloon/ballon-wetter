@@ -44,7 +44,7 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js','log.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
@@ -145,6 +145,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const A=F.analyse(S,ev),c=F.cellsFor(S,ev),H=F.html(S,ev);
    ok(A&&A.site.lv===2&&Math.abs(A.top-1046)<20&&A.free.length>0&&A.alts.length>0&&A.alts.every(x=>x.d<=30)&&A.clearAt>ev.start,'Nebel: Startplatz im Nebel, Obergrenze, freie Gebiete, Alternativen ≤ 30 km');
    ok(c&&c.cells.length===P.length&&c.circle.km===30&&/Nebelobergrenze ≈ <b>1050 m/.test(H)&&/Startplatz im Umkreis/.test(H)&&/Nebelfreie Gebiete/.test(H)&&/frei ab/.test(H),'Nebel: Karte und Text')}
+  {const G=window.BWLOG;await G.load();G.L.q='nebel';G.render();const H=document.querySelector('#log-list').innerHTML,n=document.querySelector('#log-n').textContent;
+   G.L.q='';G.render();const all=document.querySelector('#log-list').innerHTML;
+   ok(G.L.all.length>40&&/<mark>Nebel<\/mark>/.test(H)&&/^\d+ von \d+/.test(n)&&+n.split(' ')[0]<G.L.all.length&&all.indexOf('2026-12-03')<0&&/Do 03\.12\.2026/.test(all)&&all.indexOf('Fr 04.12.2026')<all.indexOf('Do 03.12.2026'),'Log: chronologisch, Suche ('+n+')')}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
