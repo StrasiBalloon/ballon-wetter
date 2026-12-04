@@ -63,11 +63,13 @@ function cellsFor(S,ev){if(!S||!ev||!risk(ev))return null;const A=analyse(S,ev);
   return{cells:A.cells.map(c=>({lat:c.lat,lon:c.lon,dlat:G.dl,dlon:G.dn,color:c.lv===2?'rgba(120,120,130,.42)':c.lv===1?'rgba(230,170,40,.30)':'rgba(30,150,80,.26)'})),
     circle:{lat:S.lat,lon:S.lon,km:R_KM}}}
 function html(S,ev){
-  if(!S||!ev||!risk(ev))return'';
+  if(!S||!ev)return'';
+  if(!risk(ev))return'<div class="note" style="margin:4px 2px 10px">Nebel '+W.fDay(ev.start)+' '+(W.Q.win==='am'?'Morgen':'Abend')+': keine Nebelgefahr.</div>';
   const fd=Math.min(8,(W.Q.day||0)+2),k=key(S,fd);
-  if(!FOG[k]){load(S,fd);return'<div class="card"><h2>Nebel</h2><div class="note">Nebelgefahr – lade Nebelschicht im Umkreis von '+R_KM+' km …</div></div>'}
-  if(FOG[k].busy)return'<div class="card"><h2>Nebel</h2><div class="note">Lade Nebelschicht im Umkreis von '+R_KM+' km …</div></div>';
-  if(FOG[k].err)return'<div class="card"><h2>Nebel</h2><div class="box l1">Nebeldaten nicht geladen: '+esc(FOG[k].err)+'</div></div>';
+  const hd='<div class="card"><h2>Nebel · '+W.fDay(ev.start)+' '+(W.Q.win==='am'?'Morgen':'Abend')+'</h2>';
+  if(!FOG[k]){load(S,fd);return hd+'<div class="note">Nebelgefahr – lade Nebelschicht im Umkreis von '+R_KM+' km …</div></div>'}
+  if(FOG[k].busy)return hd+'<div class="note">Lade Nebelschicht im Umkreis von '+R_KM+' km …</div></div>';
+  if(FOG[k].err)return hd+'<div class="box l1">Nebeldaten nicht geladen: '+esc(FOG[k].err)+'</div></div>';
   const A=analyse(S,ev),f=A.site,hm=W.fHM;
   const lvTxt=x=>x.above?'über dem Nebel':x.lv===2?(x.ground?'Nebel am Boden':'Decke tief, Basis '+r10(Math.max(0,x.base-(x.elev!=null?x.elev:0)))+' m ü. G.'):x.lv===1?'knapp':x.base!=null&&x.top!=null?'Hochnebel darüber':'frei';
   let h='<div class="card"><h2>Nebel · '+W.fDay(ev.start)+' '+(W.Q.win==='am'?'Morgen':'Abend')+'</h2>';
