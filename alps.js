@@ -45,7 +45,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     if(!ST.air)throw new Error('Luftraumdaten (airspace.json) nicht geladen – Berechnung ohne Luftraum wäre irreführend.');
     const E=eastOn(),lons=E?GRID.lons.concat(GRID_E):GRID.lons,gk=P.model+(E?'|E':'')+'|'+Math.min(8,(+P.days||3)+1);REFS=E?REFS0.concat(REFS_E):REFS0;
     if(E)await ensureDemEast();
-    if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,!FINEA,Math.min(8,(+P.days||3)+1));
+    if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,!FINEA,Math.min(8,(+P.days||3)+1),'Alpenüberquerung');
     A.gk=gk;const F=A.grid[gk];if(F.tv0===Infinity)throw new Error('Das gewählte Modell liefert keine Höhenwinde.');
     try{A.foehn=await foehnIdx()}catch(e){A.foehn=null}
     if(!ST.surf)await W.loadSurface().catch(()=>{});
@@ -254,7 +254,7 @@ async function boot(){
   getJSON('basemap.json').then(j=>{ST.base=j;MD.setBase(j)}).then(()=>getJSON('basemap_eu.json')).then(j=>MD.setBaseEU&&MD.setBaseEU(j)).catch(()=>{});
   getJSON('osm_ch.json').then(j=>MD.setOSM(j)).catch(()=>{});
   getJSON('airspace.json').then(j=>{ST.air={zones:j.zones,stand:j.stand,src:'eingebauter Stand'};MD.setAir(j.zones);renderInfo();render()}).catch(()=>{ST.air=null;render()});
-  try{W.MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null}catch(e){W.MCP=null}
+  try{W.MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null;if(W.MCP&&window.BWNET)W.MCP=window.BWNET.mcp(W.MCP)}catch(e){W.MCP=null}
   W.loadRegion();autoAll();
   try{W.DL=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(e){}
 }
@@ -262,7 +262,7 @@ async function boot(){
    Alpenüberquerung, Weitfahrt (Hasle, Schweiz, Frankreich, Deutschland), Eco Flight und Gasballon – gerechnet wird erst auf Knopfdruck.
    Die Daten liegen im gemeinsamen Speicher; nur der Admin holt nach Ablauf frische Daten. */
 async function prefetchA(){const E=eastOn(),lons=E?GRID.lons.concat(GRID_E):GRID.lons,fd=Math.min(8,(+P.days||3)+1),gk=P.model+(E?'|E':'')+'|'+fd;
-  if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,!FINEA,fd);A.gk=gk}
+  if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,!FINEA,fd,'Alpenüberquerung');A.gk=gk}
 async function autoAll(){try{
   const P0=await W.proxyOK();if(!P0)return;const day=new Date().toISOString().slice(0,10),k='bwAuto|'+(P0.user||'-');
   if(W.LS.get(k)===day)return;W.LS.set(k,day);W.newAct('auto-'+day);

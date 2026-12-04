@@ -89,6 +89,8 @@ header .brand{display:flex;align-items:center;gap:12px;min-width:0}
 header .logo{height:46px;width:auto;display:block}
 header .bt{font-size:18px;font-weight:700;color:var(--acc2);line-height:1.15;letter-spacing:.01em}
 header .bt span{color:var(--acc)}
+#net{font-size:12px;border-radius:99px;padding:5px 12px;max-width:46%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(255,255,255,.16);color:#fff}#net.busy::before{content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#bfe5fb;animation:netp 1s ease-in-out infinite}#net.idle{background:rgba(255,255,255,.08);color:rgba(255,255,255,.8)}@keyframes netp{50%{opacity:.25}}
+@media(max-width:640px){#net{order:4;flex-basis:100%;max-width:none}}
 header .ver{font-size:11px;font-weight:500;opacity:.7;margin-left:4px;letter-spacing:.02em}
 header .bs{font-size:12px;color:var(--mut);letter-spacing:.02em}
 header label.note{font-size:12px;color:var(--mut)}
@@ -226,6 +228,7 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
 <header>
   <div class="brand"><img class="logo" src="logo_mark.png" alt="Blaser Ballooning"><div><div class="bt">Blaser <span>Ballooning</span> <small id="ver" class="ver"></small></div><div class="bs">Wetter &amp; Fahrtplanung · Hasle-Rüegsau</div></div></div>
   <div id="stat">Starte …</div>
+  <div id="net" hidden></div>
 </header>
 <div id="donatebox" hidden></div>
 <div class="bandline"></div>
@@ -281,6 +284,7 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
   <section id="t-annahmen" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M12 10.5v6.5M12 7.2v.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><div class="ptx"><h1>Annahmen &amp; Grenzen</h1><p>Was das Tool annimmt.</p></div></div><div id="info-main"></div></section>
 </main>
 <footer class="bb"><img src="logo_full.png" alt="Blaser swiss – worldwide since 1989"><div><b>Blaser Ballooning</b> · Blaser Swisslube, Hasle-Rüegsau<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.</div></footer>
+<script src="net.js"></script>
 <script src="oa.js"></script>
 <script src="core.js"></script>
 <script src="map.js"></script>

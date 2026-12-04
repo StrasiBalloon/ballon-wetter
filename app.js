@@ -1,5 +1,5 @@
 /* Versionsnummer: bei jeder Veröffentlichung erhöhen (auch C in sw.js). */
-window.BW_VER={v:'2.1.1',d:'2026-12-03'};
+window.BW_VER={v:'2.2.0',d:'2026-12-03'};
 /* Ballon-Wetter – Daten laden, Oberfläche. Rechenkern: core.js (B), Karte: map.js (VMap, MapData). */
 (function(){
 'use strict';
@@ -342,8 +342,8 @@ async function omBudget(url){
 }
 function omUrl(url){if(!SET.omKey)return url;try{const u=new URL(url);if(u.hostname!=='api.open-meteo.com')return url;u.hostname='customer-api.open-meteo.com';u.searchParams.set('apikey',SET.omKey);return u.toString()}catch(e){return url}}
 const mem=new Map(),TTL=40*60000;
-function om(url,ttl){
-  ttl=ttl||TTL;const c=mem.get(url);if(c&&Date.now()-c.t<ttl)return c.p;
+function om(url,ttl,label){
+  if(label&&window.BWNET)window.BWNET.hint(url,label);ttl=ttl||TTL;const c=mem.get(url);if(c&&Date.now()-c.t<ttl)return c.p;
   const p=(async()=>{
     const s=LS.get('bw2c|'+url);let old=null,oldT=0;if(s){const i=s.indexOf('|'),t=+s.slice(0,i);try{old=JSON.parse(s.slice(i+1));oldT=t}catch(e){}if(old&&Date.now()-t<ttl)return old}
     let raw;try{for(let k=0;;k++){const u=omUrl(url);await omBudget(u);raw=await qGen(()=>scrape(u,k?0:600000,'Open-Meteo Wetterdaten für ein Ballonfahrt-Planungstool abrufen'));
@@ -443,14 +443,14 @@ async function loadProfile(s){
 const inClaude=()=>!!(window.claude&&window.claude.use);
 const regGrid=()=>{const f=!inClaude(),n=f?6:2,sy=f?0.075:0.2,sx=f?0.1125:0.3,dy=[],dx=[];for(let k=-n;k<=n;k++){dy.push(+(k*sy).toFixed(4));dx.push(+(k*sx).toFixed(4))}return{dy,dx,n:2*n+1,km:Math.round(sy*111),ext:Math.round(n*sy*111)}};
 /* feines Windfeld: grosse Raster werden in Pakete zu höchstens 60 Punkten aufgeteilt und parallel geladen (max. 4 gleichzeitig) */
-async function fetchField(lats,lons,model,pl,rowsOnly,fd){
+async function fetchField(lats,lons,model,pl,rowsOnly,fd,label){
   const pts=[];for(const a of lats)for(const b of lons)pts.push([a,b]);const nx=lons.length;
   let S;
   if(pts.length>60){const CH=[];for(let i=0;i<pts.length;i+=60)CH.push(pts.slice(i,i+60));const out=new Array(CH.length);let k=0;
-    await Promise.all([0,1,2,3].map(async()=>{while(k<CH.length){const i=k++;const r=B.parseOM(await om(B.urlField(CH[i],model,pl,fd)));if(r.length!==CH[i].length)throw{code:'parse',message:'Windfeld unvollständig'};out[i]=r}}));
+    await Promise.all([0,1,2,3].map(async()=>{while(k<CH.length){const i=k++;const r=B.parseOM(await om(B.urlField(CH[i],model,pl,fd),0,label));if(r.length!==CH[i].length)throw{code:'parse',message:'Windfeld unvollständig'};out[i]=r}}));
     S=[].concat(...out);const rows=[];for(let y=0;y<lats.length;y++)rows.push(S.slice(y*nx,y*nx+nx));return B.buildField(rows,lats,lons,pl)}
-  try{if(rowsOnly)throw{code:'parse'};S=B.parseOM(await om(B.urlField(pts,model,pl,fd)));if(S.length!==pts.length)throw{code:'parse',message:'unvollständig'}}
-  catch(e){if(e.code!=='parse')throw e;const rs=await Promise.all(lats.map((_,y)=>om(B.urlField(pts.slice(y*nx,y*nx+nx),model,pl,fd)).then(B.parseOM)));S=[];for(const r of rs){if(r.length!==nx)throw{code:'parse',message:'Antwort unvollständig'};S=S.concat(r)}}
+  try{if(rowsOnly)throw{code:'parse'};S=B.parseOM(await om(B.urlField(pts,model,pl,fd),0,label));if(S.length!==pts.length)throw{code:'parse',message:'unvollständig'}}
+  catch(e){if(e.code!=='parse')throw e;const rs=await Promise.all(lats.map((_,y)=>om(B.urlField(pts.slice(y*nx,y*nx+nx),model,pl,fd),0,label).then(B.parseOM)));S=[];for(const r of rs){if(r.length!==nx)throw{code:'parse',message:'Antwort unvollständig'};S=S.concat(r)}}
   const rows=[];for(let y=0;y<lats.length;y++)rows.push(S.slice(y*nx,y*nx+nx));
   return B.buildField(rows,lats,lons,pl);
 }
@@ -459,7 +459,7 @@ async function loadFields(g){
   const RG=regGrid(),lats=RG.dy.map(d=>+(g.lat+d).toFixed(4)),lons=RG.dx.map(d=>+(g.lon+d).toFixed(4));
   loadMB(g);
   await Promise.all(MODELS.filter(m=>m[0]!=='mb').map(async m=>{
-    try{const F=await fetchField(lats,lons,m[0],B.PL_REG);fd.m[m[0]]=F.tv0===Infinity?{err:'keine Höhenwinde verfügbar'}:F}catch(e){fd.m[m[0]]={err:errText(e)}}
+    try{const F=await fetchField(lats,lons,m[0],B.PL_REG,false,undefined,'Region');fd.m[m[0]]=F.tv0===Infinity?{err:'keine Höhenwinde verfügbar'}:F}catch(e){fd.m[m[0]]={err:errText(e)}}
     renderTraj();
   }));
   fd.busy=false;renderTraj();

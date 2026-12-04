@@ -19,10 +19,11 @@ const FINEW=!(window.claude&&window.claude.use),rngW=(a,b,s)=>{const r=[];for(le
 const WGRID=FINEW?{lats:rngW(43.5,51.5,0.5),lons:rngW(2,14,0.75)}:{lats:[43.5,44.5,45.5,46.5,47.5,48.5,49.5,50.5,51.5],lons:[2,3.5,5,6.5,8,9.5,11,12.5,14]},WPL=[950,925,900,850,800,700,600];
 /* Gasballon-Feld Europa: auf der eigenen Seite 1,5° × 2° (17 × 22 Punkte), im Claude-Artefakt grob 3° × 3,5° */
 const GGRID=FINEW?{lats:rngW(38,62,1.5),lons:rngW(-10,32,2)}:{lats:[38,41,44,47,50,53,56,59,62],lons:[-10,-6.5,-3,0.5,4,7.5,11,14.5,18,21.5,25,28.5,32]},GPL=[950,925,850,700,600,500];
-async function grid(G,pl,agl,extra,fd,model){
+async function grid(G,pl,agl,extra,fd,model,label){
+  const lab=label||(G===GGRID?'Gasballon':G===WGRID?'Weitfahrt':G===CGRID?'Weitfahrt Schweiz':G===RGRID.fr?'Weitfahrt Frankreich':G===RGRID.de?'Weitfahrt Deutschland':'');
   const rows=[];for(let y=0;y<G.lats.length;y+=3){const la=G.lats.slice(y,y+3),pts=[];for(const a of la)for(const b of G.lons)pts.push([a,b]);
     const vars=(agl?B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat():[]).concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa','cloud_cover_'+p+'hPa']).flat()).concat(extra||[]);
-    const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'})));
+    const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'}),0,lab));
     if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig'};for(let k=0;k<la.length;k++)rows.push(S.slice(k*G.lons.length,(k+1)*G.lons.length))}
   return B.buildField(rows,G.lats,G.lons,pl);
 }
@@ -454,7 +455,7 @@ async function robust(sel){const r=DET[sel],box=$('#rob-'+sel.slice(1));if(!r||!
   const gas=r.kind==='gas',G=gas?GGRID:WGRID,pl=gas?GPL:WPL,p=r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:(q.ft||0)*FT}));
   const S=planSegs(p),segs=S.map(s=>({t0:s.t0,t1:s.t1,z:s.z}));segs[segs.length-1].t1=p[p.length-1].t+1;const l0=p[0],le=p[p.length-1],D0=B.distG(l0.lat,l0.lon,le.lat,le.lon),rows=[];
   for(const[m,n]of RMOD){box.innerHTML='<div class="note">Lade '+n+' …</div>';const k=m+'|'+(gas?'g':'w');
-    try{if(!RFLD[k])RFLD[k]=await grid(G,pl,!gas,null,8,m);const e=B.replay(RFLD[k],l0.lat,l0.lon,segs,le.t);rows.push({n,e,d:B.distG(l0.lat,l0.lon,e.lat,e.lon),off:B.distG(le.lat,le.lon,e.lat,e.lon),out:e.out})}
+    try{if(!RFLD[k])RFLD[k]=await grid(G,pl,!gas,null,8,m,'Modellvergleich');const e=B.replay(RFLD[k],l0.lat,l0.lon,segs,le.t);rows.push({n,e,d:B.distG(l0.lat,l0.lon,e.lat,e.lon),off:B.distG(le.lat,le.lon,e.lat,e.lon),out:e.out})}
     catch(err){rows.push({n,err:W.errText(err)})}}
   const ok=rows.filter(x=>x.d!=null&&!x.out),good=ok.filter(x=>x.d>=0.8*D0).length;
   box.innerHTML='<h3>Steuerplan in anderen Modellen</h3><div class="tw"><table><tr><th>Modell</th><th>Endpunkt</th><th>Distanz</th><th>Abstand zum geplanten Landeort</th></tr><tr><td><b>Plan</b></td><td>'+placeTxt(le.lat,le.lon)+'</td><td><b>'+Math.round(D0)+' km</b></td><td>–</td></tr>'+

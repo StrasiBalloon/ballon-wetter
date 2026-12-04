@@ -44,7 +44,7 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','praxis.js','land.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','praxis.js','land.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
@@ -127,6 +127,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   $('#t-alpen').fire('change',{target:{dataset:{p:'maxH'},value:'3'}});ok(W.SET.A.maxH===3,'Parameter änderbar');
   tabs[1].onclick();tabs[2].onclick();{const ih=$('#info-main').innerHTML;ok(/Nicht zur alleinigen Flugplanung/.test(ih)&&/CC BY-NC/.test(ih)&&/Kartenkacheln/.test(ih),'Tab Annahmen & Grenzen')}
   {const v=(global.window||{}).BW_VER||{};const e=$('#ver');const sw=require('fs').readFileSync(require('path').join(__dirname,'..','sw.js'),'utf8');ok(/^\d+\.\d+\.\d+$/.test(v.v||'')&&e&&e.textContent==='v'+v.v&&/Version \d/.test($('#info-main').innerHTML)&&sw.includes("'bw-"+v.v+"'"),'Versionsnummer sichtbar, = Offline-Speicher')}
+  {const N=window.BWNET,c=u=>(N.classify(u)||{}).k||'';const L=N.log();
+   ok(N&&L.length>5&&L.some(l=>/Windfeld|Höhenprofil/.test(l))&&!L.some(l=>/undefined|NaN/.test(l)),'Ladeanzeige protokolliert Abrufe ('+L.length+', z. B. '+(L.find(l=>/Windfeld/.test(l))||L[0])+')');
+   ok(/Nebel/.test(c(B.urlLanding([[47,7.6]])))&&/Bodenwetter Startplätze/.test(c(B.urlSurface([{lat:47,lon:7.6}])))&&c(B.urlField([[47,7],[47,8]],'icon_d2',[850],2))==='Windfeld ICON-D2'
+     &&/Lufträume Europa/.test(c('airspace_eu.json'))&&/Messstationen/.test(c('/api/get?url='+encodeURIComponent('https://ballonfrieden.ch/wetterstationen/api.php?a=latest')))&&/Damalige Prognose/.test(c('https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=1&hourly=wind_speed_850hPa'))
+     &&/Geländehöhen/.test(c('https://api.open-meteo.com/v1/elevation?latitude=1,2&longitude=3,4')),'Ladeanzeige benennt Abrufe');
+   N.hint('https://api.open-meteo.com/v1/forecast?latitude=1,2&hourly=wind_speed_850hPa&models=ecmwf_ifs025','Gasballon');
+   ok(c('https://customer-api.open-meteo.com/v1/forecast?latitude=1,2&hourly=wind_speed_850hPa&models=ecmwf_ifs025&apikey=X')==='Gasballon – Windfeld ECMWF','Ladeanzeige: Zweck je Rechnung')}
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
   ok(!/NaN/.test(($('#a-foot').innerHTML.match(/<svg[\s\S]*?<\/svg>/)||[''])[0]),'Höhenprofil-SVG ohne NaN');

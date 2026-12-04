@@ -84,7 +84,7 @@ function ecoSim(F,o){
 /* ---------- Ablauf ---------- */
 async function field(fd){
   const G=ecoGrid(),k='e'+fd+'|'+G.lats[0]+'|'+G.lons[0];if(ST.F&&ST.Fk===k&&Date.now()-ST.Fat<45*60000)return ST.F;
-  ST.F=await window.BWF.grid(G,EPL,true,EXTRA,fd);ST.Fk=k;ST.Fat=Date.now();return ST.F;
+  ST.F=await window.BWF.grid(G,EPL,true,EXTRA,fd,undefined,'Eco Flight');ST.Fk=k;ST.Fat=Date.now();return ST.F;
 }
 function starts(){
   const E=SET.eco,now=Date.now(),out=[];
