@@ -134,6 +134,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      &&/Geländehöhen/.test(c('https://api.open-meteo.com/v1/elevation?latitude=1,2&longitude=3,4')),'Ladeanzeige benennt Abrufe');
    N.hint('https://api.open-meteo.com/v1/forecast?latitude=1,2&hourly=wind_speed_850hPa&models=ecmwf_ifs025','Gasballon');
    ok(c('https://customer-api.open-meteo.com/v1/forecast?latitude=1,2&hourly=wind_speed_850hPa&models=ecmwf_ifs025&apikey=X')==='Gasballon – Windfeld ECMWF','Ladeanzeige: Zweck je Rechnung')}
+  ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
   ok(!/NaN/.test(($('#a-foot').innerHTML.match(/<svg[\s\S]*?<\/svg>/)||[''])[0]),'Höhenprofil-SVG ohne NaN');

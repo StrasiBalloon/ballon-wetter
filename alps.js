@@ -224,11 +224,13 @@ function renderInfo(){
 }
 
 /* ---------- Start ---------- */
+let BOOTED=false,CUR='region';
 function showTab(id){
-  if(!['region','alpen','weit','eco','gas','nach','lift','setup','annahmen'].includes(id))id='region';
+  if(!['region','alpen','weit','eco','gas','nach','lift','setup','annahmen'].includes(id))id='region';CUR=id;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
   ['region','alpen','weit','eco','gas','nach','lift','setup','annahmen'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
   if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA)W.mapA.resize();if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='nach'&&W.mapN){W.mapN.resize();window.BWN&&window.BWN.render()}if(id==='eco'&&W.mapE){W.mapE.resize();window.BWE&&window.BWE.render()}if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
+  if(BOOTED)tabLoad(id);
 }
 async function getJSON(f){const r=await fetch(f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()}
 W.sortRender.alp=()=>render();
@@ -255,22 +257,16 @@ async function boot(){
   getJSON('osm_ch.json').then(j=>MD.setOSM(j)).catch(()=>{});
   getJSON('airspace.json').then(j=>{ST.air={zones:j.zones,stand:j.stand,src:'eingebauter Stand'};MD.setAir(j.zones);renderInfo();render()}).catch(()=>{ST.air=null;render()});
   try{W.MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null;if(W.MCP&&window.BWNET)W.MCP=window.BWNET.mcp(W.MCP)}catch(e){W.MCP=null}
-  W.loadRegion();autoAll();
+  BOOTED=true;tabLoad(CUR);
   try{W.DL=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(e){}
 }
-/* Beim ersten Öffnen des Tages (eigene Seite mit Zwischenserver) lädt das Tool einmal automatisch alle Wetterdaten: Windfelder für
-   Alpenüberquerung, Weitfahrt (Hasle, Schweiz, Frankreich, Deutschland), Eco Flight und Gasballon – gerechnet wird erst auf Knopfdruck.
-   Die Daten liegen im gemeinsamen Speicher; nur der Admin holt nach Ablauf frische Daten. */
 async function prefetchA(){const E=eastOn(),lons=E?GRID.lons.concat(GRID_E):GRID.lons,fd=Math.min(8,(+P.days||3)+1),gk=P.model+(E?'|E':'')+'|'+fd;
   if(!A.grid[gk])A.grid[gk]=await W.fetchField(GRID.lats,lons,P.model,B.PL_ALP,!FINEA,fd,'Alpenüberquerung');A.gk=gk}
-async function autoAll(){try{
-  const P0=await W.proxyOK();if(!P0)return;const day=new Date().toISOString().slice(0,10),k='bwAuto|'+(P0.user||'-');
-  if(W.LS.get(k)===day)return;W.LS.set(k,day);W.newAct('auto-'+day);
-  await new Promise(r=>setTimeout(r,2500));
-  const steps=[['Alpenüberquerung',prefetchA],['Weitfahrt und Länder',()=>window.BWF&&window.BWF.prefetch()],['Eco Flight',()=>window.BWE&&window.BWE.prefetch()]];
-  for(const s of steps){try{W.stat('Erster Aufruf heute – lade Wetter: '+s[0]+' …');await s[1]()}catch(e){}}
-  W.stat('Wetterdaten für alle Reiter geladen – rechnen jetzt ohne weitere Abrufe.');
-}catch(e){}}
-window.BWA={foehnAt,A,run,render,judge,ranked,altChart,boot,autoAll};
+/* Beim Start lädt nur der geöffnete Reiter (auch über Lesezeichen, z. B. #gas). Die übrigen holen ihr Wetter beim ersten Öffnen (einmal je Sitzung). */
+const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegion()],alpen:['Alpenüberquerung',prefetchA],weit:['Weitfahrt',()=>window.BWF&&window.BWF.prefetchWeit()],eco:['Eco Flight',()=>window.BWE&&window.BWE.prefetch()],gas:['Gasballon',()=>window.BWF&&window.BWF.prefetchGas()]},TABDONE={};
+async function tabLoad(id){const T=TABPRE[id];if(!T||TABDONE[T[0]])return;TABDONE[T[0]]=1;
+  if(T[0]==='Region')return T[1]();
+  try{if(!await W.proxyOK())return;W.stat('Lade Wetter: '+T[0]+' …');await T[1]();W.stat(T[0]+': Wetter geladen.')}catch(e){TABDONE[T[0]]=0}}
+window.BWA={foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

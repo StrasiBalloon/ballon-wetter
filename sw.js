@@ -1,6 +1,6 @@
 /* Offline-Speicher: App-Dateien zuerst aus dem Speicher (im Hintergrund aktualisiert), Wetterabrufe zuerst übers Netz und bei
    fehlendem Netz die zuletzt geladene Antwort. So bleibt die gerechnete Fahrt im Korb ohne Netz verfügbar. */
-const C='bw-2.2.0'; // = BW_VER.v in app.js
+const C='bw-2.3.0'; // = BW_VER.v in app.js
 self.addEventListener('install',e=>{self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(self.clients.claim())});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
