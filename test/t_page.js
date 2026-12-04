@@ -44,7 +44,7 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','praxis.js','land.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
@@ -134,6 +134,17 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      &&/Geländehöhen/.test(c('https://api.open-meteo.com/v1/elevation?latitude=1,2&longitude=3,4')),'Ladeanzeige benennt Abrufe');
    N.hint('https://api.open-meteo.com/v1/forecast?latitude=1,2&hourly=wind_speed_850hPa&models=ecmwf_ifs025','Gasballon');
    ok(c('https://customer-api.open-meteo.com/v1/forecast?latitude=1,2&hourly=wind_speed_850hPa&models=ecmwf_ifs025&apikey=X')==='Gasballon – Windfeld ECMWF','Ladeanzeige: Zweck je Rechnung')}
+  {const F=window.BWFOG,W=window.BW,mk=(elev,o)=>{const h={temperature_2m:[2],dew_point_2m:[o.td!=null?o.td:1.8],relative_humidity_2m:[o.rh2],visibility:[o.vis],cloud_cover_low:[o.cl]};
+     for(const[p,z,rh]of[[950,540,o.r950||99],[925,760,o.r925||99],[900,990,97],[875,1220,60],[850,1460,40]]){h['geopotential_height_'+p+'hPa']=[z];h['relative_humidity_'+p+'hPa']=[rh];h['temperature_'+p+'hPa']=[0]}
+     return{elev,h,t:[0]}};
+   const g=F.layer(mk(550,{rh2:99,vis:300,cl:100}),0),a=F.layer(mk(1300,{rh2:70,vis:30000,cl:0,td:-5}),0,1300),st=F.layer(mk(550,{rh2:85,vis:20000,cl:90,td:-0.5,r925:95}),0);
+   ok(g.lv===2&&g.ground&&Math.abs(g.top-1046)<15&&a.lv===0&&st.lv===2&&!st.ground&&Math.abs(st.base-718)<15,'Nebel: Basis und Obergrenze aus dem Profil (Boden '+Math.round(g.top)+' m, Decke '+Math.round(st.base)+' m)');
+   const B=globalThis.B,S=W.S1('hasle'),ev=Object.assign({},B.evalWin(S,0,'am',W.SET.th),{spread:0.3}),fd=Math.min(8,(W.Q.day||0)+2),G=F.grid(S),t0=ev.start-3*3600000,T=Array.from({length:16},(_,i)=>t0+i*3600000);
+   const P=G.pts.map(([la,lo])=>{const hi=lo>S.lon+0.12,x=mk(hi?1350:560,hi?{rh2:70,vis:30000,cl:0,td:-5}:{rh2:99,vis:300,cl:100}),h={};for(const k in x.h)h[k]=T.map((_,i)=>hi||i<8?x.h[k][0]:(k==='relative_humidity_2m'?80:k==='visibility'?30000:k==='cloud_cover_low'?0:k==='dew_point_2m'?-3:x.h[k][0]));return{lat:la,lon:lo,elev:x.elev,h,t:T}});
+   W.Q.day=0;W.Q.win='am';F.FOG[S.id+'|'+S.lat.toFixed(3)+'|'+S.lon.toFixed(3)+'|'+fd]={P,G};
+   const A=F.analyse(S,ev),c=F.cellsFor(S,ev),H=F.html(S,ev);
+   ok(A&&A.site.lv===2&&Math.abs(A.top-1046)<20&&A.free.length>0&&A.alts.length>0&&A.alts.every(x=>x.d<=30)&&A.clearAt>ev.start,'Nebel: Startplatz im Nebel, Obergrenze, freie Gebiete, Alternativen ≤ 30 km');
+   ok(c&&c.cells.length===P.length&&c.circle.km===30&&/Nebelobergrenze ≈ <b>1050 m/.test(H)&&/Startplatz im Umkreis/.test(H)&&/Nebelfreie Gebiete/.test(H)&&/frei ab/.test(H),'Nebel: Karte und Text')}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
