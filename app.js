@@ -58,10 +58,12 @@ const FLEET0=[
   {id:'M-145',vol:4105,mtow:1436,bask:40,burn:24,env:167,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Ultramagic FM04 – Hülle Standardgewicht, bitte euer Gewicht eintragen',chk:1}];
 FLEET0.forEach(b=>b.typ=b.id);
 const o2Kg=n=>Math.ceil(Math.max(1,n)/2)*8;/* Sauerstoff: 8 kg für bis 2 Personen, 16 kg für 3–4 Personen an Bord */
-const fixBall=id=>FLEET0.some(b=>b.id===id)?id:(/B-70/.test(id)?'B-70':/B-55/.test(id)?'B-55':/M-14/.test(id)?'M-145':'M-120');
+/* eigene Heissluftballone (Einstellungen → Tragkraft): gleiche Felder wie die Flotte; Gasverbrauch nach Grösse */
+const fleet=()=>FLEET0.concat(((SET.hot&&SET.hot.custom)||[]).map(b=>Object.assign({vol:3000,mtow:1200,bask:40,burn:24,env:90,misc:10,cyl:{WK:2},o2:false,src:'eigener Ballon'},b,{gas:(+b.vol||3000)>2500?'M120':'B70',typ:b.id,own:1})));
+const fixBall=id=>fleet().some(b=>b.id===id)?id:(/B-70/.test(id)?'B-70':/B-55/.test(id)?'B-55':/M-14/.test(id)?'M-145':'M-120');
 SET.hot=Object.assign({ball:'M-120',res:20,useFuel:false,fleet:{},cyl:{}},SET.hot);SET.hot.ball=fixBall(SET.hot.ball);if(SET.hot.fleet&&SET.hot.fleet['M-140']){SET.hot.fleet['M-145']=SET.hot.fleet['M-140'];delete SET.hot.fleet['M-140']}
 SET.lift=Object.assign({ball:'M-120',mix:null,fill:100,pilot:100,pax:'',bag:7,qnh:1013,hLow:1000,tLow:8.5,hHigh:2000,tHigh:2,hmax:2000,tenv:80,dur:2,auto:true},SET.lift);SET.lift.ball=fixBall(SET.lift.ball);
-const ballOf=id=>{const b=FLEET0.find(x=>x.id===id)||FLEET0[2],o=(SET.hot.fleet||{})[b.id]||{};return Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)})};
+const ballOf=id=>{const F=fleet(),b=F.find(x=>x.id===id)||FLEET0[2],o=(SET.hot.fleet||{})[b.id]||{};return Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)})};
 const cylOf=k=>Object.assign({},CYL0[k]||CYL0.WK,(SET.hot.cyl||{})[k]||{});
 const isaP=h=>101325*Math.pow(1-2.25577e-5*h,5.25588);
 /* Rechenweg wie Blatt „Tragkraft“: Temperaturgradient aus zwei Höhen, Luftdruck aus QNH, Dichte 0,3485·p/T,
@@ -922,7 +924,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});

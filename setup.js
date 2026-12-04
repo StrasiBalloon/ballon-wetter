@@ -38,7 +38,7 @@ function freiLoad(){frei(null)}
 function renderLift(){
   const el=$('#l-main');if(!el)return;
   const G=SET.gas||{},FAR=window.FAR,key=W.liftKey(),X=W.liftFor(key),R=X.R,L=X.o,WX=X.WX,eco=X.o.lp==='eco',E=SET.eco||{};
-  const FL=W.FLEET0.map(b=>W.ballOf(b.id)),f0=x=>Math.round(x),CK=['WK','VA70'];
+  const FL=W.fleet().map(b=>W.ballOf(b.id)),f0=x=>Math.round(x),CK=['WK','VA70'];
   const fv=(b,k,st,w)=>'<input type="number" step="'+st+'" data-fv="'+b.id+'|'+k+'" value="'+b[k]+'" style="width:'+(w||62)+'px">';
   const cv=(b,k)=>'<input type="number" min="0" step="1" data-fv="'+b.id+'|cyl.'+k+'" value="'+(+b.cyl[k]||0)+'" style="width:48px">';
   const burnSel=b=>'<select data-fv="'+b.id+'|burn" style="width:175px">'+[[15,'BMK-008 einfach 15 kg'],[24,'MK-32 doppelt 24 kg']].concat([15,24].includes(+b.burn)?[]:[[b.burn,b.burn+' kg']]).map(o=>'<option value="'+o[0]+'"'+(+b.burn===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
@@ -56,7 +56,7 @@ function renderLift(){
      :'<div class="note">'+(SET.lift.auto===false?'Handwerte aktiv:':'Noch keine Wetterdaten – Handwerte:')+'</div><div class="grid2">'+lnum('qnh','QNH Startplatz (hPa)',1)+lnum('hLow','Höhe 1 (ü. M.)',10)+lnum('tLow','Temperatur Höhe 1 (°C)',0.5)+lnum('hHigh','Höhe 2 (ü. M.)',50)+lnum('tHigh','Temperatur Höhe 2 (°C)',0.5)+'</div>')+'</div>';
 
   /* 2 Ballon und Flaschen */
-  if(eco){const fl=W.FLEET0.map(b=>b.id);
+  if(eco){const fl=W.fleet().map(b=>b.id);
     h+='<div class="card"><h2><span class="stn">2</span>Ballon und Flaschen – Eco Flight</h2><div class="grid2"><label>Ballon<select data-eco="ball" data-str="1">'+fl.map(id=>'<option'+(id===E.ball?' selected':'')+'>'+id+'</option>').join('')+'</select></label>'+
       '<label>Brenner<select data-eco="burner"><option value="15"'+(+E.burner===15?' selected':'')+'>Single BMK-008 (15 kg)</option><option value="24"'+(+E.burner===24?' selected':'')+'>Doppel MK-32 (24 kg)</option></select></label>'+
       '<label>Worthington<input type="number" min="0" step="1" data-eco="wk" value="'+(+R.mix.WK||0)+'"></label><label>V70<input type="number" min="0" step="1" data-eco="v70" value="'+(+R.mix.VA70||0)+'"></label>'+
@@ -65,14 +65,14 @@ function renderLift(){
   }else{
     h+='<div class="card"><h2><span class="stn">2</span>Ballon und Flaschen</h2><div class="tw"><table><tr><th>aktiv</th><th>Typ</th><th>Volumen (m³)</th><th>max. Abfluggewicht (kg)</th><th>Hülle (kg)</th><th>Korb (kg)</th><th>Brenner</th><th>Kleinmaterial (kg)</th><th>Worthington</th><th>V70</th><th>Sauerstoff</th><th>Rüstmasse mit vollen Flaschen (kg)</th><th></th></tr>'+
       FL.map(b=>{const fm=Object.keys(b.cyl).reduce((a,k)=>{const c=W.cylOf(k);return a+(+b.cyl[k]||0)*(c.kg+c.empty)},0);
-        return'<tr'+(SET.lift.ball===b.id?' class="sel"':'')+'><td><input type="radio" name="hotball" data-hball="'+b.id+'"'+(SET.lift.ball===b.id?' checked':'')+'></td><td><b>'+b.id+'</b></td><td>'+fv(b,'vol',10,72)+'</td><td>'+fv(b,'mtow',1,70)+'</td><td>'+fv(b,'env',1)+'</td><td>'+fv(b,'bask',1)+'</td><td>'+burnSel(b)+'</td><td>'+fv(b,'misc',1,60)+'</td><td>'+cv(b,'WK')+'</td><td>'+cv(b,'VA70')+'</td><td><input type="checkbox" data-fo2="'+b.id+'"'+(b.o2?' checked':'')+'> ja</td><td>'+f0(b.env+b.bask+b.burn+b.misc+fm)+(b.o2?' + O₂':'')+'</td><td class="note">'+(b.src?esc(b.src):'')+(SET.hot.fleet&&SET.hot.fleet[b.id]?' <button data-freset="'+b.id+'">Standard</button>':'')+'</td></tr>'}).join('')+
-      '</table></div><div class="row" style="margin-top:8px"><b>An Bord'+(SET.lift.mix||SET.lift.o2!=null?' <span class="note">(abweichend vom Typ)</span>':'')+':</b>'+
+        return'<tr'+(SET.lift.ball===b.id?' class="sel"':'')+'><td><input type="radio" name="hotball" data-hball="'+b.id+'"'+(SET.lift.ball===b.id?' checked':'')+'></td><td>'+(b.own?'<input type="text" data-fname="'+esc(b.id)+'" value="'+esc(b.id)+'" style="width:110px">':'<b>'+b.id+'</b>')+'</td><td>'+fv(b,'vol',10,72)+'</td><td>'+fv(b,'mtow',1,70)+'</td><td>'+fv(b,'env',1)+'</td><td>'+fv(b,'bask',1)+'</td><td>'+burnSel(b)+'</td><td>'+fv(b,'misc',1,60)+'</td><td>'+cv(b,'WK')+'</td><td>'+cv(b,'VA70')+'</td><td><input type="checkbox" data-fo2="'+b.id+'"'+(b.o2?' checked':'')+'> ja</td><td>'+f0(b.env+b.bask+b.burn+b.misc+fm)+(b.o2?' + O₂':'')+'</td><td class="note">'+(b.src?esc(b.src):'')+(SET.hot.fleet&&SET.hot.fleet[b.id]&&!b.own?' <button data-freset="'+b.id+'">Standard</button>':'')+(b.own?' <button data-fdel="'+esc(b.id)+'">löschen</button>':'')+'</td></tr>'}).join('')+
+      '</table></div><div class="row" style="margin-top:6px"><button data-fadd="1">+ Neuer Heissluftballon</button></div><div class="row" style="margin-top:8px"><b>An Bord'+(SET.lift.mix||SET.lift.o2!=null?' <span class="note">(abweichend vom Typ)</span>':'')+':</b>'+
       '<label>Worthington<input type="number" min="0" step="1" data-mix="WK" value="'+(+R.mix.WK||0)+'" style="width:52px"></label><label>V70<input type="number" min="0" step="1" data-mix="VA70" value="'+(+R.mix.VA70||0)+'" style="width:52px"></label>'+
       '<label><input type="checkbox" data-lo2="1"'+(R.o2?' checked':'')+'> Sauerstoff ('+W.o2Kg(1+R.pax.length)+' kg)</label>'+lnum('fill','Füllstand (%)',5)+
       (SET.lift.mix||SET.lift.o2!=null?'<button data-mixstd="1">als Standard für '+esc(R.b.id)+' speichern</button><button data-mixreset="1">wie Typ</button>':'')+'</div>'+
       '<details style="margin-top:8px"><summary><b>Flaschen</b> (Inhalt und Gewichte aus der Tabelle, änderbar)</summary><div class="tw"><table><tr><th>Flasche</th><th>Inhalt (l)</th><th>Propan voll (kg)</th><th>Flasche leer (kg)</th><th>voll gesamt (kg)</th></tr>'+
       CK.map(k=>{const c=W.cylOf(k),ci=(f,st)=>'<input type="number" step="'+st+'" data-cv="'+k+'|'+f+'" value="'+c[f]+'" style="width:60px">';return'<tr><td>'+esc(k==='WK'?'Worthington':'V70 (Schroeder VA 70)')+'</td><td>'+ci('l',1)+'</td><td>'+ci('kg',0.5)+'</td><td>'+ci('empty',0.5)+'</td><td>'+(c.kg+c.empty)+'</td></tr>'}).join('')+'</table></div></details>'+
-      '<div class="note">Aktiven Ballon anklicken. Sauerstoff: +8 kg je 2 Personen. <b>M-145</b>: Hüllengewicht noch Standard.</div></div>';
+      '<div class="note">Aktiven Ballon anklicken. Eigene Ballone: Name und alle Werte änderbar. Sauerstoff: +8 kg je 2 Personen. <b>M-145</b>: Hüllengewicht noch Standard.</div></div>';
   }
   /* 3 Besatzung und Gewichte */
   const PW=R.pax;
@@ -89,9 +89,12 @@ function renderLift(){
     '<tr><td>Gasverbrauch ('+R.tGasStep+' °C auf 2000 m, '+L.dur+' h)</td><td>'+f0(R.lh)+' l/h · '+f0(R.use)+' l</td></tr><tr><td>Gasreserve nach '+L.dur+' h</td><td>'+f0(R.resL)+' l'+(R.resH!=null?' ≈ '+R.resH.toFixed(1)+' h':'')+'</td></tr></table></div>'+
     '<div class="note">Wie eure Tabelle „Tragkraft“. Massgebend: Flughandbuch und Wägebericht.</div></div>';
   /* 5 Gasballon */
-  h+='<div class="card"><h2><span class="stn">5</span>Gasballon – Hülle, Besatzung und Ballast</h2><div class="grid2">'+
-    num('gas.volume','Hülle (m³)',10)+num('gas.crew','Besatzung',1)+num('gas.ballastKg','Ballast beim Start (kg)',25)+num('gas.reserveKg','Landereserve (kg)',5)+num('gas.lowH','Voller Ballast reicht (h tief)',1)+num('gas.sunsetPct','Ballast bei Sonnenuntergang (% der Masse)',0.5)+'</div>'+
-    (FAR&&FAR.maxBallast?'<div class="note">Ballast max. bei '+G.crew+' Personen: '+FAR.maxBallast(G)+' kg · Startmasse '+Math.round(FAR.mass0(G))+' kg · Verbrauch tief ≈ '+(FAR.mass0(G)*FAR.rateK(G)).toFixed(1)+' kg/h.</div>':'')+'</div>';
+  const GB=G.balloons||[],gi=(b,k,st,w)=>'<input type="number" step="'+st+'" data-gb="'+esc(b.id)+'|'+k+'" value="'+(b[k]==null?'':b[k])+'" style="width:'+(w||70)+'px">';
+  h+='<div class="card"><h2><span class="stn">5</span>Gasballon – Ballone, Besatzung und Ballast</h2><div class="tw"><table><tr><th>aktiv</th><th>Name</th><th>Volumen (m³)</th><th>Leermasse (kg)<br><span class="note">Hülle, Netz, Korb, Ausrüstung</span></th><th>max. Startmasse (kg)</th><th></th></tr>'+
+    GB.map(b=>'<tr'+(G.ball===b.id?' class="sel"':'')+'><td><input type="radio" name="gasball" data-gbsel="'+esc(b.id)+'"'+(G.ball===b.id?' checked':'')+'></td><td><input type="text" data-gbname="'+esc(b.id)+'" value="'+esc(b.id)+'" style="width:140px"></td><td>'+gi(b,'volume',10)+'</td><td>'+gi(b,'tot',1)+'</td><td>'+gi(b,'mtow',1)+'</td><td>'+(GB.length>1?'<button data-gbdel="'+esc(b.id)+'">löschen</button>':'')+'</td></tr>').join('')+
+    '</table></div><div class="row" style="margin-top:6px"><button data-gbadd="1">+ Neuer Gasballon</button></div><div class="grid2" style="margin-top:8px">'+
+    num('gas.crew','Besatzung',1)+num('gas.ballastKg','Ballast beim Start (kg)',25)+num('gas.reserveKg','Landereserve (kg)',5)+num('gas.lowH','Voller Ballast reicht (h tief)',1)+num('gas.sunsetPct','Ballast bei Sonnenuntergang (% der Masse)',0.5)+'</div>'+
+    (FAR&&FAR.maxBallast?'<div class="note">'+esc(G.ball||'')+': Ballast max. bei '+G.crew+' Personen '+FAR.maxBallast(G)+' kg · Startmasse '+Math.round(FAR.mass0(G))+' kg · Verbrauch tief ≈ '+(FAR.mass0(G)*FAR.rateK(G)).toFixed(1)+' kg/h.</div>':'')+'</div>';
   el.innerHTML=h;
 }
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;
@@ -105,6 +108,12 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
   if(t.dataset.fv){const a=t.dataset.fv.split('|'),v=+t.value;if(v!==v)return;SET.hot.fleet=SET.hot.fleet||{};const o=SET.hot.fleet[a[0]]=SET.hot.fleet[a[0]]||{};
     if(a[1].startsWith('cyl.')){o.cyl=Object.assign({},W.ballOf(a[0]).cyl);o.cyl[a[1].slice(4)]=Math.max(0,Math.round(v))}else o[a[1]]=v;W.saveSet();render();rest();return}
   if(t.dataset.cv){const a=t.dataset.cv.split('|'),v=+t.value;if(v!==v)return;SET.hot.cyl=SET.hot.cyl||{};(SET.hot.cyl[a[0]]=SET.hot.cyl[a[0]]||{})[a[1]]=v;W.saveSet();render();return}
+  if(t.dataset.fname){const o=t.dataset.fname,n=t.value.trim();const C=SET.hot.custom||[];if(!n||n===o||W.fleet().some(b=>b.id===n)){render();return}const b=C.find(x=>x.id===o);if(!b)return;b.id=n;
+    if(SET.hot.fleet&&SET.hot.fleet[o]){SET.hot.fleet[n]=SET.hot.fleet[o];delete SET.hot.fleet[o]}if(SET.hot.ball===o)SET.hot.ball=n;if(SET.lift.ball===o)SET.lift.ball=n;if(SET.eco&&SET.eco.ball===o)SET.eco.ball=n;W.saveSet();render();rest();return}
+  if(t.dataset.gball){SET.gas.ball=t.value;gasUpd();return}
+  if(t.dataset.gbsel){SET.gas.ball=t.dataset.gbsel;gasUpd();return}
+  if(t.dataset.gb){const a=t.dataset.gb.split('|'),v=+t.value;if(!(v>0))return;const b=SET.gas.balloons.find(x=>x.id===a[0]);if(b){b[a[1]]=v;gasUpd()}return}
+  if(t.dataset.gbname){const o=t.dataset.gbname,n=t.value.trim(),L=SET.gas.balloons;if(!n||n===o||L.some(x=>x.id===n)){render();return}const b=L.find(x=>x.id===o);if(b){b.id=n;if(SET.gas.ball===o)SET.gas.ball=n;gasUpd()}return}
   if(t.dataset.hball){SET.hot.ball=SET.lift.ball=t.dataset.hball;SET.lift.mix=null;SET.lift.o2=null;W.saveSet();render();rest();return}
   if(t.dataset.gforbid){const G=SET.gas,k=t.dataset.gforbid;G.forbid=(G.forbid||[]).filter(x=>x!==k);if(t.checked)G.forbid.push(k);W.saveSet();render();return}
   if(t.dataset.lsrc){SET.lift.src=t.value;W.saveSet();render();return}
@@ -112,12 +121,17 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
   if(t.dataset.lv){const k=t.dataset.lv,v=t.dataset.str?t.value:+t.value;if(v!==v)return;SET.lift[k]=v;if(k==='ball'){SET.lift.mix=null;SET.lift.o2=null;SET.hot.ball=v}W.saveSet();render();rest();return}
   if(t.dataset.sv){const v=+t.value;if(v!==v)return;put(t.dataset.sv,v);W.saveSet();render();rest()}
   else if(t.dataset.sb){put(t.dataset.sb,t.checked);W.saveSet();render();rest()}});
+function gasUpd(){window.BWF&&window.BWF.gasApply&&window.BWF.gasApply();W.saveSet();render();rest()}
 function rest(){const F=window.BWF;try{F&&F.renderWeit&&F.renderWeit();F&&F.renderGas&&F.renderGas()}catch(e){}}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if(t.closest('#frei-add')){const m=($('#frei-mail').value||'').trim();if(m)frei({add:m});return}
   const fd=t.closest('[data-freidel]');if(fd){frei({del:fd.dataset.freidel});return}
   if(t.closest('[data-mixstd]')){const id=SET.lift.ball;SET.hot.fleet=SET.hot.fleet||{};const o=SET.hot.fleet[id]=SET.hot.fleet[id]||{};if(SET.lift.mix)o.cyl=Object.assign({},SET.lift.mix);if(SET.lift.o2!=null)o.o2=SET.lift.o2;SET.lift.mix=null;SET.lift.o2=null;W.saveSet();render();rest();return}
   if(t.closest('[data-mixreset]')){SET.lift.mix=null;SET.lift.o2=null;W.saveSet();render();rest();return}
+  if(t.closest('[data-fadd]')){SET.hot.custom=SET.hot.custom||[];let k=1;while(W.fleet().some(b=>b.id==='Eigener '+k))k++;const id='Eigener '+k;SET.hot.custom.push({id,vol:3000,mtow:1200,bask:40,burn:24,env:90,misc:10,cyl:{WK:2},o2:false});SET.hot.ball=SET.lift.ball=id;SET.lift.mix=null;SET.lift.o2=null;W.saveSet();render();rest();return}
+  const fdl=t.closest('[data-fdel]');if(fdl){const id=fdl.dataset.fdel;if(window.confirm&&!confirm('Ballon „'+id+'“ löschen?'))return;SET.hot.custom=(SET.hot.custom||[]).filter(b=>b.id!==id);if(SET.hot.fleet)delete SET.hot.fleet[id];if(SET.hot.ball===id)SET.hot.ball='M-120';if(SET.lift.ball===id)SET.lift.ball='M-120';W.saveSet();render();rest();return}
+  if(t.closest('[data-gbadd]')){const L=SET.gas.balloons;let k=1;while(L.some(b=>b.id==='Gasballon '+k))k++;const F=window.FAR,q=F.tier(1000);L.push({id:'Gasballon '+k,volume:1000,tot:F.TOT[q],mtow:F.MAXM[q]});SET.gas.ball='Gasballon '+k;gasUpd();return}
+  const gbd=t.closest('[data-gbdel]');if(gbd){const id=gbd.dataset.gbdel;if(window.confirm&&!confirm('Gasballon „'+id+'“ löschen?'))return;SET.gas.balloons=SET.gas.balloons.filter(b=>b.id!==id);gasUpd();return}
   const r=t.closest('[data-freset]');if(r){if(SET.hot.fleet)delete SET.hot.fleet[r.dataset.freset];W.saveSet();render();rest();return}
 });
 window.BWS={render};

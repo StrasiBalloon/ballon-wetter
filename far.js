@@ -8,11 +8,15 @@ const altColor=z=>'hsl('+Math.round(225-225*clamp((z-300)/5200,0,1))+',85%,44%)'
 SET.far=Object.assign({sunBuf:30,days:7,maxH:8,minH:6,target:250,maxAlt:4000,clr:300,step:60,nightH:2,moonMin:60,mode:'weit',nOff:[60],nMaxH:4,nSites:['waldhaus','gruenenmatt','belp'],cStep:120,cMaxElev:1000,cCand:5},SET.far||{});
 if(!Array.isArray(SET.far.nOff)||!SET.far.nOff.length)SET.far.nOff=[60];if(!Array.isArray(SET.far.nSites))SET.far.nSites=['waldhaus','gruenenmatt','belp'];
 SET.gas=Object.assign({},FAR.GAS0,{days:7,slots:['ss','night','sr'],weekend:true,sites:['gladbeck','burgkirchen','augsburg','bitterfeld','stuttgart'],goal:'dist'},SET.gas||{});
+/* Gasballone: Liste eigener Ballone, der aktive bestimmt Volumen, Leermasse und max. Startmasse der Rechnung */
+if(!Array.isArray(SET.gas.balloons)||!SET.gas.balloons.length){const k=FAR.tier(SET.gas.volume||1000);SET.gas.balloons=[{id:'Gasballon '+(SET.gas.volume||1000)+' m³',volume:SET.gas.volume||1000,tot:FAR.TOT[k],mtow:FAR.MAXM[k]}]}
+function gasApply(){const G=SET.gas,b=G.balloons.find(x=>x.id===G.ball)||G.balloons[0];G.ball=b.id;G.volume=+b.volume;G.tot=+b.tot;G.mtow=+b.mtow}
+gasApply();
 if(!SET.gas.bittAdded){SET.gas.bittAdded=1;if(!SET.gas.sites.includes('bitterfeld'))SET.gas.sites.push('bitterfeld')}
 if(!SET.gas.stgAdded){SET.gas.stgAdded=1;if(!SET.gas.sites.includes('stuttgart'))SET.gas.sites.push('stuttgart')}
 if(!SET.gas.goal)SET.gas.goal='dist';
 const GSITES=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80},{id:'stuttgart',n:'Stuttgart (Cannstatter Wasen)',lat:48.7935,lon:9.2197,elev0:225}];
-const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={robust,dabsItems,safety,prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},prefetchWeit:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m)},prefetchGas:async()=>{if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
+const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={gasApply,robust,dabsItems,safety,prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},prefetchWeit:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m)},prefetchGas:async()=>{if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
 
 /* ---------- Daten ---------- */
 const FINEW=!(window.claude&&window.claude.use),rngW=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
@@ -315,9 +319,10 @@ function renderGas(){
     num('minH','Fahrzeit mind. (h)',1)+num('goodH','Fahrzeit Ziel (h)',1)+num('maxH','Fahrzeit max. (h)',1)+num('moonMin','Mond mind. (%)',5)+
     '<div class="lblx">Startzeiten<span class="slots">'+Object.keys(SLOTN).map(k=>'<label class="slot"><input type="checkbox" data-gslot="'+k+'"'+((G.slots||[]).includes(k)?' checked':'')+'> '+SLOTN[k]+'</label>').join('')+'</span></div>'+
     '<label>Leistungsfahrt-Ziel<select data-ggoal="1"><option value="dist"'+(G.goal!=='dur'?' selected':'')+'>Strecke (weiteste)</option><option value="dur"'+(G.goal==='dur'?' selected':'')+'>Zeit (längste Dauer)</option></select></label>'+
+    '<label>Ballon<select data-gball="1">'+G.balloons.map(b=>'<option'+(b.id===G.ball?' selected':'')+'>'+esc(b.id)+'</option>').join('')+'</select></label>'+
     '<label>Tage voraus<select data-gas="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===G.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label></div>'+
     '<div class="row" style="margin-top:8px"><button id="g-run" class="pri"'+(st.busy?' disabled':'')+'>Gasfahrten berechnen</button><span class="note">'+esc(st.msg||'')+'</span></div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+
-    '<div class="note">Ballon: '+G.volume+' m³, '+G.crew+' Personen, '+G.ballastKg+' kg Ballast, max. '+G.maxFt+' ft – ändern unter <a href="#setup">Einstellungen</a>. Ballast max. bei '+G.crew+' Personen: '+FAR.maxBallast(G)+' kg · Startmasse '+Math.round(FAR.mass0(G))+' kg · Verbrauch tief ≈ '+(FAR.mass0(G)*FAR.rateK(G)).toFixed(1)+' kg/h (Modell aus Race Control, Flughandbuch NL-STU).</div></div>';
+    '<div class="note">Ballon: <b>'+esc(G.ball||'')+'</b>, '+G.volume+' m³, '+G.crew+' Personen, '+G.ballastKg+' kg Ballast, max. '+G.maxFt+' ft – ändern unter <a href="#lift">Tragkraft</a>. Ballast max. bei '+G.crew+' Personen: '+FAR.maxBallast(G)+' kg · Startmasse '+Math.round(FAR.mass0(G))+' kg · Verbrauch tief ≈ '+(FAR.mass0(G)*FAR.rateK(G)).toFixed(1)+' kg/h (Modell aus Race Control, Flughandbuch NL-STU).</div></div>';
   if(st.res){
     const gl=G.goal==='dur',okS=st.res.filter(r=>goodR(r)&&r.land).sort(gasRank),b0=okS[0];
     if(b0)h+='<div class="hero l'+b0.lv+' clk" data-gi="'+b0.i+'"><div class="big">'+lamp(b0.lv)+' Beste Leistungsfahrt – '+(gl?'Zeit':'Strecke')+': '+esc(b0.site.n)+' – '+(gl?Math.round(b0.dur/36e5)+' h':Math.round(b0.dist)+' km')+'</div><div class="note">Start '+fDH(b0.t0)+' ('+SLOTN[b0.slot]+') · '+Math.round(b0.dist)+' km in '+Math.round(b0.dur/36e5)+' h · Landung '+fDH(b0.land.t)+' bei '+esc(placeTxt(b0.land.lat,b0.land.lon))+(b0.notes.length?'<br>'+esc(b0.notes.join(' · ')):'')+'</div></div>';
@@ -363,7 +368,7 @@ function airAlong(r){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};Object.assign(window.BWF,{GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
+const DET={};Object.assign(window.BWF,{cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));
@@ -425,6 +430,18 @@ function fieldFor(sel){
   if(sel==='#e-detail2'||sel==='#e-detail')return window.BWE&&window.BWE.ST&&window.BWE.ST.F;
   return null;
 }
+/* Wolken im Höhenprofil, mit Mouseover: Art, Schicht (Basis–Obergrenze), Wahrscheinlichkeit, Wind auf Fahrhöhe */
+function cloudRects(F,p,X,Y,ym,cov){let s='';
+  for(let i=0;i<p.length;i++){const n=p[i],x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t),g=B.elev(n.lat,n.lon,false)||0;
+    /* Wolkenschichten dieser Spalte: zusammenhängende Höhen mit ≥ 15 % Bedeckung */
+    const C=[];for(let z=200;z<Math.max(ym,6000);z+=200)C.push({z,cc:B.cloudF(F,n.lat,n.lon,z,n.t)});
+    const lay=[];for(const c of C){const l=lay[lay.length-1];if(c.cc>=15){if(l&&l.top===c.z-200){l.top=c.z;l.mx=Math.max(l.mx,c.cc)}else lay.push({base:c.z,top:c.z,mx:c.cc})}}
+    const w=B.windF(F,n.lat,n.lon,n.alt,n.t),wTxt=w?'Wind auf Fahrhöhe '+Math.round(n.alt)+' m: aus '+B.rose((B.heading(w[0],w[1])+180)%360)+' '+Math.round((B.heading(w[0],w[1])+180)%360)+'°, '+Math.round(Math.hypot(w[0],w[1])*3.6)+' km/h':'';
+    for(const c of C){if(c.cc<15||c.z>=ym)continue;const z=c.z,cc=c.cc,dense=cc>=cov,l=lay.find(a=>z>=a.base&&z<=a.top),b0=l.base-100,t0x=l.top+100,dz=t0x-b0;
+      const art=dz>=4000&&b0<2500?'Nimbostratus / Cumulonimbus möglich':b0>=6000?'Cirrus':b0>=2000?(dz>=1500?'Altostratus':'Altocumulus'):b0-g<400&&dz<=800?'Stratus / Hochnebel':dz>=1500?'Cumulus congestus':dz>=600?'Stratocumulus / Cumulus':'Stratocumulus';
+      const tip='<b>'+fHM(n.t)+' · Wolke '+art+'</b><br>Schicht '+Math.round(b0)+'–'+Math.round(t0x)+' m ü. M. ('+Math.round(dz)+' m dick, Basis '+Math.max(0,Math.round(b0-g))+' m ü. G.)<br>Hier '+z+' m: Wahrscheinlichkeit ≈ '+Math.round(cc)+' % · max. '+Math.round(l.mx)+' %'+(n.alt>=b0&&n.alt<=t0x?'<br><b>Fahrhöhe in der Wolke</b>':n.alt<b0?'<br>Fahrhöhe '+Math.round(b0-n.alt)+' m darunter':'<br>Fahrhöhe '+Math.round(n.alt-t0x)+' m darüber')+(wTxt?'<br>'+wTxt:'');
+      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(z+100).toFixed(1)+'" height="'+Math.max(1,Y(z-100)-Y(z+100)).toFixed(1)+'" fill="'+(dense?'#4b5563':'#8b95a3')+'" fill-opacity="'+(0.15+0.7*Math.pow(cc/100,1.3)).toFixed(2)+'" data-tip="'+esc(tip)+'"/>'}}
+  return s}
 function altChartG(p,F,o){
   const Wd=900,Hh=270,L=50,Bm=24,t0=p[0].t,T=Math.max(0.5,(p[p.length-1].t-t0)/3600000),top=Math.max(...p.map(q=>q.alt));
   const ym=Math.max(2500,Math.ceil((Math.max(top,o.ceil||0)+700)/500)*500);
@@ -435,9 +452,7 @@ function altChartG(p,F,o){
   const hs=T>36?6:T>16?3:T>8?2:1;for(let h=0;h<=T;h+=hs)s+='<text x="'+X(t0+h*3600000)+'" y="'+(Hh-7)+'" font-size="10" text-anchor="middle" fill="var(--mut)">'+(T>20?fDH(t0+h*3600000):fHM(t0+h*3600000))+'</text>';
   /* Wolken entlang des Fahrwegs */
   const cov=(SET.cloud&&SET.cloud.cov)||60;
-  if(F&&F.cl)for(let i=0;i<p.length;i++){const n=p[i],x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
-    for(let z=200;z<ym;z+=200){const cc=B.cloudF(F,n.lat,n.lon,z,n.t);if(cc<15)continue;const dense=cc>=cov;
-      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(z+100).toFixed(1)+'" height="'+Math.max(1,Y(z-100)-Y(z+100)).toFixed(1)+'" fill="'+(dense?'#4b5563':'#8b95a3')+'" fill-opacity="'+(0.15+0.7*Math.pow(cc/100,1.3)).toFixed(2)+'" data-tip="'+esc(fHM(n.t)+' · '+z+' m: Wolken '+Math.round(cc)+' %'+(dense?' (in Wolken)':''))+'"/>'}}
+  if(F&&F.cl)s+=cloudRects(F,p,X,Y,ym,cov);
   /* Lufträume über dem Fahrweg */
   if(idx)for(let i=0;i<p.length;i++){const n=p[i],g=B.elev(n.lat,n.lon,false)||0,x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
     for(const z of B.zonesAt(idx,n.lat,n.lon)){if(!B.inZ(z,n.lat,n.lon,0))continue;const fl=z.fa?g+z.f:z.f,ch=Math.min(z.ca?g+z.c:z.c,ym);if(fl>=ym)continue;

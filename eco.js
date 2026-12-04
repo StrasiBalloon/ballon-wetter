@@ -121,7 +121,7 @@ async function run(){W.newAct&&W.newAct('eco');
 /* ---------- Anzeige ---------- */
 const f0=x=>Math.round(x),hm=W.hm,fDH=W.fDH;
 function render(){
-  const el=$('#e-head');if(!el)return;const E=SET.eco,S=setup(),fl=W.FLEET0.map(b=>b.id);
+  const el=$('#e-head');if(!el)return;const E=SET.eco,S=setup(),fl=W.fleet().map(b=>b.id);
   const num=(k,l,st,u)=>'<label>'+l+'<input type="number" data-eco="'+k+'"'+(u?' data-u="'+u+'"':'')+' step="'+st+'" value="'+(E[k]==null?'':E[k])+'"></label>';
   let h='<div class="card"><h2>Eco Flight – Eingaben</h2>'+
     '<div class="row" style="margin-bottom:6px"><span class="note">Wertung: km Luftlinie pro kg Gas. Start:</span>'+SITES_E.map((s,i)=>'<button data-ecosite="'+i+'">'+esc(s.n)+'</button>').join('')+'</div>'+

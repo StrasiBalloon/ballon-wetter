@@ -139,15 +139,20 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      return{elev,h,t:[0]}};
    const g=F.layer(mk(550,{rh2:99,vis:300,cl:100}),0),a=F.layer(mk(1300,{rh2:70,vis:30000,cl:0,td:-5}),0,1300),st=F.layer(mk(550,{rh2:85,vis:20000,cl:90,td:-0.5,r925:95}),0);
    ok(g.lv===2&&g.ground&&Math.abs(g.top-1046)<15&&a.lv===0&&st.lv===2&&!st.ground&&Math.abs(st.base-718)<15,'Nebel: Basis und Obergrenze aus dem Profil (Boden '+Math.round(g.top)+' m, Decke '+Math.round(st.base)+' m)');
-   const B=globalThis.B,S=W.S1('hasle'),ev=Object.assign({},B.evalWin(S,0,'am',W.SET.th),{spread:0.3}),fd=Math.min(8,(W.Q.day||0)+2),G=F.grid(S),t0=ev.start-3*3600000,T=Array.from({length:16},(_,i)=>t0+i*3600000);
+   const B=globalThis.B,S=W.S1('hasle'),D0=[0,1,2,3].find(d=>B.evalWin(S,d,'am',W.SET.th)),ev=Object.assign({},B.evalWin(S,D0,'am',W.SET.th),{spread:0.3}),fd=Math.min(8,D0+2),G=F.grid(S),t0=ev.start-3*3600000,T=Array.from({length:16},(_,i)=>t0+i*3600000);
    const P=G.pts.map(([la,lo])=>{const hi=lo>S.lon+0.12,x=mk(hi?1350:560,hi?{rh2:70,vis:30000,cl:0,td:-5}:{rh2:99,vis:300,cl:100}),h={};for(const k in x.h)h[k]=T.map((_,i)=>hi||i<8?x.h[k][0]:(k==='relative_humidity_2m'?80:k==='visibility'?30000:k==='cloud_cover_low'?0:k==='dew_point_2m'?-3:x.h[k][0]));return{lat:la,lon:lo,elev:x.elev,h,t:T}});
-   W.Q.day=0;W.Q.win='am';F.FOG[S.id+'|'+S.lat.toFixed(3)+'|'+S.lon.toFixed(3)+'|'+fd]={P,G};
+   W.Q.day=D0;W.Q.win='am';F.FOG[S.id+'|'+S.lat.toFixed(3)+'|'+S.lon.toFixed(3)+'|'+fd]={P,G};
    const A=F.analyse(S,ev),c=F.cellsFor(S,ev),H=F.html(S,ev);
    ok(A&&A.site.lv===2&&Math.abs(A.top-1046)<20&&A.free.length>0&&A.alts.length>0&&A.alts.every(x=>x.d<=30)&&A.clearAt>ev.start,'Nebel: Startplatz im Nebel, Obergrenze, freie Gebiete, Alternativen ≤ 30 km');
    ok(c&&c.cells.length===P.length&&c.circle.km===30&&/Nebelobergrenze ≈ <b>1050 m/.test(H)&&/Startplatz im Umkreis/.test(H)&&/Nebelfreie Gebiete/.test(H)&&/frei ab/.test(H),'Nebel: Karte und Text')}
   {const G=window.BWLOG;await G.load();G.L.q='nebel';G.render();const H=document.querySelector('#log-list').innerHTML,n=document.querySelector('#log-n').textContent;
    G.L.q='';G.render();const all=document.querySelector('#log-list').innerHTML;
    ok(G.L.all.length>40&&/<mark>Nebel<\/mark>/.test(H)&&/^\d+ von \d+/.test(n)&&+n.split(' ')[0]<G.L.all.length&&all.indexOf('2026-12-03')<0&&/Do 03\.12\.2026/.test(all)&&all.indexOf('Fr 04.12.2026')<all.indexOf('Do 03.12.2026'),'Log: chronologisch, Suche ('+n+')')}
+  {const W=window.BW,S=W.SET,F=window.FAR;S.hot.custom=[{id:'Test-Ballon',vol:2600,mtow:900,bask:35,burn:15,env:70,misc:8,cyl:{WK:3},o2:false}];
+   const b=W.ballOf('Test-Ballon');S.lift.ball='Test-Ballon';S.gas.balloons.push({id:'Test-Gas',volume:1050,tot:210,mtow:1300});S.gas.ball='Test-Gas';window.BWF.gasApply();window.BWS.render();const lh=document.querySelector('#l-main').innerHTML;
+   ok(b.vol===2600&&b.own&&b.gas==='M120'&&W.fleet().length===6&&/data-fname="Test-Ballon"/.test(lh)&&/Neuer Heissluftballon/.test(lh)&&/Neuer Gasballon/.test(lh)&&/data-gbname="Test-Gas"/.test(lh)
+     &&S.gas.volume===1050&&F.maxBallast(S.gas)===Math.round(1300-210-S.gas.crew*77-10),'Eigene Ballone: Heissluft und Gas anlegen, Werte fliessen in die Rechnung '+JSON.stringify([b.vol,b.own,b.gas,W.fleet().length,/data-fname="Test-Ballon"/.test(lh),/Neuer Heissluftballon/.test(lh),/Neuer Gasballon/.test(lh),/data-gbname="Test-Gas"/.test(lh),S.gas.volume,F.maxBallast(S.gas)]));
+   S.hot.custom=[];S.lift.ball='M-120';S.gas.balloons=S.gas.balloons.filter(x=>x.id!=='Test-Gas');S.gas.ball=null;window.BWF.gasApply()}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
@@ -187,7 +192,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const Z=W2.liftCalc({ball:'M-120',pilot:100,pax:'',bag:7,qnh:1013,prof:[[600,10],[1460,4],[3010,-12]],hmax:2000,tenv:80,dur:1,fill:100});
    ok(Math.abs(Z.tTop-(4+(-16)*(540/1550)))<0.05,'Profil aus dem Modell: '+Z.tTop.toFixed(1)+' °C auf 2000 m');
    W2.SET.lift.auto=true;window.BWS.render();const m=document.querySelector('#l-main').innerHTML;
-   ok(/Ballon und Flaschen/.test(m)&&/Besatzung und Gewichte/.test(m)&&/Wetter aus dem Modell/.test(m)&&/Gasballon – Hülle/.test(m)&&/M-120/.test(m)&&/M-145/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Reiter Tragkraft: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wetter: (?!Handwerte)/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
+   ok(/Ballon und Flaschen/.test(m)&&/Besatzung und Gewichte/.test(m)&&/Wetter aus dem Modell/.test(m)&&/Gasballon – Ballone/.test(m)&&/M-120/.test(m)&&/M-145/.test(m)&&/Sauerstoff/.test(m)&&/V70/.test(m)&&!/NaN|undefined/.test(m),'Reiter Tragkraft: Flotte nach Typ mit Worthington/V70/Sauerstoff, ohne NaN'+(/Wetter: (?!Handwerte)/.test(m)?' – Temperaturen aus dem Modell':' – ohne Modelldaten'))}
   {const E=globalThis.BWE,W2=globalThis.BW;await wait(50);
    {const R=W2.SET.eco.ref,h=E.refHours(E.CAL,R),r0=E.rateLh(R.T,R.z,R.m,R.V);ok(Math.abs(h-R.h)<0.05&&r0.lh>40&&r0.lh<70,'Eco-Eichung an Referenzfahrt: '+h.toFixed(2)+' h für 480 l, Start '+Math.round(r0.lh)+' l/h, Faktor '+(E.CAL/E.CAL0).toFixed(2))}
    const c=E.rateLh(-5,1000,800,3680),w=E.rateLh(10,1000,800,3680),hi=E.rateLh(-5,2500,800,3680);
@@ -219,7 +224,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const ed=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;chk.eco=/Höhenprofil/.test(ed)&&/Steuerplan/.test(ed)&&/Wind &amp; Wolken nach Höhe entlang/.test(ed);
    const ad=document.querySelector('#a-detail').innerHTML;chk.alp=/Wind &amp; Wolken nach Höhe entlang/.test(ad)&&/Steuerplan/.test(ad);
    ok(chk.weit&&chk.gas&&chk.eco&&chk.alp&&!/NaN/.test(wd+gd+ed),'Höhenprofil + Steuerplan + Wind & Wolken nach Höhe: '+JSON.stringify(chk))}
-  {const W0=globalThis.BW;await wait(200);const wd=document.querySelector('#w-detail').innerHTML;W0.SET.lift.src='auto';
+  {const B=globalThis.B,c0=B.cloudF,w0=B.windF;B.cloudF=(F,la,lo,z)=>z>=1400&&z<=2200?80:0;B.windF=()=>[5,5];
+   const S=window.BWF.cloudRects({cl:1},[{lat:47,lon:7.6,t:Date.now(),alt:1000},{lat:47.1,lon:7.7,t:Date.now()+3600e3,alt:1800}],t=>t/1e7,z=>-z/10,4000,60);B.cloudF=c0;B.windF=w0;
+   const tips=S.match(/data-tip="[^"]*"/g)||[];ok(tips.length===10&&tips.every(x=>/Schicht 1300–2300 m/.test(x)&&/Wahrscheinlichkeit ≈ 80 %/.test(x)&&/Wind auf Fahrhöhe \d+ m: aus SW 225°, 25 km\/h/.test(x)&&/Stratocumulus/.test(x))&&/Fahrhöhe in der Wolke/.test(tips[9])&&/300 m darunter/.test(tips[0]),'Wolken-Mouseover: Art, Schicht, Wahrscheinlichkeit, Wind')}  {const W0=globalThis.BW;await wait(200);const wd=document.querySelector('#w-detail').innerHTML;W0.SET.lift.src='auto';
    const ed=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;
    const srcs=Object.keys(W0.LIFT.src);window.BWS.render();const lm=document.querySelector('#l-main').innerHTML;
    W0.SET.lift.src='eco';window.BWS.render();const le=document.querySelector('#l-main').innerHTML;W0.SET.lift.src='auto';window.BWS.render();

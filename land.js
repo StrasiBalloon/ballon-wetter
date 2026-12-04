@@ -6,14 +6,16 @@
 'use strict';
 const B=window.B,W=window.BW,$=s=>document.querySelector(s);
 const{esc,fHM}=W;
-const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];
+const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.osm.ch/api/interpreter'];
 const CACHE=new Map();
 const inClaude=()=>!!(window.claude&&window.claude.use);
 async function getJSON(q){const key=q;if(CACHE.has(key))return CACHE.get(key);let err=null;
   const urls=OVP.map(u=>u+'?data='+encodeURIComponent(q));
-  if(!inClaude())for(const u of urls){try{const r=await fetch(u);if(r.ok){const j=await r.json();if(j&&j.elements){CACHE.set(key,j);return j}}else err='Overpass HTTP '+r.status}catch(e){err=String(e&&e.message||e)}}
-  try{const raw=await W.scrape(urls[0],7*864e5,'OpenStreetMap-Landnutzung für die Landeplatzwahl eines Ballonfahrt-Planungstools abrufen');const j=B.extractJSON(raw&&raw.rawHtml!=null?raw.rawHtml:raw);if(j&&j.elements){CACHE.set(key,j);return j}err=err||(j&&j.remark)||'keine Daten'}catch(e){err=err||String(e&&e.message||e)}
-  throw{code:'osm',message:'Landnutzung nicht verfügbar ('+err+')'}}
+  const why=t=>/rate_limited|Too Many/i.test(t)?'Server ausgelastet':/timeout|runtime error/i.test(t)?'Zeitüberschreitung':'ungültige Antwort';
+  /* zuerst über den Zwischenserver (gemeinsamer Speicher 7 Tage), dann direkt */
+  for(const u of urls.slice(0,2)){try{const raw=await W.scrape(u,7*864e5,'OpenStreetMap-Landnutzung für die Landeplatzwahl eines Ballonfahrt-Planungstools abrufen');const j=B.extractJSON(raw&&raw.rawHtml!=null?raw.rawHtml:raw);if(j&&j.elements){CACHE.set(key,j);return j}err=(j&&j.remark)?why(j.remark):err||'keine Daten'}catch(e){err=err||String(e&&e.message||e)}}
+  if(!inClaude())for(const u of urls){try{const r=await fetch(u),t=await r.text();if(!r.ok){err='Overpass HTTP '+r.status;continue}let j=null;try{j=JSON.parse(t)}catch(e){err=why(t);continue}if(j&&j.elements){CACHE.set(key,j);return j}err=why(j&&j.remark||'')}catch(e){err='keine Verbindung'}}
+  throw{code:'osm',message:'Landnutzung gerade nicht abrufbar (OpenStreetMap: '+err+') – später nochmals'}}
 
 /* Klassen: 0 unbekannt, 1 frei, 2 Wald, 3 Wasser, 4 Siedlung/Industrie, 5 Reben/Obst/Gärten (ungeeignet) */
 const CLS=[['unbekannt','#bbb'],['frei','#5cb85c'],['Wald','#2e6b35'],['Wasser','#3a7bd5'],['Siedlung','#a04040'],['Reben/Obst/Gärten','#b08a3c']];

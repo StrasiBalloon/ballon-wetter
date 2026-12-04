@@ -43,8 +43,9 @@ function inPoly(R,lat,lon){let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++
 function forbidden(lat,lon,list){if(!list||!list.length)return null;for(const k of list){if(FORBID[k]&&inPoly(FORBID[k],lat,lon))return k;if(k==='RU'&&inPoly(FORBID.RUK,lat,lon))return k}return null}
 function rho(ft){const h=Math.min(ft,36000)*FT,T=288.15-0.0065*h,p=101325*Math.pow(T/288.15,5.2559);return p/(287.05*T)}
 function tier(v){for(const s of SIZES)if(v<=s*1.05)return s;return 1000}
-function maxBallast(s){const k=tier(s.volume);return Math.max(0,Math.round(MAXM[k]-TOT[k]-s.crew*77-10))}
-function fixMass(s){const k=tier(s.volume);return TOT[k]+s.crew*77+10}
+/* tot = Leermasse (Hülle, Netz, Korb, Ausrüstung), mtow = max. Startmasse – aus dem gewählten Ballon, sonst aus der Grössentabelle */
+function fixMass(s){const k=tier(s.volume);return(s.tot>0?+s.tot:TOT[k])+s.crew*77+10}
+function maxBallast(s){const k=tier(s.volume);return Math.max(0,Math.round((s.mtow>0?+s.mtow:MAXM[k])-fixMass(s)))}
 function mass0(s){return fixMass(s)+Math.min(s.ballastKg,maxBallast(s))}
 function carry(ft,s){return 0.93*s.volume*rho(ft)}
 function rateK(s){const fix=fixMass(s),full=fix+maxBallast(s),end=fix+Math.min(s.reserveKg,maxBallast(s));return end<full?Math.log(full/end)/Math.max(12,s.lowH):0}
@@ -144,5 +145,5 @@ function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
   return B.potential(F,{t0,t1,dtH:0.5,res:o.res||0.2,levels,block:o.inside?(a,b)=>!o.inside(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
     term:(a,b,t)=>{if(isLand(a,b)===false||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
-root.FAR={moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot,hiMtn,forbidden,FORBID};
+root.FAR={tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot,hiMtn,forbidden,FORBID};
 })(typeof window!=='undefined'?window:globalThis);

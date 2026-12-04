@@ -106,9 +106,7 @@ function altChart(r){
   for(let z=0;z<=ym;z+=1000)s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(z)+'" y2="'+Y(z)+'" stroke="rgba(127,142,163,.3)"/><text x="4" y="'+(Y(z)+4)+'" font-size="10" fill="var(--mut)">'+z+' m</text>';
   for(let h=0;h<=T;h+=T>8?2:1)s+='<text x="'+X(t0+h*3600000)+'" y="'+(Hh-7)+'" font-size="10" text-anchor="middle" fill="var(--mut)">'+fHM(t0+h*3600000)+'</text>';
   /* Wolken entlang des Fahrwegs (Bedeckung je 200 m aus dem Windfeld des Modells) */
-  {const F=A.grid&&A.grid[A.gk],cov=(W.SET.cloud&&W.SET.cloud.cov)||60;if(F&&F.cl)for(let i=0;i<p.length;i++){const n=p[i],x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
-    for(let z=200;z<ym;z+=200){const cc=B.cloudF(F,n.lat,n.lon,z,n.t);if(cc<15)continue;const dense=cc>=cov;
-      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(z+100).toFixed(1)+'" height="'+Math.max(1,Y(z-100)-Y(z+100)).toFixed(1)+'" fill="'+(dense?'#4b5563':'#8b95a3')+'" fill-opacity="'+(0.15+0.7*Math.pow(cc/100,1.3)).toFixed(2)+'" data-tip="'+esc('<b>Wolken '+Math.round(cc)+' %</b>'+(dense?' – in Wolken':'')+'<br>'+(z-100)+'–'+(z+100)+' m · '+fHM(n.t))+'"/>'}}}
+  {const F=A.grid&&A.grid[A.gk],cov=(W.SET.cloud&&W.SET.cloud.cov)||60;if(F&&F.cl&&window.BWF&&window.BWF.cloudRects)s+=window.BWF.cloudRects(F,p,X,Y,ym,cov)}
   /* Lufträume über dem Fahrweg (alle aktiven Kategorien) */
   if(A.idx)for(let i=0;i<p.length;i++){const n=p[i],g=B.elev(n.lat,n.lon,false)||0,x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
     for(const z of B.zonesAt(A.idx,n.lat,n.lon)){if(!B.inZ(z,n.lat,n.lon,0))continue;const fl=z.fa?g+z.f:z.f,ch=Math.min(z.ca?g+z.c:z.c,ym);if(fl>=ym)continue;
