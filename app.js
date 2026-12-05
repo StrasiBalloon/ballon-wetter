@@ -555,6 +555,9 @@ if(typeof document!=='undefined'&&document.addEventListener){
   document.addEventListener('keydown',e=>{const t=e.target;if(e.key==='Enter'&&t&&t.id&&/^pk-(ll|n)-/.test(t.id)){e.preventDefault();pkInput(t.id.replace(/^pk-(ll|n)-/,''))}});
   document.addEventListener('paste',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.pkin)setTimeout(()=>{if(parseLL(t.value))pkInput(t.dataset.pkin)},0)});
 }
+/* Seite wieder geöffnet (Handy holt sie oft aus dem Speicher): Wetter älter als 2 h → neu laden, vergangene Fenster ausblenden */
+function wake(){if(document.hidden)return;if(ST.surfAt&&Date.now()-ST.surfAt>2*3600000&&!ST.busyWake){ST.busyWake=1;Promise.resolve(loadRegion()).finally(()=>{ST.busyWake=0})}else if(ST.surf)renderRegion()}
+if(typeof document!=='undefined'&&document.addEventListener){document.addEventListener('visibilitychange',wake);window.addEventListener&&window.addEventListener('pageshow',e=>{if(e&&e.persisted)wake()})}
 async function loadRegion(){newAct('region');
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
   try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
@@ -666,7 +669,7 @@ function ensureSite(){
 /* ---------- Region: Darstellung ---------- */
 const S1=id=>ST.surf&&ST.surf.find(s=>s.id===id);
 function pickWindow(){
-  const S=S1(Q.site);if(!S||Q.day!=null)return;
+  const S=S1(Q.site);if(!S)return;if(Q.day!=null){const e=B.evalWin(S,Q.day,Q.win||'am',SET.th);if(e&&!e.past)return;Q.hour=null}
   for(let d=0;d<S.daily.time.length;d++)for(const w of['am','pm']){const e=B.evalWin(S,d,w,SET.th);if(e&&!e.past){Q.day=d;Q.win=w;return}}
   Q.day=0;
 }
@@ -712,7 +715,7 @@ function renderHead(){
   if(tal){h+='<div class="hero l'+tal.e.lv+'"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="note">Bodenwind max. '+Math.round(tal.e.wind)+' km/h, Böen '+Math.round(tal.e.gust)+' km/h, Niederschlag '+tal.e.precip.toFixed(1)+' mm'+(tal.e.why.length?' · '+esc(tal.e.why.join(', ')):' · keine Beanstandung im Modell')+
       (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
   h+='<div class="card"><div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+['Tal','Berg','Eig'].filter(g=>ST.surf.some(s=>s.g===g)).map(g=>'<optgroup label="'+(g==='Tal'?'Raum Hasle / Rüegsau':g==='Berg'?'Berge / Voralpen':'Eigener Startplatz')+'">'+ST.surf.filter(s=>s.g===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+custBox()+'<div class="days">';
-  for(let d=0;d<nd;d++){
+  for(let d=0;d<nd;d++){if(['am','pm'].every(w=>{const e=B.evalWin(S,d,w,th);return!e||e.past}))continue;
     h+='<div class="day"><b>'+fDay(Date.parse(S.daily.time[d]+'T12:00:00Z'))+'</b> <span class="note">Sonne '+S.daily.sunrise[d].slice(11)+'–'+S.daily.sunset[d].slice(11)+(d>=4?' · Trend, nur grobe Modelle':'')+'</span>';
     for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);
       if(!e){h+='<div class="note" style="margin-top:6px">'+(w==='am'?'Morgen':'Abend')+': keine Daten</div>';continue}
