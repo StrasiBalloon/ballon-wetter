@@ -183,13 +183,15 @@ async function scrapeOutside(url,maxAge){
   ST.calls++;stat();
   if(await proxyOK()){
     let lim=null;
-    try{const r=await outSlot(()=>fetch('/api/get?url='+encodeURIComponent(url),{headers:{'x-bw-act':ST.act||('p'+Math.floor(Date.now()/600000))}}));const t=await r.text();
-      if(r.status===429&&/"code":"limit"/.test(t)){let j={};try{j=JSON.parse(t)}catch(_){}ST.limit={until:Date.now()+(+j.wait||600)*1000,max:j.max||10};limitBox();lim={code:'limit',message:j.reason||'Abrufgrenze erreicht',wait:j.wait}}
+    try{const r=await outSlot(()=>fetch('/api/get?url='+encodeURIComponent(url),{headers:{'x-bw-act':ST.act||('p'+Math.floor(Date.now()/600000))}}));const t=await r.text(),swr=r.headers.get('x-bw-sw');
+      if(swr==='login'||((r.status===401||r.status===403)&&/cloudflareaccess|Access/i.test(t))){ST.proxyErr='Anmeldung abgelaufen';throw{code:'login',message:'Cloudflare-Anmeldung abgelaufen'}}
+      if(swr){ST.proxyErr='Zwischenserver nicht erreichbar ('+swr+')'}
+      else if(r.status===429&&/"code":"limit"/.test(t)){let j={};try{j=JSON.parse(t)}catch(_){}ST.limit={until:Date.now()+(+j.wait||600)*1000,max:j.max||10};limitBox();lim={code:'limit',message:j.reason||'Abrufgrenze erreicht',wait:j.wait}}
       else{const rl=r.headers.get('x-bw-rl');if(rl)ST.rl=rl;
       ST.proxyCalls=(ST.proxyCalls||0)+1;if(r.headers.get('x-bw-cache')==='HIT')ST.proxyHits=(ST.proxyHits||0)+1;
       if(r.ok||(/^\s*[{[]/.test(t)&&!/limit exceeded/i.test(t)&&r.status!==502))return{rawHtml:t};
       ST.proxyErr='Zwischenserver: HTTP '+r.status+' '+t.slice(0,80)}}
-    catch(e){ST.proxyErr='Zwischenserver nicht erreichbar ('+String(e&&e.message||e).slice(0,60)+')'}
+    catch(e){if(e&&e.code==='login'){relogin();throw e}ST.proxyErr='Zwischenserver nicht erreichbar ('+String(e&&e.message||e).slice(0,60)+')'}
     if(lim)throw lim;
     /* Zwischenserver scheitert (z. B. Open-Meteo-Limit für Cloudflare-Adressen): direkt versuchen */
   }
@@ -366,8 +368,12 @@ function om(url,ttl,label){
   })();
   mem.set(url,{t:Date.now(),p});p.catch(()=>mem.delete(url));return p;
 }
+/* Cloudflare-Anmeldung abgelaufen: Seite einmal neu laden – Cloudflare fragt dann nach dem Code. Höchstens alle 10 min. */
+function relogin(){try{const k='bw_relogin',l=+sessionStorage.getItem(k)||0;if(Date.now()-l<600000||document.hidden)return;sessionStorage.setItem(k,String(Date.now()));setTimeout(()=>location.reload(),1500)}catch(_){}}
 function errText(e){
   const c=e&&e.code,m=String((e&&(e.message||e.text))||e||'');
+  if(c==='login')return'Anmeldung abgelaufen – die Seite lädt neu, danach bei Cloudflare neu anmelden.';
+  if(c==='om'&&/^offline$/.test(m))return'Keine Verbindung zum Server – Netz prüfen.';
   if(c==='limit')return'Pause nötig: '+((ST.proxy&&ST.proxy.limit)||10)+' Datenabrufe in 10 Minuten erreicht – neue Wetterdaten wieder in '+Math.max(1,Math.ceil((+e.wait||600)/60))+' min. Oder das Tool mit einer PayPal-Spende unterstützen (Hinweis oben).';
   if(/Insufficient credits|out of credits|credits ran out/i.test(m)){const r=/resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)/.exec(m);return'Firecrawl-Guthaben für heute aufgebraucht – keine neuen Wetterdaten abrufbar'+(r?' bis '+fDH(Date.parse(r[1]))+' Uhr':'')+'. Bereits geladene Daten (bis 12 h alt) werden weiter angezeigt. Ohne Wartezeit: ZIP-Version im Browser öffnen (holt die Daten direkt bei Open-Meteo, ohne Firecrawl) oder Firecrawl-Guthaben aufstocken.'}
   if(c==='no_parallel')return m;
