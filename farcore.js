@@ -43,8 +43,10 @@ const FORBID={
 function inPoly(R,lat,lon){let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++){const a=R[i],b=R[j];if(((a[0]>lat)!==(b[0]>lat))&&lon<(b[1]-a[1])*(lat-a[0])/(b[0]-a[0])+a[1])c=!c}return c}
 /* Offizielles Sperrgebiet Gordon Bennett 2026 (Ostgrenze entlang Strassen, Kaliningrad): Zeilenraster 0,05° mit rund 11 km Sicherheitsabstand, aus nofly.json */
 let NOFLY=null;function setNoFly(j){NOFLY=j&&j.rows?j:null}
-function inNoFly(lat,lon){if(!NOFLY)return false;const row=NOFLY.rows[Math.round((lat-NOFLY.lat0)/NOFLY.d)];if(!row)return false;for(const iv of row)if(lon>=iv[0]&&lon<=iv[1])return true;return false}
-function forbidden(lat,lon,list){if(!list||!list.length)return null;if(NOFLY&&list.includes('GB'))return inNoFly(lat,lon)?'GB':null;for(const k of list){if(FORBID[k]&&inPoly(FORBID[k],lat,lon))return k;if(k==='RU'&&inPoly(FORBID.RUK,lat,lon))return k}return null}
+function inNoFly(lat,lon,buf){if(!NOFLY)return false;const d=NOFLY.d,b=buf!=null?buf:(NOFLY.bufKm||10),n=Math.ceil(b/111/d),ext=b/111/Math.max(0.2,Math.cos(lat*Math.PI/180)),r0=Math.round((lat-NOFLY.lat0)/d);
+  for(let r=r0-n;r<=r0+n;r++){const row=NOFLY.rows[r];if(!row)continue;for(const iv of row)if(lon>=iv[0]-ext&&lon<=iv[1]+ext)return true}return false}
+/* list: gesperrte Gebiete; buf: Abstand zum Sperrgebiet in km; walls: zusätzliche gesperrte Kästen [lat0,lat1,lon0,lon1] für Umfahrungs-Taktiken */
+function forbidden(lat,lon,list,buf,walls){if(walls)for(const w of walls)if(lat>=w[0]&&lat<=w[1]&&lon>=w[2]&&lon<=w[3])return'W';if(!list||!list.length)return null;if(NOFLY&&list.includes('GB'))return inNoFly(lat,lon,buf)?'GB':null;for(const k of list){if(FORBID[k]&&inPoly(FORBID[k],lat,lon))return k;if(k==='RU'&&inPoly(FORBID.RUK,lat,lon))return k}return null}
 function rho(ft){const h=Math.min(ft,36000)*FT,T=288.15-0.0065*h,p=101325*Math.pow(T/288.15,5.2559);return p/(287.05*T)}
 function tier(v){for(const s of SIZES)if(v<=s*1.05)return s;return 1000}
 /* tot = Leermasse (Hülle, Netz, Korb, Ausrüstung), mtow = max. Startmasse – aus dem gewählten Ballon, sonst aus der Grössentabelle */
@@ -84,7 +86,7 @@ function gasSim(F,lat0,lon0,t0,s0,opt){
         if(M<=Mend)continue;
         const t=n.t,w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
-        if(s.forbid&&forbidden(p[0],p[1],s.forbid))continue;
+        if((s.forbid||s.walls)&&forbidden(p[0],p[1],s.forbid,s.nfBuf,s.walls))continue;
         if(opt&&opt.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?null:n.ft*FT,z,t,opt.cloud)||B.cloudF(F,p[0],p[1],z,t+dt*1000)>=opt.cloud.cov))continue;
         const g=elevAt(p[0],p[1]);if(z<g+300)continue;
         if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1);if(h.hard)continue}
@@ -143,8 +145,8 @@ function longSim(F,lat0,lon0,elev0,t0,o){
 }
 
 /* Vorausschau-Felder je Startort: Gasballon (Landung an Land, Sonne höher als −6°: von der bürgerlichen Morgen- bis zur bürgerlichen Abenddämmerung) und Heissluft-Weitfahrt (Landung an Land vor Sonnenuntergang) */
-function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid;
-  return B.potential(F,{t0,t1,dtH:1,res:0.5,levels,block:fb&&fb.length?(a,b)=>!!forbidden(a,b,fb):null,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
+function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid,wl=s&&s.walls,nb=s&&s.nfBuf;
+  return B.potential(F,{t0,t1,dtH:1,res:0.5,levels,block:(fb&&fb.length)||wl?(a,b)=>!!forbidden(a,b,fb,nb,wl):null,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
     term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
   return B.potential(F,{t0,t1,dtH:0.5,res:o.res||0.2,levels,block:o.inside?(a,b)=>!o.inside(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
