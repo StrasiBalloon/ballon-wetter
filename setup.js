@@ -30,6 +30,8 @@ function renderSet(){
     '<div class="note">Hülle und Ballast im Reiter Tragkraft.</div></div>';
   const PX=W.ST.proxy;
   h+='<div class="note" style="margin:0 4px 10px">Wird sofort gespeichert.</div>';
+  {const P=W.ST.proxy,adm=(P&&P.admin&&P.user)||(W.inClaude&&(typeof W.inClaude==='function'?W.inClaude():W.inClaude));
+    if(adm)h+='<div class="card"><h2>Seite komplett neu laden</h2><div class="row"><button class="pri" data-hardreload="1">Alles neu laden</button><span class="note">Holt die neuste Version der App und frisches Wetter. Einstellungen, Ballone und Favoriten bleiben.</span></div></div>'}
   el.innerHTML=h;
 }
 async function frei(body){W.ST.freiBusy=true;try{const r=await fetch('/api/frei',body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const j=await r.json();if(j.list)W.ST.freiList=j.list;else{const m=$('#frei-msg');if(m)m.textContent=j.reason||'Fehler'}}catch(e){const m=$('#frei-msg');if(m)m.textContent='nicht erreichbar'}W.ST.freiBusy=false;renderSet()}
@@ -136,4 +138,8 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
 });
 window.BWS={render};
 render();
+document.addEventListener('click',async e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-hardreload]');if(!b)return;b.disabled=true;b.textContent='lädt neu …';
+  try{if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}catch(_){}
+  try{if(navigator.serviceWorker){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.update().catch(()=>{})))}}catch(_){}
+  try{location.replace(location.pathname+'?neu='+Date.now()+(location.hash||''))}catch(_){location.reload()}});
 })();

@@ -400,6 +400,26 @@ function asRoute(x,title,kind,site){
   return{kind:kind||'hot',title,key:(kind||'hot')+'|'+title+'|'+t0,path,t0,land:{lat:e.lat,lon:e.lon,t:e.t},dist:x.dist!=null?x.dist:(x.dflown!=null?x.dflown:(path.length?B.dist(path[0].lat,path[0].lon,e.lat,e.lon):0)),site:site||x.site||{n:'Hasle'}};
 }
 function gasDetail(r){return routeDetail(Object.assign(r,{kind:'gas',key:'gas|'+r.i+'|'+r.t0,title:'Gasfahrt '+r.site.n+' · '+fDH(r.t0)+' → '+fDH(r.land.t)+' · '+Math.round(r.dist)+' km'}),'#g-detail')}
+/* Wetter unterwegs als Grafik: Wind und Temperatur auf Fahrhöhe, Wolken auf Fahrhöhe, Gewitter/Regen */
+function wxSvg(r,wx){const P=wx.filter(Boolean);if(P.length<2)return'';const Wd=Math.max(600,Math.min(940,(window.innerWidth||940)-40)),L=44,R=44,t0=P[0].p.t,t1=P[P.length-1].p.t,X=t=>L+(Wd-L-R)*(t-t0)/Math.max(1,t1-t0);
+  const y0=26,hA=120,yC=y0+hA+22,hC=16,Hh=yC+2*hC+26,ws=P.map(w=>w.lb&&w.lb.ws!=null?w.lb.ws:null),T=P.map(w=>w.lb&&w.lb.T!=null?w.lb.T:null),wm=Math.max(40,Math.ceil(Math.max(...ws.filter(v=>v!=null),0)/20)*20),Tv=T.filter(v=>v!=null),tmn=Math.floor((Math.min(...Tv,0)-2)/5)*5,tmx=Math.ceil((Math.max(...Tv,0)+2)/5)*5;
+  const YW=v=>y0+hA*(1-v/wm),YT=v=>y0+hA*(1-(v-tmn)/(tmx-tmn||1)),cw=(Wd-L-R)/P.length;
+  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" class="chart" role="img" aria-label="Wetter unterwegs">';
+  for(let v=0;v<=wm;v+=wm/4)s+='<line x1="'+L+'" x2="'+(Wd-R)+'" y1="'+YW(v)+'" y2="'+YW(v)+'" stroke="var(--line)" stroke-width=".6"/><text x="'+(L-5)+'" y="'+(YW(v)+4)+'" font-size="10.5" text-anchor="end" fill="var(--fg)">'+Math.round(v)+'</text>';
+  for(const v of[tmn,(tmn+tmx)/2,tmx])s+='<text x="'+(Wd-R+5)+'" y="'+(YT(v)+4)+'" font-size="10.5" fill="#cf2e22">'+Math.round(v)+'°</text>';
+  if(tmn<0&&tmx>0)s+='<line x1="'+L+'" x2="'+(Wd-R)+'" y1="'+YT(0)+'" y2="'+YT(0)+'" stroke="#1f77c9" stroke-width="1" stroke-dasharray="4 4"/><text x="'+(Wd-R-4)+'" y="'+(YT(0)-3)+'" font-size="10" text-anchor="end" fill="#1f77c9">0 °C</text>';
+  s+='<text x="'+L+'" y="14" font-size="11" font-weight="700" fill="var(--fg)">Wind auf Fahrhöhe (km/h) <tspan fill="#cf2e22">· Temperatur auf Fahrhöhe ━</tspan></text>';
+  const pl=(a,Y)=>P.map((w,i)=>a[i]==null?null:X(w.p.t).toFixed(1)+','+Y(a[i]).toFixed(1)).filter(Boolean).join(' ');
+  s+='<polyline fill="none" stroke="#cf2e22" stroke-width="2" points="'+pl(T,YT)+'"/><polyline fill="none" stroke="var(--fg)" stroke-width="2.6" stroke-linejoin="round" points="'+pl(ws,YW)+'"/>';
+  const stepA=Math.max(1,Math.ceil(P.length/14));
+  P.forEach((w,i)=>{const x=X(w.p.t);if(ws[i]!=null){s+='<circle cx="'+x+'" cy="'+YW(ws[i])+'" r="3" fill="var(--fg)"><title>'+fDH(w.p.t)+': '+Math.round(ws[i])+' km/h aus '+B.rose(w.lb.wd)+(T[i]!=null?', '+T[i].toFixed(1)+' °C':'')+', '+Math.round(w.p.ft/100)*100+' ft</title></circle>';
+      if(i%stepA===0)s+='<text x="'+x+'" y="'+(YW(ws[i])-8)+'" font-size="10.5" text-anchor="middle" fill="var(--fg)">'+Math.round(ws[i])+'</text><g transform="translate('+x+','+(y0+hA+11)+') rotate('+Math.round(w.lb.wd+180)+')"><path d="M0 6V-6M-3.5 -2 0 -6 3.5 -2" fill="none" stroke="var(--fg)" stroke-width="1.8" stroke-linecap="round"/></g>'}
+    const cc=w.lb?(w.lb.cc||0):0,inC=w.lb&&((w.lb.cc||0)>=50||(w.lb.rh||0)>=97),st=w.cape>=800||(w.cape>=300&&w.pr>=0.5)?2:w.cape>=300||w.pr>=0.3?1:0,xc=L+cw*i;
+    s+='<rect x="'+(xc+0.5)+'" y="'+yC+'" width="'+(cw-1)+'" height="'+(hC-1)+'" fill="rgba(var(--cloud),'+(cc/100*0.9).toFixed(2)+')" stroke="'+(inC?'var(--no)':'var(--line)')+'" stroke-width="'+(inC?1.6:0.4)+'"><title>Wolken auf Fahrhöhe '+Math.round(cc)+' %'+(inC?' – in Wolken':'')+'</title></rect>'+
+      '<rect x="'+(xc+0.5)+'" y="'+(yC+hC)+'" width="'+(cw-1)+'" height="'+(hC-1)+'" fill="'+['rgba(24,134,75,.25)','rgba(224,165,44,.55)','rgba(207,46,34,.6)'][st]+'"><title>CAPE '+Math.round(w.cape||0)+(w.pr?', '+(+w.pr).toFixed(1)+' mm/h':'')+'</title></rect>'});
+  s+='<text x="'+(L-5)+'" y="'+(yC+hC-4)+'" font-size="10.5" text-anchor="end" fill="var(--mut)">Wolken</text><text x="'+(L-5)+'" y="'+(yC+2*hC-4)+'" font-size="10.5" text-anchor="end" fill="var(--mut)">Gewitter</text>';
+  const dur=(t1-t0)/36e5,st=(dur>30?6:dur>12?3:dur>5?1:0.5)*36e5;for(let t=Math.ceil(t0/st)*st;t<=t1;t+=st)s+='<line x1="'+X(t)+'" x2="'+X(t)+'" y1="'+y0+'" y2="'+(yC+2*hC)+'" stroke="var(--line)" stroke-width=".5"/><text x="'+X(t)+'" y="'+(Hh-8)+'" font-size="10.5" text-anchor="middle" fill="var(--mut)">'+(dur>20?fDH(t):fHM(t))+'</text>';
+  return s+'</svg><div class="note">Pfeil = wohin der Wind auf Fahrhöhe weht. Wolken: grau = Bedeckung auf Fahrhöhe, roter Rand = in Wolken. Gewitter: grün ruhig, gelb möglich, rot wahrscheinlich.</div>'}
 async function routeDetail(r,sel){
   const el=$(sel);if(!el||!r||!r.path||r.path.length<2)return;
   if(DET[sel]&&DET[sel].key===r.key&&el.innerHTML)return;DET[sel]=r;
@@ -557,9 +577,9 @@ function routeExtra(r,F,o){
   for(let z=top;z>=Math.max(300,Math.floor(Math.min(...p.map(q=>B.elev(q.lat,q.lon)||0))/dz)*dz+dz);z-=dz)rows.push({l:z+' m',z});
   let h='';
   if(!o.noAlt)h+='<h3>Höhenprofil</h3><div class="chartx">'+altChartG(p,F,{idx:o.idx,ceil:o.ceil})+'</div>';
-  h+='<h3>Wind &amp; Wolken nach Höhe entlang der Fahrt</h3>'+W.airTable({cols,rows,wind:(z,t)=>{const q=at(t);return B.windF(F,q.lat,q.lon,z,t)},cloud:(z,t)=>{const q=at(t);return B.cloudF(F,q.lat,q.lon,z,t)},
+  h+='<!--TAB--><details class="more" data-open="rdAir"'+(ST.open.rdAir?' open':'')+'><summary>Wind &amp; Wolken nach Höhe entlang der Fahrt (Tabelle)</summary>'+W.airTable({cols,rows,wind:(z,t)=>{const q=at(t);return B.windF(F,q.lat,q.lon,z,t)},cloud:(z,t)=>{const q=at(t);return B.cloudF(F,q.lat,q.lon,z,t)},
     top:[{l:'Fahrhöhe',fn:t=>at(t).alt,fmt:v=>Math.round(v)+' m'},{l:'Gelände',fn:t=>{const q=at(t);return B.elev(q.lat,q.lon)},fmt:v=>Math.round(v)+' m'}]})+
-    '<div class="note">Spalten = Ort des Ballons zur jeweiligen Zeit.</div>';
+    '<div class="note">Spalten = Ort des Ballons zur jeweiligen Zeit.</div></details>';
   return'<div class="routex">'+h+'</div>';
 }
 /* ---------- Sicherheit entlang der Fahrt: Vereisung, Leewellen/Rotoren, Sauerstoff ---------- */
@@ -629,23 +649,26 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
     if(lk&&w0){const X=W.liftFor(lk),R=X.R,c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
       h+='<div class="box l'+c+' liftline"><b>Tragkraft für diese Fahrt</b> ('+esc(R.b.id)+', '+(1+R.pax.length)+' Pers., '+esc(R.parts.join(', ')||'keine Flaschen')+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m (höchster Punkt) · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg'+(R.mtowOk?'':' <b>(über MTOW!)</b>')+' · <a href="#lift">Tragkraft</a></div>'}}
   h+=tripSum(r,wx,sel);
+  let tabAir='';
+  if(wx)try{h+=safetyHtml(r,wx)}catch(e){}
+  if(err)h+='<div class="box l1">Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
+  try{const F=r.F||fieldFor(sel);if(F){const x=routeExtra(r,F,{idx:r.idx||FG.gas.idx||chIdx(),noAlt:r.noAlt,ceil:r.ceil}).split('<!--TAB-->');h+=x[0];tabAir=x[1]||''}}catch(e){h+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}
+  h+='<h3>Vertikalprofil</h3><div class="chartx">'+profSvg(r,wx,air)+'</div>';
+  if(wx)try{h+='<h3>Wetter unterwegs</h3><div class="chartx">'+wxSvg(r,wx)+'</div>'}catch(e){}
   try{const F=r.F||fieldFor(sel);if(F)h+=planHtml(r,F)}catch(e){}
   h+='<div class="row" style="margin:8px 0"><button data-brief="'+sel+'">Briefing drucken / PDF</button><button data-crew="'+sel+'">Link für die Crew</button><span class="note" id="crew-'+sel.slice(1)+'"></span></div>';
   if(wx)h+='<div id="rob-'+sel.slice(1)+'"><button data-robust="'+sel+'">Steuerplan mit anderen Modellen prüfen</button> <span class="note">ICON, ECMWF, GFS – zeigt, ob die Taktik auch dort trägt (lädt 3 Windfelder)</span></div>';
-  if(wx)try{h+=safetyHtml(r,wx)}catch(e){}
   h+='<div id="land-'+sel.slice(1)+'"></div>';
-  try{const F=r.F||fieldFor(sel);if(F)h+=routeExtra(r,F,{idx:r.idx||FG.gas.idx||chIdx(),noAlt:r.noAlt,ceil:r.ceil})}catch(e){h+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}
-  if(err)h+='<div class="box l1">Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
-  h+='<h3>Vertikalprofil</h3><div class="chartx">'+profSvg(r,wx,air)+'</div>';
   const hard=air.filter(a=>a.inside&&a.sev==='hard'),inn=air.filter(a=>a.inside);
-  h+='<h3>Lufträume entlang der Route ('+air.length+', davon '+inn.length+' in Fahrhöhe)</h3>'+(hard.length?'<div class="box l2">Achtung: '+hard.map(a=>esc(a.z.n)).join(', ')+' in Fahrhöhe – Route so nicht zulässig.</div>':'')+
+  h+=(hard.length?'<div class="box l2">Achtung: '+hard.map(a=>esc(a.z.n)).join(', ')+' in Fahrhöhe – Route so nicht zulässig.</div>':'')+'<details class="more" data-open="rdZone"'+(ST.open.rdZone||hard.length?' open':'')+'><summary>Lufträume entlang der Route ('+air.length+', davon '+inn.length+' in Fahrhöhe)</summary>'+
     '<div class="tw"><table><tr><th></th><th>Luftraum</th><th>Art</th><th>Untergrenze</th><th>Obergrenze</th><th>Zeit</th><th>in Fahrhöhe?</th><th>Funk</th><th>Hinweis</th></tr>'+
-    air.map(a=>'<tr><td>'+lamp(a.inside?(a.sev==='hard'?2:1):0)+'</td><td>'+esc(a.z.n)+' <span class="note">'+esc(a.z.cc||'')+'</span></td><td>'+esc((a.z.cl&&a.z.cl!=='UNC'?'Klasse '+a.z.cl+' ':'')+a.z.ty)+'</td><td>'+(a.lo<=50?'Boden':ftr(a.lo)+' ft')+'</td><td>'+(a.hi>=90000?'unbegrenzt':ftr(a.hi)+' ft')+'</td><td>'+fDH(a.tIn)+'–'+fHM(a.tOut)+'</td><td>'+(a.inside?'<b>ja</b>':'nein')+'</td><td>'+(a.z.st||a.z.fq?esc((a.z.st||'')+' '+(a.z.fq||'')):'–')+'</td><td class="note">'+(a.sev==='hard'?'Klasse A / Verbot – meiden':a.sev==='warn'?'Aktivierung prüfen (NOTAM/AUP)':'Freigabe / Funk')+'</td></tr>').join('')+'</table></div><div class="note">openAIP, kein amtliches AIP.</div>';
-  if(wx){h+='<h3>Wetter unterwegs ('+(r.kind==='gas'?'alle 3 h':'entlang des Fahrwegs')+')</h3><div class="tw"><table><tr><th>Zeit</th><th>Position</th><th>Höhe</th><th>Wind auf Fahrhöhe</th><th>Temp. auf Fahrhöhe</th><th>Wolken auf Fahrhöhe</th><th>Wolkenschichten</th><th>Inversionen</th><th>Nullgrad</th><th>Gewitter / Regen</th><th>Boden</th></tr>'+
+    air.map(a=>'<tr><td>'+lamp(a.inside?(a.sev==='hard'?2:1):0)+'</td><td>'+esc(a.z.n)+' <span class="note">'+esc(a.z.cc||'')+'</span></td><td>'+esc((a.z.cl&&a.z.cl!=='UNC'?'Klasse '+a.z.cl+' ':'')+a.z.ty)+'</td><td>'+(a.lo<=50?'Boden':ftr(a.lo)+' ft')+'</td><td>'+(a.hi>=90000?'unbegrenzt':ftr(a.hi)+' ft')+'</td><td>'+fDH(a.tIn)+'–'+fHM(a.tOut)+'</td><td>'+(a.inside?'<b>ja</b>':'nein')+'</td><td>'+(a.z.st||a.z.fq?esc((a.z.st||'')+' '+(a.z.fq||'')):'–')+'</td><td class="note">'+(a.sev==='hard'?'Klasse A / Verbot – meiden':a.sev==='warn'?'Aktivierung prüfen (NOTAM/AUP)':'Freigabe / Funk')+'</td></tr>').join('')+'</table></div><div class="note">openAIP, kein amtliches AIP.</div></details>';
+  h+=tabAir;
+  if(wx){h+='<details class="more" data-open="rdWx"'+(ST.open.rdWx?' open':'')+'><summary>Wetter unterwegs – alle Werte (Tabelle)</summary><div class="tw"><table><tr><th>Zeit</th><th>Position</th><th>Höhe</th><th>Wind auf Fahrhöhe</th><th>Temp. auf Fahrhöhe</th><th>Wolken auf Fahrhöhe</th><th>Wolkenschichten</th><th>Inversionen</th><th>Nullgrad</th><th>Gewitter / Regen</th><th>Boden</th></tr>'+
     wx.map(w=>{if(!w)return'';const p=w.p,lay=[];let cur=null;w.lev.forEach(l=>{const cc=l.cc!=null?l.cc:0;if(cc>=40){if(cur&&l.z-cur.hi<900){cur.hi=l.z;cur.cc=Math.max(cur.cc,cc)}else{cur={lo:l.z,hi:l.z,cc};lay.push(cur)}}});
       const inC=w.lb&&((w.lb.cc||0)>=50||(w.lb.rh||0)>=97),st=w.cape>=800||(w.cape>=300&&w.pr>=0.5)?2:w.cape>=300||w.pr>=0.3?1:0;
       return'<tr><td>'+fDH(p.t)+'</td><td>'+esc(placeTxt(p.lat,p.lon))+(FAR.isLand(p.lat,p.lon)===false?' <b>(Meer)</b>':'')+'</td><td>'+Math.round(p.ft/100)*100+' ft</td><td>'+(w.lb&&w.lb.ws!=null?f0(w.lb.ws)+' km/h aus '+B.rose(w.lb.wd):'–')+'</td><td>'+(w.lb?f0(w.lb.T,1)+' °C':'–')+'</td><td>'+(w.lb?(inC?'<b>in Wolken</b> ':'')+f0(w.lb.cc)+' %':'–')+'</td><td>'+(lay.length?lay.map(l=>ftr(l.lo)+'–'+ftr(l.hi)+' ft ('+Math.round(l.cc)+' %)').join('<br>'):'keine')+'</td><td>'+(w.inv.length?w.inv.map(v=>'+'+v.dT.toFixed(1)+' K bei '+ftr(v.lo)+'–'+ftr(v.hi)+' ft'+(p.ft*FT>=v.lo-150&&p.ft*FT<=v.hi+150?' <b>(Fahrhöhe)</b>':'')).join('<br>'):'keine')+'</td><td>'+(w.fz!=null?ftr(w.fz)+' ft':'–')+'</td><td>'+lamp(st)+' CAPE '+f0(w.cape)+(w.pr?', '+f0(w.pr,1)+' mm/h':'')+'</td><td>'+(w.t2!=null?f0(w.t2,0)+' °C · ':'')+'Wind '+f0(w.w)+(w.wd10!=null?' aus '+B.rose(w.wd10):'')+' | Böen '+f0(w.gu)+' km/h'+(w.vis!=null&&w.vis<3000?', Sicht '+f0(w.vis/1000,1)+' km':'')+'</td></tr>'}).join('')+'</table></div>'+
-    '<div class="note">Wetter: Open-Meteo (Bestes Modell), je Wegpunkt zur Durchfahrtszeit. Inversion = Temperatur nimmt zwischen zwei Druckflächen mit der Höhe zu (Auflösung grob, ca. 300–600 m). Unter einer Inversion fährt ein Gasballon ruhig und braucht wenig Ballast, beim Durchsteigen kostet sie Ballast. Wolken auf Fahrhöhe = Bedeckungsgrad der Modellschicht; Vereisung bei Wolken unter der Nullgradgrenze beachten.</div>'}
+    '<div class="note">Wetter: Open-Meteo (Bestes Modell), je Wegpunkt zur Durchfahrtszeit. Inversion = Temperatur nimmt zwischen zwei Druckflächen mit der Höhe zu (Auflösung grob, ca. 300–600 m). Unter einer Inversion fährt ein Gasballon ruhig und braucht wenig Ballast, beim Durchsteigen kostet sie Ballast. Wolken auf Fahrhöhe = Bedeckungsgrad der Modellschicht; Vereisung bei Wolken unter der Nullgradgrenze beachten.</div></details>'}
   el.innerHTML=h+'</div>';
   if(wx&&window.BWL)setTimeout(()=>window.BWL.render(r,sel),0);
 }

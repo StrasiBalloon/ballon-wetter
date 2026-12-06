@@ -507,7 +507,7 @@ async function loadMB(g,force){
 }
 function mbPanel(c){
   const m=c.fd&&c.fd.m.mb,has=!!SET.mbKey;
-  return'<details '+(ST.open.mb||!has?'open':'')+' data-open="mb" style="margin-top:8px"><summary>meteoblue als fünftes Modell'+(has?(m&&!m.err?' – aktiv':m?' – '+esc(m.err):''):' – API-Schlüssel eintragen')+'</summary>'+
+  return'<details '+(ST.open.mb?'open':'')+' data-open="mb" style="margin-top:8px"><summary>meteoblue als fünftes Modell'+(has?(m&&!m.err?' – aktiv':m?' – '+esc(m.err):''):' – API-Schlüssel eintragen')+'</summary>'+
     '<div class="row" style="margin:6px 0"><label>API-Schlüssel <input id="mbkey" type="password" autocomplete="off" style="width:170px" placeholder="'+(has?'gespeichert (••••)':'meteoblue API-Key')+'"></label>'+
     '<label>Modell <select id="mbdom">'+[['NEMS4','NEMS4 (wie Webseite)'],['','meteoblue-Standard'],['ICOND2','ICON-D2']].map(o=>'<option value="'+o[0]+'"'+((SET.mbDomain==null?'NEMS4':SET.mbDomain)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+
     '<label>Windfeld <select id="mbgrid"><option value="1"'+(SET.mbGrid===3?'':' selected')+'>1 Punkt (1 Abruf)</option><option value="3"'+(SET.mbGrid===3?' selected':'')+'>3×3 Punkte (9 Abrufe)</option></select></label>'+
@@ -656,8 +656,8 @@ async function runStrasi(){
 }
 function renderStrasi(){
   const el=$('#r-strasi');if(!el)return;const S0=siteOf(Q.site),X=S0&&ST.strasi[S0.id],f=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0);
-  let h='<div class="card"><h2>Strasi-Modell · '+(S0?esc(S0.n.split(' (')[0]):'')+'</h2>';
-  if(!X||X.err||X.msg){h+=(X&&X.err?'<div class="box l1">Nicht berechnet: '+esc(X.err)+'</div>':'')+(X&&X.msg?'<div class="note">'+esc(X.msg)+'</div>':'<div class="note">Bodenprognose aus 4 Modellen, korrigiert an den Stationen der letzten 3 Tage.</div><div class="row" style="margin-top:6px"><button id="strasirun">Jetzt rechnen</button></div>');el.innerHTML=h+'</div>';return}
+  let h='<details class="card" data-open="strasi"'+(ST.open.strasi?' open':'')+'><summary>Strasi-Modell · '+(S0?esc(S0.n.split(' (')[0]):'')+' – an Stationen korrigierte Bodenprognose</summary>';
+  if(!X||X.err||X.msg){h+=(X&&X.err?'<div class="box l1">Nicht berechnet: '+esc(X.err)+'</div>':'')+(X&&X.msg?'<div class="note">'+esc(X.msg)+'</div>':'<div class="note">Bodenprognose aus 4 Modellen, korrigiert an den Stationen der letzten 3 Tage.</div><div class="row" style="margin-top:6px"><button id="strasirun">Jetzt rechnen</button></div>');el.innerHTML=h+'</details>';return}
   const on=SET.useStrasi!==false,Sc=S1(S0.id),Sr=Sc&&(Sc._raw||Sc),th=SET.th;
   h+='<div class="row" style="margin-bottom:6px"><label><input type="checkbox" id="strasiuse"'+(on?' checked':'')+'> In Ampel, Fenstern und Tabellen für diesen Startplatz verwenden</label><button id="strasirun">Neu rechnen</button><span class="note">gerechnet '+fHM(X.at)+' · '+X.nSt+' Stationen</span></div>';
   if(Sr&&Sr.daily){const rows=[];for(let d=0;d<Sr.daily.time.length;d++)for(const w of['am','pm']){const a=B.evalWin(Sr,d,w,th),X2=Object.assign({},Sr,{h:(function(){const c=applyOne(Sr,X);return c})()}),b=B.evalWin(X2,d,w,th);if(!a||!b||a.past)continue;
@@ -669,7 +669,7 @@ function renderStrasi(){
     X.mods.map(m=>'<tr><td><b>'+m.name+'</b></td><td>'+Math.round(m.share*100)+' %</td><td>'+f(m.maeR,1)+' km/h</td><td>'+f(m.maeC,1)+' km/h</td></tr>').join('')+'</table></div>'+
     '<div class="tw"><table><tr><th>Station</th><th>Distanz</th><th>Höhe</th><th>Modell</th><th>Windfaktor</th><th>Richtung</th><th>Temp</th><th>Windfehler roh → korr.</th><th>Richtungsfehler roh → korr.</th><th>Stunden</th></tr>'+
     X.ver.map(v=>{const c=v.tr.corr.all;return'<tr><td>'+esc(v.st)+'</td><td>'+v.d.toFixed(0)+' km</td><td>'+f(v.h)+' m</td><td>'+v.name+'</td><td>× '+c.k.toFixed(2)+'</td><td>'+(c.dd>=0?'+':'')+f(c.dd)+'°</td><td>'+(c.dT>=0?'+':'')+f(c.dT,1)+' °C</td><td>'+f(v.tr.raw.w,1)+' → '+(v.tr.cor?f(v.tr.cor.w,1):'–')+' km/h</td><td>'+f(v.tr.raw.d)+'° → '+(v.tr.cor?f(v.tr.cor.d):'–')+'°</td><td>'+v.tr.n+'</td></tr>'}).join('')+'</table></div></details>';
-  h+='<div class="note">Korrektur an Stationen der letzten 3 Tage, nur Bodenwerte. „Sicherheit“ = Anteil der 40 ICON-Läufe über deinen Rot-Grenzen. Nach Wetterwechsel unzuverlässig.</div></div>';
+  h+='<div class="note">Korrektur an Stationen der letzten 3 Tage, nur Bodenwerte. „Sicherheit“ = Anteil der 40 ICON-Läufe über deinen Rot-Grenzen. Nach Wetterwechsel unzuverlässig.</div></details>';
   el.innerHTML=h;
 }
 function applyOne(raw,X){const h=Object.assign({},raw.h),ix=new Map(X.fc.t.map((t,i)=>[t,i]));

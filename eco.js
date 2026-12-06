@@ -120,7 +120,7 @@ async function run(){W.newAct&&W.newAct('eco');
 }
 
 /* ---------- Anzeige ---------- */
-const f0=x=>Math.round(x),hm=W.hm,fDH=W.fDH;
+const f0=x=>Math.round(x),hm=W.hm,fDH=W.fDH,fHM=W.fHM;
 function render(){
   const el=$('#e-head');if(!el)return;const E=SET.eco,S=setup(),fl=W.fleet().map(b=>b.id);
   const num=(k,l,st,u)=>'<label>'+l+'<input type="number" data-eco="'+k+'"'+(u?' data-u="'+u+'"':'')+' step="'+st+'" value="'+(E[k]==null?'':E[k])+'"></label>';
@@ -150,10 +150,21 @@ function detail(r){
   const E=SET.eco,BF=window.BWF;if(!W.mapE)return;BF.showPath(W.mapE,r,f0(r.dist)+' km · '+hm(r.dur),r.site);
   const t=$('#e-maptitle');if(t)t.innerHTML='<span class="seltag">Ausgewählt</span>Eco Flight · Start '+esc(fDH(r.t0))+' · '+hm(r.dur)+' · '+f0(r.dist)+' km';
   const rows=r.path.filter((p,i)=>i===0||i%3===0||i===r.path.length-1);
-  const tb='<div class="card"><h2>Fahrtverlauf (alle 30 min)</h2><div class="tw"><table><tr><th>Zeit</th><th>Ort</th><th>Höhe</th><th>Luft</th><th>Hülle</th><th>Gas l/h</th><th>Gas Rest</th></tr>'+
-    rows.map(p=>'<tr><td>'+fDH(p.t)+'</td><td>'+esc(BF.placeTxt(p.lat,p.lon))+'</td><td>'+f0(p.alt)+' m / '+f0(p.alt/0.3048/100)*100+' ft</td><td>'+(p.T!=null?p.T.toFixed(1)+' °C':'–')+'</td><td>'+(p.Te!=null?f0(p.Te)+' °C':'–')+'</td><td>'+(p.lh!=null?f0(p.lh):'–')+'</td><td>'+(p.fuel!=null?f0(p.fuel)+' l':'–')+'</td></tr>').join('')+'</table></div></div>';
+  const tb='<div class="card"><h2>Gas &amp; Verbrauch über die Fahrt</h2>'+gasSvg(r)+'<details class="more" data-open="ecoTab"'+(W.ST.open.ecoTab?' open':'')+'><summary>Fahrtverlauf (alle 30 min) – Tabelle</summary><div class="tw"><table><tr><th>Zeit</th><th>Ort</th><th>Höhe</th><th>Luft</th><th>Hülle</th><th>Gas l/h</th><th>Gas Rest</th></tr>'+
+    rows.map(p=>'<tr><td>'+fDH(p.t)+'</td><td>'+esc(BF.placeTxt(p.lat,p.lon))+'</td><td>'+f0(p.alt)+' m / '+f0(p.alt/0.3048/100)*100+' ft</td><td>'+(p.T!=null?p.T.toFixed(1)+' °C':'–')+'</td><td>'+(p.Te!=null?f0(p.Te)+' °C':'–')+'</td><td>'+(p.lh!=null?f0(p.lh):'–')+'</td><td>'+(p.fuel!=null?f0(p.fuel)+' l':'–')+'</td></tr>').join('')+'</table></div></details></div>';
   const d=$('#e-detail');if(d){d.innerHTML=tb+'<div id="e-detail2"></div>';BF.routeDetail(BF.asRoute(r,'Eco Flight · '+fDH(r.t0)+' · '+f0(r.dist)+' km','hot',r.site),'#e-detail2')}
 }
+/* Gasvorrat und Verbrauch als Grafik */
+function gasSvg(r){const P=r.path.filter(p=>p.fuel!=null);if(P.length<2)return'';const Wd=Math.max(600,Math.min(940,(window.innerWidth||940)-40)),Hh=210,L=46,R=46,T=22,Bm=26,t0=P[0].t,t1=P[P.length-1].t,X=t=>L+(Wd-L-R)*(t-t0)/Math.max(1,t1-t0);
+  const fm=Math.max(...P.map(p=>p.fuel)),lm=Math.max(40,Math.ceil(Math.max(...P.map(p=>p.lh||0))/20)*20),YF=v=>T+(Hh-T-Bm)*(1-v/fm),YL=v=>T+(Hh-T-Bm)*(1-v/lm),res=SET.eco.reserve!=null?+SET.eco.reserve:null;
+  let s='<div class="chartx"><svg viewBox="0 0 '+Wd+' '+Hh+'" class="chart" role="img" aria-label="Gasvorrat und Verbrauch">';
+  for(let k=0;k<=4;k++){const v=fm*k/4;s+='<line x1="'+L+'" x2="'+(Wd-R)+'" y1="'+YF(v)+'" y2="'+YF(v)+'" stroke="var(--line)" stroke-width=".6"/><text x="'+(L-5)+'" y="'+(YF(v)+4)+'" font-size="10.5" text-anchor="end" fill="#1f77c9">'+Math.round(v)+'</text><text x="'+(Wd-R+5)+'" y="'+(YL(lm*k/4)+4)+'" font-size="10.5" fill="#d9641a">'+Math.round(lm*k/4)+'</text>'}
+  s+='<text x="'+L+'" y="13" font-size="11" font-weight="700" fill="#1f77c9">Gas Rest (l)</text><text x="'+(Wd-R)+'" y="13" font-size="11" font-weight="700" text-anchor="end" fill="#d9641a">Verbrauch (l/h)</text>';
+  const bw=Math.max(2,(Wd-L-R)/P.length*0.6);P.forEach(p=>{if(p.lh!=null)s+='<rect x="'+(X(p.t)-bw/2)+'" y="'+YL(p.lh)+'" width="'+bw+'" height="'+(Hh-Bm-YL(p.lh))+'" fill="rgba(217,100,26,.35)"><title>'+fDH(p.t)+': '+Math.round(p.lh)+' l/h, Rest '+Math.round(p.fuel)+' l, '+Math.round(p.alt)+' m'+(p.T!=null?', Luft '+p.T.toFixed(1)+' °C':'')+'</title></rect>'});
+  s+='<polygon fill="rgba(31,119,201,.12)" points="'+X(t0)+','+(Hh-Bm)+' '+P.map(p=>X(p.t).toFixed(1)+','+YF(p.fuel).toFixed(1)).join(' ')+' '+X(t1)+','+(Hh-Bm)+'"/><polyline fill="none" stroke="#1f77c9" stroke-width="2.6" points="'+P.map(p=>X(p.t).toFixed(1)+','+YF(p.fuel).toFixed(1)).join(' ')+'"/>';
+  s+='<text x="'+(X(t1)-4)+'" y="'+(YF(P[P.length-1].fuel)-6)+'" font-size="11" font-weight="700" text-anchor="end" fill="#1f77c9">Landung: '+Math.round(P[P.length-1].fuel)+' l</text>';
+  const dur=(t1-t0)/36e5,st=(dur>8?2:dur>4?1:0.5)*36e5;for(let t=Math.ceil(t0/st)*st;t<=t1;t+=st)s+='<text x="'+X(t)+'" y="'+(Hh-8)+'" font-size="10.5" text-anchor="middle" fill="var(--mut)">'+fHM(t)+'</text>';
+  return s+'</svg></div><div class="note">Blau = Gasvorrat, orange = Verbrauch je Stunde. Balken antippen für Höhe und Temperatur.</div>'}
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;const E=SET.eco;
   if(t.dataset.eco){const k=t.dataset.eco,v=t.dataset.str?t.value:+t.value;if(!t.dataset.str&&v!==v)return;E[k]=v;if(k==='ball'){E.wk=null;E.v70=null}W.saveSet();render()}
   else if(t.dataset.ecopn||t.dataset.ecopi){const P=String(E.pax||'').split(/[;,\s]+/).map(Number).filter(x=>x>0);

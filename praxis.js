@@ -12,7 +12,7 @@ const body=()=>document.body||document.querySelector('body');
 const LIB={};
 function lib(src,have){if(have())return Promise.resolve();return LIB[src]||(LIB[src]=new Promise((ok,no)=>{const s=document.createElement('script'),tm=setTimeout(()=>{delete LIB[src];no(new Error('PDF-Bibliothek lädt nicht'))},12000);s.src=src;s.onload=()=>{clearTimeout(tm);ok()};s.onerror=()=>{clearTimeout(tm);delete LIB[src];no(new Error('PDF-Bibliothek nicht ladbar'))};(document.head||body()).appendChild(s)}))}
 function briefHtml(sel){const el=$(sel);let img='';try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c)img='<img src="'+c.toDataURL('image/png')+'" style="width:100%;border:1px solid #ccc;border-radius:6px">'}catch(e){}
-  const now=new Date();return'<div class="pb-head"><b>Blaser Ballooning · Fahrtbriefing</b><span>erstellt '+now.toLocaleString('de-CH')+'</span></div>'+img+el.innerHTML.replace(/<button[^>]*>.*?<\/button>/g,'')+
+  const now=new Date();return'<div class="pb-head"><b>Blaser Ballooning · Fahrtbriefing</b><span>erstellt '+now.toLocaleString('de-CH')+'</span></div>'+img+el.innerHTML.replace(/<button[^>]*>.*?<\/button>/g,'').replace(/<details/g,'<details open')+
     '<div class="note" style="margin-top:10px">Planungshilfe – ersetzt nicht das offizielle Briefing.'+(window.BW_VER?' · v'+window.BW_VER.v:'')+'</div>'}
 function printBrief(sel){let box=$('#printbox');if(!box){box=document.createElement('div');box.id='printbox';body().appendChild(box)}box.innerHTML=briefHtml(sel);
   const bd=body();if(bd&&bd.classList)bd.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>{if(bd&&bd.classList)bd.classList.remove('printing')},500)},120)}
