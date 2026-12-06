@@ -124,7 +124,7 @@ function longSim(F,lat0,lon0,elev0,t0,o){
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
         /* Höhe kostet Gas: Verbrauch je Schritt aus Lufttemperatur und Höhe (Eco-Physik, an eurer Referenzfahrt geeicht) plus 1 l je 100 m Steigen */
         let fuel=null;if(o.fuel){const T=o.fuel.T(z,p[0],p[1],t),lh=o.fuel.rate(T,z);if(lh==null)continue;fuel=n.fuel-lh*dt/3600-Math.max(0,z-(i===0?elev0:n.alt))/100;if(fuel<o.fuel.res)continue}
-        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel})}}
+        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel})}}
     if(!next.length)break;
     const buck=new Map();for(const c of next){const key=Math.round(c.lat*10)+'|'+Math.round(c.lon*7)+'|'+c.alt,q=buck.get(key);if(!q||c.d>q.d)buck.set(key,c)}
     const pot=o.pot;for(const c of buck.values()){const pv=pot?pot.at(c.lat,c.lon,c.t):NaN,w3=(c.wn?c.wn.length:0)*3;c.sc=(pv===pv?Math.max(pv,c.d):c.d)-w3;c.sg=c.d-w3}

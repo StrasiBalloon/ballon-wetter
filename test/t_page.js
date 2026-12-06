@@ -162,6 +162,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   {const F=window.BWF,d=new Date();d.setUTCHours(12,0,0,0);const P=Array.from({length:25},(_,i)=>({lat:51.5,lon:7,t:d.getTime()+i*3600000}));const s=F.dnBands(P,t=>(t-P[0].t)/1e5,0,100);
    const S=window.BW.SET;S.far.cust={n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205};const g1=F.wGrid();S.far.cust=null;const g0=F.wGrid();
    ok(/☾ SU \d\d:\d\d/.test(s)&&/☀ SA \d\d:\d\d/.test(s)&&/<title>Nacht /.test(s)&&/<title>Dämmerung /.test(s)&&g1===F.WGRID_E&&g0===F.WGRID,'Tag/Nacht im Profil; Weitfahrt ab Toblach mit Windfeld Ost')}
+  {const s=window.BWA.southOf;ok(s(46.7335,12.2205)&&!s(47.019,7.656)&&s(45.46,9.19)&&s(41.92,8.74)&&!s(47.37,8.54)&&s(46.05,14.5)&&!s(47.27,11.39)&&s(40.0,9.0)&&!s(45.2,5.7),'Alpen: Landegebiet südlich des Hauptkamms (Toblach, Mailand, Korsika, Ljubljana ja – Hasle, Zürich, Innsbruck, Grenoble nein)')}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');

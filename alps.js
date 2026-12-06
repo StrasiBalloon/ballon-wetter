@@ -8,6 +8,10 @@ const altColor=z=>'hsl('+Math.round(225-225*clamp((z-300)/5700,0,1))+',85%,44%)'
 const rngA=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
 /* Windfeld Alpen: auf der eigenen Seite 0,15° × 0,2° (~17 × 15 km, 21 × 19 Punkte, mit Osten 21 × 36), im Claude-Artefakt grob wie bisher (~55 km) */
 const FINEA=!(window.claude&&window.claude.use);
+const rng=(a,b,st)=>{const r=[];for(let x=a;x<=b+1e-9;x+=st)r.push(+x.toFixed(3));return r};
+/* Südlich des Alpenhauptkamms: grob entlang der Wasserscheide (Seealpen – Mont Blanc – Simplon – Gotthard – Bernina – Reschen – Brenner – Tauern – Karawanken), dazu Italien, Adria, Balkan und die Inseln */
+const SOUTH=[[3.5,43.2],[7.53,43.78],[7.0,44.2],[6.9,44.45],[7.0,44.85],[6.75,45.15],[7.1,45.45],[6.85,45.85],[7.6,45.95],[8.1,46.25],[8.45,46.45],[9.0,46.5],[9.6,46.4],[10.2,46.6],[10.5,46.85],[11.3,46.95],[12.2,47.05],[12.9,47.05],[13.7,46.55],[14.6,46.4],[15.5,46.6],[20.5,46.6],[20.5,35],[3.5,35]];
+function southOf(la,lo){let c=false;for(let i=0,j=SOUTH.length-1;i<SOUTH.length;j=i++){const[xi,yi]=SOUTH[i],[xj,yj]=SOUTH[j];if((yi>la)!==(yj>la)&&lo<(xj-xi)*(la-yi)/(yj-yi)+xi)c=!c}return c}
 const GRID=FINEA?{lats:rngA(44.8,47.8,0.15),lons:rngA(6.6,10.2,0.2)}:{lats:[44.8,45.3,45.8,46.3,46.8,47.3,47.8],lons:[6.6,7.3,8.0,8.7,9.4,10.1]},GRID_E=FINEA?rngA(10.4,13.6,0.2):[10.8,11.5,12.2,12.9,13.6];
 /* Osten (Dolomiten, Venetien, Friaul) nur, wenn Toblach gewählt ist */
 const eastOn=()=>(P.sites||[]).includes('toblach');
@@ -70,6 +74,22 @@ async function run(){W.newAct&&W.newAct('alpen');
       const S=starts[i].S,r=B.simulate({pot:POTA[dk],cloud:W.cloudOpt(),shear:W.shearLim(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil:P.ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx});
       r.i=i;r.site=S;r.sv=A.ssurf&&A.ssurf[S.id]?B.evalHour(A.ssurf[S.id],r.t0,SET.th):null;res.push(r);
     }
+    /* Nach der Überquerung so weit wie möglich weiter: Landung irgendwo auf Land oder Insel südlich des Alpenhauptkamms */
+    {const ok=res.filter(r=>r.ok);if(!P.north&&ok.length&&window.BWF&&window.BWF.grid&&window.FAR&&FAR.longSim){
+      A.msg='Lade Windfeld südlich der Alpen …';render();await yieldUI();let FS=null;
+      const fdS=Math.min(8,(+P.days||3)+1),kS=(P.model||'')+'|'+fdS;
+      try{if(!A.gridS||A.gridSk!==kS){A.gridS=await window.BWF.grid(FINEA?{lats:rng(40,47.5,0.5),lons:rng(4,20,0.75)}:{lats:rng(40,47.5,1),lons:rng(4,20,1.5)},[950,900,850,800,700,600,500],true,null,fdS,P.model||undefined,'Alpenüberquerung Süd');A.gridSk=kS}FS=A.gridS}catch(e){A.southErr=W.errText(e)}
+      if(FS)for(let q=0;q<ok.length;q++){const r=ok[q];if(q%5===0){A.msg='Weiter nach Süden: '+(q+1)+' von '+ok.length+' Fahrten …';render();await yieldUI()}
+        const j=r.path.findIndex(n=>!n.desc&&plain.isFlat(n.lat,n.lon)&&southOf(n.lat,n.lon));if(j<0)continue;const n0=r.path[j],rem=W.hotMaxH(P.maxH)-(n0.t-r.t0)/36e5-0.3;if(rem<0.6)continue;
+        const tL=B.sunTimes(n0.t,n0.lat,n0.lon).set-P.sunBuf*60000-20*60000;if(tL-n0.t<40*60000)continue;
+        let L=null;try{L=FAR.longSim(FS,n0.lat,n0.lon,n0.alt,n0.t,{maxH:rem,maxAlt:P.ceil,clr:P.clr,tLand:tL,sunBuf:P.sunBuf,idx,K:40,inside:southOf,o0:[r.site.lat,r.site.lon],cloud:W.cloudOpt(),shear:W.shearLim()})}catch(e){}
+        if(!L||!L.ok)continue;const e=L.end,d2=B.dist(r.site.lat,r.site.lon,e.lat,e.lon);if(!(d2>(r.dflown||0)+10))continue;
+        const g=B.elev(e.lat,e.lon,false)||0,tD=e.t+Math.max(60,(e.alt-g)/Math.max(0.5,P.desc||2.5))*1000;
+        const tail=L.path.slice(1).map(p=>({lat:p.lat,lon:p.lon,alt:p.alt,t:p.t}));tail.forEach((p,k)=>{const q=k?tail[k-1]:n0,dts=Math.max(1,(p.t-q.t)/1000);p.v=(p.lat-q.lat)*111320/dts;p.u=(p.lon-q.lon)*111320*Math.cos(p.lat*Math.PI/180)/dts});
+        const ssE=B.sunTimes(e.t,e.lat,e.lon).set;if(tD>ssE-P.sunBuf*60000||tD-r.t0>W.hotMaxH(P.maxH)*36e5)continue;
+        r.end={lat:e.lat,lon:e.lon,t:tD};r.dflown=d2;r.far=1;r.dur=tD-r.t0;r.sunSet=ssE;r.path=r.path.slice(0,j+1).concat(tail,[{lat:e.lat,lon:e.lon,alt:g,t:tD,desc:true,u:0,v:0}]);
+        r.warns=r.warns.concat(L.warns||[]).filter((x,i,A2)=>A2.indexOf(x)===i);r.maxAlt=Math.max(r.maxAlt||0,L.maxAlt||0);
+        let sea=0;for(let k=1;k<tail.length;k++)if(window.FAR.isLand&&FAR.isLand(tail[k].lat,tail[k].lon)===false)sea+=B.dist(tail[k-1].lat,tail[k-1].lon,tail[k].lat,tail[k].lon);r.seaKm=sea}}}
     /* Wetter am Landeort (Nebel, Bodenwind): ein gebündelter Abruf je 8 Punkte */
     A.msg='Lade Nebel- und Bodenwinddaten für die Landeorte …';render();
     const pts=[];for(const r of res)if(r.ok){const la=+r.end.lat.toFixed(1),lo=+r.end.lon.toFixed(1);if(!pts.some(p=>p[0]===la&&p[1]===lo))pts.push([la,lo])}
@@ -93,6 +113,7 @@ function judge(r){
   if(r.sv){if(r.sv.lv)up(r.sv.lv,'Start '+r.site.n.split(' (')[0]+': '+r.sv.why.join(', '))}else up(1,'Wetter am Startort nicht geladen');
   if(r.warns.length)up(1,r.warns.length+' Freigabe-/Warnzone'+(r.warns.length>1?'n':'')+' berührt');
   if(r.pastData)up(1,'Fahrt reicht über das Prognoseende');
+  if(r.seaKm>=5)up(1,'Strecke über Meer ('+Math.round(r.seaKm)+' km)');
   if(A.foehn){const d=foehnAt(r.t0,r.end?r.end.t:r.t0+6*36e5);if(d!=null){r.foehn=d;const a2=Math.abs(d),kind=d>0?'Südföhn':'Nordföhn';
     if(a2>=8)up(2,'starker '+kind+' (Lugano–Zürich '+(d>0?'+':'')+d.toFixed(1)+' hPa) – Lee-Turbulenz und Rotoren');else if(a2>=4)up(1,kind+' (Lugano–Zürich '+(d>0?'+':'')+d.toFixed(1)+' hPa) – Turbulenz im Lee möglich')}}
   r.lv=lv;
@@ -121,12 +142,12 @@ function altChart(r){
 function render(){
   const hd=$('#a-head'),ft=$('#a-foot'),rs=$('#a-rest');
   const num=(k,l,st,w)=>'<label>'+l+'<input type="number" data-p="'+k+'"'+(k==='ceil'?' data-u="m"':'')+' step="'+st+'" value="'+P[k]+'"></label>';
-  let h='<div class="card"><h2>Alpenüberquerung nach Italien</h2><div class="row" style="margin-bottom:8px"><b>Startorte:</b>'+allS().map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>'+W.pickBox('alp')+'<div class="grid2" style="margin-top:8px">'+
+  let h='<div class="card"><h2>Alpenüberquerung nach Italien</h2><div class="row" style="margin-bottom:8px"><b>Startorte:</b>'+allS().map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="row" style="margin-bottom:6px"><label><input type="checkbox" data-anorth="1"'+(P.north?' checked':'')+'> Landung in Norditalien (Flachland, wie bisher)</label><span class="note">sonst so weit wie möglich – Land oder Insel südlich des Alpenhauptkamms</span></div>'+W.pickBox('alp')+'<div class="grid2" style="margin-top:8px">'+
     '<label>Tage voraus<select data-p="days">'+[1,2,3,4,5,6,7].map(x=>'<option value="'+x+'"'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+
     num('ceil','Höhenlimit – wird nur genutzt, wenn nötig (MSL)',100)+num('maxH','Max. Fahrzeit (h)',0.5)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+num('fogBase','Hochnebel-Basis mind. (m ü. Grund)',50)+num('flatMax','Flaches Gelände bis (m MSL)',10)+num('clr','Mindest-Überhöhung über Gelände (m)',50)+num('wk','Überhöhung je km/h Gipfelwind (m)',5)+num('margin','Puffer um harte Lufträume (km)',0.5)+num('desc','Sinkrate Abstieg (m/s)',0.5)+
     '<label>Startraster<select data-p="step">'+[30,60,120].map(x=>'<option value="'+x+'"'+(x===P.step?' selected':'')+'>alle '+x+' min</option>').join('')+'</select></label>'+
     '<label>Wettermodell<select data-p="model" data-str="1">'+[['best_match','Standard (bestes je Ort)'],['icon_eu','ICON-EU'],['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS']].map(m=>'<option value="'+m[0]+'"'+(m[0]===P.model?' selected':'')+'>'+m[1]+'</option>').join('')+'</select></label></div>'+
-    '<div class="row" style="margin-top:10px"><button class="pri" id="a-run"'+(A.busy?' disabled':'')+'>'+(A.busy?'Rechne …':'Fenster berechnen')+'</button><span class="note">Ziel: Landung im Flachland Italiens.</span></div>'+
+    '<div class="row" style="margin-top:10px"><button class="pri" id="a-run"'+(A.busy?' disabled':'')+'>'+(A.busy?'Rechne …':'Fenster berechnen')+'</button><span class="note">Ziel: '+(P.north?'Landung im Flachland Norditaliens.':'Alpen überqueren, dann so weit wie möglich – Land oder Insel südlich des Hauptkamms.')+'</span></div>'+
     (A.msg?'<div class="box">'+esc(A.msg)+'</div>':'')+(A.err?'<div class="box l2">'+esc(A.err)+'</div>':'')+(A.landErr?'<div class="box l1">Nebel-/Winddaten der Landeorte nicht ladbar: '+esc(A.landErr)+'</div>':'')+'</div>';
   let f='',rest='';
   const r=A.res&&A.res.find(x=>x.i===A.sel);
@@ -199,6 +220,7 @@ function bindAlps(){
   el.addEventListener('change',e=>{const t=e.target;
     if(t.dataset.p){const k=t.dataset.p;if(t.dataset.str)P[k]=t.value;else{const v=parseFloat(t.value);if(v===v)P[k]=v}
       P.maxH=clamp(P.maxH,2,12);P.wk=clamp(P.wk,0,50);P.ceil=clamp(P.ceil,2500,7000);P.desc=clamp(P.desc,1,5);P.sunBuf=clamp(P.sunBuf,0,180);W.saveSet();if(k==='fogBase'&&A.res){A.res.forEach(judge);A.sel=ranked()[0].i}render()}
+    else if(t.dataset.anorth){P.north=t.checked;A.res=null;W.saveSet();render()}
     else if(t.dataset.site){const id=t.dataset.site;P.sites=allS().map(s=>s.id).filter(x=>x===id?t.checked:P.sites.includes(x));W.saveSet()}
     else if(t.dataset.cat){P.cat[t.dataset.cat]=t.value;W.saveSet()}
     else if(t.id==='a-file'&&t.files[0])t.files[0].text().then(x=>{$('#a-ta').value=x})});
@@ -266,6 +288,6 @@ const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegi
 async function tabLoad(id){const T=TABPRE[id];if(!T||TABDONE[T[0]])return;TABDONE[T[0]]=1;
   if(T[0]==='Region')return T[1]();
   try{if(!await W.proxyOK())return;W.stat('Lade Wetter: '+T[0]+' …');await T[1]();W.stat(T[0]+': Wetter geladen.')}catch(e){TABDONE[T[0]]=0}}
-window.BWA={foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad};
+window.BWA={southOf,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
