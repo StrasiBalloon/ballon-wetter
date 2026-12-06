@@ -16,16 +16,45 @@ function briefHtml(sel){const el=$(sel);let img='';try{const m=mapOf(sel),c=m&&(
     '<div class="note" style="margin-top:10px">Planungshilfe – ersetzt nicht das offizielle Briefing.'+(window.BW_VER?' · v'+window.BW_VER.v:'')+'</div>'}
 function printBrief(sel){let box=$('#printbox');if(!box){box=document.createElement('div');box.id='printbox';body().appendChild(box)}box.innerHTML=briefHtml(sel);
   const bd=body();if(bd&&bd.classList)bd.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>{if(bd&&bd.classList)bd.classList.remove('printing')},500)},120)}
+/* Inhalt des Fahrtdetails in Blöcke teilen (Überschrift + Inhalt bleiben zusammen), damit das PDF nie mitten in einer Grafik umbricht */
+function blocks(html){html=html.replace(/<button[^>]*>.*?<\/button>/g,'').replace(/<details/g,'<details open').trim();
+  if(/^<div class="card"[^>]*>/.test(html)&&/<\/div>$/.test(html))html=html.replace(/^<div class="card"[^>]*>/,'').replace(/<\/div>$/,'');
+  const VOID=/^(br|img|input|hr|meta|link|path|circle|rect|line|polyline|polygon|ellipse|use|stop)$/i,re=/<(\/?)([a-zA-Z0-9]+)((?:[^>"']|"[^"]*"|'[^']*')*)>/g,cut=[0];let d=0,m;
+  while((m=re.exec(html))){const close=m[1]==='/',tag=m[2].toLowerCase(),self=/\/\s*$/.test(m[3])||(VOID.test(tag)&&!close);
+    if(!close&&d===0&&m.index>0&&(tag==='h3'||tag==='details'||(tag==='div'&&/class="[^"]*\b(box|tripsum|liftline)\b/.test(m[3]))))cut.push(m.index);
+    if(self)continue;if(close){d--;if(d<0)return[html]}else d++}
+  if(d!==0)return[html];const out=[];for(let k=0;k<cut.length;k++){const part=html.slice(cut[k],cut[k+1]!=null?cut[k+1]:html.length).trim();if(part)out.push(part)}return out}
+const PDFCSS='position:fixed;left:-12000px;top:0;width:760px;background:#fff;color:#18212d;color-scheme:light;--bg:#fff;--card:#fff;--fg:#18212d;--mut:#5f6b7c;--line:#d6e1ec;--go:#18864b;--warn:#b97a00;--no:#cf2e22;--acc:#008bd2;--acc2:#003a75;--accfg:#fff;--cloud:110,122,140;--b1:#008bd2;--b2:#003a75;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif';
+function facts(sel){const r=window.BWF&&window.BWF.DETget?window.BWF.DETget(sel):null;if(!r||!r.path||r.path.length<2)return null;const p=r.path,a=p[0],e=p[p.length-1],alt=q=>q.alt!=null?q.alt:(q.ft||0)*0.3048,mx=Math.max(...p.map(alt)),dist=B.dist(a.lat,a.lon,e.lat,e.lon),dur=(e.t-a.t)/36e5;
+  const pl=(la,lo)=>{try{return window.BWF.placeTxt?window.BWF.placeTxt(la,lo):''}catch(_){return''}};
+  return{r,title:r.title||'Fahrt',t0:a.t,t1:e.t,site:(r.site&&r.site.n)||pl(a.lat,a.lon)||'',land:pl(e.lat,e.lon)||e.lat.toFixed(3)+'°, '+e.lon.toFixed(3)+'°',dist,dur,mx,v:dur>0?dist/dur:0,a,e}}
+function coverHtml(sel,mapImg){const f=facts(sel),now=new Date(),tile=(l,v,s2)=>'<div style="flex:1 1 30%;min-width:200px;border:1px solid #d6e1ec;border-radius:10px;padding:9px 12px;background:#f5f9fd"><div style="font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:#5f6b7c">'+l+'</div><div style="font-size:17px;font-weight:750;color:#003a75;line-height:1.25">'+v+'</div>'+(s2?'<div style="font-size:11.5px;color:#5f6b7c">'+s2+'</div>':'')+'</div>';
+  let h='<div style="padding:4px 0 10px"><div style="font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#008bd2;font-weight:700">Fahrtbriefing</div><div style="font-size:23px;font-weight:800;color:#003a75;line-height:1.2;margin:2px 0 10px">'+esc(f?f.title:'Fahrt')+'</div>';
+  if(f){const hm=x=>Math.floor(x)+':'+String(Math.round((x%1)*60)).padStart(2,'0')+' h';
+    h+='<div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px">'+tile('Start',esc(fDH(f.t0)),esc(f.site.split(' (')[0]))+tile('Landung geplant',esc(fDH(f.t1)),esc(f.land))+tile('Strecke',Math.round(f.dist)+' km','Luftlinie Start – Landung')+tile('Dauer',hm(f.dur),'Ø '+Math.round(f.v)+' km/h')+tile('Grösste Höhe',Math.round(f.mx/10)*10+' m',Math.round(f.mx/0.3048/100)*100+' ft MSL')+tile('Erstellt',now.toLocaleDateString('de-CH')+' '+fHM(now.getTime()),'Wetterstand zum Zeitpunkt der Erstellung')+'</div>'}
+  if(mapImg)h+='<img src="'+mapImg+'" style="width:100%;border:1px solid #d6e1ec;border-radius:10px;display:block">';
+  return h+'</div>'}
+const docHtml=()=>{const ln=(l,w)=>'<div style="flex:1 1 '+(w||'45%')+';min-width:180px;margin:0 0 14px"><div style="font-size:10.5px;letter-spacing:.05em;text-transform:uppercase;color:#5f6b7c">'+l+'</div><div style="border-bottom:1px solid #8a97a8;height:22px"></div></div>';
+  return'<div style="border:1.5px solid #008bd2;border-radius:10px;padding:12px 14px;margin-top:6px"><div style="font-size:15px;font-weight:800;color:#003a75;margin-bottom:10px">Fahrtdokumentation – nach der Fahrt ausfüllen</div><div style="display:flex;flex-wrap:wrap;gap:0 18px">'+
+    ln('Ballon / Kennzeichen')+ln('Pilot (PIC)')+ln('Passagiere / Crew')+ln('Startplatz und Startzeit (tatsächlich)')+ln('Landeort und Landezeit (tatsächlich)')+ln('Fahrzeit / Strecke')+ln('Gas oder Ballast: Start / Rest')+ln('Grösste Höhe / Besonderes im Luftraum')+ln('Wetter wie erwartet? Abweichungen','100%')+ln('Bemerkungen, Vorkommnisse','100%')+ln('Datum, Unterschrift PIC','100%')+'</div></div>'};
+const headHtml=()=>'<div style="display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#003a75,#008bd2);color:#fff;border-radius:10px;padding:9px 14px"><img src="logo_mark.png" style="height:30px;width:auto;background:#fff;border-radius:6px;padding:2px"><div style="font-size:15px;font-weight:800;letter-spacing:.02em">Blaser Ballooning</div><div style="flex:1"></div><div style="font-size:11.5px;opacity:.92">Wetter &amp; Fahrtplanung</div></div>';
 async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.textContent=t};say('PDF wird erstellt …');
-  const box=document.createElement('div');box.className='pdfbox';
-  box.style.cssText='position:fixed;left:-12000px;top:0;width:820px;padding:24px;background:#fff;color:#18212d;color-scheme:light;--bg:#fff;--card:#fff;--fg:#18212d;--mut:#5f6b7c;--line:#dfe4ea;--go:#18864b;--warn:#b97a00;--no:#cf2e22;--acc:#1f6fb8;--accfg:#fff;--cloud:110,122,140;font:13px/1.45 system-ui,-apple-system,sans-serif';
-  box.innerHTML=briefHtml(sel);const bdy=body();if(bdy&&bdy.appendChild)bdy.appendChild(box);
+  const box=document.createElement('div');box.className='pdfbox';box.style.cssText=PDFCSS;const bdy=body();if(bdy&&bdy.appendChild)bdy.appendChild(box);
   try{await lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>window.html2canvas);await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf);
-    const cv=await window.html2canvas(box,{scale:2,backgroundColor:'#ffffff',logging:false}),J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error('PDF-Bibliothek fehlt');
-    const pdf=new J({unit:'mm',format:'a4'}),m=8,iw=210-2*m,k=cv.width/iw,pageH=Math.floor((297-2*m)*k);
-    for(let y=0,pg=0;y<cv.height;y+=pageH,pg++){const h=Math.min(pageH,cv.height-y),c=document.createElement('canvas');c.width=cv.width;c.height=h;c.getContext('2d').drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(pg)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',0.88),'JPEG',m,m,iw,h/k)}
-    const d=new Date(),p2=n=>String(n).padStart(2,'0'),fn='Briefing_'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+'.pdf';
-    const okS=await W.saveFile(fn,pdf.output('blob'),'application/pdf',null);if(!okS)throw new Error('Speichern nicht möglich');say('PDF gespeichert: '+fn)}
+    const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error('PDF-Bibliothek fehlt');
+    let mapImg='';try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c)mapImg=c.toDataURL('image/jpeg',0.9)}catch(e){}
+    const snap=async html=>{box.innerHTML='<div class="pdfblk" style="padding:0 0 8px">'+html+'</div>';return window.html2canvas(box,{scale:2,backgroundColor:'#ffffff',logging:false,useCORS:true})};
+    const parts=[coverHtml(sel,mapImg)].concat(blocks(el.innerHTML).map(b=>'<div class="pdfsec">'+b+'</div>'),[docHtml()]);
+    const hdr=await snap(headHtml()),pdf=new J({unit:'mm',format:'a4'}),ML=10,IW=190,TOP=10,BOT=283;let k=0,y=0,pages=1;
+    const head=()=>{const hh=hdr.height/(hdr.width/IW);pdf.addImage(hdr.toDataURL('image/jpeg',0.92),'JPEG',ML,TOP,IW,hh);y=TOP+hh+4},np=()=>{pdf.addPage();pages++;head()};head();
+    for(let i=0;i<parts.length;i++){say('PDF wird erstellt … '+(i+1)+' / '+parts.length);const cv=await snap(parts[i]);if(!cv||!cv.width||!cv.height)continue;k=cv.width/IW;const hmm=cv.height/k,full=BOT-(TOP+hdr.height/(hdr.width/IW)+4);
+      if(hmm<=BOT-y){pdf.addImage(cv.toDataURL('image/jpeg',0.9),'JPEG',ML,y,IW,hmm);y+=hmm+1;continue}
+      if(hmm<=full){np();pdf.addImage(cv.toDataURL('image/jpeg',0.9),'JPEG',ML,y,IW,hmm);y+=hmm+1;continue}
+      /* höher als eine Seite (lange Tabelle): seitenweise schneiden */
+      if(BOT-y<60)np();for(let py=0;py<cv.height;){const hpx=Math.min(cv.height-py,Math.floor((BOT-y)*k)),c=document.createElement('canvas');c.width=cv.width;c.height=hpx;c.getContext('2d').drawImage(cv,0,py,cv.width,hpx,0,0,cv.width,hpx);pdf.addImage(c.toDataURL('image/jpeg',0.9),'JPEG',ML,y,IW,hpx/k);py+=hpx;y+=hpx/k+1;if(py<cv.height)np()}}
+    if(pdf.setPage&&pdf.text)for(let p=1;p<=pages;p++){pdf.setPage(p);pdf.setFontSize(7.5);pdf.setTextColor(95,107,124);pdf.text('© David Strasmann · Blaser Ballooning · Planungshilfe – ersetzt nicht das offizielle Briefing'+(window.BW_VER?' · v'+window.BW_VER.v:''),ML,291);pdf.text('Seite '+p+' / '+pages,200,291,{align:'right'})}
+    const f=facts(sel),d=new Date(f?f.t0:Date.now()),p2=n=>String(n).padStart(2,'0'),nm=f&&f.site?'_'+f.site.split(' (')[0].replace(/[^A-Za-z0-9äöüÄÖÜ]+/g,'-').replace(/^-|-$/g,''):'',fn='Fahrtbriefing'+nm+'_'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+'.pdf';
+    const okS=await W.saveFile(fn,pdf.output('blob'),'application/pdf',null);if(!okS)throw new Error('Speichern nicht möglich');say('PDF gespeichert: '+fn+' ('+pages+' Seiten)')}
   catch(e){say(String(e&&e.message||e)+' – Druckdialog wird geöffnet.');try{printBrief(sel)}catch(_){}}
   finally{if(box.remove)box.remove()}}
 
@@ -77,6 +106,6 @@ document.addEventListener('change',e=>{const t=e.target;if(t&&t.dataset&&t.datas
 /* ---------- Offline: Service Worker (nur auf der eigenen Seite, nicht im Claude-Artefakt) ---------- */
 function offline(){if(!('serviceWorker' in navigator)||(window.claude&&window.claude.use)||location.protocol!=='https:')return;navigator.serviceWorker.register('sw.js').catch(()=>{})}
 function boot(){rpMount();crewView();offline()}
-window.BWP={brief,crew,enc,dec,crewView,rpRun,rpMount,RP};
+window.BWP={brief,blocks,facts,crew,enc,dec,crewView,rpRun,rpMount,RP};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
 })();
