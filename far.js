@@ -50,7 +50,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');
     const P=SET.far,idx=ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,P.maxAlt+500)):null,res=[],now=Date.now();
-    const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){const tt=Date.parse(S.daily.time[d]+'T12:00:00Z'),su=B.sunTimes(tt,S0.lat,S0.lon);
+    const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=Date.parse(S.daily.time[d]+'T12:00:00Z'),su=B.sunTimes(tt,S0.lat,S0.lon);
       for(let t=Math.ceil((su.rise+20*60000)/3600000)*3600000;t<=su.set-P.minH*3600000-P.sunBuf*60000;t+=P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     const POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
@@ -128,7 +128,7 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
     const P=SET.far,sites=nSites().filter(s=>P.prog==='toblach'||P.nSites.includes(s.id));if(!sites.length)throw new Error('Kein Startplatz gewählt.');
     const idx=chIdx(),now=Date.now(),jobs=[];
-    for(const s of sites)for(let d=0;d<P.days;d++){const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
+    for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d))continue;const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
       for(const off of P.nOff){const t=Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
@@ -170,7 +170,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
       if(cand.length<=700)break;const f=Math.sqrt(cand.length/650);sy*=f;sx*=f}
     if(!cand.length)throw new Error('Keine Startplätze unter '+P.cMaxElev+' m gefunden.');
     const now=Date.now(),cLat=(a+b)/2,cLon=(c+d)/2,jobs=[];
-    for(let dd=0;dd<P.days;dd++){const su=B.sunTimes(now+dd*864e5,cLat,cLon),tEnd=su.set-P.sunBuf*60000-2*36e5;
+    for(let dd=0;dd<P.days;dd++){if(W.dayIn&&!W.dayIn(P,dd))continue;const su=B.sunTimes(now+dd*864e5,cLat,cLon),tEnd=su.set-P.sunBuf*60000-2*36e5;
       for(let t=Math.ceil((su.rise+20*60000)/36e5)*36e5;t<=tEnd;t+=P.cStep*60000){if(t<=now||t<F.tv0||t>=F.tv1)continue;
         /* Vorauswahl: wie weit trägt der Wind (ca. 800 m über Grund) bis zur Grenze? */
         const sc=cand.map(p=>{const w=B.windF(F,p.lat,p.lon,p.elev+800,t),sp=Math.hypot(w[0],w[1])*3.6,h=B.heading(w[0],w[1]);let run=0,q=[p.lat,p.lon];
@@ -214,7 +214,7 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     const G=SET.gas,now=Date.now(),jobs=[];
     /* Startzeiten automatisch je Startort: Sonnenuntergang, Nacht (Sonnenuntergang + 4 h) und Sonnenaufgang (30 min davor) */
     if(!G.slots||!G.slots.length)G.slots=['ss','night','sr'];
-    for(const s of GSITES.filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){const su=B.sunTimes(now+d*864e5,s.lat,s.lon),q=900000,rd=t=>Math.round(t/q)*q;
+    for(const s of GSITES.filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){if(G.when==='day'&&d!==(+G.dayOff||0))continue;const su=B.sunTimes(now+d*864e5,s.lat,s.lon),q=900000,rd=t=>Math.round(t/q)*q;
       const cand=[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
       for(const[k,tl]of cand)if(G.slots.includes(k)&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
@@ -272,11 +272,7 @@ function weitHtml(){
   const P=SET.far,st=FG.weit;
   const num=(k,l,s)=>'<label>'+l+'<input type="number" data-far="'+k+'"'+(k==='maxAlt'?' data-u="m"':'')+' step="'+s+'" value="'+P[k]+'"></label>';
   const S0=wStart();
-  const SH=window.BWSTEP?window.BWSTEP.head:(n,t)=>'<h3>'+t+'</h3>';
-  let h='<div class="card">'+SH(3,'Startort und Zeitraum · ab '+esc(S0.n))+(SET.far.prog==='toblach'?'':W.pickBox('far'))+'<div class="grid2 stepgrid">'+
-    '<label>Tage voraus<select data-far="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+num('maxH','Fahrzeit max. (h)',0.5)+'</div>'+
-    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('target','Mindestdistanz (km)',10)+num('minH','Fahrzeit mind. (h)',0.5)+num('maxAlt','Höhe max. (MSL)',100)+num('clr','Abstand Gelände (m)',50)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div></details>'+
-    SH(4,'Berechnen')+'<div class="row"><button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Weitfahrten berechnen</button><span class="note">'+esc(st.msg||'')+'</span></div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
+  let h='';
   if(st.res){
     const okL=st.res.filter(goodR).sort((a,b)=>a.lv-b.lv||b.dist-a.dist),b0=okL[0];
     if(b0)h+='<div class="hero l'+b0.lv+' clk" data-wi="'+b0.i+'"><div class="big">'+lamp(b0.lv)+' Beste Weitfahrt: '+Math.round(b0.dist)+' km ab '+esc((b0.site||S0).n)+'</div><div class="note">Start '+fDH(b0.t0)+' · '+hm(b0.dur)+' · Landung '+fHM(b0.end.t)+' bei '+esc(placeTxt(b0.end.lat,b0.end.lon))+' · Richtung '+B.rose(B.bearing((b0.site||S0).lat,(b0.site||S0).lon,b0.end.lat,b0.end.lon))+'</div></div>';
@@ -287,11 +283,26 @@ function weitHtml(){
   return h;
 }
 function renderWeit(){
-  const el=$('#w-head');if(!el)return;const m=SET.far.mode||'weit';
-  const P0=SET.far,pr=P0.prog||(m==='nacht'?'weit':m),SH=window.BWSTEP?window.BWSTEP.head:(n,t)=>'<h3>'+t+'</h3>';
-  let h='<div class="card">'+(window.BWSTEP?window.BWSTEP.box('std',1):'')+SH(2,'Programm')+'<div class="grid2 stepgrid"><label>Weitfahrt<select data-fprog="1">'+FPROG.map(x=>'<option value="'+x[0]+'"'+(x[0]===pr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'+
-    '<label>Nachtfahrt<select data-fnight="1"><option value="0"'+(m!=='nacht'?' selected':'')+'>nein</option><option value="1"'+(m==='nacht'?' selected':'')+'>ja – Start vor Sonnenuntergang</option></select></label></div><div class="row">'+
-    (isReg(m)?'<span class="note">Ganze Fahrt innerhalb der Grenze.</span>':m==='weit'?'<span class="note">Richtung egal, Hauptsache weit.</span>':'')+'</div></div>';
+  const el=$('#w-head');if(!el)return;const m=SET.far.mode||'weit',P=SET.far,pr=P.prog||(m==='nacht'?'weit':m),Z=window.BWSTEP,night=m==='nacht';
+  const num=(k,l,s2)=>'<label>'+l+'<input type="number" data-far="'+k+'"'+(k==='maxAlt'?' data-u="m"':'')+' step="'+s2+'" value="'+P[k]+'"></label>';
+  const st=m==='weit'?FG.weit:night?FG.night:FG[m];
+  let s2='<div class="grid2 stepgrid"><label>Weitfahrt<select data-fprog="1">'+FPROG.map(x=>'<option value="'+x[0]+'"'+(x[0]===pr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'+
+    '<label>Nachtfahrt<select data-fnight="1"><option value="0"'+(night?'':' selected')+'>nein</option><option value="1"'+(night?' selected':'')+'>ja – Start vor Sonnenuntergang</option></select></label></div>',s3='',run;
+  if(night){
+    s2+=(pr==='toblach'?'<div class="note">Start ab Toblach.</div>':'<div class="row" style="margin:6px 0"><b>Startplätze:</b>'+nSites().map(s=>'<label><input type="checkbox" data-nsite="'+s.id+'"'+(P.nSites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>')+
+      '<div class="row" style="margin:6px 0"><b>Start vor Sonnenuntergang:</b>'+[60,120,180].map(o=>'<label><input type="checkbox" data-noff="'+o+'"'+(P.nOff.includes(o)?' checked':'')+'> '+o+' min</label>').join('')+'</div>';
+    s3='<div class="grid2 stepgrid">'+num('nMaxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Max. Höhe (MSL)',100)+num('moonMin','Mond mind. (%)',5)+'</div><details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('clr','Abstand Gelände (m)',50)+'</div></details>';
+    run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Nachtfahrten berechnen</button>'}
+  else if(m==='weit'){
+    s2+=(pr==='toblach'?'':W.pickBox('far'))+'<div class="note">Start ab '+esc(wStart().n)+' – Richtung egal, Hauptsache weit.</div>';
+    s3='<div class="grid2 stepgrid">'+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Max. Höhe (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div><details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('target','Mindestdistanz (km)',10)+num('minH','Fahrzeit mind. (h)',0.5)+num('clr','Abstand Gelände (m)',50)+'</div></details>';
+    run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Weitfahrten berechnen</button>'}
+  else{
+    s2+='<div class="note">Ganze Fahrt innerhalb '+RNAME[m]+' – das Tool sucht den besten Startplatz.</div>';
+    s3='<div class="grid2 stepgrid">'+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Max. Höhe (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div><details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('clr','Abstand Gelände (m)',50)+num('cMaxElev','Startplatz höchstens (m ü. M.)',50)+num('cStep','Startzeiten alle (min)',30)+num('cCand','Startplätze je Startzeit',1)+'</div></details>';
+    run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Besten Startplatz suchen</button>'}
+  let h='<div class="card">'+(Z?Z.wizard('weit',[['Ballon',Z.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('far')]],run):s2+s3+run)+
+    '<div class="note">'+esc(st.msg||'')+'</div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
   h+=m==='weit'?weitHtml():progHtml(m);
   el.innerHTML=h;markSel();
 }
@@ -299,17 +310,7 @@ function renderWeit(){
 function progHtml(m){
   const P=SET.far,st=m==='nacht'?FG.night:FG[m],K='w'+m,night=m==='nacht';
   const num=(k,l,s2)=>'<label>'+l+'<input type="number" data-far="'+k+'"'+(k==='maxAlt'?' data-u="m"':'')+' step="'+s2+'" value="'+P[k]+'"></label>';
-  let h='<div class="card">'+(window.BWSTEP?window.BWSTEP.head(3,night?'Startplätze und Zeitraum':'Zeitraum und Grenzen'):'');
-  if(night){
-    h+='<h2>Nachtfahrt (Heissluft) – Start vor Sonnenuntergang, Fahrt in die Nacht</h2><div class="row" style="margin-bottom:8px"><b>Startplätze:</b>'+nSites().map(s=>'<label><input type="checkbox" data-nsite="'+s.id+'"'+(P.nSites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>'+
-      '<div class="row" style="margin-bottom:8px"><b>Start vor Sonnenuntergang:</b>'+[60,120,180].map(o=>'<label><input type="checkbox" data-noff="'+o+'"'+(P.nOff.includes(o)?' checked':'')+'> '+o+' min</label>').join('')+'</div>'+
-      '<div class="grid2">'+num('nMaxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Höhe max. (MSL)',100)+num('clr','Abstand Gelände (m)',50)+num('moonMin','Mond mind. (%)',5)+
-      '<label>Tage voraus<select data-far="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label></div>';
-  }else{
-    h+='<h2>Weitfahrt innerhalb '+RNAME[m]+' – bester Startplatz für die weiteste Strecke</h2><div class="grid2">'+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Höhe max. (MSL)',100)+num('clr','Abstand Gelände (m)',50)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+num('cMaxElev','Startplatz höchstens (m ü. M.)',50)+num('cStep','Startzeiten alle (min)',30)+num('cCand','Startplätze je Startzeit',1)+
-      '<label>Tage voraus<select data-far="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label></div>';
-  }
-  h+=(window.BWSTEP?window.BWSTEP.head(4,'Berechnen'):'')+'<div class="row"><button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>'+(night?'Nachtfahrten berechnen':'Besten Startplatz suchen')+'</button><span class="note">'+esc(st.msg||'')+'</span></div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
+  let h='';
   if(!st.res)return h;
   const dayT=[];st.res.forEach(r=>{if(!dayT.some(t=>dayKey(t)===dayKey(r.t0)))dayT.push(r.t0)});
   const sitesF=night?nSites().filter(s=>st.res.some(r=>r.site.id===s.id)):null;
@@ -324,14 +325,13 @@ function progHtml(m){
 function renderGas(){
   const el=$('#g-head'),G=SET.gas,st=FG.gas;if(!el)return;
   const num=(k,l,s)=>'<label>'+l+'<input type="number" data-gas="'+k+'"'+(k==='maxFt'?' data-u="ft"':'')+' step="'+s+'" value="'+G[k]+'"></label>';
-  const SH=window.BWSTEP?window.BWSTEP.head:(n,t)=>'<h3>'+t+'</h3>';
-  let h='<div class="card">'+(window.BWSTEP?window.BWSTEP.box('gas',1):'')+SH(2,'Startorte und Zeitraum')+'<div class="row" style="margin-bottom:8px">'+GSITES.map(s=>'<label><input type="checkbox" data-gsite="'+s.id+'"'+(G.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="grid2 stepgrid">'+
-    '<div class="lblx">Startzeiten<span class="slots">'+Object.keys(SLOTN).map(k=>'<label class="slot"><input type="checkbox" data-gslot="'+k+'"'+((G.slots||[]).includes(k)?' checked':'')+'> '+SLOTN[k]+'</label>').join('')+'</span></div>'+
-    '<label>Leistungsfahrt-Ziel<select data-ggoal="1"><option value="dist"'+(G.goal!=='dur'?' selected':'')+'>Strecke (weiteste)</option><option value="dur"'+(G.goal==='dur'?' selected':'')+'>Zeit (längste Dauer)</option></select></label>'+
-    '<label>Tage voraus<select data-gas="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===G.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label></div>'+
-    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('minH','Fahrzeit mind. (h)',1)+num('goodH','Fahrzeit Ziel (h)',1)+num('maxH','Fahrzeit max. (h)',1)+num('moonMin','Mond mind. (%)',5)+'</div></details>'+
-    (window.BWSTEP?window.BWSTEP.head(3,'Berechnen'):'')+'<div class="row"><button id="g-run" class="pri"'+(st.busy?' disabled':'')+'>Gasfahrten berechnen</button><span class="note">'+esc(st.msg||'')+'</span></div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+
-    '</div>';
+  const Z=window.BWSTEP;
+  const s2='<div class="row" style="margin-bottom:8px">'+GSITES.map(s=>'<label><input type="checkbox" data-gsite="'+s.id+'"'+(G.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>'+
+    '<div class="lblx">Startzeiten<span class="slots">'+Object.keys(SLOTN).map(k=>'<label class="slot"><input type="checkbox" data-gslot="'+k+'"'+((G.slots||[]).includes(k)?' checked':'')+'> '+SLOTN[k]+'</label>').join('')+'</span></div>';
+  const s3='<div class="grid2 stepgrid"><label>Leistungsfahrt-Ziel<select data-ggoal="1"><option value="dist"'+(G.goal!=='dur'?' selected':'')+'>Strecke (weiteste)</option><option value="dur"'+(G.goal==='dur'?' selected':'')+'>Zeit (längste Dauer)</option></select></label>'+num('maxH','Fahrzeit max. (h)',1)+num('maxFt','Max. Höhe (ft)',500)+'</div>'+
+    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('minH','Fahrzeit mind. (h)',1)+num('goodH','Fahrzeit Ziel (h)',1)+num('moonMin','Mond mind. (%)',5)+'</div></details>';
+  const run='<button id="g-run" class="pri"'+(st.busy?' disabled':'')+'>Gasfahrten berechnen</button>';
+  let h='<div class="card">'+(Z?Z.wizard('gas',[['Ballon',Z.load('gas')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('gas')]],run):s2+s3+run)+'<div class="note">'+esc(st.msg||'')+'</div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
   if(st.res){
     const gl=G.goal==='dur',okS=st.res.filter(r=>goodR(r)&&r.land).sort(gasRank),b0=okS[0];
     if(b0)h+='<div class="hero l'+b0.lv+' clk" data-gi="'+b0.i+'"><div class="big">'+lamp(b0.lv)+' Beste Leistungsfahrt – '+(gl?'Zeit':'Strecke')+': '+esc(b0.site.n)+' – '+(gl?Math.round(b0.dur/36e5)+' h':Math.round(b0.dist)+' km')+'</div><div class="note">Start '+fDH(b0.t0)+' ('+SLOTN[b0.slot]+') · '+Math.round(b0.dist)+' km in '+Math.round(b0.dur/36e5)+' h · Landung '+fDH(b0.land.t)+' bei '+esc(placeTxt(b0.land.lat,b0.land.lon))+(b0.notes.length?'<br>'+esc(b0.notes.join(' · ')):'')+'</div></div>';

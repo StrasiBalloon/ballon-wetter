@@ -62,7 +62,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m gefunden – Grenzwert prüfen.');
     const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
     const step=P.step*60000,now=Date.now(),starts=[];
-    for(const S of SS)for(let d=0;d<Math.min(8,P.days);d++){const t=now+d*864e5,sr=B.sunTimes(t,S.lat,S.lon).rise,ss=B.sunTimes(t,45.4,S.lon>10?S.lon:8.4).set;
+    for(const S of SS)for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const t=now+d*864e5,sr=B.sunTimes(t,S.lat,S.lon).rise,ss=B.sunTimes(t,45.4,S.lon>10?S.lon:8.4).set;
       for(let s=Math.ceil(Math.max(sr,now+15*60000)/step)*step;s<=ss-P.sunBuf*60000-90*60000;s+=step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000)starts.push({t:s,ss,S})}
     starts.sort((x,y)=>x.t-y.t);
     if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');
@@ -142,13 +142,13 @@ function altChart(r){
 function render(){
   const hd=$('#a-head'),ft=$('#a-foot'),rs=$('#a-rest');
   const num=(k,l,st,w)=>'<label>'+l+'<input type="number" data-p="'+k+'"'+(k==='ceil'?' data-u="m"':'')+' step="'+st+'" value="'+P[k]+'"></label>';
-  const SH=window.BWSTEP?window.BWSTEP.head:(n,t)=>'<h3>'+t+'</h3>';
-  let h='<div class="card">'+(window.BWSTEP?window.BWSTEP.box('std',1):'')+SH(2,'Startorte und Zeitraum')+'<div class="row" style="margin-bottom:8px">'+allS().map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="row" style="margin-bottom:6px"><label><input type="checkbox" data-anorth="1"'+(P.north?' checked':'')+'> Landung in Norditalien</label></div>'+W.pickBox('alp')+'<div class="grid2 stepgrid">'+
-    '<label>Tage voraus<select data-p="days">'+[1,2,3,4,5,6,7].map(x=>'<option value="'+x+'"'+(x===P.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+num('maxH','Max. Fahrzeit (h)',0.5)+
-    '<label>Wettermodell<select data-p="model" data-str="1">'+[['best_match','Standard (bestes je Ort)'],['icon_eu','ICON-EU'],['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS']].map(m=>'<option value="'+m[0]+'"'+(m[0]===P.model?' selected':'')+'>'+m[1]+'</option>').join('')+'</select></label></div>'+
-    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('ceil','Höhenlimit – wird nur genutzt, wenn nötig (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+num('fogBase','Hochnebel-Basis mind. (m ü. Grund)',50)+num('flatMax','Flaches Gelände bis (m MSL)',10)+num('clr','Mindest-Überhöhung über Gelände (m)',50)+num('wk','Überhöhung je km/h Gipfelwind (m)',5)+num('margin','Puffer um harte Lufträume (km)',0.5)+num('desc','Sinkrate Abstieg (m/s)',0.5)+
-    '<label>Startraster<select data-p="step">'+[30,60,120].map(x=>'<option value="'+x+'"'+(x===P.step?' selected':'')+'>alle '+x+' min</option>').join('')+'</select></label></div></details>'+
-    SH(3,'Berechnen')+'<div class="row"><button class="pri" id="a-run"'+(A.busy?' disabled':'')+'>'+(A.busy?'Rechne …':'Fenster berechnen')+'</button></div>'+
+  const ST1=window.BWSTEP,MOD='<label>Wettermodell<select data-p="model" data-str="1">'+[['best_match','Standard (bestes je Ort)'],['icon_eu','ICON-EU'],['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS']].map(m=>'<option value="'+m[0]+'"'+(m[0]===P.model?' selected':'')+'>'+m[1]+'</option>').join('')+'</select></label>';
+  const s2='<div class="row" style="margin-bottom:8px">'+allS().map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="row" style="margin-bottom:6px"><label><input type="checkbox" data-anorth="1"'+(P.north?' checked':'')+'> Landung in Norditalien</label></div>'+W.pickBox('alp');
+  const s3='<div class="grid2 stepgrid">'+num('maxH','Max. Fahrzeit (h)',0.5)+num('ceil','Max. Höhe (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+MOD+'</div>'+
+    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('fogBase','Hochnebel-Basis mind. (m ü. Grund)',50)+num('flatMax','Flaches Gelände bis (m MSL)',10)+num('clr','Mindest-Überhöhung über Gelände (m)',50)+num('wk','Überhöhung je km/h Gipfelwind (m)',5)+num('margin','Puffer um harte Lufträume (km)',0.5)+num('desc','Sinkrate Abstieg (m/s)',0.5)+
+    '<label>Startraster<select data-p="step">'+[30,60,120].map(x=>'<option value="'+x+'"'+(x===P.step?' selected':'')+'>alle '+x+' min</option>').join('')+'</select></label></div></details>';
+  const run='<button class="pri" id="a-run"'+(A.busy?' disabled':'')+'>'+(A.busy?'Rechne …':'Fenster berechnen')+'</button>';
+  let h='<div class="card">'+(ST1?ST1.wizard('alpen',[['Ballon',ST1.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',ST1.when('A')]],run):s2+s3+run)+
     (A.msg?'<div class="box">'+esc(A.msg)+'</div>':'')+(A.err?'<div class="box l2">'+esc(A.err)+'</div>':'')+(A.landErr?'<div class="box l1">Nebel-/Winddaten der Landeorte nicht ladbar: '+esc(A.landErr)+'</div>':'')+'</div>';
   let f='',rest='';
   const r=A.res&&A.res.find(x=>x.i===A.sel);
