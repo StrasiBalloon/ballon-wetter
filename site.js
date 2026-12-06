@@ -65,7 +65,12 @@ async function run(key,q){q=String(q||'').trim();if(!q){RES[key]=[];show(key,'')
   show(key,'<div class="note">suche …</div>');let L=[];try{L=await search(q)}catch(e){show(key,'<div class="box l1">Ortssuche nicht erreichbar: '+esc(W.errText?W.errText(e):String(e))+'</div>');return}
   const cur=($('#sb-q-'+key)||{}).value;if(cur!=null&&cur.trim()!==q)return;RES[key]=L;
   show(key,L.length?(L.fuzzy?'<div class="note">Kein genauer Treffer – meintest du:</div>':'')+L.map((r,i)=>'<button type="button" class="sbhit" data-sbp="'+key+'|'+i+'"><b>'+esc(r.n)+'</b> <span class="note">'+esc(r.sub||'')+(r.elev!=null?' · '+Math.round(r.elev)+' m':'')+'</span></button>').join(''):'<div class="note">Nichts gefunden – Koordinaten eingeben oder auf der Karte wählen.</div>')}
-function apply(key,r){if(!r)return;const n=r.n||'Startplatz';W.pkApply(key,r.lat,r.lon,n);const P=W.PK[key],C=P&&P.cur();if(C&&r.elev!=null){C.elev=Math.round(r.elev);if(r.tz)C.tz=r.tz;W.saveSet()}}
+function apply(key,r){if(!r)return;const n=r.n||'Startplatz';W.pkApply(key,r.lat,r.lon,n);const P=W.PK[key],C=P&&P.cur();
+  if(C&&r.elev!=null){C.elev=Math.round(r.elev);if(r.tz)C.tz=r.tz;if(key==='eco'){SET.eco.elev=Math.round(r.elev)}W.saveSet()}
+  const ip=$('#sb-q-'+key);if(ip)ip.value='';RES[key]=[];
+  /* Karte des Reiters auf den neuen Startplatz stellen (Region macht das selbst beim Neuladen) */
+  try{const map=key!=='reg'&&P&&P.map&&P.map();if(map&&window.boundsOf){map.setOverlay({lines:[],marks:[{lat:r.lat,lon:r.lon,label:'Start '+n,color:'#18864b'}]},window.boundsOf([{lat:r.lat-0.7,lon:r.lon-1},{lat:r.lat+0.7,lon:r.lon+1}],0,0),'site|'+r.lat+'|'+r.lon)}}catch(e){}
+  if(W.stat)W.stat('Startplatz: '+n+' – '+(key==='reg'?'Wetter wird geladen …':'jetzt im letzten Schritt neu berechnen.'))}
 document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.sbq)return;const k=t.dataset.sbq;clearTimeout(TM[k]);TM[k]=setTimeout(()=>run(k,t.value),parseCoord(t.value)?50:400)});
 document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t||!t.dataset||!t.dataset.sbq)return;e.preventDefault();const k=t.dataset.sbq;clearTimeout(TM[k]);
   const c=parseCoord(t.value);if(c&&(!RES[k]||!RES[k][0]||RES[k][0].lat!==c.lat))run(k,t.value).then(()=>apply(k,RES[k]&&RES[k][0]));else if(RES[k]&&RES[k][0])apply(k,RES[k][0]);else run(k,t.value)});
