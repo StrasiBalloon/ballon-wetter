@@ -44,7 +44,7 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js','log.js','step.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js','log.js','step.js','site.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
@@ -169,6 +169,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(/data-lskind="std"/.test(ah)&&/data-ls="ball"/.test(ah)&&/data-ls="va"/.test(ah)&&/data-lskind="gas"/.test(gh)&&/data-ls="ballast"/.test(gh)&&/data-fprog="1"/.test(wh)&&/6\. Toblach/.test(wh)&&/data-fnight="1"/.test(wh)&&/Weitere Einstellungen/.test(ah+gh),'Schritt für Schritt: Ballon/Ladung per Auswahl in Alpen, Weitfahrt, Eco, Gas; Weitfahrt-Programm 1–6 und Nachtfahrt ja/nein')
    const eh=document.querySelector('#e-head').innerHTML,all=[ah,wh,gh,eh];
    ok(all.every(x=>/class="wzbar"/.test(x)&&(x.match(/data-wzi="/g)||[]).length===4&&(x.match(/data-wzi="\d" hidden/g)||[]).length===3&&/Ballon<\/button>/.test(x)&&/Startplatz<\/button>/.test(x)&&/Eckdaten<\/button>/.test(x)&&/Zeitraum<\/button>/.test(x)&&/Die nächsten/.test(x)&&/Bestimmter Tag/.test(x)&&/7 Tage/.test(x))&&W.dayIn({when:'day',dayOff:2},2)&&!W.dayIn({when:'day',dayOff:2},1)&&W.dayIn({days:5},4),'Assistent: Fortschrittsbalken, 4 Schritte nacheinander (Ballon, Startplatz, Eckdaten, Zeitraum), Tag oder 3/5/7 Tage')}
+  {const S=window.BWSITE,c=x=>S.parseCoord(x),n=(a,b,e)=>a&&Math.abs(a.lat-b[0])<(e||1e-3)&&Math.abs(a.lon-b[1])<(e||1e-3);
+   const u=c('32T 412345 5208765'),h=S.box('alp');
+   ok(n(c('47.019, 7.656'),[47.019,7.656])&&n(c('47.019N 7.656E'),[47.019,7.656])&&n(c('47°01\'08"N 7°39\'22"E'),[47.0189,7.6561])&&n(c("2'600'000 / 1'200'000"),[46.9511,7.4386],2e-3)&&c("2'600'000 / 1'200'000").fmt==='LV95'&&n(c('600000/200000'),[46.9511,7.4386],2e-3)&&c('600000/200000').fmt==='LV03'
+     &&u&&u.fmt==='UTM'&&u.lat>46.8&&u.lat<47.3&&u.lon>7.5&&u.lon<8.2&&!c('Toblach')&&!c('Hasle 3')&&S.lev('grunmatt','grunenmatt')===2&&/data-sbq="alp"/.test(h)&&!/Google/.test(h),'Startplatzsuche: Koordinaten (Dezimal, Grad, DMS, LV95, LV03, UTM), Tippfehler-Ähnlichkeit, Suchfeld ohne Google-Link ('+u.lat.toFixed(3)+', '+u.lon.toFixed(3)+')')}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
@@ -229,7 +233,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const g=B2.gpxMulti('Eco',[{name:'Eco',path:r.path}]);await W2.saveFile(W2.gpxName('eco-test',r.t0),g,'application/gpx+xml',null);const sv=globalThis._saved;
    const gr=W2.ST.gpxR;ok(/data-gpxd/.test(dd)&&sv&&/\.gpx$/.test(sv.filename)&&(g.match(/<trkpt/g)||[]).length===r.path.length&&/<ele>\d+<\/ele>/.test(g)&&gr&&gr.tracks.length>=1&&gr.tracks[0].path.length>3,'GPX: Eco-Fahrt '+r.path.length+' Punkte gespeichert ('+(sv&&sv.filename)+'), Region '+(gr?gr.tracks.length:0)+' Spuren')}
   {const W2=globalThis.BW,F=globalThis.BWF;W2.pkApply('far',47.3769,8.5417,'Zürich Test');W2.SET.far.mode='weit';await F.runWeit();const st=F.FG.weit,h=document.querySelector('#w-head').innerHTML;
-   ok(st.start&&st.start.n==='Zürich Test'&&st.res&&st.res.some(r=>r.ok&&r.site&&r.site.n==='Zürich Test'&&Math.abs(r.path[0].lat-47.3769)<0.01)&&/Weitfahrt ab Zürich Test/.test(h)&&/Eigener Startplatz/.test(h),'Weitfahrt ab eigenem Startplatz (Zürich): '+((st.res||[]).filter(r=>r.ok).length)+' Fahrten'+(st.err?' FEHLER '+st.err:''));
+   ok(st.start&&st.start.n==='Zürich Test'&&st.res&&st.res.some(r=>r.ok&&r.site&&r.site.n==='Zürich Test'&&Math.abs(r.path[0].lat-47.3769)<0.01)&&/Weitfahrt ab Zürich Test/.test(h)&&/Aktiv: <b>Zürich Test/.test(h),'Weitfahrt ab eigenem Startplatz (Zürich): '+((st.res||[]).filter(r=>r.ok).length)+' Fahrten'+(st.err?' FEHLER '+st.err:''));
    W2.PK.far.del();W2.saveSet();
    W2.pkApply('alp',46.95,7.45,'Bern Test');const A2=globalThis.BW.SET.A;ok(A2.cust&&A2.sites.includes('cust')&&/Bern Test/.test(document.querySelector('#a-head').innerHTML),'Alpen: eigener Startplatz in der Startort-Auswahl');W2.PK.alp.del();
    W2.pkApply('eco',47.4870,6.7906,'Montbéliard Test');ok(W2.SET.eco.lat===47.487&&W2.SET.eco.name==='Montbéliard Test'&&/Montbéliard Test/.test(document.querySelector('#e-head').innerHTML),'Eco: eigener Startplatz übernommen');W2.PK.eco.del();

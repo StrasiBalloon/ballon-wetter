@@ -3,11 +3,12 @@
    zwischen (KV-Namespace „CACHE“) und hängt Schlüssel aus den Umgebungsvariablen an – die Schlüssel stehen
    nie im Browser und nie im Repository.
    Erlaubte Quellen: Open-Meteo, meteoblue, ballonfrieden.ch. */
-const ALLOW = [/^api\.open-meteo\.com$/, /^customer-api\.open-meteo\.com$/, /^(customer-)?historical-forecast-api\.open-meteo\.com$/, /(^|\.)ballonfrieden\.ch$/, /^overpass-api\.de$/, /^overpass\.kumi\.systems$/, /^overpass\.osm\.ch$/, /^my\.meteoblue\.com$/];
+const ALLOW = [/^api\.open-meteo\.com$/, /^customer-api\.open-meteo\.com$/, /^(customer-)?historical-forecast-api\.open-meteo\.com$/, /(^|\.)ballonfrieden\.ch$/, /^overpass-api\.de$/, /^overpass\.kumi\.systems$/, /^overpass\.osm\.ch$/, /^my\.meteoblue\.com$/, /^(customer-)?geocoding-api\.open-meteo\.com$/, /^www\.meteoblue\.com$/];
 
 function ttlFor(u) {
   const h = u.hostname, p = u.pathname;
   if (/historical-forecast-api/.test(h)) return 30 * 86400;                // vergangene Prognosen ändern sich nicht
+  if (/geocoding-api/.test(h) || (h === 'www.meteoblue.com' && /\/server\/search\//.test(p))) return 30 * 86400; // Ortssuche
   if (/overpass/.test(h)) return 7 * 86400;                                 // Landnutzung ändert sich selten
   if (/open-meteo/.test(h) && /elevation/.test(p)) return 30 * 86400;      // Gelände ändert sich nicht
   if (/open-meteo/.test(h) && !u.searchParams.get('hourly') && u.searchParams.get('daily') === 'temperature_2m_max') return 30 * 86400; // Geländeabfrage über Prognose-API
@@ -27,6 +28,7 @@ export async function onRequest({ request, env, waitUntil }) {
   if (!target) return J({ error: true, reason: 'Parameter url fehlt' }, 400);
   let t; try { t = new URL(target) } catch (e) { return J({ error: true, reason: 'ungültige Adresse' }, 400) }
   if (!/^https?:$/.test(t.protocol) || !ALLOW.some(r => r.test(t.hostname))) return J({ error: true, reason: 'Quelle nicht erlaubt: ' + t.hostname }, 403);
+  if (t.hostname === 'www.meteoblue.com' && !/^\/[a-z]{2}\/server\/search\/query3$/.test(t.pathname)) return J({ error: true, reason: 'nur die meteoblue-Ortssuche ist erlaubt' }, 403);
 
   const ttl = ttlFor(t);
   /* Cache-Schlüssel ohne apikey, damit ein Schlüssel nie im Cache landet */
@@ -74,6 +76,8 @@ export async function onRequest({ request, env, waitUntil }) {
 
   /* Schlüssel nur serverseitig anhängen */
   if (env.OM_KEY && t.hostname === 'api.open-meteo.com') { t.hostname = 'customer-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
+  let freeGeo = null;
+  if (env.OM_KEY && t.hostname === 'geocoding-api.open-meteo.com') { freeGeo = t.toString(); t.hostname = 'customer-geocoding-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
   let freeHist = null;
   /* Historische Prognosen: im Kunden-Abo erst ab Professional-Plan – darum immer über den freien Zugang (kein Schlüssel) */
   if (/meteoblue/.test(t.hostname) && (t.searchParams.get('apikey') === '@server' || !t.searchParams.get('apikey'))) {
@@ -85,6 +89,7 @@ export async function onRequest({ request, env, waitUntil }) {
   try { r = await fetch(t.toString(), { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0', 'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8' } }) }
   catch (e) { return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
   /* Historical Forecast mit Kundenschlüssel nicht verfügbar? Dann über den freien Zugang */
+  if (freeGeo && !r.ok) { try { const r2 = await fetch(freeGeo, { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }); if (r2.ok) r = r2 } catch (e) {} }
   if (freeHist && !r.ok) { try { const r2 = await fetch(freeHist, { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }); if (r2.ok) r = r2 } catch (e) {} }
 
   const headers = { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'x-bw-cache': 'MISS', ...(rlN != null ? { 'x-bw-rl': String(rlN) } : {}), 'cache-control': r.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
