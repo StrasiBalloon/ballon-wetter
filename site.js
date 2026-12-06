@@ -3,7 +3,7 @@
 (function(){
 'use strict';
 const W=window.BW,B=window.B,SET=W.SET,esc=s=>W.esc(s),$=s=>document.querySelector(s);
-SET.favs=Array.isArray(SET.favs)?SET.favs:[];
+SET.favs=Array.isArray(SET.favs)?SET.favs:[];SET.recent=Array.isArray(SET.recent)?SET.recent:[];
 
 /* ---------- Koordinaten lesen ---------- */
 function swiss(E,N){if(E<1e6){E+=2e6;N+=1e6}const y=(E-2600000)/1e6,x=(N-1200000)/1e6;
@@ -45,6 +45,8 @@ async function elevAt(lat,lon){const e=B.elev(lat,lon,false);if(e!=null)return M
 /* ---------- Oberfläche ---------- */
 const RES={},TM={};
 function favs(){return SET.favs.map((f,i)=>({f,i}))}
+const same=(a,b)=>a&&b&&Math.abs(a.lat-b.lat)<1e-4&&Math.abs(a.lon-b.lon)<1e-4;
+function recent(C){return SET.recent.map((f,i)=>({f,i})).filter(x=>!same(x.f,C)&&!SET.favs.some(f=>same(f,x.f))).slice(0,3)}
 function box(key){const P=W.PK&&W.PK[key],C=P&&P.cur(),map=P&&P.map&&P.map(),pick=map&&map.onPick,m=W.PKM&&W.PKM[key];
   const fx=(W.sites?W.sites():[]).filter(s=>s.g==='Tal'||s.g==='Berg');
   return'<div class="sitebox" data-sbk="'+key+'"><div class="row sbrow"><input type="search" id="sb-q-'+key+'" data-sbq="'+key+'" autocomplete="off" placeholder="Ort suchen oder Koordinaten eingeben" style="flex:1;min-width:220px">'+
@@ -52,6 +54,7 @@ function box(key){const P=W.PK&&W.PK[key],C=P&&P.cur(),map=P&&P.map&&P.map(),pic
     '<div id="sb-r-'+key+'" class="sbres"></div>'+
     (m?'<div class="row" style="margin:4px 0"><button class="pri" data-pk="mark|'+key+'">Kartenpunkt '+m.lat.toFixed(4)+', '+m.lon.toFixed(4)+' übernehmen</button></div>':'')+
     '<div class="sbfav">'+favs().map(x=>'<span class="chip sbc"><button type="button" data-sbfav="'+key+'|'+x.i+'">★ '+esc(x.f.n)+'</button><button type="button" class="sbx" title="aus den Favoriten löschen" data-sbdel="'+x.i+'">×</button></span>').join('')+
+      recent(C).map(x=>'<button type="button" class="chip sbc" title="zuletzt gewählt (in allen Reitern)" data-sbrec="'+key+'|'+x.i+'">⟲ '+esc(x.f.n)+'</button>').join('')+
       (key==='reg'?'':fx.map(s=>'<button type="button" class="chip sbc" data-sbfix="'+key+'|'+s.id+'">'+esc(s.n.split(' (')[0])+'</button>').join(''))+'</div>'+
     (C?'<div class="note sbact">Aktiv: <b>'+esc(C.n)+'</b> · '+(+C.lat).toFixed(4)+'°, '+(+C.lon).toFixed(4)+'°'+(C.elev!=null?' · '+Math.round(C.elev)+' m':'')+' <button type="button" data-sbstar="'+key+'">★ merken</button> <button type="button" data-pk="del|'+key+'">entfernen</button></div>':
       '<div class="note">Ort, Flugplatz (ICAO), Dezimal 47.019, 7.656 · 47°01′08″N 7°39′22″E · LV95 2\'614\'500 / 1\'208\'300 · UTM 32T 412345 5208765</div>')+'</div>'}
@@ -67,6 +70,7 @@ async function run(key,q){q=String(q||'').trim();if(!q){RES[key]=[];show(key,'')
   show(key,L.length?(L.fuzzy?'<div class="note">Kein genauer Treffer – meintest du:</div>':'')+L.map((r,i)=>'<button type="button" class="sbhit" data-sbp="'+key+'|'+i+'"><b>'+esc(r.n)+'</b> <span class="note">'+esc(r.sub||'')+(r.elev!=null?' · '+Math.round(r.elev)+' m':'')+'</span></button>').join(''):'<div class="note">Nichts gefunden – Koordinaten eingeben oder auf der Karte wählen.</div>')}
 function apply(key,r){if(!r)return;const n=r.n||'Startplatz';W.pkApply(key,r.lat,r.lon,n);const P=W.PK[key],C=P&&P.cur();
   if(C&&r.elev!=null){C.elev=Math.round(r.elev);if(r.tz)C.tz=r.tz;if(key==='eco'){SET.eco.elev=Math.round(r.elev)}W.saveSet()}
+  {const e={n,lat:+r.lat,lon:+r.lon,elev:r.elev!=null?Math.round(r.elev):(C&&C.elev),tz:r.tz};SET.recent=[e].concat(SET.recent.filter(x=>!same(x,e))).slice(0,6);W.saveSet()}
   const ip=$('#sb-q-'+key);if(ip)ip.value='';RES[key]=[];
   /* Karte des Reiters auf den neuen Startplatz stellen (Region macht das selbst beim Neuladen) */
   try{const map=key!=='reg'&&P&&P.map&&P.map();if(map&&window.boundsOf){map.setOverlay({lines:[],marks:[{lat:r.lat,lon:r.lon,label:'Start '+n,color:'#18864b'}]},window.boundsOf([{lat:r.lat-0.7,lon:r.lon-1},{lat:r.lat+0.7,lon:r.lon+1}],0,0),'site|'+r.lat+'|'+r.lon)}}catch(e){}
@@ -74,8 +78,9 @@ function apply(key,r){if(!r)return;const n=r.n||'Startplatz';W.pkApply(key,r.lat
 document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.sbq)return;const k=t.dataset.sbq;clearTimeout(TM[k]);TM[k]=setTimeout(()=>run(k,t.value),parseCoord(t.value)?50:400)});
 document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t||!t.dataset||!t.dataset.sbq)return;e.preventDefault();const k=t.dataset.sbq;clearTimeout(TM[k]);
   const c=parseCoord(t.value);if(c&&(!RES[k]||!RES[k][0]||RES[k][0].lat!==c.lat))run(k,t.value).then(()=>apply(k,RES[k]&&RES[k][0]));else if(RES[k]&&RES[k][0])apply(k,RES[k][0]);else run(k,t.value)});
-document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-sbp],[data-sbfav],[data-sbdel],[data-sbstar],[data-sbfix]');if(!b)return;e.preventDefault();
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-sbp],[data-sbrec],[data-sbfav],[data-sbdel],[data-sbstar],[data-sbfix]');if(!b)return;e.preventDefault();
   if(b.dataset.sbp){const a=b.dataset.sbp.split('|');apply(a[0],(RES[a[0]]||[])[+a[1]]);return}
+  if(b.dataset.sbrec){const a=b.dataset.sbrec.split('|'),f=SET.recent[+a[1]];if(f)apply(a[0],f);return}
   if(b.dataset.sbfav){const a=b.dataset.sbfav.split('|'),f=SET.favs[+a[1]];if(f)apply(a[0],f);return}
   if(b.dataset.sbfix){const a=b.dataset.sbfix.split('|'),s=(W.sites?W.sites():[]).find(x=>x.id===a[1]);if(s)apply(a[0],{n:s.n,lat:s.lat,lon:s.lon,elev:s.elev0});return}
   if(b.dataset.sbdel!=null){const i=+b.dataset.sbdel,f=SET.favs[i];if(f&&(!window.confirm||confirm('„'+f.n+'“ aus den Favoriten löschen?'))){SET.favs.splice(i,1);W.saveSet();rr()}return}

@@ -108,7 +108,7 @@ const FPROG=[['weit','1. Ab Hasle oder eigenem Startplatz – beliebige Richtung
 const FMODES=[['weit','1. Ab Startplatz (Hasle oder eigener) – beliebige Richtung'],['ch','2. Switzerland – innerhalb der Schweiz'],['fr','3. France – innerhalb Frankreichs (Festland)'],['de','4. Germany – innerhalb Deutschlands'],['bw','5. Baden-Württemberg – innerhalb BW'],['nacht','Nachtfahrt ab Waldhaus / Grünenmatt / Bern-Belp']];
 const REG=['ch','fr','de','bw'],isReg=m=>REG.includes(m);
 const RNAME={ch:'der Schweiz',fr:'Frankreichs',de:'Deutschlands',bw:'Baden-Württembergs'};
-function nSites(){if(SET.far.prog==='toblach')return[{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220}];const ss=W.sites(),g=id=>ss.find(x=>x.id===id);return[Object.assign({elev0:600},g('waldhaus')),Object.assign({elev0:640},g('gruenenmatt')),BELP].filter(x=>x&&x.lat)}
+function nSites(){if(SET.far.prog==='toblach')return[{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220}];const ss=W.sites(),g=id=>ss.find(x=>x.id===id),c=SET.far.cust&&wStart();return(c&&c.id==='cust'?[c]:[]).concat([Object.assign({elev0:600},g('waldhaus')),Object.assign({elev0:640},g('gruenenmatt')),BELP]).filter(x=>x&&x.lat)}
 let GRZ=null;async function grenzen(){if(!GRZ)GRZ=await fetch('grenzen.json').then(r=>{if(!r.ok)throw new Error('Landesgrenzen nicht geladen (HTTP '+r.status+')');return r.json()});return GRZ}
 /* feineres Windfeld für Schweiz und Baden-Württemberg: 0,5° statt 1,5° (4 Abrufe) */
 const CGRID=FINEW?{lats:rngW(45.5,50,0.25),lons:rngW(5.5,11,0.375)}:{lats:[45.5,46,46.5,47,47.5,48,48.5,49,49.5,50],lons:[5.5,6,6.5,7,7.5,8,8.5,9,9.5,10,10.5,11]};
@@ -304,7 +304,7 @@ function renderWeit(){
   let s2='<div class="grid2 stepgrid"><label>Weitfahrt<select data-fprog="1">'+FPROG.map(x=>'<option value="'+x[0]+'"'+(x[0]===pr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select></label>'+
     '<label>Nachtfahrt<select data-fnight="1"><option value="0"'+(night?'':' selected')+'>nein</option><option value="1"'+(night?' selected':'')+'>ja – Start vor Sonnenuntergang</option></select></label></div>',s3='',run;
   if(night){
-    s2+=(pr==='toblach'?'<div class="note">Start ab Toblach.</div>':'<div class="row" style="margin:6px 0"><b>Startplätze:</b>'+nSites().map(s=>'<label><input type="checkbox" data-nsite="'+s.id+'"'+(P.nSites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>')+
+    s2+=(pr==='toblach'?'<div class="note">Start ab Toblach.</div>':'<div class="row" style="margin:6px 0"><b>Startplätze:</b>'+nSites().map(s=>'<label><input type="checkbox" data-nsite="'+s.id+'"'+(P.nSites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>'+W.pickBox('far'))+
       '<div class="row" style="margin:6px 0"><b>Start vor Sonnenuntergang:</b>'+[60,120,180].map(o=>'<label><input type="checkbox" data-noff="'+o+'"'+(P.nOff.includes(o)?' checked':'')+'> '+o+' min</label>').join('')+'</div>';
     s3='<div class="grid2 stepgrid">'+num('nMaxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Max. Höhe (MSL)',100)+num('moonMin','Mond mind. (%)',5)+'</div><details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('clr','Abstand Gelände (m)',50)+'</div></details>';
     run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Nachtfahrten berechnen</button>'}
@@ -688,7 +688,7 @@ function bindFar(){
 }
 function bootFar(){
   W.mapW=new window.VMap($('#w-map'));W.mapG=new window.VMap($('#g-map'),{eu:true});
-  W.pkRegister('far',{map:()=>W.mapW,cur:()=>SET.far.cust||null,set:(n,lat,lon)=>{SET.far.cust={n,lat,lon};SET.far.prog='weit';SET.far.mode=SET.far.mode==='nacht'?'nacht':'weit';FG.weit.res=null;FG.night.res=null},del:()=>{SET.far.cust=null;FG.weit.res=null},render:()=>{renderWeit();const c=wStart();if(W.mapW)W.mapW.setOverlay({lines:[],marks:[{lat:c.lat,lon:c.lon,label:'Start '+c.n,color:'#18864b'}]})}});
+  W.pkRegister('far',{map:()=>W.mapW,cur:()=>SET.far.cust||null,set:(n,lat,lon)=>{SET.far.cust={n,lat,lon};SET.far.prog='weit';SET.far.mode=SET.far.mode==='nacht'?'nacht':'weit';SET.far.nSites=['cust'];FG.weit.res=null;FG.night.res=null},del:()=>{SET.far.cust=null;SET.far.nSites=(SET.far.nSites||[]).filter(x=>x!=='cust');if(!SET.far.nSites.length)SET.far.nSites=nSites().map(x=>x.id);FG.weit.res=null;FG.night.res=null},render:()=>{renderWeit();const c=wStart();if(W.mapW)W.mapW.setOverlay({lines:[],marks:[{lat:c.lat,lon:c.lon,label:'Start '+c.n,color:'#18864b'}]})}});
   W.mapW.fit({minLat:44,maxLat:51,minLon:2,maxLon:14});W.mapG.fit({minLat:36,maxLat:62,minLon:-10,maxLon:32});
   fetch('land.json').then(r=>r.json()).then(j=>{FAR.setLand(j);MD.setLand&&MD.setLand(j)}).catch(()=>{});
   bindFar();renderWeit();renderGas();
