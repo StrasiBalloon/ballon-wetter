@@ -29,7 +29,7 @@ function gas(){const G=SET.gas,F=window.FAR,mb=F&&F.maxBallast?F.maxBallast(G):8
     sel('res','Landereserve (kg)',rng(10,80,5).map(x=>opt(x,G.reserveKg)).join(''))+'</div>';
   if(F&&F.mass0)h+='<div class="box l'+(cur>mb?2:0)+' stepsum">Startmasse <b>'+Math.round(F.mass0(G))+' kg</b> · Ballast max. '+mb+' kg · Verbrauch tief ≈ '+(F.mass0(G)*F.rateK(G)).toFixed(1)+' kg/h · <a href="#lift">Ballone verwalten</a></div>';
   return h}
-function rerender(){for(const f of[()=>window.BWA&&window.BWA.render(),()=>window.BWF&&window.BWF.renderWeit&&window.BWF.renderWeit(),()=>window.BWE&&window.BWE.render&&window.BWE.render(),()=>window.BWF&&window.BWF.renderGas&&window.BWF.renderGas(),()=>window.BWS&&window.BWS.render()])try{f()}catch(e){}}
+function rerender(){for(const f of[()=>W.renderRegion&&W.ST.surf&&W.renderRegion(),()=>window.BWA&&window.BWA.render(),()=>window.BWF&&window.BWF.renderWeit&&window.BWF.renderWeit(),()=>window.BWE&&window.BWE.render&&window.BWE.render(),()=>window.BWF&&window.BWF.renderGas&&window.BWF.renderGas(),()=>window.BWS&&window.BWS.render()])try{f()}catch(e){}}
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.ls)return;const k=t.dataset.ls,v=t.value,box=t.closest('[data-lskind]'),kind=box?box.dataset.lskind:'std';
   if(kind==='gas'){const G=SET.gas;if(k==='gball'){G.ball=v;window.BWF&&window.BWF.gasApply&&window.BWF.gasApply()}else if(k==='crew')G.crew=+v;else if(k==='ballast')G.ballastKg=+v;else if(k==='res')G.reserveKg=+v;
     if(window.BWF&&window.BWF.gasReset)window.BWF.gasReset()}
@@ -45,11 +45,11 @@ function wizard(id,parts,run){const n=parts.length,c=Math.min(WZ[id]||0,n-1);
     parts.map((p,i)=>'<button type="button" class="wzst'+(i===c?' on':i<c?' done':'')+'" data-wzgo="'+i+'"><span class="stn">'+(i+1)+'</span>'+esc(p[0])+'</button>').join('')+'</div>';
   parts.forEach((p,i)=>{h+='<div class="wzs" data-wzi="'+i+'"'+(i===c?'':' hidden')+'>'+p[1]+'<div class="row wznav">'+(i?'<button type="button" data-wzgo="'+(i-1)+'">← Zurück</button>':'')+(i<n-1?'<button type="button" class="pri" data-wzgo="'+(i+1)+'">Weiter →</button>':run)+'</div></div>'});
   return h+'</div>'}
-document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-wzgo]');if(!b)return;const w=b.closest('[data-wz]');if(!w)return;const id=w.dataset.wz,i=+b.dataset.wzgo;WZ[id]=i;
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-wzgo]');if(!b)return;if(b.dataset.rshow){const r=document.querySelector('#r-wins');if(r)try{r.scrollIntoView({behavior:'smooth',block:'start'})}catch(_){}return}const w=b.closest('[data-wz]');if(!w)return;const id=w.dataset.wz,i=+b.dataset.wzgo;WZ[id]=i;
   const S=w.querySelectorAll('[data-wzi]'),n=S.length;S.forEach(x=>{x.hidden=+x.dataset.wzi!==i});w.querySelectorAll('.wzst').forEach((x,k)=>{x.className='wzst'+(k===i?' on':k<i?' done':'')});
   const f=w.querySelector('.wzfill');if(f)f.style.width=Math.round((i+1)/n*100)+'%';try{w.scrollIntoView({block:'nearest'})}catch(_){}});
 /* Zeitraum: bestimmter Tag oder die nächsten 3, 5 oder 7 Tage */
-const WO=()=>({A:SET.A,far:SET.far,gas:SET.gas,eco:SET.eco});
+const WO=()=>({A:SET.A,far:SET.far,gas:SET.gas,eco:SET.eco,reg:SET.reg});
 function when(k){const o=WO()[k]||{},day=o.when==='day',dn=+o.daysN||(day?3:([3,5,7].includes(+o.days)?+o.days:3)),now=Date.now(),wd=['So','Mo','Di','Mi','Do','Fr','Sa'];
   const days=[0,1,2,3,4,5,6].map(d=>{const t=new Date(now+d*864e5);return[d,(d===0?'Heute ':d===1?'Morgen ':'')+wd[t.getDay()]+' '+String(t.getDate()).padStart(2,'0')+'.'+String(t.getMonth()+1).padStart(2,'0')+'.']});
   return'<div class="whbox"><label class="slot"><input type="radio" name="wh-'+k+'" data-wh="'+k+'|mode|days"'+(day?'':' checked')+'> Die nächsten</label><select data-wh="'+k+'|days">'+[3,5,7].map(x=>opt(x,dn,x+' Tage')).join('')+'</select>'+

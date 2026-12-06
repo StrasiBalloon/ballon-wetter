@@ -522,10 +522,10 @@ function diversePick(arr,K,sc,band,sc2){if(arr.length<=K)return arr.sort((a,b)=>
   for(let i=0;i<A.length&&out.length<K;i++)add(A[i]);
   return out}
 /* Steuerplan nachfahren: feste Höhen je Zeitabschnitt (segs [{t0,t1,z}]) im Windfeld abfahren – für „was kostet ein Wechsel 1 h früher/später“ */
-function replay(F,lat,lon,segs,tEnd){let t=segs[0].t0;const dt=600;
+function replay(F,lat,lon,segs,tEnd){let t=segs[0].t0;const dt=600,pts=[{lat,lon,t}];
   while(t<tEnd){const s=segs.find(q=>t>=q.t0&&t<q.t1)||segs[segs.length-1],w=windF(F,lat,lon,s.z,t),m=advance(lat,lon,w[0],w[1],dt/2),w2=windF(F,m[0],m[1],s.z,t+dt*500),p=advance(lat,lon,w2[0],w2[1],dt);
-    if(fieldOutside(F,p[0],p[1]))return{lat,lon,t,out:true};lat=p[0];lon=p[1];t+=dt*1000}
-  return{lat,lon,t}}
+    if(fieldOutside(F,p[0],p[1]))return{lat,lon,t,out:true,pts};lat=p[0];lon=p[1];t+=dt*1000;pts.push({lat,lon,t,alt:s.z})}
+  return{lat,lon,t,pts}}
 function simulate(o){
   const F=o.F,dt=600,pl=o.plain,sunSet=o.sunSet,tLim=Math.min(o.t0+o.maxH*3600000,sunSet-o.sunBuf*60000),N=Math.floor((tLim-o.t0)/600000);
   const root={lat:o.lat,lon:o.lon,alt:o.elev+10,t:o.t0,par:null,pen:0,d:pl.d(o.lat,o.lon),mx:o.elev+10};root.s=root.d;

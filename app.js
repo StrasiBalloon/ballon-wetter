@@ -33,6 +33,8 @@ const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k
   set(k,v){for(const pre of[null,'bw2c|','bw2o|']){if(pre)LS.keys(pre).forEach(LS.del);try{localStorage.setItem(k,v);return true}catch(e){}}return false}};
 const SET=Object.assign({th:Object.assign({},B.TH0),wald:[47.16161,7.76475],auto:true,A:{ceil:6000,maxH:6,sunBuf:30,fogBase:200,clr:300,margin:2,desc:2.5,flatMax:350,step:60,model:'best_match',cat:Object.fromEntries(B.CATS.map(c=>[c[0],c[2]]))}},(()=>{try{return JSON.parse(LS.get('bw2set'))||{}}catch(e){return{}}})());
 SET.th=Object.assign({},B.TH0,SET.th);
+SET.reg=Object.assign({when:'days',days:7,daysN:7},SET.reg);
+const inReg=d=>SET.reg.when==='day'?d===(+SET.reg.dayOff||0):d<(+SET.reg.days||7);
 /* Wolkenregel für alle Rechnungen: Fahrhöhe wolkenfrei (Bedeckung unter cov %), Durchsteigen höchstens thru m */
 SET.cloud=Object.assign({on:true,cov:60,thru:300},SET.cloud);
 /* Heissluftballon: Hülle und Gasvorrat; Fahrzeit aus dem Vorrat begrenzt alle Heissluft-Rechnungen */
@@ -684,8 +686,8 @@ function ensureSite(){
 /* ---------- Region: Darstellung ---------- */
 const S1=id=>ST.surf&&ST.surf.find(s=>s.id===id);
 function pickWindow(){
-  const S=S1(Q.site);if(!S)return;if(Q.day!=null){const e=B.evalWin(S,Q.day,Q.win||'am',SET.th);if(e&&!e.past)return;Q.hour=null}
-  for(let d=0;d<S.daily.time.length;d++)for(const w of['am','pm']){const e=B.evalWin(S,d,w,SET.th);if(e&&!e.past){Q.day=d;Q.win=w;return}}
+  const S=S1(Q.site);if(!S)return;if(Q.day!=null){const e=B.evalWin(S,Q.day,Q.win||'am',SET.th);if(e&&!e.past&&inReg(Q.day))return;Q.hour=null}
+  for(let d=0;d<S.daily.time.length;d++)for(const w of['am','pm']){if(!inReg(d))continue;const e=B.evalWin(S,d,w,SET.th);if(e&&!e.past){Q.day=d;Q.win=w;return}}
   Q.day=0;
 }
 /* API-Schlüssel (Reiter Einstellungen): Klicks seitenweit abfangen */
@@ -723,14 +725,17 @@ function renderHead(){
   if(!ST.surf){el.innerHTML='<div class="card">Lade Wetterdaten (Open-Meteo über deinen Firecrawl-Connector) …</div>';return}
   pickWindow();const S=S1(Q.site),th=SET.th,nd=S.daily.time.length;
   /* wichtigste Aussage: bestes Fenster */
-  const all=[];for(const s of ST.surf)for(let d=0;d<nd;d++)for(const w of['am','pm']){const e=B.evalWin(s,d,w,th);if(e&&!e.past)all.push({s,d,w,e})}
+  const all=[];for(const s of ST.surf)for(let d=0;d<nd;d++)for(const w of['am','pm']){if(!inReg(d))continue;const e=B.evalWin(s,d,w,th);if(e&&!e.past)all.push({s,d,w,e})}
   const rank=(a,b)=>a.e.lv-b.e.lv||a.e.start-b.e.start||a.e.wind-b.e.wind,tal=all.filter(x=>x.s.g==='Tal').sort(rank)[0],berg=all.filter(x=>x.s.g==='Berg').sort(rank)[0];
   const line=x=>fDay(x.e.start)+' '+(x.w==='am'?'Morgen':'Abend')+' '+p2(x.e.hrs[0])+'–'+p2(x.e.hrs[x.e.hrs.length-1]+1)+' Uhr · '+esc(x.s.n);
   let h='';
   if(tal){h+='<div class="hero l'+tal.e.lv+'"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="note">Bodenwind max. '+Math.round(tal.e.wind)+' km/h, Böen '+Math.round(tal.e.gust)+' km/h, Niederschlag '+tal.e.precip.toFixed(1)+' mm'+(tal.e.why.length?' · '+esc(tal.e.why.join(', ')):' · keine Beanstandung im Modell')+
       (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
-  h+='<div class="card"><div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+['Tal','Berg','Eig'].filter(g=>ST.surf.some(s=>s.g===g)).map(g=>'<optgroup label="'+(g==='Tal'?'Raum Hasle / Rüegsau':g==='Berg'?'Berge / Voralpen':'Eigener Startplatz')+'">'+ST.surf.filter(s=>s.g===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+custBox()+'<div class="days">';
-  for(let d=0;d<nd;d++){if(['am','pm'].every(w=>{const e=B.evalWin(S,d,w,th);return!e||e.past}))continue;
+  {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+['Tal','Berg','Eig'].filter(g=>ST.surf.some(s=>s.g===g)).map(g=>'<optgroup label="'+(g==='Tal'?'Raum Hasle / Rüegsau':g==='Berg'?'Berge / Voralpen':'Eigener Startplatz')+'">'+ST.surf.filter(s=>s.g===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+custBox()+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
+    const wz=Z?Z.wizard('region',[['Ballon',Z.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button class="pri" data-wzgo="0" data-rshow="1">Fenster unten ansehen ↓</button>'):s2;
+    h='<div class="card">'+wz+'</div>'+h}
+  h+='<div class="card" id="r-wins"><div class="days">';
+  for(let d=0;d<nd;d++){if(!inReg(d)||['am','pm'].every(w=>{const e=B.evalWin(S,d,w,th);return!e||e.past}))continue;
     h+='<div class="day"><b>'+fDay(Date.parse(S.daily.time[d]+'T12:00:00Z'))+'</b> <span class="note">Sonne '+S.daily.sunrise[d].slice(11)+'–'+S.daily.sunset[d].slice(11)+(d>=4?' · Trend, nur grobe Modelle':'')+'</span>';
     for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);
       if(!e){h+='<div class="note" style="margin-top:6px">'+(w==='am'?'Morgen':'Abend')+': keine Daten</div>';continue}

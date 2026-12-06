@@ -7,11 +7,27 @@ const mapOf=sel=>({'#w-detail':W.mapW,'#g-detail':W.mapG,'#e-detail2':W.mapE,'#a
 
 /* ---------- Briefing: Fahrtdetail + Karte auf A4, über den Druckdialog auch als PDF ---------- */
 const body=()=>document.body||document.querySelector('body');
-function brief(sel){const el=$(sel);if(!el)return;let box=$('#printbox');if(!box){box=document.createElement('div');box.id='printbox';body().appendChild(box)}
-  let img='';try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c)img='<img src="'+c.toDataURL('image/png')+'" style="width:100%;border:1px solid #ccc;border-radius:6px">'}catch(e){}
-  const now=new Date();box.innerHTML='<div class="pb-head"><b>Blaser Ballooning · Fahrtbriefing</b><span>erstellt '+now.toLocaleString('de-CH')+'</span></div>'+img+el.innerHTML.replace(/<button[^>]*>.*?<\/button>/g,'')+
-    '<div class="note" style="margin-top:10px">Planungshilfe – ersetzt nicht das offizielle Briefing.'+(window.BW_VER?' · v'+window.BW_VER.v:'')+'</div>';
+/* PDF direkt im Gerät erzeugen (html2canvas + jsPDF von cdnjs) und speichern – im Claude-Artefakt über „downloads“, sonst als Download.
+   Geht das nicht (offline), bleibt der Druckdialog. */
+const LIB={};
+function lib(src,have){if(have())return Promise.resolve();return LIB[src]||(LIB[src]=new Promise((ok,no)=>{const s=document.createElement('script'),tm=setTimeout(()=>{delete LIB[src];no(new Error('PDF-Bibliothek lädt nicht'))},12000);s.src=src;s.onload=()=>{clearTimeout(tm);ok()};s.onerror=()=>{clearTimeout(tm);delete LIB[src];no(new Error('PDF-Bibliothek nicht ladbar'))};(document.head||body()).appendChild(s)}))}
+function briefHtml(sel){const el=$(sel);let img='';try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c)img='<img src="'+c.toDataURL('image/png')+'" style="width:100%;border:1px solid #ccc;border-radius:6px">'}catch(e){}
+  const now=new Date();return'<div class="pb-head"><b>Blaser Ballooning · Fahrtbriefing</b><span>erstellt '+now.toLocaleString('de-CH')+'</span></div>'+img+el.innerHTML.replace(/<button[^>]*>.*?<\/button>/g,'')+
+    '<div class="note" style="margin-top:10px">Planungshilfe – ersetzt nicht das offizielle Briefing.'+(window.BW_VER?' · v'+window.BW_VER.v:'')+'</div>'}
+function printBrief(sel){let box=$('#printbox');if(!box){box=document.createElement('div');box.id='printbox';body().appendChild(box)}box.innerHTML=briefHtml(sel);
   const bd=body();if(bd&&bd.classList)bd.classList.add('printing');setTimeout(()=>{window.print();setTimeout(()=>{if(bd&&bd.classList)bd.classList.remove('printing')},500)},120)}
+async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.textContent=t};say('PDF wird erstellt …');
+  const box=document.createElement('div');box.className='pdfbox';
+  box.style.cssText='position:fixed;left:-12000px;top:0;width:820px;padding:24px;background:#fff;color:#18212d;color-scheme:light;--bg:#fff;--card:#fff;--fg:#18212d;--mut:#5f6b7c;--line:#dfe4ea;--go:#18864b;--warn:#b97a00;--no:#cf2e22;--acc:#1f6fb8;--accfg:#fff;--cloud:110,122,140;font:13px/1.45 system-ui,-apple-system,sans-serif';
+  box.innerHTML=briefHtml(sel);const bdy=body();if(bdy&&bdy.appendChild)bdy.appendChild(box);
+  try{await lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>window.html2canvas);await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf);
+    const cv=await window.html2canvas(box,{scale:2,backgroundColor:'#ffffff',logging:false}),J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error('PDF-Bibliothek fehlt');
+    const pdf=new J({unit:'mm',format:'a4'}),m=8,iw=210-2*m,k=cv.width/iw,pageH=Math.floor((297-2*m)*k);
+    for(let y=0,pg=0;y<cv.height;y+=pageH,pg++){const h=Math.min(pageH,cv.height-y),c=document.createElement('canvas');c.width=cv.width;c.height=h;c.getContext('2d').drawImage(cv,0,y,cv.width,h,0,0,cv.width,h);if(pg)pdf.addPage();pdf.addImage(c.toDataURL('image/jpeg',0.88),'JPEG',m,m,iw,h/k)}
+    const d=new Date(),p2=n=>String(n).padStart(2,'0'),fn='Briefing_'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+'.pdf';
+    const okS=await W.saveFile(fn,pdf.output('blob'),'application/pdf',null);if(!okS)throw new Error('Speichern nicht möglich');say('PDF gespeichert: '+fn)}
+  catch(e){say(String(e&&e.message||e)+' – Druckdialog wird geöffnet.');try{printBrief(sel)}catch(_){}}
+  finally{if(box.remove)box.remove()}}
 
 /* ---------- Crew-Link: Fahrweg kompakt in der Adresse (#crew=…) ---------- */
 function enc(r){const p=r.path,out=[];let la=0,lo=0,t=Math.round(p[0].t/60000),z=0,last=-1e18;

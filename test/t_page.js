@@ -284,8 +284,15 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const rr={path:[{lat:47.0,lon:7.6,t:Date.UTC(2026,11,4,8),alt:600},{lat:47.2,lon:8.0,t:Date.UTC(2026,11,4,8,30),alt:1500},{lat:47.5,lon:8.8,t:Date.UTC(2026,11,4,10),alt:900}]},dp=P.dec(P.enc(rr));
    ok(dp.length===3&&Math.abs(dp[2].lat-47.5)<1e-3&&Math.abs(dp[2].lon-8.8)<1e-3&&dp[2].t===rr.path[2].t&&dp[1].alt===1500,'Crew-Link: Fahrweg verlustarm im Link');
    /* Briefing */
-   document.querySelector('#w-detail').innerHTML='<div class="card"><h2>T</h2><button>weg</button><p>Steuerplan</p></div>';globalThis.print=()=>{globalThis.PRINTED=1};P.brief('#w-detail');await wait(300);
-   const pb=document.querySelector('#printbox').innerHTML;ok(/Fahrtbriefing/.test(pb)&&/Steuerplan/.test(pb)&&!/<button/.test(pb)&&globalThis.PRINTED===1,'Briefing: Druckansicht ohne Knöpfe');
+   document.querySelector('#w-detail').innerHTML='<div class="card"><h2>T</h2><button>weg</button><p>Steuerplan</p></div>';globalThis.print=()=>{globalThis.PRINTED=1};
+   const mc=(w,h)=>({width:w,height:h,getContext:()=>({drawImage(){}}),toDataURL:()=>'data:image/jpeg;base64,AA'});let PG=0,SV=null;const ce=document.createElement.bind(document);
+   globalThis.html2canvas=async(el)=>{globalThis.H2C=el.innerHTML;return mc(1640,5000)};globalThis.jspdf={jsPDF:function(){this.addPage=()=>PG++;this.addImage=()=>{};this.output=()=>new Blob(['%PDF'],{type:'application/pdf'})}};window.html2canvas=globalThis.html2canvas;window.jspdf=globalThis.jspdf;
+   const sf0=window.BW.saveFile;window.BW.saveFile=async(fn,b,m)=>{SV=fn+'|'+m;return true};
+   document.createElement=tg=>String(tg).toLowerCase()==='canvas'?mc(0,0):ce(tg);
+   await P.brief('#w-detail');await wait(50);document.createElement=ce;const h2=globalThis.H2C||'';
+   ok(/Fahrtbriefing/.test(h2)&&/Steuerplan/.test(h2)&&!/<button/.test(h2)&&/^Briefing_\d{8}_\d{4}\.pdf\|application\/pdf$/.test(SV||'')&&PG>=1,'Briefing: PDF erzeugt und gespeichert ('+SV+', '+(PG+1)+' Seiten) '+document.querySelector('#crew-w-detail').textContent);
+   delete globalThis.html2canvas;delete window.html2canvas;globalThis.jspdf={};window.jspdf={};window.BW.saveFile=sf0;await P.brief('#w-detail');await wait(300);
+   const pb=document.querySelector('#printbox').innerHTML;ok(/Fahrtbriefing/.test(pb)&&/Steuerplan/.test(pb)&&!/<button/.test(pb)&&globalThis.PRINTED===1,'Briefing: ohne PDF-Bibliothek Druckansicht ohne Knöpfe');
    /* Robustheit über Modelle */
    const wr=(F.FG.weit.res||[]).find(F.goodR);if(wr){F.routeDetail(F.asRoute(wr,'T-rob-'+Date.now()),'#w-detail');await wait(2500);const c0=calls.length;await F.robust('#w-detail');const rb=document.querySelector('#rob-w-detail').innerHTML;
      ok(/Steuerplan in anderen Modellen/.test(rb)&&/von 3/.test(rb)&&!/NaN|undefined/.test(rb)&&calls.slice(c0).some(u=>/models=ecmwf_ifs025/.test(u)),'Robustheit: Steuerplan in ICON/ECMWF/GFS nachgefahren ('+(calls.length-c0)+' Abrufe)')}

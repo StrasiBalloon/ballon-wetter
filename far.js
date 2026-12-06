@@ -493,9 +493,23 @@ async function robust(sel){const r=DET[sel],box=$('#rob-'+sel.slice(1));if(!r||!
     try{if(!RFLD[k])RFLD[k]=await grid(G,pl,!gas,null,8,m,'Modellvergleich');const e=B.replay(RFLD[k],l0.lat,l0.lon,segs,le.t);rows.push({n,e,d:B.distG(l0.lat,l0.lon,e.lat,e.lon),off:B.distG(le.lat,le.lon,e.lat,e.lon),out:e.out})}
     catch(err){rows.push({n,err:W.errText(err)})}}
   const ok=rows.filter(x=>x.d!=null&&!x.out),good=ok.filter(x=>x.d>=0.8*D0).length;
-  box.innerHTML='<h3>Steuerplan in anderen Modellen</h3><div class="tw"><table><tr><th>Modell</th><th>Endpunkt</th><th>Distanz</th><th>Abstand zum geplanten Landeort</th></tr><tr><td><b>Plan</b></td><td>'+placeTxt(le.lat,le.lon)+'</td><td><b>'+Math.round(D0)+' km</b></td><td>–</td></tr>'+
-    rows.map(x=>x.err?'<tr><td>'+esc(x.n)+'</td><td colspan="3" class="note">'+esc(x.err)+'</td></tr>':'<tr><td>'+esc(x.n)+'</td><td>'+(x.out?'verlässt das Windfeld':placeTxt(x.e.lat,x.e.lon))+'</td><td>'+Math.round(x.d)+' km</td><td>'+Math.round(x.off)+' km</td></tr>').join('')+'</table></div>'+
-    '<div class="box l'+(good===ok.length&&ok.length?0:good>=ok.length/2?1:2)+'">Die Taktik trägt in <b>'+good+' von '+ok.length+'</b> weiteren Modellen (≥ 80 % der Distanz).</div>'}
+  const COL=['#e67e22','#8e44ad','#2e8b57'],PC='#008bd2';rows.forEach((x,k)=>x.col=COL[k%3]);
+  /* Karte des Reiters: die Modellbahnen zusätzlich zum Plan */
+  try{const M=({'#w-detail':W.mapW,'#g-detail':W.mapG,'#a-detail':W.mapA,'#e-detail2':W.mapE})[sel];if(M&&M.ov){const ov=M.ov;M.setOverlay({lines:(ov.lines||[]).filter(l=>!l.rob).concat(rows.filter(x=>x.e&&x.e.pts).map(x=>({pts:x.e.pts,color:x.col,width:2.6,dash:[7,5],label:x.n.split(' ')[0],rob:1}))),marks:(ov.marks||[]).filter(q=>!q.rob).concat(rows.filter(x=>x.e).map(x=>({lat:x.e.lat,lon:x.e.lon,label:x.n.split(' ')[0]+' '+Math.round(x.d)+' km',color:x.col,rob:1})))},null)}}catch(e){}
+  box.innerHTML='<h3>Steuerplan in anderen Modellen</h3>'+robSvg(p,rows,PC)+
+    '<div class="robbars">'+[{n:'Plan',d:D0,col:PC}].concat(rows.filter(x=>x.d!=null)).map(x=>'<div class="rb"><span class="rbn" style="color:'+x.col+'">'+esc(x.n)+'</span><span class="rbt"><i style="width:'+Math.min(100,Math.round(x.d/Math.max(D0,...rows.map(y=>y.d||0))*100))+'%;background:'+x.col+'"></i></span><b>'+Math.round(x.d)+' km</b></div>').join('')+'</div>'+
+    '<div class="tw"><table><tr><th>Modell</th><th>Endpunkt</th><th>Distanz</th><th>Abstand zum geplanten Landeort</th></tr><tr><td><b style="color:'+PC+'">Plan</b></td><td>'+placeTxt(le.lat,le.lon)+'</td><td><b>'+Math.round(D0)+' km</b></td><td>–</td></tr>'+
+    rows.map(x=>x.err?'<tr><td>'+esc(x.n)+'</td><td colspan="3" class="note">'+esc(x.err)+'</td></tr>':'<tr><td><b style="color:'+x.col+'">'+esc(x.n)+'</b></td><td>'+(x.out?'verlässt das Windfeld':placeTxt(x.e.lat,x.e.lon))+'</td><td>'+Math.round(x.d)+' km</td><td>'+Math.round(x.off)+' km</td></tr>').join('')+'</table></div>'+
+    '<div class="box l'+(good===ok.length&&ok.length?0:good>=ok.length/2?1:2)+'">Die Taktik trägt in <b>'+good+' von '+ok.length+'</b> weiteren Modellen (≥ 80 % der Distanz). Auf der Karte gestrichelt.</div>'}
+/* Kleine Karte ohne Hintergrund: Plan und Modellbahnen mit gleichem Steuerplan */
+function robSvg(p,rows,PC){const L=[{n:'Plan',pts:p,col:PC,w:3.2}].concat(rows.filter(x=>x.e&&x.e.pts).map(x=>({n:x.n,pts:x.e.pts,col:x.col,w:2.2,dash:'6 4'})));const all=[].concat(...L.map(l=>l.pts));if(all.length<2)return'';
+  let a=90,b=-90,c=180,d=-180;for(const q of all){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}const k=Math.cos((a+b)/2*Math.PI/180),Wd=640,Hh=300,pd=24,sx=(d-c)*k||0.01,sy=(b-a)||0.01,sc=Math.min((Wd-2*pd)/sx,(Hh-2*pd)/sy);
+  const X=lo=>pd+((lo-c)*k)*sc+((Wd-2*pd)-sx*sc)/2,Y=la=>Hh-pd-(la-a)*sc-((Hh-2*pd)-sy*sc)/2;
+  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;background:rgba(127,142,163,.08);border-radius:8px" role="img" aria-label="Plan und Modellbahnen">';
+  for(const l of L){s+='<polyline fill="none" stroke="'+l.col+'" stroke-width="'+l.w+'"'+(l.dash?' stroke-dasharray="'+l.dash+'"':'')+' stroke-linejoin="round" points="'+l.pts.map(q=>X(q.lon).toFixed(1)+','+Y(q.lat).toFixed(1)).join(' ')+'"/>';const e=l.pts[l.pts.length-1];s+='<circle cx="'+X(e.lon).toFixed(1)+'" cy="'+Y(e.lat).toFixed(1)+'" r="4.5" fill="'+l.col+'"/>'}
+  s+='<circle cx="'+X(p[0].lon).toFixed(1)+'" cy="'+Y(p[0].lat).toFixed(1)+'" r="5.5" fill="#18864b" stroke="#fff" stroke-width="1.5"/>';
+  s+=L.map((l,i)=>'<g transform="translate('+(10+i*150)+','+(Hh-8)+')"><line x1="0" x2="22" y1="-4" y2="-4" stroke="'+l.col+'" stroke-width="3"'+(l.dash?' stroke-dasharray="'+l.dash+'"':'')+'/><text x="27" y="0" font-size="12" fill="currentColor">'+esc(l.n)+'</text></g>').join('');
+  return s+'</svg>'}
 /* ---------- Steuerplan: Fahrt in Abschnitte gleicher Höhe zerlegen und für jeden Wechsel prüfen, was er 1 h früher oder später kostet ---------- */
 function planSegs(p){const S=[];
   for(const q of p){const s=S[S.length-1];if(s&&Math.abs(s.z-q.alt)<200){s.t1=q.t;s.zs.push(q.alt);s.z=s.zs.reduce((a,b)=>a+b,0)/s.zs.length;s.q1=q}else S.push({t0:q.t,t1:q.t,z:q.alt,zs:[q.alt],q0:q,q1:q})}
