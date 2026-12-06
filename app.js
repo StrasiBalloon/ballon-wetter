@@ -704,7 +704,7 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
       const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderKeys();return}
 });
 function renderRegion(){if(ST.surf&&ST.surf.length&&!ST.surf.some(x=>x.id===Q.site))Q.site=ST.surf.some(x=>x.id==='hasle')?'hasle':ST.surf[0].id;
-  for(const f of[renderHead,renderFog,renderTraj,renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
+  for(const f of[renderHead,renderFog,renderTraj,function renderMeteo(){if(window.BWM)window.BWM.region()},renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
 function outsideBox(){return''}
 function renderFog(){const el=$('#r-fog');if(!el)return;if(!ST.surf||!window.BWFOG){el.innerHTML='';return}const S=S1(Q.site);
   try{el.innerHTML=S?window.BWFOG.html(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):''}catch(e){el.innerHTML='<div class="card"><h2>Nebel</h2><div class="box l1">Nebelauswertung fehlgeschlagen: '+esc(e.message||String(e))+'</div></div>'}}

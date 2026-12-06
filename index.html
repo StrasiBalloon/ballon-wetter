@@ -73,6 +73,7 @@ textarea{width:100%;min-height:80px;font-family:ui-monospace,monospace;font-size
 .air .ar{display:inline-block;font-weight:700;font-size:14px;line-height:1}
 .air .cc{font-size:10px;color:var(--mut);line-height:1}
 .air td.night{opacity:.62}
+.chartx{overflow-x:auto;-webkit-overflow-scrolling:touch}.chartx>svg{min-width:700px}.synmap{height:min(58vh,460px)}svg.mgram text{font-family:system-ui,sans-serif}
 svg.chart{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
 .grid2 label{display:flex;flex-direction:column;gap:3px;color:var(--mut);font-size:12px}
@@ -256,6 +257,7 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><div class="ptx"><h1>Region</h1><p>Fenster, Trajektorien, Stationen.</p></div><ol class="psteps"><li>Startplatz und Fenster wählen</li><li>Trajektorien prüfen</li><li>Karte, Stationen, Details</li><li>Tragkraft (automatisch)</li></ol></div>
     <div id="r-head"></div>
     <div id="r-fog"></div>
+    <div id="r-meteo"></div>
     <div class="card"><div id="r-traj"></div><div id="r-map"></div><div id="r-foot"></div></div>
     <div id="r-stn"></div>
     <div id="r-strasi"></div>
@@ -264,6 +266,7 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
   <section id="t-alpen" hidden>
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 20 9 7l4 7 3-4 6 10z"/><path d="M8.2 8.6 9 7l1.3 2.4-1 .8z" fill="#fff" opacity=".85"/></svg><div class="ptx"><h1>Alpenüberquerung</h1><p>Beste Startzeit und Route nach Italien.</p></div><ol class="psteps"><li>Startorte und Grenzen einstellen</li><li>berechnen</li><li>Route, Profil, GPX</li><li>Tragkraft (automatisch)</li></ol></div>
     <div id="a-head"></div>
+    <div id="a-syn"></div>
     <div class="card" id="a-mapcard"><h2 id="a-maptitle">Karte</h2><div id="a-map"></div><div id="a-foot"></div></div>
     <div id="a-detail"></div>
     <div id="a-rest"></div>
@@ -311,5 +314,7 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
 <script src="log.js"></script>
 <script src="step.js"></script>
 <script src="site.js"></script>
+<script src="synop.js"></script>
+<script src="meteo.js"></script>
 </body>
 </html>

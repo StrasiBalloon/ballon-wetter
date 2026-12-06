@@ -61,6 +61,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     if(!A.grid[gk])A.grid[gk]=await W.fetchField(AG.lats,lons,P.model,B.PL_ALP,!FINEA,Math.min(8,(+P.days||3)+1),'Alpenüberquerung');
     A.gk=gk;const F=A.grid[gk];if(F.tv0===Infinity)throw new Error('Das gewählte Modell liefert keine Höhenwinde.');
     try{A.foehn=await foehnIdx()}catch(e){A.foehn=null}
+    if(window.BWSYN&&!window.BWSYN.S.F)try{await window.BWSYN.load()}catch(e){}
     if(!ST.surf)await W.loadSurface().catch(()=>{});
     const SS=allS().filter(s=>P.sites.includes(s.id));if(!SS.length)throw new Error('Kein Startort gewählt.');
     {const AS=allS(),key=AS.map(s=>s.id+s.lat+','+s.lon).join('|');if(!A.ssurf||A.ssKey!==key)try{const Pm=B.parseOM(await W.om(B.urlSurface(AS)));A.ssurf={};A.ssKey=key;AS.forEach((s,i)=>{if(Pm[i])A.ssurf[s.id]=Pm[i]})}catch(e){A.ssurf=null}}
@@ -177,12 +178,13 @@ function render(){
     const p=r.path;$('#a-maptitle').innerHTML='<span class="seltag">Ausgewählt</span>'+esc('Fahrweg · Start '+r.site.n+' '+fDH(r.t0)+(r.ok?'':' (keine zulässige Landung – bester Versuch)'));
     if(window.BWF&&window.BWF.routeDetail)setTimeout(()=>window.BWF.routeDetail(Object.assign(window.BWF.asRoute(r,'Alpenüberquerung ab '+r.site.n+' · '+fDH(r.t0)+(r.ok?' · '+Math.round(r.dflown||0)+' km':' (bester Versuch)'),'hot',r.site),{F:A.grid&&(A.grid[A.gk]),noAlt:true,idx:A.idx}),'#a-detail'),0);
     const hr=p.filter((n,i)=>i>0&&!n.desc&&Math.round((n.t-r.t0)/600000)%6===0);
-    if(W.mapA)W.mapA.setOverlay({lines:[{pts:p,colorFn:n=>altColor(n.alt),width:4,color:'#222',ticks:hr.map(n=>({lat:n.lat,lon:n.lon,label:fHM(n.t)+' · '+Math.round(n.alt/100)*100+' m'}))}],
+    let iso=[];try{const Y=window.BWSYN;if(Y&&Y.S.F){const tm=(r.t0+(r.end?r.end.t:r.t0))/2,k=Y.idxAt(tm);iso=Y.overlay(k,{step:1,box:[43,49.5,4,16],noHL:true}).lines;if(A.synKey!==r.site.id+'|'+r.t0){A.synKey=r.site.id+'|'+r.t0;Y.setTime(tm)}}}catch(e){}
+    if(W.mapA)W.mapA.setOverlay({lines:iso.concat([{pts:p,colorFn:n=>altColor(n.alt),width:4,color:'#222',ticks:hr.map(n=>({lat:n.lat,lon:n.lon,label:fHM(n.t)+' · '+Math.round(n.alt/100)*100+' m'}))}]),
       marks:[{lat:r.site.lat,lon:r.site.lon,label:'Start '+r.site.n.split(' (')[0]+' '+fHM(r.t0),color:'#18864b'},{lat:r.end.lat,lon:r.end.lon,label:(r.ok?'Landung ':'Ende ')+fHM(r.end.t),color:r.ok?'#18864b':'#cf2e22',kind:'land'}]},window.boundsOf(p.concat([r.site]),0.4,0.15),'r'+r.site.id+r.t0);
-    f='<div class="legend"><span><i class="sw" style="background:'+altColor(600)+'"></i>tief</span><span><i class="sw" style="background:'+altColor(3000)+'"></i>3000 m</span><span><i class="sw" style="background:'+altColor(6000)+'"></i>6000 m</span><span><i class="sw" style="background:#d73027"></i>Malpensa / Linate / Bergamo</span><span><i class="sw" style="background:#2a5bd7"></i>übrige Kontrollzonen (CTR)</span><span>○ = Stundenmarken</span></div>'+
+    f='<div class="legend"><span><i class="sw" style="background:'+altColor(600)+'"></i>tief</span><span><i class="sw" style="background:'+altColor(3000)+'"></i>3000 m</span><span><i class="sw" style="background:'+altColor(6000)+'"></i>6000 m</span><span><i class="sw" style="background:#d73027"></i>Malpensa / Linate / Bergamo</span><span><i class="sw" style="background:#2a5bd7"></i>übrige Kontrollzonen (CTR)</span><span>○ = Stundenmarken</span><span>dünne Linien = Isobaren (1 hPa, blau hoch / rot tief)</span></div>'+
       (r.notes.length?'<div class="box l'+r.lv+'">'+esc(r.notes.join(' · '))+'</div>':'<div class="box l0">Keine Beanstandung im Modell.</div>')+
       (r.warns.length?'<div class="box l1"><b>Berührte Freigabe-/Warnzonen:</b> '+r.warns.map(esc).join('; ')+'</div>':'')+
-      '<div class="note">Höchstes Gelände '+Math.round(r.topMax)+' m, Gipfelwind '+Math.round(r.twMax)+' km/h, nötig '+Math.round(r.needMax)+' m, gefahren max. '+Math.round(r.maxAlt)+' m.</div><h3>Höhenprofil</h3>'+altChart(r)+
+      '<div class="note">Höchstes Gelände '+Math.round(r.topMax)+' m, Gipfelwind '+Math.round(r.twMax)+' km/h, nötig '+Math.round(r.needMax)+' m, gefahren max. '+Math.round(r.maxAlt)+' m.</div><h3>Höhenprofil</h3>'+'<div class="chartx">'+altChart(r)+'</div>'+
       '<div class="row" style="margin-top:8px"><button id="a-gpx">GPX speichern</button><span class="note" id="a-gpxm"></span></div><div id="a-gpxbox"></div>'+
       '<details data-open="wp"'+(ST.open.wp?' open':'')+' style="margin-top:8px"><summary>Wegpunkte (alle 30 min)</summary><div class="tw"><table><tr><th>Zeit</th><th>Position</th><th>Höhe</th><th>Gelände</th><th>Kurs</th><th>Fahrt</th><th>Phase</th></tr>'+
       p.filter((n,i)=>i%3===0||i===p.length-1).map(n=>'<tr><td>'+fHM(n.t)+'</td><td>'+n.lat.toFixed(3)+'°N '+n.lon.toFixed(3)+'°E</td><td>'+Math.round(n.alt)+' m</td><td>'+Math.round(B.elev(n.lat,n.lon,false)||0)+' m</td><td>'+Math.round(B.heading(n.u,n.v))+'° '+B.rose(B.heading(n.u,n.v))+'</td><td>'+Math.round(Math.hypot(n.u,n.v)*3.6)+' km/h</td><td>'+(n.desc?'Abstieg':'Fahrt')+(n.it?' · Italien':'')+'</td></tr>').join('')+'</table></div></details>';
@@ -259,7 +261,7 @@ function showTab(id){
   if(!['region','alpen','weit','eco','gas','nach','lift','setup','annahmen','log'].includes(id))id='region';CUR=id;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
   ['region','alpen','weit','eco','gas','nach','lift','setup','annahmen','log'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
-  if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA)W.mapA.resize();if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='nach'&&W.mapN){W.mapN.resize();window.BWN&&window.BWN.render()}if(id==='eco'&&W.mapE){W.mapE.resize();window.BWE&&window.BWE.render()}if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
+  if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA){W.mapA.resize();if(window.BWSYN)window.BWSYN.render()}if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='nach'&&W.mapN){W.mapN.resize();window.BWN&&window.BWN.render()}if(id==='eco'&&W.mapE){W.mapE.resize();window.BWE&&window.BWE.render()}if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
   if(id==='log'&&window.BWLOG)window.BWLOG.render();
   if(BOOTED)tabLoad(id);
 }
@@ -294,7 +296,7 @@ async function boot(){
 async function prefetchA(){let AG;try{AG=aGrid()}catch(e){return}const lons=AG.lons,fd=Math.min(8,(+P.days||3)+1),gk=P.model+AG.k+'|'+fd;
   if(!A.grid[gk])A.grid[gk]=await W.fetchField(AG.lats,lons,P.model,B.PL_ALP,!FINEA,fd,'Alpenüberquerung');A.gk=gk}
 /* Beim Start lädt nur der geöffnete Reiter (auch über Lesezeichen, z. B. #gas). Die übrigen holen ihr Wetter beim ersten Öffnen (einmal je Sitzung). */
-const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegion()],alpen:['Alpenüberquerung',prefetchA],weit:['Weitfahrt',()=>window.BWF&&window.BWF.prefetchWeit()],eco:['Eco Flight',()=>window.BWE&&window.BWE.prefetch()],gas:['Gasballon',()=>window.BWF&&window.BWF.prefetchGas()]},TABDONE={};
+const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegion()],alpen:['Alpenüberquerung',async()=>{if(window.BWSYN)window.BWSYN.load();await prefetchA()}],weit:['Weitfahrt',()=>window.BWF&&window.BWF.prefetchWeit()],eco:['Eco Flight',()=>window.BWE&&window.BWE.prefetch()],gas:['Gasballon',()=>window.BWF&&window.BWF.prefetchGas()]},TABDONE={};
 async function tabLoad(id){const T=TABPRE[id];if(!T||TABDONE[T[0]])return;TABDONE[T[0]]=1;
   if(T[0]==='Region')return T[1]();
   try{if(!await W.proxyOK())return;W.stat('Lade Wetter: '+T[0]+' …');await T[1]();W.stat(T[0]+': Wetter geladen.')}catch(e){TABDONE[T[0]]=0}}

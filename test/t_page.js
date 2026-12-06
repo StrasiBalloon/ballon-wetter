@@ -44,7 +44,7 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js','log.js','step.js','site.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js','log.js','step.js','site.js','synop.js','meteo.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
@@ -113,7 +113,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   ok(!A.err&&A.res&&A.res.length>3,'Alpen: '+(A.res?A.res.length:0)+' Startzeiten gerechnet'+(A.err?' ERR '+A.err:''));
   {const A=globalThis.BWA.A,c=CHKDIR('Alpenüberquerung',A.grid[A.gk],(A.res||[]).filter(r=>r.ok||r.path).map(r=>r.path));ok(c.n>20&&c.bad===0,c.txt)}
   {await new Promise(r=>setTimeout(r,1500));const ad=document.querySelector('#a-detail').innerHTML;ok(/Vertikalprofil/.test(ad)&&/Gelände/.test(ad)&&!/NaN|undefined/.test(ad),'Alpen-Detail mit Gelände im Profil: '+ad.length+' Zeichen')}
-  console.log('Abrufe Alpenberechnung:',calls.length-a0);ok(calls.length-a0<=18,'Alpen: ≤ 18 Abrufe (mit Toblach: +4 Gelände Osten, einmalig)');
+  console.log('Abrufe Alpenberechnung:',calls.length-a0);ok(calls.length-a0<=22,'Alpen: ≤ 22 Abrufe (mit Toblach: +4 Gelände Osten, einmalig; +4 Grosswetterlage)');
   const best=Am.ranked()[0];console.log('  bestes:',new Date(best.t0).toISOString(),best.ok,best.lv,best.notes.join(' | '));
   {const cnt={};A.res.forEach(r=>{const k=r.site.id+':'+(r.ok?'ok':r.why.replace(/[0-9]+/g,'N'));cnt[k]=(cnt[k]||0)+1});console.log(cnt)}
   {const ah=document.querySelector('#a-head').innerHTML,n=(ah.match(/<tr class="clk" data-i=/g)||[]).length;ok(/Top 10 – Alpenüberquerungen|Keine Fahrt mit gültiger Trajektorie/.test(ah)&&n<=10&&!/Startort × Tag/.test(ah),'Alpen: Top 10 ('+n+' Fahrten)')}
@@ -240,6 +240,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    W2.pkApply('alp',46.95,7.45,'Bern Test');const A2=globalThis.BW.SET.A;ok(A2.cust&&A2.sites.join()==='cust'&&/Bern Test/.test(document.querySelector('#a-head').innerHTML),'Alpen: eigener Startplatz allein ausgewählt');W2.PK.alp.del();ok(A2.sites.length>=8&&!A2.sites.includes('cust'),'Alpen: nach Entfernen wieder Standard-Startorte');
    {const R={n:'Remscheid',lat:51.17983,lon:7.1925},BA=globalThis.BWA;W2.pkApply('alp',R.lat,R.lon,R.n);await BA.run();const F0=BA.A.grid[BA.A.gk],sn=[...new Set((BA.A.res||[]).map(r=>r.site.n))];
     ok(!BA.A.err&&sn.join()==='Remscheid'&&F0.lats[F0.lats.length-1]>=51.7&&BA.A.res.every(r=>Math.abs(r.path[0].lat-R.lat)<0.01),'Alpen ab Remscheid: nur Remscheid gerechnet, Windfeld bis '+F0.lats[F0.lats.length-1]+'° N'+(BA.A.err?' FEHLER '+BA.A.err:''));
+    {const Y=globalThis.BWSYN,k=Y.S.ti,ov=Y.S.F?Y.overlay(k):{lines:[]},L=Y.S.F?Y.lage(k):{};const sh=(document.querySelector('#a-syn')||{}).innerHTML||'';
+     ok(Y.S.F&&Y.S.F.p.length>24&&/Grosswetterlage/.test(sh)&&typeof L.name==='string'&&!/NaN|undefined/.test(JSON.stringify(L.why))&&/Föhndiagramm/.test(Y.foehnSvg()),'Grosswetterlage: '+L.name+' · '+ov.lines.length+' Isobaren · '+(L.why||[]).join(' · ')+(Y.S.err?' FEHLER '+Y.S.err:''))}
+    {const Y=globalThis.BWSYN,F=Y.S.F,k=Y.S.ti;const sv=F.p[k];F.p[k]=Float32Array.from({length:F.nx*F.ny},(_,i)=>{const la=Y.G.lats[(i/F.nx)|0],lo=Y.G.lons[i%F.nx];return 1013+18*Math.exp(-((la-46)**2+(lo+8)**2*0.5)/60)-22*Math.exp(-((la-58)**2+(lo-14)**2*0.5)/50)});
+     const ov=Y.overlay(k),C=Y.centers(k),lv=[...new Set(ov.lines.map(l=>+l.isoLabel))].sort((a,b)=>a-b),ok1=ov.lines.every(l=>l.pts.every(q=>q.lat>=33.9&&q.lat<=62.1&&q.lon>=-16.1&&q.lon<=30.1));
+     ok(lv.length>=8&&lv.every(v=>v%4===0)&&ok1&&C.some(c=>c.k==='H'&&Math.abs(c.lat-46)<=2&&Math.abs(c.lon+8)<=2)&&C.some(c=>c.k==='T'&&Math.abs(c.lat-58)<=2&&Math.abs(c.lon-14)<=2)&&ov.marks.length===C.length,'Isobaren: '+ov.lines.length+' Linien, Stufen '+lv[0]+'–'+lv[lv.length-1]+' hPa, Hoch und Tief gefunden');
+     const L=Y.lage(k);ok(L.H&&L.T&&Math.abs(Y.pAt(k,46,-8)-1031)<1.5,'Grosswetterlage: Hoch '+Math.round(L.H.p)+', Tief '+Math.round(L.T.p)+', Föhn '+L.dp.toFixed(1)+' hPa');F.p[k]=sv}
+    {const M=globalThis.BWM;W2.Q.site='hasle';W2.renderRegion();const mh=(document.querySelector('#r-meteo')||{}).innerHTML||'';ok(/Tagesverlauf/.test(mh)&&/data-mgh/.test(mh)&&!/NaN|undefined/.test(mh),'Region: Meteogramm ('+mh.length+' Zeichen)')}
     W2.pkApply('alp',40.7,-74,'New York');await BA.run();ok(/zu weit von den Alpen/.test(BA.A.err||''),'Alpen: Startplatz New York abgelehnt');W2.PK.alp.del();BA.A.res=null;
     W2.SET.far.mode='nacht';W2.pkApply('far',R.lat,R.lon,R.n);await F.runNacht();const nr=(F.FG.night.res||[]).filter(r=>r.ok);ok(nr.length&&nr.every(r=>r.site.n==='Remscheid')&&/Remscheid/.test(document.querySelector('#w-head').innerHTML),'Nachtfahrt ab Remscheid: '+nr.length+' Fahrten');W2.PK.far.del();W2.SET.far.mode='weit';F.FG.night.res=null;
     globalThis.BWSITE.RES.eco=[Object.assign({elev:351},R)];document.querySelector('#e-head');W2.pkApply('eco',R.lat,R.lon,R.n);await globalThis.BWE.run();const er=(globalThis.BWE.ST.res||[]).filter(r=>r.ok);ok(er.length&&er.every(r=>Math.abs(r.path[0].lat-R.lat)<0.01),'Eco ab Remscheid: '+er.length+' Fahrten');W2.PK.eco.del();globalThis.BWE.ST.res=null}

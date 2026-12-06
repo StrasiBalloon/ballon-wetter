@@ -93,7 +93,7 @@ class VMap{
     if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{this._reliefKey='';this.draw()});
     this.resize();
   }
-  resize(){const r=this.host.getBoundingClientRect();if(r.width<10||r.height<10)return;const d=Math.min(window.devicePixelRatio||1,2);this.W=r.width;this.H=r.height;this.dpr=d;this.cv.width=Math.round(r.width*d);this.cv.height=Math.round(r.height*d);
+  resize(){const r=this.host.getBoundingClientRect();if(r.width<10||r.height<10)return;const d=Math.min(Math.max(window.devicePixelRatio||1,1.5),3);this.W=r.width;this.H=r.height;this.dpr=d;this.cv.width=Math.round(r.width*d);this.cv.height=Math.round(r.height*d);
     if(this._pendFit){const b=this._pendFit;this._pendFit=null;this.fit(b)}else this.draw();this._settle()}
   /* Projektion */
   X(lon){return(lon-this.c.lon)*this.s+this.W/2}
@@ -157,9 +157,9 @@ class VMap{
     let best=null,bd=14;const v=this.view?this.view():null;
     if(MD.stations&&MD.showSt!==false)for(const st of MD.stations){if(st.wind_mean==null)continue;const sx=this.X(st.lon),sy=this.Y(st.lat);if(sx<-20||sy<-20||sx>this.W+20||sy>this.H+20)continue;const d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'st',st,x:sx,y:sy}}}
     if(best)return best;bd=12;
-    for(const l of this.ov.lines||[]){const p=l.pts||[];for(let i=0;i<p.length;i++){const sx=this.X(p[i].lon),sy=this.Y(p[i].lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'pt',l,i,x:sx,y:sy}}}}
+    for(const l of this.ov.lines||[]){if(l.iso)continue;const p=l.pts||[];for(let i=0;i<p.length;i++){const sx=this.X(p[i].lon),sy=this.Y(p[i].lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'pt',l,i,x:sx,y:sy}}}}
     if(best)return best;bd=14;
-    for(const mk of this.ov.marks||[]){const sx=this.X(mk.lon),sy=this.Y(mk.lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'mk',mk,x:sx,y:sy}}}
+    for(const mk of this.ov.marks||[]){if(mk.kind==='hl')continue;const sx=this.X(mk.lon),sy=this.Y(mk.lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'mk',mk,x:sx,y:sy}}}
     return best;
   }
   _tipHtml(h,pinned){
@@ -275,6 +275,9 @@ class VMap{
     if(this.ov.cells)for(const c of this.ov.cells){const x0=this.X(c.lon-c.dlon/2),x1=this.X(c.lon+c.dlon/2),y0=this.Y(c.lat+c.dlat/2),y1=this.Y(c.lat-c.dlat/2);cx.fillStyle=c.color;cx.fillRect(x0,y0,x1-x0+0.5,y1-y0+0.5)}
     if(this.ov.circle){const o=this.ov.circle,x=this.X(o.lon),y=this.Y(o.lat),ry=Math.abs(this.Y(o.lat+o.km/111)-y),rx=Math.abs(this.X(o.lon+o.km/111/Math.cos(o.lat*Math.PI/180))-x);cx.setLineDash([7,5]);cx.strokeStyle=dk?'#ddd':'#333';cx.lineWidth=1.3;cx.beginPath();cx.ellipse(x,y,rx,ry,0,0,7);cx.stroke();cx.setLineDash([])}
     for(const l of this.ov.lines||[]){const p=l.pts;if(!p||p.length<2)continue;const w=l.width||3;
+      if(l.iso){cx.beginPath();p.forEach((q,i)=>{const x=this.X(q.lon),y=this.Y(q.lat);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.strokeStyle=l.color;cx.globalAlpha=dk?0.95:0.8;cx.lineWidth=l.width||1.1;cx.lineJoin='round';cx.stroke();cx.globalAlpha=1;
+        if(l.isoLabel){let last=-130,acc=0;for(let i=1;i<p.length;i++){const x=this.X(p[i].lon),y=this.Y(p[i].lat);acc+=Math.hypot(x-this.X(p[i-1].lon),y-this.Y(p[i-1].lat));if(acc-last>260&&x>30&&x<W-30&&y>16&&y<H-16){last=acc;labs.push({t:l.isoLabel,x,y:y+4,p:1,center:true,col:l.color,font:'700 11px system-ui,sans-serif'})}}}
+        continue}
       cx.lineWidth=w+2.4;cx.strokeStyle=dk?'rgba(0,0,0,.6)':'rgba(255,255,255,.85)';cx.beginPath();p.forEach((q,i)=>{const x=this.X(q.lon),y=this.Y(q.lat);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();
       if(l.colorFn){for(let i=1;i<p.length;i++){cx.beginPath();cx.moveTo(this.X(p[i-1].lon),this.Y(p[i-1].lat));cx.lineTo(this.X(p[i].lon),this.Y(p[i].lat));cx.strokeStyle=l.colorFn(p[i]);cx.lineWidth=w;cx.stroke()}}
       else{cx.strokeStyle=l.color;cx.lineWidth=w;if(l.dash)cx.setLineDash(l.dash);cx.stroke();cx.setLineDash([])}
@@ -291,7 +294,9 @@ class VMap{
         if(!(w<2||st.wind_dir==null))cx.rotate((st.wind_dir+180)*Math.PI/180);
         cx.strokeStyle=dk?'rgba(0,0,0,.7)':'rgba(255,255,255,.9)';cx.lineWidth=4.6;shape();cx.stroke();cx.strokeStyle=col;cx.lineWidth=2.4;shape();cx.stroke();cx.restore();
         if(s>=700)labs.push({t:Math.round(w)+(g!=null?'|'+Math.round(g):'')+(s>=2500?' '+st.name:''),x:x+9,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}}
-    for(const m of this.ov.marks||[]){const x=this.X(m.lon),y=this.Y(m.lat);cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
+    for(const m of this.ov.marks||[]){const x=this.X(m.lon),y=this.Y(m.lat);
+      if(m.kind==='hl'){const c=m.hl==='H'?'#1f5fbf':'#c0392b';cx.font='800 26px system-ui,sans-serif';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle=dk?'rgba(0,0,0,.75)':'rgba(255,255,255,.9)';cx.strokeText(m.hl,x,y+9);cx.fillStyle=c;cx.fillText(m.hl,x,y+9);cx.font='700 12px system-ui,sans-serif';cx.strokeText(m.label,x,y+24);cx.fillText(m.label,x,y+24);cx.textAlign='left';continue}
+      cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
       labs.push({t:m.label,x:x+11,y:y+4,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true})}
     if(this.mark){const x=this.X(this.mark.lon),y=this.Y(this.mark.lat);cx.strokeStyle=dk?'#fff':'#000';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-7,y);cx.lineTo(x+7,y);cx.moveTo(x,y-7);cx.lineTo(x,y+7);cx.stroke()}
     /* Beschriftungen: wachsen und rücken mit dem Zoom nach */

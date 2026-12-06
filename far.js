@@ -556,7 +556,7 @@ function routeExtra(r,F,o){
   const maxA=Math.max(...p.map(q=>q.alt)),top=Math.max(2000,Math.ceil((maxA+700)/500)*500),dz=top>5000?1000:top>3000?500:250,rows=[];
   for(let z=top;z>=Math.max(300,Math.floor(Math.min(...p.map(q=>B.elev(q.lat,q.lon)||0))/dz)*dz+dz);z-=dz)rows.push({l:z+' m',z});
   let h='';
-  if(!o.noAlt)h+='<h3>Höhenprofil</h3>'+altChartG(p,F,{idx:o.idx,ceil:o.ceil});
+  if(!o.noAlt)h+='<h3>Höhenprofil</h3><div class="chartx">'+altChartG(p,F,{idx:o.idx,ceil:o.ceil})+'</div>';
   h+='<h3>Wind &amp; Wolken nach Höhe entlang der Fahrt</h3>'+W.airTable({cols,rows,wind:(z,t)=>{const q=at(t);return B.windF(F,q.lat,q.lon,z,t)},cloud:(z,t)=>{const q=at(t);return B.cloudF(F,q.lat,q.lon,z,t)},
     top:[{l:'Fahrhöhe',fn:t=>at(t).alt,fmt:v=>Math.round(v)+' m'},{l:'Gelände',fn:t=>{const q=at(t);return B.elev(q.lat,q.lon)},fmt:v=>Math.round(v)+' m'}]})+
     '<div class="note">Spalten = Ort des Ballons zur jeweiligen Zeit.</div>';
@@ -636,7 +636,7 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   h+='<div id="land-'+sel.slice(1)+'"></div>';
   try{const F=r.F||fieldFor(sel);if(F)h+=routeExtra(r,F,{idx:r.idx||FG.gas.idx||chIdx(),noAlt:r.noAlt,ceil:r.ceil})}catch(e){h+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}
   if(err)h+='<div class="box l1">Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
-  h+='<h3>Vertikalprofil</h3>'+profSvg(r,wx,air);
+  h+='<h3>Vertikalprofil</h3><div class="chartx">'+profSvg(r,wx,air)+'</div>';
   const hard=air.filter(a=>a.inside&&a.sev==='hard'),inn=air.filter(a=>a.inside);
   h+='<h3>Lufträume entlang der Route ('+air.length+', davon '+inn.length+' in Fahrhöhe)</h3>'+(hard.length?'<div class="box l2">Achtung: '+hard.map(a=>esc(a.z.n)).join(', ')+' in Fahrhöhe – Route so nicht zulässig.</div>':'')+
     '<div class="tw"><table><tr><th></th><th>Luftraum</th><th>Art</th><th>Untergrenze</th><th>Obergrenze</th><th>Zeit</th><th>in Fahrhöhe?</th><th>Funk</th><th>Hinweis</th></tr>'+
