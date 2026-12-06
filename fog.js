@@ -79,6 +79,9 @@ function html(S,ev){
       (A.top!=null?' · Nebelobergrenze ≈ <b>'+r10(A.top)+' m ü. M.</b>'+(A.topHi-A.topLo>=60?' ('+r10(A.topLo)+'–'+r10(A.topHi)+' m)':''):(A.nFog?' · flacher Bodennebel (≈ 100 m dick)':''))+
       (A.base!=null&&A.base>(S.elev||0)+30?' · Basis ≈ '+r10(A.base)+' m ü. M.':'')+
       (f.lv>0&&A.clearAt&&A.clearAt>ev.start?' · frei ab ≈ '+hm(A.clearAt):f.lv>0&&!A.clearAt?' · löst sich bis Mittag kaum auf':'')+'</div>';
+    if(f.lv===2&&!f.above){const sh=(A.n-A.nFog)/Math.max(1,A.n),thick=A.top!=null?Math.max(0,A.top-(S.elev||0)):null,nx=A.free[0],lv=sh>=0.4?1:sh>=0.15?1:2;
+      h+='<div class="box l'+lv+'"><b>Nebeldurchstoss: '+(sh>=0.4?'möglich':sh>=0.15?'knapp':'nicht vertretbar')+'</b> · '+(thick!=null?'Schicht über dem Startplatz ≈ '+r10(thick)+' m dick · ':'')+
+        (sh>=0.15?'nebelfreier Landeraum vorhanden: '+(A.n-A.nFog)+' von '+A.n+' Punkten'+(nx?', nächster '+nx.d.toFixed(0)+' km '+B.rose(nx.b):'')+(sh<0.4?' – wenig Auswahl, Fahrtrichtung genau prüfen':'')+'. Vor dem Start mit Webcam oder Station bestätigen, dass der Landeraum in Fahrtrichtung frei ist.':'im Umkreis von '+R_KM+' km fast alles im Nebel – keine sichere nebelfreie Landung.')+'</div>'}
     h+='<div class="note">Nebelfrei: '+(A.n-A.nFog)+' von '+A.n+' Punkten im Umkreis '+R_KM+' km. Karte: grün = frei, gelb = knapp, grau = Nebel.</div>';
   }
   if(A.alts.length)h+='<div class="tw"><table><tr><th></th><th>Startplatz im Umkreis</th><th>Distanz</th><th>Höhe</th><th>Nebel</th><th>Fenster</th></tr>'+

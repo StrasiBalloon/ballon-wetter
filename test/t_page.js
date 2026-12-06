@@ -11,7 +11,7 @@ function El(id){const e={id,_h:{},dataset:{},style:{},hidden:false,_html:'',text
   addEventListener(t,f){(e._h[t]=e._h[t]||[]).push(f)},querySelector(s){return s==='canvas'?(e._cv=e._cv||Object.assign(El('canvas'),{getContext:()=>e._ctx||(e._ctx=ctx()),width:0,height:0,setPointerCapture(){}})):(e._sub=e._sub||{})[s]||(e._sub[s]=El(s))},
   querySelectorAll(){return[]},getBoundingClientRect:()=>({width:900,height:560,left:0,top:0}),after(){},scrollIntoView(){},closest(){return null},offsetParent:{},
   fire(t,ev){(e._h[t]||[]).forEach(f=>f(ev))}};return e}
-const els={},tabs=['region','alpen','annahmen'].map(t=>Object.assign(El('tab'),{dataset:{tab:t}}));
+const els={},tabs=['region','wetter','alpen','annahmen'].map(t=>Object.assign(El('tab'),{dataset:{tab:t}}));
 globalThis.window=globalThis;
 globalThis.document={readyState:'complete',querySelector:s=>els[s]||(els[s]=El(s)),querySelectorAll:s=>s==='#tabs button'?tabs:[],createElement:t=>t==='canvas'?Object.assign(El('c'),{getContext:()=>ctx(),width:0,height:0}):El(t),addEventListener(){}};
 globalThis.requestAnimationFrame=f=>setTimeout(()=>{drawOps++;f()},0);globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.devicePixelRatio=1;
@@ -44,7 +44,7 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js','log.js','step.js','site.js','synop.js','meteo.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js','log.js','step.js','site.js','synop.js','meteo.js','wxmap.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
@@ -247,6 +247,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      ok(lv.length>=8&&lv.every(v=>v%4===0)&&ok1&&C.some(c=>c.k==='H'&&Math.abs(c.lat-46)<=2&&Math.abs(c.lon+8)<=2)&&C.some(c=>c.k==='T'&&Math.abs(c.lat-58)<=2&&Math.abs(c.lon-14)<=2)&&ov.marks.length===C.length,'Isobaren: '+ov.lines.length+' Linien, Stufen '+lv[0]+'–'+lv[lv.length-1]+' hPa, Hoch und Tief gefunden');
      const L=Y.lage(k);ok(L.H&&L.T&&Math.abs(Y.pAt(k,46,-8)-1031)<1.5,'Grosswetterlage: Hoch '+Math.round(L.H.p)+', Tief '+Math.round(L.T.p)+', Föhn '+L.dp.toFixed(1)+' hPa');F.p[k]=sv}
     {globalThis.BWS.render();const sh=(document.querySelector('#s-main')||{}).innerHTML||'';ok(/data-hardreload/.test(sh)&&/David Strasmann/.test(require('fs').readFileSync('../index.html','utf8')),'Einstellungen: «Alles neu laden» (Admin) und Copyright David Strasmann')}
+    {const X=globalThis.BWX;X.render();await X.load();const Fd=X.F(),R=X.routes();ok(Fd&&Fd.t.length>=24&&Fd.v.wind_speed_10m.length===Fd.t.length*420&&!X.M.err,'Wetterkarte: Feld '+(Fd?Fd.nx+'×'+Fd.ny+', '+Fd.t.length+' h':'fehlt')+(X.M.err?' FEHLER '+X.M.err:''));
+     const ov=X.overlay(X.M.ti),w=X.windAt(Fd,'10',X.M.ti,47,7.6);ok(ov.barbs.length>=420&&w&&w.sp>=0&&!/NaN|undefined/.test(X.info(X.M.ti)),'Wetterkarte: '+ov.barbs.length+' Windfiedern, '+ov.cells.length+' Zellen, Wind Hasle '+(w?Math.round(w.sp)+' km/h aus '+Math.round(w.dir)+'°':'–'));
+     if(R.length){X.M.route=R[0].s;const r=R[0].r,k=Math.round((r.path[0].t-Fd.t[0])/36e5)+1;if(k>0&&k<Fd.t.length){X.setT(k);await wait(600);const o2=X.overlay(k),ih=X.info(k);ok(o2.marks.some(m=>/^Ballon /.test(m.label))&&/Ballon um/.test(ih)&&X.M.lev===X.levFor(X.posAt(r,Fd.t[k]).alt),'Wetterkarte: Fahrt «'+R[0].n+'» eingeblendet, Ballon auf Ebene '+X.M.lev)}}X.M.route='';
+     X.M.key='site';const G2=X.gridOf();ok(G2.k!=='eu'&&G2.lat0<47&&G2.lat0+19*1.5>47,'Wetterkarte: Ausschnitt um den Startplatz ('+G2.k+')');X.M.key='eu'}
     {const M=globalThis.BWM;W2.Q.site='hasle';W2.renderRegion();const mh=(document.querySelector('#r-meteo')||{}).innerHTML||'';ok(/Tagesverlauf/.test(mh)&&/data-mgh/.test(mh)&&!/NaN|undefined/.test(mh),'Region: Meteogramm ('+mh.length+' Zeichen)')}
     W2.pkApply('alp',40.7,-74,'New York');await BA.run();ok(/zu weit von den Alpen/.test(BA.A.err||''),'Alpen: Startplatz New York abgelehnt');W2.PK.alp.del();BA.A.res=null;
     W2.SET.far.mode='nacht';W2.pkApply('far',R.lat,R.lon,R.n);await F.runNacht();const nr=(F.FG.night.res||[]).filter(r=>r.ok);ok(nr.length&&nr.every(r=>r.site.n==='Remscheid')&&/Remscheid/.test(document.querySelector('#w-head').innerHTML),'Nachtfahrt ab Remscheid: '+nr.length+' Fahrten');W2.PK.far.del();W2.SET.far.mode='weit';F.FG.night.res=null;

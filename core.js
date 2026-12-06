@@ -302,6 +302,7 @@ function judge(m,th){
   if(m.vis!=null){if(m.vis<th.visNo*1000)up(2,'Sicht '+(m.vis/1000).toFixed(1)+' km');else if(m.vis<th.visGo*1000)up(1,'Sicht '+(m.vis/1000).toFixed(1)+' km')}
   if(m.cape>th.capeNo)up(2,'Gewitterneigung (CAPE '+Math.round(m.cape)+')');else if(m.cape>th.capeGo)up(1,'CAPE '+Math.round(m.cape));
   if(m.spread!=null&&m.spread<th.spread)up(1,'Nebel-/Hochnebelgefahr (Taupunktabstand '+m.spread.toFixed(1)+' °C)');
+  else if(m.cl!=null&&m.cl>=(th.clGo!=null?th.clGo:80))up(1,'tiefe Wolken '+Math.round(m.cl)+' % – Nebel/Hochnebel möglich, Start nur mit nebelfreier Landung (Durchstoss)');
   return{lv,why};
 }
 function evalWin(S,d,win,th,now){

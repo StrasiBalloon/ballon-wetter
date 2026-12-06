@@ -656,7 +656,7 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   h+='<h3>Vertikalprofil</h3><div class="chartx">'+profSvg(r,wx,air)+'</div>';
   if(wx)try{h+='<h3>Wetter unterwegs</h3><div class="chartx">'+wxSvg(r,wx)+'</div>'}catch(e){}
   try{const F=r.F||fieldFor(sel);if(F)h+=planHtml(r,F)}catch(e){}
-  h+='<div class="row" style="margin:8px 0"><button data-brief="'+sel+'">Briefing drucken / PDF</button><button data-crew="'+sel+'">Link für die Crew</button><span class="note" id="crew-'+sel.slice(1)+'"></span></div>';
+  h+='<div class="row" style="margin:8px 0"><button data-brief="'+sel+'">Briefing drucken / PDF</button><button data-wxshow="'+sel+'">Auf der Wetterkarte zeigen</button><button data-crew="'+sel+'">Link für die Crew</button><span class="note" id="crew-'+sel.slice(1)+'"></span></div>';
   if(wx)h+='<div id="rob-'+sel.slice(1)+'"><button data-robust="'+sel+'">Steuerplan mit anderen Modellen prüfen</button> <span class="note">ICON, ECMWF, GFS – zeigt, ob die Taktik auch dort trägt (lädt 3 Windfelder)</span></div>';
   h+='<div id="land-'+sel.slice(1)+'"></div>';
   const hard=air.filter(a=>a.inside&&a.sev==='hard'),inn=air.filter(a=>a.inside);

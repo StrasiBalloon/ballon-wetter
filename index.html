@@ -73,7 +73,7 @@ textarea{width:100%;min-height:80px;font-family:ui-monospace,monospace;font-size
 .air .ar{display:inline-block;font-weight:700;font-size:14px;line-height:1}
 .air .cc{font-size:10px;color:var(--mut);line-height:1}
 .air td.night{opacity:.62}
-.chartx{overflow-x:auto;-webkit-overflow-scrolling:touch}.chartx>svg{min-width:700px}.synmap{height:min(58vh,460px)}svg.mgram text{font-family:system-ui,sans-serif}
+.chartx{overflow-x:auto;-webkit-overflow-scrolling:touch}.chartx>svg{min-width:700px}.synmap{height:min(58vh,460px)}.wxmap{height:min(72vh,680px)}.wxtime{align-items:center;gap:8px;margin:4px 0}.wxtime b{min-width:150px;text-align:center;font-size:15px}.wxpt{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.wxws{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.wxw{padding:3px 8px;border-radius:6px;background:rgba(127,142,163,.12);font-size:13px}.wxw.on{background:var(--acc);color:var(--accfg)}svg.mgram text{font-family:system-ui,sans-serif}
 svg.chart{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px;background:var(--card)}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 12px}
 .grid2 label{display:flex;flex-direction:column;gap:3px;color:var(--mut);font-size:12px}
@@ -242,6 +242,7 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
 <div id="stale" class="box l1" hidden style="margin:8px 16px 0"></div>
 <nav id="tabs">
   <button data-tab="region" class="on"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><span>Region</span></button>
+  <button data-tab="wetter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><span>Wetterkarte</span></button>
   <button data-tab="alpen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 20 9 7l4 7 3-4 6 10z"/><path d="M8.2 8.6 9 7l1.3 2.4-1 .8z" fill="#fff" opacity=".85"/></svg><span>Alpenüberquerung</span></button>
   <button data-tab="weit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 17c3-6 7-9 12-10" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="m13 4 6 3-4 5z"/><circle cx="4" cy="18" r="2.2"/></svg><span>Weitfahrt</span></button>
   <button data-tab="eco"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19 13 11" stroke="#fff" stroke-width="1.6" opacity=".85"/></svg><span>Eco Flight</span></button>
@@ -262,6 +263,10 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
     <div id="r-stn"></div>
     <div id="r-strasi"></div>
     <div id="r-rest"></div>
+  </section>
+  <section id="t-wetter" hidden>
+    <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><div class="ptx"><h1>Wetterkarte</h1><p>Wind in vier Höhen, Isobaren, Wolken und Regen – 72 Stunden, mit deiner Fahrt darauf.</p></div></div>
+    <div id="x-main"></div>
   </section>
   <section id="t-alpen" hidden>
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 20 9 7l4 7 3-4 6 10z"/><path d="M8.2 8.6 9 7l1.3 2.4-1 .8z" fill="#fff" opacity=".85"/></svg><div class="ptx"><h1>Alpenüberquerung</h1><p>Beste Startzeit und Route nach Italien.</p></div><ol class="psteps"><li>Startorte und Grenzen einstellen</li><li>berechnen</li><li>Route, Profil, GPX</li><li>Tragkraft (automatisch)</li></ol></div>
@@ -316,5 +321,6 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
 <script src="site.js"></script>
 <script src="synop.js"></script>
 <script src="meteo.js"></script>
+<script src="wxmap.js"></script>
 </body>
 </html>

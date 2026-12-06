@@ -33,11 +33,11 @@ function fine(a,nx,ny,f){const cr=(p0,p1,p2,p3,t)=>0.5*((2*p1)+(-p0+p2)*t+(2*p0-
   for(let Y=0;Y<NY;Y++){const y=Math.min(ny-2,(Y/f)|0),t=Y/f-y;for(let X=0;X<NX;X++){const g=i=>tmp[clamp(i,0,ny-1)*NX+X];out[Y*NX+X]=cr(g(y-1),g(y),g(y+1),g(y+2),t)}}
   return{a:out,nx:NX,ny:NY}}
 /* Isolinien (Marching Squares), zu Linienzügen verkettet */
-function contours(k,step,box){const F=S.F,f=4,R=fine(F.p[k],F.nx,F.ny,f),a=R.a,NX=R.nx,NY=R.ny,dl=2/f;let mn=1e9,mx=-1e9;for(const v of a){if(v<mn)mn=v;if(v>mx)mx=v}
+function contours(k,step,box,fld){const F=fld||{a:S.F.p[k],nx:S.F.nx,ny:S.F.ny,lat0:G.lats[0],lon0:G.lons[0],d:2},f=fld&&fld.f||4,R=fine(F.a,F.nx,F.ny,f),a=R.a,NX=R.nx,NY=R.ny,dl=F.d/f,LA0=F.lat0,LO0=F.lon0;let mn=1e9,mx=-1e9;for(const v of a){if(v<mn)mn=v;if(v>mx)mx=v}
   const out=[];
   for(let lv=Math.ceil(mn/step)*step;lv<=mx;lv+=step){const segs=[];
     for(let y=0;y<NY-1;y++)for(let x=0;x<NX-1;x++){
-      if(box){const la=G.lats[0]+y*dl,lo=G.lons[0]+x*dl;if(la<box[0]-dl||la>box[1]||lo<box[2]-dl||lo>box[3])continue}
+      if(box){const la=LA0+y*dl,lo=LO0+x*dl;if(la<box[0]-dl||la>box[1]||lo<box[2]-dl||lo>box[3])continue}
       const v0=a[y*NX+x],v1=a[y*NX+x+1],v2=a[(y+1)*NX+x+1],v3=a[(y+1)*NX+x];if(v0!==v0||v1!==v1||v2!==v2||v3!==v3)continue;
       const c=(v0>=lv?1:0)|(v1>=lv?2:0)|(v2>=lv?4:0)|(v3>=lv?8:0);if(c===0||c===15)continue;
       const e=i=>{/* Kante i: 0 unten(v0-v1) 1 rechts(v1-v2) 2 oben(v3-v2) 3 links(v0-v3) */
@@ -49,13 +49,13 @@ function contours(k,step,box){const F=S.F,f=4,R=fine(F.p[k],F.nx,F.ny,f),a=R.a,N
     const used=new Uint8Array(segs.length);
     for(let i=0;i<segs.length;i++){if(used[i])continue;used[i]=1;const line=[segs[i][0],segs[i][1]];
       for(const dir of[1,0]){for(;;){const end=dir?line[line.length-1]:line[0],c2=(M.get(key(end))||[]).find(j=>!used[j]);if(c2==null)break;used[c2]=1;const s=segs[c2],nxt=key(s[0])===key(end)?s[1]:s[0];dir?line.push(nxt):line.unshift(nxt)}}
-      if(line.length>=4)out.push({lv,pts:line.map(p=>({lat:G.lats[0]+p[1]*dl,lon:G.lons[0]+p[0]*dl}))})}}
+      if(line.length>=4)out.push({lv,pts:line.map(p=>({lat:LA0+p[1]*dl,lon:LO0+p[0]*dl}))})}}
   return out}
 /* Hoch- und Tiefdruckkerne */
-function centers(k){const F=S.F,a=F.p[k],res=[];
+function centers(k,fld){const F=fld||{a:S.F.p[k],nx:S.F.nx,ny:S.F.ny,lat0:G.lats[0],lon0:G.lons[0],d:2},a=F.a,res=[];
   for(let y=1;y<F.ny-1;y++)for(let x=1;x<F.nx-1;x++){const v=a[y*F.nx+x];let hi=true,lo=true;
     for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){if(!dx&&!dy)continue;const yy=y+dy,xx=x+dx;if(yy<0||xx<0||yy>=F.ny||xx>=F.nx)continue;const w=a[yy*F.nx+xx];if(w>=v)hi=false;if(w<=v)lo=false}
-    if(hi&&v>=1015)res.push({k:'H',p:v,lat:G.lats[y],lon:G.lons[x]});if(lo&&v<=1012)res.push({k:'T',p:v,lat:G.lats[y],lon:G.lons[x]})}
+    if(hi&&v>=1015)res.push({k:'H',p:v,lat:F.lat0+y*F.d,lon:F.lon0+x*F.d});if(lo&&v<=1012)res.push({k:'T',p:v,lat:F.lat0+y*F.d,lon:F.lon0+x*F.d})}
   return res}
 const AREAS=[[54,62,-16,-4,'westlich von Schottland'],[49,60,-11,2,'über den Britischen Inseln'],[54,62,2,16,'über Südskandinavien / Nordsee'],[54,62,16,30,'über dem Baltikum'],[42,49,-16,-2,'über der Biskaya'],[34,44,-16,-4,'über Portugal / Azorenraum'],[36,44,-4,4,'über Spanien'],[43,49,-2,6,'über Frankreich'],[47,55,5,15,'über Deutschland'],[45,48,5,15,'über den Alpen'],[47,55,15,30,'über Polen / Osteuropa'],[40,47,15,30,'über dem Balkan'],[40,45.5,6,15,'über Norditalien / Golf von Genua'],[34,40,4,20,'über dem zentralen Mittelmeer'],[34,40,20,30,'über dem östlichen Mittelmeer']];
 const area=c=>{let best=null,bd=1e9;for(const A of AREAS){const d=Math.hypot(c.lat-(A[0]+A[1])/2,(c.lon-(A[2]+A[3])/2)*0.65);if(c.lat>=A[0]&&c.lat<=A[1]&&c.lon>=A[2]&&c.lon<=A[3]&&d<bd){bd=d;best=A[4]}}return best||'am Kartenrand'};
@@ -104,5 +104,5 @@ function render(){const el=$('#a-syn');if(!el)return;const F=S.F;
 function setTime(t){if(!S.F)return;S.ti=idxAt(t);render()}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-syt],[data-syload]');if(!b)return;if(b.dataset.syload){load(true);return}S.ti=+b.dataset.syt;render();
   if(window.BWA&&window.BWA.render&&window.BWA.A&&window.BWA.A.res)try{window.BWA.render()}catch(_){}});
-window.BWSYN={S,G,load,render,lage,overlay,contours,centers,pAt,setTime,foehnSvg,idxAt};
+window.BWSYN={fine,area,S,G,load,render,lage,overlay,contours,centers,pAt,setTime,foehnSvg,idxAt};
 })();
