@@ -304,7 +304,7 @@ class VMap{
     /* Overlays */
     if(this.ov.cells)for(const c of this.ov.cells){const x0=this.X(c.lon-c.dlon/2),x1=this.X(c.lon+c.dlon/2),y0=this.Y(c.lat+c.dlat/2),y1=this.Y(c.lat-c.dlat/2);cx.fillStyle=c.color;cx.fillRect(x0,y0,x1-x0+0.5,y1-y0+0.5)}
     if(this.ov.circle){const o=this.ov.circle,x=this.X(o.lon),y=this.Y(o.lat),ry=Math.abs(this.Y(o.lat+o.km/111)-y),rx=Math.abs(this.X(o.lon+o.km/111/Math.cos(o.lat*Math.PI/180))-x);cx.setLineDash([7,5]);cx.strokeStyle=dk?'#ddd':'#333';cx.lineWidth=1.3;cx.beginPath();cx.ellipse(x,y,rx,ry,0,0,7);cx.stroke();cx.setLineDash([])}
-    /* Windfiedern (Luftfahrt): Schaft zeigt dorthin, woher der Wind kommt; kurzer Strich 5 kt, langer 10 kt, Dreieck 50 kt */
+    /* Windpfeile (Luftfahrt): Schaft zeigt dorthin, woher der Wind kommt; kurzer Strich 5 kt, langer 10 kt, Dreieck 50 kt */
     if(this.ov.barbs){const seen=new Set(),gp=this.ov.barbGap||44;for(const b of this.ov.barbs){const x=this.X(b.lon),y=this.Y(b.lat);if(x<-10||y<-10||x>W+10||y>H+10||b.sp==null||b.dir==null)continue;const key=Math.round(x/gp)+'|'+Math.round(y/gp);if(seen.has(key))continue;seen.add(key);
         let kt=Math.round(b.sp/1.852/5)*5;const col=b.sp>=90?'#c0392b':b.sp>=50?'#d9641a':dk?'#e8eef4':'#1d2733';cx.save();cx.translate(x,y);cx.strokeStyle=col;cx.fillStyle=col;cx.lineWidth=1.5;cx.lineCap='round';
         if(kt<5){cx.beginPath();cx.arc(0,0,3.2,0,7);cx.stroke();cx.restore();continue}

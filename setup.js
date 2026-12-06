@@ -25,7 +25,7 @@ function renderSet(){
     '<div class="note">Aktiver Ballon '+B0.id+' (Reiter Tragkraft): '+mixTxt(SET.lift.ball===B0.id&&SET.lift.mix||B0.cyl)+' → <b>Fahrzeit höchstens '+end.toFixed(1)+' h</b> (Reserve '+H.res+' %)'+(H.useFuel?'':' – aus')+'</div></div>';
   h+='<div class="card"><h2><span class="stn">3</span>Gasballon – Fahrtgrenzen</h2><div class="grid2">'+
     num('gas.maxFt','Höhe max. (MSL)',500)+num('gas.seaReserveH','Nach Meer noch Ballast für (h)',0.5)+num('gas.launchWind','Startwind max. (km/h)',1)+num('gas.launchGust','Startböen max. (km/h)',1)+'</div>'+
-    '<div class="row" style="margin-top:8px"><b>Nicht befahren:</b>'+[['BY','Belarus'],['RU','Russland (mit Kaliningrad)'],['UA','Ukraine']].map(c=>'<label><input type="checkbox" data-gforbid="'+c[0]+'"'+((G.forbid||[]).includes(c[0])?' checked':'')+'> '+c[1]+'</label>').join('')+'</div>'+
+    '<div class="row" style="margin-top:8px"><b>Nicht befahren:</b>'+[['GB','Sperrgebiet Gordon Bennett 2026 (offizielle Grenze Ost und Kaliningrad)'],['BY','Belarus'],['RU','Russland (mit Kaliningrad)'],['UA','Ukraine']].map(c=>'<label><input type="checkbox" data-gforbid="'+c[0]+'"'+((G.forbid||[]).includes(c[0])?' checked':'')+'> '+c[1]+'</label>').join('')+'</div>'+
     '<div class="note">Grobe Umrisse (± 20 km), Reglement prüfen.</div>'+
     '<div class="note">Hülle und Ballast im Reiter Tragkraft.</div></div>';
   const PX=W.ST.proxy;

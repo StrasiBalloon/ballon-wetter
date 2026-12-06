@@ -109,6 +109,14 @@ const FMODES=[['weit','1. Ab Startplatz (Hasle oder eigener) – beliebige Richt
 const REG=['ch','fr','de','bw'],isReg=m=>REG.includes(m);
 const RNAME={ch:'der Schweiz',fr:'Frankreichs',de:'Deutschlands',bw:'Baden-Württembergs'};
 function nSites(){if(SET.far.prog==='toblach')return[{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220}];const ss=W.sites(),g=id=>ss.find(x=>x.id===id),c=SET.far.cust&&wStart();return(c&&c.id==='cust'?[c]:[]).concat([Object.assign({elev0:600},g('waldhaus')),Object.assign({elev0:640},g('gruenenmatt')),BELP]).filter(x=>x&&x.lat)}
+/* Sperrgebiet Gordon Bennett 2026 laden; Abstand der Fahrt zur Grenze und die Grenzstücke in der Nähe (nur dann wird sie gezeichnet) */
+let NFP=null;function noflyLoad(){if(!NFP)NFP=fetch('nofly.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(j=>{FAR.setNoFly(j);return j}).catch(e=>{NFP=null;return null});return NFP}
+if(SET.gas&&!SET.gas.gb26){SET.gas.gb26=1;SET.gas.forbid=SET.gas.forbid||[];if(!SET.gas.forbid.includes('GB'))SET.gas.forbid.unshift('GB');W.saveSet()}
+function noFlyNear(path,show){const N=FAR.NOFLY;if(!N||!path||!path.length)return null;let a=90,b=-90,c=180,d=-180;for(const q of path){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
+  const R=show||150,mg=R/111+0.2,mgo=mg/Math.max(0.3,Math.cos((a+b)/2*Math.PI/180));let km=1e9;const lines=[];
+  for(const L of[N.east,N.kal]){let run=null;for(const p of L){let near=false;if(p[0]>=a-mg&&p[0]<=b+mg&&p[1]>=c-mgo&&p[1]<=d+mgo){for(let i=0;i<path.length;i+=1){const dd=B.dist(p[0],p[1],path[i].lat,path[i].lon);if(dd<km)km=dd;if(dd<=R){near=true}}}
+      if(near){if(!run){run=[];lines.push(run)}run.push({lat:p[0],lon:p[1]})}else run=null}}
+  return{km,lines:lines.filter(l=>l.length>1)}}
 let GRZ=null;async function grenzen(){if(!GRZ)GRZ=await fetch('grenzen.json').then(r=>{if(!r.ok)throw new Error('Landesgrenzen nicht geladen (HTTP '+r.status+')');return r.json()});return GRZ}
 /* feineres Windfeld für Schweiz und Baden-Württemberg: 0,5° statt 1,5° (4 Abrufe) */
 const CGRID=FINEW?{lats:rngW(45.5,50,0.25),lons:rngW(5.5,11,0.375)}:{lats:[45.5,46,46.5,47,47.5,48,48.5,49,49.5,50],lons:[5.5,6,6.5,7,7.5,8,8.5,9,9.5,10,10.5,11]};
@@ -223,6 +231,7 @@ async function runGas(){W.newAct&&W.newAct('runGas');
   const st=FG.gas;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Europa (3 Abrufe) …';renderGas();
   try{
     if(!FAR.LAND.j)throw new Error('Land/Meer-Daten (land.json) nicht geladen – Seite neu öffnen.');
+    if((SET.gas.forbid||[]).includes('GB')&&!FAR.NOFLY){st.msg='Lade Sperrgebiet Gordon Bennett …';renderGas();await noflyLoad()}
     st.msg='Lade Lufträume Europa …';renderGas();await loadAirEU();
     if(!st.F)st.F=await grid(GGRID,GPL,false);const F=st.F;
     if(!st.surf){st.msg='Lade Startwetter …';renderGas();const P0=B.parseOM(await W.om(B.urlSurface(GSITES)));st.surf={};GSITES.forEach((s,i)=>{if(P0[i])st.surf[s.id]=P0[i]})}
@@ -259,7 +268,8 @@ function judgeGas(r,S){
   if(r.seaH)nm.push('Meer '+r.seaH.toFixed(1)+' h, danach noch '+r.leftH.toFixed(0)+' h Ballast');
   if(r.land.lon>=31||r.land.lat>=61.5||r.land.lon<=-9.5||r.land.lat<=38.5)up(1,'Windfeld endet – Fahrt evtl. länger möglich');
   if(FG.gas.idxAll){const al=airAlong(r),hd=al.filter(a=>a.inside&&a.sev==='hard'),wn=al.filter(a=>a.inside&&a.sev!=='hard');if(hd.length)up(2,'Klasse A/Verbot in Fahrhöhe: '+hd.map(a=>a.z.n).slice(0,2).join(', '));if(wn.length)nm.push(wn.length+' Lufträume in Fahrhöhe (Freigabe/Aktivierung)')}
-  nm.push('Lufträume nur DE, FR, AT, NL, BE, PL, CZ, DK, CH, IT'+((G.forbid||[]).length?'; gesperrt und gemieden: '+G.forbid.join(', ')+' (grobe Umrisse)':'; gesperrte Länder nicht geprüft'));
+  const gbOn=(G.forbid||[]).includes('GB')&&FAR.NOFLY;if(gbOn){const nf=noFlyNear(r.path,150);r.nfKm=nf?nf.km:null;if(nf&&nf.km<60)up(1,'Sperrgebiet Gordon Bennett in '+Math.round(nf.km)+' km – Abstand halten');else if(nf&&nf.km<150)nm.push('Sperrgebiet Gordon Bennett in '+Math.round(nf.km)+' km')}
+  nm.push('Lufträume nur DE, FR, AT, NL, BE, PL, CZ, DK, CH, IT'+(gbOn?'; Sperrgebiet Gordon Bennett 2026 (Ost, Kaliningrad) gemieden mit rund '+(FAR.NOFLY.bufKm||11)+' km Abstand':(G.forbid||[]).length?'; gesperrt und gemieden: '+G.forbid.filter(x=>x!=='GB').join(', ')+' (grobe Umrisse)':'; gesperrte Länder nicht geprüft'));
   r.lv=lv;r.notes=nm;
 }
 
@@ -281,6 +291,8 @@ window.BWF.top10=top10;window.BWF.autoHero=autoHero;window.BWF.goodR=goodR;windo
 function matrix(rows,cols,cell){return'<div class="tw"><table class="mx"><tr><th></th>'+cols.map(c=>'<th>'+c.h+'</th>').join('')+'</tr>'+rows.map(r=>'<tr><th style="text-align:left">'+r.h+'</th>'+cols.map(c=>cell(r,c)).join('')+'</tr>').join('')+'</table></div>'}
 function showPath(map,r,label,start,extra){
   if(!r||!r.path)return;const p=r.path.map(q=>Object.assign({},q));
+  /* Sperrgebiet nur zeigen, wenn die Fahrt in die Nähe kommt */
+  if(map===W.mapG&&(SET.gas.forbid||[]).includes('GB')){const nf=noFlyNear(p,150);if(nf&&nf.km<150)extra=(extra||[]).concat(nf.lines.map((l,i)=>({pts:l,color:'#d0021b',width:2.6,dash:[9,5],label:i===0?'Sperrgebiet Gordon Bennett':''})))}
   map.setOverlay({lines:[{pts:p,colorFn:q=>altColor(q.alt),width:3.4,label,t0:r.t0}].concat(extra||[]),marks:[{lat:start.lat,lon:start.lon,label:'Start '+start.n.split(' (')[0]+' '+fHM(r.t0),color:'#18864b'},{lat:p[p.length-1].lat,lon:p[p.length-1].lon,label:'Landung '+fDH(p[p.length-1].t),color:'#c0392b',kind:'land'}]},window.boundsOf(p,0.3,0.2),'f'+label+r.t0);
 }
 function weitHtml(){
@@ -392,7 +404,7 @@ function airAlong(r){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};Object.assign(window.BWF,{ensureDemAround,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
+const DET={};Object.assign(window.BWF,{noflyLoad,noFlyNear,ensureDemAround,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));

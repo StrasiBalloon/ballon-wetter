@@ -1,6 +1,6 @@
 /* Offline-Speicher: App-Dateien und Wetterabrufe zuerst übers Netz (so gilt immer die neuste Version und das neuste Wetter),
    nur ohne Netz aus dem Speicher. So bleibt die gerechnete Fahrt im Korb ohne Netz verfügbar. */
-const C='bw-2.4.0'; // = BW_VER.v in app.js
+const C='bw-2.5.0'; // = BW_VER.v in app.js
 self.addEventListener('install',e=>{self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(self.clients.claim())});
 /* Kennzeichen x-bw-sw: "login" = Cloudflare-Anmeldung abgelaufen, "offline" = kein Netz und nichts gespeichert, "cache" = alte gespeicherte Antwort */

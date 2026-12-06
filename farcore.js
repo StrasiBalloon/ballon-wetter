@@ -32,7 +32,7 @@ function isLand(lat,lon){const j=LAND.j;if(j){const r=Math.floor((lat-j.lat0)/j.
 
 /* ---------- Gasballon: Ballast und Grenzen (Race Control / Flughandbuch NL-STU) ---------- */
 const SIZES=[280,380,510,640,840,1000],MINB={280:30,380:45,510:45,640:60,840:60,1000:75},MAXM={280:319,380:433,510:581,640:729,840:957,1000:1140},TOT={280:102,380:119,510:143,640:165,840:186,1000:140};
-const FT=0.3048,GAS0={volume:1000,crew:2,ballastKg:700,reserveKg:25,lowH:100,maxFt:10000,minH:12,goodH:24,maxH:72,seaReserveH:3,moonMin:50,launchWind:22,launchGust:28,sunsetPct:2,forbid:['BY','RU','UA']};
+const FT=0.3048,GAS0={volume:1000,crew:2,ballastKg:700,reserveKg:25,lowH:100,maxFt:10000,minH:12,goodH:24,maxH:72,seaReserveH:3,moonMin:50,launchWind:22,launchGust:28,sunsetPct:2,forbid:['GB','BY','RU','UA']};
 /* Gebiete, in die beim Gasballon nicht gefahren werden darf (Gordon-Bennett-Reglement der letzten Jahre). Grobe Umrisse (± 20 km) –
    massgebend sind Reglement und Briefing. [lat,lon]-Ringe. */
 const FORBID={
@@ -41,7 +41,10 @@ const FORBID={
   RUK:[[54.33,19.6],[54.36,22.79],[54.97,22.84],[55.08,22.0],[55.29,21.27],[55.2,20.5],[54.95,19.95],[54.6,19.6]],
   UA:[[51.5,23.6],[51.6,24.0],[51.9,25.0],[51.6,26.0],[51.4,27.8],[51.5,29.2],[51.3,30.2],[51.5,30.6],[52.1,31.8],[52.3,31.8],[52.3,33.8],[51.6,34.2],[51.2,35.4],[50.4,35.6],[50.0,37.6],[49.0,40.1],[47.3,38.3],[46.1,38.2],[45.2,36.6],[44.4,33.4],[45.4,29.7],[46.4,30.0],[47.2,29.1],[48.3,27.5],[48.0,26.6],[47.7,25.0],[47.95,23.2],[48.4,22.2],[49.0,22.6],[50.4,24.0]]};
 function inPoly(R,lat,lon){let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++){const a=R[i],b=R[j];if(((a[0]>lat)!==(b[0]>lat))&&lon<(b[1]-a[1])*(lat-a[0])/(b[0]-a[0])+a[1])c=!c}return c}
-function forbidden(lat,lon,list){if(!list||!list.length)return null;for(const k of list){if(FORBID[k]&&inPoly(FORBID[k],lat,lon))return k;if(k==='RU'&&inPoly(FORBID.RUK,lat,lon))return k}return null}
+/* Offizielles Sperrgebiet Gordon Bennett 2026 (Ostgrenze entlang Strassen, Kaliningrad): Zeilenraster 0,05° mit rund 11 km Sicherheitsabstand, aus nofly.json */
+let NOFLY=null;function setNoFly(j){NOFLY=j&&j.rows?j:null}
+function inNoFly(lat,lon){if(!NOFLY)return false;const row=NOFLY.rows[Math.round((lat-NOFLY.lat0)/NOFLY.d)];if(!row)return false;for(const iv of row)if(lon>=iv[0]&&lon<=iv[1])return true;return false}
+function forbidden(lat,lon,list){if(!list||!list.length)return null;if(NOFLY&&list.includes('GB'))return inNoFly(lat,lon)?'GB':null;for(const k of list){if(FORBID[k]&&inPoly(FORBID[k],lat,lon))return k;if(k==='RU'&&inPoly(FORBID.RUK,lat,lon))return k}return null}
 function rho(ft){const h=Math.min(ft,36000)*FT,T=288.15-0.0065*h,p=101325*Math.pow(T/288.15,5.2559);return p/(287.05*T)}
 function tier(v){for(const s of SIZES)if(v<=s*1.05)return s;return 1000}
 /* tot = Leermasse (Hülle, Netz, Korb, Ausrüstung), mtow = max. Startmasse – aus dem gewählten Ballon, sonst aus der Grössentabelle */
@@ -146,5 +149,5 @@ function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
   return B.potential(F,{t0,t1,dtH:0.5,res:o.res||0.2,levels,block:o.inside?(a,b)=>!o.inside(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
     term:(a,b,t)=>{if(isLand(a,b)===false||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
-root.FAR={tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot,hiMtn,forbidden,FORBID};
+root.FAR={tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
 })(typeof window!=='undefined'?window:globalThis);
