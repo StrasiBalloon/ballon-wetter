@@ -78,7 +78,7 @@ const TILE={topo:{n:'Topografie (OpenTopoMap) – Standard',u:'https://{s}.tile.
   swissimg:{n:'Luftbild Schweiz (swisstopo)',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',max:19,att:'© swisstopo',labels:true,box:[45.6,48,5.7,10.7]}};
 const TC=new Map();let tOk=0,tFail=0;
 try{MD.base=localStorage.getItem('bwBase')||'topo';if(!TILE[MD.base])MD.base='topo'}catch(e){MD.base='topo'}if(typeof Image==='undefined')MD.base='vec';
-function tileImg(url){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:false,bad:false};TC.set(url,t);if(TC.size>900){const k0=TC.keys().next().value;TC.delete(k0)}
+function tileImg(url){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:false,bad:false};TC.set(url,t);if(TC.size>(window.matchMedia&&matchMedia('(pointer:coarse)').matches?240:900)){const k0=TC.keys().next().value;TC.delete(k0)}
   t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;tOk++;MD.redraw()};
   t.img.onerror=()=>{t.bad=true;tFail++;if(tFail>=8&&tOk===0&&MD.base!=='vec'){MD.base='vec';MD.tileErr='Kartenkacheln sind hier nicht erreichbar (z. B. in der Claude-Vorschau gesperrt) – Vektorkarte aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}};
   t.img.src=url;return t}
@@ -106,7 +106,7 @@ class VMap{
     this.c={lat:46.6,lon:8.2};this.s=150;this.ov={lines:[],marks:[]};this.W=600;this.H=400;this._reliefKey='';this.fitB=null;
     MD.maps.add(this);this._bind();
     if(window.ResizeObserver)new ResizeObserver(()=>this.resize()).observe(host);
-    if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{this._reliefKey='';this.draw()});
+    if(window.matchMedia){const mq=matchMedia('(prefers-color-scheme: dark)'),fn=()=>{this._reliefKey='';this.draw()};if(mq.addEventListener)mq.addEventListener('change',fn);else if(mq.addListener)mq.addListener(fn)}
     this.resize();this._baseUi();
   }
   resize(){const r=this.host.getBoundingClientRect();if(r.width<10||r.height<10)return;const d=Math.min(Math.max(window.devicePixelRatio||1,1.5),3);this.W=r.width;this.H=r.height;this.dpr=d;this.cv.width=Math.round(r.width*d);this.cv.height=Math.round(r.height*d);

@@ -540,6 +540,10 @@ function custFromInput(){const raw=($('#c-ll')||{}).value||'',v=parseLL(raw);
 /* Datei speichern: im Browser als Download, in Claude über „downloads“, sonst Text zum Kopieren */
 async function saveFile(filename,text,mime,msgEl){
   const blob=new Blob([text],{type:mime||'application/gpx+xml'});
+  /* Handy: Teilen-Dialog (Dateien, Mail, WhatsApp, AirDrop); klappt das nicht, normaler Download */
+  if(!(window.claude&&window.claude.use)&&navigator.canShare&&window.matchMedia&&matchMedia('(pointer:coarse)').matches&&typeof File!=='undefined'){
+    try{const f=new File([blob],filename,{type:mime||'application/octet-stream'});if(navigator.canShare({files:[f]})){await navigator.share({files:[f],title:filename});if(msgEl)msgEl.textContent='Geteilt: '+filename;return true}}
+    catch(e){if(e&&e.name==='AbortError'){if(msgEl)msgEl.textContent='Abgebrochen.';return true}}}
   try{if(!window.claude||!window.claude.use){const u=URL.createObjectURL(blob),l=document.createElement('a');l.href=u;l.download=filename;document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);if(msgEl)msgEl.textContent='Gespeichert: '+filename;return true}
     if(!DL)DL=await window.claude.use('downloads');if(!DL)throw 0;await DL.save({filename,data:blob});if(msgEl)msgEl.textContent='Gespeichert: '+filename;return true}
   catch(e){if(msgEl)msgEl.innerHTML='Speichern hier nicht möglich – GPX-Text zum Kopieren:<textarea readonly style="width:100%;height:120px">'+esc(text)+'</textarea>';return false}
@@ -957,5 +961,9 @@ document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')ret
 (function(){if(typeof document==='undefined'||!document.body||!document.body.appendChild||!document.createElement)return;const tip=document.createElement('div');tip.id='svgtip';tip.hidden=true;document.body.appendChild(tip);
   const show=(el,x,y)=>{tip.innerHTML=el.getAttribute('data-tip');tip.hidden=false;const r=tip.getBoundingClientRect?tip.getBoundingClientRect():{width:200,height:60};let L=x+14,T=y+14;if(L+r.width>innerWidth-8)L=Math.max(4,x-r.width-14);if(T+r.height>innerHeight-8)T=Math.max(4,y-r.height-14);tip.style.left=L+'px';tip.style.top=T+'px'};
   document.addEventListener('mousemove',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-tip]');if(el)show(el,e.clientX,e.clientY);else tip.hidden=true});
-  document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-tip]');if(el)show(el,e.clientX,e.clientY);else tip.hidden=true});
+  document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-tip]');if(el){show(el,e.clientX,e.clientY);return}
+    /* Grafiken: Hinweistext (title) auch per Antippen */
+    let tt=null;try{const g=e.target&&e.target.closest&&e.target.closest('svg.chart rect,svg.chart circle');tt=g&&g.querySelector&&g.querySelector('title')}catch(_){}
+    if(tt&&tt.textContent){show({getAttribute:()=>esc(tt.textContent)},e.clientX,e.clientY)}else tip.hidden=true});
   document.addEventListener('scroll',()=>{tip.hidden=true},true)})();
+if(typeof window!=='undefined'&&window.addEventListener){window.addEventListener('error',e=>{try{if(!e||!e.message||/ResizeObserver|Script error/i.test(e.message))return;stat('Fehler: '+String((e&&e.message)||'unbekannt').slice(0,140)+' – Seite neu laden hilft meist.')}catch(_){}});window.addEventListener('unhandledrejection',e=>{try{const r=e&&e.reason;if(r&&(r.code==='login'||r.code==='stale'))return;console.error(r)}catch(_){}})}

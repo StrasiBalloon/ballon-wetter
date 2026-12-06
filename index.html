@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="airv" content="2026-12-03-oa">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#003a75">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Ballon-Wetter">
+<link rel="apple-touch-icon" href="logo_mark.png">
 <title>GNG Ballooning Hot Air and Gasballoon</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <style>
@@ -230,6 +236,28 @@ table.air tr.mwrow th,table.air tr.mwrow td{border-top:2px solid var(--b1);backg
 @media print{body.printing>*:not(#printbox){display:none!important}body.printing #printbox{display:block!important;font-size:11pt}#printbox .pb-head{display:flex;justify-content:space-between;border-bottom:2px solid #008bd2;margin-bottom:8px;padding-bottom:4px}#printbox table{font-size:9pt}#printbox .card{box-shadow:none;border:0;padding:0}}
 #crewview{position:fixed;inset:0;z-index:9999;background:var(--bg,#f2f6fa);overflow:auto;padding:12px}
 [data-tab][hidden]{display:none!important}
+/* ---------- Handy und Tablet (iOS, Android) ---------- */
+html{-webkit-tap-highlight-color:rgba(0,139,210,.15)}
+header{padding-top:max(10px,env(safe-area-inset-top));padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+nav{padding-left:max(6px,env(safe-area-inset-left));padding-right:max(6px,env(safe-area-inset-right));-webkit-overflow-scrolling:touch;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{flex:none;white-space:nowrap}
+main{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
+footer.bb{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+@media (pointer:coarse){
+  input,select,textarea{font-size:16px}
+  button,select,input:not([type=checkbox]):not([type=radio]):not([type=range]){min-height:44px}
+  input[type=checkbox],input[type=radio]{width:22px;height:22px;flex:none}
+  input[type=range]{min-height:38px}
+  input[type=number]{width:88px}
+  .row label{min-height:36px;align-items:center}
+  .vm-ctl button{min-width:44px;min-height:44px;font-size:20px}
+  .vm-base{font-size:13px;min-height:38px;max-width:60%}
+  .wxlay label{padding:6px 10px}
+  summary{min-height:36px;display:list-item;padding:6px 0}
+  tr.clk td{padding-top:10px;padding-bottom:10px}
+}
+@media(max-width:640px){.grid2{grid-template-columns:1fr 1fr}.wxtime b{min-width:0;flex:1}.wxmap{height:66vh}.synmap{height:52vh}.stepsum{font-size:13.5px}.card h2{font-size:15.5px}table{font-size:12.5px}}
+@media(max-width:400px){.grid2{grid-template-columns:1fr}}
+@supports(height:100dvh){@media(max-width:640px){.vmap{height:62dvh}.wxmap{height:66dvh}}}
 </style>
 </head>
 <body>
