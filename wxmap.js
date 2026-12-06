@@ -6,7 +6,7 @@ const W=window.BW,B=window.B,$=s=>document.querySelector(s),esc=W.esc,Y=()=>wind
 const D=1.5,HRS=72,clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const LEV=[['10','Boden (10 m)',0],['850','1500 m (850 hPa)',1500],['700','3000 m (700 hPa)',3000],['500','5500 m (500 hPa)',5500]];
 const BASE=['pressure_msl','cloud_cover','precipitation','wind_speed_10m','wind_direction_10m'];
-const M={F:{},key:'eu',busy:false,err:'',ti:0,lev:'10',auto:true,lay:{iso:true,wind:true,cloud:true,rain:true},play:null,route:'',map:null,pt:null,fitKey:''};
+const M={F:{},key:'eu',busy:false,err:'',ti:0,lev:'10',auto:true,lay:{iso:true,wind:true,cloud:true,rain:true},res:0.25,cv:{},radar:null,play:null,route:'',map:null,pt:null,fitKey:''};
 const SEL=[['#a-detail','Alpenüberquerung'],['#w-detail','Weitfahrt'],['#g-detail','Gasballon'],['#e-detail2','Eco Flight']];
 const routes=()=>{const o=[];const g=window.BWF&&window.BWF.DETget;if(g)for(const[s,n]of SEL){const r=g(s);if(r&&r.path&&r.path.length>1)o.push({s,n,r})}return o};
 const curRoute=()=>{const R=routes();return(R.find(x=>x.s===M.route)||{}).r||null};
@@ -17,11 +17,11 @@ function gridOf(){if(M.key==='eu')return{k:'eu',lat0:34,lon0:-15,ny:20,nx:21,d:D
   let la,lo,span=0;const r=M.key==='route'?curRoute():null;
   if(r){let a=90,b=-90,c=180,d=-180;for(const q of r.path){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}la=(a+b)/2;lo=(c+d)/2;span=Math.max(b-a,(d-c)*Math.cos(la*Math.PI/180))}
   else{const S=W.S1&&W.Q&&W.S1(W.Q.site),c=W.SET.cust;if(S){la=S.lat;lo=S.lon}else if(c){la=+c.lat;lo=+c.lon}else return{k:'eu',lat0:34,lon0:-15,ny:20,nx:21,d:D,dlon:2.25,step:4}}
-  const N=21,d=clamp(Math.ceil((span+1.5)/(N-1)/0.25)*0.25,0.25,1.5),dl=Math.round(d/Math.max(0.3,Math.cos(la*Math.PI/180))/0.125)*0.125;
-  const la0=clamp(Math.round((la-d*(N-1)/2)/d)*d,-88,88-d*(N-1)),lo0=Math.round((lo-dl*(N-1)/2)/dl)*dl;return{k:'f'+d+'|'+la0+'|'+lo0,lat0:la0,lon0:lo0,ny:N,nx:N,d,dlon:dl,step:d<=0.5?1:2,fine:true}}
+  const N=21,d=r?clamp(Math.ceil((span+0.6)/(N-1)/M.res)*M.res,M.res,1.5):M.res,dl=Math.round(d/Math.max(0.3,Math.cos(la*Math.PI/180))/0.125)*0.125;
+  const dl2=Math.max(dl,d),la0=clamp(Math.round((la-d*(N-1)/2)/d)*d,-88,88-d*(N-1)),lo0=Math.round((lo-dl2*(N-1)/2)/dl2)*dl2;return{k:'f'+d+'|'+la0+'|'+lo0,lat0:la0,lon0:lo0,ny:N,nx:N,d,dlon:dl2,step:d<=0.5?1:2,fine:true}}
 const F=()=>M.F[gridOf().k];
 async function fetchVars(G,vars,label){const rows=[];for(let y=0;y<G.ny;y+=4)rows.push(y);const dlon=G.dlon||D;
-  const parts=await Promise.all(rows.map(y0=>{const la=[],lo=[];for(let y=y0;y<Math.min(G.ny,y0+4);y++)for(let x=0;x<G.nx;x++){la.push(+(G.lat0+y*G.d).toFixed(3));lo.push(+((((G.lon0+x*dlon)+540)%360)-180).toFixed(3))}
+  const parts=await Promise.all(rows.map(y0=>{const la=[],lo=[];for(let y=y0;y<Math.min(G.ny,y0+4);y++)for(let x=0;x<G.nx;x++){la.push(+(G.lat0+y*G.d).toFixed(4));lo.push(+((((G.lon0+x*dlon)+540)%360)-180).toFixed(4))}
     return W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:la.join(','),longitude:lo.join(','),hourly:vars.join(','),forecast_hours:HRS,wind_speed_unit:'kmh',timezone:'GMT'}),undefined,label)}));
   const pts=[].concat(...parts.map(j=>B.parseOM(j)));if(pts.length!==G.nx*G.ny)throw new Error('Wetterfeld unvollständig ('+pts.length+' von '+G.nx*G.ny+' Punkten)');return pts}
 function store(Fd,pts,vars){const n=pts.length,nt=Fd.t.length;for(const v of vars){const a=new Float32Array(nt*n);for(let i=0;i<n;i++){const h=pts[i].h[v]||[];for(let k=0;k<nt;k++){const x=h[k];a[k*n+i]=x==null?NaN:x}}Fd.v[v]=a}}
@@ -29,10 +29,32 @@ async function load(force){const G=gridOf();if(M.busy)return;if(M.F[G.k]&&!force
   try{const pts=await fetchVars(G,BASE,'Wetterkarte – Druck, Wind, Wolken, Regen');const t=pts[0].t.slice(0,HRS),Fd={t,nx:G.nx,ny:G.ny,lat0:G.lat0,lon0:G.lon0,d:G.d,dlon:G.dlon||G.d,step:G.step||4,v:{},at:Date.now()};store(Fd,pts,BASE);M.F[G.k]=Fd;
     M.ti=clamp(Math.round((Date.now()-t[0])/36e5),0,t.length-1);const r=curRoute();if(r)M.ti=clamp(Math.round((r.path[0].t-t[0])/36e5),0,t.length-1)}
   catch(e){M.err=W.errText?W.errText(e):String(e)}
-  M.busy=false;render();if(F()&&M.lev!=='10')upper(M.lev)}
+  M.busy=false;render();if(F()&&M.lev!=='10')upper(M.lev);if(F())for(const l of LAYS)if(M.lay[l[0]]&&l[2])await need(l[2])}
 async function upper(lev){const Fd=F();if(!Fd||lev==='10'||Fd.v['wind_speed_'+lev+'hPa']||Fd.up===lev)return;Fd.up=lev;render();
   try{const vars=['wind_speed_'+lev+'hPa','wind_direction_'+lev+'hPa'],pts=await fetchVars(gridOf(),vars,'Wetterkarte – Wind '+lev+' hPa');store(Fd,pts,vars)}catch(e){M.err=W.errText?W.errText(e):String(e)}
   Fd.up=null;render()}
+/* Zusatz-Ebenen: Variablen erst laden, wenn die Ebene eingeschaltet wird */
+const LAYS=[['wind','Windfiedern',null],['windc','Windstärke farbig',null],['gust','Böen am Boden',['wind_gusts_10m','temperature_2m']],['iso','Isobaren',null],['cloud','Wolken gesamt',null],['cl','tiefe Wolken',['cloud_cover_low','cloud_cover_mid','cloud_cover_high']],['cm','mittlere Wolken',['cloud_cover_low','cloud_cover_mid','cloud_cover_high']],['ch','hohe Wolken',['cloud_cover_low','cloud_cover_mid','cloud_cover_high']],
+  ['rain','Regen (Modell)',null],['radar','Regenradar jetzt (gemessen)',null],['vis','Sicht / Nebel',['visibility','cape','freezing_level_height']],['cape','Gewitter (CAPE)',['visibility','cape','freezing_level_height']],['frz','Nullgradgrenze',['visibility','cape','freezing_level_height']],['temp','Temperatur am Boden',['wind_gusts_10m','temperature_2m']]];
+async function need(vars){const Fd=F();if(!Fd||!vars||Fd.v[vars[0]]||Fd.ld===vars[0])return;Fd.ld=vars[0];draw();
+  try{store(Fd,await fetchVars(gridOf(),vars,'Wetterkarte – Zusatzebenen'),vars)}catch(e){M.err=W.errText?W.errText(e):String(e)}Fd.ld=null;render()}
+async function radar(){if(M.radar&&Date.now()-M.radar.at<5*60000)return;try{const j=await (await fetch('https://api.rainviewer.com/public/weather-maps.json')).json(),p=j.radar&&j.radar.past,f=p&&p[p.length-1];if(!f)throw new Error('keine Radarbilder');M.radar={at:Date.now(),t:f.time*1000,u:j.host+f.path+'/256/{z}/{x}/{y}/2/1_1.png'}}catch(e){M.radar={at:Date.now(),err:'Regenradar hier nicht erreichbar'}}draw()}
+/* Farbverläufe: [Wert, r, g, b, Deckkraft] */
+const RAMP={cloud:[[20,125,135,150,0],[50,125,135,150,.3],[100,115,125,140,.62]],cl:[[20,95,110,135,0],[60,95,110,135,.4],[100,85,100,125,.72]],cm:[[20,140,145,155,0],[100,140,145,155,.55]],ch:[[20,235,240,250,0],[100,235,240,250,.6]],
+  rain:[[0.08,140,200,245,0],[0.2,140,200,245,.4],[0.7,60,140,235,.55],[2,20,70,200,.65],[5,150,40,170,.72],[12,220,40,90,.78]],
+  windc:[[8,60,180,90,0],[15,60,180,90,.3],[30,190,200,40,.42],[50,240,160,30,.5],[75,225,70,40,.56],[110,150,40,170,.62]],
+  vis:[[900,70,75,85,.75],[3000,110,115,125,.55],[6000,150,155,165,.3],[10000,170,175,185,0]],
+  cape:[[150,240,220,60,0],[400,240,200,40,.4],[1000,240,130,30,.55],[2000,220,50,40,.65],[3500,150,40,170,.7]],
+  temp:[[-25,90,40,160,.45],[-10,40,90,220,.45],[0,60,180,220,.42],[10,90,190,90,.4],[20,235,210,60,.42],[30,235,120,40,.48],[40,200,40,40,.5]]};
+function ramp(R,v){if(!(v===v))return null;if(v<=R[0][0])return R[0];if(v>=R[R.length-1][0])return R[R.length-1];for(let i=1;i<R.length;i++)if(v<=R[i][0]){const a=R[i-1],b=R[i],w=(v-a[0])/(b[0]-a[0]);return[v,a[1]+(b[1]-a[1])*w,a[2]+(b[2]-a[2])*w,a[3]+(b[3]-a[3])*w,a[4]+(b[4]-a[4])*w]}return null}
+const Rr=Math.PI/180,myd=lat=>Math.log(Math.tan(Math.PI/4+lat*Rr/2))/Rr,imyd=y=>(2*Math.atan(Math.exp(y*Rr))-Math.PI/2)/Rr;
+/* weiches Rasterbild einer Ebene in Mercator-Zeilen (wird von der Karte gestreckt und geglättet) */
+function image(Fd,key,a,R){const f=8,Wp=(Fd.nx-1)*f+1,Hp=(Fd.ny-1)*f+1,lat1=Fd.lat0+(Fd.ny-1)*Fd.d,y0=myd(Fd.lat0),y1=myd(lat1);
+  let cv=M.cv[key];if(!cv||cv.width!==Wp||cv.height!==Hp){cv=document.createElement('canvas');cv.width=Wp;cv.height=Hp;M.cv[key]=cv}const cx=cv.getContext('2d'),im=cx.createImageData(Wp,Hp),dt=im.data;
+  for(let j=0;j<Hp;j++){const fy=clamp((imyd(y1-(y1-y0)*j/(Hp-1))-Fd.lat0)/Fd.d,0,Fd.ny-1.0001),iy=fy|0,wy=fy-iy;
+    for(let i=0;i<Wp;i++){const fx=Math.min(i/f,Fd.nx-1.0001),ix=fx|0,wx=fx-ix,v=a[iy*Fd.nx+ix]*(1-wy)*(1-wx)+a[iy*Fd.nx+ix+1]*(1-wy)*wx+a[(iy+1)*Fd.nx+ix]*wy*(1-wx)+a[(iy+1)*Fd.nx+ix+1]*wy*wx,c=ramp(R,v),o=(j*Wp+i)*4;
+      if(c&&c[4]>0){dt[o]=c[1];dt[o+1]=c[2];dt[o+2]=c[3];dt[o+3]=Math.round(c[4]*255)}}}
+  cx.putImageData(im,0,0);return{cv,lat0:Fd.lat0,lat1,lon0:Fd.lon0,lon1:Fd.lon0+(Fd.nx-1)*Fd.dlon}}
 const vk=(lev,w)=>lev==='10'?'wind_'+w+'_10m':'wind_'+w+'_'+lev+'hPa';
 /* Wert an einem Punkt (bilinear), Wind über u/v */
 function at(Fd,v,k,lat,lon){const a=Fd.v[v];if(!a)return null;const n=Fd.nx*Fd.ny,fy=(lat-Fd.lat0)/Fd.d,fx=(lon-Fd.lon0)/Fd.dlon;if(fy<0||fx<0||fy>Fd.ny-1||fx>Fd.nx-1)return null;
@@ -42,10 +64,12 @@ function windAt(Fd,lev,k,lat,lon){const n=Fd.nx*Fd.ny,S=Fd.v[vk(lev,'speed')],Dd
   const sp=Math.hypot(u,v);return sp===sp?{sp,dir:(Math.atan2(u,v)*180/Math.PI+360)%360}:null}
 const slice=(Fd,v,k)=>{const n=Fd.nx*Fd.ny;return Fd.v[v].subarray(k*n,(k+1)*n)};
 const rainCol=mm=>mm>=5?'rgba(150,40,170,.62)':mm>=2?'rgba(20,60,190,.58)':mm>=0.7?'rgba(40,120,225,.5)':mm>=0.25?'rgba(90,170,240,.42)':'rgba(140,200,245,.32)';
-function overlay(k){const Fd=F(),ov={lines:[],marks:[],cells:[],barbs:[],barbGap:46};if(!Fd)return ov;const L=M.lay,fn=Y()&&Y().fine,f=3;
-  const ras=(v,col)=>{const a0=slice(Fd,v,k),R=fn?fn(a0,Fd.nx,Fd.ny,f):{a:a0,nx:Fd.nx,ny:Fd.ny},ff=fn?f:1,dla=Fd.d/ff,dlo=Fd.dlon/ff;for(let y=0;y<R.ny;y++)for(let x=0;x<R.nx;x++){const c=col(R.a[y*R.nx+x]);if(c)ov.cells.push({lat:Fd.lat0+y*dla,lon:Fd.lon0+x*dlo,dlat:dla,dlon:dlo,color:c})}};
-  if(L.cloud)ras('cloud_cover',v=>v>=25?'rgba(120,130,145,'+(clamp(v,0,100)/100*0.5).toFixed(2)+')':null);
-  if(L.rain)ras('precipitation',v=>v>=0.1?rainCol(v):null);
+function overlay(k){const Fd=F(),ov={lines:[],marks:[],barbs:[],barbGap:46};if(!Fd)return ov;const L=M.lay;
+  ov.images=[];ov.tiles=[];const img=(lay,v,rk)=>{if(L[lay]&&Fd.v[v])ov.images.push(image(Fd,lay,slice(Fd,v,k),RAMP[rk||lay]))};
+  img('temp','temperature_2m');img('windc',vk(M.lev,'speed'));if(L.gust&&Fd.v.wind_gusts_10m)ov.images.push(image(Fd,'gust',slice(Fd,'wind_gusts_10m',k),RAMP.windc));
+  img('ch','cloud_cover_high');img('cm','cloud_cover_mid');img('cl','cloud_cover_low');img('cloud','cloud_cover');img('vis','visibility');img('cape','cape');img('rain','precipitation');
+  if(L.radar&&M.radar&&M.radar.u)ov.tiles.push({u:M.radar.u,max:7,alpha:0.75});
+  if(L.frz&&Fd.v.freezing_level_height&&Y()){const sx=Fd.dlon/Fd.d;for(const c of Y().contours(null,Fd.d<=0.5?250:500,null,{a:slice(Fd,'freezing_level_height',k),nx:Fd.nx,ny:Fd.ny,lat0:Fd.lat0,lon0:Fd.lon0,d:Fd.d}))ov.lines.push({pts:c.pts.map(q=>({lat:q.lat,lon:Fd.lon0+(q.lon-Fd.lon0)*sx})),iso:true,isoLabel:'0° '+c.lv+' m',width:1.4,color:'#0aa3c2'})}
   if(L.iso&&Y()){const fld={a:slice(Fd,'pressure_msl',k),nx:Fd.nx,ny:Fd.ny,lat0:Fd.lat0,lon0:Fd.lon0,d:Fd.d};
     /* Längengitter kann gestreckt sein (hohe Breiten): Linien danach umrechnen */
     const sx=Fd.dlon/Fd.d,fix=q=>({lat:q.lat,lon:Fd.lon0+(q.lon-Fd.lon0)*sx});
@@ -70,7 +94,7 @@ function info(k){const Fd=F();if(!Fd)return'';const t=Fd.t[k],r=curRoute(),b=r&&
 function setT(k){const Fd=F();if(!Fd)return;M.ti=clamp(k,0,Fd.t.length-1);const r=curRoute(),b=r&&posAt(r,Fd.t[M.ti]);if(M.auto&&b){const l=levFor(b.alt);if(l!==M.lev){M.lev=l;upper(l)}}draw()}
 function draw(){const Fd=F();if(!Fd)return;const k=M.ti,sl=$('#x-sl');if(sl&&+sl.value!==k)sl.value=k;const tt=$('#x-time');if(tt)tt.textContent=W.fDH(Fd.t[k]);
   const lv=$('#x-lev');if(lv)lv.value=M.auto&&curRoute()?'auto':M.lev;const ln=$('#x-levn');if(ln)ln.textContent=M.auto&&curRoute()?'→ '+(LEV.find(l=>l[0]===M.lev)||LEV[0])[1]:'';
-  const up=$('#x-up');if(up)up.textContent=Fd.up?'Lade Höhenwind '+Fd.up+' hPa …':(M.lev!=='10'&&!Fd.v[vk(M.lev,'speed')]?'Höhenwind fehlt':'');
+  const up=$('#x-up');if(up)up.textContent=Fd.up?'Lade Höhenwind '+Fd.up+' hPa …':Fd.ld?'Lade Zusatzebene …':M.lay.radar&&M.radar?(M.radar.err||'Radar gemessen '+W.fHM(M.radar.t)+' (RainViewer)'):(M.lev!=='10'&&!Fd.v[vk(M.lev,'speed')]?'Höhenwind fehlt':'');
   const pi=$('#x-info');if(pi)pi.innerHTML=info(k);
   const gi=$('#x-grid');if(gi)gi.textContent='Raster: ca. '+Math.round(Fd.d*111)+' km · Isobaren alle '+Fd.step+' hPa · '+(Fd.d<=0.5?'feines Regionalmodell, zeigt auch Täler und Schauer grob':'Übersicht der Grosswetterlage')+'.';
   const db=$('#x-days');if(db){const ds=[];for(let i=0;i<Fd.t.length;i++)if(new Date(Fd.t[i]).getHours()===12)ds.push(i);db.innerHTML=ds.map(i=>'<button data-xt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(Fd.t[i]))+'</button>').join('')}
@@ -78,17 +102,17 @@ function draw(){const Fd=F();if(!Fd)return;const k=M.ti,sl=$('#x-sl');if(sl&&+sl
     if(fk!==M.fitKey){M.fitKey=fk;M.map.setOverlay(overlay(k),bb,fk)}else M.map.setOverlay(overlay(k))}catch(e){}}
 function render(){const el=$('#x-main');if(!el)return;const Fd=F();
   if(!$('#x-map')){el.innerHTML='<div class="card"><div class="grid2 stepgrid"><label>Wind in Höhe<select id="x-lev"><option value="auto">wie der Ballon (folgt der Fahrt)</option>'+LEV.map(l=>'<option value="'+l[0]+'">'+l[1]+'</option>').join('')+'</select></label>'+
-      '<label>Fahrt einblenden<select id="x-route"></select></label><label>Ausschnitt<select id="x-key"><option value="eu">Europa (Übersicht, ca. 165 km)</option><option value="site">fein um den Startplatz (ca. 25 km)</option><option value="route">fein um die Fahrt</option></select></label></div>'+
-      '<div class="row" style="margin:6px 0">'+[['wind','Wind'],['iso','Isobaren'],['cloud','Wolken'],['rain','Regen']].map(l=>'<label><input type="checkbox" data-xlay="'+l[0]+'"'+(M.lay[l[0]]?' checked':'')+'> '+l[1]+'</label>').join('')+'<span class="note" id="x-levn"></span><span class="note" id="x-up"></span></div>'+
+      '<label>Fahrt einblenden<select id="x-route"></select></label><label>Ausschnitt<select id="x-key"><option value="eu">Europa (Übersicht, ca. 165 km)</option><option value="site">fein um den Startplatz (ca. 25 km)</option><option value="route">fein um die Fahrt</option></select></label><label>Feinheit im feinen Ausschnitt<select id="x-res"><option value="0.25">ca. 28 km (550 km breit)</option><option value="0.125">ca. 14 km (280 km breit)</option><option value="0.0625">ca. 7 km (140 km breit)</option></select></label></div>'+
+      '<div class="row wxlay" style="margin:6px 0">'+LAYS.map(l=>'<label><input type="checkbox" data-xlay="'+l[0]+'"'+(M.lay[l[0]]?' checked':'')+'> '+l[1]+'</label>').join('')+'<span class="note" id="x-levn"></span><span class="note" id="x-up"></span></div>'+
       '<div id="x-msg"></div><div class="row wxtime"><button id="x-play" class="pri">▶ Abspielen</button><button data-xstep="-1">◀ 1 h</button><b id="x-time"></b><button data-xstep="1">1 h ▶</button><span id="x-days" class="row"></span></div>'+
       '<input type="range" id="x-sl" min="0" max="'+(HRS-1)+'" step="1" value="0" style="width:100%">'+
       '<div id="x-map" class="vmap wxmap"></div>'+
-      '<div class="legend"><span>Windfiedern: Schaft zeigt, woher der Wind kommt · kurzer Strich 5 kt · langer 10 kt · Dreieck 50 kt · ○ windstill</span><span><i class="sw" style="background:rgba(120,130,145,.5)"></i>Wolken</span><span><i class="sw" style="background:rgba(140,200,245,.6)"></i>Regen schwach</span><span><i class="sw" style="background:rgba(20,60,190,.7)"></i>mässig</span><span><i class="sw" style="background:rgba(150,40,170,.75)"></i>stark</span><span>Isobaren blau hoch / rot tief</span></div>'+
+      '<div class="legend"><span>Windfiedern: Schaft zeigt, woher der Wind kommt · kurzer Strich 5 kt · langer 10 kt · Dreieck 50 kt · ○ windstill</span><span><i class="sw" style="background:rgba(115,125,140,.7)"></i>Wolken</span><span><i class="sw" style="background:rgba(140,200,245,.7)"></i>Regen schwach</span><span><i class="sw" style="background:rgba(20,70,200,.75)"></i>mässig</span><span><i class="sw" style="background:rgba(150,40,170,.8)"></i>stark</span><span><i class="sw" style="background:rgba(190,200,40,.7)"></i>Wind 30</span><span><i class="sw" style="background:rgba(240,160,30,.75)"></i>50</span><span><i class="sw" style="background:rgba(225,70,40,.8)"></i>75 km/h</span><span><i class="sw" style="background:rgba(70,75,85,.8)"></i>Sicht unter 1 km</span><span>Isobaren blau hoch / rot tief · türkis = Nullgradgrenze</span></div>'+
       '<div class="note" id="x-grid"></div><div id="x-info"></div></div>';
     try{M.map=new window.VMap($('#x-map'),{eu:true});M.map.fit({minLat:37,maxLat:60,minLon:-11,maxLon:26});M.map.onMark=q=>{M.pt={lat:q.lat,lon:q.lon};draw()}}catch(e){M.map=null}}
   const R=routes();if(M.route&&!R.some(x=>x.s===M.route))M.route='';
   $('#x-route').innerHTML='<option value="">keine</option>'+R.map(x=>'<option value="'+x.s+'"'+(x.s===M.route?' selected':'')+'>'+esc(x.n+' · '+((x.r.title||'').split(' · ').slice(-3).join(' · ')||W.fDH(x.r.t0)))+'</option>').join('');
-  $('#x-key').value=M.key;
+  $('#x-key').value=M.key;{const xr=$('#x-res');if(xr)xr.value=String(M.res)}
   $('#x-msg').innerHTML=M.err?'<div class="box l1">Wetterkarte nicht geladen: '+esc(M.err)+' <button data-xload="1">nochmal</button></div>':M.busy?'<div class="note">Lade Wetterfeld (6 Abrufe) …</div>':!Fd?'<div class="note">Noch nicht geladen. <button data-xload="1">Wetterkarte laden</button></div>':(R.length?'':'<div class="note">Tipp: In Alpenüberquerung, Weitfahrt, Eco oder Gasballon eine Fahrt antippen – sie erscheint dann hier auf der Wetterkarte und der Ballon läuft mit der Zeit mit.</div>');
   if(M.map)try{M.map.resize()}catch(e){}
   draw()}
@@ -105,6 +129,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t)return;
   if(t.id==='x-lev'){if(t.value==='auto'){M.auto=true;setT(M.ti)}else{M.auto=false;M.lev=t.value;upper(M.lev);draw()}}
   else if(t.id==='x-route'){M.route=t.value;M.fitKey='';const r=curRoute(),Fd=F();if(r&&Fd){M.auto=true;setT(clamp(Math.round((r.path[0].t-Fd.t[0])/36e5),0,Fd.t.length-1))}else draw();if(M.key==='route')load()}
   else if(t.id==='x-key'){M.key=t.value;M.fitKey='';M.pt=null;load()}
-  else if(t.dataset&&t.dataset.xlay){M.lay[t.dataset.xlay]=t.checked;draw()}});
-window.BWX={M,load,render,overlay,info,setT,show,routes,gridOf,windAt,at,F,posAt,levFor,upper};
+  else if(t.id==='x-res'){M.res=+t.value;M.fitKey='';if(M.key==='eu')M.key='site';load()}
+  else if(t.dataset&&t.dataset.xlay){const k=t.dataset.xlay;M.lay[k]=t.checked;const L=LAYS.find(l=>l[0]===k);if(t.checked&&L&&L[2])need(L[2]);if(t.checked&&k==='radar')radar();draw()}});
+window.BWX={LAYS,need,image,ramp,RAMP,M,load,render,overlay,info,setT,show,routes,gridOf,windAt,at,F,posAt,levFor,upper};
 })();

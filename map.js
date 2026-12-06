@@ -69,6 +69,21 @@ const HYPS=[[0,[178,214,168]],[300,[196,224,180]],[600,[214,230,188]],[1000,[232
 function hyps(e){if(e<=0)return HYPS[0][1];for(let i=1;i<HYPS.length;i++)if(e<=HYPS[i][0]){const a=HYPS[i-1],b=HYPS[i],w=(e-a[0])/(b[0]-a[0]);return[a[1][0]+(b[1][0]-a[1][0])*w,a[1][1]+(b[1][1]-a[1][1])*w,a[1][2]+(b[1][2]-a[1][2])*w]}return HYPS[HYPS.length-1][1]}
 const dark=()=>window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;
 /* Ebenen: [Art, minS (px je Längengrad), Typ, Stil hell, Stil dunkel] in Zeichenreihenfolge */
+/* ---------- Echte Kartenkacheln (Web-Mercator) als Grundkarte, Vektorkarte bleibt Rückfall ---------- */
+const TILE={vec:{n:'Vektor (schnell, offline)'},
+  topo:{n:'Topografie (OpenTopoMap)',u:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,att:'© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'},
+  osm:{n:'Strassenkarte (OpenStreetMap)',u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',max:19,att:'© OpenStreetMap-Mitwirkende'},
+  sat:{n:'Satellit (Sentinel-2)',u:'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',max:14,att:'Sentinel-2 cloudless 2020 von EOX (Copernicus-Daten)',labels:true,keep:['border']},
+  swiss:{n:'Landeskarte Schweiz (swisstopo)',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',max:18,att:'© swisstopo',box:[45.6,48,5.7,10.7]},
+  swissimg:{n:'Luftbild Schweiz (swisstopo)',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',max:19,att:'© swisstopo',labels:true,box:[45.6,48,5.7,10.7]}};
+const TC=new Map();let tOk=0,tFail=0;
+try{MD.base=localStorage.getItem('bwBase')||'vec';if(!TILE[MD.base])MD.base='vec'}catch(e){MD.base='vec'}
+function tileImg(url){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:false,bad:false};TC.set(url,t);if(TC.size>900){const k0=TC.keys().next().value;TC.delete(k0)}
+  t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;tOk++;MD.redraw()};
+  t.img.onerror=()=>{t.bad=true;tFail++;if(tFail>=8&&tOk===0&&MD.base!=='vec'){MD.base='vec';MD.tileErr='Kartenkacheln sind hier nicht erreichbar (z. B. in der Claude-Vorschau gesperrt) – Vektorkarte aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}};
+  t.img.src=url;return t}
+MD.setBase=b=>{if(!TILE[b])return;MD.base=b;MD.tileErr='';tFail=0;try{localStorage.setItem('bwBase',b)}catch(e){}MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()};
+MD.TILE=TILE;
 const LAYERS=[
  ['range',0,'fill','rgba(140,120,70,.09)','rgba(200,170,120,.08)'],['urban',0,'fill','rgba(200,125,115,.30)'],['resid',1500,'fill','rgba(205,170,160,.45)'],['forest',1500,'fill','rgba(96,150,84,.38)'],['glacier',0,'fill','rgba(235,245,255,.75)'],
  ['lake',0,'fill','#9cc9ea','#5d93bd'],['water',1500,'fill','#9cc9ea'],
@@ -82,8 +97,9 @@ const LAYERS=[
 class VMap{
   constructor(host,opt){
     this.opt=opt||{};this.host=host;host.classList.add('vmap');
-    host.innerHTML='<canvas></canvas><div class="vm-ctl"><button data-z="i" title="Hineinzoomen" aria-label="Hineinzoomen">+</button><button data-z="o" title="Herauszoomen" aria-label="Herauszoomen">−</button><button data-z="r" title="Auf Inhalt zurücksetzen" aria-label="Zurücksetzen">⟲</button></div><div class="vm-stat"></div><div class="vm-hint" hidden></div><div class="vm-tip" hidden></div><div class="vm-att">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · <a href="#" class="vm-srcl">Quellen</a><span class="vm-srcx" hidden><br>© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)</span></div>';
+    host.innerHTML='<canvas></canvas><div class="vm-ctl"><button data-z="i" title="Hineinzoomen" aria-label="Hineinzoomen">+</button><button data-z="o" title="Herauszoomen" aria-label="Herauszoomen">−</button><button data-z="r" title="Auf Inhalt zurücksetzen" aria-label="Zurücksetzen">⟲</button></div><div class="vm-stat"></div><div class="vm-hint" hidden></div><div class="vm-tip" hidden></div><select class="vm-base" title="Grundkarte" aria-label="Grundkarte">'+Object.keys(TILE).map(k=>'<option value="'+k+'">'+TILE[k].n+'</option>').join('')+'</select><div class="vm-terr" hidden></div><div class="vm-att"><span class="vm-tatt"></span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · <a href="#" class="vm-srcl">Quellen</a><span class="vm-srcx" hidden><br>© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)</span></div>';
     {const a=host.querySelector('.vm-srcl');if(a)a.onclick=e=>{e.preventDefault();e.stopPropagation();const x=host.querySelector('.vm-srcx');x.hidden=!x.hidden;a.textContent=x.hidden?'Quellen':'schliessen'}}
+    {const sb=host.querySelector('.vm-base');if(sb){sb.value=MD.base;sb.onchange=()=>MD.setBase(sb.value);for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])sb.addEventListener(ev,e=>e.stopPropagation())}}
     this.cv=host.querySelector('canvas');this.cx=this.cv.getContext('2d');this.stat=host.querySelector('.vm-stat');this.tip=host.querySelector('.vm-tip');this.pin=null;
     this.bar=document.createElement('div');this.bar.className='vm-bar';this.bar.innerHTML='<button class="vm-more" hidden></button><span class="vm-info note">Karte: ziehen = verschieben · zoomen mit + / −, Doppelklick, Strg/⌘ + Mausrad (oder nach einem Klick in die Karte nur Mausrad) · Handy: zwei Finger · Maus über Station oder Fahrweg = Details · Klick = festhalten mit Link, sonst Höhe und Lufträume am Punkt</span>';
     host.after(this.bar);this.more=this.bar.querySelector('.vm-more');this.info=this.bar.querySelector('.vm-info');
@@ -91,11 +107,19 @@ class VMap{
     MD.maps.add(this);this._bind();
     if(window.ResizeObserver)new ResizeObserver(()=>this.resize()).observe(host);
     if(window.matchMedia)matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{this._reliefKey='';this.draw()});
-    this.resize();
+    this.resize();this._baseUi();
   }
   resize(){const r=this.host.getBoundingClientRect();if(r.width<10||r.height<10)return;const d=Math.min(Math.max(window.devicePixelRatio||1,1.5),3);this.W=r.width;this.H=r.height;this.dpr=d;this.cv.width=Math.round(r.width*d);this.cv.height=Math.round(r.height*d);
     if(this._pendFit){const b=this._pendFit;this._pendFit=null;this.fit(b)}else this.draw();this._settle()}
   /* Projektion */
+  /* Kacheln einer Vorlage zeichnen (Grundkarte oder Wetter-Overlay); zmax begrenzt, darüber wird vergrössert */
+  _tiles(T,alpha){const cx=this.cx,W=this.W,H=this.H,s=this.s,z=clamp(Math.round(Math.log2(s*Math.min(this.dpr||1,2)*360/256)),1,T.max||18),n=2**z,sz=360/n*s,v=this.bounds(),cy=my(this.c.lat);
+    const x0=Math.floor((v.minLon+180)/360*n),x1=Math.floor((v.maxLon+180)/360*n),y0=Math.max(0,Math.floor((180-my(Math.min(85,v.maxLat)))/360*n)),y1=Math.min(n-1,Math.floor((180-my(Math.max(-85,v.minLat)))/360*n));
+    if((x1-x0+1)*(y1-y0+1)>120)return;if(alpha!=null)cx.globalAlpha=alpha;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const xx=((x%n)+n)%n,url=T.u.replace('{s}',T.sub?T.sub[(xx+y)%T.sub.length]:'').replace('{z}',z).replace('{x}',xx).replace('{y}',y),t=tileImg(url);
+      const px=this.X(x/n*360-180),py=(cy-(180-y/n*360))*s+H/2;if(t.ok)cx.drawImage(t.img,Math.floor(px),Math.floor(py),Math.ceil(sz)+1,Math.ceil(sz)+1)}
+    cx.globalAlpha=1}
+  _baseUi(){const sel=this.host.querySelector('.vm-base');if(sel&&sel.value!==MD.base)sel.value=MD.base;const a=this.host.querySelector('.vm-tatt');if(a){const T=TILE[MD.base];a.textContent=T&&T.att?T.att+' · ':''}const e=this.host.querySelector('.vm-terr');if(e){e.textContent=MD.tileErr||'';e.hidden=!MD.tileErr}}
   X(lon){return(lon-this.c.lon)*this.s+this.W/2}
   Yq(y){return(this._cy-y)*this.s+this.H/2}
   Y(lat){return(my(this.c.lat)-my(lat))*this.s+this.H/2}
@@ -243,16 +267,19 @@ class VMap{
   }
   _path(f,close){const q=f.q,cx=this.cx,s=this.s,cl=this.c.lon,cy=this._cy,hw=this.W/2,hh=this.H/2;cx.moveTo((q[1]-cl)*s+hw,(cy-q[0])*s+hh);for(let i=2;i<q.length;i+=2)cx.lineTo((q[i+1]-cl)*s+hw,(cy-q[i])*s+hh);if(close)cx.closePath()}
   _draw(full){
-    const cx=this.cx,W=this.W,H=this.H,s=this.s,dk=dark();if(!this.dpr)return;
+    const TB0=TILE[MD.base],TB=TB0&&TB0.u&&(!TB0.box||(this.c.lat>TB0.box[0]-1&&this.c.lat<TB0.box[1]+1&&this.c.lon>TB0.box[2]-1.5&&this.c.lon<TB0.box[3]+1.5))?TB0:null;
+    const cx=this.cx,W=this.W,H=this.H,s=this.s,dk=dark()&&!TB;if(!this.dpr)return;
     cx.setTransform(this.dpr,0,0,this.dpr,0,0);this._cy=my(this.c.lat);
     cx.fillStyle=dk?'#26303a':'#e9eedf';cx.fillRect(0,0,W,H);
     if(MD.L.landEU){cx.fillStyle=dk?'#1f3a52':'#a9cfe9';cx.fillRect(0,0,W,H);cx.fillStyle=dk?'#26303a':'#e9eedf';cx.beginPath();for(const f of MD.L.landEU)this._path(f,true);cx.fill();cx.strokeStyle=dk?'#4d7fa8':'#6fa5d0';cx.lineWidth=0.8;cx.stroke()}
     else if(MD.landImg){const L=MD.landImg;cx.imageSmoothingEnabled=false;cx.drawImage(L.cv,this.X(L.lon0),this.Yq(L.y1),(L.lon1-L.lon0)*s,(L.y1-L.y0)*s);cx.imageSmoothingEnabled=true}
-    if(full||!this._rel)this._relief();
-    if(this._rel){const r=this._rel;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';cx.drawImage(r.cv,this.X(r.lon0),this.Yq(r.y0),(r.lon1-r.lon0)*s,(r.y0-r.y1)*s)}
+    if(!TB&&(full||!this._rel))this._relief();
+    if(TB)this._tiles(TB);
+    if(!TB&&this._rel){const r=this._rel;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';cx.drawImage(r.cv,this.X(r.lon0),this.Yq(r.y0),(r.lon1-r.lon0)*s,(r.y0-r.y1)*s)}
     const v=this.bounds(),vy0=my(v.minLat),vy1=my(v.maxLat),vis=f=>f.b[1]>=vy0&&f.b[0]<=vy1&&f.b[3]>=v.minLon&&f.b[2]<=v.maxLon;
     const zf=clamp(Math.log2(s/900)*0.22+1,0.75,2.2);cx.lineJoin='round';cx.lineCap='round';
     for(const L of LAYERS){
+      if(TB&&!(TB.keep&&TB.keep.includes(L[0])))continue;
       const fs=MD.L[L[0]];if(!fs||s<L[1]||(L[0]==='range'&&s>700))continue;const col=dk&&L[2]==='fill'&&L[4]?L[4]:L[3];
       if(L[2]==='fill'){cx.fillStyle=col;cx.beginPath();for(const f of fs)if(vis(f))this._path(f,true);cx.fill();if(L[0]==='lake'){cx.strokeStyle='#4f8fc6';cx.lineWidth=0.8;cx.stroke()}}
       else{
@@ -265,7 +292,10 @@ class VMap{
         else if(L[2]==='power'){cx.strokeStyle=dk?'#ff6fae':col;cx.lineWidth=w;cx.setLineDash([10,3,2,3]);cx.stroke();cx.setLineDash([])}
       }
     }
-    this._grid(v,dk);
+    if(!TB)this._grid(v,dk);
+    /* Wetter: Kachel-Overlays (Radar) und weiche Rasterbilder */
+    for(const T of this.ov.tiles||[])this._tiles(T,T.alpha!=null?T.alpha:0.8);
+    for(const I of this.ov.images||[]){const xa=this.X(I.lon0),xb=this.X(I.lon1),ya=this.Y(I.lat1),yb=this.Y(I.lat0);cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';if(I.alpha!=null)cx.globalAlpha=I.alpha;try{cx.drawImage(I.cv,xa,ya,xb-xa,yb-ya)}catch(e){}cx.globalAlpha=1}
     /* Kontrollzonen */
     const labs=[];
     const EU=this.opt.eu&&MD.zonesEU,ZL=EU?MD.zonesEU:MD.zones,ZC={A:['rgba(215,48,39,.13)','#c0392b',[]],P:['rgba(215,48,39,.20)','#a01010',[]],R:['rgba(230,126,34,.12)','#d35400',[6,4]],MIL:['rgba(215,48,39,.16)','#d73027',[]],CTR:['rgba(40,90,200,.12)','#2a5bd7',[7,4]],TMA:['rgba(40,90,200,.05)','#5b7fd9',[3,4]]};
@@ -310,15 +340,15 @@ class VMap{
     if(this.mark){const x=this.X(this.mark.lon),y=this.Y(this.mark.lat);cx.strokeStyle=dk?'#fff':'#000';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-7,y);cx.lineTo(x+7,y);cx.moveTo(x,y-7);cx.lineTo(x,y+7);cx.stroke()}
     /* Beschriftungen: wachsen und rücken mit dem Zoom nach */
     const minS=[0,300,1100,2500,6000],fsz=[13,12,11.5,11,10.5],grow=s>=9000?2:s>=3000?1:0;
-    for(const l of MD.labels){if(l.lat<v.minLat||l.lat>v.maxLat||l.lon<v.minLon||l.lon>v.maxLon)continue;
+    if(!TB||TB.labels)for(const l of MD.labels){if(l.lat<v.minLat||l.lat>v.maxLat||l.lon<v.minLon||l.lon>v.maxLon)continue;
       if(l.max&&s>l.max)continue;let need=l.need!=null?l.need:minS[l.r];if(l.need!=null){}else if(l.k==='peak')need=l.r===0?150:l.r===1?450:3500;else if(l.k==='pass')need=900;else if(l.k==='apt')need=250;if(s<need)continue;
       const x=this.X(l.lon),y=this.Y(l.lat),pk=l.k==='peak'||l.k==='pass';
       if(l.k==='cty'){labs.push({t:l.t,x,y,p:6,center:true,col:dk?'rgba(230,230,230,.75)':'rgba(70,70,70,.72)',font:'600 '+(s<40?11:12.5)+'px system-ui,sans-serif'});continue}
       if(l.k==='rng'){labs.push({t:l.t,x,y,p:9,center:true,col:dk?'#e0c49a':'#7a5a2e',font:'italic 11px system-ui,sans-serif'});continue}
       if(l.k==='lake'){labs.push({t:l.t,x,y,p:15,center:true,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(10.5+grow)+'px system-ui,sans-serif'});continue}
       labs.push({t:l.t,x,y,p:10+l.r*3+(pk?2:0)+(l.src==='live'?4:0),dot:l.k==='pl',tri:l.k==='peak',col:pk?(dk?'#e8c9a0':'#6b3f12'):l.k==='apt'?(dk?'#c9b6ff':'#4a2c8f'):(dk?'#f0f3f7':'#16202c'),font:(l.r<=1&&!pk?'600 ':pk?'italic ':'')+(fsz[Math.min(l.r,4)]+grow)+'px system-ui,sans-serif'})}
-    if(s>=250)for(const l of MD.lakeLab)labs.push({t:l[0],x:this.X(l[2]),y:this.Y(l[1]),p:14,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(11+grow)+'px system-ui,sans-serif',center:true});
-    for(const l of MD.rivLab)if(s>=(l[3]||500))labs.push({t:l[0],x:this.X(l[2]),y:this.Y(l[1]),p:22,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(10.5+grow)+'px system-ui,sans-serif',center:true});
+    if(!TB&&s>=250)for(const l of MD.lakeLab)labs.push({t:l[0],x:this.X(l[2]),y:this.Y(l[1]),p:14,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(11+grow)+'px system-ui,sans-serif',center:true});
+    if(!TB)for(const l of MD.rivLab)if(s>=(l[3]||500))labs.push({t:l[0],x:this.X(l[2]),y:this.Y(l[1]),p:22,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(10.5+grow)+'px system-ui,sans-serif',center:true});
     labs.sort((a,b)=>a.p-b.p);const used=[];cx.textBaseline='alphabetic';
     for(const l of labs){if(l.x<-60||l.x>W+20||l.y<-10||l.y>H+14)continue;cx.font=l.font;const tw=cx.measureText(l.t).width,h=13;
       let bx=l.left?l.x:l.center?l.x-tw/2:l.x+6,by=l.left?l.y:l.center?l.y+4:l.y+4;const box=[bx-2,by-h,bx+tw+2,by+(l.t2?14:3)];
