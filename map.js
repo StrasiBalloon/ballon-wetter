@@ -70,14 +70,14 @@ function hyps(e){if(e<=0)return HYPS[0][1];for(let i=1;i<HYPS.length;i++)if(e<=H
 const dark=()=>window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;
 /* Ebenen: [Art, minS (px je Längengrad), Typ, Stil hell, Stil dunkel] in Zeichenreihenfolge */
 /* ---------- Echte Kartenkacheln (Web-Mercator) als Grundkarte, Vektorkarte bleibt Rückfall ---------- */
-const TILE={vec:{n:'Vektor (schnell, offline)'},
-  topo:{n:'Topografie (OpenTopoMap)',u:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,att:'© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'},
+const TILE={topo:{n:'Topografie (OpenTopoMap) – Standard',u:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,att:'© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'},
   osm:{n:'Strassenkarte (OpenStreetMap)',u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',max:19,att:'© OpenStreetMap-Mitwirkende'},
   sat:{n:'Satellit (Sentinel-2)',u:'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',max:14,att:'Sentinel-2 cloudless 2020 von EOX (Copernicus-Daten)',labels:true,keep:['border']},
   swiss:{n:'Landeskarte Schweiz (swisstopo)',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',max:18,att:'© swisstopo',box:[45.6,48,5.7,10.7]},
+  vec:{n:'Vektor (schnell, offline)'},
   swissimg:{n:'Luftbild Schweiz (swisstopo)',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',max:19,att:'© swisstopo',labels:true,box:[45.6,48,5.7,10.7]}};
 const TC=new Map();let tOk=0,tFail=0;
-try{MD.base=localStorage.getItem('bwBase')||'vec';if(!TILE[MD.base])MD.base='vec'}catch(e){MD.base='vec'}
+try{MD.base=localStorage.getItem('bwBase')||'topo';if(!TILE[MD.base])MD.base='topo'}catch(e){MD.base='topo'}if(typeof Image==='undefined')MD.base='vec';
 function tileImg(url){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:false,bad:false};TC.set(url,t);if(TC.size>900){const k0=TC.keys().next().value;TC.delete(k0)}
   t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;tOk++;MD.redraw()};
   t.img.onerror=()=>{t.bad=true;tFail++;if(tFail>=8&&tOk===0&&MD.base!=='vec'){MD.base='vec';MD.tileErr='Kartenkacheln sind hier nicht erreichbar (z. B. in der Claude-Vorschau gesperrt) – Vektorkarte aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}};
