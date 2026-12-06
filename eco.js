@@ -97,6 +97,7 @@ async function run(){W.newAct&&W.newAct('eco');
   if(ST.busy)return;ST.busy=true;ST.err='';ST.res=null;ST.sel=null;ST.msg='Lade Wind- und Temperaturfeld …';render();
   try{
     const E=SET.eco,S=setup(),T=starts();if(!T.length)throw new Error('Keine Startzeit im gewählten Zeitraum.');
+    try{if(window.BWF&&window.BWF.ensureDemAround)await window.BWF.ensureDemAround(E.lat,E.lon,t=>{ST.msg=t;render()})}catch(e){}
     const fd=Math.min(16,Math.max(8,Math.ceil((Math.max(...T)-Date.now())/864e5)+2));const F=await field(fd);
     if(!F.tt)throw new Error('Temperaturfeld fehlt in der Antwort.');
     let idx=null;try{const BF=window.BWF;ST.msg='Lade Lufträume …';render();await BF.loadAirEU();idx=BF.FG.gas.idx||null}catch(e){}

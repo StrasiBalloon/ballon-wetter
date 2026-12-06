@@ -173,6 +173,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const u=c('32T 412345 5208765'),h=S.box('alp');
    ok(n(c('47.019, 7.656'),[47.019,7.656])&&n(c('47.019N 7.656E'),[47.019,7.656])&&n(c('47°01\'08"N 7°39\'22"E'),[47.0189,7.6561])&&n(c("2'600'000 / 1'200'000"),[46.9511,7.4386],2e-3)&&c("2'600'000 / 1'200'000").fmt==='LV95'&&n(c('600000/200000'),[46.9511,7.4386],2e-3)&&c('600000/200000').fmt==='LV03'
      &&u&&u.fmt==='UTM'&&u.lat>46.8&&u.lat<47.3&&u.lon>7.5&&u.lon<8.2&&!c('Toblach')&&!c('Hasle 3')&&S.lev('grunmatt','grunenmatt')===2&&/data-sbq="alp"/.test(h)&&!/Google/.test(h),'Startplatzsuche: Koordinaten (Dezimal, Grad, DMS, LV95, LV03, UTM), Tippfehler-Ähnlichkeit, Suchfeld ohne Google-Link ('+u.lat.toFixed(3)+', '+u.lon.toFixed(3)+')')}
+  {const F=window.BWF,S=window.BW.SET,c0=S.far.cust;S.far.cust={n:'Albuquerque',lat:35.08,lon:-106.65};const g=F.wGrid();S.far.cust=c0;
+   ok(g.lats[0]<=30.5&&g.lats[g.lats.length-1]>=39.5&&g.lons[0]<-113&&g.lons[g.lons.length-1]>-100.5&&g.lons[g.lons.length-1]<-95&&typeof F.ensureDemAround==='function','Weltweit: Windfeld rund um einen Startplatz ausserhalb Europas (Albuquerque '+g.lats.length+'×'+g.lons.length+')')}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');

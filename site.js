@@ -25,8 +25,14 @@ const J=raw=>B.extractJSON(raw&&raw.rawHtml!=null?raw.rawHtml:raw);
 const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');
 function lev(a,b){const d=[];for(let i=0;i<=a.length;i++){d[i]=[i];for(let j=1;j<=b.length;j++)d[i][j]=i?Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1)):j}return d[a.length][b.length]}
 const omRow=r=>({n:r.name,lat:+r.latitude,lon:+r.longitude,elev:r.elevation,tz:r.timezone,sub:[r.admin2&&r.admin2!==r.name?r.admin2:null,r.admin1,r.country].filter(Boolean).join(', '),src:'Open-Meteo'});
-async function omSearch(q,n){const j=J(await W.scrape('https://geocoding-api.open-meteo.com/v1/search?'+B.qs({name:q,count:n||10,language:'de',format:'json'}),30*864e5,'Ortssuche für einen Ballon-Startplatz'));return((j&&j.results)||[]).map(omRow)}
-async function mbSearch(q){if(!(await W.proxyOK()))return[];try{const j=J(await W.scrape('https://www.meteoblue.com/de/server/search/query3?'+B.qs({query:q,itemsPerPage:10,apikey:'@server'}),30*864e5,'Ortssuche'));
+/* Abruf: ausserhalb von Claude direkt (Open-Meteo erlaubt Browser-Abrufe), sonst bzw. als Ersatz über Zwischenserver/Connector */
+const inClaude=()=>!!(window.claude&&window.claude.use);
+async function getJ(url){let err=null;
+  if(!inClaude()){try{const r=await fetch(url);const t=await r.text();if(r.ok){const j=JSON.parse(t);if(j&&!j.error)return j;err=j&&(j.reason||j.error_message)}else err='HTTP '+r.status}catch(e){err=String(e&&e.message||e)}}
+  const j=J(await W.scrape(url,30*864e5,'Ortssuche für einen Ballon-Startplatz'));if(!j)throw new Error('Antwort der Ortssuche nicht lesbar'+(err?' ('+err+')':''));
+  if(j.error&&!j.results)throw new Error('Ortssuche: '+(j.reason||j.error_message||'Fehler'));return j}
+async function omSearch(q,n){const j=await getJ('https://geocoding-api.open-meteo.com/v1/search?'+B.qs({name:q,count:n||10,language:'de',format:'json'}));return((j&&j.results)||[]).map(omRow)}
+async function mbSearch(q){if(inClaude()||!(await W.proxyOK()))return[];try{const j=J(await W.scrape('https://www.meteoblue.com/de/server/search/query3?'+B.qs({query:q,itemsPerPage:10,apikey:'@server'}),30*864e5,'Ortssuche'));
   return((j&&j.results)||[]).map(r=>({n:r.name,lat:+r.lat,lon:+r.lon,elev:r.asl,tz:r.timezone,sub:[r.admin1,r.country].filter(Boolean).join(', '),src:'meteoblue',dist:r.distance}))}catch(e){return[]}}
 async function search(q){let L=await omSearch(q);
   /* Tippfehler: mit den ersten Buchstaben suchen und nach Ähnlichkeit filtern */

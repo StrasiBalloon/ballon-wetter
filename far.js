@@ -37,7 +37,22 @@ function fuelOpt(F){try{if(!SET.hot||!SET.hot.useFuel||!window.BWE||!window.BWE.
   return{L,res:L*(SET.hot.res||20)/100,T,rate:(Tc,z)=>{const r=window.BWE.rateLh(Tc,z,m,V);return r?r.lh:null}}}catch(e){return null}}
 /* Weitfahrt-Windfeld: Standard um die Schweiz; liegt der Start im Osten (z. B. Toblach), ein Feld bis Ungarn, Kroatien, Bosnien, Albanien und Süditalien */
 const WGRID_E=FINEW?{lats:rngW(38,50.5,0.5),lons:rngW(7,22,1)}:{lats:[38,39.5,41,42.5,44,45.5,47,48.5,50],lons:[7,8.5,10,11.5,13,14.5,16,17.5,19,20.5,22]};
-const wGrid=()=>{const s=wStart();return s.lon>10.5||s.lat<45.6?WGRID_E:WGRID};
+const inG=(G,s,m)=>s.lat>G.lats[0]+m&&s.lat<G.lats[G.lats.length-1]-m&&s.lon>G.lons[0]+m&&s.lon<G.lons[G.lons.length-1]-m,WGD={};
+/* Startplatz ausserhalb Europas: Windfeld rund um den Startplatz (erst geladen, wenn dort gerechnet wird) */
+const wGrid=()=>{const s=wStart();if(inG(WGRID,s,1.5)&&!(s.lon>10.5||s.lat<45.6))return WGRID;if(inG(WGRID_E,s,1.5))return WGRID_E;
+  const k=Math.round(s.lat*2)/2+'|'+Math.round(s.lon*2)/2;if(!WGD[k]){const la=Math.round(s.lat*2)/2,lo=Math.round(s.lon*2)/2,f=1/Math.max(0.35,Math.cos(la*Math.PI/180));
+    WGD[k]=FINEW?{lats:rngW(Math.max(-85,la-5),Math.min(85,la+5),0.5),lons:rngW(lo-7*f,lo+7*f,0.75*f)}:{lats:rngW(Math.max(-85,la-6),Math.min(85,la+6),1.5),lons:rngW(lo-8*f,lo+8*f,2*f)}}return WGD[k]};
+/* Gelände rund um einen Startplatz ausserhalb der eingebauten Raster: einmalig laden (Copernicus DEM über Open-Meteo), im Browser speichern */
+async function ensureDemAround(lat,lon,say){if(B.elev(lat,lon,false)!=null&&B.elev(lat+3,lon,false)!=null&&B.elev(lat-3,lon,false)!=null)return;
+  const la=Math.round(lat),lo=Math.round(lon),id='w'+la+'_'+lo;if(B.DEM.grids.some(g=>g.id===id))return;
+  const f=1/Math.max(0.35,Math.cos(la*Math.PI/180)),G={id,coarse:1,src:'Copernicus DEM 90 m (Open-Meteo), Punkte alle 0,25°',lat0:la-5,lon0:+(lo-7*f).toFixed(3),dlat:0.25,dlon:+(0.35*f).toFixed(4),ny:41,nx:41},N=G.ny*G.nx,key='bw2demW_'+id;
+  let z=null;const c=await idbGet(key);if(c&&c.length===N)z=c;
+  if(!z){z=new Array(N).fill(-999);for(let q=0;q<N;q+=100){const part=[];for(let p=q;p<Math.min(N,q+100);p++)part.push(p);if(say)say('Lade Gelände rund um den Startplatz (einmalig, '+(q/100+1)+' von '+Math.ceil(N/100)+') …');
+      const j=await W.om('https://api.open-meteo.com/v1/elevation?'+B.qs({latitude:part.map(p=>(G.lat0+Math.floor(p/G.nx)*G.dlat).toFixed(3)).join(','),longitude:part.map(p=>(G.lon0+(p%G.nx)*G.dlon).toFixed(3)).join(',')}),30*864e5);
+      if(!j||!j.elevation||j.elevation.length!==part.length)throw new Error('Geländedaten unvollständig');part.forEach((p,n)=>{z[p]=Math.round(j.elevation[n])})}idbSet(key,z)}
+  G.z=z;B.DEM.grids.push(G);B.DEM.ver++;
+  /* Land/Meer ausserhalb der Europa-Maske: Höhe 0 im Copernicus-Gelände = Meer */
+  if(FAR.LAND&&!FAR.LAND.fb)FAR.LAND.fb=(a,b)=>{for(const g of B.DEM.grids){if(!/^w/.test(g.id))continue;const y=Math.round((a-g.lat0)/g.dlat),x=Math.round((b-g.lon0)/g.dlon);if(y>=0&&x>=0&&y<g.ny&&x<g.nx){const v=g.z[y*g.nx+x];return v===-999?null:v>0}}return null}}
 const WPRE={hasle:null,toblach:{n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205}};
 async function weitField(){const G=wGrid();if(!FG.weit.F||FG.weit.Fg!==G){FG.weit.F=await grid(G,WPL,true,null,undefined,undefined,G===WGRID_E?'Weitfahrt Ost':'Weitfahrt');FG.weit.Fg=G}return FG.weit.F}
 function startEval(S,t){return S?B.evalHour(S,t,SET.th):null}
@@ -47,7 +62,7 @@ const wStart=()=>{const c=SET.far.cust;return c&&isFinite(+c.lat)&&isFinite(+c.l
 async function runWeit(){W.newAct&&W.newAct('runWeit');
   const st=FG.weit;if(st.busy)return;st.busy=true;st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa (3 Abrufe) …';renderWeit();
   try{
-    const S0=wStart(),cust=S0.id==='cust',WG=wGrid();if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
+    const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');
     const P=SET.far,idx=ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,P.maxAlt+500)):null,res=[],now=Date.now();
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=Date.parse(S.daily.time[d]+'T12:00:00Z'),su=B.sunTimes(tt,S0.lat,S0.lon);
@@ -377,7 +392,7 @@ function airAlong(r){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};Object.assign(window.BWF,{dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
+const DET={};Object.assign(window.BWF,{ensureDemAround,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));

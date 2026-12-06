@@ -27,7 +27,8 @@ function moonNight(t0,t1,lat,lon){
 /* ---------- Land/Meer (Natural Earth 1:50 m, Seen als Wasser), Raster 0.05° ---------- */
 const LAND={j:null,rows:null};
 function setLand(j){LAND.j=j;LAND.rows=j.rle.map(s=>{const r=new Uint8Array(j.nx);let c=0,v=0;for(const n of s.split(',').map(Number)){if(v)r.fill(1,c,c+n);c+=n;v^=1}return r})}
-function isLand(lat,lon){const j=LAND.j;if(!j)return null;const r=Math.floor((lat-j.lat0)/j.d),c=Math.floor((lon-j.lon0)/j.d);if(r<0||c<0||r>=j.ny||c>=j.nx)return null;return LAND.rows[r][c]===1}
+/* Land/Meer: Europa aus der eingebauten Maske; ausserhalb über das nachgeladene Gelände (Höhe 0 = Meer), sonst unbekannt (null) */
+function isLand(lat,lon){const j=LAND.j;if(j){const r=Math.floor((lat-j.lat0)/j.d),c=Math.floor((lon-j.lon0)/j.d);if(r>=0&&c>=0&&r<j.ny&&c<j.nx)return LAND.rows[r][c]===1}if(LAND.fb)return LAND.fb(lat,lon);return null}
 
 /* ---------- Gasballon: Ballast und Grenzen (Race Control / Flughandbuch NL-STU) ---------- */
 const SIZES=[280,380,510,640,840,1000],MINB={280:30,380:45,510:45,640:60,840:60,1000:75},MAXM={280:319,380:433,510:581,640:729,840:957,1000:1140},TOT={280:102,380:119,510:143,640:165,840:186,1000:140};
@@ -130,7 +131,7 @@ function longSim(F,lat0,lon0,elev0,t0,o){
     const pot=o.pot;for(const c of buck.values()){const pv=pot?pot.at(c.lat,c.lon,c.t):NaN,w3=(c.wn?c.wn.length:0)*3;c.sc=(pv===pv?Math.max(pv,c.d):c.d)-w3;c.sg=c.d-w3}
     beam=B.diversePick([...buck.values()],K,c=>c.sc,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null);
     for(const c of beam){const dur=c.t-t0;if(dur<1800000)continue;
-      if(isLand(c.lat,c.lon)===true&&(o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000)){c.v=landVal(c.d,c.lat,c.lon);if(!best||c.v>best.v)best=c}}
+      if(isLand(c.lat,c.lon)!==false&&(o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000)){c.v=landVal(c.d,c.lat,c.lon);if(!best||c.v>best.v)best=c}}
   }
   if(!best)return{ok:false,t0,why:'keine Landung an Land gefunden'};
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});path.reverse();
