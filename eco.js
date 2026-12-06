@@ -123,21 +123,20 @@ const f0=x=>Math.round(x),hm=W.hm,fDH=W.fDH;
 function render(){
   const el=$('#e-head');if(!el)return;const E=SET.eco,S=setup(),fl=W.fleet().map(b=>b.id);
   const num=(k,l,st,u)=>'<label>'+l+'<input type="number" data-eco="'+k+'"'+(u?' data-u="'+u+'"':'')+' step="'+st+'" value="'+(E[k]==null?'':E[k])+'"></label>';
-  let h='<div class="card"><h2>Eco Flight – Eingaben</h2>'+
+  const SH=window.BWSTEP?window.BWSTEP.head:(n,t)=>'<h3>'+t+'</h3>';
+  let h='<div class="card">'+(window.BWSTEP?window.BWSTEP.box('eco',1):'')+SH(2,'Startort')+
     '<div class="row" style="margin-bottom:6px"><span class="note">Wertung: km Luftlinie pro kg Gas. Start:</span>'+SITES_E.map((s,i)=>'<button data-ecosite="'+i+'">'+esc(s.n)+'</button>').join('')+'</div>'+
     W.pickBox('eco')+
     '<div class="row" style="margin:8px 0"><b>Start:</b> <label>Ort<input type="text" data-eco="name" data-str="1" value="'+esc(E.name)+'" style="width:150px"></label>'+num('lat','Breite',0.001)+num('lon','Länge',0.001)+num('elev','Höhe Startplatz',10,'m')+'</div>'+
-    '<div class="box l0" style="margin:6px 0"><b>Ballon und Gewichte</b> (Reiter Tragkraft): '+esc(S.b.id)+', Brenner '+E.burner+' kg, '+S.wk+'× Worthington + '+S.v70+'× V70'+(S.o2?', Sauerstoff':'')+', Pilot '+f0(+E.pilot||0)+' kg'+(S.pax.length?' + '+S.pax.map(f0).join(' / ')+' kg':'')+' · <a href="#lift" data-ecolift="1">ändern im Reiter Tragkraft</a></div>'+
-    '<div class="grid2">'+num('reserve','Landereserve Gas (%)',5)+
-    num('maxAlt','Höhe max. (MSL)',100,'m')+num('clr','Mindesthöhe über Gelände',25,'m')+num('launchKg','Gas für Aufrüsten/Start (kg)',1)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div>'+
-    '<div class="row" style="margin-top:10px"><b>Wann:</b> <label class="slot"><input type="radio" name="ecomode" data-ecom="days"'+(E.mode!=='date'?' checked':'')+'> Tage voraus</label>'+
+    SH(3,'Zeitraum')+'<div class="row"><b>Wann:</b> <label class="slot"><input type="radio" name="ecomode" data-ecom="days"'+(E.mode!=='date'?' checked':'')+'> Tage voraus</label>'+
     '<label>Tage<select data-eco="days">'+[1,2,3,4,5,6,7].map(x=>'<option'+(x===E.days?' selected':'')+'>'+x+'</option>').join('')+'</select></label>'+num('from','Start ab Sonnenaufgang (h, − = vorher)',0.5)+num('to','bis Sonnenaufgang (h)',0.5)+num('step','alle (min)',15)+
     '<label class="slot"><input type="radio" name="ecomode" data-ecom="date"'+(E.mode==='date'?' checked':'')+'> Datum</label><label>Datum<input type="date" data-eco="date" data-str="1" value="'+esc(E.date||'')+'"></label><label>Startzeit<input type="time" data-eco="time" data-str="1" value="'+esc(E.time||'08:00')+'"></label></div>'+
     '<div class="note">Startmasse '+f0(S.m0)+' kg, Gas bis Reserve '+f0(S.fuelL-S.resL)+' l.</div>'+
+    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('reserve','Landereserve Gas (%)',5)+num('maxAlt','Höhe max. (MSL)',100,'m')+num('clr','Mindesthöhe über Gelände',25,'m')+num('launchKg','Gas für Aufrüsten/Start (kg)',1)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div></details>'+
     '<details style="margin-top:8px"><summary><b>Eichung Gasverbrauch</b> – Referenzfahrt (Faktor '+(CAL/CAL0).toFixed(2)+' gegenüber Tabelle)</summary><div class="grid2" style="margin-top:6px">'+
       ['l|Gas verbraucht (l)|10','h|Fahrzeit (h)|0.25','T|Ø Lufttemperatur (°C)|0.5','z|Ø Höhe (m MSL)|50','climb|Steigen gesamt (m)|100','m|Startmasse (kg)|5','V|Hülle (m³)|10'].map(x=>{const a=x.split('|');return'<label>'+a[1]+'<input type="number" step="'+a[2]+'" data-ecor="'+a[0]+'" value="'+E.ref[a[0]]+'"></label>'}).join('')+
       '</div><div class="note">Geeicht: '+E.ref.h+' h bis leer.</div></details>'+
-    '<div class="row" style="margin-top:8px"><button id="e-run" class="pri"'+(ST.busy?' disabled':'')+'>Eco Flight berechnen</button><span class="note">'+esc(ST.msg||'')+'</span></div>'+(ST.err?'<div class="box l2">'+esc(ST.err)+'</div>':'')+'</div>';
+    SH(4,'Berechnen')+'<div class="row"><button id="e-run" class="pri"'+(ST.busy?' disabled':'')+'>Eco Flight berechnen</button><span class="note">'+esc(ST.msg||'')+'</span></div>'+(ST.err?'<div class="box l2">'+esc(ST.err)+'</div>':'')+'</div>';
   if(ST.res){const ok=ST.res.filter(r=>r.ok).sort((a,b)=>b.score-a.score),bst=ok[0];
     const R=E.score==='ratio';
     h+='<div class="card"><h2>Beste Fahrt (Wertung: Luftlinie pro kg Gas)</h2>'+(bst?'<div class="hero l0 clk" data-ei="'+bst.i+'"><div class="big">Start '+fDH(bst.t0)+' – '+(R?bst.kmkg.toFixed(2)+' km/kg · ':'')+f0(bst.dist)+' km in '+hm(bst.dur)+'</div><div class="note">Landung '+fDH(bst.end.t)+' bei '+esc(window.BWF.placeTxt(bst.end.lat,bst.end.lon))+' · verbraucht '+f0(bst.kg)+' kg Gas ('+f0(bst.fuelUsed)+' l'+(R?' + '+E.launchKg+' kg Start':'')+'), Rest '+f0(bst.fuelLeft)+' l · Ø Luft '+bst.avgT.toFixed(1)+' °C, Ø '+f0(bst.avgLh)+' l/h · Hülle max. '+f0(bst.maxTe)+' °C · '+(bst.byFuel?'Ende durch Gasvorrat':E.night?'Ende: beste Landung (Gas reicht weiter)':'Ende durch Tageslicht/Landung')+(bst.warns.length?'<br>Freigabezonen: '+esc(bst.warns.slice(0,3).join(', ')):'')+'</div></div>':'<div class="box l2">Keine mögliche Fahrt.</div>');

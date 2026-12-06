@@ -44,7 +44,7 @@ globalThis.claude={use:async n=>n==='mcp'?{callTool:async function CT(srv,tool,a
   const j=m(a.url);const sh=o=>{if(o.hourly){const t0=Date.UTC(2026,10,30),d=Math.floor((now-t0)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
   (Array.isArray(j)?j:[j]).forEach(sh);return{payload:{rawHtml:'<html><body><pre>'+JSON.stringify(j)+'</pre></body></html>'}}}}:{save:async o=>{globalThis._saved=o}}};
 globalThis.OA=require('../oa.js');
-for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js','log.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
+for(const f of['net.js','core.js','map.js','strasi.js','farcore.js','app.js','far.js','alps.js','setup.js','eco.js','nach.js','fog.js','praxis.js','land.js','log.js','step.js'])vm.runInThisContext(fs.readFileSync('../'+f,'utf8'),{filename:f});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   await wait(1500);const W=globalThis.BW,Am=globalThis.BWA,MD=globalThis.MapData,$=s=>els[s];
@@ -163,6 +163,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const S=window.BW.SET;S.far.cust={n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205};const g1=F.wGrid();S.far.cust=null;const g0=F.wGrid();
    ok(/☾ SU \d\d:\d\d/.test(s)&&/☀ SA \d\d:\d\d/.test(s)&&/<title>Nacht /.test(s)&&/<title>Dämmerung /.test(s)&&g1===F.WGRID_E&&g0===F.WGRID,'Tag/Nacht im Profil; Weitfahrt ab Toblach mit Windfeld Ost')}
   {const s=window.BWA.southOf;ok(s(46.7335,12.2205)&&!s(47.019,7.656)&&s(45.46,9.19)&&s(41.92,8.74)&&!s(47.37,8.54)&&s(46.05,14.5)&&!s(47.27,11.39)&&s(40.0,9.0)&&!s(45.2,5.7),'Alpen: Landegebiet südlich des Hauptkamms (Toblach, Mailand, Korsika, Ljubljana ja – Hasle, Zürich, Innsbruck, Grenoble nein)')}
+  {const W=window.BW,S=W.SET,ah=document.querySelector('#a-head').innerHTML,gh=document.querySelector('#g-head').innerHTML,wh=document.querySelector('#w-head').innerHTML;
+   const n0=S.lift.pax;const sel=document.createElement('select');sel.dataset.ls='n';sel.value='3';sel.closest=q=>q==='[data-lskind]'?{dataset:{lskind:'std'}}:null;
+   document.dispatchEvent?0:0;
+   ok(/data-lskind="std"/.test(ah)&&/data-ls="ball"/.test(ah)&&/data-ls="va"/.test(ah)&&/data-lskind="gas"/.test(gh)&&/data-ls="ballast"/.test(gh)&&/data-fprog="1"/.test(wh)&&/6\. Toblach/.test(wh)&&/data-fnight="1"/.test(wh)&&/Weitere Einstellungen/.test(ah+gh)&&/stephd/.test(ah),'Schritt für Schritt: Ballon/Ladung per Auswahl in Alpen, Weitfahrt, Eco, Gas; Weitfahrt-Programm 1–6 und Nachtfahrt ja/nein')}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
@@ -241,7 +245,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const srcs=Object.keys(W0.LIFT.src);window.BWS.render();const lm=document.querySelector('#l-main').innerHTML;
    W0.SET.lift.src='eco';window.BWS.render();const le=document.querySelector('#l-main').innerHTML;W0.SET.lift.src='auto';window.BWS.render();
    const eh=document.querySelector('#e-head').innerHTML;
-   ok(/Tragkraft für diese Fahrt/.test(wd)&&/Tragkraft für diese Fahrt/.test(ed)&&srcs.includes('weit')&&srcs.includes('eco')&&/Modell der Berechnung/.test(lm)&&/data-eco="pilot"/.test(le)&&/Eco Flight/.test(le)&&/Reiter Tragkraft/.test(eh)&&!/data-eco="pilot"/.test(eh)&&!/NaN|undefined/.test(lm+le+wd),
+   ok(/Tragkraft für diese Fahrt/.test(wd)&&/Tragkraft für diese Fahrt/.test(ed)&&srcs.includes('weit')&&srcs.includes('eco')&&/Modell der Berechnung/.test(lm)&&/data-eco="pilot"/.test(le)&&/Eco Flight/.test(le)&&/data-lskind="eco"/.test(eh)&&/data-ls="wk"/.test(eh)&&!/data-eco="pilot"/.test(eh)&&!/NaN|undefined/.test(lm+le+wd),
      'Tragkraft automatisch aus gerechneten Fahrten: Quellen '+srcs.join(',')+', Eco-Ladung im Reiter Tragkraft')}
   {const W0=globalThis.BW;W0.ST.limit={until:Date.now()+300000,max:10};W0.limitBox();const lb=document.querySelector('#limitbox').innerHTML,u=W0.ppUrl(10);delete W0.ST.limit;
    const e=W0.errText({code:'limit',wait:240});
