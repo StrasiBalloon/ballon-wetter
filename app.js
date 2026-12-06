@@ -704,7 +704,7 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
       const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderKeys();return}
 });
 function renderRegion(){if(ST.surf&&ST.surf.length&&!ST.surf.some(x=>x.id===Q.site))Q.site=ST.surf.some(x=>x.id==='hasle')?'hasle':ST.surf[0].id;
-  for(const f of[renderHead,renderFog,renderTraj,function renderMeteo(){if(window.BWM)window.BWM.region()},renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
+  for(const f of[renderHead,renderTraj,renderFog,function renderMeteo(){if(window.BWM)window.BWM.region()},renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
 function outsideBox(){return''}
 function renderFog(){const el=$('#r-fog');if(!el)return;if(!ST.surf||!window.BWFOG){el.innerHTML='';return}const S=S1(Q.site);
   try{el.innerHTML=S?window.BWFOG.html(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):''}catch(e){el.innerHTML='<div class="card"><h2>Nebel</h2><div class="box l1">Nebelauswertung fehlgeschlagen: '+esc(e.message||String(e))+'</div></div>'}}
@@ -810,9 +810,9 @@ function renderTraj(){
     foot='<div class="note" style="margin-top:6px">Nach '+Q.dur+' min ('+(prim?prim.n+', räumliches Windfeld':'Punktwind am Startplatz')+'): '+lines.map((l,i)=>{const e=l.pts[l.pts.length-1],d=B.dist(S.lat,S.lon,e.lat,e.lon);return'+'+offs[i]+' m → '+d.toFixed(1)+' km'+(d>=1?' nach '+B.rose(B.bearing(S.lat,S.lon,e.lat,e.lon)):'')}).join(' · ')+'</div>';
   }
   lines.forEach(l=>{l.pts.forEach(p=>all.push(p));const e=l.pts[l.pts.length-1];if(prim&&!prim.F.single&&B.fieldOutside(prim.F,e.lat,e.lon))out=true});
+  ST.gpxR={site:S.id,name:'Trajektorien '+S.n.split(' (')[0]+' '+fDay(t0)+' '+fHM(t0),t0,tracks:lines.map(l=>({name:l.label,path:l.pts.map(q=>({lat:q.lat,lon:q.lon,alt:q.alt!=null?q.alt:q.z!=null?q.z:l.z!=null?l.z:S.elev,t:t0+(q.min||0)*60000}))}))};
   lines.forEach(l=>{l.t0=t0});const FGo=window.BWFOG?window.BWFOG.cellsFor(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):null;if(FGo){const dk=FGo.circle.km/111;all.push({lat:S.lat+dk,lon:S.lon},{lat:S.lat-dk,lon:S.lon})}
-  if(mapR)mapR.setOverlay({lines,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}],cells:FGo?FGo.cells:null,circle:FGo?FGo.circle:null},window.boundsOf(all,0.07,0.3),S.id+'|'+S.lat+(FGo?'|fog':''));
-  ST.gpxR={name:'Trajektorien '+S.n.split(' (')[0]+' '+fDay(t0)+' '+fHM(t0),t0,tracks:lines.map(l=>({name:l.label,path:l.pts.map(q=>({lat:q.lat,lon:q.lon,alt:q.alt!=null?q.alt:q.z!=null?q.z:l.z!=null?l.z:S.elev,t:t0+(q.min||0)*60000}))}))};
+  if(mapR)mapR.setOverlay({lines,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}].concat(FGo&&FGo.marks||[]),cells:FGo?FGo.cells:null,circle:FGo?FGo.circle:null},window.boundsOf(all,0.07,0.3),S.id+'|'+S.lat+(FGo?'|fog':''));
   let f='<div class="row" style="margin:6px 0"><button class="pri" data-gpxr="1">⬇ GPX speichern ('+lines.length+' Spur'+(lines.length===1?'':'en')+')</button><span class="note" id="r-gpxm"></span></div><div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
   if(out)f+='<div class="box l1">Mindestens eine Trajektorie verlässt das geladene Windfeld (±'+regGrid().ext+' km um den Startplatz); dahinter ist der Wind des Rasterrands eingefroren.</div>';
   if(hasP){const sh=B.shear(P,clamp(Math.round((t0-P.t[0])/3600000),0,P.t.length-1));f+='<div class="note">Richtungsscherung Boden–1500 m: '+Math.round(sh)+'°'+(sh>=100?' – Boxfahrt/Rückkehr Richtung Startplatz denkbar.':'.')+'</div>'}

@@ -59,9 +59,25 @@ function analyse(S,ev){
   for(let t=ev.start;t<=ev.start+10*3600000;t+=3600000){if(worst(P0,[t],S.elev).lv===0){clearAt=t;break}}
   return{cells,F,site:worst(P0,ts,S.elev),top:med(tops),topLo:q(tops,.25),topHi:q(tops,.75),base:med(bases),nFog:cells.filter(c=>c.lv===2).length,n:cells.length,
     alts,free:Object.values(dirs).sort((a,b)=>a.d-b.d).slice(0,4),clearAt}}
+/* Landeraum: Endpunkte der Trajektorien des gewählten Starts. Schätzung, wie sicher dort nebelfrei gelandet werden kann. */
+function landing(S,A){const G=W.ST.gpxR;if(!G||G.site!==S.id||!G.tracks||!G.tracks.length||!A||!A.F||!A.F.P)return null;
+  const ends=G.tracks.map(t=>t.path[t.path.length-1]).filter(Boolean);if(!ends.length)return null;const t=Math.max(...ends.map(e=>e.t)),ts=[Math.floor(t/36e5)*36e5,Math.floor(t/36e5)*36e5+36e5];
+  const lat=ends.reduce((a,e)=>a+e.lat,0)/ends.length,lon=ends.reduce((a,e)=>a+e.lon,0)/ends.length,far=ends.filter(e=>B.dist(S.lat,S.lon,e.lat,e.lon)>R_KM+5).length;
+  const near=A.F.P.filter(P=>ends.some(e=>B.dist(e.lat,e.lon,P.lat,P.lon)<=9));if(!near.length||far>ends.length/2)return{lat,lon,t,p:null,n:0,out:true};
+  let free=0,knapp=0;for(const P of near){const f=worst(P,ts);if(f.lv===0)free++;else if(f.lv===1)knapp++}
+  const fr=(free+0.5*knapp)/near.length,p=Math.round(Math.max(5,Math.min(90,8+82*fr))/5)*5;return{lat,lon,t,p,n:near.length,free,knapp,ends:ends.length}}
+/* Nebelstart Schweiz: VRV-L Art. 24 (Untergrenze höchstens 200 m über dem Startplatz, Schicht höchstens 300 m dick, darüber Sichtflugbedingungen, nur Luftraum G), Art. 29 (Transponder), VABFP Art. 53 (Berechtigung) */
+function legal(S,ev,A){const f=A.site,el=S.elev||0,baseAgl=f.ground||f.base==null?0:Math.max(0,f.base-el),thick=f.top!=null?Math.max(0,f.top-Math.max(f.base||el,el)):null;
+  const mid=ev.idx&&S.h.cloud_cover_mid?Math.max(...ev.idx.map(i=>S.h.cloud_cover_mid[i]||0)):null;
+  let zone=null;try{const top=f.top!=null?f.top:el+500;for(const z of(window.MapData&&window.MapData.zonesAll)||[]){if(!z.b||S.lat<z.b[0]||S.lat>z.b[1]||S.lon<z.b[2]||S.lon>z.b[3]||!B.pip(z.pts,S.lat,S.lon))continue;const fl=(+z.f||0)+(+z.fa===1?el:0);if(fl<=top+50&&(/^[A-D]$/.test(z.cl||'')||/CTR|TMA|CTA/.test(z.ty||''))){zone=z;break}}}catch(e){}
+  const c=[{t:'Untergrenze höchstens 200 m über dem Startplatz',v:'≈ '+r10(baseAgl)+' m',ok:baseAgl<=200},
+    {t:'Nebelschicht höchstens 300 m dick',v:thick!=null?'≈ '+r10(thick)+' m':'Obergrenze im Modell nicht erkennbar',ok:thick!=null?thick<=300:false},
+    {t:'Über dem Nebel Sichtflugbedingungen',v:f.deep?'keine klare Obergrenze':mid!=null?'mittelhohe Wolken '+Math.round(mid)+' %':'–',ok:!f.deep&&(mid==null||mid<50)},
+    {t:'Luftraum Klasse G bis über den Nebel',v:zone?zone.n+' beginnt darunter':'keine Kontrollzone über dem Startplatz',ok:!zone}];
+  return{c,ok:c.every(x=>x.ok)}}
 function cellsFor(S,ev){if(!S||!ev||!risk(ev))return null;const A=analyse(S,ev);if(!A||!A.cells)return null;const G=A.F.G;
-  return{cells:A.cells.map(c=>({lat:c.lat,lon:c.lon,dlat:G.dl,dlon:G.dn,color:c.lv===2?'rgba(120,120,130,.42)':c.lv===1?'rgba(230,170,40,.30)':'rgba(30,150,80,.26)'})),
-    circle:{lat:S.lat,lon:S.lon,km:R_KM}}}
+  return{cells:A.cells.map(c=>({lat:c.lat,lon:c.lon,dlat:G.dl,dlon:G.dn,color:c.lv===2?'rgba(150,156,168,.68)':c.lv===1?'rgba(235,175,45,.40)':'rgba(30,160,85,.16)'})),
+    circle:{lat:S.lat,lon:S.lon,km:R_KM},marks:(()=>{const L=landing(S,A);return L&&L.p!=null?[{lat:L.lat,lon:L.lon,kind:'land',color:L.p>=70?'#18864b':L.p>=40?'#d49a00':'#cf2e22',label:'Landeraum '+W.fHM(L.t)+': nebelfrei ca. '+L.p+' %'}]:[]})()}}
 function html(S,ev){
   if(!S||!ev)return'';
   if(!risk(ev))return'<div class="note" style="margin:4px 2px 10px">Nebel '+W.fDay(ev.start)+' '+(W.Q.win==='am'?'Morgen':'Abend')+': keine Nebelgefahr.</div>';
@@ -79,9 +95,11 @@ function html(S,ev){
       (A.top!=null?' · Nebelobergrenze ≈ <b>'+r10(A.top)+' m ü. M.</b>'+(A.topHi-A.topLo>=60?' ('+r10(A.topLo)+'–'+r10(A.topHi)+' m)':''):(A.nFog?' · flacher Bodennebel (≈ 100 m dick)':''))+
       (A.base!=null&&A.base>(S.elev||0)+30?' · Basis ≈ '+r10(A.base)+' m ü. M.':'')+
       (f.lv>0&&A.clearAt&&A.clearAt>ev.start?' · frei ab ≈ '+hm(A.clearAt):f.lv>0&&!A.clearAt?' · löst sich bis Mittag kaum auf':'')+'</div>';
-    if(f.lv===2&&!f.above){const sh=(A.n-A.nFog)/Math.max(1,A.n),thick=A.top!=null?Math.max(0,A.top-(S.elev||0)):null,nx=A.free[0],lv=sh>=0.4?1:sh>=0.15?1:2;
-      h+='<div class="box l'+lv+'"><b>Nebeldurchstoss: '+(sh>=0.4?'möglich':sh>=0.15?'knapp':'nicht vertretbar')+'</b> · '+(thick!=null?'Schicht über dem Startplatz ≈ '+r10(thick)+' m dick · ':'')+
-        (sh>=0.15?'nebelfreier Landeraum vorhanden: '+(A.n-A.nFog)+' von '+A.n+' Punkten'+(nx?', nächster '+nx.d.toFixed(0)+' km '+B.rose(nx.b):'')+(sh<0.4?' – wenig Auswahl, Fahrtrichtung genau prüfen':'')+'. Vor dem Start mit Webcam oder Station bestätigen, dass der Landeraum in Fahrtrichtung frei ist.':'im Umkreis von '+R_KM+' km fast alles im Nebel – keine sichere nebelfreie Landung.')+'</div>'}
+    if(f.lv>=1&&!f.above){const Lg=legal(S,ev,A),Ld=landing(S,A),pl=Ld&&Ld.p!=null?Ld.p:null,lv=!Lg.ok?2:pl==null?1:pl>=70?0:pl>=40?1:2;
+      h+='<div class="box l'+lv+'"><b>Nebelstart (Durchstoss): '+(!Lg.ok?'nach den Vorgaben nicht zulässig':pl==null?'zulässig, Landeraum noch offen':pl>=70?'zulässig, nebelfreie Landung wahrscheinlich':pl>=40?'zulässig, nebelfreie Landung unsicher':'zulässig, aber Landeraum voraussichtlich im Nebel')+'</b>'+
+        '<div class="fogchk">'+Lg.c.map(x=>'<div><span class="'+(x.ok?'fok':'fno')+'">'+(x.ok?'✔':'✘')+'</span> '+esc(x.t)+': <b>'+esc(x.v)+'</b></div>').join('')+'</div>'+
+        (Ld?(Ld.p!=null?'<div class="fogp"><b>Nebelfreie Landung: ca. '+Ld.p+' %</b> · Landeraum der Trajektorien um '+hm(Ld.t)+': '+Ld.free+' von '+Ld.n+' Rasterpunkten frei'+(Ld.knapp?', '+Ld.knapp+' knapp':'')+'</div>':'<div class="fogp">Landeraum liegt ausserhalb des Nebelrasters ('+R_KM+' km) – Nebel dort nicht geprüft.</div>'):'<div class="fogp">Landeraum: erst sichtbar, wenn die Trajektorien gerechnet sind.</div>')+
+        '<div class="note">Vorgaben: VRV-L Art. 24 und 29, VABFP Art. 53. Zusätzlich nötig: Nebelstartberechtigung, Transponder Mode S, Abflugverfahren nach Luftfahrthandbuch. Die Prozentzahl ist eine Schätzung aus einem Modell; Hochnebel wird oft unterschätzt – Webcams und Stationen im Landeraum prüfen.</div></div>'}
     h+='<div class="note">Nebelfrei: '+(A.n-A.nFog)+' von '+A.n+' Punkten im Umkreis '+R_KM+' km. Karte: grün = frei, gelb = knapp, grau = Nebel.</div>';
   }
   if(A.alts.length)h+='<div class="tw"><table><tr><th></th><th>Startplatz im Umkreis</th><th>Distanz</th><th>Höhe</th><th>Nebel</th><th>Fenster</th></tr>'+
@@ -91,5 +109,5 @@ function html(S,ev){
   if(A.free.length&&f.lv>0)h+='<div class="note"><b>Nebelfreie Gebiete:</b> '+A.free.map(c=>{const p=place(c.lat,c.lon);return(p?esc(p)+' ':'')+'('+c.d.toFixed(0)+' km '+B.rose(c.b)+', '+Math.round(c.elev)+' m'+(c.above?', über dem Nebel':'')+')'}).join(' · ')+'</div>';
   h+='<div class="note">Modelle unterschätzen Hochnebel oft – Webcams und Stationen prüfen.</div></div>';
   return h}
-window.BWFOG={risk,layer,load,analyse,cellsFor,html,grid,url,R_KM,FOG};
+window.BWFOG={landing,legal,risk,layer,load,analyse,cellsFor,html,grid,url,R_KM,FOG};
 })();
