@@ -154,6 +154,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      &&S.gas.volume===1050&&F.maxBallast(S.gas)===Math.round(1300-210-S.gas.crew*77-10),'Eigene Ballone: Heissluft und Gas anlegen, Werte fliessen in die Rechnung '+JSON.stringify([b.vol,b.own,b.gas,W.fleet().length,/data-fname="Test-Ballon"/.test(lh),/Neuer Heissluftballon/.test(lh),/Neuer Gasballon/.test(lh),/data-gbname="Test-Gas"/.test(lh),S.gas.volume,F.maxBallast(S.gas)]));
    S.hot.custom=[];S.lift.ball='M-120';S.gas.balloons=S.gas.balloons.filter(x=>x.id!=='Test-Gas');S.gas.ball=null;window.BWF.gasApply()}
   {const W=window.BW,d=new Date().toISOString().slice(0,10);ok(W.omStale({hourly:{time:['2026-12-04T00:00']}},'https://api.open-meteo.com/v1/forecast?x')>0&&!W.omStale({daily:{time:[d]}},'u')&&!W.omStale([{hourly:{time:[d+'T00:00']}}],'u')&&!W.omStale({hourly:{time:['2020-01-01T00:00']}},'u?past_days=3'),'Veraltete Prognose (alter Speicher) wird erkannt')}
+  {const F=window.BWF,t0=Date.now(),P=[0,1,2,3,4,5,6].map(i=>({lat:46.9+i*0.1,lon:7.6+i*0.05,t:t0+i*30*60000,alt:i===0||i===6?500:1000+i*300,M:1000-i*20}));
+   const lev=[{z:1000,T:2},{z:2000,T:-4},{z:3000,T:-10}],wx=[{p:P[0],lev,t2:5,elev:500,w:3,gu:6,wd10:90,cl:20,vis:20000,pr:0},{p:P[6],lev,t2:7,elev:450,w:8,gu:15,wd10:270,cl:60,vis:8000,pr:0}];
+   const H=F.tripSum({kind:'hot',path:P,t0,dist:60,site:{n:'Hasle'}},wx,'#a-detail'),G=F.tripSum({kind:'gas',path:P,t0,dist:60,site:{n:'Gladbeck'}},wx,'#g-detail');
+   ok(/Zusammenfassung/.test(H)&&/Ø <b>\d+ m<\/b>/.test(H)&&/min\. \d+ m · max\. 2500 m/.test(H)&&/Ø <b>\d+ km\/h<\/b>/.test(H)&&/Wetter Landung/.test(H)&&/8\/15 km\/h aus W/.test(H)&&/Gas \(Propan\)/.test(H)&&/je Drittel: 1\. [\d.]+ l\/min/.test(H)&&!/NaN|undefined/.test(H)
+     &&/Ballast<\/th><td>gesamt <b>120 kg<\/b>/.test(G)&&/kg\/min/.test(G),'Fahrt-Zusammenfassung: Start, Höhe, Fahrt, Landung, Gas/Ballast je Drittel')}
+  {const F=window.BWF,d=new Date();d.setUTCHours(12,0,0,0);const P=Array.from({length:25},(_,i)=>({lat:51.5,lon:7,t:d.getTime()+i*3600000}));const s=F.dnBands(P,t=>(t-P[0].t)/1e5,0,100);
+   const S=window.BW.SET;S.far.cust={n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205};const g1=F.wGrid();S.far.cust=null;const g0=F.wGrid();
+   ok(/☾ SU \d\d:\d\d/.test(s)&&/☀ SA \d\d:\d\d/.test(s)&&/<title>Nacht /.test(s)&&/<title>Dämmerung /.test(s)&&g1===F.WGRID_E&&g0===F.WGRID,'Tag/Nacht im Profil; Weitfahrt ab Toblach mit Windfeld Ost')}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
