@@ -153,6 +153,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(b.vol===2600&&b.own&&b.gas==='M120'&&W.fleet().length===6&&/data-fname="Test-Ballon"/.test(lh)&&/Neuer Heissluftballon/.test(lh)&&/Neuer Gasballon/.test(lh)&&/data-gbname="Test-Gas"/.test(lh)
      &&S.gas.volume===1050&&F.maxBallast(S.gas)===Math.round(1300-210-S.gas.crew*77-10),'Eigene Ballone: Heissluft und Gas anlegen, Werte fliessen in die Rechnung '+JSON.stringify([b.vol,b.own,b.gas,W.fleet().length,/data-fname="Test-Ballon"/.test(lh),/Neuer Heissluftballon/.test(lh),/Neuer Gasballon/.test(lh),/data-gbname="Test-Gas"/.test(lh),S.gas.volume,F.maxBallast(S.gas)]));
    S.hot.custom=[];S.lift.ball='M-120';S.gas.balloons=S.gas.balloons.filter(x=>x.id!=='Test-Gas');S.gas.ball=null;window.BWF.gasApply()}
+  {const W=window.BW,d=new Date().toISOString().slice(0,10);ok(W.omStale({hourly:{time:['2026-12-04T00:00']}},'https://api.open-meteo.com/v1/forecast?x')>0&&!W.omStale({daily:{time:[d]}},'u')&&!W.omStale([{hourly:{time:[d+'T00:00']}}],'u')&&!W.omStale({hourly:{time:['2020-01-01T00:00']}},'u?past_days=3'),'Veraltete Prognose (alter Speicher) wird erkannt')}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');

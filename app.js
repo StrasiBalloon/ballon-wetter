@@ -185,6 +185,7 @@ async function scrapeOutside(url,maxAge){
     let lim=null;
     try{const r=await outSlot(()=>fetch('/api/get?url='+encodeURIComponent(url),{headers:{'x-bw-act':ST.act||('p'+Math.floor(Date.now()/600000))}}));const t=await r.text(),swr=r.headers.get('x-bw-sw');
       if(swr==='login'||((r.status===401||r.status===403)&&/cloudflareaccess|Access/i.test(t))){ST.proxyErr='Anmeldung abgelaufen';throw{code:'login',message:'Cloudflare-Anmeldung abgelaufen'}}
+      if(swr==='cache'&&navigator.onLine===false)return{rawHtml:t};
       if(swr){ST.proxyErr='Zwischenserver nicht erreichbar ('+swr+')'}
       else if(r.status===429&&/"code":"limit"/.test(t)){let j={};try{j=JSON.parse(t)}catch(_){}ST.limit={until:Date.now()+(+j.wait||600)*1000,max:j.max||10};limitBox();lim={code:'limit',message:j.reason||'Abrufgrenze erreicht',wait:j.wait}}
       else{const rl=r.headers.get('x-bw-rl');if(rl)ST.rl=rl;
@@ -346,10 +347,13 @@ async function omBudget(url){
 }
 function omUrl(url){if(!SET.omKey)return url;try{const u=new URL(url);if(u.hostname!=='api.open-meteo.com')return url;u.hostname='customer-api.open-meteo.com';u.searchParams.set('apikey',SET.omKey);return u.toString()}catch(e){return url}}
 const mem=new Map(),TTL=40*60000;
+/* Prognose veraltet? Eine Open-Meteo-Prognose beginnt heute 00 Uhr. Liegt der erste Zeitpunkt mehr als 36 h zurück, stammt sie aus einem alten Speicher. */
+function omStale(j,url){if(/past_days|historical|start_date/.test(url))return 0;const a=Array.isArray(j)?j[0]:j,t=a&&((a.hourly&&a.hourly.time)||(a.daily&&a.daily.time));if(!t||!t.length)return 0;
+  const f=Date.parse(String(t[0]).length<=10?t[0]+'T00:00:00Z':t[0]+'Z');return f&&Date.now()-f>36*3600000?f:0}
 function om(url,ttl,label){
   if(label&&window.BWNET)window.BWNET.hint(url,label);ttl=ttl||TTL;const c=mem.get(url);if(c&&Date.now()-c.t<ttl)return c.p;
   const p=(async()=>{
-    const s=LS.get('bw2c|'+url);let old=null,oldT=0;if(s){const i=s.indexOf('|'),t=+s.slice(0,i);try{old=JSON.parse(s.slice(i+1));oldT=t}catch(e){}if(old&&Date.now()-t<ttl)return old}
+    const s=LS.get('bw2c|'+url);let old=null,oldT=0;if(s){const i=s.indexOf('|'),t=+s.slice(0,i);try{old=JSON.parse(s.slice(i+1));oldT=t}catch(e){}if(old&&Date.now()-t<ttl&&!omStale(old,url))return old}
     let raw;try{for(let k=0;;k++){const u=omUrl(url);await omBudget(u);raw=await qGen(()=>scrape(u,k?0:600000,'Open-Meteo Wetterdaten für ein Ballonfahrt-Planungstool abrufen'));
         /* Open-Meteo-Limit: Minutenlimit → warten und neu versuchen; Stunden-/Tageslimit → klar melden */
         const jj=B.extractJSON(raw);
@@ -360,7 +364,10 @@ function om(url,ttl,label){
     catch(e){/* Connector nicht erreichbar: höchstens 12 h alte gespeicherte Daten weiterverwenden und das deutlich anzeigen */
       if(old&&Date.now()-oldT<12*3600000){ST.stale=Math.min(ST.stale||Infinity,oldT);const b=$('#stale');if(b){b.hidden=false;b.textContent='Achtung: Der Connector ist gerade nicht erreichbar ('+String((e&&e.message)||e).slice(0,80)+'). Angezeigt werden gespeicherte Daten von '+fDH(ST.stale)+'.'}return old}
       throw e}
-    const j=B.extractJSON(raw);
+    let j=B.extractJSON(raw);
+    if(j&&!j.error&&omStale(j,url)){/* alte Antwort aus einem Zwischenspeicher: einmal ganz frisch holen */
+      try{const r2=await scrape(omUrl(url),0,'Open-Meteo Wetterdaten frisch abrufen');const j2=B.extractJSON(r2);if(j2&&!j2.error)j=j2}catch(e){}
+      const f=omStale(j,url);if(f)throw{code:'stale',message:'Wetterdaten veraltet (Stand '+fDay(f)+') – frische Daten gerade nicht abrufbar'}}
     if(j==null)throw{code:'parse',message:'Antwort enthielt keine Wetterdaten'+(raw&&raw.uris&&raw.uris.length?' (der Connector lieferte nur einen Verweis '+raw.uris[0]+' ohne Inhalt)':'')+'. Antwortform: '+String(raw&&raw.shape||shapeOf(raw)).slice(0,220)};
     if(j.error===true)throw{code:'om',message:j.reason||'Open-Meteo-Fehler'};
     const str=JSON.stringify(j);if(str.length<700000)LS.set('bw2c|'+url,Date.now()+'|'+str);
@@ -372,6 +379,7 @@ function om(url,ttl,label){
 function relogin(){try{const k='bw_relogin',l=+sessionStorage.getItem(k)||0;if(Date.now()-l<600000||document.hidden)return;sessionStorage.setItem(k,String(Date.now()));setTimeout(()=>location.reload(),1500)}catch(_){}}
 function errText(e){
   const c=e&&e.code,m=String((e&&(e.message||e.text))||e||'');
+  if(c==='stale')return m+'. Netz und Anmeldung prüfen.';
   if(c==='login')return'Anmeldung abgelaufen – die Seite lädt neu, danach bei Cloudflare neu anmelden.';
   if(c==='om'&&/^offline$/.test(m))return'Keine Verbindung zum Server – Netz prüfen.';
   if(c==='limit')return'Pause nötig: '+((ST.proxy&&ST.proxy.limit)||10)+' Datenabrufe in 10 Minuten erreicht – neue Wetterdaten wieder in '+Math.max(1,Math.ceil((+e.wait||600)/60))+' min. Oder das Tool mit einer PayPal-Spende unterstützen (Hinweis oben).';
@@ -562,8 +570,9 @@ if(typeof document!=='undefined'&&document.addEventListener){
   document.addEventListener('paste',e=>{const t=e.target;if(t&&t.dataset&&t.dataset.pkin)setTimeout(()=>{if(parseLL(t.value))pkInput(t.dataset.pkin)},0)});
 }
 /* Seite wieder geöffnet (Handy holt sie oft aus dem Speicher): Wetter älter als 2 h → neu laden, vergangene Fenster ausblenden */
-function wake(){if(document.hidden)return;if(ST.surfAt&&Date.now()-ST.surfAt>2*3600000&&!ST.busyWake){ST.busyWake=1;Promise.resolve(loadRegion()).finally(()=>{ST.busyWake=0})}else if(ST.surf)renderRegion()}
-if(typeof document!=='undefined'&&document.addEventListener){document.addEventListener('visibilitychange',wake);window.addEventListener&&window.addEventListener('pageshow',e=>{if(e&&e.persisted)wake()})}
+function wake(){if(document.hidden)return;const S0=ST.surf&&ST.surf[0],d0=S0&&S0.daily&&S0.daily.time&&S0.daily.time[0],today=new Date().toISOString().slice(0,10);
+  if(ST.surfAt&&(Date.now()-ST.surfAt>2*3600000||(d0&&d0<today))&&!ST.busyWake){ST.busyWake=1;Promise.resolve(loadRegion()).finally(()=>{ST.busyWake=0})}else if(ST.surf)renderRegion()}
+if(typeof document!=='undefined'&&document.addEventListener){document.addEventListener('visibilitychange',wake);window.addEventListener&&window.addEventListener('pageshow',e=>{if(e&&e.persisted)wake()});window.addEventListener&&window.addEventListener('focus',wake);setInterval(wake,10*60000)}
 async function loadRegion(){newAct('region');
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
   try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
@@ -933,7 +942,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     else if(t.dataset.u){const c=t.nextElementSibling&&t.nextElementSibling.nextElementSibling;if(c&&c.dataset&&c.dataset.uc&&t.value!=='')c.value=uConv(+t.value,t.dataset.u)}},true);
   try{if(typeof MutationObserver!=='undefined')new MutationObserver(()=>altPairs(document)).observe(document.body,{childList:true,subtree:true})}catch(_){}
 }
-window.BW={fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});
