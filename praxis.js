@@ -43,7 +43,7 @@ async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel
   try{await lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>window.html2canvas);await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf);
     const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error('PDF-Bibliothek fehlt');
     let mapImg='';try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c)mapImg=c.toDataURL('image/jpeg',0.9)}catch(e){}
-    const snap=async html=>{box.innerHTML='<div class="pdfblk" style="padding:0 0 8px">'+html+'</div>';return window.html2canvas(box,{scale:2,backgroundColor:'#ffffff',logging:false,useCORS:true})};
+    const snap=async html=>{box.innerHTML='<div class="pdfblk" style="padding:0 0 8px">'+html+'</div>';if(window.BWI&&window.BWI.apply)window.BWI.apply(box);return window.html2canvas(box,{scale:2,backgroundColor:'#ffffff',logging:false,useCORS:true})};
     const parts=[coverHtml(sel,mapImg)].concat(blocks(el.innerHTML).map(b=>'<div class="pdfsec">'+b+'</div>'),[docHtml()]);
     const hdr=await snap(headHtml()),pdf=new J({unit:'mm',format:'a4'}),ML=10,IW=190,TOP=10,BOT=283;let k=0,y=0,pages=1;
     const head=()=>{const hh=hdr.height/(hdr.width/IW);pdf.addImage(hdr.toDataURL('image/jpeg',0.92),'JPEG',ML,TOP,IW,hh);y=TOP+hh+4},np=()=>{pdf.addPage();pages++;head()};head();

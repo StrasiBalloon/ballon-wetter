@@ -131,7 +131,7 @@ class VMap{
     this.s=clamp(Math.min(this.W/w,this.H/h)*0.9,8,60000);this.c={lat:imy((my(b.maxLat)+my(b.minLat))/2),lon:(b.minLon+b.maxLon)/2};this.draw();this._settle();
   }
   /* Inhalt setzen; neu einpassen nur, wenn sich fitKey ändert oder der Inhalt nicht mehr sichtbar wäre */
-  setOverlay(ov,bounds,fitKey){
+  setOverlay(ov,bounds,fitKey){if(ov&&window.BWT&&window.BWI&&window.BWI.lang!=='de'){for(const l of ov.lines||[])if(l.label&&!l.__t){l.label=window.BWT(l.label);l.__t=1}for(const k of ov.marks||[])if(k.label&&!k.__t){k.label=window.BWT(k.label);k.__t=1}}
     this.ov=ov||{lines:[],marks:[]};
     if(bounds){const v=this.bounds(),out=bounds.minLat<v.minLat||bounds.maxLat>v.maxLat||bounds.minLon<v.minLon||bounds.maxLon>v.maxLon;
       if(fitKey!==this._fitKey||out||this._pendFit){this._fitKey=fitKey;this.fit(bounds);return}this.fitB=bounds}
