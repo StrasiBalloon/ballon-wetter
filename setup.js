@@ -31,9 +31,24 @@ function renderSet(){
   const PX=W.ST.proxy;
   h+='<div class="note" style="margin:0 4px 10px">Wird sofort gespeichert.</div>';
   {const P=W.ST.proxy,adm=(P&&P.admin&&P.user)||(W.inClaude&&(typeof W.inClaude==='function'?W.inClaude():W.inClaude));
+    if(P&&P.admin&&P.user)h+=useCard();
     if(adm)h+='<div class="card"><h2>Seite komplett neu laden</h2><div class="row"><button class="pri" data-hardreload="1">Alles neu laden</button><span class="note">Holt die neuste Version der App und frisches Wetter. Einstellungen, Ballone und Favoriten bleiben.</span></div></div>'}
   el.innerHTML=h;
 }
+/* Verbrauch je Nutzer (nur Admin): Abrufe bei den Anbietern, vom Zwischenserver je Monat gezählt */
+function useCard(){const U=W.ST.useData,ms=U&&U.months?Object.keys(U.months).sort().reverse():[],m=(W.ST.useMonth&&ms.includes(W.ST.useMonth))?W.ST.useMonth:ms[0];
+  let h='<div class="card" id="use-card"><h2>Verbrauch je Nutzer</h2>';
+  if(!U){if(!W.ST.useBusy)setTimeout(useLoad,0);return h+'<div class="note">lädt …</div></div>'}
+  if(U.error)return h+'<div class="note warn">'+esc(U.reason||'nicht erreichbar')+'</div><div class="row"><button data-useload="1">Aktualisieren</button></div></div>';
+  const rows=Object.entries((U.months||{})[m]||{}).sort((a,b)=>(b[1].omw||0)-(a[1].omw||0)),f0=x=>String(Math.round(+x||0)).replace(/\B(?=(\d{3})+(?!\d))/g,"'"),
+    sum=k=>rows.reduce((a,r)=>a+(+r[1][k]||0),0),dt=t=>{if(!t)return'–';const d=new Date(t);return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'. '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+  h+='<div class="row"><label>Monat <select id="use-month" data-noi18n>'+ms.map(x=>'<option'+(x===m?' selected':'')+'>'+x+'</option>').join('')+'</select></label><button data-useload="1">Aktualisieren</button></div>';
+  if(!rows.length)h+='<div class="note">In diesem Monat noch keine Abrufe gezählt.</div>';
+  else h+='<div style="overflow-x:auto"><table><tr><th>Nutzer</th><th>Open-Meteo Einheiten</th><th>Open-Meteo Abrufe</th><th>meteoblue Abrufe</th><th>Übrige Abrufe</th><th>Aus dem Speicher</th><th>Zuletzt</th></tr>'+
+    rows.map(([u,r])=>'<tr><td data-noi18n>'+esc(u)+'</td><td><b>'+f0(r.omw)+'</b></td><td>'+f0(r.om)+'</td><td>'+f0(r.mb)+'</td><td>'+f0(r.x)+'</td><td>'+f0(r.hit)+'</td><td data-noi18n>'+dt(r.t)+'</td></tr>').join('')+
+    '<tr><td><b>Summe</b></td><td><b>'+f0(sum('omw'))+'</b></td><td>'+f0(sum('om'))+'</td><td>'+f0(sum('mb'))+'</td><td>'+f0(sum('x'))+'</td><td>'+f0(sum('hit'))+'</td><td></td></tr></table></div>';
+  return h+'<div class="note">Gezählt wird, was wirklich beim Anbieter abgerufen wurde und damit dein Kontingent verbraucht. «Einheiten» ist die Schätzung nach der Open-Meteo-Zählweise (viele Punkte, Variablen oder Tage zählen mehrfach). Daten aus dem gemeinsamen Speicher kosten nichts. Zählung ab Einführung dieser Übersicht.</div></div>'}
+async function useLoad(){W.ST.useBusy=true;try{const r=await fetch('/api/use',{cache:'no-store'});const j=await r.json();W.ST.useData=j&&j.months?j:{error:true,reason:(j&&j.reason)||('HTTP '+r.status)}}catch(e){W.ST.useData={error:true,reason:'nicht erreichbar'}}W.ST.useBusy=false;renderSet()}
 async function frei(body){W.ST.freiBusy=true;try{const r=await fetch('/api/frei',body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const j=await r.json();if(j.list)W.ST.freiList=j.list;else{const m=$('#frei-msg');if(m)m.textContent=j.reason||'Fehler'}}catch(e){const m=$('#frei-msg');if(m)m.textContent='nicht erreichbar'}W.ST.freiBusy=false;renderSet()}
 function freiLoad(){frei(null)}
 /* ---------- Reiter „Tragkraft“: Ballon, Flaschen, Gewichte – Wetter automatisch aus dem Modell der gerechneten Fahrt ---------- */
@@ -126,6 +141,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
 function gasUpd(){window.BWF&&window.BWF.gasApply&&window.BWF.gasApply();W.saveSet();render();rest()}
 function rest(){const F=window.BWF;try{F&&F.renderWeit&&F.renderWeit();F&&F.renderGas&&F.renderGas()}catch(e){}}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
+  if(t.closest('[data-useload]')){W.ST.useData=null;renderSet();return}
   if(t.closest('#frei-add')){const m=($('#frei-mail').value||'').trim();if(m)frei({add:m});return}
   const fd=t.closest('[data-freidel]');if(fd){frei({del:fd.dataset.freidel});return}
   if(t.closest('[data-mixstd]')){const id=SET.lift.ball;SET.hot.fleet=SET.hot.fleet||{};const o=SET.hot.fleet[id]=SET.hot.fleet[id]||{};if(SET.lift.mix)o.cyl=Object.assign({},SET.lift.mix);if(SET.lift.o2!=null)o.o2=SET.lift.o2;SET.lift.mix=null;SET.lift.o2=null;W.saveSet();render();rest();return}
@@ -142,4 +158,5 @@ document.addEventListener('click',async e=>{const b=e.target&&e.target.closest&&
   try{if(window.caches){const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)))}}catch(_){}
   try{if(navigator.serviceWorker){const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.update().catch(()=>{})))}}catch(_){}
   try{location.replace(location.pathname+'?neu='+Date.now()+(location.hash||''))}catch(_){location.reload()}});
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='use-month'){W.ST.useMonth=t.value;renderSet()}});
 })();
