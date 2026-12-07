@@ -8,9 +8,11 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Ballon-Wetter">
-<link rel="apple-touch-icon" href="logo_mark.png">
-<title>GNG Ballooning Hot Air and Gasballoon</title>
+<meta name="apple-mobile-web-app-title" content="Balloon Manager">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Balloon Manager</title>
+<link rel="icon" type="image/svg+xml" href="bm_mark.svg">
 <link rel="icon" type="image/png" href="favicon.png">
 <style>
 :root{--bg:#f4f6f8;--card:#fff;--fg:#18212d;--mut:#5f6b7c;--line:#dfe4ea;--go:#18864b;--warn:#b97a00;--no:#cf2e22;--acc:var(--acc);--accfg:#fff;--cloud:110,122,140}
@@ -169,8 +171,8 @@ footer.bb b{color:var(--acc2)}
 @media(prefers-color-scheme:dark){:root{--b4:#10263b;--bg:#0b1520;--card:#112233;--line:#22384f;--acc:#3aa8ec;--acc2:#9fd3f7}}
 body{background:var(--bg)}
 header{background:linear-gradient(110deg,var(--b2) 0%,#00559b 45%,var(--b1) 100%);color:#fff;padding:10px 22px;box-shadow:none}
-header .logo{background:#fff;border-radius:12px;padding:4px 6px;height:52px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
-header .bt{color:#fff;font-size:20px}header .bt span{color:#bfe5fb}header .bs{color:rgba(255,255,255,.82)}
+header .logo{height:48px;width:48px;border-radius:11px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+header .bt{color:#fff;font-size:20px}header .bt span{color:#bfe5fb}header .bs{color:rgba(255,255,255,.82);text-transform:uppercase;letter-spacing:.14em;font-size:10.5px;font-weight:600}
 #stat{color:rgba(255,255,255,.88);font-size:12px;background:rgba(255,255,255,.1);border-radius:99px;padding:5px 12px;flex:1;min-width:200px;max-height:3.2em;overflow:hidden}
 .bandline{height:4px;background:linear-gradient(90deg,var(--red) 0 8%,var(--b3) 8% 100%)}
 nav{gap:6px;padding:8px 20px;background:var(--card);border-bottom:1px solid var(--line);box-shadow:0 3px 10px rgba(0,58,117,.06);scrollbar-width:thin}
@@ -259,17 +261,25 @@ footer.bb{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 @media(max-width:640px){.grid2{grid-template-columns:1fr 1fr}.wxtime b{min-width:0;flex:1}.wxmap{height:66vh}.synmap{height:52vh}.stepsum{font-size:13.5px}.card h2{font-size:15.5px}table{font-size:12.5px}}
 @media(max-width:400px){.grid2{grid-template-columns:1fr}}
 @supports(height:100dvh){@media(max-width:640px){.vmap{height:62dvh}.wxmap{height:66dvh}}}
+#acct{display:flex;gap:8px;align-items:center;font-size:13px;color:#fff;flex-wrap:wrap}
+#acct a,#acct button{color:#fff;background:transparent;border:1px solid rgba(255,255,255,.55);border-radius:8px;padding:6px 10px;font-weight:600;text-decoration:none;font-size:13px}
+#acct select{font-size:13px;padding:5px 6px}
+#acct .pl{background:rgba(255,255,255,.18);border-radius:99px;padding:3px 10px;font-weight:700}
+nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-block;width:11px;height:12px;margin-left:6px;vertical-align:-1px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 24'%3E%3Cpath d='M5 10V7a6 6 0 0 1 12 0v3h2v14H3V10zm3 0h6V7a3 3 0 0 0-6 0z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 24'%3E%3Cpath d='M5 10V7a6 6 0 0 1 12 0v3h2v14H3V10zm3 0h6V7a3 3 0 0 0-6 0z'/%3E%3C/svg%3E") center/contain no-repeat}
+#upsell{margin:8px 16px 0}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><img class="logo" src="logo_mark.png" alt="Blaser Ballooning"><div><div class="bt">Blaser <span>Ballooning</span> <small id="ver" class="ver"></small></div><div class="bs">Wetter &amp; Fahrtplanung · Hasle-Rüegsau</div></div></div>
+  <div class="brand"><img class="logo" src="bm_mark.svg" alt="Balloon Manager"><div><div class="bt">Balloon Manager <small id="ver" class="ver"></small></div><div class="bs">Wetter · Trajektorien · Flugplanung</div></div></div>
   <div id="stat">Starte …</div>
   <div id="net" hidden></div>
+  <div id="acct" hidden></div>
 </header>
 <div id="donatebox" hidden></div>
 <div class="bandline"></div>
 <div id="stale" class="box l1" hidden style="margin:8px 16px 0"></div>
+<div id="upsell" class="box l1" hidden></div>
 <nav id="tabs">
   <button data-tab="region" class="on"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><span>Region</span></button>
   <button data-tab="wetter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><span>Wetterkarte</span></button>
@@ -330,7 +340,7 @@ footer.bb{padding-bottom:max(14px,env(safe-area-inset-bottom))}
   <section id="t-annahmen" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="10"/><path d="M12 10.5v6.5M12 7.2v.1" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg><div class="ptx"><h1>Annahmen &amp; Grenzen</h1><p>Was das Tool annimmt.</p></div></div><div id="info-main"></div></section>
   <section id="t-log" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg><div class="ptx"><h1>Log</h1><p>Was wurde wann geändert.</p></div></div><div id="log-main"></div></section>
 </main>
-<footer class="bb"><img src="logo_full.png" alt="Blaser swiss – worldwide since 1989"><div><b>Blaser Ballooning</b> · Blaser Swisslube, Hasle-Rüegsau<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.<br>© <span id="cpy">2026</span> David Strasmann – alle Rechte vorbehalten.</div></footer>
+<footer class="bb"><img src="bm_logo.svg" alt="Balloon Manager"><div><b>Balloon Manager</b> · Wetter · Trajektorien · Flugplanung<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.<br>© <span id="cpy">2026</span> David Strasmann – alle Rechte vorbehalten.</div></footer>
 <script src="i18n.js"></script>
 <script src="net.js"></script>
 <script src="oa.js"></script>
@@ -353,5 +363,6 @@ footer.bb{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 <script src="synop.js"></script>
 <script src="meteo.js"></script>
 <script src="wxmap.js"></script>
+<script src="konto.js"></script>
 </body>
 </html>

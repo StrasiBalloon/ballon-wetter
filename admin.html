@@ -1,0 +1,15 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#003a75"><link rel="icon" type="image/svg+xml" href="bm_mark.svg"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="konto.css"><title>Verwaltung – Balloon Manager</title></head>
+<body><header><img src="bm_mark.svg" alt=""><div><b>Balloon Manager</b><span>Wetter · Trajektorien · Flugplanung</span></div><a href="/">Zur App</a></header>
+<main class="wide"><h1>Verwaltung</h1>
+<div class="card"><h2>Offene Passwort-Anfragen</h2><p class="note">Erscheint nur, solange der E-Mail-Versand nicht eingerichtet ist. Link kopieren und der Person schicken. Gültig 60 Minuten.</p><div id="rs" class="scroll"></div></div>
+<div class="card"><h2>Konten</h2><div id="us" class="scroll"></div></div>
+<div id="msg" class="msg" role="status"></div></main>
+<script>
+const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),fD=t=>t?new Date(t).toLocaleDateString('de-CH'):'–';
+async function load(){try{const r=await fetch('/api/admin/users');const j=await r.json();if(!j.users)return msg(j.reason||'Kein Zugriff');
+  $('#rs').innerHTML=j.resets.length?'<table><tr><th>E-Mail</th><th>angefragt</th><th>Link</th></tr>'+j.resets.map(x=>'<tr><td>'+esc(x.email)+'</td><td>'+new Date(x.t).toLocaleString('de-CH')+'</td><td><button data-copy="'+esc(x.link)+'">Link kopieren</button></td></tr>').join('')+'</table>':'<p class="note">Keine.</p>';
+  $('#us').innerHTML='<table><tr><th>Name</th><th>E-Mail</th><th>seit</th><th>Tarif</th><th>bis</th><th>setzen</th></tr>'+j.users.map(u=>'<tr><td>'+esc(u.vorname+' '+u.name)+'</td><td>'+esc(u.email)+'</td><td>'+fD(u.created)+'</td><td><b>'+esc(u.plan)+'</b></td><td>'+fD(u.until)+'</td><td><select data-p="'+esc(u.email)+'"><option value="std">Standard</option><option value="pro">Pro 30 Tage</option><option value="full">Voll 30 Tage</option></select><button data-set="'+esc(u.email)+'">Setzen</button></td></tr>').join('')+'</table>'}catch(e){msg('Server nicht erreichbar')}}
+document.addEventListener('click',async e=>{const t=e.target;if(t.dataset.copy){try{await navigator.clipboard.writeText(t.dataset.copy);t.textContent='kopiert'}catch(_){prompt('Link',t.dataset.copy)}}
+  if(t.dataset.set){const plan=document.querySelector('select[data-p="'+CSS.escape(t.dataset.set)+'"]').value;const r=await fetch('/api/admin/users',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:t.dataset.set,plan,days:30})});const j=await r.json();msg(j.ok?'Gespeichert.':j.reason||'Fehler',j.ok?'ok':'err');load()}});
+load();
+</script></body></html>

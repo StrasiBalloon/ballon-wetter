@@ -39,6 +39,7 @@ function classify(url){
   else if(path==='/api/ping')k='Anmeldung';
   else if(path==='/api/frei')k='Freischaltungen';
   else if(path==='/api/use')return null;
+  else if(path==='/api/me'||/^\/api\/auth\//.test(path))return null;
   else if(/\.(png|jpe?g|svg|js|css|html)$/.test(file))return null;
   else k=h&&h!=='x.invalid'?h:(file||'Daten');
   const hl=HINT.get(norm(url));

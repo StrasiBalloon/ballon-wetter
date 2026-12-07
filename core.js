@@ -586,7 +586,7 @@ function gpxMulti(name,tracks){
   const x=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c])),al=p=>Math.round(p.alt!=null?p.alt:p.ft!=null?p.ft*0.3048:0);
   const tm=p=>p.t!=null&&isFinite(p.t)?'<time>'+new Date(p.t).toISOString()+'</time>':'';
   const t0=tracks[0]&&tracks[0].path[0],wp=(p,n)=>'<wpt lat="'+p.lat.toFixed(5)+'" lon="'+p.lon.toFixed(5)+'"><ele>'+al(p)+'</ele>'+tm(p)+'<name>'+x(n)+'</name></wpt>';
-  return'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Blaser Ballooning – Ballon-Wetter" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>'+x(name)+'</name></metadata>'+(t0?wp(t0,'Start'):'')+
+  return'<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Balloon Manager" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>'+x(name)+'</name></metadata>'+(t0?wp(t0,'Start'):'')+
     tracks.map(tr=>{const e=tr.path[tr.path.length-1];return wp(e,'Landung '+tr.name)}).join('')+
     tracks.map(tr=>'<trk><name>'+x(tr.name)+'</name><trkseg>'+tr.path.map(p=>'<trkpt lat="'+p.lat.toFixed(5)+'" lon="'+p.lon.toFixed(5)+'"><ele>'+al(p)+'</ele>'+tm(p)+'</trkpt>').join('')+'</trkseg></trk>').join('')+'</gpx>';
 }

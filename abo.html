@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#003a75"><link rel="icon" type="image/svg+xml" href="bm_mark.svg"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="konto.css"><title>Tarif – Balloon Manager</title></head>
+<body><header><img src="bm_mark.svg" alt=""><div><b>Balloon Manager</b><span>Wetter · Trajektorien · Flugplanung</span></div><a href="/">Zur App</a></header>
+<main class="wide"><h1>Tarif wählen</h1><p id="who" class="note"></p>
+<p><label style="display:inline;margin:0">Währung <select id="cur" style="display:inline-block;width:auto"><option>CHF</option><option>EUR</option></select></label></p>
+<div class="plans">
+<div class="card plan" data-plan="std"><h2>Standard</h2><div class="price">0 <small>kostenlos</small></div><ul><li>Region: Fenster, Trajektorien, Stationen</li><li>Tragkraft</li></ul><div class="act"></div></div>
+<div class="card plan" data-plan="pro"><h2>Pro</h2><div class="price"><span class="amt">10</span> <small><span class="c">CHF</span> pro Monat</small></div><ul><li>Alles aus Standard</li><li>Alpenüberquerung</li></ul><div class="act"></div></div>
+<div class="card plan" data-plan="full"><h2>Vollversion</h2><div class="price"><span class="amt">20</span> <small><span class="c">CHF</span> pro Monat</small></div><ul><li>Alles aus Pro</li><li>Wetterkarte</li><li>Weitfahrt und Nachtfahrt</li><li>Eco Flight</li><li>Gasballon</li></ul><div class="act"></div></div>
+</div>
+<p class="note">Ein Kauf gilt 30 Tage und verlängert sich nicht automatisch. Bezahlt wird mit PayPal. Bei einem Wechsel des Tarifs beginnen die 30 Tage neu.</p>
+<div id="msg" class="msg" role="status"></div></main>
+<script>
+const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},fD=t=>new Date(t).toLocaleDateString('de-CH');let ME,CFG,SDK;
+async function sdk(cur){if(SDK===cur)return;document.querySelectorAll('script[data-pp]').forEach(s=>s.remove());delete window.paypal;await new Promise((ok,no)=>{const s=document.createElement('script');s.dataset.pp=1;s.src='https://www.paypal.com/sdk/js?client-id='+encodeURIComponent(CFG.clientId)+'&currency='+cur+'&intent=capture';s.onload=ok;s.onerror=no;document.head.appendChild(s)});SDK=cur}
+async function draw(){const cur=$('#cur').value;document.querySelectorAll('.c').forEach(e=>e.textContent=cur);
+  document.querySelectorAll('.plan').forEach(p=>{const k=p.dataset.plan,a=p.querySelector('.act'),am=p.querySelector('.amt');if(am)am.textContent=CFG.prices[k];p.classList.toggle('cur',ME.plan===k);
+    a.innerHTML=ME.plan===k?'<p><b>Dein Tarif</b>'+(k!=='std'&&!ME.admin?' bis '+fD(ME.until):'')+'</p>':'';if(k!=='std'&&!ME.admin)a.innerHTML+='<div id="pp-'+k+'"></div>'});
+  if(ME.admin)return msg('Du bist Admin und hast alles frei. Tarife für Testkonten setzt du in der Verwaltung.','note');
+  if(!CFG.clientId)return msg('Die Bezahlung mit PayPal ist noch nicht eingerichtet. Bis dahin schaltet der Betreiber Tarife von Hand frei.','note');
+  try{await sdk(cur)}catch(e){return msg('PayPal konnte nicht geladen werden.')}
+  for(const k of['pro','full'])paypal.Buttons({style:{label:'pay',height:44},
+    createOrder:async()=>{const r=await fetch('/api/pay/create',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan:k,cur})});const j=await r.json();if(!j.id)throw new Error(j.reason||'Fehler');return j.id},
+    onApprove:async d=>{msg('Zahlung wird geprüft …','note');const r=await fetch('/api/pay/capture',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderID:d.orderID})});const j=await r.json();if(!j.ok)return msg(j.reason||'Fehler');ME=j.me;msg('Danke! Dein Tarif ist freigeschaltet bis '+fD(ME.until)+'.','ok');draw()},
+    onError:e=>msg(String(e&&e.message||e))}).render('#pp-'+k)}
+(async()=>{try{ME=await(await fetch('/api/me')).json();if(!ME.login){location.href='/login.html';return}CFG=await(await fetch('/api/pay/config')).json();
+  $('#who').textContent='Angemeldet als '+ME.email+(CFG.sandbox&&CFG.clientId?' · PayPal im Testbetrieb (Sandbox)':'');$('#cur').onchange=draw;draw()}catch(e){msg('Server nicht erreichbar')}})();
+</script></body></html>

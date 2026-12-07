@@ -1,0 +1,52 @@
+const R=new URL('..',import.meta.url).pathname;
+const mw=await import(R+'functions/_middleware.js'),reg=await import(R+'functions/api/auth/register.js'),login=await import(R+'functions/api/auth/login.js'),forgot=await import(R+'functions/api/auth/forgot.js'),reset=await import(R+'functions/api/auth/reset.js'),me=await import(R+'functions/api/me.js'),adm=await import(R+'functions/api/admin/users.js'),use=await import(R+'functions/api/use.js');
+const store=new Map();
+const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.type==='json'?JSON.parse(v):v)},put:async(k,v)=>{store.set(k,v)},delete:async k=>{store.delete(k)},list:async({prefix})=>({keys:[...store.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name})),list_complete:true})};
+const env={CACHE};let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
+const H='https://dev.balloonmanager.com';
+const rq=(path,o={})=>new Request(H+path,{method:o.body?'POST':(o.method||'GET'),headers:Object.assign({'content-type':'application/json'},o.cookie?{cookie:o.cookie}:{},o.h||{}),body:o.body?JSON.stringify(o.body):undefined});
+const ck=r=>(r.headers.get('set-cookie')||'').split(';')[0];
+const route=async(path,o)=>{const map={'/api/me':me.onRequest,'/api/admin/users':o&&o.body?adm.onRequestPost:adm.onRequestGet};let seen=null;
+  const r=await mw.onRequest({request:rq(path,o),env,next:async q=>{seen=q||rq(path,o);return map[path]?map[path]({request:seen,env}):new Response('APP')}});return{r,seen}};
+// Türsteher
+let x=await route('/');ok(x.r.status===302&&x.r.headers.get('location')===H+'/login.html','ohne Anmeldung → Anmeldeseite');
+x=await route('/api/get');ok(x.r.status===401,'Schnittstelle ohne Anmeldung → 401');
+x=await mw.onRequest({request:new Request('https://www.balloonmanager.com/'),env,next:async q=>new Response(q===undefined?'PASS':'CHANGED')});ok(await x.text()==='PASS','Hauptseite: Türsteher greift nicht ein');
+ok((await (await me.onRequest({request:new Request('https://www.balloonmanager.com/api/me'),env})).json()).auth===false,'Hauptseite: /api/me meldet auth:false');
+// Registrieren
+let r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'kurz',agb:true}}),env});ok(r.status===400,'zu kurzes Passwort abgelehnt');
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'geheim-1234'}}),env});ok(r.status===400,'ohne Nutzungsbedingungen abgelehnt');
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'geheim-1234',agb:true}}),env});let j=await r.json(),c1=ck(r);
+ok(j.ok&&j.me.plan==='std'&&j.me.tabs.join()==='region,lift,setup,annahmen'&&c1.startsWith('bm_s='),'Registrierung → Standard, Sitzung gesetzt');
+ok(!store.get('u:pilot@example.org').includes('geheim-1234'),'Passwort steht nicht im Klartext im Speicher');
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'A',name:'B',email:'pilot@example.org',passwort:'geheim-1234',agb:true}}),env});ok(r.status===409,'doppelte Registrierung abgelehnt');
+x=await route('/',{cookie:c1});ok(x.r.status===200&&x.seen.headers.get('cf-access-authenticated-user-email')==='pilot@example.org','angemeldet → App, E-Mail wird weitergegeben');
+x=await route('/',{cookie:c1.slice(0,-3)+'abc'});ok(x.r.status===302,'gefälschte Sitzung abgelehnt');
+x=await route('/api/me',{h:{'cf-access-authenticated-user-email':'david@strasmann.eu'}});ok((await x.r.json()).login===false,'untergeschobener Access-Kopf macht niemanden zum Admin');
+x=await route('/api/admin/users',{cookie:c1});ok(x.r.status===403,'Verwaltung nur für Admin');
+// Anmelden
+r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'pilot@example.org',passwort:'falsch'}}),env});ok(r.status===401,'falsches Passwort abgelehnt');
+r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'pilot@example.org',passwort:'geheim-1234'}}),env});ok((await r.json()).ok,'Anmeldung mit richtigem Passwort');
+// Passwort vergessen
+r=await forgot.onRequestPost({request:rq('/api/auth/forgot',{body:{email:'niemand@example.org'}}),env});const a1=await r.text();
+r=await forgot.onRequestPost({request:rq('/api/auth/forgot',{body:{email:'pilot@example.org'}}),env});ok(a1===await r.text(),'Antwort verrät nicht, ob es das Konto gibt');
+const q=JSON.parse(store.get('rstq:pilot@example.org')),tok=q.link.split('#')[1];ok(/^[a-f0-9]{64}$/.test(tok)&&q.link.startsWith(H+'/reset.html#'),'ohne Mailversand: Link liegt für den Admin bereit');
+ok(![...store.keys()].some(k=>k.includes(tok)),'Link selbst wird nicht als Schlüssel gespeichert (nur Fingerabdruck)');
+r=await reset.onRequestPost({request:rq('/api/auth/reset',{body:{token:'0'.repeat(64),passwort:'neues-pw-5678'}}),env});ok(r.status===410,'falscher Link abgelehnt');
+r=await reset.onRequestPost({request:rq('/api/auth/reset',{body:{token:tok,passwort:'neues-pw-5678'}}),env});j=await r.json();const c2=ck(r);ok(j.ok&&c2,'neues Passwort gesetzt');
+r=await reset.onRequestPost({request:rq('/api/auth/reset',{body:{token:tok,passwort:'nochmal-9999'}}),env});ok(r.status===410,'Link gilt nur einmal');
+x=await route('/',{cookie:c1});ok(x.r.status===302,'alte Sitzung nach Passwortwechsel ungültig');
+r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'pilot@example.org',passwort:'geheim-1234'}}),env});ok(r.status===401,'altes Passwort gilt nicht mehr');
+r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'pilot@example.org',passwort:'neues-pw-5678'}}),env});ok((await r.json()).ok,'neues Passwort gilt');
+// Admin und Tarife
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Fremd',name:'X',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true}}),env});ok(r.status===403,'Admin-Konto kann kein Fremder anlegen');
+x=await mw.onRequest({request:rq('/api/auth/register',{h:{'x-bm-access':'david@strasmann.eu'},body:{vorname:'Fremd',name:'X',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true}}),env,next:q=>reg.onRequestPost({request:q,env})});ok(x.status===403,'selbst gesetzter Nachweis-Kopf wird entfernt');
+r=await mw.onRequest({request:rq('/api/auth/register',{h:{'cf-access-authenticated-user-email':'david@strasmann.eu'},body:{vorname:'David',name:'S',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true}}),env,next:q=>reg.onRequestPost({request:q,env})});const ca=ck(r);j=await r.json();ok(j.me.admin&&j.me.plan==='full'&&j.me.tabs===null,'Admin hat alles frei');
+x=await route('/api/admin/users',{cookie:ca,body:{email:'pilot@example.org',plan:'pro',days:30}});ok((await x.r.json()).ok,'Admin setzt Tarif Pro');
+x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&j.tabs.includes('alpen')&&!j.tabs.includes('gas')&&j.until>Date.now()+29*864e5,'Pro: Alpenüberquerung frei, Gasballon nicht, 30 Tage');
+const u=JSON.parse(store.get('u:pilot@example.org'));u.until=Date.now()-1000;store.set('u:pilot@example.org',JSON.stringify(u));
+x=await route('/api/me',{cookie:c2});ok((await x.r.json()).plan==='std','nach Ablauf zurück auf Standard');
+x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.users.length===2&&j.resets.length===0,'Verwaltung listet Konten');
+// Bremse
+for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
+console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);
