@@ -336,8 +336,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const wr=(F.FG.weit.res||[]).find(F.goodR);if(wr){F.routeDetail(F.asRoute(wr,'T-rob-'+Date.now()),'#w-detail');await wait(2500);const c0=calls.length;await F.robust('#w-detail');const rb=document.querySelector('#rob-w-detail').innerHTML;
      ok(/Steuerplan in anderen Modellen/.test(rb)&&/von 3/.test(rb)&&!/NaN|undefined/.test(rb)&&calls.slice(c0).some(u=>/models=ecmwf_ifs025/.test(u)),'Robustheit: Steuerplan in ICON/ECMWF/GFS nachgefahren ('+(calls.length-c0)+' Abrufe)')}
    /* Neuplanung in der Luft (Gas) */
-   P.RP.kind='gas';P.rpMount();document.querySelector('#rp-pos').value='51.0, 9.0';document.querySelector('#rp-alt').value='1500';document.querySelector('#rp-bal').value='300';document.querySelector('#rp-h').value='24';
-   await P.rpRun();await wait(2500);const gd=document.querySelector('#g-detail').innerHTML;if(P.RP.stack)console.log('STACK',P.RP.stack.split('\n').slice(0,6).join(' | '));ok(!P.RP.msg&&/Neu geplant ab/.test(gd)&&/Steuerplan/.test(gd),'Neuplanung in der Luft (Gas): '+(P.RP.msg||'Fortsetzung gerechnet'))}
+   P.rpMount();document.querySelector('#rp-pos-gas').value='51.0, 9.0';document.querySelector('#rp-alt-gas').value='1500';document.querySelector('#rp-bal-gas').value='300';document.querySelector('#rp-h-gas').value='24';
+   ok(/Gasballon/.test(P.rpHtml('gas'))&&/Heissluft/.test(P.rpHtml('hot'))&&/rp-bal-gas/.test(P.rpHtml('gas'))&&/rp-fuel-hot/.test(P.rpHtml('hot'))&&!/<select/.test(P.rpHtml('gas')),'Neuplanung: Gasballon-Reiter rechnet mit dem gewählten Gasballon, Weitfahrt mit dem gewählten Heissluftballon');
+   await P.rpRun('gas');await wait(2500);const gd=document.querySelector('#g-detail').innerHTML;if(P.RP.stack)console.log('STACK',P.RP.stack.split('\n').slice(0,6).join(' | '));ok(!P.RP.msg.gas&&/Neu geplant ab/.test(gd)&&/Steuerplan/.test(gd),'Neuplanung in der Luft (Gas): '+(P.RP.msg.gas||'Fortsetzung gerechnet'))}
   {const L=globalThis.BWL,sq=(a,b,c,d)=>[[a,c],[a,d],[b,d],[b,c],[a,c]].map(q=>({lat:q[0],lon:q[1]}));
    /* Bahn von West nach Ost über Wald, dann Acker (mit Leitung am Nordrand), Landung im Acker */
    const t0=Date.UTC(2026,11,5,9),track=[];for(let k=0;k<=9;k++)track.push({lat:47.000,lon:7.600+k*0.005,t:t0+k*5*60000,alt:600});
