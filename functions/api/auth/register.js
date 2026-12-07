@@ -1,4 +1,4 @@
-import { J, notify, teamList, trialDays, isAdmin, norm, okMail, getUser, putUser, hashPw, makeCookie, body, pub, enabled, pwOk, tooMany } from '../../../lib/auth.js';
+import { J, notify, teamList, teamMatch, teamAsk, mailReady, trialDays, isAdmin, norm, okMail, getUser, putUser, hashPw, makeCookie, body, pub, enabled, pwOk, tooMany } from '../../../lib/auth.js';
 export async function onRequestPost({ request, env }) {
   if (!enabled(env, request.url)) return J({ error: true, reason: 'Anmeldung ist hier nicht eingeschaltet' }, 404);
   const b = await body(request), email = norm(b.email), vorname = String(b.vorname || '').trim().slice(0, 80), name = String(b.name || '').trim().slice(0, 80), pw = b.passwort;
@@ -11,9 +11,12 @@ export async function onRequestPost({ request, env }) {
   if (await tooMany(env, 'reg:' + (request.headers.get('cf-connecting-ip') || 'x'), 10)) return J({ error: true, reason: 'Zu viele Versuche – bitte in 15 Minuten nochmals' }, 429);
   if (await getUser(env, email)) return J({ error: true, reason: 'Diese E-Mail ist schon registriert – bitte anmelden oder Passwort zurücksetzen' }, 409);
   /* Adresse steht auf der Team-Liste → Kreis «Team»: alles frei, keine Testphase, kein Ablauf */
-  const team = (await teamList(env)).includes(email), td = team ? 0 : trialDays(env), u = { email, vorname, name, pw: await hashPw(pw), pv: 0, created: Date.now(), plan: td ? 'full' : 'std', until: td ? Date.now() + td * 864e5 : 0, trial: td > 0, pays: [], agb: Date.now() };
+  const tm = teamMatch(await teamList(env), email), team = tm === 'mail', td = team ? 0 : trialDays(env), u = { email, vorname, name, pw: await hashPw(pw), pv: 0, created: Date.now(), plan: td ? 'full' : 'std', until: td ? Date.now() + td * 864e5 : 0, trial: td > 0, pays: [], agb: Date.now() };
   if (team) { u.team = true; u.teamBy = 'list' }
+  /* ganze Domain auf der Liste: Team erst nach Bestätigung der E-Mail; bis dahin läuft die normale Testphase */
+  if (tm === 'dom') u.teamWait = true;
   await putUser(env, u);
-  await notify(env, 'Neue Registrierung', [vorname + ' ' + name + ' <' + email + '>', team ? 'Kreis: Blaser Ballooning Team (alles frei)' : 'Kreis: Registriert', team ? '' : td ? 'Testphase Vollversion: ' + td + ' Tage' : 'Tarif: Standard', 'Adresse der Seite: ' + new URL(request.url).hostname]);
+  if (tm === 'dom') await teamAsk(env, u, new URL(request.url).origin);
+  await notify(env, 'Neue Registrierung', [vorname + ' ' + name + ' <' + email + '>', team ? 'Kreis: Blaser Ballooning Team (alles frei)' : tm === 'dom' ? 'Kreis: Team-Domain – wartet auf Bestätigung der E-Mail' + (mailReady(env) ? '' : ' (E-Mail-Versand fehlt: in der Verwaltung von Hand zuteilen)') : 'Kreis: Registriert', team ? '' : td ? 'Testphase Vollversion: ' + td + ' Tage' : 'Tarif: Standard', 'Adresse der Seite: ' + new URL(request.url).hostname]);
   return J({ ok: true, me: pub(env, u, email) }, 200, { 'set-cookie': await makeCookie(env, u) });
 }

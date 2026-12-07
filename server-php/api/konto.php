@@ -23,7 +23,7 @@ $origin = 'https://' . ($_SERVER['HTTP_HOST'] ?? '');
 $planOf = fn($u) => ($adm($u['email']) || !empty($u['team'])) ? 'full' : ((($u['until'] ?? 0) > $now && isset($PLANS[$u['plan'] ?? ''])) ? $u['plan'] : 'std');
 $pub = function ($u) use ($planOf, $PLANS, $PRICES, $adm) { $p = $planOf($u);
   return ['email' => $u['email'], 'vorname' => $u['vorname'] ?? '', 'name' => $u['name'] ?? '', 'plan' => $p, 'planName' => $PLANS[$p]['name'], 'tabs' => $PLANS[$p]['tabs'], 'until' => $u['until'] ?? 0,
-    'team' => !empty($u['team']), 'trial' => empty($u['team']) && !empty($u['trial']) && $p !== 'std', 'admin' => $adm($u['email']), 'prices' => $PRICES]; };
+    'team' => !empty($u['team']), 'teamWait' => !empty($u['teamWait']) && empty($u['team']), 'trial' => empty($u['team']) && !empty($u['trial']) && $p !== 'std', 'admin' => $adm($u['email']), 'prices' => $PRICES]; };
 /* Tarif buchen: gleicher bezahlter Tarif verlängert, sonst läuft die Zeit ab heute */
 $grant = function (&$u, $plan, $days, $rec = []) use ($now) { $u['until'] = ((($u['plan'] ?? '') === $plan && empty($u['trial'])) ? max($now, $u['until'] ?? 0) : $now) + $days * 864e5; $u['plan'] = $plan; $u['trial'] = false; $u['pays'][] = array_merge(['at' => $now, 'plan' => $plan, 'days' => $days], $rec); };
 $mailReady = !empty($CFG['RESEND_KEY']) && !empty($CFG['MAIL_FROM']);
@@ -38,6 +38,11 @@ $tooMany = function ($key, $max = 8) use ($now) { return (bool)kv_update('tries'
   foreach ($a as $k => $l) { $a[$k] = array_values(array_filter($l, fn($t) => $now - $t < 900000)); if (!$a[$k]) unset($a[$k]); }
   if (count($a[$key] ?? []) >= $max) return true; $a[$key][] = $now; return false; }); };
 $teamList = fn() => array_map('norm_mail', kv_all('cfg_team')['list'] ?? []);
+/* Team-Liste: einzelne Adressen («mail») oder ganze Domains als @firma.ch («dom»). Bei einer Domain zählt die Zuteilung erst nach Bestätigung der E-Mail (Link + Sitzung dieses Kontos). */
+$teamMatch = fn($list, $email) => in_array($email, $list, true) ? 'mail' : (in_array('@' . (explode('@', $email)[1] ?? ''), $list, true) ? 'dom' : '');
+$teamAsk = function ($u) use ($sendMail, $origin, $now) { $tok = bin2hex(random_bytes(32));
+  kv_update('confirms', function (&$a) use ($tok, $u, $now) { foreach ($a as $k => $x) if ($now - ($x['t'] ?? 0) > 7 * 864e5) unset($a[$k]); $a[hash('sha256', $tok)] = ['email' => $u['email'], 't' => $now]; });
+  return $sendMail($u['email'], 'Balloon Manager – Team-Zugang bestätigen', 'Hallo ' . ($u['vorname'] ?? '') . "\n\ndeine E-Mail-Adresse gehört zu einer Domain des Blaser Ballooning Teams. Bestätige sie, dann ist für dich alles frei – kostenlos und ohne Ablauf.\n\n1. Bei Balloon Manager anmelden (falls du es nicht schon bist)\n2. Diesen Link öffnen (7 Tage gültig):\n\n" . $origin . '/team.html#' . $tok . "\n\nWenn du dich nicht registriert hast, kannst du diese Nachricht ignorieren.\n\nBalloon Manager"); };
 $orders = function () use ($now) { return array_filter(kv_all('orders'), fn($o) => $now - ($o['t'] ?? 0) < 14 * 864e5); };
 $me = sess();
 $needMe = function () use ($me) { if (!$me) J(['error' => true, 'code' => 'login', 'reason' => 'Bitte anmelden'], 401); };
@@ -68,11 +73,12 @@ case 'auth/register':
     foreach ((array)@file(CACHE_DIR . '/.htpasswd', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $l) { $p = explode(':', $l, 2); if (count($p) === 2 && strtolower($p[0]) === $email) $h = $p[1]; }
     if ($h === '' || !password_verify($pw, $h)) J(['error' => true, 'reason' => 'Dieses Konto kann hier nur mit dem Passwort angelegt werden, das du auf der Einrichtungsseite (Verzeichnisschutz) gesetzt hast'], 403); }
   if (user_get($email)) J(['error' => true, 'reason' => 'Diese E-Mail ist schon registriert – bitte anmelden oder Passwort zurücksetzen'], 409);
-  $team = in_array($email, $teamList(), true); $td = $team ? 0 : $TRIAL;
+  $tm = $teamMatch($teamList(), $email); $team = $tm === 'mail'; $td = $team ? 0 : $TRIAL;
   $u = ['email' => $email, 'vorname' => $vor, 'name' => $name, 'pw' => password_hash($pw, PASSWORD_DEFAULT), 'pv' => 0, 'created' => $now, 'plan' => $td ? 'full' : 'std', 'until' => $td ? $now + $td * 864e5 : 0, 'trial' => $td > 0, 'pays' => [], 'agb' => $now];
   if ($team) { $u['team'] = true; $u['teamBy'] = 'list'; }
-  user_put($u);
-  $notify('Neue Registrierung', [$vor . ' ' . $name . ' <' . $email . '>', $team ? 'Kreis: Blaser Ballooning Team (alles frei)' : 'Kreis: Registriert', $team ? '' : ($td ? 'Testphase Vollversion: ' . $td . ' Tage' : 'Tarif: Standard'), 'Adresse der Seite: ' . ($_SERVER['HTTP_HOST'] ?? '')]);
+  if ($tm === 'dom') $u['teamWait'] = true;
+  user_put($u); if ($tm === 'dom') $teamAsk($u);
+  $notify('Neue Registrierung', [$vor . ' ' . $name . ' <' . $email . '>', $team ? 'Kreis: Blaser Ballooning Team (alles frei)' : ($tm === 'dom' ? 'Kreis: Team-Domain – wartet auf Bestätigung der E-Mail' . ($mailReady ? '' : ' (E-Mail-Versand fehlt: in der Verwaltung von Hand zuteilen)') : 'Kreis: Registriert'), $team ? '' : ($td ? 'Testphase Vollversion: ' . $td . ' Tage' : 'Tarif: Standard'), 'Adresse der Seite: ' . ($_SERVER['HTTP_HOST'] ?? '')]);
   sess_set($u); J(['ok' => true, 'me' => $pub($u)]);
 
 case 'auth/login':
@@ -81,6 +87,23 @@ case 'auth/login':
   $u = user_get($email);
   if (!$u || !password_verify((string)($B['passwort'] ?? ''), (string)$u['pw'])) J(['error' => true, 'reason' => 'E-Mail oder Passwort falsch'], 401);
   sess_set($u); J(['ok' => true, 'me' => $pub($u)]);
+
+case 'auth/confirm':
+  /* Team-Zugang über eine freigegebene Domain bestätigen: braucht die Sitzung dieses Kontos UND den Link aus der Mail. {resend:true} schickt die Mail nochmals. */
+  if (!$me) J(['error' => true, 'code' => 'login', 'reason' => 'Bitte zuerst anmelden und den Link aus der E-Mail danach nochmals öffnen'], 401);
+  $u = $me;
+  if (!empty($B['resend'])) { if (empty($u['teamWait']) || !empty($u['team'])) J(['error' => true, 'reason' => 'Für dieses Konto ist keine Bestätigung offen'], 400);
+    if (!$mailReady) J(['error' => true, 'reason' => 'Der E-Mail-Versand ist noch nicht eingerichtet – der Betreiber teilt dich von Hand zu'], 503);
+    if ($tooMany('tc:' . $u['email'], 3)) J(['error' => true, 'reason' => 'Zu viele Versuche – bitte in 15 Minuten nochmals'], 429);
+    if ($teamAsk($u)) J(['ok' => true]); J(['error' => true, 'reason' => 'Die E-Mail konnte nicht verschickt werden'], 502); }
+  $tok = preg_replace('/[^a-f0-9]/', '', (string)($B['token'] ?? '')); if (strlen($tok) !== 64) J(['error' => true, 'reason' => 'Link ungültig'], 400);
+  if (!empty($u['team'])) J(['ok' => true, 'me' => $pub($u)]);
+  $k = hash('sha256', $tok); $rec = kv_all('confirms')[$k] ?? null;
+  if (!$rec || $now - $rec['t'] > 7 * 864e5) J(['error' => true, 'reason' => 'Link abgelaufen oder schon verwendet'], 410);
+  if ($rec['email'] !== $u['email']) J(['error' => true, 'reason' => 'Dieser Link gehört zu einem anderen Konto – bitte mit der Adresse anmelden, an die die E-Mail ging'], 403);
+  if (!$teamMatch($teamList(), $u['email'])) J(['error' => true, 'reason' => 'Diese Adresse ist nicht mehr für das Team freigegeben'], 403);
+  $u['team'] = true; $u['teamBy'] = 'list'; $u['teamWait'] = false; user_put($u); kv_update('confirms', function (&$a) use ($k) { unset($a[$k]); });
+  J(['ok' => true, 'me' => $pub($u)]);
 
 case 'auth/logout': sess_set(null); J(['ok' => true]);
 
@@ -155,7 +178,7 @@ $needMe(); if (!$adm($me['email'])) J(['error' => true, 'reason' => 'nur Admin']
 switch ($r) {
 case 'admin/users':
   if (!$POST) { $users = [];
-    foreach (kv_all('users') as $u) $users[] = ['email' => $u['email'], 'vorname' => $u['vorname'] ?? '', 'name' => $u['name'] ?? '', 'created' => $u['created'] ?? 0, 'plan' => $planOf($u), 'team' => !empty($u['team']), 'trial' => empty($u['team']) && !empty($u['trial']) && ($u['until'] ?? 0) > $now, 'until' => $u['until'] ?? 0, 'pays' => count(array_filter($u['pays'] ?? [], fn($p) => !empty($p['amt'])))];
+    foreach (kv_all('users') as $u) $users[] = ['email' => $u['email'], 'vorname' => $u['vorname'] ?? '', 'name' => $u['name'] ?? '', 'created' => $u['created'] ?? 0, 'plan' => $planOf($u), 'team' => !empty($u['team']), 'teamWait' => !empty($u['teamWait']) && empty($u['team']), 'trial' => empty($u['team']) && !empty($u['trial']) && ($u['until'] ?? 0) > $now, 'until' => $u['until'] ?? 0, 'pays' => count(array_filter($u['pays'] ?? [], fn($p) => !empty($p['amt'])))];
     usort($users, fn($a, $b) => $b['created'] <=> $a['created']); $os = array_values($orders()); usort($os, fn($a, $b) => $b['t'] <=> $a['t']);
     J(['users' => $users, 'resets' => array_values(array_filter(kv_all('resets'), fn($x) => !empty($x['q']) && $now - $x['t'] < 3600000)), 'orders' => $os]); }
   if (!empty($B['order'])) { $tok = preg_replace('/[^a-f0-9]/', '', (string)$B['order']); $ord = $orders()[$tok] ?? null; if (!$ord) J(['error' => true, 'reason' => 'Bestellung nicht gefunden'], 404);
@@ -164,20 +187,26 @@ case 'admin/users':
   $u = user_get($B['email'] ?? ''); if (!$u) J(['error' => true, 'reason' => 'Nutzer nicht gefunden'], 404);
   if (!empty($B['plan'])) { if (!isset($PLANS[$B['plan']])) J(['error' => true, 'reason' => 'Tarif unbekannt'], 400);
     if ($B['plan'] === 'std') { $u['plan'] = 'std'; $u['until'] = 0; $u['trial'] = false; } else $grant($u, $B['plan'], min(3660, max(1, (int)($B['days'] ?? 365))), ['id' => 'manuell']); }
-  if (array_key_exists('team', $B) && $B['team'] !== null) { $u['team'] = (bool)$B['team']; $u['teamBy'] = 'manual'; }
+  if (array_key_exists('team', $B) && $B['team'] !== null) { $u['team'] = (bool)$B['team']; $u['teamBy'] = 'manual'; $u['teamWait'] = false; }
   if (isset($B['passwort'])) { if (!$pwOk($B['passwort'])) J(['error' => true, 'reason' => 'Passwort mindestens 8 Zeichen'], 400); $u['pw'] = password_hash($B['passwort'], PASSWORD_DEFAULT); $u['pv'] = (int)($u['pv'] ?? 0) + 1; }
   user_put($u); J(['ok' => true]);
 
 case 'admin/team':
   /* Team-Liste = E-Mail-Adressen des Blaser Ballooning Teams. Beim Speichern werden bestehende Konten angeglichen; von Hand zugeteilte bleiben. */
   if (!$POST) J(['list' => $teamList()]);
-  $all = array_values(array_filter(array_map('norm_mail', preg_split('/[,;\s]+/', (string)($B['list'] ?? ''))))); $bad = array_values(array_filter($all, fn($m) => !$okMail($m)));
-  $list = array_slice(array_values(array_unique(array_filter($all, $okMail))), 0, 500); kv_update('cfg_team', function (&$a) use ($list) { $a = ['list' => $list]; });
-  $cnt = kv_update('users', function (&$a) use ($list) { $on = 0; $off = 0;
-    foreach ($a as $k => $u) { $want = in_array($u['email'], $list, true);
-      if ($want && empty($u['team'])) { $a[$k]['team'] = true; $a[$k]['teamBy'] = 'list'; $on++; } elseif (!$want && !empty($u['team']) && ($u['teamBy'] ?? '') === 'list') { $a[$k]['team'] = false; $off++; } }
-    return [$on, $off]; });
-  J(['ok' => true, 'list' => $list, 'bad' => $bad, 'on' => $cnt[0], 'off' => $cnt[1]]);
+  $all = array_values(array_filter(array_map('norm_mail', preg_split('/[,;\s]+/', (string)($B['list'] ?? ''))))); $bad = []; $ok = [];
+  foreach ($all as $x) { if ($okMail($x)) $ok[] = $x; elseif (preg_match('/^@?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/', $x)) $ok[] = '@' . ltrim($x, '@'); else $bad[] = $x; }
+  $list = array_slice(array_values(array_unique($ok)), 0, 500); kv_update('cfg_team', function (&$a) use ($list) { $a = ['list' => $list]; });
+  $ask = [];
+  $cnt = kv_update('users', function (&$a) use ($list, $teamMatch, &$ask) { $on = 0; $off = 0; $wait = 0;
+    foreach ($a as $k => $u) { $m = $teamMatch($list, $u['email']);
+      if ($m === 'mail' && empty($u['team'])) { $a[$k]['team'] = true; $a[$k]['teamBy'] = 'list'; $a[$k]['teamWait'] = false; $on++; }
+      elseif ($m === 'dom' && empty($u['team']) && empty($u['teamWait'])) { $a[$k]['teamWait'] = true; $wait++; if ($wait <= 50) $ask[] = $a[$k]; }
+      elseif ($m === '' && !empty($u['team']) && ($u['teamBy'] ?? '') === 'list') { $a[$k]['team'] = false; $off++; }
+      elseif ($m === '' && !empty($u['teamWait'])) { $a[$k]['teamWait'] = false; } }
+    return [$on, $off, $wait]; });
+  foreach ($ask as $u) $teamAsk($u);
+  J(['ok' => true, 'list' => $list, 'bad' => $bad, 'on' => $cnt[0], 'off' => $cnt[1], 'wait' => $cnt[2]]);
 
 case 'admin/pay':
   if (!$POST) J(['pay' => (object)kv_all('cfg_pay')]);

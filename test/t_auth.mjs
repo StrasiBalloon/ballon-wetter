@@ -123,6 +123,21 @@ await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'pilot@examp
 ok(JSON.parse(store.get('u:pilot@example.org')).team===true,'von Hand zugeteiltes Konto bleibt beim Speichern der Liste im Team');
 await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'pilot@example.org',team:false}}),env});
 let ug=await (await use.onRequest({request:new Request(H+'/api/use',{headers:{'cf-access-authenticated-user-email':'david@strasmann.eu'}}),env})).json();ok(ug.groups&&ug.groups['anna@blaser.example']==='team'&&ug.groups['pilot@example.org']==='reg','Statistik kennt den Kreis je Konto')}
+// Team über ganze Domain: erst nach Bestätigung der E-Mail (Link + Sitzung)
+{const team=await import(R+'functions/api/admin/team.js'),conf=await import(R+'functions/api/auth/confirm.js');const F0=globalThis.fetch,mails=[];globalThis.fetch=async(u,o)=>{if(String(u).includes('api.resend.com')){mails.push(JSON.parse(o.body));return new Response('{}')}return F0(u,o)};
+const envT=Object.assign({},env,{RESEND_KEY:'k',MAIL_FROM:'BM <x@example.org>'});
+let t=await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'anna@blaser.example\n@Firma.example\nteam.example\nkein mail'}}),env:envT});let tj=await t.json();
+ok(tj.ok&&tj.list.includes('@firma.example')&&tj.list.includes('@team.example')&&tj.bad.join()==='kein,mail','Team-Liste nimmt Domains zeilenweise an (mit und ohne @)');
+let a=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Fritz',name:'F',email:'fritz@firma.example',passwort:'dom-pw-12345',agb:true}}),env:envT});let aj=await a.json(),cf=ck(a);
+const link=(mails.find(m=>m.to[0]==='fritz@firma.example')||{text:''}).text.match(/team\.html#([a-f0-9]{64})/);
+ok(aj.ok&&!aj.me.team&&aj.me.teamWait&&aj.me.trial&&!!link,'Registrierung mit Adresse einer Team-Domain → noch nicht Team, Bestätigungs-Mail unterwegs');
+a=await conf.onRequestPost({request:rq('/api/auth/confirm',{body:{token:link[1]}}),env:envT});ok(a.status===401,'Link ohne Anmeldung bestätigt nichts (Mail-Filter)');
+const cg=ck(await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Gast',name:'G',email:'gast@example.org',passwort:'gast-pw-1234',agb:true}}),env:envT}));
+a=await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cg,body:{token:link[1]}}),env:envT});ok(a.status===403,'Link mit fremdem Konto bestätigt nichts');
+a=await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cf,body:{token:'0'.repeat(64)}}),env:envT});ok(a.status===410,'erfundener Link bestätigt nichts');
+a=await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cf,body:{token:link[1]}}),env:envT});aj=await a.json();ok(aj.ok&&aj.me.team&&!aj.me.teamWait&&aj.me.plan==='full'&&!aj.me.trial,'eigenes Konto + Link → Team');
+ok(!store.get('tc:'+[...store.keys()].filter(k=>k.startsWith('tc:')).join('')),'Link ist verbraucht');
+globalThis.fetch=F0}
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);
