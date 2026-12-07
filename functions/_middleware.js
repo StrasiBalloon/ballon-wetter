@@ -2,15 +2,22 @@
    sonst läuft jede Anfrage unverändert durch (Hauptseite: Cloudflare Access wie bisher).
    Aktiv: Seite und Schnittstellen brauchen eine gültige Sitzung. Die E-Mail aus der Sitzung wird als cf-access-authenticated-user-email
    an die übrigen Funktionen weitergegeben; ein vom Browser oder von Access mitgeschickter Kopf gleichen Namens wird vorher entfernt. */
-import { session, J, isAdmin, enabled, DB } from '../lib/auth.js';
+import { session, J, isAdmin, enabled, DB, accessEmail } from '../lib/auth.js';
 const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn)$/;
 export async function onRequest({ request, env, next }) {
-  if (!enabled(env, request.url)) return next();
+  if (!enabled(env, request.url)) {
+    /* Hauptseite (Cloudflare Access): liegt ein geprüfter Access-Nachweis vor, gilt dessen E-Mail – auch wenn Access den E-Mail-Kopf nicht mitschickt. */
+    const hasTok = request.headers.get('cf-access-jwt-assertion') || /(^|;\s*)CF_Authorization=/.test(request.headers.get('cookie') || '');
+    if (!hasTok) return next();
+    const em = await accessEmail(request, env), h0 = new Headers(request.headers);
+    if (em) h0.set('cf-access-authenticated-user-email', em); else h0.delete('cf-access-authenticated-user-email');
+    return next(new Request(request, { headers: h0 }));
+  }
   const url = new URL(request.url), p = url.pathname;
   if (!DB(env)) return new Response('Anmeldung noch nicht eingerichtet (Speicher fehlt).', { status: 503 });
   const h = new Headers(request.headers);
   /* Nur auf den DEV-Adressen steht Cloudflare Access davor – nur dort gilt dessen E-Mail als Nachweis für das Anlegen des Admin-Kontos. */
-  const acc = /^dev\.(balloonmanager\.com|ballon-wetter\.pages\.dev)$/.test(url.hostname) ? (request.headers.get('cf-access-authenticated-user-email') || '').toLowerCase() : '';
+  const acc = /^dev\.(balloonmanager\.com|ballon-wetter\.pages\.dev)$/.test(url.hostname) ? await accessEmail(request, env) : '';
   h.delete('x-bm-access'); if (acc) h.set('x-bm-access', acc);
   h.delete('cf-access-authenticated-user-email');
   const s = await session(request, env);
