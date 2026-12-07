@@ -75,6 +75,8 @@ function legal(S,ev,A){const f=A.site,el=S.elev||0,baseAgl=f.ground||f.base==nul
     {t:'Über dem Nebel Sichtflugbedingungen',v:f.deep?'keine klare Obergrenze':mid!=null?'mittelhohe Wolken '+Math.round(mid)+' %':'–',ok:!f.deep&&(mid==null||mid<50)},
     {t:'Luftraum Klasse G bis über den Nebel',v:zone?zone.n+' beginnt darunter':'keine Kontrollzone über dem Startplatz',ok:!zone}];
   return{c,ok:c.every(x=>x.ok)}}
+/* Nebelmodell für das gewählte Fenster, falls schon geladen: Lage des Startplatzes (lv 2 = im Nebel) – sonst null */
+function siteNow(S,ev){try{if(!S||!ev||!risk(ev))return null;const F=FOG[key(S,Math.min(8,(W.Q.day||0)+2))];if(!F||!F.P)return null;const A=analyse(S,ev);return A&&A.site?A.site:null}catch(e){return null}}
 function cellsFor(S,ev){if(!S||!ev||!risk(ev))return null;const A=analyse(S,ev);if(!A||!A.cells)return null;const G=A.F.G;
   return{cells:A.cells.map(c=>({lat:c.lat,lon:c.lon,dlat:G.dl,dlon:G.dn,color:c.lv===2?'rgba(150,156,168,.68)':c.lv===1?'rgba(235,175,45,.40)':'rgba(30,160,85,.16)'})),
     circle:{lat:S.lat,lon:S.lon,km:R_KM},marks:(()=>{const L=landing(S,A);return L&&L.p!=null?[{lat:L.lat,lon:L.lon,kind:'land',color:L.p>=70?'#18864b':L.p>=40?'#d49a00':'#cf2e22',label:'Landeraum '+W.fHM(L.t)+': nebelfrei ca. '+L.p+' %'}]:[]})()}}
@@ -109,5 +111,5 @@ function html(S,ev){
   if(A.free.length&&f.lv>0)h+='<div class="note"><b>Nebelfreie Gebiete:</b> '+A.free.map(c=>{const p=place(c.lat,c.lon);return(p?esc(p)+' ':'')+'('+c.d.toFixed(0)+' km '+B.rose(c.b)+', '+Math.round(c.elev)+' m'+(c.above?', über dem Nebel':'')+')'}).join(' · ')+'</div>';
   h+='<div class="note">Modelle unterschätzen Hochnebel oft – Webcams und Stationen prüfen.</div></div>';
   return h}
-window.BWFOG={landing,legal,risk,layer,load,analyse,cellsFor,html,grid,url,R_KM,FOG};
+window.BWFOG={siteNow,landing,legal,risk,layer,load,analyse,cellsFor,html,grid,url,R_KM,FOG};
 })();

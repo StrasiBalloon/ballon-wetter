@@ -23,7 +23,7 @@ const F0=window.fetch;window.fetch=function(u,o){const s=String(u&&u.url||u),m=(
   const t0=Date.now();return F0.apply(this,arguments).then(r=>{if(!r.ok&&!/\/api\/(log|me|use)$/.test(nm))add('Abruf fehlgeschlagen',m+' '+nm+' → HTTP '+r.status+(r.headers&&r.headers.get('x-bw-sw')?' ('+r.headers.get('x-bw-sw')+')':''));else if(Date.now()-t0>15000)add('Abruf langsam',m+' '+nm+' '+Math.round((Date.now()-t0)/1000)+' s');return r},e=>{add('Abruf fehlgeschlagen',m+' '+nm+' → '+cut(e&&e.message,80));throw e})};
 /* Statuszeile der App (Meldungen an den Nutzer) mitschreiben */
 setTimeout(()=>{const st=$('#stat');if(st&&typeof MutationObserver==='function'){let last='';new MutationObserver(()=>{const t=cut(st.textContent,200);if(t&&t!==last){last=t;if(/fehl|nicht|Fehler|überlast|limit|error/i.test(t))add('Meldung',t)}}).observe(st,{childList:true,characterData:true,subtree:true})}},1500);
-function flush(bye){if(!me()||sent>=BUF.length)return;const ev=BUF.slice(sent,sent+120),body=JSON.stringify({ev});sent+=ev.length;
+function flush(bye){if(!me()||!me().feat||sent>=BUF.length)return;const ev=BUF.slice(sent,sent+120),body=JSON.stringify({ev});sent+=ev.length;
   try{if(bye&&navigator.sendBeacon)navigator.sendBeacon('/api/log',new Blob([body],{type:'application/json'}));else F0('/api/log',{method:'POST',headers:{'content-type':'application/json'},body,keepalive:true}).catch(()=>{})}catch(e){}}
 setInterval(()=>flush(false),45000);window.addEventListener('pagehide',()=>flush(true));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
 add('App geöffnet',(window.BW_VER?'v'+window.BW_VER.v:'')+' · '+location.pathname);

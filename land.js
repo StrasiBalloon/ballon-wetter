@@ -87,7 +87,10 @@ async function render(r,sel){const box=$('#land-'+sel.slice(1));if(!box||!r||!r.
   box.innerHTML='<div class="note">Bewerte den Landeraum (OpenStreetMap) …</div>';
   try{const A=area(r),j=await getJSON(query(A.bb)),X=analyse(j,A.bb,A.track,A.end);r.landQ=X;
     if(!X.nPolys){box.innerHTML='<div class="box l1" style="margin:8px 0"><b>Landeraum:</b> keine Landnutzungsdaten in OpenStreetMap für diesen Raum – selbst prüfen.</div>';return}
-    const eT=X.endCls===1&&!X.endProt&&!X.endPow?'freies Feld':X.endPow?'Hochspannungsleitung in der Nähe':X.endProt?'Schutzgebiet':CLS[X.endCls][0];
+    /* Landeort im Meer oder See (keine Landfläche am Punkt): klar sagen statt «unbekannt» */
+    const wet=X.endCls!==1&&window.FAR&&window.FAR.isLand&&window.FAR.isLand(A.end.lat,A.end.lon)===false;
+    if(wet){box.innerHTML='<div class="box l2" style="margin:8px 0"><b>Landeraum:</b> der geplante Landeort liegt <b>im Wasser oder direkt an der Küste</b> – so nicht landbar. Früher landen oder Höhe/Zeit anpassen.<div class="note">Küstenlinie grob (Natural Earth). Vor Ort beurteilen.</div></div>';return}
+    const eT=X.endCls===1&&!X.endProt&&!X.endPow?'freies Feld':X.endPow?'Hochspannungsleitung in der Nähe':X.endProt?'Schutzgebiet':X.endCls===0?'einer Fläche ohne Angabe in OpenStreetMap':CLS[X.endCls][0];
     const mix=[1,2,3,4,5].filter(c=>X.cnt[c]).map(c=>CLS[c][0]+' '+pct(X.cnt[c]/X.n1)).join(', ');
     let h='<div class="box l'+X.lv+'" style="margin:8px 0"><b>Landeraum:</b> geplanter Landeort auf <b>'+esc(eT)+'</b>; im Umkreis 1 km <b>'+pct(X.share)+' gut landbar</b> (frei, ohne Leitung, ausserhalb Schutzgebiet)'+(mix?' – '+esc(mix):'')+
       (X.pow>0?'; Hochspannung im Umkreis':'')+(X.prot>0.05?'; Schutzgebiet '+pct(X.prot):'')+'.';
