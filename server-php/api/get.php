@@ -91,7 +91,9 @@ header('content-type: ' . $ct); header('x-bw-cache: MISS');
 if ($rlN !== null) header('x-bw-rl: ' . $rlN);
 header('cache-control: ' . ($ok ? 'private, max-age=' . min($ttl, 600) : 'no-store'));
 /* nc=1: nicht zwischenspeichern (einmalige Massenabrufe) */
-if ($ok && $hasCache && strlen($r['body']) < 24e6 && ($_GET['nc'] ?? '') !== '1') {
+/* Overpass meldet Zeitüberschreitung/Überlast mit Status 200 und «remark» – solche Antworten nie speichern */
+$badOv = preg_match('/overpass/', (string)parse_url($target, PHP_URL_HOST)) && preg_match('/"remark"\s*:\s*"[^"]*(error|timeout|timed out|rate|memory)/i', substr($r['body'], -600) . substr($r['body'], 0, 600));
+if ($ok && !$badOv && $hasCache && strlen($r['body']) < 24e6 && ($_GET['nc'] ?? '') !== '1') {
   @mkdir(dirname($file), 0700, true);
   $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
   if (@file_put_contents($tmp, gzencode($r['body'], 5)) !== false) { @rename($tmp, $file . '.gz'); @file_put_contents($file . '.ct', $ct); }

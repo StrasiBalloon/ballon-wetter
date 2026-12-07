@@ -97,6 +97,8 @@ export async function onRequest({ request, env, waitUntil }) {
   /* KV braucht einen Text bzw. Stream mit bekannter Länge – darum einmal ganz lesen */
   const body = await r.text();
   /* nc=1: nicht zwischenspeichern (Massenabrufe wie das einmalige Europa-Gelände, schont das KV-Schreibkontingent) */
-  if (body.length < 24e6 && new URL(request.url).searchParams.get('nc') !== '1') waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, keep), metadata: { t: Date.now() } }).catch(() => {}));
+  /* Overpass meldet Zeitüberschreitung/Überlast mit Status 200 und «remark» – solche Antworten nie speichern (sonst 7 Tage lang «keine Daten») */
+  const bad = /overpass/.test(new URL(target).hostname) && /"remark"\s*:\s*"[^"]*(error|timeout|timed out|rate|memory)/i.test(body.slice(-600) + body.slice(0, 600));
+  if (!bad && body.length < 24e6 && new URL(request.url).searchParams.get('nc') !== '1') waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, keep), metadata: { t: Date.now() } }).catch(() => {}));
   return new Response(body, { status: r.status, headers });
 }
