@@ -2,7 +2,7 @@ import { J, session, ppBase, ppToken, prices, body, DB, PLANS, DAYS_OF } from '.
 /* PayPal-Knöpfe (mit Entwicklerzugang): Bestellung für Monat oder Jahr anlegen – Betrag bestimmt nur der Server, Währung CHF oder EUR */
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, reason: 'Bitte zuerst anmelden' }, 401);
-  const b = await body(request), plan = b.plan === 'full' ? 'full' : b.plan === 'pro' ? 'pro' : null, per = b.per === 'y' ? 'y' : 'm', cur = b.cur === 'EUR' ? 'EUR' : 'CHF';
+  const b = await body(request), plan = b.plan === 'full' ? 'full' : b.plan === 'pro' ? 'pro' : null, per = 'y', cur = b.cur === 'EUR' ? 'EUR' : 'CHF';
   if (!plan) return J({ error: true, reason: 'Tarif fehlt' }, 400);
   if (!b.verzicht) return J({ error: true, reason: 'Bitte bestätige die sofortige Freischaltung ohne Rückerstattung' }, 400);
   try {

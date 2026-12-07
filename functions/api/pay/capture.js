@@ -1,5 +1,5 @@
 import { J, session, getUser, putUser, ppBase, ppToken, pub, body, DB, grant, DAYS_OF, notify } from '../../../lib/auth.js';
-/* Zahlung abschliessen und prüfen (Status, Betrag, Währung, Konto) – erst dann gilt der Tarif für 30 oder 365 Tage */
+/* Zahlung abschliessen und prüfen (Status, Betrag, Währung, Konto) – erst dann gilt der Tarif für 365 Tage */
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, reason: 'Bitte zuerst anmelden' }, 401);
   const id = String((await body(request)).orderID || '').replace(/[^A-Z0-9]/gi, '');
