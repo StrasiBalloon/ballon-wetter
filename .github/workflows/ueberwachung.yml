@@ -1,0 +1,33 @@
+# Überwachung gespeicherter Fahrten: rechnet alle 12 Stunden jede überwachte Fahrt mit dem neusten Wetter neu
+# und schickt bei wesentlicher Änderung eine E-Mail. Rechnet mit dem Code des Zweigs «dev» (dort läuft die eigene Anmeldung).
+# Braucht die Secrets CF_API_TOKEN (nur Workers KV Storage: Edit), CF_ACCOUNT_ID, CF_KV_ID, RESEND_KEY, MAIL_FROM; OM_KEY ist freiwillig.
+# Ohne diese Secrets tut die Aktion nichts. Das Protokoll enthält nur Zahlen, keine Nutzer- oder Fahrtdaten.
+name: Überwachung
+on:
+  schedule:
+    - cron: '23 5,17 * * *'   # 05:23 und 17:23 UTC
+  workflow_dispatch:
+concurrency:
+  group: ueberwachung
+  cancel-in-progress: false
+jobs:
+  rechnen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fahrten neu rechnen
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          RESEND_KEY: ${{ secrets.RESEND_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          OM_KEY: ${{ secrets.OM_KEY }}
+          SITE_URL: https://dev.balloonmanager.com
+        run: node tools/watch.js
