@@ -38,22 +38,50 @@ const docHtml=()=>{const ln=(l,w)=>'<div style="flex:1 1 '+(w||'45%')+';min-widt
   return'<div style="border:1.5px solid #008bd2;border-radius:10px;padding:12px 14px;margin-top:6px"><div style="font-size:15px;font-weight:800;color:#003a75;margin-bottom:10px">Fahrtdokumentation – nach der Fahrt ausfüllen</div><div style="display:flex;flex-wrap:wrap;gap:0 18px">'+
     ln('Ballon / Kennzeichen')+ln('Pilot (PIC)')+ln('Passagiere / Crew')+ln('Startplatz und Startzeit (tatsächlich)')+ln('Landeort und Landezeit (tatsächlich)')+ln('Fahrzeit / Strecke')+ln('Gas oder Ballast: Start / Rest')+ln('Grösste Höhe / Besonderes im Luftraum')+ln('Wetter wie erwartet? Abweichungen','100%')+ln('Bemerkungen, Vorkommnisse','100%')+ln('Datum, Unterschrift PIC','100%')+'</div></div>'};
 const headHtml=()=>'<div style="display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#003a75,#008bd2);color:#fff;border-radius:10px;padding:9px 14px"><img src="bm_mark.png" style="height:32px;width:32px;border-radius:7px"><div style="font-size:15px;font-weight:800;letter-spacing:.02em">Balloon Manager</div><div style="flex:1"></div><div style="font-size:11.5px;opacity:.92">Wetter · Trajektorien · Flugplanung</div></div>';
+/* Aufräumen für das PDF: Knöpfe, Statuszeilen und Hinweise zu Knöpfen raus, aufklappbare Teile offen */
+function clean(html){const t=document.createElement('template');if(!t||!('content' in t))return html.replace(/<button[^>]*>.*?<\/button>/g,'');t.innerHTML=html;const R=t.content;
+  R.querySelectorAll('button,script,[id^="rob-"],[id^="crew-"],.vm-ctl,.vm-base,[data-nopdf]').forEach(x=>x.remove());R.querySelectorAll('details').forEach(d=>d.setAttribute('open',''));
+  const d=document.createElement('div');d.appendChild(R.cloneNode(true));return d.innerHTML}
+const PDFX='<style>.pdfbox .tw{overflow:visible!important}.pdfbox summary{display:block;list-style:none;font-weight:700;color:#003a75;margin:10px 0 4px}.pdfbox summary::-webkit-details-marker{display:none}.pdfbox .note{white-space:normal}.pdfbox table{page-break-inside:auto}</style>';
 async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.textContent=t};say('PDF wird erstellt …');
   const box=document.createElement('div');box.className='pdfbox';box.style.cssText=PDFCSS;const bdy=body();if(bdy&&bdy.appendChild)bdy.appendChild(box);
   try{await lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>window.html2canvas);await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf);
     const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error('PDF-Bibliothek fehlt');
-    let mapImg='';try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c)mapImg=c.toDataURL('image/jpeg',0.9)}catch(e){}
-    const snap=async html=>{box.innerHTML='<div class="pdfblk" style="padding:0 0 8px">'+html+'</div>';if(window.BWI&&window.BWI.apply)window.BWI.apply(box);return window.html2canvas(box,{scale:2,backgroundColor:'#ffffff',logging:false,useCORS:true})};
-    const parts=[coverHtml(sel,mapImg)].concat(blocks(el.innerHTML).map(b=>'<div class="pdfsec">'+b+'</div>'),[docHtml()]);
-    const hdr=await snap(headHtml()),pdf=new J({unit:'mm',format:'a4'}),ML=10,IW=190,TOP=10,BOT=283;let k=0,y=0,pages=1;
-    const head=()=>{const hh=hdr.height/(hdr.width/IW);pdf.addImage(hdr.toDataURL('image/jpeg',0.92),'JPEG',ML,TOP,IW,hh);y=TOP+hh+4},np=()=>{pdf.addPage();pages++;head()};head();
-    for(let i=0;i<parts.length;i++){say('PDF wird erstellt … '+(i+1)+' / '+parts.length);const cv=await snap(parts[i]);if(!cv||!cv.width||!cv.height)continue;k=cv.width/IW;const hmm=cv.height/k,full=BOT-(TOP+hdr.height/(hdr.width/IW)+4);
-      if(hmm<=BOT-y){pdf.addImage(cv.toDataURL('image/jpeg',0.9),'JPEG',ML,y,IW,hmm);y+=hmm+1;continue}
-      if(hmm<=full){np();pdf.addImage(cv.toDataURL('image/jpeg',0.9),'JPEG',ML,y,IW,hmm);y+=hmm+1;continue}
-      /* höher als eine Seite (lange Tabelle): seitenweise schneiden */
-      if(BOT-y<60)np();for(let py=0;py<cv.height;){const hpx=Math.min(cv.height-py,Math.floor((BOT-y)*k)),c=document.createElement('canvas');c.width=cv.width;c.height=hpx;c.getContext('2d').drawImage(cv,0,py,cv.width,hpx,0,0,cv.width,hpx);pdf.addImage(c.toDataURL('image/jpeg',0.9),'JPEG',ML,y,IW,hpx/k);py+=hpx;y+=hpx/k+1;if(py<cv.height)np()}}
+    let mapImg='',mapW=0,mapH=0;try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c&&c.width){mapImg=c.toDataURL('image/jpeg',0.9);mapW=c.width;mapH=c.height}}catch(e){}
+    /* Block rendern und dabei merken, wo geschnitten werden darf: unter jeder Tabellenzeile (mit Kopfzeile zum Wiederholen) und zwischen Absätzen – nie in einer Grafik.
+       Breite Tabellen: Block breiter rendern und als Ganzes verkleinern, statt rechts abzuschneiden. */
+    const snap=async html=>{box.style.width='760px';box.innerHTML=PDFX+'<div class="pdfblk" style="padding:0 0 8px">'+html+'</div>';if(window.BWI&&window.BWI.apply)window.BWI.apply(box);
+      const inner=box.querySelector('.pdfblk'),wide=Math.max(inner.scrollWidth,...[...box.querySelectorAll('table')].map(t=>t.scrollWidth+2));if(wide>764)box.style.width=Math.min(1500,wide+4)+'px';
+      const B0=box.getBoundingClientRect().top,S=2,rel=r=>[(r.top-B0)*S,(r.bottom-B0)*S],cuts=[],zones=[];
+      box.querySelectorAll('canvas,svg,img').forEach(g=>{const r=g.getBoundingClientRect();if(r.height>40&&!(g.closest('svg')&&g.closest('svg')!==g))zones.push(rel(r))});
+      box.querySelectorAll('table').forEach(tb=>{const rows=[...tb.rows];if(!rows.length)return;const h0=rows[0].querySelector('th')?rel(rows[0].getBoundingClientRect()):null;
+        rows.forEach((tr,i)=>{const y=rel(tr.getBoundingClientRect())[1];cuts.push({y,hdr:h0&&i<rows.length-1&&i>0?h0:null})})});
+      const walk=(n,dp)=>{[...n.children].forEach(c=>{if(c.tagName==='STYLE')return;const r=c.getBoundingClientRect();if(r.height>0)cuts.push({y:rel(r)[1],hdr:null});if(dp<3&&!/^(TABLE|SVG|CANVAS|IMG)$/i.test(c.tagName))walk(c,dp+1)})};walk(inner,0);
+      const ok=cuts.filter(c=>!zones.some(z=>c.y>z[0]+2&&c.y<z[1]-2)).sort((a,b)=>a.y-b.y);
+      const cv=await window.html2canvas(box,{scale:S,backgroundColor:'#ffffff',logging:false,useCORS:true});cv.cuts=ok;cv.graphic=zones.some(z=>z[1]-z[0]>cv.height*0.5);return cv};
+    const hdr=await snap(headHtml()),pdf=new J({unit:'mm',format:'a4'}),ML=10,IW=190,TOP=10,BOT=283,HH=hdr.height/(hdr.width/IW),FULL=BOT-(TOP+HH+4);let y=0,pages=1;
+    const head=()=>{pdf.addImage(hdr.toDataURL('image/jpeg',0.92),'JPEG',ML,TOP,IW,HH);y=TOP+HH+4},np=()=>{pdf.addPage();pages++;head()};head();
+    const crop=(cv,y0,y1)=>{const c=document.createElement('canvas');c.width=cv.width;c.height=Math.max(1,Math.round(y1-y0));c.getContext('2d').drawImage(cv,0,y0,cv.width,c.height,0,0,cv.width,c.height);return c};
+    const put=(c,w,h)=>{pdf.addImage(c.toDataURL('image/jpeg',0.9),'JPEG',ML+(IW-w)/2,y,w,h);y+=h+1};
+    async function place(html){const cv=await snap(html);if(!cv||!cv.width||!cv.height)return;const k=cv.width/IW,hmm=cv.height/k;
+      if(hmm<=BOT-y)return put(cv,IW,hmm);
+      const avail=()=>(BOT-y)*k,cuts=cv.cuts.filter(c=>c.y>20&&c.y<cv.height-4);
+      /* passt auf eine leere Seite oder enthält vor allem eine Grafik: ganz auf die nächste Seite, notfalls verkleinert */
+      if(hmm<=FULL||cv.graphic||!cuts.length){if(y>TOP+HH+6)np();if(hmm<=FULL)return put(cv,IW,hmm);const f=FULL/hmm;return put(cv,IW*f,FULL)}
+      /* lang (Tabelle): an Zeilengrenzen auf mehrere Seiten, Kopfzeile wird wiederholt */
+      if(!cuts.some(c=>c.y<=avail())||BOT-y<40)np();
+      let py=0,rep=null;
+      while(py<cv.height-2){let room=avail();if(rep){const hc=crop(cv,rep[0],rep[1]);put(hc,IW,(rep[1]-rep[0])/k);room=avail()}
+        let c=cv.height-py<=room?{y:cv.height,hdr:null}:null;if(!c){const cand=cuts.filter(x=>x.y>py+10&&x.y<=py+room);c=cand.length?cand[cand.length-1]:{y:py+Math.floor(room),hdr:null}}
+        const seg=crop(cv,py,c.y);put(seg,IW,(c.y-py)/k);py=c.y;rep=c.hdr;if(py<cv.height-2)np()}}
+    const f0=facts(sel);
+    const parts=[coverHtml(sel,'')].concat(blocks(clean(el.innerHTML)).map(b=>'<div class="pdfsec">'+b+'</div>'),[docHtml()]);
+    say('PDF wird erstellt … 1 / '+parts.length);await place(parts[0]);
+    /* Karte: nie zerschneiden – so gross, wie sie auf die erste Seite passt */
+    if(mapImg){const ar=mapH/mapW;let w=IW,h=IW*ar;if(h>BOT-y){h=BOT-y;w=h/ar}if(w<120){np();w=IW;h=IW*ar;if(h>FULL){h=FULL;w=h/ar}}pdf.addImage(mapImg,'JPEG',ML+(IW-w)/2,y,w,h);y+=h+3}
+    for(let i=1;i<parts.length;i++){say('PDF wird erstellt … '+(i+1)+' / '+parts.length);await place(parts[i])}
     if(pdf.setPage&&pdf.text)for(let p=1;p<=pages;p++){pdf.setPage(p);pdf.setFontSize(7.5);pdf.setTextColor(95,107,124);pdf.text('© David Strasmann · Balloon Manager · Planungshilfe – ersetzt nicht das offizielle Briefing'+(window.BW_VER?' · v'+window.BW_VER.v:''),ML,291);pdf.text('Seite '+p+' / '+pages,200,291,{align:'right'})}
-    const f=facts(sel),d=new Date(f?f.t0:Date.now()),p2=n=>String(n).padStart(2,'0'),nm=f&&f.site?'_'+f.site.split(' (')[0].replace(/[^A-Za-z0-9äöüÄÖÜ]+/g,'-').replace(/^-|-$/g,''):'',fn='Fahrtbriefing'+nm+'_'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+'.pdf';
+    const d=new Date(f0?f0.t0:Date.now()),p2=n=>String(n).padStart(2,'0'),nm=f0&&f0.site?'_'+f0.site.split(' (')[0].replace(/[^A-Za-z0-9äöüÄÖÜ]+/g,'-').replace(/^-|-$/g,''):'',fn='Fahrtbriefing'+nm+'_'+d.getFullYear()+p2(d.getMonth()+1)+p2(d.getDate())+'_'+p2(d.getHours())+p2(d.getMinutes())+'.pdf';
     const okS=await W.saveFile(fn,pdf.output('blob'),'application/pdf',null);if(!okS)throw new Error('Speichern nicht möglich');say('PDF gespeichert: '+fn+' ('+pages+' Seiten)')}
   catch(e){say(String(e&&e.message||e)+' – Druckdialog wird geöffnet.');try{printBrief(sel)}catch(_){}}
   finally{if(box.remove)box.remove()}}
