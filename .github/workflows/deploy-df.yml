@@ -1,7 +1,7 @@
 # Veröffentlicht auf dem eigenen Webhosting (df.eu): main → Hauptseite, dev → DEV-Seite.
 # Läuft erst, wenn die Zugangsdaten als Repository-Secrets hinterlegt sind:
 #   DF_FTP_HOST, DF_FTP_USER, DF_FTP_PASS, DF_DIR_PROD (z. B. /www/), DF_DIR_DEV (z. B. /dev/)
-# Variable (kein Secret): DF_HTPASSWD = Pfad der Passwortdatei auf dem Server, schaltet den Verzeichnisschutz ein
+# Optional: Secret DF_HTPASSWD = Pfad der Passwortdatei auf dem Server, schaltet den Verzeichnisschutz ein
 name: Deploy df.eu
 on:
   push:
@@ -25,16 +25,18 @@ jobs:
         if: steps.chk.outputs.go == '1'
       - name: Paket bauen
         if: steps.chk.outputs.go == '1'
+        env:
+          HTP: ${{ secrets.DF_HTPASSWD }}
         run: |
           mkdir -p out/api
           rsync -a --exclude='.git*' --exclude='.github' --exclude='functions' --exclude='test' --exclude='tools' --exclude='server-php' --exclude='out' --exclude='*.md' --exclude='node_modules' ./ out/
           cp server-php/api/*.php out/api/
           rm -f out/api/config.php
           cp server-php/htaccess.txt out/.htaccess
-          # Verzeichnisschutz: eingeschaltet, sobald die Variable DF_HTPASSWD (Pfad der Passwortdatei auf dem Server) gesetzt ist.
-          # Die Einrichtungsseite api/schutz.php bleibt ohne Anmeldung erreichbar, bis dort das erste Konto angelegt ist – sie sperrt sich danach selbst.
-          if [ -n "${{ vars.DF_HTPASSWD }}" ]; then
-            printf '\n# Verzeichnisschutz\nAuthType Basic\nAuthName "Balloon Manager"\nAuthUserFile "%s"\nRequire valid-user\n' "${{ vars.DF_HTPASSWD }}" >> out/.htaccess
+          # Verzeichnisschutz: eingeschaltet, sobald das Secret DF_HTPASSWD (Pfad der Passwortdatei auf dem Server) gesetzt ist.
+          # Nach dem Einschalten liegt auch die Einrichtungsseite api/schutz.php hinter der Anmeldung.
+          if [ -n "$HTP" ]; then
+            printf '\n# Verzeichnisschutz\nAuthType Basic\nAuthName "Balloon Manager"\nAuthUserFile "%s"\nRequire valid-user\n' "$HTP" >> out/.htaccess
           fi
           echo "${{ github.ref_name }} ${{ github.sha }} $(date -u +%FT%TZ)" > out/version.txt
       - name: Hochladen
