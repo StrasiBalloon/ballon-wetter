@@ -19,11 +19,13 @@ function printBrief(sel){let box=$('#printbox');if(!box){box=document.createElem
 /* Inhalt des Fahrtdetails in Blöcke teilen (Überschrift + Inhalt bleiben zusammen), damit das PDF nie mitten in einer Grafik umbricht */
 function blocks(html){html=html.replace(/<button[^>]*>.*?<\/button>/g,'').replace(/<details/g,'<details open').trim();
   if(/^<div class="card"[^>]*>/.test(html)&&/<\/div>$/.test(html))html=html.replace(/^<div class="card"[^>]*>/,'').replace(/<\/div>$/,'');
-  const VOID=/^(br|img|input|hr|meta|link|path|circle|rect|line|polyline|polygon|ellipse|use|stop)$/i,re=/<(\/?)([a-zA-Z0-9]+)((?:[^>"']|"[^"]*"|'[^']*')*)>/g,cut=[0];let d=0,m;
+  const VOID=/^(br|img|input|hr|meta|link|path|circle|rect|line|polyline|polygon|ellipse|use|stop|text|tspan|g|defs|clippath|lineargradient|title)$/i,re=/<(\/?)([a-zA-Z0-9]+)((?:[^>"']|"[^"]*"|'[^']*')*)>/g,cut=[0];let d=0,m;
   while((m=re.exec(html))){const close=m[1]==='/',tag=m[2].toLowerCase(),self=/\/\s*$/.test(m[3])||(VOID.test(tag)&&!close);
     if(!close&&d===0&&m.index>0&&(tag==='h3'||tag==='details'||(tag==='div'&&/class="[^"]*\b(box|tripsum|liftline)\b/.test(m[3]))))cut.push(m.index);
-    if(self)continue;if(close){d--;if(d<0)return[html]}else d++}
-  if(d!==0)return[html];const out=[];for(let k=0;k<cut.length;k++){const part=html.slice(cut[k],cut[k+1]!=null?cut[k+1]:html.length).trim();if(part)out.push(part)}return out}
+    if(self||(close&&VOID.test(tag)))continue;if(close){d--;if(d<0)return[html]}else d++}
+  if(d!==0)return[html];const out=[];for(let k=0;k<cut.length;k++){const part=html.slice(cut[k],cut[k+1]!=null?cut[k+1]:html.length).trim();if(part)out.push(part)}
+  /* eine Überschrift allein bleibt nie am Seitenende stehen */
+  for(let k=out.length-2;k>=0;k--)if(/^<h[1-4][^>]*>[\s\S]*?<\/h[1-4]>$/.test(out[k]))out.splice(k,2,out[k]+out[k+1]);return out}
 const PDFCSS='position:fixed;left:-12000px;top:0;width:760px;background:#fff;color:#18212d;color-scheme:light;--bg:#fff;--card:#fff;--fg:#18212d;--mut:#5f6b7c;--line:#d6e1ec;--go:#18864b;--warn:#b97a00;--no:#cf2e22;--acc:#008bd2;--acc2:#003a75;--accfg:#fff;--cloud:110,122,140;--b1:#008bd2;--b2:#003a75;font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif';
 function facts(sel){const r=window.BWF&&window.BWF.DETget?window.BWF.DETget(sel):null;if(!r||!r.path||r.path.length<2)return null;const p=r.path,a=p[0],e=p[p.length-1],alt=q=>q.alt!=null?q.alt:(q.ft||0)*0.3048,mx=Math.max(...p.map(alt)),dist=B.dist(a.lat,a.lon,e.lat,e.lon),dur=(e.t-a.t)/36e5;
   const pl=(la,lo)=>{try{return window.BWF.placeTxt?window.BWF.placeTxt(la,lo):''}catch(_){return''}};
@@ -56,7 +58,7 @@ async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel
       box.querySelectorAll('canvas,svg,img').forEach(g=>{const r=g.getBoundingClientRect();if(r.height>40&&!(g.closest('svg')&&g.closest('svg')!==g))zones.push(rel(r))});
       box.querySelectorAll('table').forEach(tb=>{const rows=[...tb.rows];if(!rows.length)return;const h0=rows[0].querySelector('th')?rel(rows[0].getBoundingClientRect()):null;
         rows.forEach((tr,i)=>{const y=rel(tr.getBoundingClientRect())[1];cuts.push({y,hdr:h0&&i<rows.length-1&&i>0?h0:null})})});
-      const walk=(n,dp)=>{[...n.children].forEach(c=>{if(c.tagName==='STYLE')return;const r=c.getBoundingClientRect();if(r.height>0)cuts.push({y:rel(r)[1],hdr:null});if(dp<3&&!/^(TABLE|SVG|CANVAS|IMG)$/i.test(c.tagName))walk(c,dp+1)})};walk(inner,0);
+      const walk=(n,dp)=>{[...n.children].forEach(c=>{if(c.tagName==='STYLE')return;const r=c.getBoundingClientRect();if(r.height>0&&!/^(H1|H2|H3|H4|SUMMARY|LABEL)$/.test(c.tagName))cuts.push({y:rel(r)[1],hdr:null});if(dp<3&&!/^(TABLE|SVG|CANVAS|IMG)$/i.test(c.tagName))walk(c,dp+1)})};walk(inner,0);
       const ok=cuts.filter(c=>!zones.some(z=>c.y>z[0]+2&&c.y<z[1]-2)).sort((a,b)=>a.y-b.y);
       const cv=await window.html2canvas(box,{scale:S,backgroundColor:'#ffffff',logging:false,useCORS:true});cv.cuts=ok;cv.graphic=zones.some(z=>z[1]-z[0]>cv.height*0.5);return cv};
     const hdr=await snap(headHtml()),pdf=new J({unit:'mm',format:'a4'}),ML=10,IW=190,TOP=10,BOT=283,HH=hdr.height/(hdr.width/IW),FULL=BOT-(TOP+HH+4);let y=0,pages=1;
