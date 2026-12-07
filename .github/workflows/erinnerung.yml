@@ -11,6 +11,7 @@ jobs:
     steps:
       - name: Erinnerungen auslösen
         run: |
-          out=$(curl -sS --max-time 60 "https://dev.balloonmanager.com/api/cron/remind" || true)
+          out=$(curl -sSL --max-time 60 "https://dev.balloonmanager.com/api/cron/remind" || true)
+          if echo "$out" | grep -qi 'cloudflareaccess\|Cloudflare Access'; then echo "Die Seite liegt hinter dem Cloudflare-Login – der Zeitplaner kommt nicht durch. Erinnerungen laufen solange beim Öffnen der App."; exit 0; fi
           echo "$out" | head -c 300; echo
           echo "$out" | grep -q '"ok":true' || { echo "Zeitplaner hat die Seite nicht erreicht oder der Lauf ist fehlgeschlagen."; exit 1; }
