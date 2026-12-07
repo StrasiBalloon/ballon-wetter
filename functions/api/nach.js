@@ -1,4 +1,4 @@
-import { J, DB, session, body, rnd, sendMail } from '../../lib/auth.js';
+import { J, DB, session, body, rnd, sendMail, logEv } from '../../lib/auth.js';
 /* Nachgerechnete Fahrten (echte Spur gegen damalige Prognose) je Nutzer: nach:<email>:<id>.
    Gespeichert werden nur die Vergleichswerte je Abschnitt (Höhe, Zeit, echte und vorhergesagte Geschwindigkeit und Richtung) und die Zusammenfassung – nicht die Spur selbst.
    Aus allen gespeicherten Nachrechnungen lernt einmal pro Woche das Strasi-Modell (GitHub-Aktion «Lernen»). Der Nutzer bekommt sein Ergebnis per E-Mail.
@@ -21,7 +21,7 @@ export async function onRequestPost({ request, env }) {
   do { const l = await DB(env).list({ prefix: 'nach:' + s.email + ':', cursor: cur }); for (const k of l.keys) { const r = await DB(env).get(k.name, { type: 'json' }); if (r && r.sig === sig) id = r.id } cur = l.list_complete ? null : l.cursor } while (cur && !id);
   const rec = { id: id || rnd(8), email: s.email, at: Date.now(), sig, name: String(b.name || 'Eigene Spuren').slice(0, 120), model: String(b.model || '').slice(0, 40), gas: !!b.gas, tot: st(b.tot), bands: (Array.isArray(b.bands) ? b.bands : []).slice(0, 8).map(x => Object.assign({ b: [+x.b[0] || 0, +x.b[1] || 0] }, st(x))), tracks };
   if (JSON.stringify(rec).length > 400000) return J({ error: true, reason: 'Nachrechnung zu gross zum Speichern' }, 413);
-  await DB(env).put('nach:' + s.email + ':' + rec.id, JSON.stringify(rec));
+  await DB(env).put('nach:' + s.email + ':' + rec.id, JSON.stringify(rec)); await logEv(env, s.email, 'Nachrechnung gespeichert', rec.name + ' · ' + tracks.length + ' Fahrt(en)');
   const T = rec.tot || {}, pct = T.k != null ? Math.round((T.k - 1) * 100) : null, dir = d => d == null ? '–' : Math.abs(d) < 0.5 ? 'keine Drehung' : Math.abs(d) + '° ' + (d > 0 ? 'nach rechts' : 'nach links');
   const lines = ['Hallo ' + (s.u.vorname || ''), '', 'deine Nachrechnung «' + rec.name + '» ist gespeichert (' + tracks.length + (tracks.length === 1 ? ' Fahrt, ' : ' Fahrten, ') + tracks.reduce((a, t) => a + t.seg.length, 0) + ' Abschnitte).', '',
     'Echter Wind gegenüber der damaligen Prognose:', '· Geschwindigkeit: ' + (pct == null ? '–' : pct === 0 ? 'wie vorhergesagt' : Math.abs(pct) + ' % ' + (pct > 0 ? 'stärker' : 'schwächer') + ' als vorhergesagt'), '· Richtung: ' + dir(T.dd) + ' (mittlere Abweichung ' + (T.mae == null ? '–' : T.mae + '°') + ')', '· Mittlerer Windfehler: ' + (T.ve == null ? '–' : T.ve + ' km/h'), '',

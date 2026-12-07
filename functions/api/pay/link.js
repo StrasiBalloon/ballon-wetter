@@ -1,4 +1,4 @@
-import { J, session, prices, body, DB, PLANS, DAYS_OF, payEmail, rnd, notify } from '../../../lib/auth.js';
+import { J, logEv, session, prices, body, DB, PLANS, DAYS_OF, payEmail, rnd, notify } from '../../../lib/auth.js';
 /* Zahlung an die PayPal-Adresse (ohne PayPal-Entwicklerzugang): Der Server legt eine Bestellung an und gibt den PayPal-Link zurück.
    Betrag, Währung und Empfänger bestimmt nur der Server. PayPal meldet die Zahlung an /api/pay/ipn; dort wird sie geprüft und der Tarif freigeschaltet.
    Kommt keine Meldung an, sieht der Admin die offene Bestellung in der Verwaltung und schaltet nach Zahlungseingang von Hand frei. */
@@ -9,6 +9,7 @@ export async function onRequestPost({ request, env }) {
   if (!plan) return J({ error: true, reason: 'Tarif fehlt' }, 400);
   if (!b.verzicht) return J({ error: true, reason: 'Bitte bestätige die sofortige Freischaltung ohne Rückerstattung' }, 400);
   const amt = prices(env)[plan][per], tok = rnd(12), origin = new URL(request.url).origin;
+  await logEv(env, s.email, 'Bestellung ausgelöst', plan + ' · ' + (b.via === 'twint' ? 'Twint' : 'PayPal') + ' · ' + amt + ' ' + cur);
   if (b.via === 'twint') { /* Twint: nur CHF; der Käufer überweist an die hinterlegte Nummer mit dem Bestell-Code als Mitteilung, der Admin schaltet nach Eingang frei */
     const pc = (await DB(env).get('cfg:pay', { type: 'json' })) || {}; if (!pc.twint) return J({ error: true, reason: 'Twint ist noch nicht eingerichtet' }, 400);
     const code = 'BM-' + tok.slice(0, 8).toUpperCase();

@@ -1,4 +1,4 @@
-import { J, notify, teamList, teamMatch, teamAsk, mailReady, trialDays, isAdmin, norm, okMail, getUser, putUser, hashPw, makeCookie, body, pub, enabled, pwOk, tooMany } from '../../../lib/auth.js';
+import { J, logEv, notify, teamList, teamMatch, teamAsk, mailReady, trialDays, isAdmin, norm, okMail, getUser, putUser, hashPw, makeCookie, body, pub, enabled, pwOk, tooMany } from '../../../lib/auth.js';
 export async function onRequestPost({ request, env }) {
   if (!enabled(env, request.url)) return J({ error: true, reason: 'Anmeldung ist hier nicht eingeschaltet' }, 404);
   const b = await body(request), email = norm(b.email), vorname = String(b.vorname || '').trim().slice(0, 80), name = String(b.name || '').trim().slice(0, 80), pw = b.passwort;
@@ -15,7 +15,7 @@ export async function onRequestPost({ request, env }) {
   if (team) { u.team = true; u.teamBy = 'list' }
   /* ganze Domain auf der Liste: Team erst nach Bestätigung der E-Mail; bis dahin läuft die normale Testphase */
   if (tm === 'dom') u.teamWait = true;
-  await putUser(env, u);
+  await putUser(env, u); await logEv(env, email, 'Registriert', tm === 'mail' ? 'Team' : tm === 'dom' ? 'Team-Domain, wartet auf Bestätigung' : 'Registriert');
   if (tm === 'dom') await teamAsk(env, u, new URL(request.url).origin);
   await notify(env, 'Neue Registrierung', [vorname + ' ' + name + ' <' + email + '>', team ? 'Kreis: Blaser Ballooning Team (alles frei)' : tm === 'dom' ? 'Kreis: Team-Domain – wartet auf Bestätigung der E-Mail' + (mailReady(env) ? '' : ' (E-Mail-Versand fehlt: in der Verwaltung von Hand zuteilen)') : 'Kreis: Registriert', team ? '' : td ? 'Testphase Vollversion: ' + td + ' Tage' : 'Tarif: Standard', 'Adresse der Seite: ' + new URL(request.url).hostname]);
   return J({ ok: true, me: pub(env, u, email) }, 200, { 'set-cookie': await makeCookie(env, u) });

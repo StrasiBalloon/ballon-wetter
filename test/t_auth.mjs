@@ -160,6 +160,20 @@ t=await nach.onRequestPost({request:rq('/api/nach',{cookie:cu,body:nb}),env});tj
 tj=await (await nach.onRequestGet({request:rq('/api/nach',{cookie:cu}),env})).json();ok(tj.list.length===1&&tj.list[0].tracks[0].n===2&&!tj.list[0].tracks[0].seg,'Liste der eigenen Nachrechnungen ohne Abschnitte');
 t=await nach.onRequestPost({request:rq('/api/nach',{cookie:cu,body:{tracks:[]}}),env});ok(t.status===400,'leere Nachrechnung abgelehnt');
 store.set('cfg:learn',JSON.stringify({use:true,kEff:1.03,ddEff:2}));tj=await (await learn.onRequestGet({env})).json();ok(tj.learn.kEff===1.03,'Lernmodell abrufbar')}
+// Nutzer-Protokoll und Fehlerbericht
+{const lg=await import(R+'functions/api/log.js'),bug=await import(R+'functions/api/bug.js'),al=await import(R+'functions/api/admin/log.js');
+const cu=ck(await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'anna@blaser.example',passwort:'team-pw-1234'}}),env}));
+let t=await lg.onRequestPost({request:rq('/api/log',{body:{ev:[{t:1,k:'Klick',d:'x'}]}}),env});ok(t.status===401,'Protokoll nur angemeldet');
+t=await lg.onRequestPost({request:rq('/api/log',{cookie:cu,body:{ev:[{t:Date.now(),k:'Reiter',d:'alpen'},{t:Date.now()+1,k:'Abruf fehlgeschlagen',d:'GET /api/get → HTTP 502'},{k:''}]}}),env});ok((await t.json()).n===2,'Schritte der App gespeichert');
+const day=new Date().toISOString().slice(0,10);let j=await (await al.onRequestGet({request:rq('/api/admin/log?email=anna@blaser.example'),env})).json();ok(j.days[0]===day,'Admin sieht die Tage mit Protokoll');
+j=await (await al.onRequestGet({request:rq('/api/admin/log?email=anna@blaser.example&day='+day),env})).json();ok(j.ev.some(e=>e.k==='Angemeldet'&&e.s)&&j.ev.some(e=>e.k==='Reiter')&&j.ev.some(e=>/Fahrt beobachten/.test(e.k)),'Protokoll enthält Anmeldung (Server), Schritte der App und gespeicherte Fahrt');
+x=await route('/api/admin/log',{cookie:cu});ok(x.r.status===403,'Protokoll und Berichte nur für den Admin');
+t=await bug.onRequestPost({request:rq('/api/bug',{cookie:cu,body:{text:'kurz'}}),env});ok(t.status===400,'Bericht ohne Beschreibung abgelehnt');
+t=await bug.onRequestPost({request:rq('/api/bug',{cookie:cu,body:{text:'PDF-Knopf tut nichts',info:{ver:'2.5.0',tab:'alpen',apiKey:'geheim',set:'{}'},ev:[{t:1,k:'Klick',d:'PDF'}]}}),env});j=await t.json();const bid=j.id;ok(j.ok&&bid,'Fehlerbericht gespeichert');
+j=await (await al.onRequestGet({request:rq('/api/admin/log'),env})).json();ok(j.bugs.length===1&&j.bugs[0].email==='anna@blaser.example'&&!j.bugs[0].done,'Admin sieht den Bericht in der Liste');
+j=await (await al.onRequestGet({request:rq('/api/admin/log?bug='+bid),env})).json();ok(j.bug.ev.length===1&&j.bug.info.ver==='2.5.0'&&!('apiKey' in j.bug.info)&&!store.get('bug:'+bid).includes('geheim'),'Bericht mit Schritten und Angaben, Schlüssel werden nie gespeichert');
+await al.onRequestPost({request:rq('/api/admin/log',{body:{bug:bid,done:true}}),env});j=await (await al.onRequestGet({request:rq('/api/admin/log'),env})).json();ok(j.bugs[0].done,'Bericht als erledigt markiert');
+await al.onRequestPost({request:rq('/api/admin/log',{body:{bug:bid,del:true}}),env});ok(!store.get('bug:'+bid),'Bericht gelöscht')}
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);

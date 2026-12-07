@@ -1,4 +1,4 @@
-import { J, DB, session, body, planOf, rnd } from '../../lib/auth.js';
+import { J, DB, session, body, planOf, rnd, logEv } from '../../lib/auth.js';
 /* Gespeicherte Fahrten je Nutzer (KV: trip:<email>:<id>).
    Überwachte Fahrt: wird alle 12 Stunden neu gerechnet (GitHub-Aktion «Überwachung»); bei wesentlicher Änderung kommt eine E-Mail.
    Nach dem Fahrtag verschwindet sie von selbst – ausser sie liegt im Archiv (dann bleibt sie zum Nachrechnen).
@@ -33,10 +33,11 @@ export async function onRequestPost({ request, env }) {
     if (all.filter(q => !q.arch).length >= MAXA) return J({ error: true, reason: 'Höchstens ' + MAXA + ' laufende Fahrten – bitte zuerst eine löschen oder archivieren' }, 409);
     const dup = all.find(q => !q.arch && q.kind === t.kind && q.site.id === t.site.id && Math.abs(q.t0 - t.t0) < 60000);
     if (dup) { dup.watch = t.watch; dup.sum = t.sum; dup.set = t.set; dup.path = t.path; dup.title = t.title; dup.t1 = t.t1; await put(env, dup); return J({ ok: true, id: dup.id, updated: true }) }
-    await put(env, t); return J({ ok: true, id: t.id });
+    await put(env, t); await logEv(env, s.email, 'Fahrt beobachten', t.title); return J({ ok: true, id: t.id });
   }
   const id = String(b.id || '').replace(/[^a-f0-9]/g, ''), t = id ? await DB(env).get(key(s.email, id), { type: 'json' }) : null;
   if (!t) return J({ error: true, reason: 'Fahrt nicht gefunden' }, 404);
+  await logEv(env, s.email, 'Fahrt: ' + String(b.action).slice(0, 12) + (b.on != null ? (b.on ? ' ein' : ' aus') : ''), t.title);
   if (b.action === 'del') { await DB(env).delete(key(s.email, id)); return J({ ok: true }) }
   if (b.action === 'watch') { t.watch = !!b.on; await put(env, t); return J({ ok: true }) }
   if (b.action === 'archive') {
