@@ -1,0 +1,10 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#003a75"><meta name="robots" content="noindex"><link rel="icon" type="image/svg+xml" href="bm_mark.svg"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="konto.css"><title>E-Mail-Adresse bestätigen – Balloon Manager</title></head>
+<body><header><img src="bm_mark.svg" alt=""><div><b>Balloon Manager</b><span>Wetter · Trajektorien · Flugplanung</span></div><a href="/">Zur App</a></header>
+<main><div class="card"><h1>E-Mail-Adresse bestätigen</h1><div id="msg" class="msg note" role="status">Bitte warten …</div><p id="go" hidden><a href="/">Weiter zur App</a></p><p id="in" hidden><a href="login.html">Jetzt anmelden</a></p></div></main>
+<script>
+const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t};
+(async()=>{const tok=(location.hash||'').replace(/[^a-f0-9]/g,'');if(tok.length!==64)return msg('Der Link ist unvollständig. Bitte den ganzen Link aus der E-Mail öffnen.');
+  try{const r=await fetch('/api/auth/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:tok})});const j=await r.json();
+    if(j.ok){msg('Bestätigt – dein Konto ist freigeschaltet.'+(j.team?' Du gehörst zum Blaser Ballooning Team: für dich ist alles frei, ohne Ablauf.':''),'ok');$(j.login?'#go':'#in').hidden=false}
+    else msg(j.reason||'Fehler')}catch(e){msg('Server nicht erreichbar')}})();
+</script></body></html>

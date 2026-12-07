@@ -49,6 +49,12 @@ $logFile = fn($email, $day) => 'log_' . substr(hash('sha256', norm_mail($email))
 $logPut = function ($email, $ev) use ($logFile, $now) { try { kv_update($logFile($email, gmdate('Y-m-d')), function (&$a) use ($ev) { foreach ($ev as $e) $a[] = $e; if (count($a) > 5000) $a = array_slice($a, -5000); });
     if (random_int(0, 40) === 0) foreach ((array)glob(CACHE_DIR . '/log_*.json') as $f) if (@filemtime($f) < time() - 31 * 86400) @unlink($f); } catch (Throwable $e) {} };
 $logEv = fn($email, $k, $d = '') => $logPut($email, [['t' => $now, 'k' => mb_substr((string)$k, 0, 40), 'd' => mb_substr((string)$d, 0, 240), 's' => 1]]);
+/* Konto mit allem löschen: Konto, Fahrten, Nachrechnungen, Protokoll, Fehlerberichte, offene Bestellungen (Belege über Zahlungen bleiben) */
+$wipe = function ($email) use ($logFile) { $email = norm_mail($email);
+  kv_update('users', function (&$a) use ($email) { unset($a[$email]); });
+  foreach (['trips', 'nach', 'bugs', 'orders', 'resets'] as $n) kv_update($n, function (&$a) use ($email) { foreach ($a as $k => $x) if (is_array($x) && ($x['email'] ?? '') === $email) unset($a[$k]); });
+  kv_update('tries', function (&$a) use ($email) { foreach (array_keys($a) as $k) if (substr($k, -strlen($email) - 1) === ':' . $email) unset($a[$k]); });
+  foreach ((array)glob(CACHE_DIR . '/' . $logFile($email, '') . '*.json') as $f) @unlink($f); };
 $me = sess();
 $needMe = function () use ($me) { if (!$me) J(['error' => true, 'code' => 'login', 'reason' => 'Bitte anmelden'], 401); };
 /* Erinnerung zur Verlängerung: 30 Tage vor Ablauf einmal je Laufzeit; höchstens ein Lauf am Tag (nicht in der Testphase, nicht fürs Team) */
@@ -111,6 +117,13 @@ case 'auth/confirm':
   if (!$teamMatch($teamList(), $u['email'])) J(['error' => true, 'reason' => 'Diese Adresse ist nicht mehr für das Team freigegeben'], 403);
   $u['team'] = true; $u['teamBy'] = 'list'; $u['teamWait'] = false; user_put($u); kv_update('confirms', function (&$a) use ($k) { unset($a[$k]); });
   J(['ok' => true, 'me' => $pub($u)]);
+
+case 'auth/delete':
+  $needMe(); if ($adm($me['email'])) J(['error' => true, 'reason' => 'Das Admin-Konto kann nicht gelöscht werden'], 400);
+  if ($tooMany('del:' . $me['email'], 5)) J(['error' => true, 'reason' => 'Zu viele Versuche – bitte in 15 Minuten nochmals'], 429);
+  if (!password_verify((string)($B['passwort'] ?? ''), (string)$me['pw'])) J(['error' => true, 'reason' => 'Passwort falsch'], 401);
+  $wipe($me['email']); $notify('Konto gelöscht', [trim(($me['vorname'] ?? '') . ' ' . ($me['name'] ?? '')) . ' <' . $me['email'] . '>', 'Vom Nutzer selbst gelöscht, mit allen gespeicherten Fahrten, Nachrechnungen und dem Protokoll.']);
+  sess_set(null); J(['ok' => true]);
 
 case 'auth/logout': sess_set(null); J(['ok' => true]);
 
@@ -259,6 +272,7 @@ case 'admin/users':
     if (empty($B['drop'])) { $u = user_get($ord['email']); if (!$u) J(['error' => true, 'reason' => 'Nutzer nicht gefunden'], 404); $grant($u, $ord['plan'], 365, ['id' => 'manuell-' . $tok, 'amt' => $ord['amt'], 'cur' => $ord['cur']]); user_put($u); }
     kv_update('orders', function (&$a) use ($tok) { unset($a[$tok]); }); J(['ok' => true]); }
   $u = user_get($B['email'] ?? ''); if (!$u) J(['error' => true, 'reason' => 'Nutzer nicht gefunden'], 404);
+  if (!empty($B['purge'])) { if ($adm($u['email'])) J(['error' => true, 'reason' => 'Das Admin-Konto kann nicht gelöscht werden'], 400); $wipe($u['email']); J(['ok' => true, 'purged' => true]); }
   if (!empty($B['plan'])) { if (!isset($PLANS[$B['plan']])) J(['error' => true, 'reason' => 'Tarif unbekannt'], 400);
     if ($B['plan'] === 'std') { $u['plan'] = 'std'; $u['until'] = 0; $u['trial'] = false; } else $grant($u, $B['plan'], min(3660, max(1, (int)($B['days'] ?? 365))), ['id' => 'manuell']); }
   if (array_key_exists('team', $B) && $B['team'] !== null) { $u['team'] = (bool)$B['team']; $u['teamBy'] = 'manual'; $u['teamWait'] = false; }

@@ -1,9 +1,9 @@
-import { J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant } from '../../../lib/auth.js';
+import { J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin } from '../../../lib/auth.js';
 /* Nur Admin (der Türsteher prüft): Konten mit Tarif, offene Bestellungen (Zahlung an die PayPal-Adresse), offene Passwort-Anfragen;
    Tarif von Hand setzen (auch: Bestellung nach Zahlungseingang freischalten), Passwort setzen */
 export async function onRequestGet({ env }) {
   const users = [], resets = [], orders = []; let cur;
-  do { const l = await DB(env).list({ prefix: 'u:', cursor: cur }); for (const k of l.keys) { const u = await DB(env).get(k.name, { type: 'json' }); if (u) users.push({ email: u.email, vorname: u.vorname, name: u.name, created: u.created, plan: planOf(env, u, u.email), team: !!u.team, teamWait: !!u.teamWait && !u.team, trial: !u.team && !!u.trial && u.until > Date.now(), until: u.until || 0, pays: (u.pays || []).filter(p => p.amt).length }) } cur = l.list_complete ? null : l.cursor } while (cur);
+  do { const l = await DB(env).list({ prefix: 'u:', cursor: cur }); for (const k of l.keys) { const u = await DB(env).get(k.name, { type: 'json' }); if (u) users.push({ email: u.email, vorname: u.vorname, name: u.name, created: u.created, plan: planOf(env, u, u.email), verify: u.ver === false, team: !!u.team, teamWait: !!u.teamWait && !u.team, trial: !u.team && !!u.trial && u.until > Date.now(), until: u.until || 0, pays: (u.pays || []).filter(p => p.amt).length }) } cur = l.list_complete ? null : l.cursor } while (cur);
   for (const pre of ['rstq:', 'ord:']) { const l = await DB(env).list({ prefix: pre }); for (const k of l.keys) { const r = await DB(env).get(k.name, { type: 'json' }); if (r) (pre === 'ord:' ? orders : resets).push(r) } }
   users.sort((a, b) => b.created - a.created); orders.sort((a, b) => b.t - a.t); return J({ users, resets, orders: orders.filter(o => o.via === 'link' || o.via === 'twint') });
 }
@@ -19,6 +19,9 @@ export async function onRequestPost({ request, env }) {
     if (!PLANS[b.plan]) return J({ error: true, reason: 'Tarif unbekannt' }, 400);
     if (b.plan === 'std') { u.plan = 'std'; u.until = 0; u.trial = false } else grant(u, b.plan, Math.min(3660, Math.max(1, +b.days || 365)), { id: 'manuell' });
   }
+  /* Konto ganz löschen (Testkonten aufräumen, Wunsch eines Nutzers) – nie das Admin-Konto */
+  if (b.purge) { if (isAdmin(env, u.email)) return J({ error: true, reason: 'Das Admin-Konto kann nicht gelöscht werden' }, 400); await wipeUser(env, u.email); return J({ ok: true, purged: true }) }
+  if (b.verify) { u.ver = true }
   if (b.team != null) { u.team = !!b.team; u.teamBy = 'manual'; u.teamWait = false }
   if (b.passwort != null) { if (!pwOk(b.passwort)) return J({ error: true, reason: 'Passwort mindestens 8 Zeichen' }, 400); u.pw = await hashPw(b.passwort); u.pv = (u.pv || 0) + 1 }
   await putUser(env, u); return J({ ok: true });

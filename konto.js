@@ -13,6 +13,13 @@ function gate(){const nav=$('#tabs');if(!nav)return;let on=null;
   if(on&&!allowed(on.dataset.tab)){const r=nav.querySelector('button[data-tab="region"]');if(r)r.click()}}
 function upsell(t,label){const u=$('#upsell');if(!u)return;const n=need(t);
   u.innerHTML='<b>'+esc(label)+'</b> ist in deinem Tarif «'+NAMES[plan()]+'» nicht enthalten. Enthalten ab «'+NAMES[n]+'» ('+esc(ME.prices[n].y)+' CHF oder EUR pro Jahr). <a href="abo.html">Tarif wählen</a> <button type="button" data-upx="1">Schliessen</button>';u.hidden=false}
+/* E-Mail noch nicht bestätigt: die App bleibt gesperrt, bis der Link aus der Mail geöffnet ist */
+function verBox(){if($('#verbox'))return;const ov=document.createElement('div');ov.id='verbox';ov.style.cssText='position:fixed;inset:0;z-index:9998;background:rgba(8,20,36,.94);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto';
+  ov.innerHTML='<div class="card" style="max-width:520px;width:100%;margin-top:10vh"><h2>Bitte E-Mail-Adresse bestätigen</h2><p>Wir haben einen Link an <b>'+String(ME.email).replace(/[&<>]/g,'')+'</b> geschickt. Öffne ihn, dann ist dein Konto freigeschaltet. Schau auch im Spam-Ordner nach.</p><div class="row"><button type="button" class="pri" id="ver-ok">Ich habe bestätigt – weiter</button><button type="button" id="ver-again">E-Mail nochmals schicken</button><button type="button" id="ver-out">Abmelden</button></div><p class="note" id="ver-msg"></p></div>';
+  document.body.appendChild(ov);
+  $('#ver-ok').onclick=()=>location.reload();
+  $('#ver-out').onclick=async()=>{try{await fetch('/api/auth/logout',{method:'POST'})}catch(e){}location.href='/login.html'};
+  $('#ver-again').onclick=async()=>{const m=$('#ver-msg');m.textContent='Sende …';try{const j=await(await fetch('/api/auth/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({resend:true})})).json();m.textContent=j.done?'Schon bestätigt – «weiter» antippen.':j.ok?'E-Mail ist unterwegs.':(j.reason||'Fehler')}catch(e){m.textContent='Server nicht erreichbar'}}}
 function hdr(){const el=$('#acct');if(!el)return;const soon=!ME.admin&&!ME.team&&ME.plan!=='std'&&ME.until-Date.now()<30*864e5,left=Math.max(0,Math.ceil((ME.until-Date.now())/864e5));
   el.innerHTML='<span data-noi18n>'+esc(ME.vorname||ME.email)+'</span><span class="pl">'+(ME.admin?'Admin':ME.team?'Team':ME.trial?'Testphase: noch '+left+(left===1?' Tag':' Tage'):NAMES[ME.plan])+'</span>'+
     (ME.admin?'<select id="acct-view" title="Ansicht testen"><option value="">Ansicht: alles</option><option value="pro">Ansicht: Pro</option><option value="std">Ansicht: Standard</option></select><a href="admin.html">Verwaltung</a>':ME.team?'':(ME.teamWait?'<button type="button" id="acct-tc" title="Deine Adresse gehört zu einer Team-Domain. Öffne den Link aus der E-Mail – oder lass sie dir nochmals schicken.">Team: E-Mail bestätigen</button>':'')+'<a href="abo.html">'+(ME.trial?'Tarif wählen':soon?'Verlängern':'Tarif')+'</a>')+
@@ -27,7 +34,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   else if(b){const u=$('#upsell');if(u)u.hidden=true}},true);
 fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(me=>{if(!me||me.auth!==true)return;
   if(!me.login){location.href='/login.html';return}
-  ME=me;try{view=sessionStorage.getItem('bmView')||null}catch(e){}hdr();gate();
+  ME=me;if(ME.verify)verBox();try{view=sessionStorage.getItem('bmView')||null}catch(e){}hdr();gate();
   /* die App stellt nach dem Start evtl. den zuletzt offenen Reiter wieder her – danach nochmals prüfen */
   setTimeout(gate,800);setTimeout(gate,3000);
   /* auch wenn die App selbst den Reiter wechselt (Verweise zwischen den Reitern) */

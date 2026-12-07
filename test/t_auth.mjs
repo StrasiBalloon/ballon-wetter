@@ -93,11 +93,12 @@ x=await route('/api/admin/users',{cookie:ca,body:{order:to.tok}});j=await planNo
 const sent=[],FM=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(String(u)==='https://api.resend.com/emails'){sent.push(JSON.parse(o.body));return new Response('{}')}if(String(u).includes('ipnpb.paypal.com'))return new Response('VERIFIED');return FM(u,o)};
 const envM=Object.assign({},env,{RESEND_KEY:'test',MAIL_FROM:'Balloon Manager <noreply@balloonmanager.com>'});
 r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Neu',name:'Kunde',email:'neu@example.org',passwort:'kunden-pw-1',agb:true}}),env:envM});const cn=ck(r);
-ok(sent.length===1&&sent[0].to[0]==='david@strasmann.eu'&&/Neue Registrierung/.test(sent[0].subject)&&sent[0].text.includes('neu@example.org')&&!sent[0].text.includes('kunden-pw-1'),'Registrierung → Hinweis an den Betreiber (ohne Passwort)');
+const SA=()=>sent.filter(m=>m.to[0]==='david@strasmann.eu');
+ok(SA().length===1&&SA()[0].to[0]==='david@strasmann.eu'&&/Neue Registrierung/.test(SA()[0].subject)&&SA()[0].text.includes('neu@example.org')&&!SA()[0].text.includes('kunden-pw-1'),'Registrierung → Hinweis an den Betreiber (ohne Passwort)');
 r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:cn,body:{verzicht:true,plan:'pro',per:'m',cur:'CHF'}}),env:envM});const tk3=new URL((await r.json()).url).searchParams.get('custom');
-ok(sent.length===2&&/Bestellung ausgelöst \(PayPal\)/.test(sent[1].subject)&&sent[1].text.includes('79 CHF'),'Bestellung ausgelöst → Hinweis an den Betreiber');
+ok(SA().length===2&&/Bestellung ausgelöst \(PayPal\)/.test(SA()[1].subject)&&SA()[1].text.includes('79 CHF'),'Bestellung ausgelöst → Hinweis an den Betreiber');
 await ipn.onRequestPost({request:new Request(H+'/api/pay/ipn',{method:'POST',body:new URLSearchParams({payment_status:'Completed',txn_id:'TX9',custom:tk3,receiver_email:'david@strasmann.eu',mc_gross:'79.00',mc_currency:'CHF'}).toString()}),env:envM});
-ok(sent.length===3&&/Zahlung bestätigt/.test(sent[2].subject),'Zahlung bestätigt → Hinweis an den Betreiber');
+ok(SA().length===3&&/Zahlung bestätigt/.test(SA()[2].subject),'Zahlung bestätigt → Hinweis an den Betreiber');
 // Erinnerung 30 Tage vor Ablauf
 const {remindDue}=await import(R+'lib/auth.js');const setU=(m,f)=>{const u=JSON.parse(store.get('u:'+m));f(u);store.set('u:'+m,JSON.stringify(u))};
 sent.length=0;ok(await remindDue(envM,H,true)===0&&sent.length===0,'Erinnerung: wer noch über 30 Tage hat, bekommt nichts');
@@ -128,7 +129,8 @@ let ug=await (await use.onRequest({request:new Request(H+'/api/use',{headers:{'c
 const envT=Object.assign({},env,{RESEND_KEY:'k',MAIL_FROM:'BM <x@example.org>'});
 let t=await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'anna@blaser.example\n@Firma.example\nteam.example\nkein mail'}}),env:envT});let tj=await t.json();
 ok(tj.ok&&tj.list.includes('@firma.example')&&tj.list.includes('@team.example')&&tj.bad.join()==='kein,mail','Team-Liste nimmt Domains zeilenweise an (mit und ohne @)');
-let a=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Fritz',name:'F',email:'fritz@firma.example',passwort:'dom-pw-12345',agb:true}}),env:envT});let aj=await a.json(),cf=ck(a);
+/* Konto bestand schon (ohne E-Mail-Versand angelegt) → eigener Team-Link */
+let a=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Fritz',name:'F',email:'fritz@firma.example',passwort:'dom-pw-12345',agb:true}}),env});let aj=await a.json(),cf=ck(a);await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cf,body:{resend:true}}),env:envT});
 const link=(mails.find(m=>m.to[0]==='fritz@firma.example')||{text:''}).text.match(/team\.html#([a-f0-9]{64})/);
 ok(aj.ok&&!aj.me.team&&aj.me.teamWait&&aj.me.trial&&!!link,'Registrierung mit Adresse einer Team-Domain → noch nicht Team, Bestätigungs-Mail unterwegs');
 a=await conf.onRequestPost({request:rq('/api/auth/confirm',{body:{token:link[1]}}),env:envT});ok(a.status===401,'Link ohne Anmeldung bestätigt nichts (Mail-Filter)');
@@ -174,6 +176,25 @@ j=await (await al.onRequestGet({request:rq('/api/admin/log'),env})).json();ok(j.
 j=await (await al.onRequestGet({request:rq('/api/admin/log?bug='+bid),env})).json();ok(j.bug.ev.length===1&&j.bug.info.ver==='2.5.0'&&!('apiKey' in j.bug.info)&&!store.get('bug:'+bid).includes('geheim'),'Bericht mit Schritten und Angaben, Schlüssel werden nie gespeichert');
 await al.onRequestPost({request:rq('/api/admin/log',{body:{bug:bid,done:true}}),env});j=await (await al.onRequestGet({request:rq('/api/admin/log'),env})).json();ok(j.bugs[0].done,'Bericht als erledigt markiert');
 await al.onRequestPost({request:rq('/api/admin/log',{body:{bug:bid,del:true}}),env});ok(!store.get('bug:'+bid),'Bericht gelöscht')}
+// E-Mail-Bestätigung, Konto löschen
+{const ver=await import(R+'functions/api/auth/verify.js'),del=await import(R+'functions/api/auth/delete.js'),team=await import(R+'functions/api/admin/team.js');const F0=globalThis.fetch,mails=[];globalThis.fetch=async(u,o)=>{if(String(u).includes('api.resend.com')){mails.push(JSON.parse(o.body));return new Response('{}')}return F0(u,o)};
+const envM=Object.assign({},env,{RESEND_KEY:'k',MAIL_FROM:'BM <x@example.org>'}),routeM=async(p,o)=>{const m=await import(R+'functions/_middleware.js');let hit=false;const r=await m.onRequest({request:rq(p,o),env:envM,next:async()=>{hit=true;return new Response('ok')}});return{r,hit}};
+await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'@werk.example'}}),env:envM});
+let a=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Vera',name:'V',email:'vera@werk.example',passwort:'vera-pw-1234',agb:true}}),env:envM});let aj=await a.json();const cv=ck(a);
+const lk=(mails.find(m=>m.to[0]==='vera@werk.example'&&/verify\.html#/.test(m.text))||{text:''}).text.match(/verify\.html#([a-f0-9]{64})/);
+ok(aj.ok&&aj.me.verify&&!aj.me.team&&!!lk&&!mails.some(m=>/team\.html#/.test(m.text)),'Registrierung mit E-Mail-Versand → Konto unbestätigt, genau eine Bestätigungs-Mail');
+let x=await routeM('/api/get?url=x',{cookie:cv});ok(x.r.status===403&&!x.hit,'unbestätigtes Konto: Schnittstellen gesperrt');x=await routeM('/api/me',{cookie:cv});ok(x.hit,'unbestätigtes Konto: /api/me erreichbar (für den Hinweis)');
+a=await ver.onRequestPost({request:rq('/api/auth/verify',{body:{token:'0'.repeat(64)}}),env:envM});ok(a.status===410,'erfundener Bestätigungslink abgelehnt');
+a=await ver.onRequestPost({request:rq('/api/auth/verify',{cookie:cv,body:{resend:true}}),env:envM});ok((await a.json()).ok&&mails.filter(m=>m.to[0]==='vera@werk.example').length===2,'Bestätigungs-Mail nochmals angefordert');
+a=await ver.onRequestPost({request:rq('/api/auth/verify',{body:{token:lk[1]}}),env:envM});aj=await a.json();ok(aj.ok&&aj.team,'Link bestätigt das Konto – Adresse einer Team-Domain ist damit im Team');
+x=await routeM('/api/get?url=x',{cookie:cv});ok(x.hit,'bestätigtes Konto: Schnittstellen offen');
+a=await ver.onRequestPost({request:rq('/api/auth/verify',{body:{token:lk[1]}}),env:envM});ok(a.status===410,'Bestätigungslink nur einmal verwendbar');
+const trips=await import(R+'functions/api/trips.js');await trips.onRequestPost({request:rq('/api/trips',{cookie:cv,body:{action:'save',trip:{kind:'alpen',title:'T',t0:Date.now()+864e5,t1:Date.now()+864e5+36e5,site:{id:'hasle',n:'H',lat:47,lon:7.6},set:{A:{}},sum:{ok:true,lv:0},path:''}}}),env:envM});
+a=await del.onRequestPost({request:rq('/api/auth/delete',{cookie:cv,body:{passwort:'falsch'}}),env:envM});ok(a.status===401&&!!store.get('u:vera@werk.example'),'Konto löschen nur mit richtigem Passwort');
+a=await del.onRequestPost({request:rq('/api/auth/delete',{cookie:cv,body:{passwort:'vera-pw-1234'}}),env:envM});ok((await a.json()).ok&&![...store.keys()].some(k=>k.includes('vera@werk.example'))&&/Max-Age=0/.test(a.headers.get('set-cookie')),'Konto gelöscht: Konto, Fahrten und Protokoll sind weg, abgemeldet');
+a=await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'david@strasmann.eu',purge:true}}),env});ok(a.status===400||a.status===404,'Admin-Konto kann nicht gelöscht werden');
+await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'gast@example.org',purge:true}}),env});ok(!store.get('u:gast@example.org'),'Admin löscht ein Testkonto ganz');
+globalThis.fetch=F0}
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);
