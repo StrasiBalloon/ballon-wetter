@@ -1,0 +1,48 @@
+import { J, DB, session, body, planOf, rnd } from '../../lib/auth.js';
+/* Gespeicherte Fahrten je Nutzer (KV: trip:<email>:<id>).
+   Überwachte Fahrt: wird alle 12 Stunden neu gerechnet (GitHub-Aktion «Überwachung»); bei wesentlicher Änderung kommt eine E-Mail.
+   Nach dem Fahrtag verschwindet sie von selbst – ausser sie liegt im Archiv (dann bleibt sie zum Nachrechnen).
+   GET → { trips } · POST { action: save | archive | watch | del, … } */
+const MAXA = 20, MAXARC = 200;
+const key = (email, id) => 'trip:' + email + ':' + id;
+/* Ablauf: Ende des Fahrtags (Landung + 36 h Reserve), mindestens eine Stunde in der Zukunft */
+const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
+const put = (env, t) => DB(env).put(key(t.email, t.id), JSON.stringify(t), t.arch ? {} : { expirationTtl: ttl(t) });
+async function list(env, email) {
+  const out = []; let cur;
+  do { const l = await DB(env).list({ prefix: 'trip:' + email + ':', cursor: cur }); for (const k of l.keys) { const t = await DB(env).get(k.name, { type: 'json' }); if (t) out.push(t) } cur = l.list_complete ? null : l.cursor } while (cur);
+  return out.sort((a, b) => b.t0 - a.t0);
+}
+const num = (v, a, b) => { v = +v; return isFinite(v) && v >= a && v <= b ? v : null };
+export async function onRequestGet({ request, env }) {
+  const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+  return J({ trips: await list(env, s.email), mail: !!(env.RESEND_KEY && env.MAIL_FROM) });
+}
+export async function onRequestPost({ request, env }) {
+  const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+  const b = await body(request);
+  if (b.action === 'save') {
+    if (planOf(env, s.u, s.email) !== 'full') return J({ error: true, reason: 'Fahrten speichern und überwachen gehört zur Vollversion' }, 403);
+    const x = b.trip || {}, t0 = num(x.t0, Date.now() - 864e5, Date.now() + 12 * 864e5), t1 = num(x.t1, t0 || 0, (t0 || 0) + 4 * 864e5);
+    const site = x.site || {}, la = num(site.lat, -90, 90), lo = num(site.lon, -180, 180);
+    if (x.kind !== 'alpen' || t0 == null || t1 == null || la == null || lo == null || !x.sum || typeof x.set !== 'object') return J({ error: true, reason: 'Fahrt unvollständig' }, 400);
+    const t = { id: rnd(8), email: s.email, kind: 'alpen', title: String(x.title || 'Fahrt').slice(0, 140), created: Date.now(), t0, t1, site: { id: String(site.id || '').slice(0, 40), n: String(site.n || '').slice(0, 80), lat: la, lon: lo, elev0: num(site.elev0, -100, 5000) || 500 },
+      set: x.set, sum: x.sum, path: String(x.path || '').slice(0, 20000), watch: b.watch !== false, arch: false, hist: [], runs: 0 };
+    if (JSON.stringify(t).length > 60000) return J({ error: true, reason: 'Fahrt zu gross zum Speichern' }, 413);
+    const all = await list(env, s.email);
+    if (all.filter(q => !q.arch).length >= MAXA) return J({ error: true, reason: 'Höchstens ' + MAXA + ' laufende Fahrten – bitte zuerst eine löschen oder archivieren' }, 409);
+    const dup = all.find(q => !q.arch && q.kind === t.kind && q.site.id === t.site.id && Math.abs(q.t0 - t.t0) < 60000);
+    if (dup) { dup.watch = t.watch; dup.sum = t.sum; dup.set = t.set; dup.path = t.path; dup.title = t.title; dup.t1 = t.t1; await put(env, dup); return J({ ok: true, id: dup.id, updated: true }) }
+    await put(env, t); return J({ ok: true, id: t.id });
+  }
+  const id = String(b.id || '').replace(/[^a-f0-9]/g, ''), t = id ? await DB(env).get(key(s.email, id), { type: 'json' }) : null;
+  if (!t) return J({ error: true, reason: 'Fahrt nicht gefunden' }, 404);
+  if (b.action === 'del') { await DB(env).delete(key(s.email, id)); return J({ ok: true }) }
+  if (b.action === 'watch') { t.watch = !!b.on; await put(env, t); return J({ ok: true }) }
+  if (b.action === 'archive') {
+    if (b.on && (await list(env, s.email)).filter(q => q.arch).length >= MAXARC) return J({ error: true, reason: 'Archiv voll (' + MAXARC + ')' }, 409);
+    if (!b.on && t.t1 + 36 * 36e5 < Date.now()) { await DB(env).delete(key(s.email, id)); return J({ ok: true, deleted: true }) }
+    t.arch = !!b.on; await put(env, t); return J({ ok: true });
+  }
+  return J({ error: true, reason: 'unbekannte Aktion' }, 400);
+}

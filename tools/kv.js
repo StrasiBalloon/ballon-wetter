@@ -1,0 +1,18 @@
+/* Zugriff auf den Cloudflare-Speicher (KV) über die Cloudflare-Schnittstelle – für die GitHub-Aktionen «Überwachung» und «Lernen».
+   Braucht CF_API_TOKEN (nur «Workers KV Storage: Edit»), CF_ACCOUNT_ID und CF_KV_ID. Zum Testen ohne Cloudflare: KV_FILE=<Datei.json>. */
+const fs = require('fs');
+function make(env) {
+  env = env || process.env;
+  if (env.KV_FILE) { const f = env.KV_FILE, rd = () => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}, wr = o => fs.writeFileSync(f, JSON.stringify(o, null, 1));
+    return { ok: true, list: async p => Object.keys(rd()).filter(k => k.startsWith(p)), get: async k => { const v = rd()[k]; return v == null ? null : JSON.parse(v) }, put: async (k, v) => { const o = rd(); o[k] = JSON.stringify(v); wr(o) }, del: async k => { const o = rd(); delete o[k]; wr(o) } } }
+  const ok = !!(env.CF_API_TOKEN && env.CF_ACCOUNT_ID && env.CF_KV_ID), base = 'https://api.cloudflare.com/client/v4/accounts/' + env.CF_ACCOUNT_ID + '/storage/kv/namespaces/' + env.CF_KV_ID, H = { authorization: 'Bearer ' + env.CF_API_TOKEN };
+  const call = async (u, o) => { const r = await fetch(base + u, Object.assign({ headers: H }, o)); if (!r.ok && r.status !== 404) throw new Error('Cloudflare-Speicher: HTTP ' + r.status); return r };
+  return { ok,
+    list: async prefix => { const out = []; let cur = ''; do { const j = await (await call('/keys?limit=1000&prefix=' + encodeURIComponent(prefix) + (cur ? '&cursor=' + encodeURIComponent(cur) : ''))).json(); (j.result || []).forEach(k => out.push(k.name)); cur = j.result_info && j.result_info.cursor || '' } while (cur); return out },
+    get: async k => { const r = await call('/values/' + encodeURIComponent(k)); if (r.status === 404) return null; try { return JSON.parse(await r.text()) } catch (e) { return null } },
+    put: async (k, v, ttl) => { await call('/values/' + encodeURIComponent(k) + (ttl ? '?expiration_ttl=' + Math.max(60, Math.round(ttl)) : ''), { method: 'PUT', headers: Object.assign({ 'content-type': 'text/plain' }, H), body: JSON.stringify(v) }) },
+    del: async k => { await call('/values/' + encodeURIComponent(k), { method: 'DELETE' }) } };
+}
+async function mail(to, subject, text, env) { env = env || process.env; if (env.MAIL_OUT) { fs.appendFileSync(env.MAIL_OUT, JSON.stringify({ to, subject, text }) + '\n'); return true } if (!env.RESEND_KEY || !env.MAIL_FROM) return false;
+  try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text }) }); return r.ok } catch (e) { return false } }
+module.exports = { make, mail };

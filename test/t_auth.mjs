@@ -138,6 +138,28 @@ a=await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cf,body:{toke
 a=await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cf,body:{token:link[1]}}),env:envT});aj=await a.json();ok(aj.ok&&aj.me.team&&!aj.me.teamWait&&aj.me.plan==='full'&&!aj.me.trial,'eigenes Konto + Link → Team');
 ok(!store.get('tc:'+[...store.keys()].filter(k=>k.startsWith('tc:')).join('')),'Link ist verbraucht');
 globalThis.fetch=F0}
+// Gespeicherte Fahrten, Nachrechnungen, Lernmodell
+{const trips=await import(R+'functions/api/trips.js'),nach=await import(R+'functions/api/nach.js'),learn=await import(R+'functions/api/learn.js');
+const cu=ck(await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'anna@blaser.example',passwort:'team-pw-1234'}}),env}));const cg=ck(await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'gast@example.org',passwort:'gast-pw-1234'}}),env}));
+const tp={kind:'alpen',title:'Alpen ab Hasle',t0:Date.now()+2*864e5,t1:Date.now()+2*864e5+5*36e5,site:{id:'hasle',n:'Hasle',lat:47.02,lon:7.66,elev0:560},set:{A:{ceil:6000}},sum:{ok:true,lv:0,end:{lat:45,lon:8},dist:250,dur:300,maxAlt:5800,warns:[]},path:'abc'};
+let t=await trips.onRequestPost({request:rq('/api/trips',{body:{action:'save',trip:tp}}),env});ok(t.status===401,'Fahrt speichern nur angemeldet');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'save',trip:tp}}),env});ok(t.status===200,'Fahrt speichern in der Testphase (Vollversion) möglich');
+setU('gast@example.org',u=>{u.until=0;u.trial=false;u.plan='std'});t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'save',trip:Object.assign({},tp,{t0:tp.t0+36e5})}}),env});ok(t.status===403,'Fahrt speichern ohne Vollversion abgelehnt');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:tp}}),env});let tj=await t.json();const tid=tj.id;ok(tj.ok&&tid,'Team speichert Fahrt');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:tp}}),env});tj=await t.json();ok(tj.ok&&tj.updated&&tj.id===tid,'gleiche Fahrt nochmals → aktualisiert statt doppelt');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:Object.assign({},tp,{kind:'x'})}}),env});ok(t.status===400,'unvollständige Fahrt abgelehnt');
+tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cu}),env})).json();ok(tj.trips.length===1&&tj.trips[0].watch&&!tj.trips[0].arch,'eigene Fahrten: 1, überwacht');
+tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cg}),env})).json();ok(tj.trips.length===1&&tj.trips[0].email==='gast@example.org','jeder sieht nur die eigenen Fahrten');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'del',id:tid}}),env});ok(t.status===404,'fremde Fahrt kann nicht gelöscht werden');
+await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'archive',id:tid,on:true}}),env});await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'watch',id:tid,on:false}}),env});
+tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cu}),env})).json();ok(tj.trips[0].arch&&!tj.trips[0].watch,'Archiv und Überwachung umschaltbar');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'del',id:tid}}),env});tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cu}),env})).json();ok(tj.trips.length===0,'Fahrt gelöscht');
+const nb={name:'Testfahrt',model:'best_match',tot:{n:2,k:1.1,dd:8,ve:6,mae:9},bands:[{b:[1000,2000],n:2,k:1.1,dd:8}],tracks:[{id:'f1',t0:1e12,t1:1e12+36e5,dist:40,seg:[[1500,1e12,33,30,190,180],[1600,1e12+18e5,22,20,200,195]]}]};
+t=await nach.onRequestPost({request:rq('/api/nach',{cookie:cu,body:nb}),env});tj=await t.json();ok(tj.ok&&!tj.replaced,'Nachrechnung gespeichert');
+t=await nach.onRequestPost({request:rq('/api/nach',{cookie:cu,body:nb}),env});tj=await t.json();ok(tj.ok&&tj.replaced&&[...store.keys()].filter(k=>k.startsWith('nach:')).length===1,'gleiche Spur nochmals → ersetzt (zählt nicht doppelt)');
+tj=await (await nach.onRequestGet({request:rq('/api/nach',{cookie:cu}),env})).json();ok(tj.list.length===1&&tj.list[0].tracks[0].n===2&&!tj.list[0].tracks[0].seg,'Liste der eigenen Nachrechnungen ohne Abschnitte');
+t=await nach.onRequestPost({request:rq('/api/nach',{cookie:cu,body:{tracks:[]}}),env});ok(t.status===400,'leere Nachrechnung abgelehnt');
+store.set('cfg:learn',JSON.stringify({use:true,kEff:1.03,ddEff:2}));tj=await (await learn.onRequestGet({env})).json();ok(tj.learn.kEff===1.03,'Lernmodell abrufbar')}
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);

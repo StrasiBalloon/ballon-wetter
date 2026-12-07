@@ -97,6 +97,8 @@ async function run(){if(N.busy)return;N.busy=true;N.err='';N.res=null;N.sel=null
     /* Korrektur gegenprüfen: Nachfahren mit Korrektur */
     if(isFinite(tot.k)&&isFinite(tot.dd)){const c={k:tot.k,dd:tot.dd};for(const r of out)r.rpc=replay(F,r.tr,c)}
     render();
+    /* eigene Spuren: Vergleichswerte automatisch auf dem Server ablegen (Grundlage für das Strasi-Lernmodell) */
+    if(N.src!=='gbr'&&window.BWT&&window.BWT.nachSave)window.BWT.nachSave(N.res,N.model);
     for(const r of out){N.msg='Optimum der Rechnung für '+r.tr.id+' …';render();await yieldUI();try{r.opt=await optimum(F,r.tr,gas)}catch(e){r.opt={ok:false,why:String(e.message||e)}}}
     N.msg='';
   }catch(e){N.err=W.errText?W.errText(e):String(e&&e.message||e);N.msg=''}
@@ -130,7 +132,7 @@ function render(){const el=$('#n-main');if(!el)return;
       '<div class="note">„+10 %“ = Ballon schneller als Modell, „+8°“ = weiter rechts.</div>'+
       (isFinite(T.k)&&isFinite(T.dd)?'<div class="box '+(cor?'l0':'l1')+'" style="margin-top:8px"><b>Korrektur aus dieser Nachrechnung:</b> Wind ×'+T.k.toFixed(2)+', Richtung '+dg(T.dd)+'. Mit Korrektur landen die nachgefahrenen Spuren im Median '+f0(med(R.out.filter(r=>r.rpc).map(r=>r.rpc.err.end)))+' km statt '+f0(med(R.out.map(r=>r.rp.err.end)))+' km neben der echten Landung. '+
         (cor?'<b>Aktiv</b> für alle Rechnungen (seit '+esc(SET.corr.src||'')+'). <button data-ncorr="off">ausschalten</button>':'<button data-ncorr="on">für alle Rechnungen übernehmen</button>')+
-        '<div class="note">Erst übernehmen, wenn mehrere Fahrten in dieselbe Richtung zeigen.</div></div>':'')+'</div>';
+        '<div class="note">Erst übernehmen, wenn mehrere Fahrten in dieselbe Richtung zeigen.</div></div>':'')+'<div class="note" id="nach-saved"></div></div>';
     h+='<div class="card"><h2><span class="stn">3</span>Fahrten: echt, nachgefahren und Optimum der Rechnung</h2><div class="tw"><table><tr><th>Rang</th><th>Team</th><th>Start</th><th>Dauer</th><th>Distanz (WGS84)</th><th>Ø / max. Höhe</th><th>Drift Modell (Stärke / Richtung)</th><th>nachgefahren: Abweichung nach 6 h / 12 h / Landung</th><th>Optimum der Rechnung</th></tr>'+
       R.out.map((r,i)=>{const tr=r.tr,o=r.opt;return'<tr class="clk'+(i===N.sel?' sel':'')+'" data-ni="'+i+'"><td>'+(i+1)+'</td><td><b>'+esc(tr.id)+'</b></td><td>'+fDH(tr.t0)+'</td><td>'+((tr.t1-tr.t0)/36e5).toFixed(1)+' h</td><td><b>'+Math.round(tr.dist)+' km</b></td><td>'+f0(tr.avgAlt)+' / '+f0(tr.maxAlt)+' m</td><td>'+pc(r.st.k)+' / '+dg(r.st.dd)+'</td><td>'+f0(r.rp.err[6])+' / '+f0(r.rp.err[12])+' / '+f0(r.rp.err.end)+' km'+(r.rp.out?' <span class="note">(Feldrand)</span>':'')+'</td><td>'+(o?o.ok?Math.round(o.dist)+' km'+(o.dist>tr.dist?' <span class="note">(+'+Math.round(o.dist-tr.dist)+')</span>':''):'<span class="note">'+esc(o.why||'–')+'</span>':'<span class="note">…</span>')+'</td></tr>'}).join('')+'</table></div>'+
       '<div class="note">Nachgefahren = Modellwind entlang der Höhen, die der Pilot wirklich gefahren ist – zeigt, wie gut die Prognose seine Fahrt vorhergesagt hätte. Optimum = beste Fahrt, die das Tool mit derselben Prognose und deinen Gasballon-Einstellungen gerechnet hätte (Start zur selben Zeit am selben Ort). Liegt das Optimum deutlich unter dem Sieger, unterschätzt das Tool; liegt es weit darüber, ist es zu optimistisch.</div></div>';

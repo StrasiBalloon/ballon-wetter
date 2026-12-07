@@ -1,0 +1,52 @@
+/* Überwachung gespeicherter Fahrten (GitHub-Aktion, alle 12 Stunden): jede überwachte Fahrt mit dem neusten Wetter neu rechnen,
+   mit dem zuletzt gemeldeten Stand vergleichen und bei wesentlicher Änderung eine E-Mail mit Link schicken.
+   Wesentlich: fahrbar ↔ nicht fahrbar · Landeort um mehr als 30 km verschoben · neue Luftraumwarnung.
+   Das Protokoll dieser Aktion ist öffentlich – darum stehen hier nur Zahlen, nie E-Mail-Adressen, Orte oder Fahrtdaten. */
+const { make, mail } = require('./kv.js'), { boot } = require('./headless.js');
+const SITE = process.env.SITE_URL || 'https://dev.balloonmanager.com', DAY = 864e5;
+const zday = t => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Zurich' });
+const good = s => !!(s && s.ok && s.lv < 2);
+const AIR = /Luftraum|CTR|TMA|CTA|Sperr|Gefahren|\bLS-?[RDP]|\bLI-?[RDP]|Zone/i;
+const sumOf = r => ({ ok: !!r.ok, lv: r.lv == null ? 2 : r.lv, end: r.end ? { lat: +r.end.lat.toFixed(4), lon: +r.end.lon.toFixed(4) } : null, dist: Math.round(r.dflown || 0), dur: Math.round((r.dur || 0) / 60000), maxAlt: Math.round(r.maxAlt || 0), warns: (r.warns || []).slice(0, 12).map(x => String(x).slice(0, 160)) });
+function diff(a, b, B) { const ch = [];
+  if (good(a) && !good(b)) ch.push('Nicht mehr fahrbar' + (b.warns && b.warns[0] ? ' (' + b.warns[0] + ')' : ''));
+  if (!good(a) && good(b)) ch.push('Wieder fahrbar: ' + b.dist + ' km, bis ' + b.maxAlt + ' m');
+  if (good(a) && good(b) && a.end && b.end) { const d = B.dist(a.end.lat, a.end.lon, b.end.lat, b.end.lon); if (d > 30) ch.push('Landeort um ' + Math.round(d) + ' km verschoben (neu ' + b.end.lat.toFixed(2) + '°N ' + b.end.lon.toFixed(2) + '°E, ' + b.dist + ' km)') }
+  if (good(b)) { const nw = (b.warns || []).filter(w => AIR.test(w) && !(a.warns || []).includes(w)); if (nw.length) ch.push('Neue Luftraumwarnung: ' + nw.slice(0, 2).join('; ')) }
+  return ch }
+const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
+(async () => {
+  const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – übersprungen.'); return }
+  const keys = await kv.list('trip:'), now = Date.now(), todo = [];
+  for (const k of keys) { const t = await kv.get(k); if (t && t.watch && !t.arch && t.kind === 'alpen' && t.t0 > now + 30 * 60000) todo.push([k, t]) }
+  console.log('Gespeicherte Fahrten: ' + keys.length + ', davon zu rechnen: ' + todo.length); if (!todo.length) return;
+  const H = await boot({ wait: 4000 }), { W, B, A, P } = H, PA = W.SET.A, DEF = JSON.parse(JSON.stringify(PA));
+  try { const L = await kv.get('cfg:learn'); if (L && L.use && isFinite(L.kEff) && isFinite(L.ddEff)) { B.CORR.k = L.kEff; B.CORR.dd = L.ddEff; B.CORR.on = true; console.log('Strasi-Lernmodell aktiv') } } catch (e) {}
+  let n = 0, sent = 0, fail = 0;
+  for (const [k, t] of todo) { n++;
+    try {
+      const d = Math.round((Date.parse(zday(t.t0)) - Date.parse(zday(now))) / DAY);
+      if (d > 7) { t.note = 'Start liegt noch ausserhalb der Prognose (über 7 Tage)'; t.last = now; await kv.put(k, t, ttl(t)); console.log('Fahrt ' + n + ': noch ausserhalb der Prognose'); continue }
+      for (const key of Object.keys(PA)) delete PA[key]; Object.assign(PA, JSON.parse(JSON.stringify(DEF)), JSON.parse(JSON.stringify(t.set.A || {})), { when: 'day', dayOff: d, days: d + 1, sites: [t.site.id] });
+      if (t.site.id === 'cust') PA.cust = { n: t.site.n, lat: t.site.lat, lon: t.site.lon };
+      for (const key of ['th', 'hot', 'std', 'cloud', 'lift']) if (t.set[key]) W.SET[key] = JSON.parse(JSON.stringify(t.set[key]));
+      A.A.busy = false; await A.run(); if (A.A.err) throw new Error(A.A.err);
+      const res = (A.A.res || []).filter(r => r.site && r.site.id === t.site.id), step = (+PA.step || 60) * 60000;
+      let r = res.filter(x => Math.abs(x.t0 - t.t0) <= step / 2).sort((x, y) => Math.abs(x.t0 - t.t0) - Math.abs(y.t0 - t.t0))[0];
+      const cur = r ? sumOf(r) : { ok: false, lv: 2, end: null, dist: 0, dur: 0, maxAlt: 0, warns: ['zu dieser Startzeit ist kein Start mehr möglich'] };
+      const base = t.base || t.sum, ch = diff(base, cur, B);
+      t.sum = cur; t.last = now; t.runs = (t.runs || 0) + 1; t.note = '';
+      if (r && r.path && r.path.length > 1) { try { t.path = P.enc(r).slice(0, 20000); t.t1 = r.path[r.path.length - 1].t } catch (e) {} }
+      if (ch.length) { t.base = cur; t.hist = (t.hist || []).concat([{ at: now, ch }]).slice(-20);
+        const ok = await mail(t.email, 'Balloon Manager – deine Fahrt hat sich geändert', ['Deine überwachte Fahrt «' + t.title + '» wurde mit dem neusten Wetter neu gerechnet.', '', 'Geändert:'].concat(ch.map(x => '· ' + x), ['',
+          'Neuer Stand: ' + (good(cur) ? 'fahrbar' + (cur.lv === 1 ? ' mit Vorbehalt' : '') + ' · ' + cur.dist + ' km · bis ' + cur.maxAlt + ' m' : 'nicht fahrbar'), '',
+          'Neuer Lauf und Verlauf: ' + SITE + '/fahrten.html', t.path ? 'Neuer Fahrweg auf der Karte: ' + SITE + '/#crew=' + t.path + '&n=' + encodeURIComponent(t.title.slice(0, 60)) : '', '',
+          'Planungshilfe – die Entscheidung über die Fahrt liegt bei dir als Pilot. Die Überwachung schaltest du unter «Meine Fahrten» aus.', '', 'Balloon Manager']).join('\n'));
+        if (ok) sent++; console.log('Fahrt ' + n + ': ' + ch.length + ' wesentliche Änderung(en), E-Mail ' + (ok ? 'verschickt' : 'NICHT verschickt')) }
+      else console.log('Fahrt ' + n + ': keine wesentliche Änderung');
+      await kv.put(k, t, ttl(t));
+    } catch (e) { fail++; console.log('Fahrt ' + n + ': Rechnung fehlgeschlagen (' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 160) + ')') }
+  }
+  console.log('Fertig: ' + n + ' gerechnet, ' + sent + ' E-Mails, ' + fail + ' Fehler, ' + H.calls.length + ' Wetterabrufe.');
+  process.exit(fail && fail === n ? 1 : 0);
+})().catch(e => { console.log('Abbruch: ' + String(e && e.message || e).slice(0, 200)); process.exit(1) });
