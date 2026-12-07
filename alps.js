@@ -123,6 +123,7 @@ function judge(r){
   if(r.sv){if(r.sv.lv)up(r.sv.lv,'Start '+r.site.n.split(' (')[0]+': '+r.sv.why.join(', '))}else up(1,'Wetter am Startort nicht geladen');
   if(r.warns.length)up(1,r.warns.length+' Freigabe-/Warnzone'+(r.warns.length>1?'n':'')+' berührt');
   if(r.pastData)up(1,'Fahrt reicht über das Prognoseende');
+  if(r.end&&window.FAR&&FAR.nearSea&&FAR.nearSea(r.end.lat,r.end.lon))up(2,'Landeort näher als '+FAR.COAST_KM+' km an der Küste');
   if(r.seaKm>=5)up(1,'Strecke über Meer ('+Math.round(r.seaKm)+' km)');
   if(A.foehn){const d=foehnAt(r.t0,r.end?r.end.t:r.t0+6*36e5);if(d!=null){r.foehn=d;const a2=Math.abs(d),kind=d>0?'Südföhn':'Nordföhn';
     if(a2>=8)up(2,'starker '+kind+' (Lugano–Zürich '+(d>0?'+':'')+d.toFixed(1)+' hPa) – Lee-Turbulenz und Rotoren');else if(a2>=4)up(1,kind+' (Lugano–Zürich '+(d>0?'+':'')+d.toFixed(1)+' hPa) – Turbulenz im Lee möglich')}}
