@@ -3,7 +3,7 @@
    Aktiv: Seite und Schnittstellen brauchen eine gültige Sitzung. Die E-Mail aus der Sitzung wird als cf-access-authenticated-user-email
    an die übrigen Funktionen weitergegeben; ein vom Browser oder von Access mitgeschickter Kopf gleichen Namens wird vorher entfernt. */
 import { session, J, isAdmin, enabled, DB } from '../lib/auth.js';
-const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config)$/;
+const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn)$/;
 export async function onRequest({ request, env, next }) {
   if (!enabled(env, request.url)) return next();
   const url = new URL(request.url), p = url.pathname;

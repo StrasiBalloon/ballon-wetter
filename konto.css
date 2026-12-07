@@ -25,3 +25,4 @@ button:disabled{opacity:.55;cursor:default}
 .scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:13.5px}td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 td button{margin:0 4px 0 0;padding:6px 10px;min-height:32px;font-size:13px}td select{display:inline-block;width:auto;padding:6px 8px;font-size:13px;margin:0 4px 0 0}
 a{color:var(--b1)}code{word-break:break-all;font-size:12px}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:10px 0 16px}.row .tabs{margin:0}.save{min-height:20px;margin:4px 0 0}

@@ -1,16 +1,23 @@
-import { J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk } from '../../../lib/auth.js';
-/* Nur Admin (der Türsteher prüft): Nutzerliste mit Tarif, offene Passwort-Anfragen; Tarif von Hand setzen, Passwort setzen */
+import { J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant } from '../../../lib/auth.js';
+/* Nur Admin (der Türsteher prüft): Konten mit Tarif, offene Bestellungen (Zahlung an die PayPal-Adresse), offene Passwort-Anfragen;
+   Tarif von Hand setzen (auch: Bestellung nach Zahlungseingang freischalten), Passwort setzen */
 export async function onRequestGet({ env }) {
-  const users = [], resets = []; let cur;
-  do { const l = await DB(env).list({ prefix: 'u:', cursor: cur }); for (const k of l.keys) { const u = await DB(env).get(k.name, { type: 'json' }); if (u) users.push({ email: u.email, vorname: u.vorname, name: u.name, created: u.created, plan: planOf(env, u, u.email), until: u.until || 0, pays: (u.pays || []).length }) } cur = l.list_complete ? null : l.cursor } while (cur);
-  const l = await DB(env).list({ prefix: 'rstq:' }); for (const k of l.keys) { const r = await DB(env).get(k.name, { type: 'json' }); if (r) resets.push(r) }
-  users.sort((a, b) => b.created - a.created); return J({ users, resets });
+  const users = [], resets = [], orders = []; let cur;
+  do { const l = await DB(env).list({ prefix: 'u:', cursor: cur }); for (const k of l.keys) { const u = await DB(env).get(k.name, { type: 'json' }); if (u) users.push({ email: u.email, vorname: u.vorname, name: u.name, created: u.created, plan: planOf(env, u, u.email), trial: !!u.trial && u.until > Date.now(), until: u.until || 0, pays: (u.pays || []).filter(p => p.amt).length }) } cur = l.list_complete ? null : l.cursor } while (cur);
+  for (const pre of ['rstq:', 'ord:']) { const l = await DB(env).list({ prefix: pre }); for (const k of l.keys) { const r = await DB(env).get(k.name, { type: 'json' }); if (r) (pre === 'ord:' ? orders : resets).push(r) } }
+  users.sort((a, b) => b.created - a.created); orders.sort((a, b) => b.t - a.t); return J({ users, resets, orders: orders.filter(o => o.via === 'link') });
 }
 export async function onRequestPost({ request, env }) {
-  const b = await body(request), u = await getUser(env, norm(b.email)); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404);
+  const b = await body(request);
+  if (b.order) { /* offene Bestellung freischalten oder verwerfen */
+    const tok = String(b.order).replace(/[^a-f0-9]/g, ''), ord = await DB(env).get('ord:' + tok, { type: 'json' }); if (!ord) return J({ error: true, reason: 'Bestellung nicht gefunden' }, 404);
+    if (!b.drop) { const u = await getUser(env, ord.email); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404); grant(u, ord.plan, ord.per === 'y' ? 365 : 30, { id: 'manuell-' + tok, amt: ord.amt, cur: ord.cur }); await putUser(env, u) }
+    await DB(env).delete('ord:' + tok); return J({ ok: true });
+  }
+  const u = await getUser(env, norm(b.email)); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404);
   if (b.plan) {
     if (!PLANS[b.plan]) return J({ error: true, reason: 'Tarif unbekannt' }, 400);
-    if (b.plan === 'std') { u.plan = 'std'; u.until = 0 } else { const d = Math.min(3660, Math.max(1, +b.days || 30)); u.until = (u.plan === b.plan ? Math.max(Date.now(), u.until || 0) : Date.now()) + d * 864e5; u.plan = b.plan; (u.pays = u.pays || []).push({ id: 'manuell', at: Date.now(), plan: b.plan, days: d }) }
+    if (b.plan === 'std') { u.plan = 'std'; u.until = 0; u.trial = false } else grant(u, b.plan, Math.min(3660, Math.max(1, +b.days || 30)), { id: 'manuell' });
   }
   if (b.passwort != null) { if (!pwOk(b.passwort)) return J({ error: true, reason: 'Passwort mindestens 8 Zeichen' }, 400); u.pw = await hashPw(b.passwort); u.pv = (u.pv || 0) + 1 }
   await putUser(env, u); return J({ ok: true });

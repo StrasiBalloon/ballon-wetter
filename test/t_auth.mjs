@@ -17,7 +17,7 @@ ok((await (await me.onRequest({request:new Request('https://www.balloonmanager.c
 let r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'kurz',agb:true}}),env});ok(r.status===400,'zu kurzes Passwort abgelehnt');
 r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'geheim-1234'}}),env});ok(r.status===400,'ohne Nutzungsbedingungen abgelehnt');
 r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'geheim-1234',agb:true}}),env});let j=await r.json(),c1=ck(r);
-ok(j.ok&&j.me.plan==='std'&&j.me.tabs.join()==='region,lift,setup,annahmen'&&c1.startsWith('bm_s='),'Registrierung → Standard, Sitzung gesetzt');
+ok(j.ok&&j.me.plan==='full'&&j.me.trial&&j.me.tabs===null&&Math.round((j.me.until-Date.now())/864e5)===14&&c1.startsWith('bm_s='),'Registrierung → 14 Tage Vollversion zum Testen, Sitzung gesetzt');
 ok(!store.get('u:pilot@example.org').includes('geheim-1234'),'Passwort steht nicht im Klartext im Speicher');
 r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'A',name:'B',email:'pilot@example.org',passwort:'geheim-1234',agb:true}}),env});ok(r.status===409,'doppelte Registrierung abgelehnt');
 x=await route('/',{cookie:c1});ok(x.r.status===200&&x.seen.headers.get('cf-access-authenticated-user-email')==='pilot@example.org','angemeldet → App, E-Mail wird weitergegeben');
@@ -43,10 +43,29 @@ r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Fremd
 x=await mw.onRequest({request:rq('/api/auth/register',{h:{'x-bm-access':'david@strasmann.eu'},body:{vorname:'Fremd',name:'X',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true}}),env,next:q=>reg.onRequestPost({request:q,env})});ok(x.status===403,'selbst gesetzter Nachweis-Kopf wird entfernt');
 r=await mw.onRequest({request:rq('/api/auth/register',{h:{'cf-access-authenticated-user-email':'david@strasmann.eu'},body:{vorname:'David',name:'S',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true}}),env,next:q=>reg.onRequestPost({request:q,env})});const ca=ck(r);j=await r.json();ok(j.me.admin&&j.me.plan==='full'&&j.me.tabs===null,'Admin hat alles frei');
 x=await route('/api/admin/users',{cookie:ca,body:{email:'pilot@example.org',plan:'pro',days:30}});ok((await x.r.json()).ok,'Admin setzt Tarif Pro');
-x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&j.tabs.includes('alpen')&&!j.tabs.includes('gas')&&j.until>Date.now()+29*864e5,'Pro: Alpenüberquerung frei, Gasballon nicht, 30 Tage');
+x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&!j.trial&&j.tabs.includes('wetter')&&j.tabs.includes('weit')&&j.tabs.includes('nach')&&!j.tabs.includes('alpen')&&!j.tabs.includes('gas')&&Math.round((j.until-Date.now())/864e5)===30,'Pro: Wetterkarte, Weit- und Nachtfahrt frei; Alpen und Gas nicht; 30 Tage ab heute');
 const u=JSON.parse(store.get('u:pilot@example.org'));u.until=Date.now()-1000;store.set('u:pilot@example.org',JSON.stringify(u));
-x=await route('/api/me',{cookie:c2});ok((await x.r.json()).plan==='std','nach Ablauf zurück auf Standard');
+x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='std'&&j.tabs.join()==='region,lift,setup,annahmen','nach Ablauf zurück auf Standard (Region, Tragkraft)');
 x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.users.length===2&&j.resets.length===0,'Verwaltung listet Konten');
+// Zahlung an die PayPal-Adresse
+const link=await import(R+'functions/api/pay/link.js'),ipn=await import(R+'functions/api/pay/ipn.js'),cfg=await import(R+'functions/api/pay/config.js');
+j=await (await cfg.onRequest({env})).json();ok(j.mode==='link'&&j.payTo==='david@strasmann.eu'&&j.prices.pro.m===9&&j.prices.pro.y===79&&j.prices.full.m===19&&j.prices.full.y===169&&j.trialDays===14,'Preise 9/79 und 19/169, Zahlung an die PayPal-Adresse');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'y',cur:'EUR'}}),env});j=await r.json();const pu=new URL(j.url),tk=pu.searchParams.get('custom');
+ok(pu.hostname==='www.paypal.com'&&pu.searchParams.get('business')==='david@strasmann.eu'&&pu.searchParams.get('amount')==='169.00'&&pu.searchParams.get('currency_code')==='EUR'&&pu.searchParams.get('notify_url')===H+'/api/pay/ipn','PayPal-Link: Empfänger, Betrag und Währung vom Server');
+r=await link.onRequestPost({request:rq('/api/pay/link',{body:{plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===401,'Bestellen nur angemeldet');
+const F0=globalThis.fetch;let verdict='INVALID';globalThis.fetch=async(u,o)=>{if(String(u).includes('ipnpb.paypal.com'))return new Response(o.body.startsWith('cmd=_notify-validate&')?verdict:'INVALID');return F0(u,o)};
+const ipnReq=o=>new Request(H+'/api/pay/ipn',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.assign({payment_status:'Completed',txn_id:'TX1',custom:tk,receiver_email:'david@strasmann.eu',mc_gross:'169.00',mc_currency:'EUR'},o||{})).toString()});
+const planNow=async()=>(await (await route('/api/me',{cookie:c2})).r.json());
+await ipn.onRequestPost({request:ipnReq(),env});ok((await planNow()).plan==='std','gefälschte Zahlungsmeldung (von PayPal nicht bestätigt) schaltet nichts frei');
+verdict='VERIFIED';
+await ipn.onRequestPost({request:ipnReq({receiver_email:'jemand@example.org'}),env});ok((await planNow()).plan==='std','Zahlung an fremden Empfänger schaltet nichts frei');
+await ipn.onRequestPost({request:ipnReq({mc_gross:'1.00'}),env});ok((await planNow()).plan==='std','zu kleiner Betrag schaltet nichts frei');
+x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.orders.length===1&&j.orders[0].tok===tk&&/Betrag stimmt nicht/.test(j.orders[0].note),'Admin sieht die offene Bestellung mit Hinweis');
+await ipn.onRequestPost({request:ipnReq(),env});j=await planNow();ok(j.plan==='full'&&Math.round((j.until-Date.now())/864e5)===365,'bestätigte Zahlung → Vollversion für 365 Tage');
+const un=j.until;await ipn.onRequestPost({request:ipnReq(),env});ok((await planNow()).until===un,'dieselbe Zahlung zählt nur einmal');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'m',cur:'CHF'}}),env});const tk2=new URL((await r.json()).url).searchParams.get('custom');
+x=await route('/api/admin/users',{cookie:ca,body:{order:tk2}});j=await planNow();ok(Math.round((j.until-un)/864e5)===30,'Admin schaltet offene Bestellung frei: gleicher Tarif verlängert um 30 Tage');
+globalThis.fetch=F0;
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);

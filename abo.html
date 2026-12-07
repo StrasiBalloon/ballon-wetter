@@ -1,27 +1,37 @@
 <!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#003a75"><link rel="icon" type="image/svg+xml" href="bm_mark.svg"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="stylesheet" href="konto.css"><title>Tarif – Balloon Manager</title></head>
 <body><header><img src="bm_mark.svg" alt=""><div><b>Balloon Manager</b><span>Wetter · Trajektorien · Flugplanung</span></div><a href="/">Zur App</a></header>
 <main class="wide"><h1>Tarif wählen</h1><p id="who" class="note"></p>
-<p><label style="display:inline;margin:0">Währung <select id="cur" style="display:inline-block;width:auto"><option>CHF</option><option>EUR</option></select></label></p>
+<div class="row"><div class="tabs" style="max-width:320px;flex:1"><button type="button" id="p-m">Monat</button><button type="button" id="p-y" class="on">Jahr</button></div>
+<label style="margin:0">Währung <select id="cur" style="display:inline-block;width:auto"><option>CHF</option><option>EUR</option></select></label></div>
 <div class="plans">
 <div class="card plan" data-plan="std"><h2>Standard</h2><div class="price">0 <small>kostenlos</small></div><ul><li>Region: Fenster, Trajektorien, Stationen</li><li>Tragkraft</li></ul><div class="act"></div></div>
-<div class="card plan" data-plan="pro"><h2>Pro</h2><div class="price"><span class="amt">10</span> <small><span class="c">CHF</span> pro Monat</small></div><ul><li>Alles aus Standard</li><li>Alpenüberquerung</li></ul><div class="act"></div></div>
-<div class="card plan" data-plan="full"><h2>Vollversion</h2><div class="price"><span class="amt">20</span> <small><span class="c">CHF</span> pro Monat</small></div><ul><li>Alles aus Pro</li><li>Wetterkarte</li><li>Weitfahrt und Nachtfahrt</li><li>Eco Flight</li><li>Gasballon</li></ul><div class="act"></div></div>
+<div class="card plan" data-plan="pro"><h2>Pro</h2><div class="price"><span class="amt"></span> <small><span class="c">CHF</span> <span class="per"></span></small></div><p class="note save"></p><ul><li>Alles aus Standard</li><li>Wetterkarte Europa</li><li>Weitfahrt</li><li>Nachtfahrt</li></ul><div class="act"></div></div>
+<div class="card plan" data-plan="full"><h2>Vollversion</h2><div class="price"><span class="amt"></span> <small><span class="c">CHF</span> <span class="per"></span></small></div><p class="note save"></p><ul><li>Alles aus Pro</li><li>Alpenüberquerung</li><li>Gasballon</li><li>Eco Flight</li></ul><div class="act"></div></div>
 </div>
-<p class="note">Ein Kauf gilt 30 Tage und verlängert sich nicht automatisch. Bezahlt wird mit PayPal. Bei einem Wechsel des Tarifs beginnen die 30 Tage neu.</p>
+<p class="note" id="terms">Ein Kauf gilt 30 Tage (Monat) oder 365 Tage (Jahr) und verlängert sich nicht automatisch. Bezahlt wird mit PayPal.</p>
 <div id="msg" class="msg" role="status"></div></main>
 <script>
-const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},fD=t=>new Date(t).toLocaleDateString('de-CH');let ME,CFG,SDK;
+const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},fD=t=>new Date(t).toLocaleDateString('de-CH');let ME,CFG,SDK,PER='y';
 async function sdk(cur){if(SDK===cur)return;document.querySelectorAll('script[data-pp]').forEach(s=>s.remove());delete window.paypal;await new Promise((ok,no)=>{const s=document.createElement('script');s.dataset.pp=1;s.src='https://www.paypal.com/sdk/js?client-id='+encodeURIComponent(CFG.clientId)+'&currency='+cur+'&intent=capture';s.onload=ok;s.onerror=no;document.head.appendChild(s)});SDK=cur}
-async function draw(){const cur=$('#cur').value;document.querySelectorAll('.c').forEach(e=>e.textContent=cur);
-  document.querySelectorAll('.plan').forEach(p=>{const k=p.dataset.plan,a=p.querySelector('.act'),am=p.querySelector('.amt');if(am)am.textContent=CFG.prices[k];p.classList.toggle('cur',ME.plan===k);
-    a.innerHTML=ME.plan===k?'<p><b>Dein Tarif</b>'+(k!=='std'&&!ME.admin?' bis '+fD(ME.until):'')+'</p>':'';if(k!=='std'&&!ME.admin)a.innerHTML+='<div id="pp-'+k+'"></div>'});
+async function draw(){const cur=$('#cur').value;$('#p-m').classList.toggle('on',PER==='m');$('#p-y').classList.toggle('on',PER==='y');document.querySelectorAll('.c').forEach(e=>e.textContent=cur);
+  document.querySelectorAll('.plan').forEach(p=>{const k=p.dataset.plan,a=p.querySelector('.act'),am=p.querySelector('.amt'),pr=CFG.prices[k];
+    if(am){am.textContent=pr[PER];p.querySelector('.per').textContent=PER==='y'?'pro Jahr':'pro Monat';const sv=pr.m*12-pr.y;p.querySelector('.save').textContent=PER==='y'?(sv>0?'Du sparst '+sv+' '+cur+' gegenüber 12 Monaten.':''):'Im Jahr: '+pr.y+' '+cur+'.'}
+    const mine=ME.plan===k&&!ME.trial;p.classList.toggle('cur',mine);
+    a.innerHTML=mine?'<p><b>Dein Tarif</b>'+(k!=='std'&&!ME.admin?' bis '+fD(ME.until):'')+'</p>':(k==='full'&&ME.trial?'<p><b>Testphase</b> bis '+fD(ME.until)+'</p>':'');
+    if(k!=='std'&&!ME.admin)a.innerHTML+=CFG.mode==='api'?'<div id="pp-'+k+'"></div>':'<button type="button" data-buy="'+k+'">'+(mine?'Verlängern':'Mit PayPal bezahlen')+'</button>'});
   if(ME.admin)return msg('Du bist Admin und hast alles frei. Tarife für Testkonten setzt du in der Verwaltung.','note');
-  if(!CFG.clientId)return msg('Die Bezahlung mit PayPal ist noch nicht eingerichtet. Bis dahin schaltet der Betreiber Tarife von Hand frei.','note');
+  if(CFG.mode!=='api')return;
   try{await sdk(cur)}catch(e){return msg('PayPal konnte nicht geladen werden.')}
   for(const k of['pro','full'])paypal.Buttons({style:{label:'pay',height:44},
-    createOrder:async()=>{const r=await fetch('/api/pay/create',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan:k,cur})});const j=await r.json();if(!j.id)throw new Error(j.reason||'Fehler');return j.id},
+    createOrder:async()=>{const r=await fetch('/api/pay/create',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan:k,per:PER,cur})});const j=await r.json();if(!j.id)throw new Error(j.reason||'Fehler');return j.id},
     onApprove:async d=>{msg('Zahlung wird geprüft …','note');const r=await fetch('/api/pay/capture',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({orderID:d.orderID})});const j=await r.json();if(!j.ok)return msg(j.reason||'Fehler');ME=j.me;msg('Danke! Dein Tarif ist freigeschaltet bis '+fD(ME.until)+'.','ok');draw()},
     onError:e=>msg(String(e&&e.message||e))}).render('#pp-'+k)}
-(async()=>{try{ME=await(await fetch('/api/me')).json();if(!ME.login){location.href='/login.html';return}CFG=await(await fetch('/api/pay/config')).json();
-  $('#who').textContent='Angemeldet als '+ME.email+(CFG.sandbox&&CFG.clientId?' · PayPal im Testbetrieb (Sandbox)':'');$('#cur').onchange=draw;draw()}catch(e){msg('Server nicht erreichbar')}})();
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-buy]');if(!b)return;b.disabled=true;msg('Bitte warten …','note');
+  try{const r=await fetch('/api/pay/link',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({plan:b.dataset.buy,per:PER,cur:$('#cur').value})});const j=await r.json();if(!j.url){b.disabled=false;return msg(j.reason||'Fehler')}location.href=j.url}catch(_){b.disabled=false;msg('Server nicht erreichbar')}});
+$('#p-m').onclick=()=>{PER='m';draw()};$('#p-y').onclick=()=>{PER='y';draw()};
+(async()=>{try{ME=await(await fetch('/api/me',{cache:'no-store'})).json();if(!ME.login){location.href='/login.html';return}CFG=await(await fetch('/api/pay/config')).json();
+  $('#who').textContent='Angemeldet als '+ME.email+(CFG.mode==='api'&&CFG.sandbox?' · PayPal im Testbetrieb (Sandbox)':'');
+  if(CFG.mode!=='api')$('#terms').textContent+=' Die Zahlung geht an '+CFG.payTo+'. Die Freischaltung folgt, sobald die Zahlung eingegangen ist – meist sofort, sonst innert eines Tages von Hand.';
+  $('#cur').onchange=draw;draw();
+  if(/bezahlt=1/.test(location.search)&&!ME.admin){msg('Danke für die Zahlung! Die Freischaltung wird geprüft …','ok');let n=0;const t=setInterval(async()=>{n++;try{const m=await(await fetch('/api/me',{cache:'no-store'})).json();if(m.login&&!m.trial&&m.plan!=='std'&&m.until!==ME.until){ME=m;clearInterval(t);msg('Dein Tarif ist freigeschaltet bis '+fD(ME.until)+'.','ok');draw()}}catch(_){}if(n>=10){clearInterval(t);msg('Die Zahlung ist noch nicht bestätigt. Du bekommst die Freischaltung, sobald sie eingegangen ist.','note')}},4000)}}catch(e){msg('Server nicht erreichbar')}})();
 </script></body></html>
