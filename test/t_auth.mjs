@@ -79,6 +79,15 @@ const un=j.until;await ipn.onRequestPost({request:ipnReq(),env});ok((await planN
 r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'m',cur:'CHF'}}),env});const tk2=new URL((await r.json()).url).searchParams.get('custom');
 x=await route('/api/admin/users',{cookie:ca,body:{order:tk2}});j=await planNow();ok(Math.round((j.until-un)/864e5)===30,'Admin schaltet offene Bestellung frei: gleicher Tarif verlängert um 30 Tage');
 globalThis.fetch=F0;
+// Twint
+const apay=await import(R+'functions/api/admin/pay.js');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'pro',per:'m',via:'twint'}}),env});ok(r.status===400,'Twint ohne hinterlegte Nummer nicht wählbar');
+r=await mw.onRequest({request:rq('/api/admin/pay',{cookie:c2,body:{twint:'+41 79 000 00 00'}}),env,next:q=>apay.onRequestPost({request:q,env})});ok(r.status===403,'Zahlungsangaben ändert nur der Admin');
+r=await mw.onRequest({request:rq('/api/admin/pay',{cookie:ca,body:{twint:'+41 79 000 00 00',twintName:'Test Empfänger'}}),env,next:q=>apay.onRequestPost({request:q,env})});ok((await r.json()).ok,'Admin hinterlegt Twint-Nummer');
+j=await (await cfg.onRequest({env})).json();ok(j.twint===true&&!JSON.stringify(j).includes('079')&&!JSON.stringify(j).includes('+41'),'öffentliche Angaben verraten die Twint-Nummer nicht');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'pro',per:'y',cur:'EUR',via:'twint'}}),env});j=await r.json();ok(j.twint==='+41 79 000 00 00'&&j.amt===79&&j.cur==='CHF'&&/^BM-[0-9A-F]{8}$/.test(j.code),'Twint-Bestellung: Nummer, 79 CHF und Code');
+x=await route('/api/admin/users',{cookie:ca});const to=(await x.r.json()).orders.find(o=>o.via==='twint');ok(to&&to.code===j.code,'Admin sieht die Twint-Bestellung mit Code');
+x=await route('/api/admin/users',{cookie:ca,body:{order:to.tok}});j=await planNow();ok(j.plan==='pro'&&Math.round((j.until-Date.now())/864e5)===365,'Admin schaltet Twint-Bestellung frei: Pro für 365 Tage');
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);

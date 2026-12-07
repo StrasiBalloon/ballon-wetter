@@ -7,6 +7,12 @@ export async function onRequestPost({ request, env }) {
   const b = await body(request), plan = b.plan === 'full' ? 'full' : b.plan === 'pro' ? 'pro' : null, per = b.per === 'y' ? 'y' : 'm', cur = b.cur === 'EUR' ? 'EUR' : 'CHF';
   if (!plan) return J({ error: true, reason: 'Tarif fehlt' }, 400);
   const amt = prices(env)[plan][per], tok = rnd(12), origin = new URL(request.url).origin;
+  if (b.via === 'twint') { /* Twint: nur CHF; der Käufer überweist an die hinterlegte Nummer mit dem Bestell-Code als Mitteilung, der Admin schaltet nach Eingang frei */
+    const pc = (await DB(env).get('cfg:pay', { type: 'json' })) || {}; if (!pc.twint) return J({ error: true, reason: 'Twint ist noch nicht eingerichtet' }, 400);
+    const code = 'BM-' + tok.slice(0, 8).toUpperCase();
+    await DB(env).put('ord:' + tok, JSON.stringify({ tok, code, email: s.email, plan, per, cur: 'CHF', amt, t: Date.now(), via: 'twint' }), { expirationTtl: 14 * 86400 });
+    return J({ twint: pc.twint, twintName: pc.twintName || '', amt, cur: 'CHF', code, tok });
+  }
   await DB(env).put('ord:' + tok, JSON.stringify({ tok, email: s.email, plan, per, cur, amt, t: Date.now(), via: 'link' }), { expirationTtl: 14 * 86400 });
   const q = new URLSearchParams({ cmd: '_xclick', business: payEmail(env), item_name: 'Balloon Manager ' + PLANS[plan].name + ' – ' + DAYS_OF[per] + ' Tage', amount: amt.toFixed(2), currency_code: cur, custom: tok, no_shipping: '1', no_note: '1', notify_url: origin + '/api/pay/ipn', return: origin + '/abo.html?bezahlt=1', cancel_return: origin + '/abo.html' });
   return J({ url: 'https://www.paypal.com/cgi-bin/webscr?' + q.toString(), tok });

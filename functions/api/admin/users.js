@@ -5,7 +5,7 @@ export async function onRequestGet({ env }) {
   const users = [], resets = [], orders = []; let cur;
   do { const l = await DB(env).list({ prefix: 'u:', cursor: cur }); for (const k of l.keys) { const u = await DB(env).get(k.name, { type: 'json' }); if (u) users.push({ email: u.email, vorname: u.vorname, name: u.name, created: u.created, plan: planOf(env, u, u.email), trial: !!u.trial && u.until > Date.now(), until: u.until || 0, pays: (u.pays || []).filter(p => p.amt).length }) } cur = l.list_complete ? null : l.cursor } while (cur);
   for (const pre of ['rstq:', 'ord:']) { const l = await DB(env).list({ prefix: pre }); for (const k of l.keys) { const r = await DB(env).get(k.name, { type: 'json' }); if (r) (pre === 'ord:' ? orders : resets).push(r) } }
-  users.sort((a, b) => b.created - a.created); orders.sort((a, b) => b.t - a.t); return J({ users, resets, orders: orders.filter(o => o.via === 'link') });
+  users.sort((a, b) => b.created - a.created); orders.sort((a, b) => b.t - a.t); return J({ users, resets, orders: orders.filter(o => o.via === 'link' || o.via === 'twint') });
 }
 export async function onRequestPost({ request, env }) {
   const b = await body(request);
