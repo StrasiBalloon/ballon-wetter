@@ -37,5 +37,7 @@ export async function onRequest({ request, env }) {
     } while (cursor && ++pages < 30);
     if (cursor) months[mo]['…'] = { om: 0, omw: 0, mb: 0, x: 0, hit: 0, t: 0 };
   }
-  return J({ months });
+  /* Kreis je Konto (nur wo es eigene Konten gibt): team | reg */
+  const groups = {}; try { let c2; do { const r = await env.CACHE.list({ prefix: 'u:', cursor: c2 }); for (const k of r.keys) { const u = await env.CACHE.get(k.name, { type: 'json' }); if (u) groups[u.email] = u.team ? 'team' : 'reg' } c2 = r.list_complete ? null : r.cursor } while (c2) } catch (e) {}
+  return J({ months, groups });
 }

@@ -35,7 +35,8 @@ jobs:
           cp server-php/htaccess.txt out/.htaccess
           # Verzeichnisschutz: eingeschaltet, sobald das Secret DF_HTPASSWD (Pfad der Passwortdatei auf dem Server) gesetzt ist.
           # Nach dem Einschalten liegt auch die Einrichtungsseite api/schutz.php hinter der Anmeldung.
-          if [ -n "$HTP" ]; then
+          # Die DEV-Seite (b-dev) hat die eigene Anmeldung mit Registrierung – dort kein zusätzlicher Verzeichnisschutz.
+          if [ -n "$HTP" ] && [ "${{ github.ref_name }}" = "main" ]; then
             printf '\n# Verzeichnisschutz\nAuthType Basic\nAuthName "Balloon Manager"\nAuthUserFile "%s"\nRequire valid-user\n' "$HTP" >> out/.htaccess
           fi
           echo "${{ github.ref_name }} ${{ github.sha }} $(date -u +%FT%TZ)" > out/version.txt

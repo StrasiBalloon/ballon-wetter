@@ -1,0 +1,188 @@
+<?php
+/* Balloon Manager – Konto auf klassischem Webhosting (PHP): Registrierung, Anmeldung, Passwort vergessen, zwei Kreise (Team / Registriert),
+   Tarife, Bestellungen (PayPal-Link, Twint), Verwaltung. Gleiche Adressen und Antworten wie die Cloudflare-Funktionen (/functions/api/…),
+   damit login.html, abo.html, admin.html und konto.js unverändert laufen. Aufruf über .htaccess: /api/<r> → konto.php?r=<r>.
+   Ablage: JSON-Dateien in api/cache (nie ausgeliefert). Passwörter nur als bcrypt-Hash. */
+require __DIR__ . '/lib.php';
+$r = preg_replace('/[^a-z\/]/', '', (string)($_GET['r'] ?? ''));
+$POST = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
+$now = (int)round(microtime(true) * 1000);
+if (!auth_on($CFG)) { if ($r === 'me') J(['auth' => false]); J(['error' => true, 'reason' => 'Anmeldung ist hier nicht eingeschaltet'], 404); }
+if (!cache_ok()) J(['error' => true, 'reason' => 'kein Speicher (Ordner api/cache nicht beschreibbar)'], 503);
+$B = []; if ($POST && $r !== 'pay/ipn') { $B = json_decode((string)file_get_contents('php://input'), true); if (!is_array($B)) $B = []; }
+
+const BASE_TABS = ['region', 'lift', 'setup', 'annahmen'];
+$PLANS = ['std' => ['name' => 'Standard', 'tabs' => BASE_TABS], 'pro' => ['name' => 'Pro', 'tabs' => array_merge(BASE_TABS, ['wetter', 'weit', 'nach'])], 'full' => ['name' => 'Vollversion', 'tabs' => null]];
+$PRICES = ['pro' => ['y' => (float)($CFG['PRICE_PRO_Y'] ?? 0) ?: 79], 'full' => ['y' => (float)($CFG['PRICE_FULL_Y'] ?? 0) ?: 169]];
+$TRIAL = isset($CFG['TRIAL_DAYS']) && $CFG['TRIAL_DAYS'] !== '' ? max(0, (int)$CFG['TRIAL_DAYS']) : 30;
+$PAYTO = strtolower((string)($CFG['PAYPAL_EMAIL'] ?? 'david@strasmann.eu'));
+$adm = fn($m) => in_array(norm_mail($m), lst($CFG['ADMIN']), true);
+$okMail = fn($m) => (bool)preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/', $m) && strlen($m) < 200;
+$pwOk = fn($p) => is_string($p) && strlen($p) >= 8 && strlen($p) <= 200;
+$origin = 'https://' . ($_SERVER['HTTP_HOST'] ?? '');
+$planOf = fn($u) => ($adm($u['email']) || !empty($u['team'])) ? 'full' : ((($u['until'] ?? 0) > $now && isset($PLANS[$u['plan'] ?? ''])) ? $u['plan'] : 'std');
+$pub = function ($u) use ($planOf, $PLANS, $PRICES, $adm) { $p = $planOf($u);
+  return ['email' => $u['email'], 'vorname' => $u['vorname'] ?? '', 'name' => $u['name'] ?? '', 'plan' => $p, 'planName' => $PLANS[$p]['name'], 'tabs' => $PLANS[$p]['tabs'], 'until' => $u['until'] ?? 0,
+    'team' => !empty($u['team']), 'trial' => empty($u['team']) && !empty($u['trial']) && $p !== 'std', 'admin' => $adm($u['email']), 'prices' => $PRICES]; };
+/* Tarif buchen: gleicher bezahlter Tarif verlängert, sonst läuft die Zeit ab heute */
+$grant = function (&$u, $plan, $days, $rec = []) use ($now) { $u['until'] = ((($u['plan'] ?? '') === $plan && empty($u['trial'])) ? max($now, $u['until'] ?? 0) : $now) + $days * 864e5; $u['plan'] = $plan; $u['trial'] = false; $u['pays'][] = array_merge(['at' => $now, 'plan' => $plan, 'days' => $days], $rec); };
+$mailReady = !empty($CFG['RESEND_KEY']) && !empty($CFG['MAIL_FROM']);
+$sendMail = function ($to, $subject, $text) use ($CFG, $mailReady) { if (!$mailReady || !function_exists('curl_init')) return false;
+  $c = curl_init('https://api.resend.com/emails'); curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10,
+    CURLOPT_HTTPHEADER => ['authorization: Bearer ' . $CFG['RESEND_KEY'], 'content-type: application/json'], CURLOPT_POSTFIELDS => json_encode(['from' => $CFG['MAIL_FROM'], 'to' => [$to], 'subject' => $subject, 'text' => $text])]);
+  curl_exec($c); $ok = (int)curl_getinfo($c, CURLINFO_HTTP_CODE); curl_close($c); return $ok >= 200 && $ok < 300; };
+$notify = function ($subject, $lines) use ($CFG, $sendMail, $origin) { $to = norm_mail($CFG['NOTIFY_TO'] ?? (lst($CFG['ADMIN'])[0] ?? '')); if ($to === '') return false;
+  return $sendMail($to, 'Balloon Manager – ' . $subject, implode("\n", array_filter($lines)) . "\n\nVerwaltung: " . $origin . '/admin.html'); };
+/* Fehlversuche bremsen: höchstens $max je Schlüssel in 15 Minuten */
+$tooMany = function ($key, $max = 8) use ($now) { return (bool)kv_update('tries', function (&$a) use ($key, $max, $now) {
+  foreach ($a as $k => $l) { $a[$k] = array_values(array_filter($l, fn($t) => $now - $t < 900000)); if (!$a[$k]) unset($a[$k]); }
+  if (count($a[$key] ?? []) >= $max) return true; $a[$key][] = $now; return false; }); };
+$teamList = fn() => array_map('norm_mail', kv_all('cfg_team')['list'] ?? []);
+$orders = function () use ($now) { return array_filter(kv_all('orders'), fn($o) => $now - ($o['t'] ?? 0) < 14 * 864e5); };
+$me = sess();
+$needMe = function () use ($me) { if (!$me) J(['error' => true, 'code' => 'login', 'reason' => 'Bitte anmelden'], 401); };
+/* Erinnerung zur Verlängerung: 30 Tage vor Ablauf einmal je Laufzeit; höchstens ein Lauf am Tag (nicht in der Testphase, nicht fürs Team) */
+$remind = function ($force = false) use ($mailReady, $sendMail, $PLANS, $adm, $now, $origin) { if (!$mailReady) return 0; $day = gmdate('Y-m-d'); $c = kv_all('cfg_cron');
+  if (!$force && ($c['remind'] ?? '') === $day) return 0; kv_update('cfg_cron', function (&$a) use ($day) { $a['remind'] = $day; }); $n = 0;
+  foreach (kv_all('users') as $u) { $un = $u['until'] ?? 0;
+    if (!empty($u['team']) || !empty($u['trial']) || !isset($PLANS[$u['plan'] ?? '']) || $u['plan'] === 'std' || !($un > $now) || $un - $now > 30 * 864e5 || ($u['remFor'] ?? 0) === $un || $adm($u['email'])) continue;
+    $bis = date('d.m.Y', (int)($un / 1000)); $left = (int)ceil(($un - $now) / 864e5);
+    if ($sendMail($u['email'], 'Balloon Manager – dein Zugang läuft am ' . $bis . ' ab', 'Hallo ' . ($u['vorname'] ?? '') . "\n\ndein Tarif «" . $PLANS[$u['plan']]['name'] . '» bei Balloon Manager läuft in ' . $left . ($left === 1 ? ' Tag' : ' Tagen') . ' ab, am ' . $bis . ".\n\nEr verlängert sich nicht von selbst. Wenn du weiterfahren willst, verlängerst du hier um ein Jahr – die neue Laufzeit schliesst nahtlos an:\n\n" . $origin . "/abo.html\n\nOhne Verlängerung bleibt dein Konto bestehen und fällt auf die kostenlose Standard-Version (Region, Tragkraft) zurück.\n\nGut Land!\nBalloon Manager")) { $u['remFor'] = $un; user_put($u); $n++; } }
+  return $n; };
+
+switch ($r) {
+case 'me':
+  if (!$me) J(['auth' => true, 'login' => false, 'access' => null]);
+  try { $remind(); } catch (Throwable $e) {}
+  J(array_merge(['auth' => true, 'login' => true, 'mail' => $mailReady, 'pay' => false], $pub($me)));
+
+case 'auth/register':
+  $email = norm_mail($B['email'] ?? ''); $vor = mb_substr(trim((string)($B['vorname'] ?? '')), 0, 80); $name = mb_substr(trim((string)($B['name'] ?? '')), 0, 80); $pw = $B['passwort'] ?? null;
+  if ($vor === '' || $name === '') J(['error' => true, 'reason' => 'Bitte Vorname und Name angeben'], 400);
+  if (!$okMail($email)) J(['error' => true, 'reason' => 'Bitte eine gültige E-Mail-Adresse angeben'], 400);
+  if (!$pwOk($pw)) J(['error' => true, 'reason' => 'Passwort mindestens 8 Zeichen'], 400);
+  if (empty($B['agb'])) J(['error' => true, 'reason' => 'Bitte die Nutzungsbedingungen akzeptieren'], 400);
+  if ($tooMany('reg:' . ($_SERVER['REMOTE_ADDR'] ?? 'x'), 10)) J(['error' => true, 'reason' => 'Zu viele Versuche – bitte in 15 Minuten nochmals'], 429);
+  /* Das Admin-Konto kann nur anlegen, wer das Passwort kennt, das bei der Einrichtung des Verzeichnisschutzes (api/schutz.php) für diese Adresse gesetzt wurde. */
+  if ($adm($email)) { $h = '';
+    foreach ((array)@file(CACHE_DIR . '/.htpasswd', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $l) { $p = explode(':', $l, 2); if (count($p) === 2 && strtolower($p[0]) === $email) $h = $p[1]; }
+    if ($h === '' || !password_verify($pw, $h)) J(['error' => true, 'reason' => 'Dieses Konto kann hier nur mit dem Passwort angelegt werden, das du auf der Einrichtungsseite (Verzeichnisschutz) gesetzt hast'], 403); }
+  if (user_get($email)) J(['error' => true, 'reason' => 'Diese E-Mail ist schon registriert – bitte anmelden oder Passwort zurücksetzen'], 409);
+  $team = in_array($email, $teamList(), true); $td = $team ? 0 : $TRIAL;
+  $u = ['email' => $email, 'vorname' => $vor, 'name' => $name, 'pw' => password_hash($pw, PASSWORD_DEFAULT), 'pv' => 0, 'created' => $now, 'plan' => $td ? 'full' : 'std', 'until' => $td ? $now + $td * 864e5 : 0, 'trial' => $td > 0, 'pays' => [], 'agb' => $now];
+  if ($team) { $u['team'] = true; $u['teamBy'] = 'list'; }
+  user_put($u);
+  $notify('Neue Registrierung', [$vor . ' ' . $name . ' <' . $email . '>', $team ? 'Kreis: Blaser Ballooning Team (alles frei)' : 'Kreis: Registriert', $team ? '' : ($td ? 'Testphase Vollversion: ' . $td . ' Tage' : 'Tarif: Standard'), 'Adresse der Seite: ' . ($_SERVER['HTTP_HOST'] ?? '')]);
+  sess_set($u); J(['ok' => true, 'me' => $pub($u)]);
+
+case 'auth/login':
+  $email = norm_mail($B['email'] ?? '');
+  if ($tooMany('in:' . $email)) J(['error' => true, 'reason' => 'Zu viele Versuche – bitte in 15 Minuten nochmals oder Passwort zurücksetzen'], 429);
+  $u = user_get($email);
+  if (!$u || !password_verify((string)($B['passwort'] ?? ''), (string)$u['pw'])) J(['error' => true, 'reason' => 'E-Mail oder Passwort falsch'], 401);
+  sess_set($u); J(['ok' => true, 'me' => $pub($u)]);
+
+case 'auth/logout': sess_set(null); J(['ok' => true]);
+
+case 'auth/forgot':
+  /* einmaliger Link, 60 Minuten gültig; gespeichert wird nur der Fingerabdruck. Die Antwort verrät nicht, ob es das Konto gibt. */
+  $email = norm_mail($B['email'] ?? ''); if (!$okMail($email)) J(['error' => true, 'reason' => 'Bitte eine gültige E-Mail-Adresse angeben'], 400);
+  if ($tooMany('fg:' . $email, 4)) J(['ok' => true, 'mail' => $mailReady]);
+  $u = user_get($email);
+  if ($u) { $tok = bin2hex(random_bytes(32)); $link = $origin . '/reset.html#' . $tok;
+    $sent = $sendMail($email, 'Balloon Manager – neues Passwort vergeben', 'Hallo ' . ($u['vorname'] ?? '') . "\n\nfür dein Konto bei Balloon Manager wurde ein neues Passwort angefordert.\nÜber diesen Link vergibst du es (60 Minuten gültig, nur einmal verwendbar):\n\n" . $link . "\n\nWenn du das nicht warst, kannst du diese Nachricht ignorieren – dein Passwort bleibt unverändert.\n\nBalloon Manager");
+    kv_update('resets', function (&$a) use ($tok, $email, $link, $sent, $now) { foreach ($a as $k => $x) if ($now - ($x['t'] ?? 0) > 3600000) unset($a[$k]);
+      $a[hash('sha256', $tok)] = ['email' => $email, 't' => $now]; if (!$sent) $a['q:' . $email] = ['email' => $email, 'link' => $link, 't' => $now, 'q' => 1]; }); }
+  J(['ok' => true, 'mail' => $mailReady]);
+
+case 'auth/reset':
+  $tok = preg_replace('/[^a-f0-9]/', '', (string)($B['token'] ?? '')); if (strlen($tok) !== 64) J(['error' => true, 'reason' => 'Link ungültig'], 400);
+  if (!$pwOk($B['passwort'] ?? null)) J(['error' => true, 'reason' => 'Passwort mindestens 8 Zeichen'], 400);
+  $k = hash('sha256', $tok); $rec = kv_all('resets')[$k] ?? null;
+  if (!$rec || $now - $rec['t'] > 3600000) J(['error' => true, 'reason' => 'Link abgelaufen oder schon verwendet – bitte neu anfordern'], 410);
+  $u = user_get($rec['email']); if (!$u) J(['error' => true, 'reason' => 'Konto nicht gefunden'], 404);
+  $u['pw'] = password_hash($B['passwort'], PASSWORD_DEFAULT); $u['pv'] = (int)($u['pv'] ?? 0) + 1; user_put($u);
+  kv_update('resets', function (&$a) use ($k, $u) { unset($a[$k], $a['q:' . $u['email']]); }); kv_update('tries', function (&$a) use ($u) { unset($a['in:' . $u['email']]); });
+  sess_set($u); J(['ok' => true, 'me' => $pub($u)]);
+
+case 'pay/config':
+  $pc = kv_all('cfg_pay'); J(['twint' => !empty($pc['twint']), 'mode' => 'link', 'clientId' => null, 'sandbox' => false, 'payTo' => $PAYTO, 'prices' => $PRICES, 'currencies' => ['CHF', 'EUR'], 'trialDays' => $TRIAL]);
+
+case 'pay/link':
+  /* Betrag, Währung und Empfänger bestimmt nur der Server. PayPal meldet die Zahlung an /api/pay/ipn; sonst schaltet der Admin nach Zahlungseingang frei. */
+  if (!$me) J(['error' => true, 'reason' => 'Bitte zuerst anmelden'], 401);
+  if (!empty($me['team'])) J(['error' => true, 'reason' => 'Du gehörst zum Blaser Ballooning Team – für dich ist alles frei'], 400);
+  $plan = in_array($B['plan'] ?? '', ['pro', 'full'], true) ? $B['plan'] : null; $cur = ($B['cur'] ?? '') === 'EUR' ? 'EUR' : 'CHF';
+  if (!$plan) J(['error' => true, 'reason' => 'Tarif fehlt'], 400);
+  if (empty($B['verzicht'])) J(['error' => true, 'reason' => 'Bitte bestätige die sofortige Freischaltung ohne Rückerstattung'], 400);
+  $amt = $PRICES[$plan]['y']; $tok = bin2hex(random_bytes(12)); $ord = ['tok' => $tok, 'email' => $me['email'], 'plan' => $plan, 'per' => 'y', 'cur' => $cur, 'amt' => $amt, 't' => $now, 'via' => 'link', 'verzicht' => $now];
+  if (($B['via'] ?? '') === 'twint') { $pc = kv_all('cfg_pay'); if (empty($pc['twint'])) J(['error' => true, 'reason' => 'Twint ist noch nicht eingerichtet'], 400);
+    $ord['code'] = 'BM-' . strtoupper(substr($tok, 0, 8)); $ord['cur'] = 'CHF'; $ord['via'] = 'twint'; kv_update('orders', function (&$a) use ($ord) { $a[$ord['tok']] = $ord; });
+    $notify('Bestellung ausgelöst (Twint)', [$me['email'], $PLANS[$plan]['name'] . ' · 365 Tage · ' . $amt . ' CHF', 'Code in der Twint-Mitteilung: ' . $ord['code'], 'Nach Zahlungseingang in der Verwaltung freischalten.']);
+    J(['twint' => $pc['twint'], 'twintName' => $pc['twintName'] ?? '', 'amt' => $amt, 'cur' => 'CHF', 'code' => $ord['code'], 'tok' => $tok]); }
+  kv_update('orders', function (&$a) use ($ord) { $a[$ord['tok']] = $ord; });
+  $notify('Bestellung ausgelöst (PayPal)', [$me['email'], $PLANS[$plan]['name'] . ' · 365 Tage · ' . $amt . ' ' . $cur, 'Bestell-Code: ' . $tok, 'Der Käufer ist jetzt bei PayPal. Bestätigt PayPal die Zahlung, wird automatisch freigeschaltet – sonst in der Verwaltung.']);
+  J(['url' => 'https://www.paypal.com/cgi-bin/webscr?' . http_build_query(['cmd' => '_xclick', 'business' => $PAYTO, 'item_name' => 'Balloon Manager ' . $PLANS[$plan]['name'] . ' – 365 Tage', 'amount' => number_format($amt, 2, '.', ''), 'currency_code' => $cur, 'custom' => $tok, 'no_shipping' => '1', 'no_note' => '1', 'notify_url' => $origin . '/api/pay/ipn', 'return' => $origin . '/abo.html?bezahlt=1', 'cancel_return' => $origin . '/abo.html']), 'tok' => $tok]);
+
+case 'pay/ipn':
+  /* Jeder kann diese Adresse aufrufen – es zählt nur, was PayPal selbst bestätigt (Rückfrage bei PayPal), mit passendem Empfänger, Betrag, Währung, Bestellung. Jede Zahlung nur einmal. */
+  $raw = (string)file_get_contents('php://input'); $done = function () { header('content-type: text/plain'); echo 'OK'; exit; };
+  if (!function_exists('curl_init')) { http_response_code(503); exit('später nochmals'); }
+  $c = curl_init('https://ipnpb.paypal.com/cgi-bin/webscr'); curl_setopt_array($c, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 15, CURLOPT_HTTPHEADER => ['content-type: application/x-www-form-urlencoded', 'user-agent: BalloonManager-IPN'], CURLOPT_POSTFIELDS => 'cmd=_notify-validate&' . $raw]);
+  $v = curl_exec($c); curl_close($c); if ($v === false) { http_response_code(503); exit('später nochmals'); }
+  if (trim((string)$v) !== 'VERIFIED') $done();
+  parse_str($raw, $p); $txn = preg_replace('/[^A-Z0-9]/i', '', (string)($p['txn_id'] ?? '')); $tok = preg_replace('/[^a-f0-9]/', '', (string)($p['custom'] ?? ''));
+  if ($txn === '' || $tok === '' || ($p['payment_status'] ?? '') !== 'Completed') $done();
+  if (!in_array($PAYTO, [strtolower((string)($p['receiver_email'] ?? '')), strtolower((string)($p['business'] ?? ''))], true)) $done();
+  if (isset(kv_all('pays')[$txn])) $done();
+  $ord = $orders()[$tok] ?? null; if (!$ord) $done();
+  if (($p['mc_currency'] ?? '') !== $ord['cur'] || abs((float)($p['mc_gross'] ?? 0) - $ord['amt']) > 0.001) { kv_update('orders', function (&$a) use ($tok, $p) { if (isset($a[$tok])) $a[$tok]['note'] = 'Betrag stimmt nicht: ' . ($p['mc_gross'] ?? '') . ' ' . ($p['mc_currency'] ?? ''); }); $done(); }
+  $u = user_get($ord['email']); if (!$u) $done();
+  $grant($u, $ord['plan'], 365, ['id' => $txn, 'amt' => $ord['amt'], 'cur' => $ord['cur']]); user_put($u);
+  kv_update('pays', function (&$a) use ($txn, $ord, $now) { $a[$txn] = ['email' => $ord['email'], 'at' => $now, 'plan' => $ord['plan'], 'amt' => $ord['amt'], 'cur' => $ord['cur']]; });
+  kv_update('orders', function (&$a) use ($tok) { unset($a[$tok]); });
+  $notify('Zahlung bestätigt (PayPal)', [$ord['email'], $ord['plan'] . ' · 365 Tage · ' . $ord['amt'] . ' ' . $ord['cur'], 'Automatisch freigeschaltet. PayPal-Vorgang: ' . $txn]);
+  $done();
+
+case 'cron/remind':
+  if (!$mailReady) J(['ok' => false, 'reason' => 'E-Mail-Versand nicht eingerichtet'], 503);
+  J(['ok' => true, 'sent' => $remind()]);
+}
+
+/* ---- ab hier nur Admin ---- */
+if (strpos($r, 'admin/') !== 0) J(['error' => true, 'reason' => 'unbekannte Adresse'], 404);
+$needMe(); if (!$adm($me['email'])) J(['error' => true, 'reason' => 'nur Admin'], 403);
+switch ($r) {
+case 'admin/users':
+  if (!$POST) { $users = [];
+    foreach (kv_all('users') as $u) $users[] = ['email' => $u['email'], 'vorname' => $u['vorname'] ?? '', 'name' => $u['name'] ?? '', 'created' => $u['created'] ?? 0, 'plan' => $planOf($u), 'team' => !empty($u['team']), 'trial' => empty($u['team']) && !empty($u['trial']) && ($u['until'] ?? 0) > $now, 'until' => $u['until'] ?? 0, 'pays' => count(array_filter($u['pays'] ?? [], fn($p) => !empty($p['amt'])))];
+    usort($users, fn($a, $b) => $b['created'] <=> $a['created']); $os = array_values($orders()); usort($os, fn($a, $b) => $b['t'] <=> $a['t']);
+    J(['users' => $users, 'resets' => array_values(array_filter(kv_all('resets'), fn($x) => !empty($x['q']) && $now - $x['t'] < 3600000)), 'orders' => $os]); }
+  if (!empty($B['order'])) { $tok = preg_replace('/[^a-f0-9]/', '', (string)$B['order']); $ord = $orders()[$tok] ?? null; if (!$ord) J(['error' => true, 'reason' => 'Bestellung nicht gefunden'], 404);
+    if (empty($B['drop'])) { $u = user_get($ord['email']); if (!$u) J(['error' => true, 'reason' => 'Nutzer nicht gefunden'], 404); $grant($u, $ord['plan'], 365, ['id' => 'manuell-' . $tok, 'amt' => $ord['amt'], 'cur' => $ord['cur']]); user_put($u); }
+    kv_update('orders', function (&$a) use ($tok) { unset($a[$tok]); }); J(['ok' => true]); }
+  $u = user_get($B['email'] ?? ''); if (!$u) J(['error' => true, 'reason' => 'Nutzer nicht gefunden'], 404);
+  if (!empty($B['plan'])) { if (!isset($PLANS[$B['plan']])) J(['error' => true, 'reason' => 'Tarif unbekannt'], 400);
+    if ($B['plan'] === 'std') { $u['plan'] = 'std'; $u['until'] = 0; $u['trial'] = false; } else $grant($u, $B['plan'], min(3660, max(1, (int)($B['days'] ?? 365))), ['id' => 'manuell']); }
+  if (array_key_exists('team', $B) && $B['team'] !== null) { $u['team'] = (bool)$B['team']; $u['teamBy'] = 'manual'; }
+  if (isset($B['passwort'])) { if (!$pwOk($B['passwort'])) J(['error' => true, 'reason' => 'Passwort mindestens 8 Zeichen'], 400); $u['pw'] = password_hash($B['passwort'], PASSWORD_DEFAULT); $u['pv'] = (int)($u['pv'] ?? 0) + 1; }
+  user_put($u); J(['ok' => true]);
+
+case 'admin/team':
+  /* Team-Liste = E-Mail-Adressen des Blaser Ballooning Teams. Beim Speichern werden bestehende Konten angeglichen; von Hand zugeteilte bleiben. */
+  if (!$POST) J(['list' => $teamList()]);
+  $all = array_values(array_filter(array_map('norm_mail', preg_split('/[,;\s]+/', (string)($B['list'] ?? ''))))); $bad = array_values(array_filter($all, fn($m) => !$okMail($m)));
+  $list = array_slice(array_values(array_unique(array_filter($all, $okMail))), 0, 500); kv_update('cfg_team', function (&$a) use ($list) { $a = ['list' => $list]; });
+  $cnt = kv_update('users', function (&$a) use ($list) { $on = 0; $off = 0;
+    foreach ($a as $k => $u) { $want = in_array($u['email'], $list, true);
+      if ($want && empty($u['team'])) { $a[$k]['team'] = true; $a[$k]['teamBy'] = 'list'; $on++; } elseif (!$want && !empty($u['team']) && ($u['teamBy'] ?? '') === 'list') { $a[$k]['team'] = false; $off++; } }
+    return [$on, $off]; });
+  J(['ok' => true, 'list' => $list, 'bad' => $bad, 'on' => $cnt[0], 'off' => $cnt[1]]);
+
+case 'admin/pay':
+  if (!$POST) J(['pay' => (object)kv_all('cfg_pay')]);
+  $tw = substr(trim(preg_replace('/[^0-9+ ]/', '', (string)($B['twint'] ?? ''))), 0, 24); $nm = mb_substr(trim((string)($B['twintName'] ?? '')), 0, 80);
+  if ($tw !== '' && strlen(preg_replace('/\D/', '', $tw)) < 9) J(['error' => true, 'reason' => 'Twint-Nummer unvollständig'], 400);
+  $pay = ['twint' => $tw, 'twintName' => $nm]; kv_update('cfg_pay', function (&$a) use ($pay) { $a = $pay; }); J(['ok' => true, 'pay' => $pay]);
+}
+J(['error' => true, 'reason' => 'unbekannte Adresse'], 404);

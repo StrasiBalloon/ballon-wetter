@@ -18,8 +18,9 @@ async function draw(){const cur=$('#cur').value;document.querySelectorAll('.c').
   document.querySelectorAll('.plan').forEach(p=>{const k=p.dataset.plan,a=p.querySelector('.act'),am=p.querySelector('.amt'),pr=CFG.prices[k];
     if(am){am.textContent=pr[PER];p.querySelector('.per').textContent='pro Jahr';p.querySelector('.save').textContent='Das sind rund '+(pr.y/12).toFixed(2).replace('.',',')+' '+cur+' pro Monat.'}
     const mine=ME.plan===k&&!ME.trial;p.classList.toggle('cur',mine);
-    a.innerHTML=mine?'<p><b>Dein Tarif</b>'+(k!=='std'&&!ME.admin?' bis '+fD(ME.until):'')+'</p>':(k==='full'&&ME.trial?'<p><b>Testphase</b> bis '+fD(ME.until)+'</p>':'');
-    if(k!=='std'&&!ME.admin)a.innerHTML+=CFG.mode==='api'?'<div id="pp-'+k+'"></div>':'<button type="button" data-buy="'+k+'">'+(mine?'Verlängern mit PayPal':'Mit PayPal bezahlen')+'</button>'+(CFG.twint&&cur==='CHF'?' <button type="button" class="sec" data-buy="'+k+'" data-via="twint">Mit Twint bezahlen</button>':'')});
+    a.innerHTML=mine?'<p><b>Dein Tarif</b>'+(k!=='std'&&!ME.admin&&!ME.team?' bis '+fD(ME.until):'')+'</p>':(k==='full'&&ME.trial?'<p><b>Testphase</b> bis '+fD(ME.until)+'</p>':'');
+    if(k!=='std'&&!ME.admin&&!ME.team)a.innerHTML+=CFG.mode==='api'?'<div id="pp-'+k+'"></div>':'<button type="button" data-buy="'+k+'">'+(mine?'Verlängern mit PayPal':'Mit PayPal bezahlen')+'</button>'+(CFG.twint&&cur==='CHF'?' <button type="button" class="sec" data-buy="'+k+'" data-via="twint">Mit Twint bezahlen</button>':'')});
+  if(ME.team&&!ME.admin){$('#vz-l').hidden=true;return msg('Du gehörst zum Blaser Ballooning Team: Für dich ist alles frei, ohne Ablauf. Hier gibt es nichts zu bezahlen.','note')}
   if(ME.admin)return msg('Du bist Admin und hast alles frei. Tarife für Testkonten setzt du in der Verwaltung.','note');
   if(CFG.mode!=='api')return;
   try{await sdk(cur)}catch(e){return msg('PayPal konnte nicht geladen werden.')}

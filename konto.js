@@ -13,9 +13,9 @@ function gate(){const nav=$('#tabs');if(!nav)return;let on=null;
   if(on&&!allowed(on.dataset.tab)){const r=nav.querySelector('button[data-tab="region"]');if(r)r.click()}}
 function upsell(t,label){const u=$('#upsell');if(!u)return;const n=need(t);
   u.innerHTML='<b>'+esc(label)+'</b> ist in deinem Tarif «'+NAMES[plan()]+'» nicht enthalten. Enthalten ab «'+NAMES[n]+'» ('+esc(ME.prices[n].y)+' CHF oder EUR pro Jahr). <a href="abo.html">Tarif wählen</a> <button type="button" data-upx="1">Schliessen</button>';u.hidden=false}
-function hdr(){const el=$('#acct');if(!el)return;const soon=!ME.admin&&ME.plan!=='std'&&ME.until-Date.now()<30*864e5,left=Math.max(0,Math.ceil((ME.until-Date.now())/864e5));
-  el.innerHTML='<span data-noi18n>'+esc(ME.vorname||ME.email)+'</span><span class="pl">'+(ME.admin?'Admin':ME.trial?'Testphase: noch '+left+(left===1?' Tag':' Tage'):NAMES[ME.plan])+'</span>'+
-    (ME.admin?'<select id="acct-view" title="Ansicht testen"><option value="">Ansicht: alles</option><option value="pro">Ansicht: Pro</option><option value="std">Ansicht: Standard</option></select><a href="admin.html">Verwaltung</a>':'<a href="abo.html">'+(ME.trial?'Tarif wählen':soon?'Verlängern':'Tarif')+'</a>')+
+function hdr(){const el=$('#acct');if(!el)return;const soon=!ME.admin&&!ME.team&&ME.plan!=='std'&&ME.until-Date.now()<30*864e5,left=Math.max(0,Math.ceil((ME.until-Date.now())/864e5));
+  el.innerHTML='<span data-noi18n>'+esc(ME.vorname||ME.email)+'</span><span class="pl">'+(ME.admin?'Admin':ME.team?'Team':ME.trial?'Testphase: noch '+left+(left===1?' Tag':' Tage'):NAMES[ME.plan])+'</span>'+
+    (ME.admin?'<select id="acct-view" title="Ansicht testen"><option value="">Ansicht: alles</option><option value="pro">Ansicht: Pro</option><option value="std">Ansicht: Standard</option></select><a href="admin.html">Verwaltung</a>':ME.team?'':'<a href="abo.html">'+(ME.trial?'Tarif wählen':soon?'Verlängern':'Tarif')+'</a>')+
     '<button type="button" id="acct-out">Abmelden</button>';el.hidden=false;
   const v=$('#acct-view');if(v){v.value=view||'';v.onchange=()=>{view=v.value||null;try{sessionStorage.setItem('bmView',view||'')}catch(e){}const u=$('#upsell');if(u)u.hidden=true;gate()}}
   $('#acct-out').onclick=async()=>{try{await fetch('/api/auth/logout',{method:'POST'})}catch(e){}location.href='/login.html'}}

@@ -17,7 +17,7 @@ ok((await (await me.onRequest({request:new Request('https://www.balloonmanager.c
 let r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'kurz',agb:true}}),env});ok(r.status===400,'zu kurzes Passwort abgelehnt');
 r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'geheim-1234'}}),env});ok(r.status===400,'ohne Nutzungsbedingungen abgelehnt');
 r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'geheim-1234',agb:true}}),env});let j=await r.json(),c1=ck(r);
-ok(j.ok&&j.me.plan==='full'&&j.me.trial&&j.me.tabs===null&&Math.round((j.me.until-Date.now())/864e5)===14&&c1.startsWith('bm_s='),'Registrierung → 14 Tage Vollversion zum Testen, Sitzung gesetzt');
+ok(j.ok&&j.me.plan==='full'&&j.me.trial&&j.me.tabs===null&&Math.round((j.me.until-Date.now())/864e5)===30&&c1.startsWith('bm_s='),'Registrierung → 30 Tage Vollversion zum Testen, Sitzung gesetzt');
 ok(!store.get('u:pilot@example.org').includes('geheim-1234'),'Passwort steht nicht im Klartext im Speicher');
 r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'A',name:'B',email:'pilot@example.org',passwort:'geheim-1234',agb:true}}),env});ok(r.status===409,'doppelte Registrierung abgelehnt');
 x=await route('/',{cookie:c1});ok(x.r.status===200&&x.seen.headers.get('cf-access-authenticated-user-email')==='pilot@example.org','angemeldet → App, E-Mail wird weitergegeben');
@@ -62,7 +62,7 @@ x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='std'&&j.tab
 x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.users.length===2&&j.resets.length===0,'Verwaltung listet Konten');
 // Zahlung an die PayPal-Adresse
 const link=await import(R+'functions/api/pay/link.js'),ipn=await import(R+'functions/api/pay/ipn.js'),cfg=await import(R+'functions/api/pay/config.js');
-j=await (await cfg.onRequest({env})).json();ok(j.mode==='link'&&j.payTo==='david@strasmann.eu'&&j.prices.pro.m===undefined&&j.prices.pro.y===79&&j.prices.full.y===169&&j.trialDays===14,'nur Jahresgebühr 79 und 169, Zahlung an die PayPal-Adresse');
+j=await (await cfg.onRequest({env})).json();ok(j.mode==='link'&&j.payTo==='david@strasmann.eu'&&j.prices.pro.m===undefined&&j.prices.pro.y===79&&j.prices.full.y===169&&j.trialDays===30,'nur Jahresgebühr 79 und 169, Zahlung an die PayPal-Adresse');
 r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});j=await r.json();const pu=new URL(j.url),tk=pu.searchParams.get('custom');
 ok(pu.hostname==='www.paypal.com'&&pu.searchParams.get('business')==='david@strasmann.eu'&&pu.searchParams.get('amount')==='169.00'&&pu.searchParams.get('currency_code')==='EUR'&&pu.searchParams.get('notify_url')===H+'/api/pay/ipn','PayPal-Link: Empfänger, Betrag und Währung vom Server');
 r=await link.onRequestPost({request:rq('/api/pay/link',{body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===401,'Bestellen nur angemeldet');
@@ -110,6 +110,19 @@ const cron=await import(R+'functions/api/cron/remind.js');store.delete('cron:rem
 r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===1&&sent.length===1,'Zeitplaner: Aufruf ohne Anmeldung verschickt die fällige Erinnerung');
 r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===0&&sent.length===1,'Zeitplaner: zweiter Aufruf am selben Tag verschickt nichts');
 globalThis.fetch=FM;
+// Zwei Kreise: Team und Registriert
+{const team=await import(R+'functions/api/admin/team.js'),link=await import(R+'functions/api/pay/link.js');
+let t=await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'Anna@Blaser.example\nkein-mail, pilot@example.org'}}),env});let tj=await t.json();ok(tj.ok&&tj.list.length===2&&tj.bad.length===1&&tj.on===1,'Team-Liste gespeichert, bestehendes Konto angeglichen, ungültige Adresse gemeldet');
+ok(JSON.parse(store.get('u:pilot@example.org')).team===true,'bestehendes Konto ist jetzt im Team');
+let a=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Anna',name:'B',email:'anna@blaser.example',passwort:'team-pw-1234',agb:true}}),env});let aj=await a.json(),ca=ck(a);
+ok(aj.ok&&aj.me.team&&aj.me.plan==='full'&&!aj.me.trial&&aj.me.tabs===null,'Registrierung mit Team-Adresse → Team: alles frei, keine Testphase');
+setU('anna@blaser.example',u=>{u.until=Date.now()-864e5});let m2=await (await route('/api/me',{cookie:ca})).r.json();ok(m2.plan==='full'&&m2.team,'Team läuft nicht ab');
+a=await link.onRequestPost({request:rq('/api/pay/link',{cookie:ca,body:{plan:'pro',cur:'CHF',verzicht:true}}),env});ok(a.status===400,'Team kann nichts bestellen');
+t=await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'anna@blaser.example'}}),env});tj=await t.json();ok(tj.off===1&&!JSON.parse(store.get('u:pilot@example.org')).team,'von der Liste genommen → zurück zu Registriert');
+await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'pilot@example.org',team:true}}),env});await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'anna@blaser.example'}}),env});
+ok(JSON.parse(store.get('u:pilot@example.org')).team===true,'von Hand zugeteiltes Konto bleibt beim Speichern der Liste im Team');
+await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'pilot@example.org',team:false}}),env});
+let ug=await (await use.onRequest({request:new Request(H+'/api/use',{headers:{'cf-access-authenticated-user-email':'david@strasmann.eu'}}),env})).json();ok(ug.groups&&ug.groups['anna@blaser.example']==='team'&&ug.groups['pilot@example.org']==='reg','Statistik kennt den Kreis je Konto')}
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);
