@@ -6,7 +6,7 @@ RewriteEngine On
 RewriteCond %{HTTPS} !=on
 RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 # gleiche Adressen wie bei Cloudflare: /api/get, /api/ping, /api/frei
-RewriteRule ^api/(get|ping|frei)$ api/$1.php [L,QSA]
+RewriteRule ^api/(get|ping|frei|use)$ api/$1.php [L,QSA]
 </IfModule>
 # Schlüssel, Vorlagen und Speicher nie ausliefern
 <FilesMatch "^(config(\.sample)?\.php|lib\.php|.*\.(md|py|yml|sh))$">
