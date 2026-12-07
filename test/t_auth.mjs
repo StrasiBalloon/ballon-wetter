@@ -106,6 +106,9 @@ ok(await remindDue(envM,H,true)===1&&sent.length===1&&sent[0].to[0]==='neu@examp
 ok(await remindDue(envM,H,true)===0&&sent.length===1,'Erinnerung nur einmal je Laufzeit');
 ok(await remindDue(envM,H)===0,'Erinnerungslauf höchstens einmal am Tag');
 setU('neu@example.org',u=>{u.until=Date.now()+20*864e5;u.trial=true;u.remFor=0});ok(await remindDue(envM,H,true)===0,'keine Erinnerung in der Testphase');
+const cron=await import(R+'functions/api/cron/remind.js');store.delete('cron:remind');setU('neu@example.org',u=>{u.trial=false;u.remFor=0});sent.length=0;
+r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===1&&sent.length===1,'Zeitplaner: Aufruf ohne Anmeldung verschickt die fällige Erinnerung');
+r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===0&&sent.length===1,'Zeitplaner: zweiter Aufruf am selben Tag verschickt nichts');
 globalThis.fetch=FM;
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
