@@ -63,9 +63,10 @@ x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.users.leng
 // Zahlung an die PayPal-Adresse
 const link=await import(R+'functions/api/pay/link.js'),ipn=await import(R+'functions/api/pay/ipn.js'),cfg=await import(R+'functions/api/pay/config.js');
 j=await (await cfg.onRequest({env})).json();ok(j.mode==='link'&&j.payTo==='david@strasmann.eu'&&j.prices.pro.m===9&&j.prices.pro.y===79&&j.prices.full.m===19&&j.prices.full.y===169&&j.trialDays===14,'Preise 9/79 und 19/169, Zahlung an die PayPal-Adresse');
-r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'y',cur:'EUR'}}),env});j=await r.json();const pu=new URL(j.url),tk=pu.searchParams.get('custom');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});j=await r.json();const pu=new URL(j.url),tk=pu.searchParams.get('custom');
 ok(pu.hostname==='www.paypal.com'&&pu.searchParams.get('business')==='david@strasmann.eu'&&pu.searchParams.get('amount')==='169.00'&&pu.searchParams.get('currency_code')==='EUR'&&pu.searchParams.get('notify_url')===H+'/api/pay/ipn','PayPal-Link: Empfänger, Betrag und Währung vom Server');
-r=await link.onRequestPost({request:rq('/api/pay/link',{body:{plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===401,'Bestellen nur angemeldet');
+r=await link.onRequestPost({request:rq('/api/pay/link',{body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===401,'Bestellen nur angemeldet');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===400,'Bestellen nur mit Bestätigung «keine Rückerstattung»');
 const F0=globalThis.fetch;let verdict='INVALID';globalThis.fetch=async(u,o)=>{if(String(u).includes('ipnpb.paypal.com'))return new Response(o.body.startsWith('cmd=_notify-validate&')?verdict:'INVALID');return F0(u,o)};
 const ipnReq=o=>new Request(H+'/api/pay/ipn',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.assign({payment_status:'Completed',txn_id:'TX1',custom:tk,receiver_email:'david@strasmann.eu',mc_gross:'169.00',mc_currency:'EUR'},o||{})).toString()});
 const planNow=async()=>(await (await route('/api/me',{cookie:c2})).r.json());
@@ -76,18 +77,28 @@ await ipn.onRequestPost({request:ipnReq({mc_gross:'1.00'}),env});ok((await planN
 x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.orders.length===1&&j.orders[0].tok===tk&&/Betrag stimmt nicht/.test(j.orders[0].note),'Admin sieht die offene Bestellung mit Hinweis');
 await ipn.onRequestPost({request:ipnReq(),env});j=await planNow();ok(j.plan==='full'&&Math.round((j.until-Date.now())/864e5)===365,'bestätigte Zahlung → Vollversion für 365 Tage');
 const un=j.until;await ipn.onRequestPost({request:ipnReq(),env});ok((await planNow()).until===un,'dieselbe Zahlung zählt nur einmal');
-r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'m',cur:'CHF'}}),env});const tk2=new URL((await r.json()).url).searchParams.get('custom');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'m',cur:'CHF'}}),env});const tk2=new URL((await r.json()).url).searchParams.get('custom');
 x=await route('/api/admin/users',{cookie:ca,body:{order:tk2}});j=await planNow();ok(Math.round((j.until-un)/864e5)===30,'Admin schaltet offene Bestellung frei: gleicher Tarif verlängert um 30 Tage');
 globalThis.fetch=F0;
 // Twint
 const apay=await import(R+'functions/api/admin/pay.js');
-r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'pro',per:'m',via:'twint'}}),env});ok(r.status===400,'Twint ohne hinterlegte Nummer nicht wählbar');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'pro',per:'m',via:'twint'}}),env});ok(r.status===400,'Twint ohne hinterlegte Nummer nicht wählbar');
 r=await mw.onRequest({request:rq('/api/admin/pay',{cookie:c2,body:{twint:'+41 79 000 00 00'}}),env,next:q=>apay.onRequestPost({request:q,env})});ok(r.status===403,'Zahlungsangaben ändert nur der Admin');
 r=await mw.onRequest({request:rq('/api/admin/pay',{cookie:ca,body:{twint:'+41 79 000 00 00',twintName:'Test Empfänger'}}),env,next:q=>apay.onRequestPost({request:q,env})});ok((await r.json()).ok,'Admin hinterlegt Twint-Nummer');
 j=await (await cfg.onRequest({env})).json();ok(j.twint===true&&!JSON.stringify(j).includes('079')&&!JSON.stringify(j).includes('+41'),'öffentliche Angaben verraten die Twint-Nummer nicht');
-r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'pro',per:'y',cur:'EUR',via:'twint'}}),env});j=await r.json();ok(j.twint==='+41 79 000 00 00'&&j.amt===79&&j.cur==='CHF'&&/^BM-[0-9A-F]{8}$/.test(j.code),'Twint-Bestellung: Nummer, 79 CHF und Code');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'pro',per:'y',cur:'EUR',via:'twint'}}),env});j=await r.json();ok(j.twint==='+41 79 000 00 00'&&j.amt===79&&j.cur==='CHF'&&/^BM-[0-9A-F]{8}$/.test(j.code),'Twint-Bestellung: Nummer, 79 CHF und Code');
 x=await route('/api/admin/users',{cookie:ca});const to=(await x.r.json()).orders.find(o=>o.via==='twint');ok(to&&to.code===j.code,'Admin sieht die Twint-Bestellung mit Code');
 x=await route('/api/admin/users',{cookie:ca,body:{order:to.tok}});j=await planNow();ok(j.plan==='pro'&&Math.round((j.until-Date.now())/864e5)===365,'Admin schaltet Twint-Bestellung frei: Pro für 365 Tage');
+// Hinweise an den Betreiber
+const sent=[],FM=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(String(u)==='https://api.resend.com/emails'){sent.push(JSON.parse(o.body));return new Response('{}')}if(String(u).includes('ipnpb.paypal.com'))return new Response('VERIFIED');return FM(u,o)};
+const envM=Object.assign({},env,{RESEND_KEY:'test',MAIL_FROM:'Balloon Manager <noreply@balloonmanager.com>'});
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Neu',name:'Kunde',email:'neu@example.org',passwort:'kunden-pw-1',agb:true}}),env:envM});const cn=ck(r);
+ok(sent.length===1&&sent[0].to[0]==='david@strasmann.eu'&&/Neue Registrierung/.test(sent[0].subject)&&sent[0].text.includes('neu@example.org')&&!sent[0].text.includes('kunden-pw-1'),'Registrierung → Hinweis an den Betreiber (ohne Passwort)');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:cn,body:{verzicht:true,plan:'pro',per:'m',cur:'CHF'}}),env:envM});const tk3=new URL((await r.json()).url).searchParams.get('custom');
+ok(sent.length===2&&/Bestellung ausgelöst \(PayPal\)/.test(sent[1].subject)&&sent[1].text.includes('9 CHF'),'Bestellung ausgelöst → Hinweis an den Betreiber');
+await ipn.onRequestPost({request:new Request(H+'/api/pay/ipn',{method:'POST',body:new URLSearchParams({payment_status:'Completed',txn_id:'TX9',custom:tk3,receiver_email:'david@strasmann.eu',mc_gross:'9.00',mc_currency:'CHF'}).toString()}),env:envM});
+ok(sent.length===3&&/Zahlung bestätigt/.test(sent[2].subject),'Zahlung bestätigt → Hinweis an den Betreiber');
+globalThis.fetch=FM;
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);

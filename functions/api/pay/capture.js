@@ -1,4 +1,4 @@
-import { J, session, getUser, putUser, ppBase, ppToken, pub, body, DB, grant, DAYS_OF } from '../../../lib/auth.js';
+import { J, session, getUser, putUser, ppBase, ppToken, pub, body, DB, grant, DAYS_OF, notify } from '../../../lib/auth.js';
 /* Zahlung abschliessen und prüfen (Status, Betrag, Währung, Konto) – erst dann gilt der Tarif für 30 oder 365 Tage */
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, reason: 'Bitte zuerst anmelden' }, 401);
@@ -18,6 +18,7 @@ export async function onRequestPost({ request, env }) {
     await putUser(env, u);
     await DB(env).put('pay:' + id, JSON.stringify({ email: s.email, at: now, cap: cap.id, plan: ord.plan, per: ord.per, amt: ord.amt, cur: ord.cur }));
     await DB(env).delete('ord:' + id);
+    await notify(env, 'Zahlung bestätigt (PayPal)', [s.email, ord.plan + ' · ' + DAYS_OF[ord.per] + ' Tage · ' + ord.amt + ' ' + ord.cur, 'Automatisch freigeschaltet.']);
     return J({ ok: true, me: pub(env, u, s.email) });
   } catch (e) { return J({ error: true, reason: String(e.message || e) }, 500) }
 }

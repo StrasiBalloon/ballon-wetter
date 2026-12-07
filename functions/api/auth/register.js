@@ -1,4 +1,4 @@
-import { J, trialDays, isAdmin, norm, okMail, getUser, putUser, hashPw, makeCookie, body, pub, enabled, pwOk, tooMany } from '../../../lib/auth.js';
+import { J, notify, trialDays, isAdmin, norm, okMail, getUser, putUser, hashPw, makeCookie, body, pub, enabled, pwOk, tooMany } from '../../../lib/auth.js';
 export async function onRequestPost({ request, env }) {
   if (!enabled(env, request.url)) return J({ error: true, reason: 'Anmeldung ist hier nicht eingeschaltet' }, 404);
   const b = await body(request), email = norm(b.email), vorname = String(b.vorname || '').trim().slice(0, 80), name = String(b.name || '').trim().slice(0, 80), pw = b.passwort;
@@ -12,5 +12,6 @@ export async function onRequestPost({ request, env }) {
   if (await getUser(env, email)) return J({ error: true, reason: 'Diese E-Mail ist schon registriert – bitte anmelden oder Passwort zurücksetzen' }, 409);
   const td = trialDays(env), u = { email, vorname, name, pw: await hashPw(pw), pv: 0, created: Date.now(), plan: td ? 'full' : 'std', until: td ? Date.now() + td * 864e5 : 0, trial: td > 0, pays: [], agb: Date.now() };
   await putUser(env, u);
+  await notify(env, 'Neue Registrierung', [vorname + ' ' + name + ' <' + email + '>', td ? 'Testphase Vollversion: ' + td + ' Tage' : 'Tarif: Standard', 'Adresse der Seite: ' + new URL(request.url).hostname]);
   return J({ ok: true, me: pub(env, u, email) }, 200, { 'set-cookie': await makeCookie(env, u) });
 }
