@@ -44,6 +44,11 @@ $teamAsk = function ($u) use ($sendMail, $origin, $now) { $tok = bin2hex(random_
   kv_update('confirms', function (&$a) use ($tok, $u, $now) { foreach ($a as $k => $x) if ($now - ($x['t'] ?? 0) > 7 * 864e5) unset($a[$k]); $a[hash('sha256', $tok)] = ['email' => $u['email'], 't' => $now]; });
   return $sendMail($u['email'], 'Balloon Manager – Team-Zugang bestätigen', 'Hallo ' . ($u['vorname'] ?? '') . "\n\ndeine E-Mail-Adresse gehört zu einer Domain des Blaser Ballooning Teams. Bestätige sie, dann ist für dich alles frei – kostenlos und ohne Ablauf.\n\n1. Bei Balloon Manager anmelden (falls du es nicht schon bist)\n2. Diesen Link öffnen (7 Tage gültig):\n\n" . $origin . '/team.html#' . $tok . "\n\nWenn du dich nicht registriert hast, kannst du diese Nachricht ignorieren.\n\nBalloon Manager"); };
 $orders = function () use ($now) { return array_filter(kv_all('orders'), fn($o) => $now - ($o['t'] ?? 0) < 14 * 864e5); };
+/* Nutzer-Protokoll: eine Datei je Nutzer und Tag (log_<Fingerabdruck>_<Tag>.json), 30 Tage aufbewahrt */
+$logFile = fn($email, $day) => 'log_' . substr(hash('sha256', norm_mail($email)), 0, 24) . '_' . $day;
+$logPut = function ($email, $ev) use ($logFile, $now) { try { kv_update($logFile($email, gmdate('Y-m-d')), function (&$a) use ($ev) { foreach ($ev as $e) $a[] = $e; if (count($a) > 5000) $a = array_slice($a, -5000); });
+    if (random_int(0, 40) === 0) foreach ((array)glob(CACHE_DIR . '/log_*.json') as $f) if (@filemtime($f) < time() - 31 * 86400) @unlink($f); } catch (Throwable $e) {} };
+$logEv = fn($email, $k, $d = '') => $logPut($email, [['t' => $now, 'k' => mb_substr((string)$k, 0, 40), 'd' => mb_substr((string)$d, 0, 240), 's' => 1]]);
 $me = sess();
 $needMe = function () use ($me) { if (!$me) J(['error' => true, 'code' => 'login', 'reason' => 'Bitte anmelden'], 401); };
 /* Erinnerung zur Verlängerung: 30 Tage vor Ablauf einmal je Laufzeit; höchstens ein Lauf am Tag (nicht in der Testphase, nicht fürs Team) */
@@ -59,7 +64,7 @@ switch ($r) {
 case 'me':
   if (!$me) J(['auth' => true, 'login' => false, 'access' => null]);
   try { $remind(); } catch (Throwable $e) {}
-  J(array_merge(['auth' => true, 'login' => true, 'mail' => $mailReady, 'pay' => false], $pub($me)));
+  J(array_merge(['auth' => true, 'login' => true, 'feat' => true, 'mail' => $mailReady, 'pay' => false], $pub($me)));
 
 case 'auth/register':
   $email = norm_mail($B['email'] ?? ''); $vor = mb_substr(trim((string)($B['vorname'] ?? '')), 0, 80); $name = mb_substr(trim((string)($B['name'] ?? '')), 0, 80); $pw = $B['passwort'] ?? null;
@@ -79,6 +84,7 @@ case 'auth/register':
   if ($tm === 'dom') $u['teamWait'] = true;
   user_put($u); if ($tm === 'dom') $teamAsk($u);
   $notify('Neue Registrierung', [$vor . ' ' . $name . ' <' . $email . '>', $team ? 'Kreis: Blaser Ballooning Team (alles frei)' : ($tm === 'dom' ? 'Kreis: Team-Domain – wartet auf Bestätigung der E-Mail' . ($mailReady ? '' : ' (E-Mail-Versand fehlt: in der Verwaltung von Hand zuteilen)') : 'Kreis: Registriert'), $team ? '' : ($td ? 'Testphase Vollversion: ' . $td . ' Tage' : 'Tarif: Standard'), 'Adresse der Seite: ' . ($_SERVER['HTTP_HOST'] ?? '')]);
+  $logEv($email, 'Registriert', $team ? 'Team' : ($tm === 'dom' ? 'Team-Domain, wartet auf Bestätigung' : 'Registriert'));
   sess_set($u); J(['ok' => true, 'me' => $pub($u)]);
 
 case 'auth/login':
@@ -86,6 +92,7 @@ case 'auth/login':
   if ($tooMany('in:' . $email)) J(['error' => true, 'reason' => 'Zu viele Versuche – bitte in 15 Minuten nochmals oder Passwort zurücksetzen'], 429);
   $u = user_get($email);
   if (!$u || !password_verify((string)($B['passwort'] ?? ''), (string)$u['pw'])) J(['error' => true, 'reason' => 'E-Mail oder Passwort falsch'], 401);
+  $logEv($email, 'Angemeldet', substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 120));
   sess_set($u); J(['ok' => true, 'me' => $pub($u)]);
 
 case 'auth/confirm':
@@ -167,6 +174,73 @@ case 'pay/ipn':
   $notify('Zahlung bestätigt (PayPal)', [$ord['email'], $ord['plan'] . ' · 365 Tage · ' . $ord['amt'] . ' ' . $ord['cur'], 'Automatisch freigeschaltet. PayPal-Vorgang: ' . $txn]);
   $done();
 
+/* ---- Gespeicherte Fahrten, Nachrechnungen, Lernmodell, Nutzer-Protokoll, Fehlerbericht (wie /functions/api/{trips,nach,learn,log,bug}.js) ---- */
+case 'trips':
+  $needMe(); $mine = function () use ($me, $now) { $o = []; foreach (kv_all('trips') as $t) if (($t['email'] ?? '') === $me['email'] && (!empty($t['arch']) || $t['t1'] + 36 * 36e5 > $now)) $o[] = $t; usort($o, fn($a, $b) => $b['t0'] <=> $a['t0']); return $o; };
+  if (!$POST) J(['trips' => $mine(), 'mail' => $mailReady]);
+  /* abgelaufene, nicht archivierte Fahrten bei jeder Änderung aufräumen */
+  $sweep = function (&$a) use ($now) { foreach ($a as $k => $t) if (empty($t['arch']) && ($t['t1'] ?? 0) + 36 * 36e5 < $now) unset($a[$k]); };
+  if (($B['action'] ?? '') === 'save') {
+    if ($planOf($me) !== 'full') J(['error' => true, 'reason' => 'Fahrten speichern und überwachen gehört zur Vollversion'], 403);
+    $x = is_array($B['trip'] ?? null) ? $B['trip'] : []; $num = fn($v, $lo, $hi) => (is_numeric($v) && $v >= $lo && $v <= $hi) ? $v + 0 : null;
+    $t0 = $num($x['t0'] ?? null, $now - 864e5, $now + 12 * 864e5); $t1 = $t0 === null ? null : $num($x['t1'] ?? null, $t0, $t0 + 4 * 864e5); $si = is_array($x['site'] ?? null) ? $x['site'] : [];
+    $la = $num($si['lat'] ?? null, -90, 90); $lo = $num($si['lon'] ?? null, -180, 180);
+    if (($x['kind'] ?? '') !== 'alpen' || $t0 === null || $t1 === null || $la === null || $lo === null || empty($x['sum']) || !is_array($x['set'] ?? null)) J(['error' => true, 'reason' => 'Fahrt unvollständig'], 400);
+    $t = ['id' => bin2hex(random_bytes(8)), 'email' => $me['email'], 'kind' => 'alpen', 'title' => mb_substr((string)($x['title'] ?? 'Fahrt'), 0, 140), 'created' => $now, 't0' => $t0, 't1' => $t1,
+      'site' => ['id' => substr((string)($si['id'] ?? ''), 0, 40), 'n' => mb_substr((string)($si['n'] ?? ''), 0, 80), 'lat' => $la, 'lon' => $lo, 'elev0' => $num($si['elev0'] ?? null, -100, 5000) ?: 500],
+      'set' => $x['set'], 'sum' => $x['sum'], 'path' => substr((string)($x['path'] ?? ''), 0, 20000), 'watch' => ($B['watch'] ?? true) !== false, 'arch' => false, 'hist' => [], 'runs' => 0];
+    if (strlen(json_encode($t)) > 60000) J(['error' => true, 'reason' => 'Fahrt zu gross zum Speichern'], 413);
+    $all = $mine(); if (count(array_filter($all, fn($q) => empty($q['arch']))) >= 20) J(['error' => true, 'reason' => 'Höchstens 20 laufende Fahrten – bitte zuerst eine löschen oder archivieren'], 409);
+    foreach ($all as $q) if (empty($q['arch']) && $q['site']['id'] === $t['site']['id'] && abs($q['t0'] - $t0) < 60000) { $q['watch'] = $t['watch']; $q['sum'] = $t['sum']; $q['set'] = $t['set']; $q['path'] = $t['path']; $q['title'] = $t['title']; $q['t1'] = $t1;
+      kv_update('trips', function (&$a) use ($q) { $a[$q['email'] . ':' . $q['id']] = $q; }); J(['ok' => true, 'id' => $q['id'], 'updated' => true]); }
+    kv_update('trips', function (&$a) use ($t, $sweep) { $sweep($a); $a[$t['email'] . ':' . $t['id']] = $t; }); $logEv($me['email'], 'Fahrt beobachten', $t['title']); J(['ok' => true, 'id' => $t['id']]);
+  }
+  $id = preg_replace('/[^a-f0-9]/', '', (string)($B['id'] ?? '')); $k = $me['email'] . ':' . $id; $t = kv_all('trips')[$k] ?? null; if (!$t || $id === '') J(['error' => true, 'reason' => 'Fahrt nicht gefunden'], 404);
+  $act = (string)($B['action'] ?? ''); $logEv($me['email'], 'Fahrt: ' . substr($act, 0, 12) . (isset($B['on']) ? ($B['on'] ? ' ein' : ' aus') : ''), $t['title']);
+  if ($act === 'del') { kv_update('trips', function (&$a) use ($k) { unset($a[$k]); }); J(['ok' => true]); }
+  if ($act === 'watch') { kv_update('trips', function (&$a) use ($k, $B) { if (isset($a[$k])) $a[$k]['watch'] = !empty($B['on']); }); J(['ok' => true]); }
+  if ($act === 'archive') { if (empty($B['on']) && $t['t1'] + 36 * 36e5 < $now) { kv_update('trips', function (&$a) use ($k) { unset($a[$k]); }); J(['ok' => true, 'deleted' => true]); }
+    kv_update('trips', function (&$a) use ($k, $B) { if (isset($a[$k])) $a[$k]['arch'] = !empty($B['on']); }); J(['ok' => true]); }
+  J(['error' => true, 'reason' => 'unbekannte Aktion'], 400);
+
+case 'nach':
+  $needMe();
+  if (!$POST) { $o = []; foreach (kv_all('nach') as $r0) if (($r0['email'] ?? '') === $me['email']) $o[] = ['id' => $r0['id'], 'at' => $r0['at'], 'name' => $r0['name'], 'model' => $r0['model'], 'tot' => $r0['tot'], 'bands' => $r0['bands'], 'tracks' => array_map(fn($t) => ['id' => $t['id'], 't0' => $t['t0'], 't1' => $t['t1'], 'dist' => $t['dist'], 'n' => count($t['seg'])], $r0['tracks'])];
+    usort($o, fn($a, $b) => $b['at'] <=> $a['at']); J(['list' => $o]); }
+  $f1 = fn($v) => is_numeric($v) ? round($v, 1) : null; $stt = fn($o) => is_array($o) ? ['n' => (int)($o['n'] ?? 0), 'k' => is_numeric($o['k'] ?? null) ? round($o['k'], 3) : null, 'dd' => $f1($o['dd'] ?? null), 've' => $f1($o['ve'] ?? null), 'mae' => $f1($o['mae'] ?? null)] : null;
+  $tracks = []; foreach (array_slice(is_array($B['tracks'] ?? null) ? $B['tracks'] : [], 0, 12) as $t) { $seg = [];
+    foreach (array_slice(is_array($t['seg'] ?? null) ? $t['seg'] : [], 0, 400) as $x) { if (!is_array($x) || count($x) < 6) continue; $ok = true; foreach (array_slice($x, 0, 6) as $v) if (!is_numeric($v)) $ok = false; if ($ok) $seg[] = [(int)round($x[0]), (int)round($x[1] / 60000), round($x[2], 1), round($x[3], 1), (int)round($x[4]), (int)round($x[5])]; }
+    if ($seg && ($t['t0'] ?? 0) > 0) $tracks[] = ['id' => substr((string)($t['id'] ?? ''), 0, 80), 't0' => $t['t0'] + 0, 't1' => ($t['t1'] ?? 0) + 0, 'dist' => $f1($t['dist'] ?? null), 'seg' => $seg]; }
+  if (!$tracks) J(['error' => true, 'reason' => 'Keine auswertbaren Abschnitte'], 400);
+  $sig = ($B['model'] ?? '') . '|' . implode(',', array_map(fn($t) => $t['t0'] . '-' . $t['t1'], $tracks)); $id = null; foreach (kv_all('nach') as $r0) if (($r0['email'] ?? '') === $me['email'] && ($r0['sig'] ?? '') === $sig) $id = $r0['id'];
+  $rec = ['id' => $id ?: bin2hex(random_bytes(8)), 'email' => $me['email'], 'at' => $now, 'sig' => $sig, 'name' => mb_substr((string)($B['name'] ?? 'Eigene Spuren'), 0, 120), 'model' => substr((string)($B['model'] ?? ''), 0, 40), 'gas' => !empty($B['gas']), 'tot' => $stt($B['tot'] ?? null),
+    'bands' => array_map(fn($x) => array_merge(['b' => [(float)($x['b'][0] ?? 0), (float)($x['b'][1] ?? 0)]], $stt($x)), array_slice(is_array($B['bands'] ?? null) ? $B['bands'] : [], 0, 8)), 'tracks' => $tracks];
+  if (strlen(json_encode($rec)) > 400000) J(['error' => true, 'reason' => 'Nachrechnung zu gross zum Speichern'], 413);
+  kv_update('nach', function (&$a) use ($rec) { $a[$rec['email'] . ':' . $rec['id']] = $rec; }); $logEv($me['email'], 'Nachrechnung gespeichert', $rec['name'] . ' · ' . count($tracks) . ' Fahrt(en)');
+  $T = $rec['tot'] ?: []; $pct = isset($T['k']) ? (int)round(($T['k'] - 1) * 100) : null; $dir = fn($d) => $d === null ? '–' : (abs($d) < 0.5 ? 'keine Drehung' : abs($d) . '° ' . ($d > 0 ? 'nach rechts' : 'nach links'));
+  $mailed = $sendMail($me['email'], 'Balloon Manager – deine Nachrechnung «' . $rec['name'] . '»', implode("\n", ['Hallo ' . ($me['vorname'] ?? ''), '', 'deine Nachrechnung «' . $rec['name'] . '» ist gespeichert (' . count($tracks) . ' Fahrt(en)).', '', 'Echter Wind gegenüber der damaligen Prognose:',
+    '· Geschwindigkeit: ' . ($pct === null ? '–' : ($pct === 0 ? 'wie vorhergesagt' : abs($pct) . ' % ' . ($pct > 0 ? 'stärker' : 'schwächer') . ' als vorhergesagt')), '· Richtung: ' . $dir($T['dd'] ?? null) . ' (mittlere Abweichung ' . (isset($T['mae']) ? $T['mae'] . '°' : '–') . ')', '· Mittlerer Windfehler: ' . (isset($T['ve']) ? $T['ve'] . ' km/h' : '–'), '',
+    'Gespeichert sind nur die Vergleichswerte, nicht deine Spur.', '', $origin . '/fahrten.html', '', 'Balloon Manager']));
+  J(['ok' => true, 'id' => $rec['id'], 'mail' => $mailed, 'replaced' => (bool)$id]);
+
+case 'learn':
+  $needMe(); $l = kv_all('learn'); J(['learn' => $l ?: null]);
+
+case 'log':
+  if (!$me) J(['ok' => false], 401);
+  $ev = []; foreach (array_slice(is_array($B['ev'] ?? null) ? $B['ev'] : [], 0, 150) as $e) { $k = substr((string)($e['k'] ?? ''), 0, 40); if ($k !== '') $ev[] = ['t' => (float)($e['t'] ?? $now), 'k' => $k, 'd' => mb_substr((string)($e['d'] ?? ''), 0, 240)]; }
+  if ($ev) $logPut($me['email'], $ev); J(['ok' => true, 'n' => count($ev)]);
+
+case 'bug':
+  $needMe(); $text = mb_substr(trim((string)($B['text'] ?? '')), 0, 4000); if (mb_strlen($text) < 5) J(['error' => true, 'reason' => 'Bitte kurz beschreiben, was passiert ist'], 400);
+  if ($tooMany('bug:' . $me['email'], 6)) J(['error' => true, 'reason' => 'Zu viele Berichte in kurzer Zeit – bitte in 15 Minuten nochmals'], 429);
+  $info = []; foreach (array_slice(is_array($B['info'] ?? null) ? $B['info'] : [], 0, 40, true) as $k => $v) { if (preg_match('/key|token|secret|pass/i', (string)$k)) continue; $info[$k] = is_string($v) ? mb_substr($v, 0, $k === 'set' ? 30000 : 400) : (is_bool($v) || is_numeric($v) ? $v : null); }
+  $ev = array_map(fn($e) => ['t' => (float)($e['t'] ?? 0), 'k' => substr((string)($e['k'] ?? ''), 0, 40), 'd' => mb_substr((string)($e['d'] ?? ''), 0, 240)], array_slice(is_array($B['ev'] ?? null) ? $B['ev'] : [], -200));
+  $bid = bin2hex(random_bytes(4)); $rec = ['id' => $bid, 'at' => $now, 'email' => $me['email'], 'name' => trim(($me['vorname'] ?? '') . ' ' . ($me['name'] ?? '')), 'text' => $text, 'info' => $info, 'ev' => $ev, 'done' => false];
+  kv_update('bugs', function (&$a) use ($rec, $now) { foreach ($a as $k => $x) if ($now - ($x['at'] ?? 0) > 365 * 864e5) unset($a[$k]); $a[$rec['id']] = $rec; }); $logEv($me['email'], 'Problem gemeldet', 'Nr. ' . $bid);
+  $notify('Fehlerbericht Nr. ' . $bid, [$rec['name'] . ' <' . $me['email'] . '>', '', $text, '', 'Version ' . ($info['ver'] ?? '?') . ' · Reiter ' . ($info['tab'] ?? '?') . ' · ' . ($info['view'] ?? '') . ' · ' . substr((string)($info['ua'] ?? ''), 0, 140), !empty($info['lastErr']) ? 'Letzter Fehler: ' . $info['lastErr'] : '', 'Alle Angaben und die letzten Schritte stehen in der Verwaltung unter «Fehlerberichte».']);
+  J(['ok' => true, 'id' => $bid]);
+
 case 'cron/remind':
   if (!$mailReady) J(['ok' => false, 'reason' => 'E-Mail-Versand nicht eingerichtet'], 503);
   J(['ok' => true, 'sent' => $remind()]);
@@ -207,6 +281,16 @@ case 'admin/team':
     return [$on, $off, $wait]; });
   foreach ($ask as $u) $teamAsk($u);
   J(['ok' => true, 'list' => $list, 'bad' => $bad, 'on' => $cnt[0], 'off' => $cnt[1], 'wait' => $cnt[2]]);
+
+case 'admin/log':
+  if ($POST) { $bid = preg_replace('/[^a-f0-9]/', '', (string)($B['bug'] ?? '')); if ($bid === '' || !isset(kv_all('bugs')[$bid])) J(['error' => true, 'reason' => 'Bericht nicht gefunden'], 404);
+    kv_update('bugs', function (&$a) use ($bid, $B) { if (!empty($B['del'])) unset($a[$bid]); else $a[$bid]['done'] = !empty($B['done']); }); J(['ok' => true]); }
+  $bid = preg_replace('/[^a-f0-9]/', '', (string)($_GET['bug'] ?? '')); if ($bid !== '') { $b0 = kv_all('bugs')[$bid] ?? null; if (!$b0) J(['error' => true, 'reason' => 'Bericht nicht gefunden'], 404); J(['bug' => $b0]); }
+  $em = norm_mail($_GET['email'] ?? ''); $day = preg_replace('/[^0-9-]/', '', (string)($_GET['day'] ?? ''));
+  if ($em !== '') { $days = []; foreach ((array)glob(CACHE_DIR . '/' . $logFile($em, '') . '*.json') as $f) if (preg_match('/_(\d{4}-\d{2}-\d{2})\.json$/', $f, $m)) $days[] = $m[1]; rsort($days);
+    $ev = $day !== '' ? array_values(kv_all($logFile($em, $day))) : []; usort($ev, fn($a, $b) => $a['t'] <=> $b['t']); J(['email' => $em, 'day' => $day, 'days' => $days, 'ev' => $ev]); }
+  $bl = array_map(fn($b0) => ['id' => $b0['id'], 'at' => $b0['at'], 'email' => $b0['email'], 'name' => $b0['name'], 'text' => mb_substr($b0['text'], 0, 300), 'done' => !empty($b0['done']), 'ver' => $b0['info']['ver'] ?? null, 'tab' => $b0['info']['tab'] ?? null], array_values(kv_all('bugs')));
+  usort($bl, fn($a, $b) => $b['at'] <=> $a['at']); J(['bugs' => $bl]);
 
 case 'admin/pay':
   if (!$POST) J(['pay' => (object)kv_all('cfg_pay')]);

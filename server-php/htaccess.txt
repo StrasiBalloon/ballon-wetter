@@ -8,7 +8,7 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 # gleiche Adressen wie bei Cloudflare: /api/get, /api/ping, /api/frei
 RewriteRule ^api/(get|ping|frei|use)$ api/$1.php [L,QSA]
 # Konto: Anmeldung, Registrierung, Tarife, Verwaltung
-RewriteRule ^api/(me|auth/[a-z]+|admin/[a-z]+|pay/[a-z]+|cron/remind)$ api/konto.php?r=$1 [L,QSA]
+RewriteRule ^api/(me|trips|nach|learn|log|bug|auth/[a-z]+|admin/[a-z]+|pay/[a-z]+|cron/remind)$ api/konto.php?r=$1 [L,QSA]
 </IfModule>
 # Schlüssel, Vorlagen und Speicher nie ausliefern
 <FilesMatch "^(config(\.sample)?\.php|lib\.php|.*\.(md|py|yml|sh))$">
