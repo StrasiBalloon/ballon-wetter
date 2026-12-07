@@ -14,7 +14,7 @@ async function save(sel){const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.t
       set:JSON.parse(JSON.stringify({A:S.A,th:S.th,hot:S.hot||null,std:S.std||null,cloud:S.cloud||null,lift:S.lift||null})),sum:sumOf(r),path:window.BWP.enc(r)};
     say('Speichere …');const j=await post('/api/trips',{action:'save',watch:true,trip});
     if(!j.ok)return say(j.reason||'Speichern nicht möglich');
-    if(msg)msg.innerHTML='Vorgemerkt. Die Fahrt wird alle 12 Stunden neu gerechnet; bei einer wesentlichen Änderung bekommst du eine E-Mail. <a href="fahrten.html">Meine Fahrten</a>'}
+    if(msg)msg.innerHTML='Die Fahrt wird beobachtet: Sie wird alle 12 Stunden neu gerechnet; bei einer wesentlichen Änderung bekommst du eine E-Mail. <a href="fahrten.html">Meine Fahrten</a>'}
   catch(e){say('Server nicht erreichbar')}}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-tripsave]');if(b){save(b.dataset.tripsave)}});
 
