@@ -12,9 +12,10 @@ const rng=(a,b,st)=>{const r=[];for(let x=a;x<=b+1e-9;x+=st)r.push(+x.toFixed(3)
 /* Südlich des Alpenhauptkamms: grob entlang der Wasserscheide (Seealpen – Mont Blanc – Simplon – Gotthard – Bernina – Reschen – Brenner – Tauern – Karawanken), dazu Italien, Adria, Balkan und die Inseln */
 const SOUTH=[[3.5,43.2],[7.53,43.78],[7.0,44.2],[6.9,44.45],[7.0,44.85],[6.75,45.15],[7.1,45.45],[6.85,45.85],[7.6,45.95],[8.1,46.25],[8.45,46.45],[9.0,46.5],[9.6,46.4],[10.2,46.6],[10.5,46.85],[11.3,46.95],[12.2,47.05],[12.9,47.05],[13.7,46.55],[14.6,46.4],[15.5,46.6],[20.5,46.6],[20.5,35],[3.5,35]];
 function southOf(la,lo){let c=false;for(let i=0,j=SOUTH.length-1;i<SOUTH.length;j=i++){const[xi,yi]=SOUTH[i],[xj,yj]=SOUTH[j];if((yi>la)!==(yj>la)&&lo<(xj-xi)*(la-yi)/(yj-yi)+xi)c=!c}return c}
-const GRID=FINEA?{lats:rngA(44.8,47.8,0.15),lons:rngA(6.6,10.2,0.2)}:{lats:[44.8,45.3,45.8,46.3,46.8,47.3,47.8],lons:[6.6,7.3,8.0,8.7,9.4,10.1]},GRID_E=FINEA?rngA(10.4,13.6,0.2):[10.8,11.5,12.2,12.9,13.6];
+const GRID=FINEA?{lats:rngA(44.35,47.8,0.15),lons:rngA(6.6,10.2,0.2)}:{lats:[44.8,45.3,45.8,46.3,46.8,47.3,47.8],lons:[6.6,7.3,8.0,8.7,9.4,10.1]},GRID_E=FINEA?rngA(10.4,13.6,0.2):[10.8,11.5,12.2,12.9,13.6];
 /* Osten (Dolomiten, Venetien, Friaul) nur, wenn Toblach gewählt ist */
-const eastOn=()=>(P.sites||[]).includes('toblach');
+/* Zielgebiet immer die ganze Ebene von Turin bis Udine (Pilotenvorgabe) – darum immer auch das östliche Windraster */
+const eastOn=()=>true;
 /* Windfeld: Standard Westalpen, mit Toblach nach Osten, bei eigenem Startplatz so weit erweitert, dass er drin liegt (gleiche Maschenweite) */
 const aGrid=()=>{const E=eastOn(),c=P.cust&&(P.sites||[]).includes('cust')&&isFinite(+P.cust.lat)&&isFinite(+P.cust.lon)?P.cust:null;
   const lats=GRID.lats.slice(),lons=E?GRID.lons.concat(GRID_E):GRID.lons.slice(),sa=lats[1]-lats[0],so=lons[1]-lons[0];let k=E?'|E':'';
@@ -68,7 +69,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     W.loadProfile(HASLE).then(render);
     const lakes=(ST.base?ST.base.lakes:[]).map(l=>{let a=90,b=-90,c=180,d=-180;const q=l.p.map(p=>{a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1]);return[p[1],p[0]]});return{b:[a,b,c,d],q}});
     A.msg='Suche flaches Gelände in Italien …';render();await yieldUI();
-    const plain=A.plain=B.buildPlain({lat0:44.8,lon0:6.6,lat1:47.8,lon1:E?13.8:10.08,maxElev:P.flatMax,lakes});
+    const plain=A.plain=B.buildPlain({lat0:44.35,lon0:6.6,lat1:47.8,lon1:13.8,maxElev:P.flatMax,lakes});
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m gefunden – Grenzwert prüfen.');
     const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
     const step=P.step*60000,now=Date.now(),starts=[];
@@ -167,7 +168,7 @@ function render(){
   const ST1=window.BWSTEP,MOD='<label>Wettermodell<select data-p="model" data-str="1">'+[['best_match','Standard (bestes je Ort)'],['icon_eu','ICON-EU'],['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS']].map(m=>'<option value="'+m[0]+'"'+(m[0]===P.model?' selected':'')+'>'+m[1]+'</option>').join('')+'</select></label>';
   const s2='<div class="row" style="margin-bottom:8px">'+allS().map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="row" style="margin-bottom:6px"><label><input type="checkbox" data-anorth="1"'+(P.north?' checked':'')+'> Landung in Norditalien</label></div>'+W.pickBox('alp');
   const s3='<div class="grid2 stepgrid">'+num('maxH','Max. Fahrzeit (h)',0.5)+num('ceil','Max. Höhe (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+MOD+'</div>'+
-    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('fogBase','Hochnebel-Basis mind. (m ü. Grund)',50)+num('flatMax','Flaches Gelände bis (m MSL)',10)+num('clr','Mindest-Überhöhung über Gelände (m)',50)+num('wk','Überhöhung je km/h Gipfelwind (m)',5)+num('margin','Puffer um harte Lufträume (km)',0.5)+num('desc','Sinkrate Abstieg (m/s)',0.5)+
+    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('fogBase','Hochnebel-Basis mind. (m ü. Grund)',50)+num('flatMax','Flaches Gelände bis (m MSL) – Zielgebiet Ebene Turin bis Udine, im Süden bis zur Küste bei Genua',10)+num('clr','Mindest-Überhöhung über Gelände (m)',50)+num('wk','Überhöhung je km/h Gipfelwind (m)',5)+num('margin','Puffer um harte Lufträume (km)',0.5)+num('desc','Sinkrate Abstieg (m/s)',0.5)+
     '<label>Startraster<select data-p="step">'+[30,60,120].map(x=>'<option value="'+x+'"'+(x===P.step?' selected':'')+'>alle '+x+' min</option>').join('')+'</select></label></div></details>';
   const run='<button class="pri" id="a-run"'+(A.busy?' disabled':'')+'>'+(A.busy?'Rechne …':'Fenster berechnen')+'</button>';
   let h='<div class="card">'+(ST1?ST1.wizard('alpen',[['Ballon',ST1.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',ST1.when('A')]],run):s2+s3+run)+
