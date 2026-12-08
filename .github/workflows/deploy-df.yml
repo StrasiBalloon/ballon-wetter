@@ -40,8 +40,11 @@ jobs:
             printf '\n# Verzeichnisschutz\nAuthType Basic\nAuthName "Balloon Manager"\nAuthUserFile "%s"\nRequire valid-user\n' "$HTP" >> out/.htaccess
           fi
           echo "${{ github.ref_name }} ${{ github.sha }} $(date -u +%FT%TZ)" > out/version.txt
+      # df.eu ist ab und zu kurz nicht erreichbar (Verbindungs-Timeout auf Port 21) – dann nach 45 s ein zweiter Versuch
       - name: Hochladen
+        id: up1
         if: steps.chk.outputs.go == '1'
+        continue-on-error: true
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.DF_FTP_HOST }}
@@ -50,6 +53,24 @@ jobs:
           protocol: ftps
           local-dir: out/
           server-dir: ${{ env.DIR }}
+          timeout: 60000
+          exclude: |
+            **/api/config.php
+            **/api/cache/**
+      - name: Kurz warten (Server nicht erreichbar)
+        if: steps.chk.outputs.go == '1' && steps.up1.outcome == 'failure'
+        run: sleep 45
+      - name: Hochladen, zweiter Versuch
+        if: steps.chk.outputs.go == '1' && steps.up1.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.DF_FTP_HOST }}
+          username: ${{ secrets.DF_FTP_USER }}
+          password: ${{ secrets.DF_FTP_PASS }}
+          protocol: ftps
+          local-dir: out/
+          server-dir: ${{ env.DIR }}
+          timeout: 60000
           exclude: |
             **/api/config.php
             **/api/cache/**
