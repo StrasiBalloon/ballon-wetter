@@ -114,7 +114,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   ok(!A.err&&A.res&&A.res.length>3,'Alpen: '+(A.res?A.res.length:0)+' Startzeiten gerechnet'+(A.err?' ERR '+A.err:''));
   {const A=globalThis.BWA.A,c=CHKDIR('Alpenüberquerung',A.grid[A.gk],(A.res||[]).filter(r=>r.ok||r.path).map(r=>r.path));ok(c.n>20&&c.bad===0,c.txt)}
   {await new Promise(r=>setTimeout(r,1500));const ad=document.querySelector('#a-detail').innerHTML;ok(/Vertikalprofil/.test(ad)&&/Gelände/.test(ad)&&!/NaN|undefined/.test(ad),'Alpen-Detail mit Gelände im Profil: '+ad.length+' Zeichen')}
-  console.log('Abrufe Alpenberechnung:',calls.length-a0);ok(calls.length-a0<=22,'Alpen: ≤ 22 Abrufe (mit Toblach: +4 Gelände Osten, einmalig; +4 Grosswetterlage)');
+  console.log('Abrufe Alpenberechnung:',calls.length-a0);ok(calls.length-a0<=24,'Alpen: ≤ 24 Abrufe (mit Toblach und Filzmoos: Gelände Osten, einmalig; +4 Grosswetterlage)');
   const best=Am.ranked()[0];console.log('  bestes:',new Date(best.t0).toISOString(),best.ok,best.lv,best.notes.join(' | '));
   {const cnt={};A.res.forEach(r=>{const k=r.site.id+':'+(r.ok?'ok':r.why.replace(/[0-9]+/g,'N'));cnt[k]=(cnt[k]||0)+1});console.log(cnt)}
   {const ah=document.querySelector('#a-head').innerHTML,n=(ah.match(/<tr class="clk" data-i=/g)||[]).length;ok(/Top 10 – Alpenüberquerungen|Keine Fahrt mit gültiger Trajektorie/.test(ah)&&n<=10&&!/Startort × Tag/.test(ah),'Alpen: Top 10 ('+n+' Fahrten)')}
@@ -167,7 +167,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   {const F=window.BWF,d=new Date();d.setUTCHours(12,0,0,0);const P=Array.from({length:25},(_,i)=>({lat:51.5,lon:7,t:d.getTime()+i*3600000}));const s=F.dnBands(P,t=>(t-P[0].t)/1e5,0,100);
    const S=window.BW.SET;S.far.cust={n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205};const g1=F.wGrid();S.far.cust=null;const g0=F.wGrid();
    ok(/☾ SU \d\d:\d\d/.test(s)&&/☀ SA \d\d:\d\d/.test(s)&&/<title>Nacht /.test(s)&&/<title>Dämmerung /.test(s)&&g1===F.WGRID_E&&g0===F.WGRID,'Tag/Nacht im Profil; Weitfahrt ab Toblach mit Windfeld Ost')}
-  {const s=window.BWA.southOf;ok(s(46.7335,12.2205)&&!s(47.019,7.656)&&s(45.46,9.19)&&s(41.92,8.74)&&!s(47.37,8.54)&&s(46.05,14.5)&&!s(47.27,11.39)&&s(40.0,9.0)&&!s(45.2,5.7),'Alpen: Landegebiet südlich des Hauptkamms (Toblach, Mailand, Korsika, Ljubljana ja – Hasle, Zürich, Innsbruck, Grenoble nein)')}
+  {const s=window.BWA.southOf;ok(s(46.7335,12.2205)&&!s(47.4335,13.518)&&!s(47.019,7.656)&&s(45.46,9.19)&&s(41.92,8.74)&&!s(47.37,8.54)&&s(46.05,14.5)&&!s(47.27,11.39)&&s(40.0,9.0)&&!s(45.2,5.7),'Alpen: Landegebiet südlich des Hauptkamms (Toblach, Mailand, Korsika, Ljubljana ja – Hasle, Zürich, Innsbruck, Grenoble nein)')}
   {const W=window.BW,S=W.SET,ah=document.querySelector('#a-head').innerHTML,gh=document.querySelector('#g-head').innerHTML,wh=document.querySelector('#w-head').innerHTML;
    const n0=S.lift.pax;const sel=document.createElement('select');sel.dataset.ls='n';sel.value='3';sel.closest=q=>q==='[data-lskind]'?{dataset:{lskind:'std'}}:null;
    document.dispatchEvent?0:0;

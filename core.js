@@ -467,10 +467,14 @@ function buildPlain(o){
 }
 
 /* ---------- Luftraum ---------- */
-const CATS=[['A','Klasse A (TMA/CTA Mailand) – liegt über der ganzen Ebene, Standard: ignorieren','off'],['P','Verbotszonen (P)','hard'],['MIL','Malpensa / Linate / Bergamo (CTR, ATZ)','hard'],['CTR','übrige Kontrollzonen & ATZ (Freigabe nötig)','warn'],['TMA','TMA/CTA Klasse C/D (Freigabe nötig)','warn'],['R','Beschränkungszonen / TSA / TRA','warn'],['MATZ','militärische Flugplatzzonen','warn'],['Q','Gefahrenzonen (zeitweise aktiv)','off'],['E','Klasse E (Funk/Transponder)','off']];
+const CATS=[['A','Klasse A (TMA/CTA Mailand) – liegt über der ganzen Ebene, Standard: ignorieren','off'],['P','Verbotszonen (P)','hard'],['MIL','Malpensa / Linate / Bergamo (CTR, ATZ) – einzeln unten einstellbar','hard'],['CTR','übrige Kontrollzonen & ATZ (Freigabe nötig)','warn'],['TMA','TMA/CTA Klasse C/D (Freigabe nötig)','warn'],['R','Beschränkungszonen / TSA / TRA','warn'],['MATZ','militärische Flugplatzzonen','warn'],['Q','Gefahrenzonen (zeitweise aktiv)','off'],['E','Klasse E (Funk/Transponder)','off']];
+/* Grosse Flughäfen Norditaliens einzeln einstellbar (Kontrollzone / ATZ): Schlüssel AP_<IATA> in cat; ohne Eintrag gilt die Kategorie */
+const APS=[['MXP','Mailand Malpensa',/MALPENSA/i,'hard'],['LIN','Mailand Linate',/LINATE/i,'hard'],['BGY','Bergamo Orio al Serio',/BERGAMO|ORIO AL SERIO/i,'hard'],['TRN','Turin Caselle',/TORINO|CASELLE/i,'warn'],['VRN','Verona Villafranca',/VERONA|VILLAFRANCA/i,'warn'],
+  ['VBS','Brescia Montichiari',/BRESCIA|MONTICHIARI/i,'warn'],['VCE','Venedig Tessera',/VENEZIA|TESSERA/i,'warn'],['TSF','Treviso',/TREVISO/i,'warn'],['TRS','Triest Ronchi',/TRIESTE|RONCHI/i,'warn'],['BLQ','Bologna',/BOLOGNA/i,'warn'],['GOA','Genua',/GENOVA/i,'warn'],['PMF','Parma',/PARMA/i,'warn'],['CUF','Cuneo',/CUNEO/i,'warn']];
+const apOf=z=>{if(!z||!(z.k==='MIL'||z.k==='CTR'))return null;for(const a of APS)if(a[2].test(z.n||''))return a[0];return null};
 function prepZones(zones,cat,margin,ceil){
   const out=[];
-  for(const z of zones){const sev=cat[z.k]||'off';if(sev==='off')continue;if(z.f>=ceil&&!z.fa)continue;
+  for(const z of zones){const ap=apOf(z),sev=(ap&&cat['AP_'+ap])||cat[z.k]||'off';if(sev==='off')continue;if(z.f>=ceil&&!z.fa)continue;
     const dl=margin/111.32,dn=margin/(111.32*Math.cos(46*R));out.push(Object.assign({},z,{sev,bi:[z.b[0]-dl,z.b[1]+dl,z.b[2]-dn,z.b[3]+dn]}))}
   return out;
 }
@@ -664,7 +668,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);
