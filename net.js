@@ -83,13 +83,24 @@ const TASKS=[['JDG','Judge Declared Goal – vom Wettkampfleiter gesetztes Ziel'
   ['XDD','Maximum Distance Double Drop – zwei Marker möglichst weit auseinander',{x:[],area:[[.2,.4],[.66,.86]],drop:[.22,.84]}],['ANG','Angle – grösste Abweichung von der Sollrichtung',{x:[],drop:[.3,.8],kink:1}],
   ['3DT','3D Shape Task – längster Weg durch die Figur am Himmel',{x:[],drop:[],ring:.5}]];
 const SKY=['linear-gradient(180deg,#2f6fb8 0,#6fa9dc 45%,#f6d9b0 78%,#f9c98f 100%)','linear-gradient(180deg,#3d86cf 0,#8fc3ee 55%,#dff0fb 100%)','linear-gradient(180deg,#2b4f8f 0,#7d7fb6 42%,#f1a98a 76%,#f8c27c 100%)'];
-const CURV={n:[[4,36],[26,15.500],[66,15.500],[94,36]],low:[[4,36],[28,21],[64,21],[94,36]],kink:[[4,36],[34,4],[50,30],[94,36]]};
-let BF=CURV.n;const bfP=t=>{const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;return[a*BF[0][0]+b*BF[1][0]+c*BF[2][0]+d*BF[3][0],a*BF[0][1]+b*BF[1][1]+c*BF[2][1]+d*BF[3][1]]};
-const bfL=(a,b)=>{let s='';for(let i=0;i<=24;i++){const q=bfP(a+(b-a)*i/24);s+=(i?' L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)}return s};
+/* Fahrprofil: bei jedem Laden neu gewürfelt – der Ballon steigt und sinkt mehrmals, über Zielen und Gebieten kommt er tief herunter.
+   K = Stützpunkte [Anteil der Fahrt, Höhe im Kasten 0–40 (36 = Boden)], dazwischen weich verbunden; waagrecht läuft er gleichmässig. */
+let K=[[0,36],[.5,20],[1,36]];const YT=16.5,YG=36;
+function mkPath(o,drops){const low=!!o.low,pts=[[0,YG],[1,YG]],near=(drops||[]).concat(o.x||[],(o.area||[]).map(a=>(a[0]+a[1])/2));
+  for(const t of near)if(t>.06&&t<.95)pts.push([t,rnd(29.5,32.5)]);                       /* tief über Ziel und Wertungsgebiet */
+  if(o.ring!=null)pts.push([o.ring,rnd(20,24)]);
+  const n=4+Math.floor(Math.random()*4);for(let k=0;k<n;k++){const t=rnd(.07,.93);if(pts.some(q=>Math.abs(q[0]-t)<.085))continue;pts.push([t,low?rnd(24,31):rnd(YT+.5,30)])}
+  pts.sort((a,b)=>a[0]-b[0]);if(pts.length<4)pts.splice(1,0,[.3,rnd(18,24)],[.65,rnd(18,26)]);
+  /* nach dem Start zügig hoch, vor der Landung noch einmal Luft unter dem Korb */
+  if(pts[1][0]>.16)pts.splice(1,0,[.09,rnd(22,28)]);if(pts[pts.length-2][0]<.86)pts.splice(pts.length-1,0,[.93,rnd(27,31)]);return pts}
+const bfP=t=>{t=Math.max(0,Math.min(1,t));let i=1;while(i<K.length-1&&K[i][0]<t)i++;const a=K[i-1],b=K[i],dt=(b[0]-a[0])||1e-6,u=(t-a[0])/dt,p=K[i-2]||a,n=K[i+1]||b,
+    m1=i>1?(b[1]-p[1])/(b[0]-p[0]):0,m2=i<K.length-1?(n[1]-a[1])/(n[0]-a[0]):0,u2=u*u,u3=u2*u,y=(2*u3-3*u2+1)*a[1]+(u3-2*u2+u)*m1*dt+(-2*u3+3*u2)*b[1]+(u3-u2)*m2*dt;
+  return[4+90*t,Math.max(YT,Math.min(YG,y))]};
+const bfL=(a,b)=>{const N=Math.max(2,Math.ceil((b-a)*110));let s='';for(let i=0;i<=N;i++){const q=bfP(a+(b-a)*i/N);s+=(i?' L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)}return s};
 const rnd=(a,b)=>a+Math.random()*(b-a);let SC=null,lastTask=-1;
 function newScene(e){let k;do{k=Math.floor(Math.random()*TASKS.length)}while(k===lastTask);lastTask=k;const T=TASKS[k],o=T[2],col=COLS[Math.floor(Math.random()*COLS.length)],flip=Math.random()<.5;
-  BF=CURV[o.kink?'kink':o.low?'low':'n'];let dr=(o.drop||o.x).slice();if(o.one&&dr.length)dr=[dr[Math.floor(Math.random()*dr.length)]];
-  SC={task:T,drops:dr.map(t=>({t,off:Math.random()<.55?rnd(-1,1):(Math.random()<.5?-1:1)*rnd(2,6.5),on:false})),hare:o.hare?rnd(.16,.24):0,curve:BF};
+  let dr=(o.drop||o.x).slice();if(o.one&&dr.length)dr=[dr[Math.floor(Math.random()*dr.length)]];K=mkPath(o,dr);
+  SC={task:T,drops:dr.map(t=>({t,off:Math.random()<.55?rnd(-1,1):(Math.random()<.5?-1:1)*rnd(2,6.5),on:false})),hare:o.hare?rnd(.16,.24):0,curve:K};
   let h='<svg class="bfc c1" viewBox="0 0 30 14" aria-hidden="true"><ellipse cx="15" cy="9.500" rx="13" ry="4.500"/><ellipse cx="12.500" cy="6" rx="7" ry="5"/><ellipse cx="19.500" cy="7.500" rx="5" ry="3.800"/></svg><svg class="bfc c2" viewBox="0 0 30 14" aria-hidden="true"><ellipse cx="15" cy="9.500" rx="13" ry="4.500"/><ellipse cx="12.500" cy="6" rx="7" ry="5"/><ellipse cx="19.500" cy="7.500" rx="5" ry="3.800"/></svg><svg class="bfs" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"'+(flip?' style="transform:scaleX(-1)"':'')+'><path d="M0 30 C10 24 18 27 27 25 S44 20 55 26 S74 22 84 25 S96 27 100 24 V40 H0z" fill="#7fa7a0" opacity=".7"/><path d="M0 34 C12 29 22 33 34 31 S56 28 68 33 S88 30 100 32 V40 H0z" fill="#4f8a4a"/><path d="M0 37 C20 34 40 38 60 36 S90 35 100 37 V40 H0z" fill="#3c7438"/></svg>'+
     '<svg class="bfs" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="'+bfL(0,1)+'" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.300" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><path class="bfd" d="" fill="none" stroke="#fff" stroke-width="1.700" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>';
   for(const a of o.area||[]){const x0=bfP(a[0])[0],x1=bfP(a[1])[0];h+='<i class="bfa" style="left:'+x0.toFixed(1)+'%;width:'+(x1-x0).toFixed(1)+'%"></i>'}
@@ -105,8 +116,8 @@ const AN={cur:0,tgt:0,idle:false,raf:0,last:0,doneAt:0};
 function draw(e){const t=Math.max(0,Math.min(1,AN.cur/100)),q=bfP(t),d=e.querySelector('.bfd'),b=e.querySelector('.rwm'),hh=e.querySelector('.rwh');if(!d)return;d.setAttribute('d',bfL(0,t));
   if(b){b.style.left=q[0].toFixed(2)+'%';b.style.top=(q[1]/40*100).toFixed(2)+'%'}if(hh){const g=bfP(Math.min(1,t+SC.hare));hh.style.left=g[0].toFixed(2)+'%';hh.style.top=(g[1]/40*100).toFixed(2)+'%'}
   /* Marker abwerfen, sobald der Ballon am Ziel vorbei ist: fällt aus Fahrhöhe, landet genau oder daneben */
-  for(const m of SC.drops)if(!m.on&&t>=m.t){m.on=true;const g=bfP(m.t),x=Math.max(2,Math.min(98,g[0]+m.off)),k=document.createElement('i');k.className='bfm'+(Math.abs(m.off)<=1?' hit':'');k.style.left=x.toFixed(1)+'%';k.style.setProperty('--fall',Math.max(6,(36-g[1])/40*46).toFixed(0)+'px');k.style.setProperty('--dx',(-m.off*2).toFixed(0)+'px');e.appendChild(k)}}
-function tick(ts){AN.raf=0;const e=el();if(!e||e.hidden||!SC)return;const dt=Math.min(0.1,AN.last?(ts-AN.last)/1000:0.016);AN.last=ts;BF=SC.curve;
+  for(const m of SC.drops)if(!m.on&&t>=m.t){m.on=true;const g=bfP(m.t),x=Math.max(2,Math.min(98,g[0]+m.off)),k=document.createElement('i');k.className='bfm'+(Math.abs(m.off)<=1?' hit':'');k.style.left=x.toFixed(1)+'%';k.style.setProperty('--fall',Math.max(4,(36-g[1])/40*58).toFixed(0)+'px');k.style.setProperty('--dx',(-m.off*2).toFixed(0)+'px');e.appendChild(k)}}
+function tick(ts){AN.raf=0;const e=el();if(!e||e.hidden||!SC)return;const dt=Math.min(0.1,AN.last?(ts-AN.last)/1000:0.016);AN.last=ts;K=SC.curve;
   if(AN.idle){AN.cur=Math.min(100,AN.cur+Math.min(70,Math.max(40,(100-AN.cur)/0.7))*dt)}
   else if(AN.tgt>AN.cur){AN.cur=Math.min(AN.tgt,AN.cur+Math.min(38,Math.max(7,(AN.tgt-AN.cur)*2.2))*dt)}
   else if(AN.cur<97)AN.cur=Math.min(97,AN.cur+Math.max(0.25,(97-AN.cur)*0.012)*dt);
