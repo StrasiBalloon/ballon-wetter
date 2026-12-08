@@ -20,14 +20,14 @@ const T={
     {s:'#r-traj',t:'2 · Trajektorien',x:'Mehrere Wettermodelle rechnen den Weg des Ballons für verschiedene Fahrhöhen. Liegen die Linien nah beieinander, ist die Prognose sicherer.'},
     {s:'#r-map .vm-layb',t:'Ebenen der Karte',x:'Mit diesem Knopf blendest du ein, was du sehen willst: Lufträume, Fahrwege, Stationen, Strassen, Stromleitungen und mehr. Die Auswahl gilt für alle Karten.'},
     {s:'#r-map',t:'3 · Karte',x:'Ziehen verschiebt, + / − zoomt. Fährst du über einen Fahrweg, siehst du Zeit und Höhe; ein Klick hält den Punkt fest und zeigt Lufträume und Gelände.'},
-    {s:'#r-atm',t:'Thermik & Gewitter',x:'Wann beginnt die Thermik? Bis dann muss eine Morgenfahrt fertig sein. Dazu Gewitterwahrscheinlichkeit, Quellwolken und Nullgradgrenze (meteoblue).'},
-    {s:'#r-stn',t:'Messwerte jetzt',x:'Gemessener Wind der Stationen in der Nähe – der Abgleich zwischen Prognose und Wirklichkeit vor dem Start.'}],
+    {s:'#r-atm',t:'Thermik & Gewitter',x:'Wann beginnt die Thermik? Bis dann muss eine Morgenfahrt fertig sein. Dazu Gewitterwahrscheinlichkeit, Quellwolken und Nullgradgrenze (meteoblue).'}],
   wetter:[
     {t:'Wetterkarte',x:'Grosswetterlage und Wind in vier Höhen, 72 Stunden zum Abspielen. Startet mit rund 200 km um deinen Startplatz.'},
     {s:'#x-play',t:'Abspielen',x:'Lässt die Stunden laufen. Mit «◀ 1 h» und «1 h ▶» gehst du schrittweise, der Schieber darunter springt direkt zu einer Stunde.'},
     {s:'#x-lev',t:'Höhe',x:'Boden, 1500 m, 3000 m oder 5500 m. Mit einer eingeblendeten Fahrt folgt die Höhe automatisch der Fahrhöhe.'},
     {s:'#x-map .vm-layb',t:'Ebenen',x:'Windpfeile, Böen, Isobaren, Wolken nach Stockwerk, Regen, Radar – alles einzeln ein- und ausschaltbar. Jede Ebene ist kurz erklärt.'},
-    {s:'#x-map',t:'Punkt antippen',x:'Ein Klick in die Karte zeigt die Werte an diesem Ort für die gewählte Stunde.'}],
+    {s:'#x-map',t:'Punkt antippen',x:'Ein Klick in die Karte zeigt die Werte an diesem Ort für die gewählte Stunde. Die Fähnchen sind Messstationen mit dem Wind von jetzt.'},
+    {s:'#r-stn',t:'Messwerte jetzt',x:'Gemessener Wind der Stationen um deinen Startplatz – der Abgleich zwischen Prognose und Wirklichkeit vor dem Start. Ampel nach deinen Grenzwerten.'}],
   alpen:[
     {t:'Alpenüberquerung',x:'Sucht Tage und Startzeiten, an denen ein Heissluftballon über die Alpen kommt – mit Fahrhöhe, Sauerstoff, Lufträumen und Landung im Süden.'},
     {s:'#a-head',t:'1 · Einstellungen',x:'Startplätze, Zeitraum, maximale Höhe und Ballon. Mailänder Lufträume und Sperrgebiete werden automatisch gemieden.'},

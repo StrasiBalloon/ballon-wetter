@@ -1,0 +1,15 @@
+/* Tutorial: jedes Element, auf das die Tour zeigt, muss es in der App noch geben; die Anleitung (hilfe.html) muss zu den Tour-Texten passen.
+   Schlägt fehl, wenn eine Änderung an der App das Tutorial überholt hat – dann tour.js anpassen und node tools/hilfe.js laufen lassen. */
+const fs=require('fs'),path=require('path'),R=path.join(__dirname,'..');
+const src=fs.readFileSync(path.join(R,'tour.js'),'utf8');const T=new Function(src.slice(src.indexOf('const T={'),src.indexOf('const NAME='))+';return T')();
+const code=fs.readdirSync(R).filter(f=>/\.(js|html)$/.test(f)&&f!=='tour.js'&&f!=='hilfe.html').map(f=>fs.readFileSync(path.join(R,f),'utf8')).join('\n');
+let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}};
+for(const k in T)for(const st of T[k]){if(!st.s)continue;
+  for(const id of st.s.match(/#[\w-]+/g)||[]){const x=id.slice(1);ok(new RegExp('id=\\\\?["\']'+x+'\\\\?["\']|id=\\\\?"\'\\+?[^"]*'+x).test(code)||code.includes("'#"+x+"'")||code.includes('id="'+x),'Tour '+k+' «'+st.t+'»: Element '+id+' gibt es in der App nicht mehr')}
+  for(const c of st.s.match(/\.[\w-]+/g)||[])ok(code.includes(c.slice(1)),'Tour '+k+' «'+st.t+'»: Klasse '+c+' gibt es nicht mehr');
+  for(const a of st.s.match(/\[data-tab=([\w-]+)\]/g)||[])ok(code.includes('data-tab="'+a.slice(10,-1)+'"'),'Tour '+k+': Reiter '+a+' fehlt')}
+/* Reiter ohne Tour? */
+for(const m of fs.readFileSync(path.join(R,'index.html'),'utf8').matchAll(/<section id="t-([a-z]+)"/g))if(!['annahmen','log'].includes(m[1]))ok(!!T[m[1]],'Reiter «'+m[1]+'» hat keine Tour');
+/* Anleitung aktuell? */
+const h=fs.readFileSync(path.join(R,'hilfe.html'),'utf8');for(const k in T)for(const st of T[k])ok(h.includes(st.x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')),'Anleitung veraltet (node tools/hilfe.js): «'+st.t+'»');
+console.log(bad?bad+' FEHLER':'alle '+n+' Tutorial-Tests bestanden');process.exit(bad?1:0);

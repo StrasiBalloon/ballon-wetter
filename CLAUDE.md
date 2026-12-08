@@ -1,0 +1,30 @@
+# Balloon Manager – Arbeitsregeln
+
+- Neue Arbeit nur auf `dev`. Nach `main` nur, wenn David ausdrücklich «freigeben» sagt.
+- Antworten auf Deutsch (Schweizer «ss»).
+- Keine Schlüssel oder Passwörter ins Repository. Das Repository ist öffentlich, und die GitHub-Actions-Protokolle auch.
+
+## Tutorial und Anleitung
+
+Jede Änderung an der App kann das Tutorial betreffen. Das gilt besonders, wenn Elemente, Reiter, Abläufe oder Texte hinzukommen, wegfallen oder umziehen.
+
+- Die Texte der Tour stehen in `tour.js` (`T`, ein Eintrag je Reiter). Passe sie in derselben Änderung an.
+- Danach `node tools/hilfe.js` ausführen. Das erzeugt `hilfe.html` (die bebilderte Anleitung) aus denselben Texten neu.
+- Die Bilder liegen in `hilfe/*.jpg`. Ersetze ein Bild, wenn sich die Ansicht deutlich verändert hat.
+- `node test/t_tour.js` muss bestehen. Der Test prüft:
+  - dass jedes Element, auf das die Tour zeigt, in der App noch existiert;
+  - dass jeder Reiter eine Tour hat;
+  - dass `hilfe.html` zu den Tour-Texten passt.
+
+## Tests vor jedem Speichern
+
+```
+node test/t_auth.mjs
+cd test && node t_page.js
+node test/t_watch.js
+node test/t_tour.js
+node test/t_metar.js
+node test/t_air.js
+```
+
+Nach jedem Commit `node tools/changelog.js` ausführen und die Änderung als «Changelog» committen.
