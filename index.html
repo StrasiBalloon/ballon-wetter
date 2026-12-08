@@ -119,6 +119,7 @@ header .bt span{color:var(--acc)}
 .bflight .bfmoon{position:absolute;top:4px;width:15px;height:15px;margin-left:-7px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#fff8dc,#f4d98a);box-shadow:0 0 8px rgba(255,236,170,.6)}
 .bflight .bfch{position:absolute;bottom:7px;width:9px;height:9px;margin-left:-4px;background:linear-gradient(#fff,#fff) center/5.4px 1.8px no-repeat,linear-gradient(#fff,#fff) center/1.8px 5.4px no-repeat,#e0262b;border-radius:1px;box-shadow:-1px 0 0 #6b4a2a}
 .bflight .bffw{position:absolute;aspect-ratio:1;margin-left:-10px;border-radius:50%;background:repeating-conic-gradient(var(--c,#ffd23f) 0 5deg,transparent 5deg 30deg);-webkit-mask:radial-gradient(circle,transparent 18%,#000 20% 66%,transparent 70%);mask:radial-gradient(circle,transparent 18%,#000 20% 66%,transparent 70%);animation:bffw 1.9s ease-out infinite;opacity:0}@keyframes bffw{0%{transform:scale(.15);opacity:0}15%{opacity:1}70%{transform:scale(1);opacity:.9}100%{transform:scale(1.12);opacity:0}}
+.bflight .rwr{width:13px;height:18px;margin:-16px 0 0 -6.5px;z-index:1;opacity:.96}.bflight .bfm.riv{width:4px;height:4px;margin-left:-2px}.bflight .bfm.riv::before{height:8px;opacity:.85}
 .bflight .bfm.gift{width:7px;height:6px;margin-left:-3.5px;border-radius:1px;background:linear-gradient(90deg,transparent 0 2.6px,#ffd23f 2.6px 4.4px,transparent 4.4px),#d8262c;box-shadow:0 0 0 .6px rgba(255,255,255,.7)}.bflight .bfm.gift::before{left:2.5px;bottom:5px;width:2px;height:3px;background:#ffd23f;border-radius:2px 2px 0 0}
 .bflight .bfm.egg{width:6px;height:8px;margin-left:-3px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;background:linear-gradient(180deg,var(--egg,#ff6fa5) 0 38%,#fff 38% 52%,var(--egg,#ff6fa5) 52%);box-shadow:0 0 0 .6px rgba(255,255,255,.8)}.bflight .bfm.egg::before{display:none}
 .bflight .bfsun{position:absolute;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:radial-gradient(circle,#fffbe0 0 38%,rgba(255,240,170,.75) 46%,rgba(255,236,150,0) 72%)}.bflight .bfmist{position:absolute;left:0;right:0;bottom:9px;height:16px;background:linear-gradient(180deg,rgba(255,255,255,0),rgba(255,255,255,.55) 55%,rgba(255,255,255,0))}
@@ -380,7 +381,7 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 </main>
 <div class="note" id="learn-note" hidden style="margin:8px 12px"></div><footer class="bb"><img src="bm_logo.svg" alt="Balloon Manager"><div><b>Balloon Manager</b> · Wetter · Trajektorien · Flugplanung<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.<br>© <span id="cpy">2026</span> David Strasmann – alle Rechte vorbehalten.<br><a href="#" id="ds-open" style="font-size:11px;opacity:.75;color:inherit">datenstatus der wettermodelle</a></div></footer>
 <script src="i18n.js"></script>
-<script src="net.js"></script>
+<script src="net.js"></script><script src="scenes.js"></script>
 <script src="oa.js"></script>
 <script src="core.js"></script>
 <script src="map.js"></script>
