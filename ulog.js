@@ -25,7 +25,8 @@ const F0=window.fetch;window.fetch=function(u,o){const s=String(u&&u.url||u),m=(
 setTimeout(()=>{const st=$('#stat');if(st&&typeof MutationObserver==='function'){let last='';new MutationObserver(()=>{const t=cut(st.textContent,200);if(t&&t!==last){last=t;if(/fehl|nicht|Fehler|überlast|limit|error/i.test(t))add('Meldung',t)}}).observe(st,{childList:true,characterData:true,subtree:true})}},1500);
 function flush(bye){if(!me()||!me().feat||sent>=BUF.length)return;const ev=BUF.slice(sent,sent+120),body=JSON.stringify({ev});sent+=ev.length;
   try{if(bye&&navigator.sendBeacon)navigator.sendBeacon('/api/log',new Blob([body],{type:'application/json'}));else F0('/api/log',{method:'POST',headers:{'content-type':'application/json'},body,keepalive:true}).catch(()=>{})}catch(e){}}
-setInterval(()=>flush(false),45000);window.addEventListener('pagehide',()=>flush(true));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
+/* selten senden: jeder Versand ist ein Schreibvorgang im Speicher (Tagesgrenze im Gratis-Tarif) */
+setInterval(()=>flush(false),300000);window.addEventListener('pagehide',()=>flush(true));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
 add('App geöffnet',(window.BW_VER?'v'+window.BW_VER.v:'')+' · '+location.pathname);
 
 /* Einstellungen ohne Schlüssel */

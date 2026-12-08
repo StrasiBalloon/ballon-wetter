@@ -184,7 +184,7 @@ function limitBox(){let el=$('#limitbox');if(!el){const h=$('#stat');if(!h||!h.p
 /* Verbrauch je Nutzer: echte Abrufe beim Anbieter (nicht aus dem gemeinsamen Speicher) sammeln und gebündelt an /api/use melden – ein Eintrag je Klick statt je Abruf */
 const USE={om:0,omw:0,mb:0,x:0,hit:0};let useT=0;
 function useAdd(url,hit){try{let miss=0;if(hit)USE.hit++;else{miss=1;const h=new URL(url).hostname;if(/open-meteo\.com$/.test(h)){USE.om++;USE.omw+=omWeight(url)||1}else if(/meteoblue/.test(h))USE.mb++;else USE.x++}
-  if(miss||!useT){clearTimeout(useT);useT=setTimeout(useSend,miss?8000:60000)}}catch(e){}}
+  if(miss||!useT){clearTimeout(useT);useT=setTimeout(useSend,miss?90000:300000)}}catch(e){}}
 function useSend(){useT=0;const b=Object.assign({},USE);if(!(b.om+b.mb+b.x+b.hit))return;USE.om=USE.omw=USE.mb=USE.x=USE.hit=0;b.omw=Math.round(b.omw*10)/10;
   try{fetch('/api/use',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),keepalive:true}).catch(()=>{})}catch(e){}}
 if(typeof addEventListener==='function')addEventListener('pagehide',()=>{try{useSend()}catch(e){}});

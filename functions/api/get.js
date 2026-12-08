@@ -42,6 +42,17 @@ export async function onRequest({ request, env, waitUntil }) {
   const admins = String(env.ADMIN || 'david@strasmann.eu').toLowerCase().split(/[,;\s]+/).filter(Boolean);
   const admin = !who || admins.includes(who);
   const keep = ttl >= 86400 ? ttl : Math.max(ttl, 26 * 3600);
+  /* Zwischenspeicher in zwei Stufen. Stufe 1: der Cloudflare-Cache des Rechenzentrums (kostenlos, ohne Tagesgrenze) – dort liegt alles.
+     Stufe 2: der gemeinsame Speicher KV (weltweit gleich, aber im Gratis-Tarif nur 1000 Schreibvorgänge pro Tag) – dort nur noch, was mindestens
+     einen Tag gilt (Gelände, Lufträume, Landnutzung). Wetterdaten schrieben früher jeden Abruf ins KV und sprengten die Tagesgrenze.
+     Mit der Variable KV_WEATHER=on (bezahlter Workers-Tarif) landet wieder alles auch im KV. */
+  const edge = typeof caches !== 'undefined' && caches.default ? caches.default : null, ereq = new Request(new URL('/__bwcache/' + key, request.url).toString());
+  const kvAll = String(env.KV_WEATHER || '').toLowerCase() === 'on', kvStore = kvAll || ttl >= 86400;
+  if (edge) {
+    try { const h1 = await edge.match(ereq);
+      if (h1) { const age = (Date.now() - (+h1.headers.get('x-bw-t') || Date.now())) / 1000;
+        if (!admin || age <= ttl) return new Response(h1.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=' + Math.min(ttl, 600), 'x-bw-cache': 'HIT', 'x-bw-age': String(Math.round(age)) } }) } } catch (e) {}
+  }
   if (env.CACHE) {
     try {
       const { value: hit, metadata: md } = await env.CACHE.getWithMetadata(key, { type: 'stream', cacheTtl: 60 });
@@ -93,12 +104,15 @@ export async function onRequest({ request, env, waitUntil }) {
   if (freeHist && !r.ok) { try { const r2 = await fetch(freeHist, { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }); if (r2.ok) r = r2 } catch (e) {} }
 
   const headers = { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'x-bw-cache': 'MISS', ...(rlN != null ? { 'x-bw-rl': String(rlN) } : {}), 'cache-control': r.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
-  if (!r.ok || !env.CACHE) return new Response(r.body, { status: r.status, headers });
+  if (!r.ok || (!env.CACHE && !edge)) return new Response(r.body, { status: r.status, headers });
   /* KV braucht einen Text bzw. Stream mit bekannter Länge – darum einmal ganz lesen */
   const body = await r.text();
   /* nc=1: nicht zwischenspeichern (Massenabrufe wie das einmalige Europa-Gelände, schont das KV-Schreibkontingent) */
   /* Overpass meldet Zeitüberschreitung/Überlast mit Status 200 und «remark» – solche Antworten nie speichern (sonst 7 Tage lang «keine Daten») */
   const bad = /overpass/.test(new URL(target).hostname) && /"remark"\s*:\s*"[^"]*(error|timeout|timed out|rate|memory)/i.test(body.slice(-600) + body.slice(0, 600));
-  if (!bad && body.length < 24e6 && new URL(request.url).searchParams.get('nc') !== '1') waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, keep), metadata: { t: Date.now() } }).catch(() => {}));
+  if (!bad && body.length < 24e6 && new URL(request.url).searchParams.get('nc') !== '1') {
+    if (edge) waitUntil(edge.put(ereq, new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=' + Math.max(60, Math.round(keep)), 'x-bw-t': String(Date.now()) } })).catch(() => {}));
+    if (env.CACHE && (kvStore || !edge)) waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, keep), metadata: { t: Date.now() } }).catch(() => {}));
+  }
   return new Response(body, { status: r.status, headers });
 }
