@@ -198,7 +198,7 @@ case 'trips':
     $x = is_array($B['trip'] ?? null) ? $B['trip'] : []; $num = fn($v, $lo, $hi) => (is_numeric($v) && $v >= $lo && $v <= $hi) ? $v + 0 : null;
     $t0 = $num($x['t0'] ?? null, $now - 864e5, $now + 12 * 864e5); $t1 = $t0 === null ? null : $num($x['t1'] ?? null, $t0, $t0 + 4 * 864e5); $si = is_array($x['site'] ?? null) ? $x['site'] : [];
     $la = $num($si['lat'] ?? null, -90, 90); $lo = $num($si['lon'] ?? null, -180, 180);
-    if (!in_array($x['kind'] ?? '', ['alpen', 'weit', 'eco'], true) || $t0 === null || $t1 === null || $la === null || $lo === null || empty($x['sum']) || !is_array($x['set'] ?? null)) J(['error' => true, 'reason' => 'Fahrt unvollständig'], 400);
+    if (!in_array($x['kind'] ?? '', ['alpen', 'weit', 'eco', 'gas'], true) || $t0 === null || $t1 === null || $la === null || $lo === null || empty($x['sum']) || !is_array($x['set'] ?? null)) J(['error' => true, 'reason' => 'Fahrt unvollständig'], 400);
     $t = ['id' => bin2hex(random_bytes(8)), 'email' => $me['email'], 'kind' => $x['kind'], 'title' => mb_substr((string)($x['title'] ?? 'Fahrt'), 0, 140), 'created' => $now, 't0' => $t0, 't1' => $t1,
       'site' => ['id' => substr((string)($si['id'] ?? ''), 0, 40), 'n' => mb_substr((string)($si['n'] ?? ''), 0, 80), 'lat' => $la, 'lon' => $lo, 'elev0' => $num($si['elev0'] ?? null, -100, 5000) ?: 500],
       'set' => $x['set'], 'sum' => $x['sum'], 'path' => substr((string)($x['path'] ?? ''), 0, 20000), 'watch' => ($B['watch'] ?? true) !== false, 'arch' => false, 'hist' => [], 'runs' => 0];

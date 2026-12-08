@@ -231,7 +231,7 @@ async function runGas(){W.newAct&&W.newAct('runGas');
   const st=FG.gas;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Europa (3 Abrufe) …';renderGas();
   try{
     if(!FAR.LAND.j)throw new Error('Land/Meer-Daten (land.json) nicht geladen – Seite neu öffnen.');
-    if((SET.gas.forbid||[]).includes('GB')&&!FAR.NOFLY){st.msg='Lade Sperrgebiet Gordon Bennett …';renderGas();await noflyLoad()}
+    if((SET.gas.forbid||[]).includes('GB')&&!FAR.NOFLY){st.msg='Lade Red PZ …';renderGas();await noflyLoad()}
     st.msg='Lade Lufträume Europa …';renderGas();await loadAirEU();
     if(!st.F)st.F=await grid(GGRID,GPL,false);const F=st.F;
     if(!st.surf){st.msg='Lade Startwetter …';renderGas();const P0=B.parseOM(await W.om(B.urlSurface(GSITES)));st.surf={};GSITES.forEach((s,i)=>{if(P0[i])st.surf[s.id]=P0[i]})}
@@ -245,7 +245,7 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     for(let i=0;i<jobs.length;i++){const j=jobs[i];st.msg='Berechne '+j.s.n+' '+fDH(j.t)+' ('+(i+1)+' von '+jobs.length+') …';if(i%2===0){renderGas();await yieldUI()}
       if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';renderGas();await yieldUI();const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=FAR.gasPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000)}
       let r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[j.s.id]});
-      try{if(gasBlocked(r)){st.msg='Fahrt endet am Sperrgebiet – prüfe Umfahrung West und Ost ('+j.s.n+' '+fDH(j.t)+') …';renderGas();await yieldUI();r=gasTactics(F,j,r,POT,st)}}catch(e){}
+      try{if(gasBlocked(r)){st.msg='Fahrt endet an der Red PZ – prüfe Umfahrung West und Ost ('+j.s.n+' '+fDH(j.t)+') …';renderGas();await yieldUI();r=gasTactics(F,j,r,POT,st)}}catch(e){}
       r.i=i;r.site=j.s;r.slot=j.slot;r.we=isWeekend(j.t);judgeGas(r,st.surf[j.s.id]);res.push(r)}
     st.res=res;st.sel=null;st.msg='';
   }catch(e){st.err=W.errText(e)}
@@ -260,7 +260,7 @@ function gasTactics(F,j,r0,POT,st){const G=SET.gas,alts=[];let best=r0;
     const r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,Gs,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[pk]});
     if(!r.ok||(T.must&&!T.must(r.path))){alts.push(T.n.split(' (')[0]+': keine Fahrt gefunden');continue}
     alts.push(T.n.split(' (')[0]+': '+Math.round(r.dist)+' km in '+Math.round(r.dur/36e5)+' h');if(gMet(r)>gMet(best)*1.03){best=r;best.tactic=T.n;best.tacId=T.id}}
-  best.tacAlt='Fahrt endete am Sperrgebiet ('+Math.round(r0.dist)+' km). Umfahrungen geprüft – '+alts.join('; ');return best}
+  best.tacAlt='Fahrt endete an der Red PZ ('+Math.round(r0.dist)+' km). Umfahrungen geprüft – '+alts.join('; ');return best}
 /* Wochenende: Start Freitag ab 15 Uhr bis Sonntag 15 Uhr (Ortszeit) – Fahrt fällt aufs Wochenende */
 function isWeekend(t){const wd=W.fT(t,{weekday:'short'}),h=parseInt(W.fT(t,{hour:'2-digit',hourCycle:'h23'}),10);return(/^Fr/.test(wd)&&h>=15)||/^Sa/.test(wd)||(/^So/.test(wd)&&h<15)}
 const SLOTN={ss:'Sonnenuntergang',night:'Nacht',sr:'Sonnenaufgang'};
@@ -281,8 +281,8 @@ function judgeGas(r,S){
   if(r.land.lon>=31||r.land.lat>=61.5||r.land.lon<=-9.5||r.land.lat<=38.5)up(1,'Windfeld endet – Fahrt evtl. länger möglich');
   if(FG.gas.idxAll){const al=airAlong(r),hd=al.filter(a=>a.inside&&a.sev==='hard'),wn=al.filter(a=>a.inside&&a.sev!=='hard');if(hd.length)up(2,'Klasse A/Verbot in Fahrhöhe: '+hd.map(a=>a.z.n).slice(0,2).join(', '));if(wn.length)nm.push(wn.length+' Lufträume in Fahrhöhe (Freigabe/Aktivierung)')}
   if(r.tactic)up(r.tacId==='e'?1:0,'Taktik: '+r.tactic);if(r.tacAlt)nm.push(r.tacAlt);
-  const gbOn=(G.forbid||[]).includes('GB')&&FAR.NOFLY;if(gbOn){const nf=noFlyNear(r.path,150);r.nfKm=nf?nf.km:null;if(nf&&nf.km<60)up(1,'Sperrgebiet Gordon Bennett in '+Math.round(nf.km)+' km – Abstand halten');else if(nf&&nf.km<150)nm.push('Sperrgebiet Gordon Bennett in '+Math.round(nf.km)+' km')}
-  nm.push('Lufträume nur DE, FR, AT, NL, BE, PL, CZ, DK, CH, IT'+(gbOn?'; Sperrgebiet Gordon Bennett 2026 (Ost, Kaliningrad) gemieden mit rund '+(FAR.NOFLY.bufKm||10)+' km Abstand':(G.forbid||[]).length?'; gesperrt und gemieden: '+G.forbid.filter(x=>x!=='GB').join(', ')+' (grobe Umrisse)':'; gesperrte Länder nicht geprüft'));
+  const gbOn=(G.forbid||[]).includes('GB')&&FAR.NOFLY;if(gbOn){const nf=noFlyNear(r.path,150);r.nfKm=nf?nf.km:null;if(nf&&nf.km<60)up(1,'Red PZ in '+Math.round(nf.km)+' km – Abstand halten');}
+  nm.push('Lufträume nur DE, FR, AT, NL, BE, PL, CZ, DK, CH, IT'+(gbOn?'':(G.forbid||[]).length?'; gesperrt und gemieden: '+G.forbid.filter(x=>x!=='GB').join(', ')+' (grobe Umrisse)':'; gesperrte Länder nicht geprüft'));
   r.lv=lv;r.notes=nm;
 }
 
@@ -305,7 +305,7 @@ function matrix(rows,cols,cell){return'<div class="tw"><table class="mx"><tr><th
 function showPath(map,r,label,start,extra){
   if(!r||!r.path)return;const p=r.path.map(q=>Object.assign({},q));
   /* Sperrgebiet nur zeigen, wenn die Fahrt in die Nähe kommt */
-  if(map===W.mapG&&(SET.gas.forbid||[]).includes('GB')){const nf=noFlyNear(p,150);if(nf&&nf.km<150)extra=(extra||[]).concat(nf.lines.map((l,i)=>({pts:l,color:'#d0021b',width:2.6,dash:[9,5],label:i===0?'Sperrgebiet Gordon Bennett':''})))}
+  if(map===W.mapG&&(SET.gas.forbid||[]).includes('GB')){const nf=noFlyNear(p,150);if(nf&&nf.km<150)extra=(extra||[]).concat(nf.lines.map((l,i)=>({pts:l,color:'#d0021b',width:2.6,dash:[9,5],label:i===0?'Red PZ':''})))}
   map.setOverlay({lines:[{pts:p,colorFn:q=>altColor(q.alt),width:3.4,label,t0:r.t0}].concat(extra||[]),marks:[{lat:start.lat,lon:start.lon,label:'Start '+start.n.split(' (')[0]+' '+fHM(r.t0),color:'#18864b'},{lat:p[p.length-1].lat,lon:p[p.length-1].lon,label:'Landung '+fDH(p[p.length-1].t),color:'#c0392b',kind:'land'}]},window.boundsOf(p,0.3,0.2),'f'+label+r.t0);
 }
 function weitHtml(){
@@ -718,7 +718,7 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   h+='<h3>Vertikalprofil</h3>'+(XLAB?xlBar():'')+'<div class="chartx xlwrap'+(XLAB?xlCls():'')+'">'+profSvg(r,wx,air)+'</div>';
   if(wx)try{h+='<h3>Wetter unterwegs</h3><div class="chartx">'+wxSvg(r,wx)+'</div>'}catch(e){}
   try{const F=r.F||fieldFor(sel);if(F)h+=planHtml(r,F)}catch(e){}
-  h+='<div class="row" style="margin:8px 0"><button data-brief="'+sel+'">Fahrtbriefing als PDF</button>'+((sel==='#a-detail'||sel==='#e-detail2'||(sel==='#w-detail'&&(SET.far.mode||'weit')==='weit'&&FG.weit.res&&FG.weit.sel!=null))&&window.BWK&&window.BWK.me&&window.BWK.me()&&window.BWK.me().feat?'<button data-tripsave="'+sel+'">Fahrt beobachten</button>':'')+'<button data-wxshow="'+sel+'">Auf der Wetterkarte zeigen</button><button data-crew="'+sel+'">Link für die Crew</button><span class="note" id="crew-'+sel.slice(1)+'"></span></div>';
+  h+='<div class="row" style="margin:8px 0"><button data-brief="'+sel+'">Fahrtbriefing als PDF</button>'+((sel==='#a-detail'||sel==='#e-detail2'||(sel==='#g-detail'&&FG.gas.res&&FG.gas.sel!=null)||(sel==='#w-detail'&&(SET.far.mode||'weit')==='weit'&&FG.weit.res&&FG.weit.sel!=null))&&window.BWK&&window.BWK.me&&window.BWK.me()&&window.BWK.me().feat?'<button data-tripsave="'+sel+'">Fahrt beobachten</button>':'')+'<button data-wxshow="'+sel+'">Auf der Wetterkarte zeigen</button><button data-crew="'+sel+'">Link für die Crew</button><span class="note" id="crew-'+sel.slice(1)+'"></span></div>';
   if(wx)h+='<div id="rob-'+sel.slice(1)+'"><button data-robust="'+sel+'">Steuerplan mit anderen Modellen prüfen</button> <span class="note">ICON, ECMWF, GFS – zeigt, ob die Taktik auch dort trägt (lädt 3 Windfelder)</span></div>';
   h+='<div id="land-'+sel.slice(1)+'"></div>';
   const hard=air.filter(a=>a.inside&&a.sev==='hard'),inn=air.filter(a=>a.inside);

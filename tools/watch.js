@@ -7,7 +7,7 @@ const SITE = process.env.SITE_URL || 'https://dev.balloonmanager.com', DAY = 864
 const zday = t => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Zurich' });
 const good = s => !!(s && s.ok && s.lv < 2);
 const AIR = /Luftraum|CTR|TMA|CTA|Sperr|Gefahren|\bLS-?[RDP]|\bLI-?[RDP]|Zone/i;
-const sumOf = r => ({ ok: !!r.ok, lv: r.lv == null ? (r.ok ? 0 : 2) : r.lv, end: r.end ? { lat: +r.end.lat.toFixed(4), lon: +r.end.lon.toFixed(4) } : null, dist: Math.round(r.dflown || r.dist || 0), dur: Math.round((r.dur || 0) / 60000), maxAlt: Math.round(r.maxAlt || 0), warns: (r.warns || []).slice(0, 12).map(x => String(x).slice(0, 160)), notes: (r.notes || []).slice(0, 8).map(x => String(x).slice(0, 160)), wx: globalThis.B && globalThis.B.tripWx ? globalThis.B.tripWx(r) : null });
+const sumOf = r => ({ ok: !!r.ok, lv: r.lv == null ? (r.ok ? 0 : 2) : r.lv, end: (r.end || r.land) ? { lat: +(r.end || r.land).lat.toFixed(4), lon: +(r.end || r.land).lon.toFixed(4) } : null, dist: Math.round(r.dflown || r.dist || 0), dur: Math.round((r.dur || 0) / 60000), maxAlt: Math.round(r.maxAlt || (r.maxFt ? r.maxFt * 0.3048 : 0)), warns: (r.warns || []).slice(0, 12).map(x => String(x).slice(0, 160)), notes: (r.notes || []).slice(0, 8).map(x => String(x).slice(0, 160)), wx: globalThis.B && globalThis.B.tripWx ? globalThis.B.tripWx(r) : null });
 function diff(a, b, B) { const ch = [];
   if (good(a) && !good(b)) ch.push('Nicht mehr fahrbar' + (b.warns && b.warns[0] ? ' (' + b.warns[0] + ')' : ''));
   if (!good(a) && good(b)) ch.push('Wieder fahrbar: ' + b.dist + ' km, bis ' + b.maxAlt + ' m');
@@ -20,9 +20,9 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
   /* einmal täglich (Morgenlauf): Programmfehler der letzten 24 h zusammenfassen – Grundlage der automatischen Auswertung */
   if (new Date().getUTCHours() < 12 || process.env.ERR_DIGEST) try { await require('./errors.js').digest(kv, 24) } catch (e) { console.log('Fehlerübersicht nicht möglich') }
   const keys = await kv.list('trip:'), now = Date.now(), todo = [];
-  for (const k of keys) { const t = await kv.get(k); if (t && t.watch && !t.arch && ['alpen', 'weit', 'eco'].includes(t.kind) && t.t0 > now + 30 * 60000) todo.push([k, t]) }
+  for (const k of keys) { const t = await kv.get(k); if (t && t.watch && !t.arch && ['alpen', 'weit', 'eco', 'gas'].includes(t.kind) && t.t0 > now + 30 * 60000) todo.push([k, t]) }
   console.log('Gespeicherte Fahrten: ' + keys.length + ', davon zu rechnen: ' + todo.length); if (!todo.length) return;
-  const H = await boot({ wait: 4000 }), { W, B, A, P } = H, PA = W.SET.A, DEF = JSON.parse(JSON.stringify(PA)), PF = W.SET.far, DEFF = JSON.parse(JSON.stringify(PF)), BWF = globalThis.BWF, BWE = globalThis.BWE, PE = W.SET.eco, DEFE = JSON.parse(JSON.stringify(PE));
+  const H = await boot({ wait: 4000 }), { W, B, A, P } = H, PA = W.SET.A, DEF = JSON.parse(JSON.stringify(PA)), PF = W.SET.far, DEFF = JSON.parse(JSON.stringify(PF)), BWF = globalThis.BWF, BWE = globalThis.BWE, PE = W.SET.eco, DEFE = JSON.parse(JSON.stringify(PE)), PG = W.SET.gas, DEFG = JSON.parse(JSON.stringify(PG || {}));
   try { const L = await kv.get('cfg:learn'); if (L && L.use && isFinite(L.kEff) && isFinite(L.ddEff)) { B.CORR.k = L.kEff; B.CORR.dd = L.ddEff; B.CORR.on = true; console.log('Strasi-Lernmodell aktiv') } } catch (e) {}
   let n = 0, sent = 0, fail = 0;
   for (const [k, t] of todo) { n++;
@@ -36,7 +36,8 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
       for (const key of ['th', 'hot', 'std', 'cloud', 'lift']) if (t.set[key]) W.SET[key] = JSON.parse(JSON.stringify(t.set[key]));
       let res, step;
       for (const key of Object.keys(PE)) delete PE[key]; Object.assign(PE, JSON.parse(JSON.stringify(DEFE)), t.kind === 'eco' ? Object.assign(JSON.parse(JSON.stringify(t.set.eco || {})), day, { mode: 'days', lat: t.site.lat, lon: t.site.lon, name: t.site.n }) : {});
-      if (t.kind === 'eco') { const st = BWE.ST; st.busy = false; await BWE.run(); if (st.err) throw new Error(st.err); res = st.res || []; step = (+PE.step || 60) * 60000 }
+      if (t.kind === 'gas') { for (const key of Object.keys(PG)) delete PG[key]; Object.assign(PG, JSON.parse(JSON.stringify(DEFG)), JSON.parse(JSON.stringify(t.set.gas || {})), day, { sites: [t.site.id] }); const st = BWF.FG.gas; st.busy = false; await BWF.runGas(); if (st.err) throw new Error(st.err); res = (st.res || []).filter(r => r.site && r.site.id === t.site.id); step = 6 * 3600000 }
+      else if (t.kind === 'eco') { const st = BWE.ST; st.busy = false; await BWE.run(); if (st.err) throw new Error(st.err); res = st.res || []; step = (+PE.step || 60) * 60000 }
       else if (isW) { const st = BWF.weitSt(); st.busy = false; await BWF.runWeit(); if (st.err) throw new Error(st.err); res = st.res || []; step = (+PF.step || 60) * 60000 }
       else { A.A.busy = false; await A.run(); if (A.A.err) throw new Error(A.A.err); res = (A.A.res || []).filter(r => r.site && r.site.id === t.site.id); step = (+PA.step || 60) * 60000 }
       let r = res.filter(x => Math.abs(x.t0 - t.t0) <= step / 2).sort((x, y) => Math.abs(x.t0 - t.t0) - Math.abs(y.t0 - t.t0))[0];

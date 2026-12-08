@@ -25,7 +25,7 @@ export async function onRequestPost({ request, env }) {
     if (planOf(env, s.u, s.email) !== 'full') return J({ error: true, reason: 'Fahrten speichern und überwachen gehört zur Vollversion' }, 403);
     const x = b.trip || {}, t0 = num(x.t0, Date.now() - 864e5, Date.now() + 12 * 864e5), t1 = num(x.t1, t0 || 0, (t0 || 0) + 4 * 864e5);
     const site = x.site || {}, la = num(site.lat, -90, 90), lo = num(site.lon, -180, 180);
-    if (!['alpen', 'weit', 'eco'].includes(x.kind) || t0 == null || t1 == null || la == null || lo == null || !x.sum || typeof x.set !== 'object') return J({ error: true, reason: 'Fahrt unvollständig' }, 400);
+    if (!['alpen', 'weit', 'eco', 'gas'].includes(x.kind) || t0 == null || t1 == null || la == null || lo == null || !x.sum || typeof x.set !== 'object') return J({ error: true, reason: 'Fahrt unvollständig' }, 400);
     const t = { id: rnd(8), email: s.email, kind: x.kind, title: String(x.title || 'Fahrt').slice(0, 140), created: Date.now(), t0, t1, site: { id: String(site.id || '').slice(0, 40), n: String(site.n || '').slice(0, 80), lat: la, lon: lo, elev0: num(site.elev0, -100, 5000) || 500 },
       set: x.set, sum: x.sum, path: String(x.path || '').slice(0, 20000), watch: b.watch !== false, arch: false, hist: [], runs: 0 };
     t.vers = [{ at: t.created, sum: t.sum, path: t.path.slice(0, 8000), by: 'save' }];

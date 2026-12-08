@@ -5,7 +5,7 @@
 const MN={icon_d2:'ICON-D2',icon_eu:'ICON-EU',icon_global:'ICON',icon_seamless:'ICON',ecmwf_ifs025:'ECMWF',ecmwf_aifs025:'ECMWF-AIFS',
   gfs_seamless:'GFS',meteoswiss_icon_ch1:'ICON-CH1',meteoswiss_icon_ch2:'ICON-CH2',meteofrance_seamless:'Météo-France',ukmo_seamless:'UKMO'};
 const FILES={'airspace.json':'Lufträume Alpen','airspace_eu.json':'Lufträume Europa','dabs.json':'DABS heute','dabs_next.json':'DABS morgen',
-  'grenzen.json':'Landesgrenzen','land.json':'Küstenlinien','gbr2026.json':'Gordon-Bennett-Spuren','nofly.json':'Sperrgebiet Gordon Bennett','i18n.json':'Sprache','dem.json':'Geländemodell Schweiz',
+  'grenzen.json':'Landesgrenzen','land.json':'Küstenlinien','gbr2026.json':'Gordon-Bennett-Spuren','nofly.json':'Red PZ','i18n.json':'Sprache','dem.json':'Geländemodell Schweiz',
   'dem_eu.json':'Geländemodell Europa','basemap.json':'Kartengrundlage','basemap_eu.json':'Kartengrundlage Europa','osm_ch.json':'Karte Schweiz'};
 const norm=s=>String(s||'').replace('://customer-api.','://api.').replace(/([?&])apikey=[^&]*&?/,'$1').replace(/[?&]$/,'');
 const HINT=new Map();
@@ -154,7 +154,7 @@ const rnd=(a,b)=>a+Math.random()*(b-a);let SC=null,lastTask=-1;
 /* Wetter im Balken: sechs Schönwetter-Lagen – nie Regen, Gewitter oder Nebel */
 const WXS=[['wolkenlos',{}],['heiter',{cu:2}],['Schönwetterwolken',{cu:5}],['Schleierwolken',{ci:1,cu:1}],['Morgendunst',{mist:1,cu:1}],['sonnig',{sun:1,cu:2}]];let lastWx=-1;
 function newScene(e,fb,fw){const GAS=!!AN.gas;const hd=typeof fb==='string'?fb:(fb==null?holiday():null),hk=hd&&(hd==='peter'||typeof fb==='string'||Math.random()<.6)?hd:null;
-  let k;do{k=Math.floor(Math.random()*TASKS.length)}while(k===lastTask);lastTask=k;const T=hk==='peter'?['','Stille Fahrt',{x:[],drop:[],low:1}]:GAS?['GBR','Gasballon – Langstreckenfahrt wie beim Gordon Bennett: so weit wie möglich',{x:[],drop:[]}]:TASKS[k],o=T[2],col=COLS[Math.floor(Math.random()*COLS.length)],flip=Math.random()<.5;
+  let k;do{k=Math.floor(Math.random()*TASKS.length)}while(k===lastTask);lastTask=k;const T=hk==='peter'?['','Stille Fahrt',{x:[],drop:[],low:1}]:GAS?['GBR','Gasballon – Langstreckenfahrt: so weit wie möglich',{x:[],drop:[]}]:TASKS[k],o=T[2],col=COLS[Math.floor(Math.random()*COLS.length)],flip=Math.random()<.5;
   let dr=(o.drop||o.x).slice();if(o.one&&dr.length)dr=[dr[Math.floor(Math.random()*dr.length)]];K=mkPath(o,dr);
   SC={task:T,drops:dr.map(t=>({t,off:Math.random()<.55?rnd(-1,1):(Math.random()<.5?-1:1)*rnd(2,6.5),on:false})),hare:o.hare?rnd(.16,.24):0,curve:K};
   const POOL=BG.concat(window.BWSCN||[]);let bi;do{bi=Math.floor(Math.random()*POOL.length)}while(bi===lastBg&&POOL.length>1);if(typeof fb==='number')bi=fb;lastBg=bi;let wi;do{wi=Math.floor(Math.random()*WXS.length)}while(wi===lastWx);if(fw!=null)wi=fw;lastWx=wi;const HV=hk&&HOL[hk],G=HV?HV[Math.floor(Math.random()*HV.length)]:POOL[bi],WX=G.quiet?{}:WXS[wi][1],night=G.night||G.n==='Nacht';SC.wx=WXS[wi][0];const ink=G.ink||'#fff';SC.bg=G;SC.ink=ink;
@@ -214,7 +214,7 @@ function animate(e,mode){if(!SC)return;stopAnims();const t0=AN.t0=curT();AN.mode
 function rig(e){for(const b of e.querySelectorAll('.rwb')){const w=document.createElement('span');w.className='bfw '+(b.classList.contains('rwm')?'m':b.classList.contains('rwh')?'h':'r');b.parentNode.insertBefore(w,b);w.appendChild(b)}
   const d=e.querySelector('.bfd');if(d){d.setAttribute('d',bfL(0,1));const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.setAttribute('class','bfs');sv.setAttribute('viewBox','0 0 100 40');sv.setAttribute('preserveAspectRatio','none');sv.appendChild(d);
     const tw=document.createElement('div'),ti=document.createElement('div');tw.className='bftw';ti.className='bfti';ti.appendChild(sv);tw.appendChild(ti);const first=e.querySelector('.bfobj,.bfx,.bfa,.bfw');e.insertBefore(tw,first||null)}}
-function bar(e,pc,cls,tip){const was=e.hidden,idle=/idle/.test(cls);if(!e.setAttribute||!e.querySelector||typeof requestAnimationFrame!=='function'){e.hidden=false;e.className=cls;e.textContent=tip;return}
+function bar(e,pc,cls,tip){if(typeof document.createElementNS!=='function')return;/* Server-Lauf ohne echtes DOM: kein Ladebalken */const was=e.hidden,idle=/idle/.test(cls);if(!e.setAttribute||!e.querySelector||typeof requestAnimationFrame!=='function'){e.hidden=false;e.className=cls;e.textContent=tip;return}
   if(was&&idle&&SC)return;e.hidden=false;place();
   const fresh=!SC||!e.querySelector('.bfw')||AN.restart||(!idle&&AN.done);
   if(fresh){AN.restart=false;AN.done=false;stopAnims();AN.gas=typeof CALC!=='undefined'&&!!CALC.gas;newScene(e);rig(e);AN.t0=0;AN.ts=0;AN.mode=''}

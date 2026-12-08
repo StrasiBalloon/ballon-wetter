@@ -89,8 +89,10 @@ async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel
   finally{if(box.remove)box.remove()}}
 
 /* ---------- Crew-Link: Fahrweg kompakt in der Adresse (#crew=…) ---------- */
-function enc(r){const p=r.path,out=[];let la=0,lo=0,t=Math.round(p[0].t/60000),z=0,last=-1e18;
-  out.push(t);for(const q of p){if(q.t-last<10*60000&&q!==p[p.length-1])continue;last=q.t;const LA=Math.round(q.lat*1e4),LO=Math.round(q.lon*1e4),T=Math.round(q.t/60000),Z=Math.round((q.alt!=null?q.alt:(q.ft||0)*0.3048)/10);out.push(LA-la,LO-lo,T-t,Z-z);la=LA;lo=LO;t=T;z=Z}
+/* lange Fahrten (Gasballon bis 72 h) gröber abtasten, damit der Stand unter 8000 Zeichen bleibt */
+function enc(r){for(const m of[10,20,30,45,60,90]){const x=enc1(r,m);if(x.length<7900||m===90)return x}}
+function enc1(r,step){const p=r.path,out=[];let la=0,lo=0,t=Math.round(p[0].t/60000),z=0,last=-1e18;
+  out.push(t);for(const q of p){if(q.t-last<step*60000&&q!==p[p.length-1])continue;last=q.t;const LA=Math.round(q.lat*1e4),LO=Math.round(q.lon*1e4),T=Math.round(q.t/60000),Z=Math.round((q.alt!=null?q.alt:(q.ft||0)*0.3048)/10);out.push(LA-la,LO-lo,T-t,Z-z);la=LA;lo=LO;t=T;z=Z}
   return btoa(out.join(',')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function dec(s){const a=atob(s.replace(/-/g,'+').replace(/_/g,'/')).split(',').map(Number),p=[];let t=a[0],la=0,lo=0,z=0;for(let i=1;i+3<a.length;i+=4){la+=a[i];lo+=a[i+1];t+=a[i+2];z+=a[i+3];p.push({lat:la/1e4,lon:lo/1e4,t:t*60000,alt:z*10})}return p}
 async function crew(sel){const r=window.BWF&&window.BWF.DETget?window.BWF.DETget(sel):null;const msg=$('#crew-'+sel.slice(1));if(!r||!r.path){if(msg)msg.textContent='keine Fahrt gewählt';return}

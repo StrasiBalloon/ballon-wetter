@@ -6,14 +6,14 @@
 if(typeof fetch!=='function'||typeof document==='undefined'||location.protocol==='file:')return;
 const $=s=>document.querySelector(s),W=window.BW,B=window.B,me=()=>window.BWK&&window.BWK.me&&window.BWK.me();
 const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json()};
-const sumOf=r=>({ok:!!r.ok,lv:r.lv==null?(r.ok?0:2):r.lv,end:r.end?{lat:+r.end.lat.toFixed(4),lon:+r.end.lon.toFixed(4)}:null,dist:Math.round(r.dflown||r.dist||0),dur:Math.round((r.dur||0)/60000),maxAlt:Math.round(r.maxAlt||0),warns:(r.warns||[]).slice(0,12).map(x=>String(x).slice(0,160)),notes:(r.notes||[]).slice(0,8).map(x=>String(x).slice(0,160)),wx:B.tripWx?B.tripWx(r):null});
+const sumOf=r=>{const E=r.end||r.land;return{ok:!!r.ok,lv:r.lv==null?(r.ok?0:2):r.lv,end:E?{lat:+E.lat.toFixed(4),lon:+E.lon.toFixed(4)}:null,dist:Math.round(r.dflown||r.dist||0),dur:Math.round((r.dur||0)/60000),maxAlt:Math.round(r.maxAlt||(r.maxFt?r.maxFt*0.3048:0)),warns:(r.warns||[]).slice(0,12).map(x=>String(x).slice(0,160)),notes:(r.notes||[]).slice(0,8).map(x=>String(x).slice(0,160)),wx:B.tripWx?B.tripWx(r):null}};
 /* Arten beobachteter Fahrten: Alpenüberquerung und Weitfahrt (ab Hasle oder eigenem Startplatz) */
-const KIND={alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight'},SELK={'#a-detail':'alpen','#w-detail':'weit','#e-detail2':'eco'},SKEYS=['A','far','eco','th','hot','std','cloud','lift'];
-function pick(kind){if(kind==='eco'){const st=window.BWE&&window.BWE.ST;return st&&st.res&&st.sel!=null?st.res.find(x=>x.i===st.sel):null}if(kind==='weit'){const st=window.BWF&&window.BWF.weitSt&&window.BWF.weitSt();return st&&st.res&&st.sel!=null?st.res[st.sel]:null}const A=window.BWA&&window.BWA.A;return A&&A.res?A.res.find(x=>x.i===A.sel):null}
+const KIND={alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballonfahrt'},SELK={'#a-detail':'alpen','#w-detail':'weit','#e-detail2':'eco','#g-detail':'gas'},SKEYS=['A','far','eco','gas','th','hot','std','cloud','lift'];
+function pick(kind){if(kind==='gas'){const st=window.BWF&&window.BWF.FG&&window.BWF.FG.gas;return st&&st.res&&st.sel!=null?st.res.find(x=>x.i===st.sel):null}if(kind==='eco'){const st=window.BWE&&window.BWE.ST;return st&&st.res&&st.sel!=null?st.res.find(x=>x.i===st.sel):null}if(kind==='weit'){const st=window.BWF&&window.BWF.weitSt&&window.BWF.weitSt();return st&&st.res&&st.sel!=null?st.res[st.sel]:null}const A=window.BWA&&window.BWA.A;return A&&A.res?A.res.find(x=>x.i===A.sel):null}
 async function save(sel){const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.textContent=t};
   try{if(!me())return say('Bitte zuerst anmelden.');const kind=SELK[sel]||'',r=kind?pick(kind):null;if(!r||!r.ok||!r.path||!r.site)return say('Keine Fahrt gewählt.');
-    const S=W.SET,e=r.path[r.path.length-1],d=window.BWF.DETget(sel)||{},set={};SKEYS.forEach(k=>{if((k==='far'&&kind!=='weit')||(k==='eco'&&kind!=='eco'))return;set[k]=S[k]||null});
-    const trip={kind,title:(kind==='alpen'&&d.title)||(KIND[kind]+' ab '+r.site.n),t0:r.t0,t1:(r.end&&r.end.t)||e.t,site:{id:r.site.id,n:r.site.n,lat:r.site.lat,lon:r.site.lon,elev0:r.site.elev0},
+    const S=W.SET,e=r.path[r.path.length-1],d=window.BWF.DETget(sel)||{},set={};SKEYS.forEach(k=>{if((k==='far'&&kind!=='weit')||(k==='eco'&&kind!=='eco')||(k==='gas'&&kind!=='gas'))return;set[k]=S[k]||null});
+    const trip={kind,title:(kind==='alpen'&&d.title)||(KIND[kind]+' ab '+r.site.n),t0:r.t0,t1:(r.end&&r.end.t)||(r.land&&r.land.t)||e.t,site:{id:r.site.id,n:r.site.n,lat:r.site.lat,lon:r.site.lon,elev0:r.site.elev0},
       set:JSON.parse(JSON.stringify(set)),sum:sumOf(r),path:window.BWP.enc(r)};
     say('Speichere …');const j=await post('/api/trips',{action:'save',watch:true,trip});
     if(!j.ok)return say(j.reason||'Speichern nicht möglich');
@@ -120,6 +120,8 @@ async function tvRun(){const t=TV.t;if(!t||TV.busy)return;const A=window.BWA,S=W
     if(t.kind==='weit'){const F=S.far;if(ts.A&&ts.A.cat!=null)S.A.cat=ts.A.cat;Object.assign(F,JSON.parse(JSON.stringify(ts.far||{})),day,{mode:'weit'});
       if(t.site.id==='cust')F.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};else delete F.cust;
       const st=window.BWF.weitSt();st.busy=false;await window.BWF.runWeit();if(st.err)throw new Error(st.err);res=st.res||[];step=(+F.step||60)*60000}
+    else if(t.kind==='gas'){const G=S.gas,st=window.BWF.FG.gas;Object.assign(G,JSON.parse(JSON.stringify(ts.gas||{})),day,{sites:[t.site.id]});
+      st.busy=false;await window.BWF.runGas();if(st.err)throw new Error(st.err);res=(st.res||[]).filter(x=>x.site&&x.site.id===t.site.id);step=6*3600000}
     else if(t.kind==='eco'){const E=S.eco,st=window.BWE.ST;Object.assign(E,JSON.parse(JSON.stringify(ts.eco||{})),day,{mode:'days',lat:t.site.lat,lon:t.site.lon,name:t.site.n});
       st.busy=false;await window.BWE.run();if(st.err)throw new Error(st.err);res=st.res||[];step=(+E.step||60)*60000}
     else{Object.assign(P,JSON.parse(JSON.stringify(ts.A||{})),day,{sites:[t.site.id]});if(t.site.id==='cust')P.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};
