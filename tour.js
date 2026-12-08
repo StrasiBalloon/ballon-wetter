@@ -9,8 +9,8 @@ const T={
   /* Einführung für neue Nutzer: mit ihren eigenen Eingaben eine erste Fahrt rechnen. act = der Schritt geht weiter, sobald der Nutzer das tut */
   start:[
     {t:'Deine erste Fahrt',x:'Wir rechnen zusammen eine Fahrt – mit deinem Ballon und deinem Startplatz. Du machst die Eingaben selbst, ich zeige dir jeweils wo. Dauert etwa 3 Minuten.'},
-    {tab:'setup',s:'[data-fadd]',t:'1 · Deinen Ballon anlegen',x:'Ist dein Ballon nicht in der Liste, tippe auf «+ Neuer Heissluftballon». Ist er schon da, einfach «Weiter».',act:'click'},
-    {tab:'setup',s:'[data-fname]',t:'Name und Gewichte',x:'Trage Kennzeichen oder Namen, Volumen, maximales Abfluggewicht, Hülle, Korb und Brenner ein. Die App rechnet damit Tragkraft und Gas. Danach «Weiter».'},
+    {tab:'lift',s:'[data-fadd]',t:'1 · Deinen Ballon anlegen',x:'Im Reiter Tragkraft stehen die Ballone. Ist deiner nicht in der Liste, tippe auf «+ Neuer Heissluftballon». Ist er schon da, einfach «Weiter».',act:'click'},
+    {tab:'lift',s:'[data-fname]',t:'Name und Gewichte',x:'Trage Kennzeichen oder Namen, Volumen, maximales Abfluggewicht, Hülle, Korb und Brenner ein. Die App rechnet damit Tragkraft und Gas. Danach «Weiter».'},
     {tab:'setup',s:'#s-main .card',t:'2 · Deine Grenzwerte',x:'Bis wohin ist es für dich grün, ab wann rot? Wind, Böen, Sicht, Nebel. Passe die Zahlen an deine Erfahrung an – alle Ampeln richten sich danach.'},
     {tab:'region',wz:['region',0],s:'[data-wz=region] [data-ls=ball]',t:'3 · Ballon wählen',x:'Wähle hier deinen Ballon für diese Fahrt.',act:'change'},
     {tab:'region',wz:['region',0],s:'[data-wz=region] [data-ls=n]',t:'Personen an Bord',x:'Wie viele fahren mit (mit Pilot)? Flaschen und Sauerstoff stellst du gleich daneben ein. Unten siehst du sofort Startgewicht und Überschuss.'},
@@ -101,7 +101,7 @@ function go(d){if(!st)return;const n=st.i+d;if(n<0)return;if(n>=st.steps.length)
 function prep(){const s=st.steps[st.i];if(!s)return;const my=st;
   if(s.tab&&cur()!==s.tab){const b=$('#tabs button[data-tab="'+s.tab+'"]');if(b)b.click()}
   let k=0;const tryIt=()=>{if(st!==my)return;if(s.wz){const g=$('[data-wz="'+s.wz[0]+'"] [data-wzgo="'+s.wz[1]+'"]'),p=$('[data-wz="'+s.wz[0]+'"] [data-wzi="'+s.wz[1]+'"]');if(g&&p&&p.hidden)g.click()}
-    if(!s.s||vis($(s.s)))return show();if(++k>25)return go(st.dir||1);setTimeout(tryIt,200)};
+    if(!s.s||vis($(s.s)))return show();if(++k>15)return go(st.dir||1);setTimeout(tryIt,200)};
   st.box.innerHTML='<div class="tour-k">'+NAME[st.name]+'</div><p>einen Moment …</p>';tryIt()}
 function show(){const s=st.steps[st.i],el=s.s?$(s.s):null,n=st.steps.length,last=st.i===n-1;
   st.box.innerHTML='<div class="tour-k">'+NAME[st.name]+' · '+(st.i+1)+' / '+n+'</div><h3>'+s.t+'</h3><p>'+s.x+'</p>'+(s.act?'<div class="tour-do">'+(s.act==='change'?'Deine Auswahl – es geht dann von selbst weiter':'Tippe auf das markierte Feld – oder «Weiter»')+'</div>':'')+'<div class="tour-dots">'+st.steps.map((_,k)=>'<i'+(k===st.i?' class="on"':'')+'></i>').join('')+'</div>'+
