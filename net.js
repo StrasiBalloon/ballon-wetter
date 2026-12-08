@@ -48,13 +48,21 @@ function classify(url){
 }
 const RUN=new Map(),LOG=[];let seq=0,burst=0,done=0,bad=0,tm=0,hideT=0;
 function el(){return typeof document!=='undefined'&&document.querySelector?document.querySelector('#net'):null}
-/* Ladeanzeige als Landebahn: ein Balken, der sich füllt, mit einem kleinen Ballon an der Spitze – was im Einzelnen lädt, steht nur noch im Tooltip */
-const BALL='<svg class="rwb" viewBox="0 0 20 30" aria-hidden="true"><defs><linearGradient id="rwg" x1="0" x2="1"><stop offset="0" stop-color="#0a6fb0"/><stop offset=".45" stop-color="#33b4f2"/><stop offset="1" stop-color="#075a90"/></linearGradient></defs>'+
-  '<ellipse cx="10" cy="26.500" rx="5.500" ry="1.300" fill="#000" opacity=".35"/><path d="M10 1.500c4.600 0 8 3.400 8 7.600 0 3.900-3 6.500-5.100 9.100H7.100C5 15.600 2 13 2 9.100 2 4.900 5.400 1.500 10 1.500z" fill="url(#rwg)"/><path d="M10 1.500c1.700 0 3 3.400 3 7.600 0 3.900-1.100 6.500-1.900 9.100H8.900C8.100 15.600 7 13 7 9.100c0-4.200 1.300-7.600 3-7.600z" fill="#fff" opacity=".85"/><path d="M10 1.500c.6 0 1 3.400 1 7.600 0 3.900-.4 6.500-.6 9.100h-.8C9.400 15.600 9 13 9 9.100c0-4.200.4-7.600 1-7.600z" fill="#e23b2e"/>'+
-  '<path d="M7.400 18.400l.9 2.600M12.600 18.400l-.9 2.600" stroke="#3b2a18" stroke-width=".6"/><rect x="7.900" y="20.800" width="4.200" height="3.200" rx=".6" fill="#8a5a2b" stroke="#5c3a17" stroke-width=".5"/></svg>';
-const RWY='<div class="rwy"><i class="rwt a"></i><i class="rwt c"></i><i class="rwt d"></i><i class="rwt b"></i><span class="rwn a">27</span><span class="rwn b">09</span><i class="rwc"></i></div><i class="rwl t"></i><i class="rwl b"></i><div class="rwd"></div>';
+/* Ladeanzeige als kleine Ballonfahrt: Start links, Steigen, Fahrt über die Hügel, Landung beim Zielkreuz rechts.
+   Der Ballon steht dort, wo der Ladevorgang ist; die gefahrene Strecke ist durchgezogen, der Rest gestrichelt. Einzelheiten nur im Tooltip. */
+const BALL='<svg class="rwb" viewBox="0 0 18 25" aria-hidden="true"><defs><linearGradient id="rwg" x1="0" x2="1"><stop offset="0" stop-color="#0a6fb0"/><stop offset=".45" stop-color="#33b4f2"/><stop offset="1" stop-color="#075a90"/></linearGradient></defs>'+
+  '<path d="M9 1c4.300 0 7.500 3.200 7.500 7.100 0 3.600-2.800 6.100-4.800 8.500H6.300C4.300 14.200 1.500 11.700 1.500 8.100 1.500 4.200 4.700 1 9 1z" fill="url(#rwg)"/><path d="M9 1c1.600 0 2.800 3.200 2.800 7.100 0 3.600-1 6.100-1.800 8.500H8C7.200 14.200 6.200 11.700 6.200 8.100 6.200 4.200 7.400 1 9 1z" fill="#fff" opacity=".9"/><path d="M9 1c.5 0 .9 3.200.9 7.100 0 3.600-.3 6.100-.5 8.500h-.8c-.2-2.400-.5-4.900-.5-8.500C8.100 4.200 8.500 1 9 1z" fill="#e23b2e"/>'+
+  '<path d="M6.600 16.800l.8 2.600M11.400 16.800l-.8 2.600" stroke="#3b2a18" stroke-width=".55"/><rect x="7.100" y="19.200" width="3.800" height="3" rx=".6" fill="#8a5a2b" stroke="#5c3a17" stroke-width=".45"/></svg>';
+/* Bahn der Fahrt im Kasten 0–100 × 0–40 (kubische Kurve): Start am Boden, Scheitel oben, Landung am Boden */
+const BF=[[4,36],[26,13],[66,13],[94,36]],bfP=t=>{const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;return[a*BF[0][0]+b*BF[1][0]+c*BF[2][0]+d*BF[3][0],a*BF[0][1]+b*BF[1][1]+c*BF[2][1]+d*BF[3][1]]};
+const bfL=(a,b)=>{let s='';for(let i=0;i<=24;i++){const q=bfP(a+(b-a)*i/24);s+=(i?' L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)}return s};
+const SCENE='<i class="bfc a"></i><i class="bfc b"></i><svg class="bfs" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">'+
+  '<path d="M0 30 C10 24 18 27 27 25 S44 20 55 26 S74 22 84 25 S96 27 100 24 V40 H0z" fill="#7fa7a0" opacity=".7"/><path d="M0 34 C12 29 22 33 34 31 S56 28 68 33 S88 30 100 32 V40 H0z" fill="#4f8a4a"/><path d="M0 37 C20 34 40 38 60 36 S90 35 100 37 V40 H0z" fill="#3c7438"/>'+
+  '<path class="bft" d="'+bfL(0,1)+'" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.300" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><path class="bfd" d="" fill="none" stroke="#fff" stroke-width="1.700" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>'+
+  '<svg class="bfx" viewBox="0 0 15 8" aria-hidden="true"><path d="M1 1l13 6M14 1L1 7" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/></svg>';
 function bar(e,pc,cls,tip){e.hidden=false;e.className=cls;if(!e.setAttribute||!e.querySelector){e.textContent=tip;return}e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
-  let d=e.querySelector('.rwd');if(!d){e.innerHTML=RWY+BALL;d=e.querySelector('.rwd')}const b=e.querySelector('.rwb');d.style.left=pc+'%';if(b)b.style.left='max(12px,min(calc(100% - 12px),'+pc+'%))';e.title=tip}
+  let d=e.querySelector('.bfd');if(!d){e.innerHTML=SCENE+BALL;d=e.querySelector('.bfd')}const t=Math.max(0,Math.min(1,pc/100)),q=bfP(t),b=e.querySelector('.rwb');d.setAttribute('d',bfL(0,t));d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':'#fff');
+  if(b){b.style.left=q[0]+'%';b.style.top=(q[1]/40*100)+'%'}e.title=tip}
 function paint(){tm=0;const e=el();if(!e)return;
   if(!RUN.size){if(!burst){e.hidden=true;return}
     bar(e,100,bad?'idle bad':'idle','✓ '+done+' Abruf'+(done===1?'':'e')+' geladen'+(bad?' · '+bad+' fehlgeschlagen':''));
