@@ -17,6 +17,8 @@ function diff(a, b, B) { const ch = [];
 const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
 (async () => {
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – übersprungen.'); return }
+  /* einmal täglich (Morgenlauf): Programmfehler der letzten 24 h zusammenfassen – Grundlage der automatischen Auswertung */
+  if (new Date().getUTCHours() < 12 || process.env.ERR_DIGEST) try { await require('./errors.js').digest(kv, 24) } catch (e) { console.log('Fehlerübersicht nicht möglich') }
   const keys = await kv.list('trip:'), now = Date.now(), todo = [];
   for (const k of keys) { const t = await kv.get(k); if (t && t.watch && !t.arch && ['alpen', 'weit', 'eco'].includes(t.kind) && t.t0 > now + 30 * 60000) todo.push([k, t]) }
   console.log('Gespeicherte Fahrten: ' + keys.length + ', davon zu rechnen: ' + todo.length); if (!todo.length) return;

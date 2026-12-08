@@ -6,6 +6,7 @@ const d=new Date(Date.now()+864e5);d.setUTCHours(10,0,0,0);const t0=d.getTime();
 const trip=(id,o)=>Object.assign({id,email:id+'@example.org',kind:'alpen',title:'Alpenüberquerung ab Hasle',created:Date.now(),t0,t1:t0+5*36e5,site:{id:'hasle',n:'Hasle',lat:47.019,lon:7.656,elev0:560},set:{A:{}},sum:{ok:true,lv:0,end:{lat:41,lon:13},dist:600,dur:300,maxAlt:5000,warns:[]},path:'',watch:true,arch:false,hist:[],runs:0},o||{});
 const kv={'trip:a@example.org:aa':JSON.stringify(trip('a')),'trip:b@example.org:bb':JSON.stringify(trip('b',{watch:false})),'trip:c@example.org:cc':JSON.stringify(trip('c',{t0:Date.now()-36e5})),
   'trip:d@example.org:dd':JSON.stringify(trip('d',{t0:t0-2*36e5,kind:'weit',title:'Weitfahrt ab Hasle',set:{A:{},far:{}}})),'trip:e@example.org:ee':JSON.stringify(trip('e',{t0:t0-2*36e5,kind:'eco',title:'Eco Flight',site:{id:'eco',n:'Pontarlier',lat:46.9,lon:6.35,elev0:820},set:{eco:{step:15}}})),
+  ['log:x@example.org:'+new Date().toISOString().slice(0,10)+':zz1']:JSON.stringify([{t:Date.now()-5000,k:'App geöffnet',d:'v2.5.0 · /'},{t:Date.now()-4000,k:'Fehler',d:'x is not a function'},{t:Date.now()-3000,k:'Meldung',d:'Anzeigefehler (renderTraj): x is not a function · x@example.org – Daten'},{t:Date.now()-2000,k:'Klick',d:'Hasle 47.01900'}]),
   'nach:a@example.org:1':JSON.stringify({tracks:[1,2,3].map(i=>({id:'f'+i,seg:Array.from({length:30},(_,k)=>[1500+k*40,k,33,30,190,180])}))})};
 fs.writeFileSync(KV,JSON.stringify(kv));
 const pre=path.join(dir,'pre.js');fs.writeFileSync(pre,`const mock=require(${JSON.stringify(path.join(__dirname,'mock.js'))});
@@ -14,7 +15,7 @@ globalThis.__fetchText=async url=>{if(/overpass|ballonfrieden|ensemble-api|past_
   const m=mock.make(wx,{elev:(x,y)=>globalThis.B.elev(x,y,false)||500}),j=m(url),now=Date.now();
   const sh=o=>{if(o.hourly){const b=Date.UTC(2026,10,30),dd=Math.floor((now-b)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+dd).toISOString().slice(0,16));if(o.daily&&o.daily.time)o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+dd).toISOString().slice(0,10))}};
   (Array.isArray(j)?j:[j]).forEach(sh);return JSON.stringify(j)};`);
-const env=Object.assign({},process.env,{KV_FILE:KV,MAIL_OUT:MO});
+const env=Object.assign({},process.env,{KV_FILE:KV,MAIL_OUT:MO,ERR_DIGEST:'1'});
 let out='';try{out=execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){out=(e.stdout||'')+(e.stderr||'')}
 console.log(out.trim().split('\n').map(l=>'    | '+l).join('\n'));
 const K=JSON.parse(fs.readFileSync(KV,'utf8')),A=JSON.parse(K['trip:a@example.org:aa']),mails=fs.existsSync(MO)?fs.readFileSync(MO,'utf8').trim().split('\n').map(l=>JSON.parse(l)):[];
@@ -24,6 +25,7 @@ ok(D.runs===1&&D.vers.length===2&&E.runs===1&&E.vers.length===2,'Weitfahrt und E
 ok(A.runs===1&&A.last>0&&A.sum&&typeof A.sum.ok==='boolean','Fahrt neu gerechnet und Stand gespeichert: '+(A.sum.ok?'fahrbar, '+A.sum.dist+' km':'nicht fahrbar'));
 {const ma=mails.filter(m=>m.to==='a@example.org');mails.length=0;mails.push(...ma)}
 ok(A.hist.length===1&&mails.length===1&&mails[0].to==='a@example.org'&&/fahrten\.html/.test(mails[0].text),'wesentliche Änderung → Verlauf und E-Mail mit Link: '+(A.hist[0]?A.hist[0].ch.join(' | '):''));
+ok(/FEHLERÜBERSICHT 24 h · App v2\.5\.0/.test(out)&&/FEHLER\| 1× bei 1 Nutzer\(n\) \| Fehler \| x is not a function/.test(out)&&/FEHLER\| 1× bei 1 Nutzer\(n\) \| Anzeigefehler \| Anzeigefehler \(renderTraj\): x is not a function$/m.test(out.replace(/    \| /g,'')),'Fehlerübersicht: Programmfehler gruppiert, ohne Adressen');
 ok(!/example\.org|47\.0|Hasle/.test(out),'öffentliches Protokoll ohne Adressen und Orte');
 ok(JSON.parse(K['trip:b@example.org:bb']).runs===0,'Fahrt ohne Überwachung bleibt unberührt');
 try{out=execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){out=(e.stdout||'')+(e.stderr||'')}
