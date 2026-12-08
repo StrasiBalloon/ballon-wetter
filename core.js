@@ -246,7 +246,8 @@ function flight(wind,ground,lat0,lon0,elev0,t0,P){
   return path;
 }
 /* Modellvergleich: Endpunkte je Höhe, grösster Abstand, Urteil 0 einig / 1 mässig / 2 uneinig */
-function compare(models,lat0,lon0,alts,t0,durMin){
+/* nLv: nur die ersten nLv Höhen zählen fürs Gesamturteil (die hohen Stufen sind Zusatzinfo) */
+function compare(models,lat0,lon0,alts,t0,durMin,nLv){
   const rows=alts.map(z=>{
     const ends=models.map(m=>{const p=traj((a,b,c,d)=>windF(m.F,a,b,c,d),lat0,lon0,z,t0,durMin),e=p[p.length-1];return{id:m.id,path:p,e,d:dist(lat0,lon0,e.lat,e.lon),br:bearing(lat0,lon0,e.lat,e.lon)}});
     /* Wolken: höchste Bedeckung entlang der Wege auf dieser Höhe */
@@ -256,7 +257,7 @@ function compare(models,lat0,lon0,alts,t0,durMin){
     const lv=ends.length<2?1:sep<=Math.max(3,0.35*mean)?0:sep<=Math.max(6,0.7*mean)?1:2;
     return{z,ends,sep,mean,dsp,lv,cl};
   });
-  return{rows,lv:rows.reduce((m,r)=>Math.max(m,r.lv),0)};
+  return{rows,lv:rows.slice(0,nLv||rows.length).reduce((m,r)=>Math.max(m,r.lv),0)};
 }
 function shear(S,i){const p=siteProfile(S,i),hd=[0,300,600,1000,1500].map(a=>{const w=profAt(p,(S.elev||0)+10+a);return{h:heading(w[0],w[1]),s:Math.hypot(w[0],w[1])*3.6}});let mx=0;for(const a of hd)for(const b of hd)if(a.s>3&&b.s>3)mx=Math.max(mx,angDiff(a.h,b.h));return mx}
 

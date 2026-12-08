@@ -27,7 +27,7 @@ const SITES0=[HASLE,
  {id:'schangnau',n:'Schangnau',lat:46.830,lon:7.850,g:'Berg'},{id:'entlebuch',n:'Entlebuch',lat:46.990,lon:8.060,g:'Berg'},{id:'thun',n:'Thun',lat:46.758,lon:7.628,g:'Berg'},
  {id:'interlaken',n:'Interlaken',lat:46.686,lon:7.863,g:'Berg'},{id:'adelboden',n:'Adelboden',lat:46.492,lon:7.560,g:'Berg'},{id:'gstaad',n:'Gstaad',lat:46.475,lon:7.285,g:'Berg'}];
 const MODELS=[['icon_d2','ICON-D2','#18864b'],['icon_eu','ICON-EU','#235fb5'],['ecmwf_ifs025','ECMWF','#cf2e22'],['gfs_seamless','GFS','#b97a00'],['mb','meteoblue','#7b3fb5']];
-const FANCOL=['#444b55','#235fb5','#18864b','#b97a00','#d9641a','#cf2e22'];
+const FANCOL=['#444b55','#235fb5','#18864b','#b97a00','#d9641a','#cf2e22','#8e24aa','#5d2a86'];
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k){try{localStorage.removeItem(k)}catch(e){}},
   keys(pre){const o=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(pre))o.push(k)}}catch(e){}return o},
   set(k,v){for(const pre of[null,'bw2c|','bw2o|']){if(pre)LS.keys(pre).forEach(LS.del);try{localStorage.setItem(k,v);return true}catch(e){}}return false}};
@@ -522,8 +522,8 @@ function renderAtm(){const el=$('#r-atm');if(!el)return;const S=siteOf(Q.site);i
     tip(cuS,'Quellwolken (CU)',D.ccb?f0(D.ccb)+'–'+f0(D.cct)+' m':'keine','Basis und Obergrenze der Quellwolken zur Zeit der stärksten Thermik, Meter über Meer.')+
     tip(blS,'Grenzschicht',f0(D.blh)+' m','Höhe der durchmischten Schicht am Nachmittag. Darüber liegt meist eine Inversion.')+
     tip(flS,'Nullgradgrenze',f0(D.fl)+' m','Höhe der 0-°C-Grenze über Meer um Mittag.')+'</div>';
-  const w=[];if(D.thOn)w.push('Morgenfahrt bis spätestens '+hm(D.thOn)+' beenden; Abendstart ab '+hm(D.thOff)+'.');if(tsl===2)w.push('Gewitter wahrscheinlich – nicht fahren.');else if(tsl===1)w.push('Gewitter möglich – Entwicklung beobachten.');
-  h+=(w.length?'<div class="box l'+Math.max(tsl,D.thOn?1:0)+'">'+esc(w.join(' '))+'</div>':'')+'<div class="note">meteoblue (Paket air) – Planungshilfe.</div></div>';el.innerHTML=h}
+  const w=[];if(tsl===2)w.push('Gewitter wahrscheinlich – nicht fahren.');else if(tsl===1)w.push('Gewitter möglich – Entwicklung beobachten.');
+  h+=(w.length?'<div class="box l'+tsl+'">'+esc(w.join(' '))+'</div>':'')+'<div class="note">meteoblue (Paket air) – Planungshilfe.</div></div>';el.innerHTML=h}
 async function loadMB(g,force){
   const fd=ST.fields[g.id];if(!fd)return;
   if(!SET.mbKey){delete fd.m.mb;return}
@@ -807,13 +807,14 @@ function trajCtx(){
 function renderTraj(){
   const el=$('#r-traj'),ft=$('#r-foot');if(!ST.surf){el.innerHTML='';ft.innerHTML='';return}
   const c=trajCtx();if(!c){el.innerHTML='<h2>Trajektorien</h2><div class="note">Für dieses Fenster liegen keine Daten vor.</div>';ft.innerHTML='';return}
-  const S=c.S,t0=c.t0,avail=c.avail,offs=[0,250,500,1000,1500,2000],alts=offs.map(o=>S.elev+10+o),cOffs=[0,500,1000,1500];
+  const S=c.S,t0=c.t0,avail=c.avail,offs=[0,250,500,1000,1500,2000,2500,3000],alts=offs.map(o=>S.elev+10+o),cOffs=[0,500,1000,1500,2000,2500,3000];
   const prim=avail.find(m=>m.id===Q.model)||avail[0],P=ST.prof[S.id],hasP=P&&P.t&&t0<=P.t[P.t.length-1];
   const wind=prim?(a,b,z,t)=>B.windF(prim.F,a,b,z,t):hasP?(a,b,z,t)=>B.windS(P,t,z):null;
-  const cmp=avail.length>=2?B.compare(avail,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur):null,av0=avail.filter(m=>m.id!=='strasi'),cmpV=av0.length>=2?(av0.length===avail.length?cmp:B.compare(av0,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur)):null;
+  const cmp=avail.length>=2?B.compare(avail,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur,4):null,av0=avail.filter(m=>m.id!=='strasi'),cmpV=av0.length>=2?(av0.length===avail.length?cmp:B.compare(av0,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur,4)):null;
   let h='<h2>Trajektorien ab '+esc(S.n)+' · '+fDay(t0)+' '+fHM(t0)+'</h2>';
   /* Urteil zuerst */
-  if(cmpV)h+='<div class="box l'+cmpV.lv+'"><b>Modellvergleich ('+avail.filter(m=>m.id!=='strasi').map(m=>m.n).join(', ')+'): '+['Modelle einig – Richtung belastbar.','Modelle mässig einig – Richtung mit Vorsicht verwenden.','Modelle uneinig – Richtung unsicher, nicht darauf planen.'][cmpV.lv]+'</b> Grösste Streuung der Endpunkte nach '+Q.dur+' min: '+Math.max.apply(null,cmpV.rows.map(r=>r.sep)).toFixed(1)+' km.</div>';
+  /* Urteil des Modellvergleichs steht im Knopf neben der Auswahl (Go / mit Einschränkungen) – kein eigener Hinweiskasten */
+  if(cmpV){}
   else if(c.fd&&c.fd.busy)h+='<div class="box">Lade Windfelder der vier Modelle (ICON-D2, ICON-EU, ECMWF, GFS) …</div>';
   else if(avail.length===1)h+='<div class="box l1">Für diesen Zeitpunkt liefert nur '+avail[0].n+' Höhenwinde – kein Modellvergleich möglich.</div>';
   else h+='<div class="box l1">Kein räumliches Windfeld für diesen Zeitpunkt (ICON-D2 reicht 48 h, ICON-EU ca. 5 Tage, ECMWF und GFS 7 Tage)'+(wind?' – Trajektorie nur mit dem Punktwind am Startplatz gerechnet.':'.')+(c.fd?' '+esc(Object.values(c.fd.m).filter(x=>x&&x.err).map(x=>x.err)[0]||''):'')+'</div>';
