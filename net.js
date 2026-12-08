@@ -148,15 +148,13 @@ function newScene(e,fb,fw){const hd=typeof fb==='string'?fb:(fb==null?holiday():
   if(o.ring!=null){const q=bfP(o.ring);h+='<i class="bfr" style="left:'+q[0].toFixed(1)+'%;top:'+(q[1]/40*100).toFixed(1)+'%"></i>'}
   if(SC.hare){const hc=COLS[(COLS.indexOf(col)+2)%COLS.length];h+=balloon('rwb rwh',hc[0],hc[1],hc[2])}
   e.style.background=G.sky;e.innerHTML=h+BLASER}
-/* Platz des Balkens: solange die Statuszeile im Seitenkopf sichtbar ist, liegt er genau darauf und die Statuszeile wird ausgeblendet;
-   ist der Kopf weggescrollt, sitzt er direkt unter der Reiterleiste. Wird in jedem Bild nachgeführt, damit nichts verrutscht. */
-function place(){const e=el();if(!e||!e.style||typeof document==='undefined')return;try{if(e.parentNode!==document.body)document.body.appendChild(e);
-    const st=document.querySelector('#stat'),sr=st&&st.getBoundingClientRect?st.getBoundingClientRect():null,n=document.querySelector('#tabs'),r=n&&n.getBoundingClientRect?n.getBoundingClientRect():null,H=e.offsetHeight||58;let top;
-    if(sr&&sr.height>0&&sr.bottom>H*0.6){top=Math.max(4,sr.top+(sr.height-H)/2);if(st.style.visibility!=='hidden')st.style.visibility='hidden';if(sr.height<H)st.style.minHeight=H+'px'}
-    else{top=Math.max(8,r&&r.bottom>0?r.bottom+6:8);if(st&&st.style.visibility==='hidden')st.style.visibility=''}
-    e.style.top=Math.round(top)+'px'}catch(x){}}
-function unplace(){try{const st=document.querySelector('#stat');if(st){st.style.visibility='';st.style.minHeight=''}}catch(x){}}
-if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('scroll',()=>{const e=el();if(e&&!e.hidden)place()},{passive:true});
+/* Platz des Balkens: fest im Seitenkopf an Stelle der Statuszeile. Die Statuszeile wird ausgeblendet, ihr Text steht im Tooltip des Balkens.
+   Nach dem Laden bleibt der Balken stehen (Ballon gelandet); jede neue Rechnung startet eine neue Fahrt. */
+function statTxt(){try{const st=document.querySelector('#stat');return st?st.textContent.trim():''}catch(x){return''}}
+/* Warnungen (Quelle nicht erreichbar, Limit, Fehler) bleiben als Zeile sichtbar – nur der normale Stand verschwindet im Tooltip */
+const WARN=/nicht erreichbar|not reachable|Fehler|error|Limit|überlastet|offline|veraltet|stale/i;
+function place(){try{const st=document.querySelector('#stat');if(!st)return;const d=WARN.test(st.textContent||'')?'':'none';if(st.style.display!==d)st.style.display=d}catch(x){}}
+function unplace(){}
 /* Flüssige Bewegung: die Anzeige läuft in einer eigenen Bildschleife. Der gemeldete Stand ist nur das Ziel – der Ballon gleitet dorthin,
    kriecht dazwischen langsam weiter und stockt nie; am Ende fährt er in knapp einer Sekunde zum Schluss und der Balken blendet aus. */
 const AN={cur:0,tgt:0,idle:false,raf:0,last:0,doneAt:0};
@@ -168,24 +166,24 @@ function tick(ts){AN.raf=0;const e=el();if(!e||e.hidden||!SC)return;const dt=Mat
   if(AN.idle){AN.cur=Math.min(100,AN.cur+Math.min(70,Math.max(40,(100-AN.cur)/0.7))*dt)}
   else if(AN.tgt>AN.cur){AN.cur=Math.min(AN.tgt,AN.cur+Math.min(38,Math.max(7,(AN.tgt-AN.cur)*2.2))*dt)}
   else if(AN.cur<97)AN.cur=Math.min(97,AN.cur+Math.max(0.25,(97-AN.cur)*0.012)*dt);
-  draw(e);place();
-  if(AN.cur>=100){if(!AN.doneAt)AN.doneAt=ts;if(ts-AN.doneAt>1500&&AN.idle){e.hidden=true;e.innerHTML='';AN.last=0;unplace();return}}else AN.doneAt=0;
+  draw(e);
+  if(AN.cur>=100){if(!AN.doneAt)AN.doneAt=ts;if(AN.idle){AN.last=0;return}}else AN.doneAt=0;
   AN.raf=requestAnimationFrame(tick)}
 function bar(e,pc,cls,tip){const was=e.hidden,idle=/idle/.test(cls);if(!e.setAttribute||!e.querySelector||typeof requestAnimationFrame!=='function'){e.hidden=false;e.className=cls;e.textContent=tip;return}
-  if(was&&idle)return;e.hidden=false;
-  if(was||!SC||!e.querySelector('.bfd')||(!idle&&AN.cur>=99.5)){newScene(e);place();AN.cur=0;AN.doneAt=0;AN.last=0}
+  if(was&&idle&&SC)return;e.hidden=false;place();
+  if(!SC||!e.querySelector('.bfd')||AN.restart||(!idle&&AN.cur>=99.5)){AN.restart=false;newScene(e);AN.cur=0;AN.doneAt=0;AN.last=0}
   AN.tgt=Math.max(pc,0);AN.idle=idle;e.className=cls+' bflight';e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
-  const d=e.querySelector('.bfd');if(d)d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':(SC.ink||'#fff'));e.title=(SC.bg.quiet?SC.bg.n:'Aufgabe '+SC.task[0]+': '+SC.task[1]+'\n'+SC.bg.n+', '+SC.wx)+'\n'+tip;
+  const d=e.querySelector('.bfd');if(d)d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':(SC.ink||'#fff'));e.title=(statTxt()?statTxt()+'\n':'')+(SC.bg.quiet?SC.bg.n:'Aufgabe '+SC.task[0]+': '+SC.task[1]+'\n'+SC.bg.n+', '+SC.wx)+'\n'+tip;
   if(!AN.raf)AN.raf=requestAnimationFrame(tick)}
 /* Rechnungen in den Reitern melden ihren Stand hierher – angezeigt wird er im selben Balken oben, nicht mehr als Text im Reiter */
 const CALC={};let calcT=0;
-function flight(msg,key){key=key||'x';if(!msg){if(CALC[key]){delete CALC[key];sched()}return''}const st=CALC[key]||(CALC[key]={t:Date.now(),pc:4});st.msg=String(msg);sched();return''}
+function flight(msg,key){key=key||'x';if(!msg){if(CALC[key]){delete CALC[key];sched()}return''}if(!CALC[key])AN.restart=true;const st=CALC[key]||(CALC[key]={t:Date.now(),pc:4});st.msg=String(msg);sched();return''}
 function calcPc(){let pc=null,msg='';const now=Date.now();for(const k in CALC){const st=CALC[k];if(now-st.t>15*60000){delete CALC[k];continue}const m=/(\d+)\s+von\s+(\d+)/.exec(st.msg);let p=90*(1-Math.exp(-(now-st.t)/30000));if(m&&+m[2]>0)p=Math.max(p,10+80*Math.min(1,+m[1]/+m[2]));st.pc=Math.max(st.pc,Math.min(96,p));if(pc==null||st.pc<pc){pc=st.pc;msg=st.msg}}return pc==null?null:{pc,msg}}
-function paint(){tm=0;const e=el();if(!e)return;const c=calcPc();clearTimeout(calcT);
+function paint(){tm=0;const e=el();if(!e)return;if(!e.hidden)place();const c=calcPc();clearTimeout(calcT);
   if(c){clearTimeout(hideT);bar(e,c.pc,'busy',c.msg+(RUN.size?'\nLädt '+(done+1)+' von '+burst:''));calcT=setTimeout(sched,1000);return}
   if(!RUN.size){if(!burst)return;
     bar(e,100,bad?'idle bad':'idle','✓ '+done+' Abruf'+(done===1?'':'e')+' geladen'+(bad?' · '+bad+' fehlgeschlagen':''));
-    clearTimeout(hideT);hideT=setTimeout(()=>{if(!RUN.size&&!calcPc()){burst=done=bad=0;const x=el();if(x&&(!x.querySelector||typeof requestAnimationFrame!=='function')){x.hidden=true;x.innerHTML=''}}},bad?4000:1900);return}
+    clearTimeout(hideT);hideT=setTimeout(()=>{if(!RUN.size&&!calcPc())burst=done=bad=0},bad?4000:1900);return}
   clearTimeout(hideT);
   bar(e,Math.max(4,Math.min(97,done/Math.max(1,burst)*100)),'busy'+(bad?' bad':''),'Lädt '+(done+1)+' von '+burst+'\n'+LOG.slice(-15).join('\n'));
 }
