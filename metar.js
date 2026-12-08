@@ -47,7 +47,10 @@ function tafAt(taf,t){if(!taf||!taf.fcsts||!taf.fcsts.length)return null;const s
     if(s>=(ch==='BECMG'&&f.timeBec?f.timeBec:f.timeFrom))for(const k of['wdir','wspd','wgst','visib','wxString','clouds']){const x=f[k];if(k==='wgst'&&f.wspd!=null){base.wgst=f.wgst;continue}if(x!=null&&x!==''&&!(Array.isArray(x)&&!x.length))base[k]=x;else if(k==='wxString'&&f.wspd!=null&&!ch)base.wxString=null}}
   return{base,extra}}
 /* ---------- Laden ---------- */
-const J=t=>{if(t&&typeof t==='object')return t;try{return JSON.parse(t)}catch(e){const x=B.extractJSON?B.extractJSON(String(t)):null;return x||[]}};
+/* Antwort des Abrufs auspacken: der Zwischenserver liefert {rawHtml:'[…]'}, andere Wege Text oder Markdown – gesucht ist die Liste der Meldungen */
+const J=(t,d)=>{d=d||0;if(d>6||t==null)return[];if(Array.isArray(t))return t;
+  if(typeof t==='object'){for(const k of['rawHtml','markdown','html','content','text','body','data','result'])if(t[k]!=null){const r=J(t[k],d+1);if(r.length)return r}return[]}
+  const s=String(t);try{return J(JSON.parse(s),d+1)}catch(e){const i=s.indexOf('['),e2=s.lastIndexOf(']');if(i>=0&&e2>i)try{return J(JSON.parse(s.slice(i,e2+1)),d+1)}catch(_){}}return[]};
 async function load(path){let a=90,b=-90,c=180,d=-180;for(const p of path){a=Math.min(a,p.lat);b=Math.max(b,p.lat);c=Math.min(c,p.lon);d=Math.max(d,p.lon)}
   const mg=0.45,k=Math.max(0.3,Math.cos((a+b)/2*Math.PI/180)),bb=[(a-mg).toFixed(2),(c-mg/k).toFixed(2),(b+mg).toFixed(2),(d+mg/k).toFixed(2)].join(','),u='https://aviationweather.gov/api/data/';
   const [m,t]=await Promise.all([W.scrape(u+'metar?bbox='+bb+'&format=json',600000,'METAR entlang der Fahrt'),W.scrape(u+'taf?bbox='+bb+'&format=json',600000,'TAF entlang der Fahrt').catch(()=>[])]);

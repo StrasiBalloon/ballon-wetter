@@ -51,12 +51,14 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
       /* eine Meldung, die beim letzten Lauf nicht verschickt werden konnte, wird jetzt nachgeholt */
       if (!ch.length && t.pend && t.pend.length) ch.push(...t.pend);
       if (ch.length) { t.base = cur; t.hist = (t.hist || []).concat([{ at: now, ch }]).slice(-20);
-        const ok = await mail(t.email, 'Balloon Manager – deine Fahrt hat sich geändert', ['Deine überwachte Fahrt «' + t.title + '» wurde mit dem neusten Wetter neu gerechnet.', '', 'Geändert:'].concat(ch.map(x => '· ' + x), ['',
+        let U = null; try { U = await kv.get('u:' + String(t.email || '').toLowerCase()) } catch (e) {}
+        const off = !!(U && U.mails === false);
+        const ok = off ? false : await mail(t.email, 'Balloon Manager – deine Fahrt hat sich geändert', ['Deine überwachte Fahrt «' + t.title + '» wurde mit dem neusten Wetter neu gerechnet.', '', 'Geändert:'].concat(ch.map(x => '· ' + x), ['',
           'Neuer Stand: ' + (good(cur) ? 'fahrbar' + (cur.lv === 1 ? ' mit Vorbehalt' : '') + ' · ' + cur.dist + ' km · bis ' + cur.maxAlt + ' m' : 'nicht fahrbar'), '',
           'Vergleich alt/neu auf der Karte: ' + SITE + '/#trip=' + t.id, 'Alle beobachteten Fahrten: ' + SITE + '/fahrten.html', '',
           'Planungshilfe – die Entscheidung über die Fahrt liegt bei dir als Pilot. Die Überwachung schaltest du unter «Meine Fahrten» aus.', '', 'Balloon Manager']).join('\n'));
-        t.pend = ok ? null : ch.slice(0, 6);
-        if (ok) sent++; console.log('Fahrt ' + n + ': ' + ch.length + ' wesentliche Änderung(en), E-Mail ' + (ok ? 'verschickt' : 'NICHT verschickt')) }
+        t.pend = ok || off ? null : ch.slice(0, 6);
+        if (ok) sent++; console.log('Fahrt ' + n + ': ' + ch.length + ' wesentliche Änderung(en), E-Mail ' + (off ? 'abbestellt' : ok ? 'verschickt' : 'NICHT verschickt')) }
       else console.log('Fahrt ' + n + ': keine wesentliche Änderung');
       await kv.put(k, t, ttl(t));
     } catch (e) { fail++; console.log('Fahrt ' + n + ': Rechnung fehlgeschlagen (' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 160) + ')') }

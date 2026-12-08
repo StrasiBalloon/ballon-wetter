@@ -94,12 +94,30 @@ const LAYERS=[
  ['powmin',2500,'power','#9c27b0',0.9],['pow',450,'power','#c2185b',1.4]
 ];
 
+/* Ebenen, die jeder für sich ein- und ausblendet (gilt für alle Karten, im Browser gespeichert) */
+const LGRP={land:['range','urban','resid','forest','glacier','bld'],water:['lake','water','ditch','stream','rivEU2','rivEU1','riverNE','riv'],border:['border'],road:['track','road3','road2','roadEU3','roadEU2','pr','roadEU1','mw'],rail:['rail'],power:['powmin','pow']};
+const LKEY={};for(const g in LGRP)for(const k of LGRP[g])LKEY[k]=g;
+const LIC={air:'<path d="M4 18 12 4l8 14z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 13h8" stroke="currentColor" stroke-width="1.6"/>',
+  route:'<path d="M4 19c4-1 4-8 8-8s4 5 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2"/>',mark:'<path d="M12 21s6-6 6-11a6 6 0 0 0-12 0c0 5 6 11 6 11z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="10" r="2" fill="currentColor"/>',
+  stn:'<path d="M12 21V8M12 8l6 2-6 2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="21" r="1.5" fill="currentColor"/>',wx:'<path d="M6 16h11a4 4 0 0 0 0-8 5 5 0 0 0-9.500-1.500A4 4 0 0 0 6 16z" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  relief:'<path d="M2 19 9 8l4 6 3-4 6 9z" fill="none" stroke="currentColor" stroke-width="1.8"/>',land:'<path d="M12 3 6 13h4l-3 5h10l-3-5h4z" fill="none" stroke="currentColor" stroke-width="1.6"/>',water:'<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+  road:'<path d="M9 3 6 21M15 3l3 18M12 5v3M12 11v3M12 17v3" fill="none" stroke="currentColor" stroke-width="1.8"/>',rail:'<path d="M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8" fill="none" stroke="currentColor" stroke-width="1.6"/>',power:'<path d="M12 3 7 21M12 3l5 18M8 9h8M6 15h12" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 2l-3 5h3l-2 4" fill="none" stroke="currentColor" stroke-width="1.2"/>',
+  border:'<path d="M3 12h3M9 12h2M14 12h3M20 12h1" stroke="currentColor" stroke-width="2.2"/>',grid:'<path d="M3 8h18M3 16h18M8 3v18M16 3v18" stroke="currentColor" stroke-width="1.3"/>'};
+const LDEF=[['air','Lufträume','Kontrollzonen, Sperr- und Gefahrengebiete (openAIP)'],['route','Fahrwege','Berechnete Trajektorien und Spuren'],['mark','Punkte','Startplätze, Landungen und Markierungen'],['stn','Messstationen','Wind an den Messstationen'],['wx','Wetter-Ebenen','Radar, Wolken, Windpfeile, Isobaren und Farbflächen'],
+  ['relief','Relief','Schummerung des Geländes'],['land','Siedlung & Wald','Siedlungen, Wald, Gletscher, Gebäude'],['water','Gewässer','Seen und Flüsse'],['road','Strassen','Autobahn bis Feldweg'],['rail','Bahn','Eisenbahnlinien'],['power','Stromleitungen','Hochspannungs- und Mittelspannungsleitungen'],['border','Landesgrenzen','Staatsgrenzen'],['grid','Gitternetz','Längen- und Breitengrade']];
+MD.lay=(()=>{try{return JSON.parse(localStorage.getItem('bwLay')||'{}')||{}}catch(e){return{}}})();
+const LON=k=>MD.lay[k]!==false;
+MD.setLay=(k,on)=>{MD.lay[k]=!!on;try{localStorage.setItem('bwLay',JSON.stringify(MD.lay))}catch(e){}MD.maps.forEach(m=>{m._reliefKey='';m._layUi&&m._layUi()});MD.redraw()};
 class VMap{
   constructor(host,opt){
     this.opt=opt||{};this.host=host;host.classList.add('vmap');
-    host.innerHTML='<canvas></canvas><div class="vm-ctl"><button data-z="i" title="Hineinzoomen" aria-label="Hineinzoomen">+</button><button data-z="o" title="Herauszoomen" aria-label="Herauszoomen">−</button><button data-z="r" title="Auf Inhalt zurücksetzen" aria-label="Zurücksetzen">⟲</button></div><div class="vm-stat"></div><div class="vm-hint" hidden></div><div class="vm-tip" hidden></div><select class="vm-base" title="Grundkarte" aria-label="Grundkarte">'+Object.keys(TILE).map(k=>'<option value="'+k+'">'+TILE[k].n+'</option>').join('')+'</select><div class="vm-terr" hidden></div><div class="vm-att"><span class="vm-tatt"></span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · <a href="#" class="vm-srcl">Quellen</a><span class="vm-srcx" hidden><br>© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)</span></div>';
+    host.innerHTML='<canvas></canvas><div class="vm-ctl"><button data-lay="1" class="vm-layb" title="Ebenen ein- und ausblenden" aria-label="Ebenen" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z" fill="currentColor" opacity=".85"/><path d="m2 12 10 5 10-5M2 16l10 5 10-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button data-z="i" title="Hineinzoomen" aria-label="Hineinzoomen">+</button><button data-z="o" title="Herauszoomen" aria-label="Herauszoomen">−</button><button data-z="r" title="Auf Inhalt zurücksetzen" aria-label="Zurücksetzen">⟲</button></div><div class="vm-stat"></div><div class="vm-hint" hidden></div><div class="vm-tip" hidden></div><select class="vm-base" title="Grundkarte" aria-label="Grundkarte">'+Object.keys(TILE).map(k=>'<option value="'+k+'">'+TILE[k].n+'</option>').join('')+'</select><div class="vm-terr" hidden></div><div class="vm-att"><span class="vm-tatt"></span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · <a href="#" class="vm-srcl">Quellen</a><span class="vm-srcx" hidden><br>© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)</span></div>';
     {const a=host.querySelector('.vm-srcl');if(a)a.onclick=e=>{e.preventDefault();e.stopPropagation();const x=host.querySelector('.vm-srcx');x.hidden=!x.hidden;a.textContent=x.hidden?'Quellen':'schliessen'}}
     {const sb=host.querySelector('.vm-base');if(sb){sb.value=MD.base;sb.onchange=()=>MD.setBase(sb.value);for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])sb.addEventListener(ev,e=>e.stopPropagation())}}
+    this._extra=[];if(typeof host.appendChild==='function'&&host.querySelector('.vm-layb')){const pn=document.createElement('div');pn.className='vm-lay';pn.hidden=true;host.appendChild(pn);this._lay=pn;const lb=host.querySelector('.vm-layb');
+      for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])pn.addEventListener(ev,e=>e.stopPropagation());
+      lb.addEventListener('pointerdown',e=>e.stopPropagation());lb.onclick=e=>{e.preventDefault();e.stopPropagation();pn.hidden=!pn.hidden;lb.setAttribute('aria-expanded',pn.hidden?'false':'true');if(!pn.hidden)this._layUi()};
+      pn.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;if(t.dataset.lk)MD.setLay(t.dataset.lk,t.checked);else if(t.dataset.lx!=null){const it=this._extra[+t.dataset.lx];if(it)try{it.set(t.checked)}catch(err){}}})}
     this.cv=host.querySelector('canvas');this.cx=this.cv.getContext('2d');this.stat=host.querySelector('.vm-stat');this.tip=host.querySelector('.vm-tip');this.pin=null;
     this.bar=document.createElement('div');this.bar.className='vm-bar';this.bar.innerHTML='<button class="vm-more" hidden></button><span class="vm-info note">Karte: ziehen = verschieben · zoomen mit + / −, Doppelklick, Strg/⌘ + Mausrad (oder nach einem Klick in die Karte nur Mausrad) · Handy: zwei Finger · Maus über Station oder Fahrweg = Details · Klick = festhalten mit Link, sonst Höhe und Lufträume am Punkt</span>';
     host.after(this.bar);this.more=this.bar.querySelector('.vm-more');this.info=this.bar.querySelector('.vm-info');
@@ -131,6 +149,13 @@ class VMap{
     this.s=clamp(Math.min(this.W/w,this.H/h)*0.9,8,60000);this.c={lat:imy((my(b.maxLat)+my(b.minLat))/2),lon:(b.minLon+b.maxLon)/2};this.draw();this._settle();
   }
   /* Inhalt setzen; neu einpassen nur, wenn sich fitKey ändert oder der Inhalt nicht mehr sichtbar wäre */
+  /* zusätzliche Ebenen einer Karte (z. B. Wetterkarte): [{k,label,tip,icon,get(),set(on)}] */
+  addLayers(items){this._extra=items||[];if(this._lay&&!this._lay.hidden)this._layUi()}
+  _layUi(){const pn=this._lay;if(!pn||pn.hidden)return;const row=(attr,on,ic,lab,tip)=>'<label class="vm-lr" title="'+tip.replace(/"/g,'&quot;')+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+ic+'</svg><span><b>'+lab+'</b><small>'+tip+'</small></span><input type="checkbox" '+attr+(on?' checked':'')+'><i></i></label>';
+    let h='<div class="vm-lh">Ebenen<button type="button" class="vm-lc" aria-label="schliessen">×</button></div>';
+    if(this._extra.length)h+='<div class="vm-lg">Wetter</div>'+this._extra.map((it,i)=>row('data-lx="'+i+'"',!!it.get(),it.icon||LIC.wx,it.label,it.tip||'')).join('');
+    h+='<div class="vm-lg">Karte</div>'+LDEF.filter(d=>!(d[0]==='wx'&&this._extra.length)).map(d=>row('data-lk="'+d[0]+'"',LON(d[0]),LIC[d[0]]||'',d[1],d[2])).join('');
+    pn.innerHTML=h;pn.querySelector('.vm-lc').onclick=e=>{e.stopPropagation();pn.hidden=true;const lb=this.host.querySelector('.vm-layb');if(lb)lb.setAttribute('aria-expanded','false')}}
   setOverlay(ov,bounds,fitKey){if(ov&&window.BWT&&window.BWI&&window.BWI.lang!=='de'){for(const l of ov.lines||[])if(l.label&&!l.__t){l.label=window.BWT(l.label);l.__t=1}for(const k of ov.marks||[])if(k.label&&!k.__t){k.label=window.BWT(k.label);k.__t=1}}
     this.ov=ov||{lines:[],marks:[]};
     if(bounds){const v=this.bounds(),out=bounds.minLat<v.minLat||bounds.maxLat>v.maxLat||bounds.minLon<v.minLon||bounds.maxLon>v.maxLon;
@@ -273,13 +298,14 @@ class VMap{
     cx.fillStyle=dk?'#26303a':'#e9eedf';cx.fillRect(0,0,W,H);
     if(MD.L.landEU){cx.fillStyle=dk?'#1f3a52':'#a9cfe9';cx.fillRect(0,0,W,H);cx.fillStyle=dk?'#26303a':'#e9eedf';cx.beginPath();for(const f of MD.L.landEU)this._path(f,true);cx.fill();cx.strokeStyle=dk?'#4d7fa8':'#6fa5d0';cx.lineWidth=0.8;cx.stroke()}
     else if(MD.landImg){const L=MD.landImg;cx.imageSmoothingEnabled=false;cx.drawImage(L.cv,this.X(L.lon0),this.Yq(L.y1),(L.lon1-L.lon0)*s,(L.y1-L.y0)*s);cx.imageSmoothingEnabled=true}
-    if(!TB&&(full||!this._rel))this._relief();
+    const RL=LON('relief');if(!TB&&RL&&(full||!this._rel))this._relief();
     if(TB)this._tiles(TB);
-    if(!TB&&this._rel){const r=this._rel;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';cx.drawImage(r.cv,this.X(r.lon0),this.Yq(r.y0),(r.lon1-r.lon0)*s,(r.y0-r.y1)*s)}
+    if(!TB&&RL&&this._rel){const r=this._rel;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';cx.drawImage(r.cv,this.X(r.lon0),this.Yq(r.y0),(r.lon1-r.lon0)*s,(r.y0-r.y1)*s)}
     const v=this.bounds(),vy0=my(v.minLat),vy1=my(v.maxLat),vis=f=>f.b[1]>=vy0&&f.b[0]<=vy1&&f.b[3]>=v.minLon&&f.b[2]<=v.maxLon;
     const zf=clamp(Math.log2(s/900)*0.22+1,0.75,2.2);cx.lineJoin='round';cx.lineCap='round';
     for(const L of LAYERS){
       if(TB&&!(TB.keep&&TB.keep.includes(L[0])))continue;
+      if(LKEY[L[0]]&&!LON(LKEY[L[0]]))continue;
       const fs=MD.L[L[0]];if(!fs||s<L[1]||(L[0]==='range'&&s>700))continue;const col=dk&&L[2]==='fill'&&L[4]?L[4]:L[3];
       if(L[2]==='fill'){cx.fillStyle=col;cx.beginPath();for(const f of fs)if(vis(f))this._path(f,true);cx.fill();if(L[0]==='lake'){cx.strokeStyle='#4f8fc6';cx.lineWidth=0.8;cx.stroke()}}
       else{
@@ -292,20 +318,21 @@ class VMap{
         else if(L[2]==='power'){cx.strokeStyle=dk?'#ff6fae':col;cx.lineWidth=w;cx.setLineDash([10,3,2,3]);cx.stroke();cx.setLineDash([])}
       }
     }
-    if(!TB)this._grid(v,dk);
+    if(!TB&&LON('grid'))this._grid(v,dk);
+    const WX=this._extra.length?true:LON('wx');
     /* Wetter: Kachel-Overlays (Radar) und weiche Rasterbilder */
-    for(const T of this.ov.tiles||[])this._tiles(T,T.alpha!=null?T.alpha:0.8);
-    for(const I of this.ov.images||[]){const xa=this.X(I.lon0),xb=this.X(I.lon1),ya=this.Y(I.lat1),yb=this.Y(I.lat0);cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';if(I.alpha!=null)cx.globalAlpha=I.alpha;try{cx.drawImage(I.cv,xa,ya,xb-xa,yb-ya)}catch(e){}cx.globalAlpha=1}
+    if(WX)for(const T of this.ov.tiles||[])this._tiles(T,T.alpha!=null?T.alpha:0.8);
+    if(WX)for(const I of this.ov.images||[]){const xa=this.X(I.lon0),xb=this.X(I.lon1),ya=this.Y(I.lat1),yb=this.Y(I.lat0);cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';if(I.alpha!=null)cx.globalAlpha=I.alpha;try{cx.drawImage(I.cv,xa,ya,xb-xa,yb-ya)}catch(e){}cx.globalAlpha=1}
     /* Kontrollzonen */
     const labs=[];
     const EU=this.opt.eu&&MD.zonesEU,ZL=EU?MD.zonesEU:MD.zones,ZC={A:['rgba(215,48,39,.13)','#c0392b',[]],P:['rgba(215,48,39,.20)','#a01010',[]],R:['rgba(230,126,34,.12)','#d35400',[6,4]],MIL:['rgba(215,48,39,.16)','#d73027',[]],CTR:['rgba(40,90,200,.12)','#2a5bd7',[7,4]],TMA:['rgba(40,90,200,.05)','#5b7fd9',[3,4]]};
-    for(const f of ZL){if(!vis(f))continue;const z=f.z,mil=z.k==='MIL'||(EU&&(z.k==='A'||z.k==='P')),c=EU?(ZC[z.k]||ZC.TMA):mil?ZC.MIL:ZC.CTR;if(EU&&s<120&&z.k==='TMA')continue;const thin=EU&&s<45&&!mil;cx.beginPath();this._path(f,true);if(!thin){cx.fillStyle=c[0];cx.fill()}cx.globalAlpha=thin?0.55:1;cx.strokeStyle=c[1];cx.lineWidth=thin?0.6:mil?1.8:1.3;cx.setLineDash(c[2]);cx.stroke();cx.setLineDash([]);cx.globalAlpha=1;
+    if(LON('air'))for(const f of ZL){if(!vis(f))continue;const z=f.z,mil=z.k==='MIL'||(EU&&(z.k==='A'||z.k==='P')),c=EU?(ZC[z.k]||ZC.TMA):mil?ZC.MIL:ZC.CTR;if(EU&&s<120&&z.k==='TMA')continue;const thin=EU&&s<45&&!mil;cx.beginPath();this._path(f,true);if(!thin){cx.fillStyle=c[0];cx.fill()}cx.globalAlpha=thin?0.55:1;cx.strokeStyle=c[1];cx.lineWidth=thin?0.6:mil?1.8:1.3;cx.setLineDash(c[2]);cx.stroke();cx.setLineDash([]);cx.globalAlpha=1;
       if(s>=(EU?420:260)){const al=(x,g)=>x>=90000?'UNL':Math.round(x)+(g?' m GND':' m');labs.push({t:z.n.replace(/\s*\(HX\)/,''),t2:(z.f?al(z.f,z.fa):'GND')+'–'+al(z.c,z.ca),x:this.X((f.b[2]+f.b[3])/2),y:this.Yq((f.b[0]+f.b[1])/2),p:EU?(mil?5:16):mil?1:6,col:mil?'#b3261e':'#2348b0',font:'600 11px system-ui,sans-serif'})}}
     /* Overlays */
-    if(this.ov.cells)for(const c of this.ov.cells){const x0=this.X(c.lon-c.dlon/2),x1=this.X(c.lon+c.dlon/2),y0=this.Y(c.lat+c.dlat/2),y1=this.Y(c.lat-c.dlat/2);cx.fillStyle=c.color;cx.fillRect(x0,y0,x1-x0+0.5,y1-y0+0.5)}
+    if(WX&&this.ov.cells)for(const c of this.ov.cells){const x0=this.X(c.lon-c.dlon/2),x1=this.X(c.lon+c.dlon/2),y0=this.Y(c.lat+c.dlat/2),y1=this.Y(c.lat-c.dlat/2);cx.fillStyle=c.color;cx.fillRect(x0,y0,x1-x0+0.5,y1-y0+0.5)}
     if(this.ov.circle){const o=this.ov.circle,x=this.X(o.lon),y=this.Y(o.lat),ry=Math.abs(this.Y(o.lat+o.km/111)-y),rx=Math.abs(this.X(o.lon+o.km/111/Math.cos(o.lat*Math.PI/180))-x);cx.setLineDash([7,5]);cx.strokeStyle=dk?'#ddd':'#333';cx.lineWidth=1.3;cx.beginPath();cx.ellipse(x,y,rx,ry,0,0,7);cx.stroke();cx.setLineDash([])}
     /* Windpfeile (Luftfahrt): Schaft zeigt dorthin, woher der Wind kommt; kurzer Strich 5 kt, langer 10 kt, Dreieck 50 kt */
-    if(this.ov.barbs){const seen=new Set(),gp=this.ov.barbGap||44;for(const b of this.ov.barbs){const x=this.X(b.lon),y=this.Y(b.lat);if(x<-10||y<-10||x>W+10||y>H+10||b.sp==null||b.dir==null)continue;const key=Math.round(x/gp)+'|'+Math.round(y/gp);if(seen.has(key))continue;seen.add(key);
+    if(WX&&this.ov.barbs){const seen=new Set(),gp=this.ov.barbGap||44;for(const b of this.ov.barbs){const x=this.X(b.lon),y=this.Y(b.lat);if(x<-10||y<-10||x>W+10||y>H+10||b.sp==null||b.dir==null)continue;const key=Math.round(x/gp)+'|'+Math.round(y/gp);if(seen.has(key))continue;seen.add(key);
         let kt=Math.round(b.sp/1.852/5)*5;const col=b.sp>=90?'#c0392b':b.sp>=50?'#d9641a':dk?'#e8eef4':'#1d2733';cx.save();cx.translate(x,y);cx.strokeStyle=col;cx.fillStyle=col;cx.lineWidth=1.5;cx.lineCap='round';
         if(kt<5){cx.beginPath();cx.arc(0,0,3.2,0,7);cx.stroke();cx.restore();continue}
         cx.rotate(b.dir*Math.PI/180);const Ln=22;cx.beginPath();cx.moveTo(0,0);cx.lineTo(0,-Ln);cx.stroke();cx.beginPath();cx.arc(0,0,1.6,0,7);cx.fill();let yy=-Ln;
@@ -313,7 +340,7 @@ class VMap{
         while(kt>=10){cx.beginPath();cx.moveTo(0,yy);cx.lineTo(9,yy-3.5);cx.stroke();yy+=3.6;kt-=10}
         if(kt>=5){if(yy===-Ln)yy+=3.6;cx.beginPath();cx.moveTo(0,yy);cx.lineTo(4.8,yy-1.9);cx.stroke()}
         cx.restore()}}
-    for(const l of this.ov.lines||[]){const p=l.pts;if(!p||p.length<2)continue;const w=l.width||3;
+    for(const l of this.ov.lines||[]){const p=l.pts;if(!p||p.length<2)continue;if(l.iso?!WX:!LON('route'))continue;const w=l.width||3;
       if(l.iso){cx.beginPath();p.forEach((q,i)=>{const x=this.X(q.lon),y=this.Y(q.lat);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.strokeStyle=l.color;cx.globalAlpha=dk?0.95:0.8;cx.lineWidth=l.width||1.1;cx.lineJoin='round';cx.stroke();cx.globalAlpha=1;
         if(l.isoLabel){let last=-130,acc=0;for(let i=1;i<p.length;i++){const x=this.X(p[i].lon),y=this.Y(p[i].lat);acc+=Math.hypot(x-this.X(p[i-1].lon),y-this.Y(p[i-1].lat));if(acc-last>260&&x>30&&x<W-30&&y>16&&y<H-16){last=acc;labs.push({t:l.isoLabel,x,y:y+4,p:1,center:true,col:l.color,font:'700 11px system-ui,sans-serif'})}}}
         continue}
@@ -324,7 +351,7 @@ class VMap{
       if(l.label){const e=p[p.length-1];labs.push({t:l.label,x:this.X(e.lon)+7,y:this.Y(e.lat)-5,p:2,col:l.color||(dk?'#fff':'#111'),font:'700 12px system-ui,sans-serif',left:true})}
     }
     /* Messstationen (aktuelle Werte): Pfeil = wohin der Wind weht, Farbe nach Ampel-Grenzwerten; ausgedünnt auf ein 30-px-Raster */
-    if(MD.stations&&MD.showSt!==false){const th=MD.stTh||{wGo:8,wNo:15,gGo:15,gNo:25},seen=new Set(),now=Date.now()/1000;
+    if(MD.stations&&MD.showSt!==false&&LON('stn')){const th=MD.stTh||{wGo:8,wNo:15,gGo:15,gNo:25},seen=new Set(),now=Date.now()/1000;
       for(const st of MD.stations){if(st.lat<v.minLat||st.lat>v.maxLat||st.lon<v.minLon||st.lon>v.maxLon||st.wind_mean==null)continue;
         const x=this.X(st.lon),y=this.Y(st.lat),key=Math.round(x/30)+'|'+Math.round(y/30);if(seen.has(key))continue;seen.add(key);
         const old=now-(st.wind_ts||st.ts||0)>3600,g=st.gust,w=st.wind_mean,lv=(g!=null&&g>th.gNo)||w>th.wNo?2:(g!=null&&g>th.gGo)||w>th.wGo?1:0,col=old?'#9aa3af':['#1fa35c','#e0a800','#d93025'][lv];
@@ -333,7 +360,7 @@ class VMap{
         if(!(w<2||st.wind_dir==null))cx.rotate((st.wind_dir+180)*Math.PI/180);
         cx.strokeStyle=dk?'rgba(0,0,0,.7)':'rgba(255,255,255,.9)';cx.lineWidth=4.6;shape();cx.stroke();cx.strokeStyle=col;cx.lineWidth=2.4;shape();cx.stroke();cx.restore();
         if(s>=700)labs.push({t:Math.round(w)+(g!=null?'|'+Math.round(g):'')+(s>=2500?' '+st.name:''),x:x+9,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}}
-    for(const m of this.ov.marks||[]){const x=this.X(m.lon),y=this.Y(m.lat);
+    for(const m of this.ov.marks||[]){if(m.kind==='hl'?!WX:!LON('mark'))continue;const x=this.X(m.lon),y=this.Y(m.lat);
       if(m.kind==='hl'){const c=m.hl==='H'?'#1f5fbf':'#c0392b';cx.font='800 26px system-ui,sans-serif';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle=dk?'rgba(0,0,0,.75)':'rgba(255,255,255,.9)';cx.strokeText(m.hl,x,y+9);cx.fillStyle=c;cx.fillText(m.hl,x,y+9);cx.font='700 12px system-ui,sans-serif';cx.strokeText(m.label,x,y+24);cx.fillText(m.label,x,y+24);cx.textAlign='left';continue}
       cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
       labs.push({t:m.label,x:x+11,y:y+4,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true})}

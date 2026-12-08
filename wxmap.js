@@ -127,7 +127,9 @@ function render(){const el=$('#x-main');if(!el)return;const Fd=F();
       '<div id="x-map" class="vmap wxmap"></div>'+
       '<div class="legend"><span>Windpfeile: Schaft zeigt, woher der Wind kommt · kurzer Strich 5 kt · langer 10 kt · Dreieck 50 kt · ○ windstill</span><span><i class="sw" style="background:rgba(115,125,140,.7)"></i>Wolken</span><span><i class="sw" style="background:rgba(140,200,245,.7)"></i>Regen schwach</span><span><i class="sw" style="background:rgba(20,70,200,.75)"></i>mässig</span><span><i class="sw" style="background:rgba(150,40,170,.8)"></i>stark</span><span><i class="sw" style="background:rgba(190,200,40,.7)"></i>Wind 30</span><span><i class="sw" style="background:rgba(240,160,30,.75)"></i>50</span><span><i class="sw" style="background:rgba(225,70,40,.8)"></i>75 km/h</span><span><i class="sw" style="background:rgba(70,75,85,.8)"></i>Sicht unter 1 km</span><span>Isobaren blau hoch / rot tief · türkis = Nullgradgrenze</span></div>'+
       '<div class="note" id="x-grid"></div><div id="x-info"></div></div>';
-    try{M.map=new window.VMap($('#x-map'),{eu:true});M.map.fit(box200());M.map.onMark=q=>{M.pt={lat:q.lat,lon:q.lon};draw()}}catch(e){M.map=null}}
+    try{M.map=new window.VMap($('#x-map'),{eu:true});M.map.fit(box200());M.map.onMark=q=>{M.pt={lat:q.lat,lon:q.lon};draw()};
+      /* Wetter-Ebenen auch im Einschub der Karte */
+      if(M.map.addLayers)M.map.addLayers(LAYS.filter(l=>LINF[l[0]]).map(l=>{const k=l[0];return{k,label:l[1],tip:LINF[k][2],icon:LINF[k][1],get:()=>!!M.lay[k],set:on=>{M.lay[k]=on;const cb=document.querySelector('[data-xlay="'+k+'"]');if(cb)cb.checked=on;if(on&&l[2])need(l[2]);if(on&&k==='radar')radar();draw()}}}))}catch(e){M.map=null}}
   const R=routes();if(M.route&&!R.some(x=>x.s===M.route))M.route='';
   $('#x-route').innerHTML='<option value="">keine</option>'+R.map(x=>'<option value="'+x.s+'"'+(x.s===M.route?' selected':'')+'>'+esc(x.n+' · '+((x.r.title||'').split(' · ').slice(-3).join(' · ')||W.fDH(x.r.t0)))+'</option>').join('');
   $('#x-key').value=M.key;{const xr=$('#x-res');if(xr)xr.value=String(M.res)}

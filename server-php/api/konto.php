@@ -22,7 +22,7 @@ $pwOk = fn($p) => is_string($p) && strlen($p) >= 8 && strlen($p) <= 200;
 $origin = 'https://' . ($_SERVER['HTTP_HOST'] ?? '');
 $planOf = fn($u) => ($adm($u['email']) || !empty($u['team'])) ? 'full' : ((($u['until'] ?? 0) > $now && isset($PLANS[$u['plan'] ?? ''])) ? $u['plan'] : 'std');
 $pub = function ($u) use ($planOf, $PLANS, $PRICES, $adm) { $p = $planOf($u);
-  return ['email' => $u['email'], 'vorname' => $u['vorname'] ?? '', 'name' => $u['name'] ?? '', 'plan' => $p, 'planName' => $PLANS[$p]['name'], 'tabs' => $PLANS[$p]['tabs'], 'until' => $u['until'] ?? 0,
+  return ['email' => $u['email'], 'vorname' => $u['vorname'] ?? '', 'name' => $u['name'] ?? '', 'tel' => $u['tel'] ?? '', 'ort' => $u['ort'] ?? '', 'mails' => ($u['mails'] ?? true) !== false, 'plan' => $p, 'planName' => $PLANS[$p]['name'], 'tabs' => $PLANS[$p]['tabs'], 'until' => $u['until'] ?? 0,
     'team' => !empty($u['team']), 'teamWait' => !empty($u['teamWait']) && empty($u['team']), 'trial' => empty($u['team']) && !empty($u['trial']) && $p !== 'std', 'admin' => $adm($u['email']), 'prices' => $PRICES]; };
 /* Tarif buchen: gleicher bezahlter Tarif verlängert, sonst läuft die Zeit ab heute */
 $grant = function (&$u, $plan, $days, $rec = []) use ($now) { $u['until'] = ((($u['plan'] ?? '') === $plan && empty($u['trial'])) ? max($now, $u['until'] ?? 0) : $now) + $days * 864e5; $u['plan'] = $plan; $u['trial'] = false; $u['pays'][] = array_merge(['at' => $now, 'plan' => $plan, 'days' => $days], $rec); };
@@ -61,7 +61,7 @@ $needMe = function () use ($me) { if (!$me) J(['error' => true, 'code' => 'login
 $remind = function ($force = false) use ($mailReady, $sendMail, $PLANS, $adm, $now, $origin) { if (!$mailReady) return 0; $day = gmdate('Y-m-d'); $c = kv_all('cfg_cron');
   if (!$force && ($c['remind'] ?? '') === $day) return 0; kv_update('cfg_cron', function (&$a) use ($day) { $a['remind'] = $day; }); $n = 0;
   foreach (kv_all('users') as $u) { $un = $u['until'] ?? 0;
-    if (!empty($u['team']) || !empty($u['trial']) || !isset($PLANS[$u['plan'] ?? '']) || $u['plan'] === 'std' || !($un > $now) || $un - $now > 30 * 864e5 || ($u['remFor'] ?? 0) === $un || $adm($u['email'])) continue;
+    if (($u['mails'] ?? true) === false || !empty($u['team']) || !empty($u['trial']) || !isset($PLANS[$u['plan'] ?? '']) || $u['plan'] === 'std' || !($un > $now) || $un - $now > 30 * 864e5 || ($u['remFor'] ?? 0) === $un || $adm($u['email'])) continue;
     $bis = date('d.m.Y', (int)($un / 1000)); $left = (int)ceil(($un - $now) / 864e5);
     if ($sendMail($u['email'], 'Balloon Manager – dein Zugang läuft am ' . $bis . ' ab', 'Hallo ' . ($u['vorname'] ?? '') . "\n\ndein Tarif «" . $PLANS[$u['plan']]['name'] . '» bei Balloon Manager läuft in ' . $left . ($left === 1 ? ' Tag' : ' Tagen') . ' ab, am ' . $bis . ".\n\nEr verlängert sich nicht von selbst. Wenn du weiterfahren willst, verlängerst du hier um ein Jahr – die neue Laufzeit schliesst nahtlos an:\n\n" . $origin . "/abo.html\n\nOhne Verlängerung bleibt dein Konto bestehen und fällt auf die kostenlose Standard-Version (Region, Tragkraft) zurück.\n\nGut Land!\nBalloon Manager")) { $u['remFor'] = $un; user_put($u); $n++; } }
   return $n; };
@@ -78,6 +78,7 @@ case 'auth/register':
   if (!$okMail($email)) J(['error' => true, 'reason' => 'Bitte eine gültige E-Mail-Adresse angeben'], 400);
   if (!$pwOk($pw)) J(['error' => true, 'reason' => 'Passwort mindestens 8 Zeichen'], 400);
   if (empty($B['agb'])) J(['error' => true, 'reason' => 'Bitte die Nutzungsbedingungen akzeptieren'], 400);
+  if (empty($B['mails'])) J(['error' => true, 'reason' => 'Bitte dem Empfang der System-E-Mails zustimmen'], 400);
   if ($tooMany('reg:' . ($_SERVER['REMOTE_ADDR'] ?? 'x'), 10)) J(['error' => true, 'reason' => 'Zu viele Versuche – bitte in 15 Minuten nochmals'], 429);
   /* Das Admin-Konto kann nur anlegen, wer das Passwort kennt, das bei der Einrichtung des Verzeichnisschutzes (api/schutz.php) für diese Adresse gesetzt wurde. */
   if ($adm($email)) { $h = '';
@@ -85,7 +86,7 @@ case 'auth/register':
     if ($h === '' || !password_verify($pw, $h)) J(['error' => true, 'reason' => 'Dieses Konto kann hier nur mit dem Passwort angelegt werden, das du auf der Einrichtungsseite (Verzeichnisschutz) gesetzt hast'], 403); }
   if (user_get($email)) J(['error' => true, 'reason' => 'Diese E-Mail ist schon registriert – bitte anmelden oder Passwort zurücksetzen'], 409);
   $tm = $teamMatch($teamList(), $email); $team = $tm === 'mail'; $td = $team ? 0 : $TRIAL;
-  $u = ['email' => $email, 'vorname' => $vor, 'name' => $name, 'pw' => password_hash($pw, PASSWORD_DEFAULT), 'pv' => 0, 'created' => $now, 'plan' => $td ? 'full' : 'std', 'until' => $td ? $now + $td * 864e5 : 0, 'trial' => $td > 0, 'pays' => [], 'agb' => $now];
+  $u = ['email' => $email, 'vorname' => $vor, 'name' => $name, 'pw' => password_hash($pw, PASSWORD_DEFAULT), 'pv' => 0, 'created' => $now, 'plan' => $td ? 'full' : 'std', 'until' => $td ? $now + $td * 864e5 : 0, 'trial' => $td > 0, 'pays' => [], 'agb' => $now, 'mails' => true, 'mailsAt' => $now];
   if ($team) { $u['team'] = true; $u['teamBy'] = 'list'; }
   if ($tm === 'dom') $u['teamWait'] = true;
   user_put($u); if ($tm === 'dom') $teamAsk($u);
@@ -124,6 +125,20 @@ case 'auth/delete':
   if (!password_verify((string)($B['passwort'] ?? ''), (string)$me['pw'])) J(['error' => true, 'reason' => 'Passwort falsch'], 401);
   $wipe($me['email']); $notify('Konto gelöscht', [trim(($me['vorname'] ?? '') . ' ' . ($me['name'] ?? '')) . ' <' . $me['email'] . '>', 'Vom Nutzer selbst gelöscht, mit allen gespeicherten Fahrten, Nachrechnungen und dem Protokoll.']);
   sess_set(null); J(['ok' => true]);
+
+case 'auth/profile':
+  $needMe(); $u = $me; $t = function ($v, $n) { return mb_substr(trim((string)($v ?? '')), 0, $n); };
+  $vor = $t($B['vorname'] ?? '', 80); $nam = $t($B['name'] ?? '', 80);
+  if ($vor === '' || $nam === '') J(['error' => true, 'reason' => 'Bitte Vorname und Name angeben'], 400);
+  if (!empty($B['neu'])) {
+    if ($tooMany('pw:' . $u['email'], 5)) J(['error' => true, 'reason' => 'Zu viele Versuche – bitte in 15 Minuten nochmals'], 429);
+    if (!password_verify((string)($B['alt'] ?? ''), (string)$u['pw'])) J(['error' => true, 'reason' => 'Bisheriges Passwort falsch'], 401);
+    if (!$pwOk($B['neu'])) J(['error' => true, 'reason' => 'Neues Passwort mindestens 8 Zeichen'], 400);
+    $u['pw'] = password_hash((string)$B['neu'], PASSWORD_DEFAULT); $u['pv'] = ($u['pv'] ?? 0) + 1; }
+  $u['vorname'] = $vor; $u['name'] = $nam; $u['tel'] = $t($B['tel'] ?? '', 40); $u['ort'] = $t($B['ort'] ?? '', 80);
+  if (isset($B['mails']) && is_bool($B['mails']) && $B['mails'] !== (($u['mails'] ?? true) !== false)) { $u['mails'] = $B['mails']; $u['mailsAt'] = $now; }
+  user_put($u); if (!empty($B['neu'])) sess_set($u); $logEv($u['email'], 'Profil geändert', !empty($B['neu']) ? 'mit neuem Passwort' : '');
+  J(['ok' => true, 'me' => $pub($u)]);
 
 case 'auth/logout': sess_set(null); J(['ok' => true]);
 
