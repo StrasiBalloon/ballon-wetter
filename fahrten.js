@@ -88,7 +88,10 @@ async function tvRun(){const t=TV.t;if(!t||TV.busy)return;const A=window.BWA,S=W
 async function tripView(n){const m=/#trip=([a-f0-9]+)/.exec(location.hash);if(!m)return;if(!me()){if((n||0)<10)setTimeout(()=>tripView((n||0)+1),700);return}
   try{const j=await(await fetch('/api/trips',{cache:'no-store'})).json(),t=(j.trips||[]).find(x=>x.id===m[1]);let ov=$('#tripview');if(!ov){ov=document.createElement('div');ov.id='tripview';ov.style.cssText='position:fixed;inset:0;z-index:9000;overflow:auto;background:var(--bg,#f2f6fa);padding:10px';document.body.appendChild(ov)}
     if(!t){ov.innerHTML='<div class="card"><h2>Fahrt nicht gefunden</h2><p class="note">Sie wurde gelöscht oder ist abgelaufen.</p><a class="btnlink" href="fahrten.html">← Meine Fahrten</a></div>';return}
-    TV.t=t;TV.msg='';tvDraw()}catch(e){}}
+    TV.t=t;TV.msg='';tvDraw();
+    /* neuer Wetterlauf seit der letzten Fassung (älter als 3 Stunden): beim Öffnen von selbst neu rechnen und neu bewerten */
+    {const vs=t.vers||[],at=Math.max(t.last||0,vs.length?vs[vs.length-1].at:t.created||0);TV.auto=TV.auto||{};
+      if(!TV.auto[t.id]&&t.kind==='alpen'&&t.t0>Date.now()&&Date.now()-at>3*36e5&&window.BWA){TV.auto[t.id]=1;setTimeout(tvRun,400)}}}catch(e){}}
 setTimeout(()=>tripView(0),1200);window.addEventListener('hashchange',()=>tripView(0));
 window.BWT={save,nachSave,sumOf,L,apply,compare,tripView,TV};
 })();

@@ -100,6 +100,8 @@ async function run(){W.newAct&&W.newAct('alpen');
         r.end={lat:e.lat,lon:e.lon,t:tD};r.dflown=d2;r.far=1;r.dur=tD-r.t0;r.sunSet=ssE;r.path=r.path.slice(0,j+1).concat(tail,[{lat:e.lat,lon:e.lon,alt:g,t:tD,desc:true,u:0,v:0}]);
         r.warns=r.warns.concat(L.warns||[]).filter((x,i,A2)=>A2.indexOf(x)===i);r.maxAlt=Math.max(r.maxAlt||0,L.maxAlt||0);
         let sea=0;for(let k=1;k<tail.length;k++)if(window.FAR.isLand&&FAR.isLand(tail[k].lat,tail[k].lon)===false)sea+=B.dist(tail[k-1].lat,tail[k-1].lon,tail[k].lat,tail[k].lon);r.seaKm=sea}}}
+    /* Küstenregel: liegt der Landeort näher als 10 km an der Küste (oder über Meer), die Fahrt kürzen – Landung am letzten Punkt der Bahn, der die Regel einhält */
+    for(const r of res)if(r.ok)coastCut(r,plain);
     /* Wetter am Landeort (Nebel, Bodenwind): ein gebündelter Abruf je 8 Punkte */
     A.msg='Lade Nebel- und Bodenwinddaten für die Landeorte …';render();
     const pts=[];for(const r of res)if(r.ok){const la=+r.end.lat.toFixed(1),lo=+r.end.lon.toFixed(1);if(!pts.some(p=>p[0]===la&&p[1]===lo))pts.push([la,lo])}
@@ -110,6 +112,14 @@ async function run(){W.newAct&&W.newAct('alpen');
   }catch(e){A.msg='';A.err=e&&e.code?W.errText(e):(e&&e.message)||String(e)}
   A.busy=false;render();
 }
+function coastCut(r,plain){
+  if(!(r.end&&r.path&&r.path.length>2&&window.FAR&&FAR.nearSea&&FAR.nearSea(r.end.lat,r.end.lon)))return false;
+  const p=r.path,flat=n=>(plain&&plain.isFlat(n.lat,n.lon))||(r.far&&southOf(n.lat,n.lon)&&(B.elev(n.lat,n.lon,false)||0)<=(+P.flatMax||600));
+  let k=-1;for(let i=p.length-1;i>0;i--){const n=p[i];if(n.desc)continue;if(FAR.isLand(n.lat,n.lon)===false||FAR.nearSea(n.lat,n.lon)||!flat(n))continue;k=i;break}
+  if(k<1)return false;const n=p[k],g=B.elev(n.lat,n.lon,false)||0,tD=n.t+Math.max(60,(n.alt-g)/Math.max(0.5,P.desc||2.5))*1000,e0=r.end;
+  r.path=p.slice(0,k+1).concat([{lat:n.lat,lon:n.lon,alt:g,t:tD,desc:true,u:0,v:0}]);r.end={lat:n.lat,lon:n.lon,t:tD};r.dflown=B.dist(r.site.lat,r.site.lon,n.lat,n.lon);r.dur=tD-r.t0;r.sunSet=B.sunTimes(tD,n.lat,n.lon).set;
+  r.maxAlt=Math.max(...r.path.map(q=>q.alt||0));r.coastCut=Math.round(B.dist(e0.lat,e0.lon,n.lat,n.lon));
+  let sea=0;for(let i=1;i<r.path.length;i++)if(FAR.isLand(r.path[i].lat,r.path[i].lon)===false)sea+=B.dist(r.path[i-1].lat,r.path[i-1].lon,r.path[i].lat,r.path[i].lon);r.seaKm=sea;return true}
 function judge(r){
   r.wx=null;r.lv=2;r.notes=[];
   if(!r.ok){r.notes.push(r.why);return}
@@ -123,6 +133,7 @@ function judge(r){
   if(r.sv){if(r.sv.lv)up(r.sv.lv,'Start '+r.site.n.split(' (')[0]+': '+r.sv.why.join(', '))}else up(1,'Wetter am Startort nicht geladen');
   if(r.warns.length)up(1,r.warns.length+' Freigabe-/Warnzone'+(r.warns.length>1?'n':'')+' berührt');
   if(r.pastData)up(1,'Fahrt reicht über das Prognoseende');
+  if(r.coastCut!=null)up(0,'Fahrt gekürzt'+(r.coastCut?', Landung '+r.coastCut+' km früher':'')+': mindestens '+FAR.COAST_KM+' km vor der Küste');
   if(r.end&&window.FAR&&FAR.nearSea&&FAR.nearSea(r.end.lat,r.end.lon))up(2,'Landeort näher als '+FAR.COAST_KM+' km an der Küste');
   if(r.seaKm>=5)up(1,'Strecke über Meer ('+Math.round(r.seaKm)+' km)');
   if(A.foehn){const d=foehnAt(r.t0,r.end?r.end.t:r.t0+6*36e5);if(d!=null){r.foehn=d;const a2=Math.abs(d),kind=d>0?'Südföhn':'Nordföhn';
@@ -301,6 +312,6 @@ const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegi
 async function tabLoad(id){const T=TABPRE[id];if(!T||TABDONE[T[0]])return;TABDONE[T[0]]=1;
   if(T[0]==='Region')return T[1]();
   try{if(!await W.proxyOK())return;W.stat('Lade Wetter: '+T[0]+' …');await T[1]();W.stat(T[0]+': Wetter geladen.')}catch(e){TABDONE[T[0]]=0}}
-window.BWA={southOf,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad};
+window.BWA={southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
