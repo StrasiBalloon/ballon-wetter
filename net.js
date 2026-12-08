@@ -48,31 +48,55 @@ function classify(url){
 }
 const RUN=new Map(),LOG=[];let seq=0,burst=0,done=0,bad=0,tm=0,hideT=0;
 function el(){return typeof document!=='undefined'&&document.querySelector?document.querySelector('#net'):null}
-/* Ladeanzeige als kleine Ballonfahrt: Start links, Steigen, Fahrt über die Hügel, Landung beim Zielkreuz rechts.
-   Der Ballon steht dort, wo der Ladevorgang ist; die gefahrene Strecke ist durchgezogen, der Rest gestrichelt. Einzelheiten nur im Tooltip. */
-const BALL='<svg class="rwb" viewBox="0 0 18 25" aria-hidden="true"><defs><linearGradient id="rwg" x1="0" x2="1"><stop offset="0" stop-color="#0a6fb0"/><stop offset=".45" stop-color="#33b4f2"/><stop offset="1" stop-color="#075a90"/></linearGradient></defs>'+
-  '<path d="M9 1c4.300 0 7.500 3.200 7.500 7.100 0 3.600-2.800 6.100-4.800 8.500H6.300C4.300 14.200 1.500 11.700 1.500 8.100 1.500 4.200 4.700 1 9 1z" fill="url(#rwg)"/><path d="M9 1c1.600 0 2.800 3.200 2.800 7.100 0 3.600-1 6.100-1.800 8.500H8C7.200 14.200 6.200 11.700 6.200 8.100 6.200 4.200 7.400 1 9 1z" fill="#fff" opacity=".9"/><path d="M9 1c.5 0 .9 3.200.9 7.100 0 3.600-.3 6.100-.5 8.500h-.8c-.2-2.400-.5-4.900-.5-8.500C8.100 4.200 8.500 1 9 1z" fill="#e23b2e"/>'+
+/* ---------- Ladeanzeige: eine kleine Wettkampffahrt, immer an derselben Stelle oben ----------
+   Bei jedem Laden und bei jeder Rechnung fährt ein Ballon eine zufällig gewählte Aufgabe aus dem Wettkampf-Regelwerk (20 Stück):
+   Zielkreuze, Wertungsgebiete, Hase, 3D-Ring. An jedem Ziel fällt ein Marker – mal genau, mal daneben. Kein Text; Einzelheiten nur im Tooltip. */
+const balloon=(cls,a,b,c)=>'<svg class="'+cls+'" viewBox="0 0 18 25" aria-hidden="true"><path d="M9 1c4.300 0 7.500 3.200 7.500 7.100 0 3.600-2.800 6.100-4.800 8.500H6.300C4.300 14.200 1.500 11.700 1.500 8.100 1.500 4.200 4.700 1 9 1z" fill="'+a+'"/><path d="M9 1c1.600 0 2.800 3.200 2.800 7.100 0 3.600-1 6.100-1.800 8.500H8C7.200 14.200 6.200 11.700 6.200 8.100 6.200 4.200 7.400 1 9 1z" fill="'+b+'" opacity=".92"/><path d="M9 1c.5 0 .9 3.200.9 7.100 0 3.600-.3 6.100-.5 8.500h-.8c-.2-2.400-.5-4.900-.5-8.500C8.100 4.200 8.500 1 9 1z" fill="'+c+'"/>'+
   '<path d="M6.600 16.800l.8 2.600M11.400 16.800l-.8 2.600" stroke="#3b2a18" stroke-width=".55"/><rect x="7.100" y="19.200" width="3.800" height="3" rx=".6" fill="#8a5a2b" stroke="#5c3a17" stroke-width=".45"/></svg>';
-/* Bahn der Fahrt im Kasten 0–100 × 0–40 (kubische Kurve): Start am Boden, Scheitel oben, Landung am Boden */
-const BF=[[4,36],[26,13],[66,13],[94,36]],bfP=t=>{const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;return[a*BF[0][0]+b*BF[1][0]+c*BF[2][0]+d*BF[3][0],a*BF[0][1]+b*BF[1][1]+c*BF[2][1]+d*BF[3][1]]};
+const COLS=[['#0a78c2','#ffffff','#e23b2e'],['#d8342b','#ffd23f','#1b4e9b'],['#1f9d55','#ffffff','#f2b01e'],['#6b3fa0','#ffd23f','#ffffff'],['#f28c1e','#ffffff','#1b4e9b']];
+/* Aufgaben: x = Zielkreuze, area = Wertungsgebiete, drop = Markerabwürfe (ohne Angabe: an jedem Kreuz), jeweils als Anteil der Fahrt */
+const TASKS=[['JDG','Judge Declared Goal – vom Wettkampfleiter gesetztes Ziel',{x:[.62]}],['PDG','Pilot Declared Goal – selbst gewähltes Ziel',{x:[.74]}],['HWZ','Hesitation Waltz – eines von mehreren Zielen',{x:[.42,.6,.8],one:1}],
+  ['FIN','Fly In – eigener Startplatz, Ziel anfahren',{x:[.88],low:1}],['FON','Fly On – nach dem ersten Marker ein neues Ziel',{x:[.38,.8]}],['HNH','Hare and Hounds – dem Hasen folgen',{x:[.86],hare:1}],
+  ['WSD','Watership Down – zum Startplatz des Hasen und ihm nach',{x:[.3,.86],hare:1}],['GBM','Gordon Bennett Memorial – Marker im Wertungsgebiet nahe am Ziel',{x:[.72],area:[[.6,.84]]}],
+  ['CRT','Calculated Rate of Approach – Wertungsgebiete mit Zeitfenstern',{x:[.75],area:[[.5,.6],[.62,.72],[.74,.84]]}],['RTA','Race to an Area – so schnell wie möglich ins Gebiet',{x:[],area:[[.76,.92]],drop:[.8]}],
+  ['ELB','Elbow – grösste Richtungsänderung',{x:[],drop:[.2,.5,.84],kink:1}],['LRN','Land Run – grösstes Dreieck',{x:[],drop:[.2,.52,.86]}],['MDT','Minimum Distance – kürzeste Strecke nach Mindestzeit',{x:[],area:[[.3,.6]],drop:[.34]}],
+  ['SFL','Shortest Flight – kürzeste Fahrt ins Wertungsgebiet',{x:[],area:[[.4,.7]],drop:[.43]}],['MDD','Minimum Distance Double Drop – zwei Marker, zwei Gebiete, kleinster Abstand',{x:[],area:[[.3,.48],[.52,.7]],drop:[.46,.54]}],
+  ['XDT','Maximum Distance Time – weiteste Strecke in der Zeit',{x:[],drop:[.9],low:1}],['XDI','Maximum Distance – weiteste Strecke im Gebiet',{x:[],area:[[.3,.9]],drop:[.88]}],
+  ['XDD','Maximum Distance Double Drop – zwei Marker möglichst weit auseinander',{x:[],area:[[.2,.4],[.66,.86]],drop:[.22,.84]}],['ANG','Angle – grösste Abweichung von der Sollrichtung',{x:[],drop:[.3,.8],kink:1}],
+  ['3DT','3D Shape Task – längster Weg durch die Figur am Himmel',{x:[],drop:[],ring:.5}]];
+const SKY=['linear-gradient(180deg,#2f6fb8 0,#6fa9dc 45%,#f6d9b0 78%,#f9c98f 100%)','linear-gradient(180deg,#3d86cf 0,#8fc3ee 55%,#dff0fb 100%)','linear-gradient(180deg,#2b4f8f 0,#7d7fb6 42%,#f1a98a 76%,#f8c27c 100%)'];
+const CURV={n:[[4,36],[26,13],[66,13],[94,36]],low:[[4,36],[28,21],[64,21],[94,36]],kink:[[4,36],[34,4],[50,30],[94,36]]};
+let BF=CURV.n;const bfP=t=>{const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;return[a*BF[0][0]+b*BF[1][0]+c*BF[2][0]+d*BF[3][0],a*BF[0][1]+b*BF[1][1]+c*BF[2][1]+d*BF[3][1]]};
 const bfL=(a,b)=>{let s='';for(let i=0;i<=24;i++){const q=bfP(a+(b-a)*i/24);s+=(i?' L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)}return s};
-const SCENE='<i class="bfc a"></i><i class="bfc b"></i><svg class="bfs" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">'+
-  '<path d="M0 30 C10 24 18 27 27 25 S44 20 55 26 S74 22 84 25 S96 27 100 24 V40 H0z" fill="#7fa7a0" opacity=".7"/><path d="M0 34 C12 29 22 33 34 31 S56 28 68 33 S88 30 100 32 V40 H0z" fill="#4f8a4a"/><path d="M0 37 C20 34 40 38 60 36 S90 35 100 37 V40 H0z" fill="#3c7438"/>'+
-  '<path class="bft" d="'+bfL(0,1)+'" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.300" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><path class="bfd" d="" fill="none" stroke="#fff" stroke-width="1.700" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>'+
-  '<svg class="bfx" viewBox="0 0 15 8" aria-hidden="true"><path d="M1 1l13 6M14 1L1 7" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/></svg>';
-function bar(e,pc,cls,tip){e.hidden=false;e.className=cls+' bflight';if(!e.setAttribute||!e.querySelector){e.textContent=tip;return}e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
-  let d=e.querySelector('.bfd');if(!d){e.innerHTML=SCENE+BALL;d=e.querySelector('.bfd')}const t=Math.max(0,Math.min(1,pc/100)),q=bfP(t),b=e.querySelector('.rwb');d.setAttribute('d',bfL(0,t));d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':'#fff');
-  if(b){b.style.left=q[0]+'%';b.style.top=(q[1]/40*100)+'%'}e.title=tip}
-/* dieselbe Ballonfahrt als Fortschritt einer Rechnung in den Reitern: kein Text, die Meldung steht nur im Tooltip.
-   Fortschritt aus «x von y» in der Meldung, sonst langsam nach der verstrichenen Zeit. */
-const FL={},fesc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function flight(msg,key){key=key||'x';if(!msg){delete FL[key];return''}const st=FL[key]||(FL[key]={t:Date.now(),pc:4}),m=/(\d+)\s+von\s+(\d+)/.exec(msg);
-  let pc=90*(1-Math.exp(-(Date.now()-st.t)/30000));if(m&&+m[2]>0)pc=Math.max(pc,10+80*Math.min(1,+m[1]/+m[2]));st.pc=pc=Math.max(st.pc,Math.min(96,pc));const t=pc/100,q=bfP(t);
-  return'<div class="bflight inl busy" role="progressbar" aria-valuenow="'+Math.round(pc)+'" aria-label="'+fesc(msg)+'" title="'+fesc(msg)+'">'+SCENE.replace('class="bfd" d=""','class="bfd" d="'+bfL(0,t)+'"')+BALL.replace('class="rwb"','class="rwb" style="left:'+q[0].toFixed(1)+'%;top:'+(q[1]/40*100).toFixed(1)+'%"')+'</div>'}
-function paint(){tm=0;const e=el();if(!e)return;
-  if(!RUN.size){if(!burst){e.hidden=true;return}
+const rnd=(a,b)=>a+Math.random()*(b-a);let SC=null,lastTask=-1;
+function newScene(e){let k;do{k=Math.floor(Math.random()*TASKS.length)}while(k===lastTask);lastTask=k;const T=TASKS[k],o=T[2],col=COLS[Math.floor(Math.random()*COLS.length)],flip=Math.random()<.5;
+  BF=CURV[o.kink?'kink':o.low?'low':'n'];let dr=(o.drop||o.x).slice();if(o.one&&dr.length)dr=[dr[Math.floor(Math.random()*dr.length)]];
+  SC={task:T,drops:dr.map(t=>({t,off:Math.random()<.55?rnd(-1,1):(Math.random()<.5?-1:1)*rnd(2,6.5),on:false})),hare:o.hare?rnd(.16,.24):0,curve:BF};
+  let h='<i class="bfc a"></i><i class="bfc b"></i><svg class="bfs" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"'+(flip?' style="transform:scaleX(-1)"':'')+'><path d="M0 30 C10 24 18 27 27 25 S44 20 55 26 S74 22 84 25 S96 27 100 24 V40 H0z" fill="#7fa7a0" opacity=".7"/><path d="M0 34 C12 29 22 33 34 31 S56 28 68 33 S88 30 100 32 V40 H0z" fill="#4f8a4a"/><path d="M0 37 C20 34 40 38 60 36 S90 35 100 37 V40 H0z" fill="#3c7438"/></svg>'+
+    '<svg class="bfs" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="'+bfL(0,1)+'" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.300" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><path class="bfd" d="" fill="none" stroke="#fff" stroke-width="1.700" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>';
+  for(const a of o.area||[]){const x0=bfP(a[0])[0],x1=bfP(a[1])[0];h+='<i class="bfa" style="left:'+x0.toFixed(1)+'%;width:'+(x1-x0).toFixed(1)+'%"></i>'}
+  for(const t of o.x)h+='<svg class="bfx" style="left:'+bfP(t)[0].toFixed(1)+'%" viewBox="0 0 15 8" aria-hidden="true"><path d="M1 1l13 6M14 1L1 7" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/></svg>';
+  if(o.ring!=null){const q=bfP(o.ring);h+='<i class="bfr" style="left:'+q[0].toFixed(1)+'%;top:'+(q[1]/40*100).toFixed(1)+'%"></i>'}
+  if(SC.hare){const hc=COLS[(COLS.indexOf(col)+2)%COLS.length];h+=balloon('rwb rwh',hc[0],hc[1],hc[2])}
+  e.style.background=SKY[Math.floor(Math.random()*SKY.length)];e.innerHTML=h+balloon('rwb rwm',col[0],col[1],col[2])}
+function place(){const e=el();if(!e||!e.style||typeof document==='undefined')return;try{if(e.parentNode!==document.body)document.body.appendChild(e);const n=document.querySelector('#tabs'),r=n&&n.getBoundingClientRect?n.getBoundingClientRect():null;e.style.top=Math.max(8,r&&r.bottom>0?r.bottom+6:8)+'px'}catch(x){}}
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('scroll',()=>{const e=el();if(e&&!e.hidden)place()},{passive:true});
+function bar(e,pc,cls,tip){const was=e.hidden;e.hidden=false;if(!e.setAttribute||!e.querySelector){e.className=cls;e.textContent=tip;return}
+  if(was||!SC||!e.querySelector('.bfd')){newScene(e);place()}BF=SC.curve;e.className=cls+' bflight';e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
+  const t=Math.max(0,Math.min(1,pc/100)),q=bfP(t),d=e.querySelector('.bfd'),b=e.querySelector('.rwm'),hh=e.querySelector('.rwh');d.setAttribute('d',bfL(0,t));d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':'#fff');
+  if(b){b.style.left=q[0].toFixed(1)+'%';b.style.top=(q[1]/40*100).toFixed(1)+'%'}if(hh){const g=bfP(Math.min(1,t+SC.hare));hh.style.left=g[0].toFixed(1)+'%';hh.style.top=(g[1]/40*100).toFixed(1)+'%'}
+  /* Marker abwerfen, sobald der Ballon am Ziel vorbei ist: fällt aus Fahrhöhe, landet genau oder daneben */
+  for(const m of SC.drops)if(!m.on&&t>=m.t){m.on=true;const g=bfP(m.t),x=Math.max(2,Math.min(98,g[0]+m.off)),k=document.createElement('i');k.className='bfm'+(Math.abs(m.off)<=1?' hit':'');k.style.left=x.toFixed(1)+'%';k.style.setProperty('--fall',Math.max(6,(36-g[1])/40*46).toFixed(0)+'px');k.style.setProperty('--dx',(-m.off*2).toFixed(0)+'px');e.appendChild(k)}
+  e.title='Aufgabe '+SC.task[0]+': '+SC.task[1]+'\n'+tip}
+/* Rechnungen in den Reitern melden ihren Stand hierher – angezeigt wird er im selben Balken oben, nicht mehr als Text im Reiter */
+const CALC={};let calcT=0;
+function flight(msg,key){key=key||'x';if(!msg){if(CALC[key]){delete CALC[key];sched()}return''}const st=CALC[key]||(CALC[key]={t:Date.now(),pc:4});st.msg=String(msg);sched();return''}
+function calcPc(){let pc=null,msg='';const now=Date.now();for(const k in CALC){const st=CALC[k];if(now-st.t>15*60000){delete CALC[k];continue}const m=/(\d+)\s+von\s+(\d+)/.exec(st.msg);let p=90*(1-Math.exp(-(now-st.t)/30000));if(m&&+m[2]>0)p=Math.max(p,10+80*Math.min(1,+m[1]/+m[2]));st.pc=Math.max(st.pc,Math.min(96,p));if(pc==null||st.pc<pc){pc=st.pc;msg=st.msg}}return pc==null?null:{pc,msg}}
+function paint(){tm=0;const e=el();if(!e)return;const c=calcPc();clearTimeout(calcT);
+  if(c){clearTimeout(hideT);bar(e,c.pc,'busy',c.msg+(RUN.size?'\nLädt '+(done+1)+' von '+burst:''));calcT=setTimeout(sched,1000);return}
+  if(!RUN.size){if(!burst&&e.hidden)return;
     bar(e,100,bad?'idle bad':'idle','✓ '+done+' Abruf'+(done===1?'':'e')+' geladen'+(bad?' · '+bad+' fehlgeschlagen':''));
-    clearTimeout(hideT);hideT=setTimeout(()=>{if(!RUN.size){burst=done=bad=0;const x=el();if(x){x.hidden=true;x.innerHTML=''}}},bad?4000:1500);return}
+    clearTimeout(hideT);hideT=setTimeout(()=>{if(!RUN.size&&!calcPc()){burst=done=bad=0;const x=el();if(x){x.hidden=true;x.innerHTML=''}}},bad?4000:1900);return}
   clearTimeout(hideT);
   bar(e,Math.max(4,Math.min(97,done/Math.max(1,burst)*100)),'busy'+(bad?' bad':''),'Lädt '+(done+1)+' von '+burst+'\n'+LOG.slice(-15).join('\n'));
 }
