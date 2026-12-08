@@ -2,18 +2,18 @@
    Aufruf: node tools/hilfe.js   Bilder liegen in hilfe/*.jpg */
 const fs=require('fs'),path=require('path'),R=path.join(__dirname,'..');
 const src=fs.readFileSync(path.join(R,'tour.js'),'utf8');const T=new Function(src.slice(src.indexOf('const T={'),src.indexOf('const NAME='))+';return T')();
-const NAME={app:'Überblick',region:'Region',wetter:'Wetterkarte',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',setup:'Einstellungen'};
+const NAME={start:'Erste Fahrt',app:'Überblick',region:'Region',wetter:'Wetterkarte',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',setup:'Einstellungen'};
 const IMG={app:[['app','Kopfzeile mit Ladebalken, Reitern, Sprache und Benutzer-Icon'],['menu','Benutzer-Menü']],region:[['region','Startplatz, Fenster und Tagesübersicht'],['traj','Trajektorien und Karte mit Nebel und Landeraum'],['nebel','Nebel: Startplatz, Nebelstart-Regeln, Startplätze im Umkreis']],
   wetter:[['wetter','Wetterkarte mit Zeitleiste und Ebenen-Knopf']],alpen:[['alpen','Ballon, Startplatz, Eckdaten, Zeitraum und Grosswetterlage']],weit:[['weit','Weitfahrt einstellen'],['replan','Neu planen in der Luft']],eco:[['eco','Eco Flight einstellen']],
   gas:[['gas','Gasballon einstellen']],nach:[['nach','Fahrten wählen und nachrechnen']],lift:[['lift','Tragkraft mit Wetter aus dem Modell']],setup:[['setup','Deine Grenzwerte mit Symbolen']]};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const order=['app','region','wetter','alpen','weit','eco','gas','nach','lift','setup'];
+const order=['start','app','region','wetter','alpen','weit','eco','gas','nach','lift','setup'];
 let toc='',body='';
-for(const k of order){const st=T[k];if(!st)continue;const intro=st.find(x=>!x.s)||{x:''},steps=st.filter(x=>x.s);
+for(const k of order){const st=T[k];if(!st)continue;const intro=st.find(x=>!x.s)||{x:''},steps=st.filter(x=>x!==intro);
   toc+='<a href="#'+k+'">'+NAME[k]+'</a>';
   body+='<section class="mod" id="'+k+'"><h2>'+esc(NAME[k])+'</h2><p class="lead">'+esc(intro.x)+'</p>'+(IMG[k]||[]).map(([f,c])=>'<figure><a href="hilfe/'+f+'.jpg" target="_blank" rel="noopener" title="Bild gross öffnen"><img src="hilfe/'+f+'.jpg" alt="'+esc(c)+'" loading="lazy"></a><figcaption>'+esc(c)+' · antippen für gross</figcaption></figure>').join('')+
     '<ol class="steps">'+steps.map(x=>'<li><b>'+esc(x.t.replace(/^\d+ · /,''))+'</b><span>'+esc(x.x)+'</span></li>').join('')+'</ol>'+
-    (k==='app'?'':'<a class="btn" href="/#'+k+'&tour='+k+'">Tutorial in der App starten</a>')+'</section>'}
+    (k==='app'?'':'<a class="btn" href="/#'+(k==='start'?'region':k)+'&tour='+k+'">'+(k==='start'?'Erste Fahrt in der App starten':'Tutorial in der App starten')+'</a>')+'</section>'}
 const extra=`<section class="mod" id="beobachten"><h2>Fahrt beobachten und Meine Fahrten</h2><p class="lead">Eine gerechnete Fahrt (Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon) kannst du beobachten lassen. Sie wird alle 12 Stunden mit dem neusten Wetter neu gerechnet.</p><ol class="steps"><li><b>Fahrt wählen</b><span>In der Liste eine Fahrt antippen, im Detail «Fahrt beobachten».</span></li><li><b>E-Mail bei Änderung</b><span>Ändert sich Wesentliches (fahrbar, Strecke, Landung, Wetter), kommt eine E-Mail mit Link zum Vergleich alt/neu auf der Karte.</span></li><li><b>Meine Fahrten</b><span>Im Benutzer-Menü: alle beobachteten Fahrten, Archiv, neu rechnen, Überwachung ausschalten.</span></li></ol></section>
 <section class="mod" id="profil"><h2>Mein Profil</h2><p class="lead">Im Benutzer-Menü unter «Mein Profil» änderst du Name, Telefon, Ort und Passwort und schaltest die E-Mail-Benachrichtigungen ein oder aus.</p></section>
 <section class="mod" id="symbole"><h2>Symbole nach ICAO</h2><p class="lead">Wetter erscheint in der App mit den Symbolen der Luftfahrt. Fährst du mit der Maus darüber oder tippst darauf, steht die Bedeutung im Klartext da.</p>

@@ -7,6 +7,7 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}};
 for(const k in T)for(const st of T[k]){if(!st.s)continue;
   for(const id of st.s.match(/#[\w-]+/g)||[]){const x=id.slice(1);ok(new RegExp('id=\\\\?["\']'+x+'\\\\?["\']|id=\\\\?"\'\\+?[^"]*'+x).test(code)||code.includes("'#"+x+"'")||code.includes('id="'+x),'Tour '+k+' «'+st.t+'»: Element '+id+' gibt es in der App nicht mehr')}
   for(const c of st.s.match(/\.[\w-]+/g)||[])ok(code.includes(c.slice(1)),'Tour '+k+' «'+st.t+'»: Klasse '+c+' gibt es nicht mehr');
+  for(const a of st.s.match(/\[data-[\w-]+/g)||[])ok(code.includes(a.slice(1)+'='),'Tour '+k+' «'+st.t+'»: Attribut '+a.slice(1)+' gibt es nicht mehr');
   for(const a of st.s.match(/\[data-tab=([\w-]+)\]/g)||[])ok(code.includes('data-tab="'+a.slice(10,-1)+'"'),'Tour '+k+': Reiter '+a+' fehlt')}
 /* Reiter ohne Tour? */
 for(const m of fs.readFileSync(path.join(R,'index.html'),'utf8').matchAll(/<section id="t-([a-z]+)"/g))if(!['annahmen','log'].includes(m[1]))ok(!!T[m[1]],'Reiter «'+m[1]+'» hat keine Tour');
