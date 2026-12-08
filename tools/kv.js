@@ -14,5 +14,5 @@ function make(env) {
     del: async k => { await call('/values/' + encodeURIComponent(k), { method: 'DELETE' }) } };
 }
 async function mail(to, subject, text, env) { env = env || process.env; if (env.MAIL_OUT) { fs.appendFileSync(env.MAIL_OUT, JSON.stringify({ to, subject, text }) + '\n'); return true } if (!env.RESEND_KEY || !env.MAIL_FROM) return false;
-  try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text }) }); return r.ok } catch (e) { return false } }
+  try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text }) }); if (!r.ok) { let nm = ''; try { nm = String((await r.json()).name || '') } catch (e) {} console.log('E-Mail-Dienst lehnt ab: HTTP ' + r.status + (nm ? ' (' + nm.replace(/[^a-z_]/gi, '').slice(0, 40) + ')' : '')) } return r.ok } catch (e) { console.log('E-Mail-Dienst nicht erreichbar'); return false } }
 module.exports = { make, mail };
