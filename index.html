@@ -110,8 +110,8 @@ header .bt span{color:var(--acc)}
 @media(max-width:640px){#net{order:4;flex-basis:100%;max-width:none}}
 .bflight{position:relative;height:58px;border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#2f6fb8 0,#6fa9dc 45%,#f6d9b0 78%,#f9c98f 100%)}
 .bflight .bfs{position:absolute;inset:0;width:100%;height:100%;display:block}
-.bflight .bfx{position:absolute;bottom:3px;width:15px;height:8px;margin-left:-7.5px}
-.bflight .bfa{position:absolute;bottom:0;height:8px;background:rgba(255,214,64,.5);border:1px dashed rgba(255,255,255,.9);border-bottom:none;border-radius:3px 3px 0 0;box-sizing:border-box}
+.bflight .bfx{position:absolute;bottom:3px;width:15px;height:8px;margin-left:-7.5px;z-index:1;filter:drop-shadow(0 0 1px rgba(0,0,0,.35))}
+.bflight .bfa{position:absolute;bottom:0;height:8px;z-index:1;background:rgba(255,214,64,.5);border:1px dashed rgba(255,255,255,.9);border-bottom:none;border-radius:3px 3px 0 0;box-sizing:border-box}
 .bflight .bfr{position:absolute;width:20px;height:26px;margin:-22px 0 0 -10px;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 6px rgba(255,255,255,.6),inset 0 0 6px rgba(255,255,255,.35)}
 .bflight .bfc{position:absolute;fill:#fff;display:block}.bflight .bfobj{position:absolute;display:block;margin-left:-15px}
 .bflight .bfmem{position:absolute;left:0;right:0;top:5px;text-align:center;font:600 10.5px/1.2 Georgia,'Times New Roman',serif;letter-spacing:.06em;color:#fff7e8;text-shadow:0 1px 2px rgba(20,30,60,.55);pointer-events:none;z-index:1}.bflight .bfsun.soft{width:22px;height:22px;margin-left:-11px;opacity:.85}
