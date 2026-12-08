@@ -417,7 +417,7 @@ function airAlong(r){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};Object.assign(window.BWF,{noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
+const DET={};Object.assign(window.BWF,{weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));
@@ -561,14 +561,20 @@ async function robust(sel){const r=DET[sel],box=$('#rob-'+sel.slice(1));if(!r||!
     '<div class="tw"><table><tr><th>Modell</th><th>Endpunkt</th><th>Distanz</th><th>Abstand zum geplanten Landeort</th></tr><tr><td><b style="color:'+PC+'">Plan</b></td><td>'+placeTxt(le.lat,le.lon)+'</td><td><b>'+Math.round(D0)+' km</b></td><td>–</td></tr>'+
     rows.map(x=>x.err?'<tr><td>'+esc(x.n)+'</td><td colspan="3" class="note">'+esc(x.err)+'</td></tr>':'<tr><td><b style="color:'+x.col+'">'+esc(x.n)+'</b></td><td>'+(x.out?'verlässt das Windfeld':placeTxt(x.e.lat,x.e.lon))+'</td><td>'+Math.round(x.d)+' km</td><td>'+Math.round(x.off)+' km</td></tr>').join('')+'</table></div>'+
     '<div class="box l'+(good===ok.length&&ok.length?0:good>=ok.length/2?1:2)+'">Die Taktik trägt in <b>'+good+' von '+ok.length+'</b> weiteren Modellen (≥ 80 % der Distanz). Auf der Karte gestrichelt.</div>'}
-/* Kleine Karte ohne Hintergrund: Plan und Modellbahnen mit gleichem Steuerplan */
-function robSvg(p,rows,PC){const L=[{n:'Plan',pts:p,col:PC,w:3.2}].concat(rows.filter(x=>x.e&&x.e.pts).map(x=>({n:x.n,pts:x.e.pts,col:x.col,w:2.2,dash:'6 4'})));const all=[].concat(...L.map(l=>l.pts));if(all.length<2)return'';
-  let a=90,b=-90,c=180,d=-180;for(const q of all){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}const k=Math.cos((a+b)/2*Math.PI/180),Wd=640,Hh=300,pd=24,sx=(d-c)*k||0.01,sy=(b-a)||0.01,sc=Math.min((Wd-2*pd)/sx,(Hh-2*pd)/sy);
-  const X=lo=>pd+((lo-c)*k)*sc+((Wd-2*pd)-sx*sc)/2,Y=la=>Hh-pd-(la-a)*sc-((Hh-2*pd)-sy*sc)/2;
-  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;background:rgba(127,142,163,.08);border-radius:8px" role="img" aria-label="Plan und Modellbahnen">';
-  for(const l of L){s+='<polyline fill="none" stroke="'+l.col+'" stroke-width="'+l.w+'"'+(l.dash?' stroke-dasharray="'+l.dash+'"':'')+' stroke-linejoin="round" points="'+l.pts.map(q=>X(q.lon).toFixed(1)+','+Y(q.lat).toFixed(1)).join(' ')+'"/>';const e=l.pts[l.pts.length-1];s+='<circle cx="'+X(e.lon).toFixed(1)+'" cy="'+Y(e.lat).toFixed(1)+'" r="4.5" fill="'+l.col+'"/>'}
+/* Kleine Karte mit OpenTopoMap als Hintergrund (Web-Mercator-Kacheln): Plan und Modellbahnen mit gleichem Steuerplan */
+function robSvg(p,rows,PC){const L=[{n:'Plan',pts:p,col:PC,w:3.4}].concat(rows.filter(x=>x.e&&x.e.pts).map(x=>({n:x.n,pts:x.e.pts,col:x.col,w:2.4,dash:'6 4'})));const all=[].concat(...L.map(l=>l.pts));if(all.length<2)return'';
+  let a=90,b=-90,c=180,d=-180;for(const q of all){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
+  const mx=lo=>(lo+180)/360,my=la=>{const sn=Math.sin(Math.max(-85,Math.min(85,la))*Math.PI/180);return 0.5-Math.log((1+sn)/(1-sn))/(4*Math.PI)};
+  const Wd=640,Hh=340,pd=30,x0=mx(c),y0=my(b),sx=(mx(d)-x0)||1e-6,sy=(my(a)-y0)||1e-6,sc=Math.min((Wd-2*pd)/sx,(Hh-2*pd)/sy,256*Math.pow(2,13));
+  const ox=pd+((Wd-2*pd)-sx*sc)/2-x0*sc,oy=pd+((Hh-2*pd)-sy*sc)/2-y0*sc,X=lo=>ox+mx(lo)*sc,Y=la=>oy+my(la)*sc;
+  const z=Math.max(2,Math.min(15,Math.round(Math.log2(sc/256)))),n=Math.pow(2,z),ts=sc/n;
+  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;background:rgba(127,142,163,.08);border-radius:8px;overflow:hidden" role="img" aria-label="Plan und Modellbahnen auf der Karte">';
+  for(let ty=Math.max(0,Math.floor(-oy/ts));ty<=Math.min(n-1,Math.floor((Hh-oy)/ts));ty++)for(let tx=Math.floor(-ox/ts);tx<=Math.floor((Wd-ox)/ts);tx++){const wx=((tx%n)+n)%n;
+    s+='<image href="https://'+'abc'[(wx+ty)%3]+'.tile.opentopomap.org/'+z+'/'+wx+'/'+ty+'.png" x="'+(ox+tx*ts).toFixed(1)+'" y="'+(oy+ty*ts).toFixed(1)+'" width="'+(ts+0.6).toFixed(1)+'" height="'+(ts+0.6).toFixed(1)+'" preserveAspectRatio="none"/>'}
+  for(const l of L){const pt=l.pts.map(q=>X(q.lon).toFixed(1)+','+Y(q.lat).toFixed(1)).join(' ');s+='<polyline fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="'+(l.w+2.4)+'" stroke-linejoin="round" points="'+pt+'"/><polyline fill="none" stroke="'+l.col+'" stroke-width="'+l.w+'"'+(l.dash?' stroke-dasharray="'+l.dash+'"':'')+' stroke-linejoin="round" points="'+pt+'"/>';const e=l.pts[l.pts.length-1];s+='<circle cx="'+X(e.lon).toFixed(1)+'" cy="'+Y(e.lat).toFixed(1)+'" r="5" fill="'+l.col+'" stroke="#fff" stroke-width="1.5"/>'}
   s+='<circle cx="'+X(p[0].lon).toFixed(1)+'" cy="'+Y(p[0].lat).toFixed(1)+'" r="5.5" fill="#18864b" stroke="#fff" stroke-width="1.5"/>';
-  s+=L.map((l,i)=>'<g transform="translate('+(10+i*150)+','+(Hh-8)+')"><line x1="0" x2="22" y1="-4" y2="-4" stroke="'+l.col+'" stroke-width="3"'+(l.dash?' stroke-dasharray="'+l.dash+'"':'')+'/><text x="27" y="0" font-size="12" fill="currentColor">'+esc(l.n)+'</text></g>').join('');
+  s+='<rect x="0" y="'+(Hh-22)+'" width="'+Wd+'" height="22" fill="#fff" fill-opacity=".85"/>'+L.map((l,i)=>'<g transform="translate('+(10+i*128)+','+(Hh-7)+')"><line x1="0" x2="22" y1="-4" y2="-4" stroke="'+l.col+'" stroke-width="3"'+(l.dash?' stroke-dasharray="'+l.dash+'"':'')+'/><text x="27" y="0" font-size="12" fill="#1b2733">'+esc(l.n)+'</text></g>').join('');
+  s+='<text x="'+(Wd-6)+'" y="12" text-anchor="end" font-size="9" fill="#1b2733" stroke="#fff" stroke-width="2.5" paint-order="stroke">© OpenTopoMap (CC-BY-SA) · © OpenStreetMap</text>';
   return s+'</svg>'}
 /* ---------- Steuerplan: Fahrt in Abschnitte gleicher Höhe zerlegen und für jeden Wechsel prüfen, was er 1 h früher oder später kostet ---------- */
 function planSegs(p){const S=[];
@@ -681,7 +687,7 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   h+='<h3>Vertikalprofil</h3><div class="chartx">'+profSvg(r,wx,air)+'</div>';
   if(wx)try{h+='<h3>Wetter unterwegs</h3><div class="chartx">'+wxSvg(r,wx)+'</div>'}catch(e){}
   try{const F=r.F||fieldFor(sel);if(F)h+=planHtml(r,F)}catch(e){}
-  h+='<div class="row" style="margin:8px 0"><button data-brief="'+sel+'">Fahrtbriefing als PDF</button>'+(sel==='#a-detail'&&window.BWK&&window.BWK.me&&window.BWK.me()&&window.BWK.me().feat?'<button data-tripsave="'+sel+'">Fahrt beobachten</button>':'')+'<button data-wxshow="'+sel+'">Auf der Wetterkarte zeigen</button><button data-crew="'+sel+'">Link für die Crew</button><span class="note" id="crew-'+sel.slice(1)+'"></span></div>';
+  h+='<div class="row" style="margin:8px 0"><button data-brief="'+sel+'">Fahrtbriefing als PDF</button>'+((sel==='#a-detail'||sel==='#e-detail2'||(sel==='#w-detail'&&(SET.far.mode||'weit')==='weit'&&FG.weit.res&&FG.weit.sel!=null))&&window.BWK&&window.BWK.me&&window.BWK.me()&&window.BWK.me().feat?'<button data-tripsave="'+sel+'">Fahrt beobachten</button>':'')+'<button data-wxshow="'+sel+'">Auf der Wetterkarte zeigen</button><button data-crew="'+sel+'">Link für die Crew</button><span class="note" id="crew-'+sel.slice(1)+'"></span></div>';
   if(wx)h+='<div id="rob-'+sel.slice(1)+'"><button data-robust="'+sel+'">Steuerplan mit anderen Modellen prüfen</button> <span class="note">ICON, ECMWF, GFS – zeigt, ob die Taktik auch dort trägt (lädt 3 Windfelder)</span></div>';
   h+='<div id="land-'+sel.slice(1)+'"></div>';
   const hard=air.filter(a=>a.inside&&a.sev==='hard'),inn=air.filter(a=>a.inside);

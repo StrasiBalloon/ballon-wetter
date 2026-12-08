@@ -6,12 +6,15 @@
 if(typeof fetch!=='function'||typeof document==='undefined'||location.protocol==='file:')return;
 const $=s=>document.querySelector(s),W=window.BW,B=window.B,me=()=>window.BWK&&window.BWK.me&&window.BWK.me();
 const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json()};
-const sumOf=r=>({ok:!!r.ok,lv:r.lv==null?2:r.lv,end:r.end?{lat:+r.end.lat.toFixed(4),lon:+r.end.lon.toFixed(4)}:null,dist:Math.round(r.dflown||0),dur:Math.round((r.dur||0)/60000),maxAlt:Math.round(r.maxAlt||0),warns:(r.warns||[]).slice(0,12).map(x=>String(x).slice(0,160))});
+const sumOf=r=>({ok:!!r.ok,lv:r.lv==null?(r.ok?0:2):r.lv,end:r.end?{lat:+r.end.lat.toFixed(4),lon:+r.end.lon.toFixed(4)}:null,dist:Math.round(r.dflown||r.dist||0),dur:Math.round((r.dur||0)/60000),maxAlt:Math.round(r.maxAlt||0),warns:(r.warns||[]).slice(0,12).map(x=>String(x).slice(0,160))});
+/* Arten beobachteter Fahrten: Alpenüberquerung und Weitfahrt (ab Hasle oder eigenem Startplatz) */
+const KIND={alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight'},SELK={'#a-detail':'alpen','#w-detail':'weit','#e-detail2':'eco'},SKEYS=['A','far','eco','th','hot','std','cloud','lift'];
+function pick(kind){if(kind==='eco'){const st=window.BWE&&window.BWE.ST;return st&&st.res&&st.sel!=null?st.res.find(x=>x.i===st.sel):null}if(kind==='weit'){const st=window.BWF&&window.BWF.weitSt&&window.BWF.weitSt();return st&&st.res&&st.sel!=null?st.res[st.sel]:null}const A=window.BWA&&window.BWA.A;return A&&A.res?A.res.find(x=>x.i===A.sel):null}
 async function save(sel){const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.textContent=t};
-  try{if(!me())return say('Bitte zuerst anmelden.');const A=window.BWA&&window.BWA.A,r=A&&A.res&&A.res.find(x=>x.i===A.sel);if(sel!=='#a-detail'||!r||!r.path)return say('Keine Fahrt gewählt.');
-    const S=W.SET,e=r.path[r.path.length-1],d=window.BWF.DETget(sel)||{};
-    const trip={kind:'alpen',title:d.title||('Alpenüberquerung ab '+r.site.n),t0:r.t0,t1:e.t,site:{id:r.site.id,n:r.site.n,lat:r.site.lat,lon:r.site.lon,elev0:r.site.elev0},
-      set:JSON.parse(JSON.stringify({A:S.A,th:S.th,hot:S.hot||null,std:S.std||null,cloud:S.cloud||null,lift:S.lift||null})),sum:sumOf(r),path:window.BWP.enc(r)};
+  try{if(!me())return say('Bitte zuerst anmelden.');const kind=SELK[sel]||'',r=kind?pick(kind):null;if(!r||!r.ok||!r.path||!r.site)return say('Keine Fahrt gewählt.');
+    const S=W.SET,e=r.path[r.path.length-1],d=window.BWF.DETget(sel)||{},set={};SKEYS.forEach(k=>{if((k==='far'&&kind!=='weit')||(k==='eco'&&kind!=='eco'))return;set[k]=S[k]||null});
+    const trip={kind,title:(kind==='alpen'&&d.title)||(KIND[kind]+' ab '+r.site.n),t0:r.t0,t1:(r.end&&r.end.t)||e.t,site:{id:r.site.id,n:r.site.n,lat:r.site.lat,lon:r.site.lon,elev0:r.site.elev0},
+      set:JSON.parse(JSON.stringify(set)),sum:sumOf(r),path:window.BWP.enc(r)};
     say('Speichere …');const j=await post('/api/trips',{action:'save',watch:true,trip});
     if(!j.ok)return say(j.reason||'Speichern nicht möglich');
     if(msg)msg.innerHTML='Die Fahrt wird beobachtet: Sie wird alle 12 Stunden neu gerechnet; bei einer wesentlichen Änderung bekommst du eine E-Mail. <a href="fahrten.html">Meine Fahrten</a>'}
@@ -75,23 +78,31 @@ function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.v
 async function tvRun(){const t=TV.t;if(!t||TV.busy)return;const A=window.BWA,S=W.SET,P=S.A,zd=x=>new Date(x).toLocaleDateString('sv',{timeZone:'Europe/Zurich'}),d=Math.round((Date.parse(zd(t.t0))-Date.parse(zd(Date.now())))/864e5);
   if(d<0||t.t0<Date.now()){TV.msg='Die Startzeit ist vorbei.';return tvDraw()}if(d>7){TV.msg='Der Start liegt noch ausserhalb der Prognose (über 7 Tage) – später nochmals.';return tvDraw()}
   /* mit den Einstellungen der gespeicherten Fahrt rechnen – deine aktuellen Einstellungen danach unverändert zurücklegen */
-  const keys=['th','hot','std','cloud','lift'],keepA=JSON.stringify(P),keep={};keys.forEach(k=>{keep[k]=S[k]===undefined?undefined:JSON.stringify(S[k])});
+  const keep={};SKEYS.forEach(k=>{keep[k]=S[k]===undefined?undefined:JSON.stringify(S[k])});
+  const inPlace=(k,v)=>{if(S[k]&&typeof S[k]==='object'&&v&&typeof v==='object'){for(const q of Object.keys(S[k]))delete S[k][q];Object.assign(S[k],v)}else S[k]=v};
   TV.busy=true;TV.msg='Lade neustes Wetter und rechne neu … das dauert bis zu einer Minute.';tvDraw();let err='';
-  try{Object.assign(P,JSON.parse(JSON.stringify((t.set&&t.set.A)||{})),{when:'day',dayOff:d,days:d+1,sites:[t.site.id]});if(t.site.id==='cust')P.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};
-    keys.forEach(k=>{if(t.set&&t.set[k])S[k]=JSON.parse(JSON.stringify(t.set[k]))});
-    A.A.busy=false;await A.run();if(A.A.err)throw new Error(A.A.err);
-    const step=(+P.step||60)*60000,r=(A.A.res||[]).filter(x=>x.site&&x.site.id===t.site.id&&Math.abs(x.t0-t.t0)<=step/2).sort((x,y)=>Math.abs(x.t0-t.t0)-Math.abs(y.t0-t.t0))[0];
-    const sum=r?sumOf(r):{ok:false,lv:2,end:null,dist:0,dur:0,maxAlt:0,warns:['zu dieser Startzeit ist kein Start mehr möglich']},path=r&&r.path&&r.path.length>1?window.BWP.enc(r):'';
+  try{const ts=t.set||{},day={when:'day',dayOff:d,days:d+1};let res,step;
+    ['th','hot','std','cloud','lift'].forEach(k=>{if(ts[k])S[k]=JSON.parse(JSON.stringify(ts[k]))});
+    if(t.kind==='weit'){const F=S.far;if(ts.A&&ts.A.cat!=null)S.A.cat=ts.A.cat;Object.assign(F,JSON.parse(JSON.stringify(ts.far||{})),day,{mode:'weit'});
+      if(t.site.id==='cust')F.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};else delete F.cust;
+      const st=window.BWF.weitSt();st.busy=false;await window.BWF.runWeit();if(st.err)throw new Error(st.err);res=st.res||[];step=(+F.step||60)*60000}
+    else if(t.kind==='eco'){const E=S.eco,st=window.BWE.ST;Object.assign(E,JSON.parse(JSON.stringify(ts.eco||{})),day,{mode:'days',lat:t.site.lat,lon:t.site.lon,name:t.site.n});
+      st.busy=false;await window.BWE.run();if(st.err)throw new Error(st.err);res=st.res||[];step=(+E.step||60)*60000}
+    else{Object.assign(P,JSON.parse(JSON.stringify(ts.A||{})),day,{sites:[t.site.id]});if(t.site.id==='cust')P.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};
+      A.A.busy=false;await A.run();if(A.A.err)throw new Error(A.A.err);res=(A.A.res||[]).filter(x=>x.site&&x.site.id===t.site.id);step=(+P.step||60)*60000}
+    const r=res.filter(x=>Math.abs(x.t0-t.t0)<=step/2).sort((x,y)=>Math.abs(x.t0-t.t0)-Math.abs(y.t0-t.t0))[0];
+    const sum=r?sumOf(r):{ok:false,lv:2,end:null,dist:0,dur:0,maxAlt:0,warns:['zu dieser Startzeit ist kein Start mehr möglich']},path=r&&r.ok&&r.path&&r.path.length>1?window.BWP.enc(r):'';
+    if(r&&!r.ok&&r.why)sum.warns=[String(r.why).slice(0,160)];
     const j=await post('/api/trips',{action:'update',id:t.id,sum,path,t1:path?r.path[r.path.length-1].t:null});if(!j.ok)throw new Error(j.reason||'Speichern nicht möglich');TV.t=j.trip;TV.msg='Neu gerechnet '+fDT(Date.now())+'.'}
   catch(e){err=W.errText?W.errText(e):String(e&&e.message||e)}
-  finally{for(const k of Object.keys(P))delete P[k];Object.assign(P,JSON.parse(keepA));keys.forEach(k=>{if(keep[k]===undefined)delete S[k];else S[k]=JSON.parse(keep[k])});try{W.saveSet()}catch(e){}TV.busy=false;if(err)TV.msg='Neu rechnen nicht möglich: '+err;tvDraw()}}
+  finally{SKEYS.forEach(k=>{if(keep[k]===undefined)delete S[k];else inPlace(k,JSON.parse(keep[k]))});try{W.saveSet()}catch(e){}TV.busy=false;if(err)TV.msg='Neu rechnen nicht möglich: '+err;tvDraw()}}
 async function tripView(n){const m=/#trip=([a-f0-9]+)/.exec(location.hash);if(!m)return;if(!me()){if((n||0)<10)setTimeout(()=>tripView((n||0)+1),700);return}
   try{const j=await(await fetch('/api/trips',{cache:'no-store'})).json(),t=(j.trips||[]).find(x=>x.id===m[1]);let ov=$('#tripview');if(!ov){ov=document.createElement('div');ov.id='tripview';ov.style.cssText='position:fixed;inset:0;z-index:9000;overflow:auto;background:var(--bg,#f2f6fa);padding:10px';document.body.appendChild(ov)}
     if(!t){ov.innerHTML='<div class="card"><h2>Fahrt nicht gefunden</h2><p class="note">Sie wurde gelöscht oder ist abgelaufen.</p><a class="btnlink" href="fahrten.html">← Meine Fahrten</a></div>';return}
     TV.t=t;TV.msg='';tvDraw();
     /* neuer Wetterlauf seit der letzten Fassung (älter als 3 Stunden): beim Öffnen von selbst neu rechnen und neu bewerten */
     {const vs=t.vers||[],at=Math.max(t.last||0,vs.length?vs[vs.length-1].at:t.created||0);TV.auto=TV.auto||{};
-      if(!TV.auto[t.id]&&t.kind==='alpen'&&t.t0>Date.now()&&Date.now()-at>3*36e5&&window.BWA){TV.auto[t.id]=1;setTimeout(tvRun,400)}}}catch(e){}}
+      if(!TV.auto[t.id]&&KIND[t.kind]&&t.t0>Date.now()&&Date.now()-at>3*36e5&&window.BWA){TV.auto[t.id]=1;setTimeout(tvRun,400)}}}catch(e){}}
 setTimeout(()=>tripView(0),1200);window.addEventListener('hashchange',()=>tripView(0));
-window.BWT={save,nachSave,sumOf,L,apply,compare,tripView,TV};
+window.BWTRIP={save,nachSave,sumOf,L,apply,compare,tripView,TV};
 })();

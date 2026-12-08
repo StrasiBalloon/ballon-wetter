@@ -162,7 +162,8 @@ async function proxyOK(){
   if(ST.proxyP)return ST.proxyP;
   return ST.proxyP=(async()=>{if(MCP||location.protocol==='file:')return null;
     try{const r=await fetch('/api/ping',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();ST.proxy=j&&j.ok?j:null}catch(e){ST.proxy=null}
-    if(ST.proxy&&ST.proxy.mb&&!SET.mbKey)SET.mbKey='@server';return ST.proxy})();
+    /* meteoblue läuft auf dem eigenen Server immer über den dort hinterlegten Schlüssel – kein Eingabefeld, immer abgefragt */
+    if(ST.proxy&&ST.proxy.mb)SET.mbKey='@server';return ST.proxy})();
 }
 /* Abrufbegrenzung (eigene Seite): jede Nutzeraktion (berechnen, Region laden) bekommt eine Kennung. Der Server zählt je Nutzer
    die Aktionen, die wirklich neue Daten holen müssen (nicht aus dem gemeinsamen Speicher): 5 in 10 min, danach Pause oder Spende. */
@@ -514,6 +515,7 @@ async function loadMB(g,force){
 }
 function mbPanel(c){
   const m=c.fd&&c.fd.m.mb,has=!!SET.mbKey;
+  if(ST.proxy)return'';
   return'<details '+(ST.open.mb?'open':'')+' data-open="mb" style="margin-top:8px"><summary>meteoblue als fünftes Modell'+(has?(m&&!m.err?' – aktiv':m?' – '+esc(m.err):''):' – API-Schlüssel eintragen')+'</summary>'+
     '<div class="row" style="margin:6px 0"><label>API-Schlüssel <input id="mbkey" type="password" autocomplete="off" style="width:170px" placeholder="'+(has?'gespeichert (••••)':'meteoblue API-Key')+'"></label>'+
     '<label>Modell <select id="mbdom">'+[['NEMS4','NEMS4 (wie Webseite)'],['','meteoblue-Standard'],['ICOND2','ICON-D2']].map(o=>'<option value="'+o[0]+'"'+((SET.mbDomain==null?'NEMS4':SET.mbDomain)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+
@@ -728,7 +730,7 @@ function outsideBoxOld(){const inC=!!(window.claude&&window.claude.use);
   return'<div class="card"><h2>Datenquellen &amp; API-Schlüssel'+(ST.proxy?' · Zwischenserver aktiv':'')+'</h2>'+(inC?'<div class="row"><label>Abruf im Artefakt über <select id="src2">'+[['parallel','Parallel Search (gratis), bei Überlastung Firecrawl'],['auto','Firecrawl, bei leerem Guthaben Parallel'],['firecrawl','nur Firecrawl']].map(o=>'<option value="'+o[0]+'"'+((SET.src||'parallel')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label></div>':'')+px+
   '<div class="row"><label>Open-Meteo <input id="omkey" type="password" autocomplete="off" placeholder="'+(om?'gespeichert (••••)':'Open-Meteo API-Key (Abo)')+'" style="width:200px"></label><button id="omsave" class="pri">Speichern &amp; laden</button>'+(om?'<button id="omdel">Löschen</button>':'')+'<span class="note">'+omSt+'</span></div>'+
   (inC?'':'<div class="row"><label>Firecrawl <input id="fckey" type="password" autocomplete="off" placeholder="'+(fc?'gespeichert (••••)':'fc-…')+'" style="width:200px"></label><button id="fcsave" class="pri">Speichern &amp; laden</button>'+(fc?'<button id="fcdel">Löschen</button>':'')+'<span class="note">'+fcSt+'</span></div>')+
-  '<div class="row"><label>meteoblue <input id="mbkey2" type="password" autocomplete="off" placeholder="'+(mb?'gespeichert (••••)':'meteoblue API-Key')+'" style="width:200px"></label><button id="mbsave2" class="pri">Speichern &amp; laden</button>'+(mb?'<button id="mbdel2">Löschen</button>':'')+'<span class="note">'+mbSt+'</span></div>'+
+  (ST.proxy?'':'<div class="row"><label>meteoblue <input id="mbkey2" type="password" autocomplete="off" placeholder="'+(mb?'gespeichert (••••)':'meteoblue API-Key')+'" style="width:200px"></label><button id="mbsave2" class="pri">Speichern &amp; laden</button>'+(mb?'<button id="mbdel2">Löschen</button>':'')+'<span class="note">'+mbSt+'</span></div>')+
   '<div class="note">Schlüssel bleiben in diesem Browser.</div></div>'}
 function renderHead(){
   const el=$('#r-head');
@@ -740,7 +742,11 @@ function renderHead(){
   const own=S.g==='Eig'||S.g==='Fav',rank=(a,b)=>a.e.lv-b.e.lv||a.e.start-b.e.start||a.e.wind-b.e.wind,tal=all.filter(x=>own?x.s.id===S.id:x.s.g==='Tal').sort(rank)[0],berg=own?null:all.filter(x=>x.s.g==='Berg').sort(rank)[0];
   const line=x=>fDay(x.e.start)+' '+(x.w==='am'?'Morgen':'Abend')+' '+p2(x.e.hrs[0])+'–'+p2(x.e.hrs[x.e.hrs.length-1]+1)+' Uhr · '+esc(x.s.n);
   let h='';
-  if(tal){h+='<div class="hero l'+tal.e.lv+'"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="note">Bodenwind max. '+Math.round(tal.e.wind)+' km/h, Böen '+Math.round(tal.e.gust)+' km/h, Niederschlag '+tal.e.precip.toFixed(1)+' mm'+(tal.e.why.length?' · '+esc(tal.e.why.join(', ')):' · keine Beanstandung im Modell')+
+  /* hat man unten ein anderes Fenster gewählt, zeigt die Kopfkarte dieses – das beste bleibt als Hinweis mit Knopf darunter */
+  const sel=ST.winPick?all.find(x=>x.s.id===Q.site&&x.d===Q.day&&x.w===Q.win):null;
+  if(sel&&tal&&!(sel.s.id===tal.s.id&&sel.d===tal.d&&sel.w===tal.w)){h+='<div class="hero l'+sel.e.lv+'"><div class="big">Gewähltes Fenster: '+line(sel)+' '+lamp(sel.e.lv)+'</div><div class="note">Bodenwind max. '+Math.round(sel.e.wind)+' km/h, Böen '+Math.round(sel.e.gust)+' km/h, Niederschlag '+sel.e.precip.toFixed(1)+' mm'+(sel.e.why.length?' · '+esc(sel.e.why.join(', ')):' · keine Beanstandung im Modell')+
+      '<br>'+(tal.e.lv<2?'Bestes Fenster: ':'Am wenigsten schlecht: ')+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Bestes Fenster anzeigen</button></div></div>'}
+  else if(tal){h+='<div class="hero l'+tal.e.lv+'"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="note">Bodenwind max. '+Math.round(tal.e.wind)+' km/h, Böen '+Math.round(tal.e.gust)+' km/h, Niederschlag '+tal.e.precip.toFixed(1)+' mm'+(tal.e.why.length?' · '+esc(tal.e.why.join(', ')):' · keine Beanstandung im Modell')+
       (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
   {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+['Tal','Berg','Fav','Eig'].filter(g=>ST.surf.some(s=>s.g===g)).map(g=>'<optgroup label="'+(g==='Tal'?'Raum Hasle / Rüegsau':g==='Berg'?'Berge / Voralpen':g==='Fav'?'Favoriten':'Eigener Startplatz')+'">'+ST.surf.filter(s=>s.g===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
     const wz=Z?Z.wizard('region',[['Ballon',Z.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button class="pri" data-wzgo="0" data-rshow="1">Fenster unten ansehen ↓</button>'):s2;
@@ -911,7 +917,7 @@ function bindRegion(){
     else if(t.dataset.wald){const v=parseFloat(t.value);const i=+t.dataset.wald;if(v===v&&(i===0?(v>45.5&&v<48):(v>5.9&&v<10.6))){SET.wald[+t.dataset.wald]=v;saveSet();ST.fields={};loadRegion()}}
     else if(t.dataset.auto){MD.auto=SET.auto=t.checked;saveSet();if(mapR)mapR.details(false)}});
   el.addEventListener('click',e=>{
-    const w=e.target.closest('.win');if(w){Q.day=+w.dataset.d;Q.win=w.dataset.w;Q.hour=null;renderRegion();return}
+    const w=e.target.closest('.win');if(w){ST.winPick=1;Q.day=+w.dataset.d;Q.win=w.dataset.w;Q.hour=null;renderRegion();return}
     const g=e.target.closest('[data-go]');if(g){const a=g.dataset.go.split('|');Q.site=a[0];Q.day=+a[1];Q.win=a[2];Q.hour=null;renderRegion();ensureSite();$('#r-traj').scrollIntoView({behavior:'smooth',block:'start'});return}
     const r=e.target.closest('tr[data-site]');if(r){Q.site=r.dataset.site;Q.hour=null;renderRegion();ensureSite();return}
     if(e.target.closest('#mbsave')||e.target.closest('#mbdel')){

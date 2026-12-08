@@ -19,7 +19,7 @@ const card=t=>{const past=t.t1<Date.now();return'<div class="trip"><h3>'+esc(t.t
   '<button class="sec" data-a="archive" data-on="'+(t.arch?0:1)+'" data-id="'+t.id+'">'+(t.arch?'Aus dem Archiv nehmen':'Ins Archiv legen')+'</button><button class="sec" data-a="del" data-id="'+t.id+'">Löschen</button></div></div>'};
 async function load(){try{const r=await fetch('/api/trips',{cache:'no-store'});if(r.status===401){location.href='/login.html';return}const j=await r.json();if(!j.trips)return msg(j.reason||'Fehler');
   const a=j.trips.filter(t=>!t.arch),b=j.trips.filter(t=>t.arch);
-  $('#act').innerHTML=a.length?a.map(card).join(''):'<p class="note">Noch keine. In der App eine Alpenüberquerung rechnen, eine Fahrt wählen und «Fahrt beobachten» antippen.</p>';
+  $('#act').innerHTML=a.length?a.map(card).join(''):'<p class="note">Noch keine. In der App eine Alpenüberquerung, Weitfahrt oder einen Eco Flight rechnen, eine Fahrt wählen und «Fahrt beobachten» antippen.</p>';
   $('#arc').innerHTML=b.length?b.map(card).join(''):'<p class="note">Leer.</p>';
   const n=await(await fetch('/api/nach',{cache:'no-store'})).json(),pc=k=>k==null?'–':(k>=1?'+':'')+Math.round((k-1)*100)+' %';
   $('#nach').innerHTML=n.list&&n.list.length?'<table><tr><th>Datum</th><th>Name</th><th>Fahrten</th><th>Windstärke echt gegen Prognose</th><th>Richtung</th><th>Windfehler</th></tr>'+n.list.map(x=>'<tr><td>'+fDT(x.at)+'</td><td>'+esc(x.name)+'</td><td>'+x.tracks.length+'</td><td>'+pc(x.tot&&x.tot.k)+'</td><td>'+(x.tot&&x.tot.dd!=null?(x.tot.dd>0?'+':'')+x.tot.dd+'°':'–')+'</td><td>'+(x.tot&&x.tot.ve!=null?x.tot.ve+' km/h':'–')+'</td></tr>').join('')+'</table>':'<p class="note">Noch keine.</p>'}catch(e){msg('Server nicht erreichbar')}}

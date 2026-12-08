@@ -98,7 +98,7 @@ async function run(){if(N.busy)return;N.busy=true;N.err='';N.res=null;N.sel=null
     if(isFinite(tot.k)&&isFinite(tot.dd)){const c={k:tot.k,dd:tot.dd};for(const r of out)r.rpc=replay(F,r.tr,c)}
     render();
     /* eigene Spuren: Vergleichswerte automatisch auf dem Server ablegen (Grundlage für das Strasi-Lernmodell) */
-    if(N.src!=='gbr'&&window.BWT&&window.BWT.nachSave)window.BWT.nachSave(N.res,N.model);
+    if(N.src!=='gbr'&&window.BWTRIP&&window.BWTRIP.nachSave)window.BWTRIP.nachSave(N.res,N.model);
     for(const r of out){N.msg='Optimum der Rechnung für '+r.tr.id+' …';render();await yieldUI();try{r.opt=await optimum(F,r.tr,gas)}catch(e){r.opt={ok:false,why:String(e.message||e)}}}
     N.msg='';
   }catch(e){N.err=W.errText?W.errText(e):String(e&&e.message||e);N.msg=''}

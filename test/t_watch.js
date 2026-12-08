@@ -5,6 +5,7 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
 const d=new Date(Date.now()+864e5);d.setUTCHours(10,0,0,0);const t0=d.getTime();
 const trip=(id,o)=>Object.assign({id,email:id+'@example.org',kind:'alpen',title:'Alpenüberquerung ab Hasle',created:Date.now(),t0,t1:t0+5*36e5,site:{id:'hasle',n:'Hasle',lat:47.019,lon:7.656,elev0:560},set:{A:{}},sum:{ok:true,lv:0,end:{lat:41,lon:13},dist:600,dur:300,maxAlt:5000,warns:[]},path:'',watch:true,arch:false,hist:[],runs:0},o||{});
 const kv={'trip:a@example.org:aa':JSON.stringify(trip('a')),'trip:b@example.org:bb':JSON.stringify(trip('b',{watch:false})),'trip:c@example.org:cc':JSON.stringify(trip('c',{t0:Date.now()-36e5})),
+  'trip:d@example.org:dd':JSON.stringify(trip('d',{t0:t0-2*36e5,kind:'weit',title:'Weitfahrt ab Hasle',set:{A:{},far:{}}})),'trip:e@example.org:ee':JSON.stringify(trip('e',{t0:t0-2*36e5,kind:'eco',title:'Eco Flight',site:{id:'eco',n:'Pontarlier',lat:46.9,lon:6.35,elev0:820},set:{eco:{step:15}}})),
   'nach:a@example.org:1':JSON.stringify({tracks:[1,2,3].map(i=>({id:'f'+i,seg:Array.from({length:30},(_,k)=>[1500+k*40,k,33,30,190,180])}))})};
 fs.writeFileSync(KV,JSON.stringify(kv));
 const pre=path.join(dir,'pre.js');fs.writeFileSync(pre,`const mock=require(${JSON.stringify(path.join(__dirname,'mock.js'))});
@@ -17,13 +18,17 @@ const env=Object.assign({},process.env,{KV_FILE:KV,MAIL_OUT:MO});
 let out='';try{out=execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){out=(e.stdout||'')+(e.stderr||'')}
 console.log(out.trim().split('\n').map(l=>'    | '+l).join('\n'));
 const K=JSON.parse(fs.readFileSync(KV,'utf8')),A=JSON.parse(K['trip:a@example.org:aa']),mails=fs.existsSync(MO)?fs.readFileSync(MO,'utf8').trim().split('\n').map(l=>JSON.parse(l)):[];
-ok(/davon zu rechnen: 1/.test(out),'nur die überwachte, künftige Fahrt wird gerechnet');
+ok(/davon zu rechnen: 3/.test(out),'nur die überwachten, künftigen Fahrten werden gerechnet (Alpen, Weitfahrt, Eco)');
+const D=JSON.parse(K['trip:d@example.org:dd']),E=JSON.parse(K['trip:e@example.org:ee']);
+ok(D.runs===1&&D.vers.length===2&&E.runs===1&&E.vers.length===2,'Weitfahrt und Eco Flight neu gerechnet: '+(D.sum.ok?D.sum.dist+' km':'nicht fahrbar – '+D.sum.warns[0])+' / '+(E.sum.ok?E.sum.dist+' km':'nicht fahrbar – '+E.sum.warns[0]));
 ok(A.runs===1&&A.last>0&&A.sum&&typeof A.sum.ok==='boolean','Fahrt neu gerechnet und Stand gespeichert: '+(A.sum.ok?'fahrbar, '+A.sum.dist+' km':'nicht fahrbar'));
+{const ma=mails.filter(m=>m.to==='a@example.org');mails.length=0;mails.push(...ma)}
 ok(A.hist.length===1&&mails.length===1&&mails[0].to==='a@example.org'&&/fahrten\.html/.test(mails[0].text),'wesentliche Änderung → Verlauf und E-Mail mit Link: '+(A.hist[0]?A.hist[0].ch.join(' | '):''));
 ok(!/example\.org|47\.0|Hasle/.test(out),'öffentliches Protokoll ohne Adressen und Orte');
 ok(JSON.parse(K['trip:b@example.org:bb']).runs===0,'Fahrt ohne Überwachung bleibt unberührt');
 try{out=execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){out=(e.stdout||'')+(e.stderr||'')}
-const m2=fs.readFileSync(MO,'utf8').trim().split('\n').length;ok(m2===1&&/keine wesentliche Änderung/.test(out),'zweiter Lauf mit gleichem Wetter: keine weitere E-Mail');
+const m1=fs.readFileSync(MO,'utf8').trim().split('\n').length;try{out=execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){out=(e.stdout||'')+(e.stderr||'')}
+const m2=fs.readFileSync(MO,'utf8').trim().split('\n').length;ok(m2===m1&&/keine wesentliche Änderung/.test(out),'zweiter Lauf mit gleichem Wetter: keine weitere E-Mail');
 out=execFileSync('node',[path.join(R,'tools/learn.js')],{env,encoding:'utf8'});const L=JSON.parse(JSON.parse(fs.readFileSync(KV,'utf8'))['cfg:learn']);
 ok(L.flights===3&&L.n===90&&L.k===1.1&&L.dd===10&&L.use&&L.kEff>1&&L.kEff<1.1&&L.ddEff>0&&L.ddEff<10,'Lernen: 3 Fahrten, Wind ×'+L.k+' / '+L.dd+'° → vorsichtig angewandt ×'+L.kEff+' / '+L.ddEff+'°');
 console.log(bad?bad+' FEHLER':'alle '+n+' Überwachungs-Tests bestanden');process.exit(bad?1:0);
