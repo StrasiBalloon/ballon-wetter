@@ -72,6 +72,17 @@ const BLASER='<svg class="rwb rwm" viewBox="0 0 18 25" aria-hidden="true"><defs>
   '<rect x="0" y="0" width="18" height="18" fill="url(#bz5)"/><ellipse cx="6.300" cy="4.800" rx="3.600" ry="3.200" fill="url(#bz4)"/></g>'+
   '<path d="M6.300 16.600h5.400l-.9 1.700H7.200z" fill="url(#bz3)"/><path d="M7.200 18.300l.5 1.300M10.800 18.300l-.5 1.300M9 18.300v1.300" stroke="#26324d" stroke-width=".35"/>'+
   '<rect x="7.100" y="19.500" width="3.800" height="2.900" rx=".55" fill="url(#bz6)"/><rect x="7.100" y="19.500" width="3.800" height=".7" rx=".35" fill="#0f1a45" opacity=".55"/></svg>';
+/* Gasballon: kugelförmige Hülle mit Netz, Lastring, langen Korbleinen, Füllansatz und Korb mit Ballastsäcken – viewBox 0 0 18 32.
+   Der Blaser-Gasballon trägt den Schriftzug; die Mitbewerber haben einfache Farben. Ankerpunkt wie beim Heissluftballon unten am Korb. */
+const gasBody=(fill,band,extra)=>'<defs><radialGradient id="gz'+fill.slice(1)+'" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#001033" stop-opacity=".35"/></radialGradient></defs>'+
+  '<circle cx="9" cy="8" r="7.300" fill="'+fill+'"/>'+(band?'<path d="M2.200 10.500 A7.300 7.300 0 0 0 15.800 10.500 Z" fill="'+band+'"/>':'')+(extra||'')+'<circle cx="9" cy="8" r="7.300" fill="url(#gz'+fill.slice(1)+')"/>'+
+  '<path d="M9 0.700 V15.300 M4.500 2.300 C3 6 3.500 11 6.300 14.700 M13.500 2.300 C15 6 14.500 11 11.700 14.700 M1.900 6 H16.100 M2.300 11 H15.700" stroke="#4a5568" stroke-width=".18" fill="none" opacity=".55"/>'+
+  '<path d="M9 15.300 V18.500" stroke="#c9d2dc" stroke-width=".9"/><ellipse cx="9" cy="18.700" rx="2.400" ry=".5" fill="none" stroke="#6b7280" stroke-width=".35"/>'+
+  '<path d="M6.700 18.800 L7.400 26.600 M11.300 18.800 L10.600 26.600" stroke="#4a3a2a" stroke-width=".3"/><rect x="7" y="26.500" width="4" height="3.300" rx=".5" fill="#8a5a2b" stroke="#5c3a17" stroke-width=".4"/>'+
+  '<path d="M6.300 27.300 h.8v1.600h-.8z M10.900 27.300 h.8v1.600h-.8z" fill="#c9b48a"/>';
+const GASB=(cls,c)=>'<svg class="'+cls+' gas" viewBox="0 0 18 32" aria-hidden="true">'+gasBody(c[0],c[1])+'</svg>';
+const GASBLASER=()=>{const L=BLOGO;return'<svg class="rwb rwm gas" viewBox="0 0 18 32" aria-hidden="true">'+gasBody('#f4f6f9','#2458b8','<path transform="translate(3.300 5.300) scale(.107)" fill="#2458b8" fill-rule="evenodd" d="'+L+'"/>')+
+  '<rect x="7.400" y="27" width="1.500" height="1.100" fill="#e0262b"/><path d="M8.150 27.150v.8M7.750 27.550h.8" stroke="#fff" stroke-width=".25"/></svg>'};
 const COLS=[['#0a78c2','#ffffff','#e23b2e'],['#d8342b','#ffd23f','#1b4e9b'],['#1f9d55','#ffffff','#f2b01e'],['#6b3fa0','#ffd23f','#ffffff'],['#f28c1e','#ffffff','#1b4e9b']];
 /* Aufgaben: x = Zielkreuze, area = Wertungsgebiete, drop = Markerabwürfe (ohne Angabe: an jedem Kreuz), jeweils als Anteil der Fahrt */
 const TASKS=[['JDG','Judge Declared Goal – vom Wettkampfleiter gesetztes Ziel',{x:[.62]}],['PDG','Pilot Declared Goal – selbst gewähltes Ziel',{x:[.74]}],['HWZ','Hesitation Waltz – eines von mehreren Zielen',{x:[.42,.6,.8],one:1}],
@@ -142,8 +153,8 @@ const bfL=(a,b)=>{const N=Math.max(2,Math.ceil((b-a)*110));let s='';for(let i=0;
 const rnd=(a,b)=>a+Math.random()*(b-a);let SC=null,lastTask=-1;
 /* Wetter im Balken: sechs Schönwetter-Lagen – nie Regen, Gewitter oder Nebel */
 const WXS=[['wolkenlos',{}],['heiter',{cu:2}],['Schönwetterwolken',{cu:5}],['Schleierwolken',{ci:1,cu:1}],['Morgendunst',{mist:1,cu:1}],['sonnig',{sun:1,cu:2}]];let lastWx=-1;
-function newScene(e,fb,fw){const hd=typeof fb==='string'?fb:(fb==null?holiday():null),hk=hd&&(hd==='peter'||typeof fb==='string'||Math.random()<.6)?hd:null;
-  let k;do{k=Math.floor(Math.random()*TASKS.length)}while(k===lastTask);lastTask=k;const T=hk==='peter'?['','Stille Fahrt',{x:[],drop:[],low:1}]:TASKS[k],o=T[2],col=COLS[Math.floor(Math.random()*COLS.length)],flip=Math.random()<.5;
+function newScene(e,fb,fw){const GAS=!!AN.gas;const hd=typeof fb==='string'?fb:(fb==null?holiday():null),hk=hd&&(hd==='peter'||typeof fb==='string'||Math.random()<.6)?hd:null;
+  let k;do{k=Math.floor(Math.random()*TASKS.length)}while(k===lastTask);lastTask=k;const T=hk==='peter'?['','Stille Fahrt',{x:[],drop:[],low:1}]:GAS?['GBR','Gasballon – Langstreckenfahrt wie beim Gordon Bennett: so weit wie möglich',{x:[],drop:[]}]:TASKS[k],o=T[2],col=COLS[Math.floor(Math.random()*COLS.length)],flip=Math.random()<.5;
   let dr=(o.drop||o.x).slice();if(o.one&&dr.length)dr=[dr[Math.floor(Math.random()*dr.length)]];K=mkPath(o,dr);
   SC={task:T,drops:dr.map(t=>({t,off:Math.random()<.55?rnd(-1,1):(Math.random()<.5?-1:1)*rnd(2,6.5),on:false})),hare:o.hare?rnd(.16,.24):0,curve:K};
   const POOL=BG.concat(window.BWSCN||[]);let bi;do{bi=Math.floor(Math.random()*POOL.length)}while(bi===lastBg&&POOL.length>1);if(typeof fb==='number')bi=fb;lastBg=bi;let wi;do{wi=Math.floor(Math.random()*WXS.length)}while(wi===lastWx);if(fw!=null)wi=fw;lastWx=wi;const HV=hk&&HOL[hk],G=HV?HV[Math.floor(Math.random()*HV.length)]:POOL[bi],WX=G.quiet?{}:WXS[wi][1],night=G.night||G.n==='Nacht';SC.wx=WXS[wi][0];const ink=G.ink||'#fff';SC.bg=G;SC.ink=ink;
@@ -157,11 +168,11 @@ function newScene(e,fb,fw){const hd=typeof fb==='string'?fb:(fb==null?holiday():
   for(const a of o.area||[]){const x0=bfP(a[0])[0],x1=bfP(a[1])[0];h+='<i class="bfa" style="left:'+x0.toFixed(1)+'%;width:'+(x1-x0).toFixed(1)+'%"></i>'}
   for(const t of o.x)h+='<svg class="bfx" style="left:'+bfP(t)[0].toFixed(1)+'%" viewBox="0 0 15 8" aria-hidden="true"><path d="M1 1l13 6M14 1L1 7" stroke="'+(G.mk||'#fff')+'" stroke-width="2.200" stroke-linecap="round"/></svg>';
   if(o.ring!=null){const q=bfP(o.ring);h+='<i class="bfr" style="left:'+q[0].toFixed(1)+'%;top:'+(q[1]/40*100).toFixed(1)+'%"></i>'}
-  if(SC.hare){const hc=COLS[(COLS.indexOf(col)+2)%COLS.length];h+=balloon('rwb rwh',hc[0],hc[1],hc[2])}
+  if(SC.hare){const hc=COLS[(COLS.indexOf(col)+2)%COLS.length];h+=GAS?GASB('rwb rwh',[hc[0],hc[1]]):balloon('rwb rwh',hc[0],hc[1],hc[2])}
   /* Wettkampf: weitere Ballone fliegen dieselbe Aufgabe – etwas früher oder später, höher oder tiefer – und werfen ihre eigenen Marker */
   SC.riv=[];if(!G.quiet&&(G.comp||Math.random()<.2)){const n=G.comp?6+Math.floor(Math.random()*4):3+Math.floor(Math.random()*3),RC=COLS.concat([['#ff5fa2','#ffffff','#2a2a2a'],['#00a3a3','#ffffff','#f2b01e'],['#2a2a2a','#ffd23f','#e23b2e'],['#8a2be2','#7fff7f','#ffffff']]);
-    for(let i=0;i<n;i++){const c=RC[Math.floor(Math.random()*RC.length)];SC.riv.push({dt:rnd(-.17,.11),dy:rnd(-7,3),c:c[0],drops:SC.drops.map(m=>({t:m.t,off:Math.random()<.4?rnd(-1.5,1.5):(Math.random()<.5?-1:1)*rnd(2,8),on:false}))});h+=balloon('rwb rwr',c[0],c[1],c[2])}}
-  e.style.background=G.sky;e.innerHTML=h+BLASER}
+    for(let i=0;i<n;i++){const c=RC[Math.floor(Math.random()*RC.length)];SC.riv.push({dt:rnd(-.17,.11),dy:rnd(-7,3),c:c[0],drops:SC.drops.map(m=>({t:m.t,off:Math.random()<.4?rnd(-1.5,1.5):(Math.random()<.5?-1:1)*rnd(2,8),on:false}))});h+=GAS?GASB('rwb rwr',[c[0],c[1]]):balloon('rwb rwr',c[0],c[1],c[2])}}
+  e.style.background=G.sky;e.innerHTML=h+(GAS?GASBLASER():BLASER)}
 /* Platz des Balkens: fest im Seitenkopf an Stelle der Statuszeile. Die Statuszeile wird ausgeblendet, ihr Text steht im Tooltip des Balkens.
    Nach dem Laden bleibt der Balken stehen (Ballon gelandet); jede neue Rechnung startet eine neue Fahrt. */
 function statTxt(){try{const st=document.querySelector('#stat');return st?st.textContent.trim():''}catch(x){return''}}
@@ -171,30 +182,48 @@ function place(){try{const st=document.querySelector('#stat');if(!st)return;cons
 function unplace(){}
 /* Flüssige Bewegung: die Anzeige läuft in einer eigenen Bildschleife. Der gemeldete Stand ist nur das Ziel – der Ballon gleitet dorthin,
    kriecht dazwischen langsam weiter und stockt nie; am Ende fährt er in knapp einer Sekunde zum Schluss und der Balken blendet aus. */
-const AN={cur:0,tgt:0,idle:false,raf:0,last:0,doneAt:0};
-function drawRiv(e,t){if(!SC.riv||!SC.riv.length)return;const RV=e.querySelectorAll('.rwr');SC.riv.forEach((r,i)=>{const b=RV[i];if(!b)return;const tr=Math.max(0,Math.min(1,t+r.dt)),q=bfP(tr),y=Math.max(YT-3,Math.min(YG,q[1]+(tr>0&&tr<1?r.dy*Math.min(1,tr*8,(1-tr)*8):0)));
-  b.style.left=q[0].toFixed(2)+'%';b.style.top=(y/40*100).toFixed(2)+'%';
-  for(const m of r.drops)if(!m.on&&tr>=m.t){m.on=true;const g=bfP(m.t),k=document.createElement('i');k.className='bfm riv'+(Math.abs(m.off)<=1.5?' hit':'');k.style.left=Math.max(2,Math.min(98,g[0]+m.off)).toFixed(1)+'%';k.style.background=r.c;k.style.setProperty('--fall',Math.max(4,(36-y)/40*58).toFixed(0)+'px');e.appendChild(k)}})}
-function draw(e){const t=Math.max(0,Math.min(1,AN.cur/100)),q=bfP(t),d=e.querySelector('.bfd'),b=e.querySelector('.rwm'),hh=e.querySelector('.rwh');if(!d)return;d.setAttribute('d',bfL(0,t));
-  if(b){b.style.left=q[0].toFixed(2)+'%';b.style.top=(q[1]/40*100).toFixed(2)+'%'}if(hh){const g=bfP(Math.min(1,t+SC.hare));hh.style.left=g[0].toFixed(2)+'%';hh.style.top=(g[1]/40*100).toFixed(2)+'%'}
-  /* Marker abwerfen, sobald der Ballon am Ziel vorbei ist: fällt aus Fahrhöhe, landet genau oder daneben */
-  for(const m of SC.drops)if(!m.on&&t>=m.t){m.on=true;const g=bfP(m.t),x=Math.max(2,Math.min(98,g[0]+m.off)),k=document.createElement('i');k.className='bfm'+(Math.abs(m.off)<=1?' hit':'')+(SC.bg.mkr?' '+SC.bg.mkr:'');if(SC.bg.mkr==='egg')k.style.setProperty('--egg',['#ff6fa5','#5fb6ff','#ffd23f','#a77bff','#7dd87a'][Math.floor(Math.random()*5)]);k.style.left=x.toFixed(1)+'%';k.style.setProperty('--fall',Math.max(4,(36-g[1])/40*58).toFixed(0)+'px');k.style.setProperty('--dx',(-m.off*2).toFixed(0)+'px');e.appendChild(k)}}
-function tick(ts){AN.raf=0;const e=el();if(!e||e.hidden||!SC)return;const dt=Math.min(0.1,AN.last?(ts-AN.last)/1000:0.016);AN.last=ts;K=SC.curve;
-  if(AN.idle){AN.cur=Math.min(100,AN.cur+Math.min(70,Math.max(40,(100-AN.cur)/0.7))*dt)}
-  else if(AN.tgt>AN.cur){AN.cur=Math.min(AN.tgt,AN.cur+Math.min(38,Math.max(7,(AN.tgt-AN.cur)*2.2))*dt)}
-  else if(AN.cur<97)AN.cur=Math.min(97,AN.cur+Math.max(0.25,(97-AN.cur)*0.012)*dt);
-  draw(e);drawRiv(e,Math.max(0,Math.min(1,AN.cur/100)));
-  if(AN.cur>=100){if(!AN.doneAt)AN.doneAt=ts;if(AN.idle){AN.last=0;return}}else AN.doneAt=0;
-  AN.raf=requestAnimationFrame(tick)}
+/* ---------- Bewegung: läuft im Grafik-Thread des Browsers (Web Animations, nur transform) ----------
+   So bleibt der Ballon auch dann flüssig, wenn die App im Hintergrund schwer rechnet. Ohne genaue Kenntnis des Fortschritts
+   fährt er gleichmässig abbremsend gegen 97 %; ist alles geladen, fährt er in knapp einer Sekunde ins Ziel. Marker fallen per Zeitplan. */
+const AN={t0:0,ts:0,mode:'',anims:[],tm:[],done:false,restart:false};
+const TAU=24,LOADMS=70000,ENDMS=1500,SS=f=>f*f*(3-2*f),SSI=v=>{let a=0,b=1;for(let i=0;i<30;i++){const m=(a+b)/2;if(SS(m)<v)a=m;else b=m}return(a+b)/2};
+function curT(){if(!AN.ts)return AN.t0;const el=(performance.now()-AN.ts)/1000;if(AN.mode==='end')return Math.min(1,AN.t0+(1-AN.t0)*SS(Math.min(1,el*1000/ENDMS)));return AN.t0+(0.97-AN.t0)*(1-Math.exp(-el/TAU))}
+function stopAnims(){for(const a of AN.anims)try{a.cancel()}catch(x){}AN.anims=[];for(const t of AN.tm)clearTimeout(t);AN.tm=[]}
+function dropAt(e,m,y0,cls,col){if(m.on)return;m.on=true;const g=bfP(m.t),k=document.createElement('i');k.className='bfm'+(cls||'')+(Math.abs(m.off)<=(cls?1.5:1)?' hit':'')+(!cls&&SC.bg.mkr?' '+SC.bg.mkr:'');
+  if(!cls&&SC.bg.mkr==='egg')k.style.setProperty('--egg',['#ff6fa5','#5fb6ff','#ffd23f','#a77bff','#7dd87a'][Math.floor(Math.random()*5)]);if(col)k.style.background=col;
+  k.style.left=Math.max(2,Math.min(98,g[0]+m.off)).toFixed(1)+'%';k.style.setProperty('--fall',Math.max(4,(36-(y0==null?g[1]:y0))/40*58).toFixed(0)+'px');k.style.setProperty('--dx',(-m.off*2).toFixed(0)+'px');e.appendChild(k)}
+/* Bewegung von t0 bis t1: mode 'load' (abbremsend, lang) oder 'end' (zügig ins Ziel) */
+function animate(e,mode){if(!SC)return;stopAnims();const t0=AN.t0=curT();AN.mode=mode;AN.ts=performance.now();const W=e.clientWidth||360,H=e.clientHeight||58,N=mode==='end'?40:90,D=mode==='end'?ENDMS:LOADMS;K=SC.curve;
+  const tAt=f=>mode==='end'?t0+(1-t0)*SS(f):t0+(0.97-t0)*(1-Math.exp(-f*D/1000/TAU));
+  const msAt=t=>{if(mode==='end'){if(t>=1)return D;return SSI((t-t0)/(1-t0))*D}const r=(t-t0)/(0.97-t0);return r>=1?Infinity:-TAU*Math.log(1-r)*1000};
+  const P=(t,dy)=>{const q=bfP(t);let y=q[1];if(dy)y=Math.max(YT-3,Math.min(YG,y+(t>0&&t<1?dy*Math.min(1,t*8,(1-t)*8):0)));return[q[0]/100*W,y/40*H,y]};
+  const go=(el,fn)=>{if(!el||!el.animate)return;const kf=[];for(let i=0;i<=N;i++){const f=i/N,p=fn(tAt(f));kf.push({transform:'translate('+p[0].toFixed(1)+'px,'+p[1].toFixed(1)+'px)',offset:f})}
+    AN.anims.push(el.animate(kf,{duration:D,easing:'linear',fill:'forwards'}))};
+  const wm=e.querySelector('.bfw.m');go(wm,t=>P(t));
+  const wh=e.querySelector('.bfw.h');if(wh)go(wh,t=>P(Math.min(1,t+SC.hare)));
+  const wr=e.querySelectorAll('.bfw.r');(SC.riv||[]).forEach((r,i)=>go(wr[i],t=>P(Math.max(0,Math.min(1,t+r.dt)),r.dy)));
+  /* Fahrspur: ein Fenster gibt die durchgezogene Linie bis zum Ballon frei (zwei gegenläufige Verschiebungen) */
+  const tw=e.querySelector('.bftw'),ti=e.querySelector('.bfti');if(tw&&ti&&tw.animate){const ko=[],ki=[];for(let i=0;i<=N;i++){const f=i/N,x=P(tAt(f))[0];ko.push({transform:'translateX('+(x-W).toFixed(1)+'px)',offset:f});ki.push({transform:'translateX('+(W-x).toFixed(1)+'px)',offset:f})}
+    AN.anims.push(tw.animate(ko,{duration:D,easing:'linear',fill:'forwards'}),ti.animate(ki,{duration:D,easing:'linear',fill:'forwards'}))}
+  /* Marker: zur Zeit, in der der Ballon am Ziel vorbeikommt */
+  const plan=(m,tm,fire)=>{if(m.on)return;if(tm<=t0){fire();return}const ms=msAt(tm);if(isFinite(ms))AN.tm.push(setTimeout(fire,Math.max(0,ms)))};
+  for(const m of SC.drops)plan(m,m.t,()=>dropAt(e,m));
+  (SC.riv||[]).forEach(r=>{for(const m of r.drops)plan(m,Math.max(0,m.t-r.dt),()=>dropAt(e,m,P(m.t,r.dy)[2],' riv',r.c))});
+  if(mode==='end')AN.tm.push(setTimeout(()=>{AN.done=true;e.setAttribute('aria-valuenow','100')},D))}
+/* nach dem Aufbau einer Szene: Ballone in Hüllen für die Bewegung, durchgezogene Fahrspur ins Freigabe-Fenster */
+function rig(e){for(const b of e.querySelectorAll('.rwb')){const w=document.createElement('span');w.className='bfw '+(b.classList.contains('rwm')?'m':b.classList.contains('rwh')?'h':'r');b.parentNode.insertBefore(w,b);w.appendChild(b)}
+  const d=e.querySelector('.bfd');if(d){d.setAttribute('d',bfL(0,1));const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.setAttribute('class','bfs');sv.setAttribute('viewBox','0 0 100 40');sv.setAttribute('preserveAspectRatio','none');sv.appendChild(d);
+    const tw=document.createElement('div'),ti=document.createElement('div');tw.className='bftw';ti.className='bfti';ti.appendChild(sv);tw.appendChild(ti);const first=e.querySelector('.bfobj,.bfx,.bfa,.bfw');e.insertBefore(tw,first||null)}}
 function bar(e,pc,cls,tip){const was=e.hidden,idle=/idle/.test(cls);if(!e.setAttribute||!e.querySelector||typeof requestAnimationFrame!=='function'){e.hidden=false;e.className=cls;e.textContent=tip;return}
   if(was&&idle&&SC)return;e.hidden=false;place();
-  if(!SC||!e.querySelector('.bfd')||AN.restart||(!idle&&AN.cur>=99.5)){AN.restart=false;newScene(e);AN.cur=0;AN.doneAt=0;AN.last=0}
-  AN.tgt=Math.max(pc,0);AN.idle=idle;e.className=cls+' bflight';e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
+  const fresh=!SC||!e.querySelector('.bfw')||AN.restart||(!idle&&AN.done);
+  if(fresh){AN.restart=false;AN.done=false;stopAnims();AN.gas=typeof CALC!=='undefined'&&!!CALC.gas;newScene(e);rig(e);AN.t0=0;AN.ts=0;AN.mode=''}
+  e.className=cls+' bflight';e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');if(!AN.done)e.setAttribute('aria-valuenow',Math.round(curT()*100));
   const d=e.querySelector('.bfd');if(d)d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':(SC.ink||'#fff'));e.title=(statTxt()?statTxt()+'\n':'')+(SC.bg.quiet?SC.bg.n:'Aufgabe '+SC.task[0]+': '+SC.task[1]+'\n'+SC.bg.n+', '+SC.wx)+'\n'+tip;
-  if(!AN.raf)AN.raf=requestAnimationFrame(tick)}
+  if(idle){if(AN.mode!=='end'&&!AN.done)animate(e,'end')}else if(fresh||AN.mode!=='load')animate(e,'load')}
 /* Rechnungen in den Reitern melden ihren Stand hierher – angezeigt wird er im selben Balken oben, nicht mehr als Text im Reiter */
 const CALC={};let calcT=0;
-function flight(msg,key){key=key||'x';if(!msg){if(CALC[key]){delete CALC[key];sched()}return''}if(!CALC[key])AN.restart=true;const st=CALC[key]||(CALC[key]={t:Date.now(),pc:4});st.msg=String(msg);sched();return''}
+function flight(msg,key){key=key||'x';if(!msg){if(CALC[key]){delete CALC[key];sched()}return''}if(!CALC[key]){AN.restart=true;AN.gas=key==='gas'}const st=CALC[key]||(CALC[key]={t:Date.now(),pc:4});st.msg=String(msg);sched();return''}
 function calcPc(){let pc=null,msg='';const now=Date.now();for(const k in CALC){const st=CALC[k];if(now-st.t>15*60000){delete CALC[k];continue}const m=/(\d+)\s+von\s+(\d+)/.exec(st.msg);let p=90*(1-Math.exp(-(now-st.t)/30000));if(m&&+m[2]>0)p=Math.max(p,10+80*Math.min(1,+m[1]/+m[2]));st.pc=Math.max(st.pc,Math.min(96,p));if(pc==null||st.pc<pc){pc=st.pc;msg=st.msg}}return pc==null?null:{pc,msg}}
 function paint(){tm=0;const e=el();if(!e)return;if(!e.hidden)place();const c=calcPc();clearTimeout(calcT);
   if(c){clearTimeout(hideT);bar(e,c.pc,'busy',c.msg+(RUN.size?'\nLädt '+(done+1)+' von '+burst:''));calcT=setTimeout(sched,1000);return}
