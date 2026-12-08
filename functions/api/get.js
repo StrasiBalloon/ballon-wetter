@@ -86,7 +86,7 @@ export async function onRequest({ request, env, waitUntil }) {
   }
 
   /* Schlüssel nur serverseitig anhängen */
-  if (env.OM_KEY && t.hostname === 'api.open-meteo.com') { t.hostname = 'customer-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
+  if (env.OM_KEY && t.hostname === 'api.open-meteo.com' && !t.pathname.startsWith('/data/')) { t.hostname = 'customer-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
   let freeGeo = null;
   if (env.OM_KEY && t.hostname === 'geocoding-api.open-meteo.com') { freeGeo = t.toString(); t.hostname = 'customer-geocoding-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
   let freeHist = null;

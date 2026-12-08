@@ -63,7 +63,7 @@ if ($LIM > 0 && !$admin && $hasCache && !in_array($who, frei_list($CFG), true)) 
 
 /* Schlüssel nur serverseitig anhängen */
 $fHost = $host; $fQuery = $query; $freeGeo = null;
-if ($CFG['OM_KEY'] !== '' && $host === 'api.open-meteo.com') { $fHost = 'customer-api.open-meteo.com'; $fQuery = q_set($query, 'apikey', $CFG['OM_KEY']); }
+if ($CFG['OM_KEY'] !== '' && $host === 'api.open-meteo.com' && strpos($path, '/data/') !== 0) { $fHost = 'customer-api.open-meteo.com'; $fQuery = q_set($query, 'apikey', $CFG['OM_KEY']); }
 if ($CFG['OM_KEY'] !== '' && $host === 'geocoding-api.open-meteo.com') { $freeGeo = build($scheme, $host, $path, $query); $fHost = 'customer-geocoding-api.open-meteo.com'; $fQuery = q_set($query, 'apikey', $CFG['OM_KEY']); }
 if (preg_match('/meteoblue/', $host) && (($q['apikey'] ?? '') === '@server' || empty($q['apikey']))) {
   if ($CFG['MB_KEY'] === '') J(['error' => true, 'error_message' => 'meteoblue-Schlüssel ist auf dem Server nicht hinterlegt'], 400);
