@@ -30,10 +30,19 @@ const P={
   church:()=>'<path d="M6 0.500 L7.300 5 L4.700 5z" fill="#5a6b7d"/><rect x="4.700" y="5" width="2.600" height="7" fill="#f2ede3"/><rect x="5.500" y="6.300" width="1" height="1.300" fill="#5b7fa8"/><path d="M2 12 L6 9.500 L11 12z" fill="#8a5233"/><rect x="2.500" y="12" width="8" height="4.500" fill="#f2ede3"/><rect x="4" y="13.300" width="1" height="1.600" fill="#5b7fa8"/><rect x="7.500" y="13.300" width="1" height="1.600" fill="#5b7fa8"/>',
   flag:()=>'<path d="M1 16V1" stroke="#5a5a5a" stroke-width=".6"/>'+'<rect x="1" y="1" width="5" height="5" fill="#e0262b"/><path d="M3.500 2v3M2 3.500h3" stroke="#fff" stroke-width=".9"/>',
   cow:()=>'<rect x="2" y="2" width="9" height="4" rx="1.500" fill="#fff"/><path d="M4 2.500h2v2H4zM8 4h2v1.600H8z" fill="#3a2a1f"/><rect x="10" y="1" width="3" height="2.600" rx=".8" fill="#fff"/><path d="M3 6v2.500M5 6v2.500M8.500 6v2.500M10.500 6v2.500" stroke="#3a2a1f" stroke-width=".7"/>',
-  /* Blaser Swisslube AG, Hasle-Rüegsau: Werk mit Schriftzug (vereinfacht) */
-  blaser:()=>{const L=window.BWBLOGO||'';return'<rect x="0" y="9" width="64" height="13" fill="#f4f6f9"/><rect x="0" y="9" width="64" height="2" fill="#c9d3e0"/><rect x="40" y="4" width="24" height="18" fill="#eef2f7"/><rect x="40" y="4" width="24" height="1.600" fill="#2458b8"/>'+
-    '<g fill="#8fb4dd"><rect x="3" y="14" width="6" height="3"/><rect x="11" y="14" width="6" height="3"/><rect x="19" y="14" width="6" height="3"/><rect x="27" y="14" width="6" height="3"/><rect x="43" y="15.500" width="18" height="2.200"/></g><rect x="33" y="17" width="4" height="5" fill="#5b7fa8"/>'+
-    (L?'<path transform="translate(42.500 7.300) scale(.18)" fill="#2458b8" fill-rule="evenodd" d="'+L+'"/>':'')+'<path d="M66 22V3" stroke="#6a6a6a" stroke-width=".6"/>'+P.chCross(66,3,5)},
+  /* Blaser Swisslube AG, Hasle-Rüegsau – nach Foto: Bürohochhaus mit Dachterrasse und Schweizer Fahne, breite weisse Produktionshalle
+     mit gewölbtem Dach und Lichtkuppeln, Silos dahinter, Tannen davor */
+  blaser:()=>{const L=window.BWBLOGO||'';let w='';
+    for(let r=0;r<6;r++)for(let c=0;c<4;c++)w+='<rect x="'+(5.200+c*3.900)+'" y="'+(7.300+r*3)+'" width="2.600" height="1.700" fill="#46566a"/>';
+    let d='';for(let k=0;k<9;k++)d+='<ellipse cx="'+(35+k*5)+'" cy="'+(9.900+(k%2)*1.100)+'" rx="1.200" ry=".55" fill="#7f9a6a"/>';
+    let hw='';for(let k=0;k<10;k++)hw+='<rect x="'+(33+k*4.600)+'" y="15" width="3.400" height="1.500" fill="#46566a"/><rect x="'+(33+k*4.600)+'" y="19.800" width="3.400" height=".9" fill="#46566a"/>';
+    return'<rect x="40.500" y="1.500" width="3" height="10" rx="1" fill="#8a9a8a"/><rect x="44" y="2" width="3" height="9.500" rx="1" fill="#7f8f80"/><rect x="49" y="6" width="9" height="4" fill="#dfe3e6"/>'+
+      '<rect x="3.500" y="5" width="18" height="21" fill="#e3e6e8"/><rect x="21.500" y="6" width="3.400" height="20" fill="#cfd4d8"/><rect x="3" y="4.300" width="19" height="1.200" fill="#c9cfd4"/><rect x="5" y="2.800" width="11" height="1.600" fill="#d9dde0"/><path d="M5 2.800h3.500v-.9H5z" fill="#c25a4a"/><path d="M9 2.700h6" stroke="#5f8a4a" stroke-width="1.100"/>'+w+
+      '<path d="M20.500 4.300V-6" stroke="#6a6a6a" stroke-width=".45"/><rect x="20.500" y="-6" width="3.400" height="3.400" fill="#e0262b"/><path d="M22.200 -5.200v1.800M21.300 -4.300h1.800" stroke="#fff" stroke-width=".6"/>'+
+      '<path d="M30 11 Q31 8.300 34 8.300 H77 Q80 8.300 80 11 V26 H30z" fill="#f4f6f7"/><path d="M30 11 Q31 8.300 34 8.300 H77 Q80 8.300 80 11z" fill="#fbfcfd"/>'+d+hw+
+      '<rect x="30" y="11.600" width="50" height=".5" fill="#d5dade"/>'+(L?'<path transform="translate(70.300 12.300) scale(.075)" fill="#2458b8" fill-rule="evenodd" d="'+L+'"/>':'')+
+      '<path d="M61 15.500 Q63.500 14.200 66 15.500 V21 H61z" fill="#a8453a"/>'+
+      '<path d="M28 26 L30.400 17 L32.800 26z M55 26 L57.300 15.500 L59.600 26z M71 26 L73.600 16.500 L76.200 26z" fill="#2f5a3a"/><ellipse cx="2.500" cy="21" rx="4.500" ry="5.500" fill="#b9b43a"/><ellipse cx="26.500" cy="22" rx="3.500" ry="4.500" fill="#c4bf45"/>'},
   zytglogge:()=>'<path d="M4 0 L8 4 H0z" fill="#7a3b2a"/><rect x="0.500" y="4" width="7" height="16" fill="#d9c49b"/><circle cx="4" cy="8" r="2" fill="#1b2a5a"/><circle cx="4" cy="8" r="1.500" fill="none" stroke="#e6b84a" stroke-width=".4"/><rect x="2.500" y="14" width="3" height="6" fill="#6b4a2a"/>',
   bundeshaus:()=>'<rect x="0" y="9" width="36" height="9" fill="#c7b892"/><path d="M12 9 C12 3 24 3 24 9z" fill="#4f8a7a"/><rect x="17.300" y="1" width="1.400" height="2.400" fill="#4f8a7a"/><g fill="#7f7458"><rect x="2" y="11" width="2" height="4"/><rect x="6" y="11" width="2" height="4"/><rect x="28" y="11" width="2" height="4"/><rect x="32" y="11" width="2" height="4"/><rect x="14" y="11" width="8" height="7"/></g>',
   kapellbruecke:()=>'<path d="M0 12 L50 9" stroke="#6b4a2a" stroke-width="2"/><path d="M0 10.500 L50 7.500" stroke="#9a5a33" stroke-width="1.400"/><path d="M5 12.500v3M15 12v3.500M25 11.400v4M35 10.800v4.500M45 10.200v5" stroke="#5a3a22" stroke-width=".7"/><path d="M30 2 L34 0 L38 2 V12 H30z" fill="#a58a6a"/><path d="M30 2 L34 -1 L38 2z" fill="#7a3b2a"/>',
@@ -75,8 +84,9 @@ const U=fn=>()=>fn();/* h-Funktion */
 const DAY='linear-gradient(180deg,#2f6fb8 0,#79b2e2 50%,#e4f1fb 100%)',MORN='linear-gradient(180deg,#3a69a8 0,#8fb3dc 42%,#f3dcc0 78%,#f8e6cc 100%)',EVE='linear-gradient(180deg,#2b4f8f 0,#7d7fb6 42%,#f1a98a 76%,#f8c27c 100%)',HOT='linear-gradient(180deg,#e9a65a 0,#f6cf8e 50%,#fdebc4 100%)',TROP='linear-gradient(180deg,#1f7fd1 0,#6cc0f0 55%,#e8f8ff 100%)';
 const S=[
  /* ---------- Schweiz ---------- */
- {n:'Blaser Swisslube, Hasle-Rüegsau',sky:MORN,l:[[mtn(27,ALPS),'#9aa6bf',.85],[snow(ALPS),'#f6f9fc',1],[wave(29,1.600,.4),'#7fa46c',1],[wave(33,1.200,2.100),'#5f9150',1],[wave(36.500,.8,1),'#4b7d41',1]],
-  h:()=>O(J(40,6),6,70,22,'0 0 72 22',P.blaser())+O(J(14,3),6,28,16,'0 0 30 17',P.farm())+O(J(78,4),7,12,17,'0 0 12 17',P.church())+O(J(90,3),5,14,9,'0 0 14 9',P.cow())},
+ {n:'Blaser Swisslube, Hasle-Rüegsau',sky:'linear-gradient(180deg,#3f7cc4 0,#8dbbe6 50%,#e8f2fa 100%)',l:[[wave(25,1.400,.3,1.200),'#9cb98a',.9],[wave(27.500,1.200,1.400),'#6f9a5f',1],['M62 40 L62 30 C68 18 76 12 86 10 C92 9 96 9.500 100 10 V40z','#3f6a3a',1],[wave(33,1.200,2.100),'#5f9150',1],[wave(36.500,.8,1),'#4b7d41',1]],
+  x:(()=>{const C=['#2f5a33','#3f6a35','#8f9a3a','#c39a3a','#a8682a','#2a4f2e','#6f8a3a','#d0b04a'];let g='';const fr=v=>v-Math.floor(v);for(let k=0;k<300;k++){const x=63+37*fr(Math.sin(k*12.9898)*43758.5),y=10.500+20*fr(Math.sin(k*78.233)*43758.5),top=x<66?31:x<70?25:x<76?18:x<86?12.500:11;if(y<top)continue;g+='<ellipse cx="'+x.toFixed(2)+'" cy="'+y.toFixed(2)+'" rx=".62" ry="1.500" fill="'+C[Math.floor(fr(Math.sin(k*3.1)*9187.3)*C.length)]+'"/>'}return'<g opacity=".92">'+g+'</g>'})(),
+  h:()=>O(J(42,4),5,88,30,'0 -7 81 33',P.blaser())+O(J(12,3),6,28,16,'0 0 30 17',P.farm())+O(J(86,3),5,14,9,'0 0 14 9',P.cow())},
  {n:'Bern',sky:DAY,l:[[mtn(25,ALPS),'#a3aec4',.8],[snow(ALPS),'#f6f9fc',1],[wave(31,1,.8),'#7a9a6a',1],['M0 35.500 C20 34 40 36.500 60 35 S90 34.500 100 35.500 V37.500 C80 37 60 38 40 37 S10 37.500 0 37.500z','#4fa3c4',1],[wave(38,.4,2),'#5a8a4a',1]],
   h:()=>O(J(30,3),8,40,19,'0 0 36 18',P.bundeshaus())+O(J(58,3),8,9,22,'0 0 8 20',P.zytglogge())+O(J(74,4),8,12,17,'0 0 12 17',P.church())},
  {n:'Matterhorn',sky:DAY,l:[['M0 30 L20 24 L34 20 L44 6 L46 2 L49 3 L54 14 L62 20 L80 24 L100 26 V40 H0z','#8c96aa',1],['M44 6 L46 2 L49 3 L50.500 8 L47.500 7 L45.500 9z M40 13 L44 6 L44.500 12z','#fbfdff',1],[wave(31,1.400,1),'#6f9c5d',1],[wave(35,1,2.200),'#58884a',1]],
@@ -192,5 +202,5 @@ const S=[
  {n:'Wettkampf: Morgenfahrt über dem Nebelmeer',comp:1,sky:'linear-gradient(180deg,#3a69a8 0,#9fb9da 40%,#f7dcc0 80%,#fbe8d2 100%)',l:[[mtn(24,ALPS),'#8f9bb5',.95],[snow(ALPS),'#f6f9fc',1],[wave(30,1.200,.4,1.400),'#f4f6fa',1],[wave(34,1,1.700,1.300),'#e9eef5',1]],ink:'#2458b8',mk:'#e0262b'}];
 window.BWSCN=S;
 /* für die Gedenkfahrt am 8. Februar: Werk der Blaser Swisslube AG */
-window.BWOBJ={blaser:(l,b)=>O(l,b,70,22,'0 0 72 22',P.blaser())};
+window.BWOBJ={blaser:(l,b)=>O(l,b,84,29,'0 -7 81 33',P.blaser())};
 })();
