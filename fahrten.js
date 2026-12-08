@@ -94,14 +94,15 @@ function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.v
     '<div class="row" style="margin:10px 0"><button class="pri" id="tv-run"'+(TV.busy||past?' disabled':'')+'>Jetzt mit dem neusten Wetter neu rechnen</button><span class="note" id="tv-msg">'+esc(TV.msg||(past?'Die Startzeit ist vorbei – neu rechnen ist nicht mehr möglich.':''))+'</span></div>'+
     '<div class="box l'+C.all+'" style="margin:8px 0">'+dot(C.all)+'<b>Gesamtbewertung: '+(one?word(v1.sum):C.all===2?(good(v1.sum)?'fahrbar, aber deutlich verändert – Plan neu prüfen':'nicht fahrbar'):C.all===1?(C.ch===1?'fahrbar, spürbar verändert':'fahrbar mit Vorbehalt'):'fahrbar, Plan stabil')+'</b>'+
       (one?'<div class="note">Noch keine Neuberechnung. Nach dem ersten Lauf steht hier der Vergleich mit der gespeicherten Fassung.</div>':'<div class="note">Neuster Stand ('+fDT(v1.at)+', '+who(v1.by)+') gegenüber der gespeicherten Fassung ('+fDT(v0.at)+').</div>')+'</div>'+
-    '<div id="trip-map" style="height:60vh"></div><div class="note">Kräftig blau = neuste Fassung · blasser = ältere Fassungen (je älter, desto blasser) · fehlt eine Linie, war die Fahrt in dieser Fassung nicht fahrbar.</div>'+
+    '<div id="trip-map" style="height:48vh;margin:0 14px 0 0"></div><div class="note">Kräftig blau = neuste Fassung · blasser = ältere Fassungen (je älter, desto blasser) · fehlt eine Linie, war die Fahrt in dieser Fassung nicht fahrbar.</div>'+
     (one?'':'<h3>Vergleich</h3><div class="tw"><table><tr><th></th><th>Gespeichert</th><th>Neu</th><th>Änderung</th></tr>'+C.rows.map(r=>'<tr><td>'+dot(r.l)+'<b>'+r.n+'</b></td><td>'+esc(r.a)+'</td><td>'+esc(r.b)+'</td><td>'+esc(r.d)+'</td></tr>').join('')+'</table></div>'+
       (C.rows[C.rows.length-1].more.length?'<div class="note">Neue Warnungen: '+C.rows[C.rows.length-1].more.map(esc).join(' · ')+'</div>':'')+
       '<div class="note">Ampel je Zeile: grün = gleich oder nur wenig anders (bis 10 %, Landeort bis 10 km, Höhe bis 400 m) · gelb = spürbar anders · rot = stark anders (über 25 %, Landeort über 30 km, Höhe über 1000 m), schlechtere Bewertung oder neue Luftraumwarnung.</div>')+
     whyHtml(v0,v1,one)+
     '<h3>Alle Fassungen</h3><div class="tw"><table><tr><th>Gerechnet</th><th></th><th>Bewertung</th><th>Strecke</th><th>Fahrzeit</th><th>Grösste Höhe</th><th>Landeort</th></tr>'+vs.slice().reverse().map(v=>{const s=v.sum||{};return'<tr><td>'+fDT(v.at)+'</td><td>'+who(v.by)+'</td><td>'+dot(lvOf(s))+word(s)+'</td><td>'+(good(s)?s.dist+' km':'–')+'</td><td>'+(good(s)?hm(s.dur):'–')+'</td><td>'+(good(s)?s.maxAlt+' m':'–')+'</td><td>'+(good(s)&&s.end?s.end.lat.toFixed(2)+'°N '+s.end.lon.toFixed(2)+'°E':'–')+'</td></tr>'}).join('')+'</table></div>'+
     '<div class="note">Planungshilfe aus der Wetterprognose – die Entscheidung über die Fahrt liegt beim Piloten.</div></div>';
-  $('#tv-close').onclick=()=>{ov.remove();history.replaceState(null,'',location.pathname)};$('#tv-run').onclick=tvRun;
+  {const up=document.createElement('button');up.textContent='↑ nach oben';up.setAttribute('aria-label','Nach oben');up.style.cssText='position:fixed;right:12px;bottom:14px;z-index:9001;border-radius:99px;padding:9px 14px;box-shadow:0 2px 10px rgba(0,0,0,.25)';up.onclick=()=>ov.scrollTo({top:0,behavior:'smooth'});ov.appendChild(up)}
+  $('#tv-close').onclick=()=>{document.documentElement.style.overflow='';document.body.style.overflow='';ov.remove();history.replaceState(null,'',location.pathname)};$('#tv-run').onclick=tvRun;
   setTimeout(()=>{try{const lines=[],all=[];const PAL=['#c9dcea','#a9cbe3','#86b8dc','#5fa3d4','#3a92cf'];
       vs.forEach((v,i)=>{let p=null;try{p=v.path?window.BWP.dec(v.path):null}catch(e){}if(!p||p.length<2)return;const last=i===vs.length-1;all.push(...p);
         lines.push({pts:p,color:last?'#008bd2':PAL[Math.max(0,PAL.length-(vs.length-1-i))]||PAL[0],width:last?3.8:1.8,label:last?'Neu '+fDT(v.at):(i===0?'Gespeichert':'')})});
@@ -130,7 +131,9 @@ async function tvRun(){const t=TV.t;if(!t||TV.busy)return;const A=window.BWA,S=W
   catch(e){err=W.errText?W.errText(e):String(e&&e.message||e)}
   finally{SKEYS.forEach(k=>{if(keep[k]===undefined)delete S[k];else inPlace(k,JSON.parse(keep[k]))});try{W.saveSet()}catch(e){}TV.busy=false;if(err)TV.msg='Neu rechnen nicht möglich: '+err;tvDraw()}}
 async function tripView(n){const m=/#trip=([a-f0-9]+)/.exec(location.hash);if(!m)return;if(!me()){if((n||0)<10)setTimeout(()=>tripView((n||0)+1),700);return}
-  try{const j=await(await fetch('/api/trips',{cache:'no-store'})).json(),t=(j.trips||[]).find(x=>x.id===m[1]);let ov=$('#tripview');if(!ov){ov=document.createElement('div');ov.id='tripview';ov.style.cssText='position:fixed;inset:0;z-index:9000;overflow:auto;background:var(--bg,#f2f6fa);padding:10px';document.body.appendChild(ov)}
+  try{const j=await(await fetch('/api/trips',{cache:'no-store'})).json(),t=(j.trips||[]).find(x=>x.id===m[1]);let ov=$('#tripview');if(!ov){ov=document.createElement('div');ov.id='tripview';ov.style.cssText='position:fixed;inset:0;z-index:9000;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--bg,#f2f6fa);padding:10px 10px 90px';document.body.appendChild(ov);
+      /* die Seite dahinter darf nicht mitscrollen – sonst hängt die Ansicht auf dem iPhone am Ende fest */
+      document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden'}
     if(!t){ov.innerHTML='<div class="card"><h2>Fahrt nicht gefunden</h2><p class="note">Sie wurde gelöscht oder ist abgelaufen.</p><a class="btnlink" href="fahrten.html">← Meine Fahrten</a></div>';return}
     TV.t=t;TV.msg='';tvDraw();
     /* neuer Wetterlauf seit der letzten Fassung (älter als 3 Stunden): beim Öffnen von selbst neu rechnen und neu bewerten */
