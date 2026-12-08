@@ -43,11 +43,11 @@ export async function onRequest({ request, env, waitUntil }) {
   const admin = !who || admins.includes(who);
   const keep = ttl >= 86400 ? ttl : Math.max(ttl, 26 * 3600);
   /* Zwischenspeicher in zwei Stufen. Stufe 1: der Cloudflare-Cache des Rechenzentrums (kostenlos, ohne Tagesgrenze) – dort liegt alles.
-     Stufe 2: der gemeinsame Speicher KV (weltweit gleich, aber im Gratis-Tarif nur 1000 Schreibvorgänge pro Tag) – dort nur noch, was mindestens
-     einen Tag gilt (Gelände, Lufträume, Landnutzung). Wetterdaten schrieben früher jeden Abruf ins KV und sprengten die Tagesgrenze.
-     Mit der Variable KV_WEATHER=on (bezahlter Workers-Tarif) landet wieder alles auch im KV. */
+     Stufe 2: der gemeinsame Speicher KV (weltweit gleich, für alle Nutzer) – seit dem bezahlten Workers-Tarif (8.12.2026, 1 Mio. Schreibvorgänge
+     pro Monat) landet dort wieder alles. Im Gratis-Tarif (1000 Schreibvorgänge pro Tag) sprengten die Wetterabrufe die Tagesgrenze:
+     mit der Variable KV_WEATHER=off kommt nur noch ins KV, was mindestens einen Tag gilt (Gelände, Lufträume, Landnutzung). */
   const edge = typeof caches !== 'undefined' && caches.default ? caches.default : null, ereq = new Request(new URL('/__bwcache/' + key, request.url).toString());
-  const kvAll = String(env.KV_WEATHER || '').toLowerCase() === 'on', kvStore = kvAll || ttl >= 86400;
+  const kvAll = String(env.KV_WEATHER || '').toLowerCase() !== 'off', kvStore = kvAll || ttl >= 86400;
   if (edge) {
     try { const h1 = await edge.match(ereq);
       if (h1) { const age = (Date.now() - (+h1.headers.get('x-bw-t') || Date.now())) / 1000;

@@ -6,7 +6,7 @@ const CACHE={getWithMetadata:async k=>({value:kv.has(k)?new Response(kv.get(k)).
 globalThis.fetch=async()=>{calls++;return new Response('{"hourly":{"time":[]}}',{headers:{'content-type':'application/json'}})};
 const run=async(url,env)=>{const w=[];const r=await g.onRequest({request:new Request('https://dev.balloonmanager.com/api/get?url='+encodeURIComponent(url),{headers:{'cf-access-authenticated-user-email':'pilot@example.org'}}),env:Object.assign({CACHE},env||{}),waitUntil:p=>w.push(p)});await r.text();await Promise.all(w);return r};
 const wx='https://api.open-meteo.com/v1/forecast?latitude=47&longitude=7.6&hourly=temperature_2m';
-let r=await run(wx);ok(r.headers.get('x-bw-cache')==='MISS'&&calls===1&&puts===0&&edge.size===1,'Wetterabruf: im Cloudflare-Cache abgelegt, kein Schreibvorgang im KV');
-r=await run(wx);ok(r.headers.get('x-bw-cache')==='HIT'&&calls===1&&puts===0,'zweiter Abruf: Treffer aus dem Cloudflare-Cache, kein neuer Abruf');
-r=await run(wx+'&x=1',{KV_WEATHER:'on'});ok(puts===1,'mit KV_WEATHER=on (bezahlter Tarif) auch wieder im KV');
+let r=await run(wx,{KV_WEATHER:'off'});ok(r.headers.get('x-bw-cache')==='MISS'&&calls===1&&puts===0&&edge.size===1,'KV_WEATHER=off (Gratis-Tarif): Wetter nur im Cloudflare-Cache, kein Schreibvorgang im KV');
+r=await run(wx,{KV_WEATHER:'off'});ok(r.headers.get('x-bw-cache')==='HIT'&&calls===1&&puts===0,'zweiter Abruf: Treffer aus dem Cloudflare-Cache, kein neuer Abruf');
+r=await run(wx+'&x=1');ok(puts===1&&edge.size===2,'Standard (bezahlter Tarif): Wetter im Cloudflare-Cache und im gemeinsamen KV');
 console.log(bad?bad+' FEHLER':'alle '+n+' Zwischenserver-Tests bestanden');process.exit(bad?1:0);
