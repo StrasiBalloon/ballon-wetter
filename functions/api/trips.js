@@ -28,6 +28,7 @@ export async function onRequestPost({ request, env }) {
     if (x.kind !== 'alpen' || t0 == null || t1 == null || la == null || lo == null || !x.sum || typeof x.set !== 'object') return J({ error: true, reason: 'Fahrt unvollständig' }, 400);
     const t = { id: rnd(8), email: s.email, kind: 'alpen', title: String(x.title || 'Fahrt').slice(0, 140), created: Date.now(), t0, t1, site: { id: String(site.id || '').slice(0, 40), n: String(site.n || '').slice(0, 80), lat: la, lon: lo, elev0: num(site.elev0, -100, 5000) || 500 },
       set: x.set, sum: x.sum, path: String(x.path || '').slice(0, 20000), watch: b.watch !== false, arch: false, hist: [], runs: 0 };
+    t.vers = [{ at: t.created, sum: t.sum, path: t.path.slice(0, 8000), by: 'save' }];
     if (JSON.stringify(t).length > 60000) return J({ error: true, reason: 'Fahrt zu gross zum Speichern' }, 413);
     const all = await list(env, s.email);
     if (all.filter(q => !q.arch).length >= MAXA) return J({ error: true, reason: 'Höchstens ' + MAXA + ' laufende Fahrten – bitte zuerst eine löschen oder archivieren' }, 409);
@@ -39,6 +40,12 @@ export async function onRequestPost({ request, env }) {
   if (!t) return J({ error: true, reason: 'Fahrt nicht gefunden' }, 404);
   await logEv(env, s.email, 'Fahrt: ' + String(b.action).slice(0, 12) + (b.on != null ? (b.on ? ' ein' : ' aus') : ''), t.title);
   if (b.action === 'del') { await DB(env).delete(key(s.email, id)); return J({ ok: true }) }
+  /* neu gerechnet (in der App, mit dem neusten Wetter): neuer Stand kommt als weitere Fassung dazu – die erste (gespeicherte) und die letzten fünf bleiben für den Vergleich */
+  if (b.action === 'update') { if (!b.sum || typeof b.sum !== 'object') return J({ error: true, reason: 'Stand fehlt' }, 400);
+    const v = { at: Date.now(), sum: b.sum, path: String(b.path || '').slice(0, 8000), by: 'user' }; if (JSON.stringify(v).length > 12000) return J({ error: true, reason: 'Stand zu gross' }, 413);
+    const vs = (t.vers && t.vers.length ? t.vers : [{ at: t.created, sum: t.base || t.sum, path: '', by: 'save' }]).concat([v]); t.vers = vs.length > 6 ? [vs[0]].concat(vs.slice(-5)) : vs;
+    t.sum = v.sum; t.base = v.sum; if (v.path) t.path = v.path; t.last = v.at; t.runs = (t.runs || 0) + 1; t.note = ''; const t1 = +b.t1; if (isFinite(t1) && t1 > t.t0 && t1 < t.t0 + 4 * 864e5) t.t1 = t1;
+    await put(env, t); return J({ ok: true, trip: t }) }
   if (b.action === 'watch') { t.watch = !!b.on; await put(env, t); return J({ ok: true }) }
   if (b.action === 'archive') {
     if (b.on && (await list(env, s.email)).filter(q => q.arch).length >= MAXARC) return J({ error: true, reason: 'Archiv voll (' + MAXARC + ')' }, 409);

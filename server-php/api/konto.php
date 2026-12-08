@@ -202,6 +202,7 @@ case 'trips':
     $t = ['id' => bin2hex(random_bytes(8)), 'email' => $me['email'], 'kind' => 'alpen', 'title' => mb_substr((string)($x['title'] ?? 'Fahrt'), 0, 140), 'created' => $now, 't0' => $t0, 't1' => $t1,
       'site' => ['id' => substr((string)($si['id'] ?? ''), 0, 40), 'n' => mb_substr((string)($si['n'] ?? ''), 0, 80), 'lat' => $la, 'lon' => $lo, 'elev0' => $num($si['elev0'] ?? null, -100, 5000) ?: 500],
       'set' => $x['set'], 'sum' => $x['sum'], 'path' => substr((string)($x['path'] ?? ''), 0, 20000), 'watch' => ($B['watch'] ?? true) !== false, 'arch' => false, 'hist' => [], 'runs' => 0];
+    $t['vers'] = [['at' => $now, 'sum' => $t['sum'], 'path' => substr($t['path'], 0, 8000), 'by' => 'save']];
     if (strlen(json_encode($t)) > 60000) J(['error' => true, 'reason' => 'Fahrt zu gross zum Speichern'], 413);
     $all = $mine(); if (count(array_filter($all, fn($q) => empty($q['arch']))) >= 20) J(['error' => true, 'reason' => 'Höchstens 20 laufende Fahrten – bitte zuerst eine löschen oder archivieren'], 409);
     foreach ($all as $q) if (empty($q['arch']) && $q['site']['id'] === $t['site']['id'] && abs($q['t0'] - $t0) < 60000) { $q['watch'] = $t['watch']; $q['sum'] = $t['sum']; $q['set'] = $t['set']; $q['path'] = $t['path']; $q['title'] = $t['title']; $q['t1'] = $t1;
@@ -211,6 +212,12 @@ case 'trips':
   $id = preg_replace('/[^a-f0-9]/', '', (string)($B['id'] ?? '')); $k = $me['email'] . ':' . $id; $t = kv_all('trips')[$k] ?? null; if (!$t || $id === '') J(['error' => true, 'reason' => 'Fahrt nicht gefunden'], 404);
   $act = (string)($B['action'] ?? ''); $logEv($me['email'], 'Fahrt: ' . substr($act, 0, 12) . (isset($B['on']) ? ($B['on'] ? ' ein' : ' aus') : ''), $t['title']);
   if ($act === 'del') { kv_update('trips', function (&$a) use ($k) { unset($a[$k]); }); J(['ok' => true]); }
+  if ($act === 'update') { if (!is_array($B['sum'] ?? null)) J(['error' => true, 'reason' => 'Stand fehlt'], 400);
+    $v = ['at' => $now, 'sum' => $B['sum'], 'path' => substr((string)($B['path'] ?? ''), 0, 8000), 'by' => 'user']; if (strlen(json_encode($v)) > 12000) J(['error' => true, 'reason' => 'Stand zu gross'], 413);
+    $out = kv_update('trips', function (&$a) use ($k, $v, $B, $now) { if (!isset($a[$k])) return null; $t = $a[$k]; $vs = !empty($t['vers']) ? $t['vers'] : [['at' => $t['created'], 'sum' => $t['base'] ?? $t['sum'], 'path' => '', 'by' => 'save']]; $vs[] = $v;
+      $t['vers'] = count($vs) > 6 ? array_merge([$vs[0]], array_slice($vs, -5)) : $vs; $t['sum'] = $v['sum']; $t['base'] = $v['sum']; if ($v['path'] !== '') $t['path'] = $v['path']; $t['last'] = $now; $t['runs'] = ($t['runs'] ?? 0) + 1; $t['note'] = '';
+      $t1 = $B['t1'] ?? null; if (is_numeric($t1) && $t1 > $t['t0'] && $t1 < $t['t0'] + 4 * 864e5) $t['t1'] = $t1 + 0; $a[$k] = $t; return $t; });
+    J(['ok' => true, 'trip' => $out]); }
   if ($act === 'watch') { kv_update('trips', function (&$a) use ($k, $B) { if (isset($a[$k])) $a[$k]['watch'] = !empty($B['on']); }); J(['ok' => true]); }
   if ($act === 'archive') { if (empty($B['on']) && $t['t1'] + 36 * 36e5 < $now) { kv_update('trips', function (&$a) use ($k) { unset($a[$k]); }); J(['ok' => true, 'deleted' => true]); }
     kv_update('trips', function (&$a) use ($k, $B) { if (isset($a[$k])) $a[$k]['arch'] = !empty($B['on']); }); J(['ok' => true]); }

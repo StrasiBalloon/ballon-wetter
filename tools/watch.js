@@ -35,12 +35,14 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
       let r = res.filter(x => Math.abs(x.t0 - t.t0) <= step / 2).sort((x, y) => Math.abs(x.t0 - t.t0) - Math.abs(y.t0 - t.t0))[0];
       const cur = r ? sumOf(r) : { ok: false, lv: 2, end: null, dist: 0, dur: 0, maxAlt: 0, warns: ['zu dieser Startzeit ist kein Start mehr möglich'] };
       const base = t.base || t.sum, ch = diff(base, cur, B);
-      t.sum = cur; t.last = now; t.runs = (t.runs || 0) + 1; t.note = '';
-      if (r && r.path && r.path.length > 1) { try { t.path = P.enc(r).slice(0, 20000); t.t1 = r.path[r.path.length - 1].t } catch (e) {} }
+      t.sum = cur; t.last = now; t.runs = (t.runs || 0) + 1; t.note = ''; let np = '';
+      if (r && r.path && r.path.length > 1) { try { np = P.enc(r).slice(0, 20000); t.path = np; t.t1 = r.path[r.path.length - 1].t } catch (e) {} }
+      /* jede Neuberechnung als Fassung ablegen (erste + letzte fünf) – daraus entsteht in der App der Vergleich alt/neu auf der Karte */
+      { const vs = (t.vers && t.vers.length ? t.vers : [{ at: t.created, sum: base, path: '', by: 'save' }]).concat([{ at: now, sum: cur, path: np.slice(0, 8000), by: 'auto' }]); t.vers = vs.length > 6 ? [vs[0]].concat(vs.slice(-5)) : vs }
       if (ch.length) { t.base = cur; t.hist = (t.hist || []).concat([{ at: now, ch }]).slice(-20);
         const ok = await mail(t.email, 'Balloon Manager – deine Fahrt hat sich geändert', ['Deine überwachte Fahrt «' + t.title + '» wurde mit dem neusten Wetter neu gerechnet.', '', 'Geändert:'].concat(ch.map(x => '· ' + x), ['',
           'Neuer Stand: ' + (good(cur) ? 'fahrbar' + (cur.lv === 1 ? ' mit Vorbehalt' : '') + ' · ' + cur.dist + ' km · bis ' + cur.maxAlt + ' m' : 'nicht fahrbar'), '',
-          'Neuer Lauf und Verlauf: ' + SITE + '/fahrten.html', t.path ? 'Neuer Fahrweg auf der Karte: ' + SITE + '/#crew=' + t.path + '&n=' + encodeURIComponent(t.title.slice(0, 60)) : '', '',
+          'Vergleich alt/neu auf der Karte: ' + SITE + '/#trip=' + t.id, 'Alle beobachteten Fahrten: ' + SITE + '/fahrten.html', '',
           'Planungshilfe – die Entscheidung über die Fahrt liegt bei dir als Pilot. Die Überwachung schaltest du unter «Meine Fahrten» aus.', '', 'Balloon Manager']).join('\n'));
         if (ok) sent++; console.log('Fahrt ' + n + ': ' + ch.length + ' wesentliche Änderung(en), E-Mail ' + (ok ? 'verschickt' : 'NICHT verschickt')) }
       else console.log('Fahrt ' + n + ': keine wesentliche Änderung');

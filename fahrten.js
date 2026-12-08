@@ -33,5 +33,62 @@ function apply(){const x=L.learn,S=W&&W.SET;if(!x||!B||!B.CORR||!S)return;const 
 document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('[data-learntgl]')){const S=W.SET;S.learnOff=S.learnOff===true?false:true;if(S.learnOff&&L.on){B.CORR.on=false;B.CORR.k=1;B.CORR.dd=0}W.saveSet();apply()}});
 function load(n){if(!me()){if((n||0)<8)setTimeout(()=>load((n||0)+1),2500);return}if(!me().feat)return;fetch('/api/learn',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.learn){L.learn=j.learn;apply()}}).catch(()=>{})}
 setTimeout(()=>load(0),2500);
-window.BWT={save,nachSave,sumOf,L,apply};
+
+/* ---------- Beobachtete Fahrt ansehen, neu rechnen, vergleichen (#trip=<id>) ----------
+   Karte: alle Fassungen der Fahrt – die neuste kräftig, ältere blasser. Tabelle: gespeicherte Fassung gegen die neuste, je Wert eine Ampel
+   (grün = gleich geblieben oder besser, gelb = spürbar anders, rot = deutlich schlechter/anders) und eine Gesamtbewertung. */
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LC=['#18864b','#e0a800','#cf2e22'],dot=l=>'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:'+LC[l]+';margin-right:6px;vertical-align:-1px"></span>';
+const good=s=>!!(s&&s.ok&&s.lv<2),lvOf=s=>!s||!s.ok?2:Math.min(2,s.lv||0),word=s=>lvOf(s)===2?'nicht fahrbar':lvOf(s)===1?'fahrbar mit Vorbehalt':'fahrbar';
+const hm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0')+' h',fDT=t=>new Date(t).toLocaleString('de-CH',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const AIR=/Luftraum|CTR|TMA|CTA|Sperr|Gefahren|\bLS-?[RDP]|\bLI-?[RDP]|Zone/i;
+/* Vergleich zweier Fassungen → Zeilen {n, a, b, d, l} und Gesamt-Ampel */
+function compare(a,b){const rows=[],la=lvOf(a),lb=lvOf(b),pct=(x,y)=>x?Math.round((y-x)/x*100):0,sg=v=>(v>0?'+':'')+v;
+  rows.push({n:'Bewertung',a:word(a),b:word(b),d:lb>la?'verschlechtert':lb<la?'verbessert':'gleich',l:lb>la?2:0});
+  if(good(a)&&good(b)){let p=pct(a.dist,b.dist);rows.push({n:'Strecke',a:a.dist+' km',b:b.dist+' km',d:sg(p)+' %',l:Math.abs(p)>25?2:Math.abs(p)>10?1:0});
+    p=pct(a.dur,b.dur);rows.push({n:'Fahrzeit',a:hm(a.dur),b:hm(b.dur),d:sg(p)+' %',l:Math.abs(p)>25?2:Math.abs(p)>10?1:0});
+    const dz=b.maxAlt-a.maxAlt;rows.push({n:'Grösste Höhe',a:a.maxAlt+' m',b:b.maxAlt+' m',d:sg(dz)+' m',l:Math.abs(dz)>1000?2:Math.abs(dz)>400?1:0});
+    if(a.end&&b.end){const d=Math.round(B.dist(a.end.lat,a.end.lon,b.end.lat,b.end.lon));rows.push({n:'Landeort',a:a.end.lat.toFixed(2)+'°N '+a.end.lon.toFixed(2)+'°E',b:b.end.lat.toFixed(2)+'°N '+b.end.lon.toFixed(2)+'°E',d:d+' km verschoben',l:d>30?2:d>10?1:0})}}
+  const wa=(a&&a.warns)||[],wb=(b&&b.warns)||[],nw=wb.filter(x=>!wa.includes(x)),gone=wa.filter(x=>!wb.includes(x));
+  rows.push({n:'Warnungen',a:String(wa.length),b:String(wb.length),d:(nw.length?nw.length+' neu':'')+(nw.length&&gone.length?', ':'')+(gone.length?gone.length+' weggefallen':'')||'gleich',l:nw.some(x=>AIR.test(x))?2:nw.length?1:0,more:nw});
+  const ch=Math.max(...rows.map(r=>r.l));return{rows,ch,all:Math.max(lb,ch),lb}}
+const TV={t:null,busy:false,msg:''};
+function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.vers&&t.vers.length?t.vers:[{at:t.created,sum:t.sum,path:t.path,by:'save'}]),v0=vs[0],v1=vs[vs.length-1],C=compare(v0.sum,v1.sum),one=vs.length<2;
+  const past=t.t0<Date.now(),who=b=>b==='auto'?'automatisch':b==='user'?'von dir':'gespeichert';
+  ov.innerHTML='<div class="card"><div class="row" style="margin-bottom:8px"><a class="btnlink" href="fahrten.html">← Meine Fahrten</a><button id="tv-close">zur App</button></div><h2>'+esc(t.title)+'</h2><div class="note">Start '+fDT(t.t0)+' ab '+esc(t.site.n)+' · gespeichert '+fDT(t.created)+(t.last?' · zuletzt neu gerechnet '+fDT(t.last):'')+'</div>'+
+    '<div class="row" style="margin:10px 0"><button class="pri" id="tv-run"'+(TV.busy||past?' disabled':'')+'>Jetzt mit dem neusten Wetter neu rechnen</button><span class="note" id="tv-msg">'+esc(TV.msg||(past?'Die Startzeit ist vorbei – neu rechnen ist nicht mehr möglich.':''))+'</span></div>'+
+    '<div class="box l'+C.all+'" style="margin:8px 0">'+dot(C.all)+'<b>Gesamtbewertung: '+(one?word(v1.sum):C.all===2?(good(v1.sum)?'fahrbar, aber deutlich verändert – Plan neu prüfen':'nicht fahrbar'):C.all===1?(C.ch===1?'fahrbar, spürbar verändert':'fahrbar mit Vorbehalt'):'fahrbar, Plan stabil')+'</b>'+
+      (one?'<div class="note">Noch keine Neuberechnung. Nach dem ersten Lauf steht hier der Vergleich mit der gespeicherten Fassung.</div>':'<div class="note">Neuster Stand ('+fDT(v1.at)+', '+who(v1.by)+') gegenüber der gespeicherten Fassung ('+fDT(v0.at)+').</div>')+'</div>'+
+    '<div id="trip-map" style="height:60vh"></div><div class="note">Kräftig blau = neuste Fassung · blasser = ältere Fassungen (je älter, desto blasser) · fehlt eine Linie, war die Fahrt in dieser Fassung nicht fahrbar.</div>'+
+    (one?'':'<h3>Vergleich</h3><div class="tw"><table><tr><th></th><th>Gespeichert</th><th>Neu</th><th>Änderung</th></tr>'+C.rows.map(r=>'<tr><td>'+dot(r.l)+'<b>'+r.n+'</b></td><td>'+esc(r.a)+'</td><td>'+esc(r.b)+'</td><td>'+esc(r.d)+'</td></tr>').join('')+'</table></div>'+
+      (C.rows[C.rows.length-1].more.length?'<div class="note">Neue Warnungen: '+C.rows[C.rows.length-1].more.map(esc).join(' · ')+'</div>':'')+
+      '<div class="note">Ampel je Zeile: grün = gleich oder nur wenig anders (bis 10 %, Landeort bis 10 km, Höhe bis 400 m) · gelb = spürbar anders · rot = stark anders (über 25 %, Landeort über 30 km, Höhe über 1000 m), schlechtere Bewertung oder neue Luftraumwarnung.</div>')+
+    '<h3>Alle Fassungen</h3><div class="tw"><table><tr><th>Gerechnet</th><th></th><th>Bewertung</th><th>Strecke</th><th>Fahrzeit</th><th>Grösste Höhe</th><th>Landeort</th></tr>'+vs.slice().reverse().map(v=>{const s=v.sum||{};return'<tr><td>'+fDT(v.at)+'</td><td>'+who(v.by)+'</td><td>'+dot(lvOf(s))+word(s)+'</td><td>'+(good(s)?s.dist+' km':'–')+'</td><td>'+(good(s)?hm(s.dur):'–')+'</td><td>'+(good(s)?s.maxAlt+' m':'–')+'</td><td>'+(good(s)&&s.end?s.end.lat.toFixed(2)+'°N '+s.end.lon.toFixed(2)+'°E':'–')+'</td></tr>'}).join('')+'</table></div>'+
+    '<div class="note">Planungshilfe aus der Wetterprognose – die Entscheidung über die Fahrt liegt beim Piloten.</div></div>';
+  $('#tv-close').onclick=()=>{ov.remove();history.replaceState(null,'',location.pathname)};$('#tv-run').onclick=tvRun;
+  setTimeout(()=>{try{const lines=[],all=[];const PAL=['#c9dcea','#a9cbe3','#86b8dc','#5fa3d4','#3a92cf'];
+      vs.forEach((v,i)=>{let p=null;try{p=v.path?window.BWP.dec(v.path):null}catch(e){}if(!p||p.length<2)return;const last=i===vs.length-1;all.push(...p);
+        lines.push({pts:p,color:last?'#008bd2':PAL[Math.max(0,PAL.length-(vs.length-1-i))]||PAL[0],width:last?3.8:1.8,label:last?'Neu '+fDT(v.at):(i===0?'Gespeichert':'')})});
+      if(!all.length)return;const pn=lines[lines.length-1].pts,p0=lines[0].pts,e1=pn[pn.length-1],e0=p0[p0.length-1],marks=[{lat:pn[0].lat,lon:pn[0].lon,label:'Start',color:'#18864b'},{lat:e1.lat,lon:e1.lon,label:'Landung neu',color:'#c0392b',kind:'land'}];
+      if(lines.length>1)marks.push({lat:e0.lat,lon:e0.lon,label:'Landung gespeichert',color:'#8fa3b5',kind:'land'});
+      const M=new window.VMap($('#trip-map'),{eu:true});M.setOverlay({lines,marks},window.boundsOf(all,0.3,0.2),'trip')}catch(err){}},300)}
+async function tvRun(){const t=TV.t;if(!t||TV.busy)return;const A=window.BWA,S=W.SET,P=S.A,zd=x=>new Date(x).toLocaleDateString('sv',{timeZone:'Europe/Zurich'}),d=Math.round((Date.parse(zd(t.t0))-Date.parse(zd(Date.now())))/864e5);
+  if(d<0||t.t0<Date.now()){TV.msg='Die Startzeit ist vorbei.';return tvDraw()}if(d>7){TV.msg='Der Start liegt noch ausserhalb der Prognose (über 7 Tage) – später nochmals.';return tvDraw()}
+  /* mit den Einstellungen der gespeicherten Fahrt rechnen – deine aktuellen Einstellungen danach unverändert zurücklegen */
+  const keys=['th','hot','std','cloud','lift'],keepA=JSON.stringify(P),keep={};keys.forEach(k=>{keep[k]=S[k]===undefined?undefined:JSON.stringify(S[k])});
+  TV.busy=true;TV.msg='Lade neustes Wetter und rechne neu … das dauert bis zu einer Minute.';tvDraw();let err='';
+  try{Object.assign(P,JSON.parse(JSON.stringify((t.set&&t.set.A)||{})),{when:'day',dayOff:d,days:d+1,sites:[t.site.id]});if(t.site.id==='cust')P.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};
+    keys.forEach(k=>{if(t.set&&t.set[k])S[k]=JSON.parse(JSON.stringify(t.set[k]))});
+    A.A.busy=false;await A.run();if(A.A.err)throw new Error(A.A.err);
+    const step=(+P.step||60)*60000,r=(A.A.res||[]).filter(x=>x.site&&x.site.id===t.site.id&&Math.abs(x.t0-t.t0)<=step/2).sort((x,y)=>Math.abs(x.t0-t.t0)-Math.abs(y.t0-t.t0))[0];
+    const sum=r?sumOf(r):{ok:false,lv:2,end:null,dist:0,dur:0,maxAlt:0,warns:['zu dieser Startzeit ist kein Start mehr möglich']},path=r&&r.path&&r.path.length>1?window.BWP.enc(r):'';
+    const j=await post('/api/trips',{action:'update',id:t.id,sum,path,t1:path?r.path[r.path.length-1].t:null});if(!j.ok)throw new Error(j.reason||'Speichern nicht möglich');TV.t=j.trip;TV.msg='Neu gerechnet '+fDT(Date.now())+'.'}
+  catch(e){err=W.errText?W.errText(e):String(e&&e.message||e)}
+  finally{for(const k of Object.keys(P))delete P[k];Object.assign(P,JSON.parse(keepA));keys.forEach(k=>{if(keep[k]===undefined)delete S[k];else S[k]=JSON.parse(keep[k])});try{W.saveSet()}catch(e){}TV.busy=false;if(err)TV.msg='Neu rechnen nicht möglich: '+err;tvDraw()}}
+async function tripView(n){const m=/#trip=([a-f0-9]+)/.exec(location.hash);if(!m)return;if(!me()){if((n||0)<10)setTimeout(()=>tripView((n||0)+1),700);return}
+  try{const j=await(await fetch('/api/trips',{cache:'no-store'})).json(),t=(j.trips||[]).find(x=>x.id===m[1]);let ov=$('#tripview');if(!ov){ov=document.createElement('div');ov.id='tripview';ov.style.cssText='position:fixed;inset:0;z-index:9000;overflow:auto;background:var(--bg,#f2f6fa);padding:10px';document.body.appendChild(ov)}
+    if(!t){ov.innerHTML='<div class="card"><h2>Fahrt nicht gefunden</h2><p class="note">Sie wurde gelöscht oder ist abgelaufen.</p><a class="btnlink" href="fahrten.html">← Meine Fahrten</a></div>';return}
+    TV.t=t;TV.msg='';tvDraw()}catch(e){}}
+setTimeout(()=>tripView(0),1200);window.addEventListener('hashchange',()=>tripView(0));
+window.BWT={save,nachSave,sumOf,L,apply,compare,tripView,TV};
 })();
