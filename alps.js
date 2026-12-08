@@ -171,7 +171,7 @@ function render(){
     '<label>Startraster<select data-p="step">'+[30,60,120].map(x=>'<option value="'+x+'"'+(x===P.step?' selected':'')+'>alle '+x+' min</option>').join('')+'</select></label></div></details>';
   const run='<button class="pri" id="a-run"'+(A.busy?' disabled':'')+'>'+(A.busy?'Rechne …':'Fenster berechnen')+'</button>';
   let h='<div class="card">'+(ST1?ST1.wizard('alpen',[['Ballon',ST1.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',ST1.when('A')]],run):s2+s3+run)+
-    (A.msg?'<div class="box">'+esc(A.msg)+'</div>':'')+(A.err?'<div class="box l2">'+esc(A.err)+'</div>':'')+(A.landErr?'<div class="box l1">Nebel-/Winddaten der Landeorte nicht ladbar: '+esc(A.landErr)+'</div>':'')+'</div>';
+    (window.BWNET&&window.BWNET.flight?window.BWNET.flight(A.msg,'alps'):'')+(A.err?'<div class="box l2">'+esc(A.err)+'</div>':'')+(A.landErr?'<div class="box l1">Nebel-/Winddaten der Landeorte nicht ladbar: '+esc(A.landErr)+'</div>':'')+'</div>';
   let f='',rest='';
   const r=A.res&&A.res.find(x=>x.i===A.sel);
   if(A.res){

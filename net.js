@@ -60,9 +60,15 @@ const SCENE='<i class="bfc a"></i><i class="bfc b"></i><svg class="bfs" viewBox=
   '<path d="M0 30 C10 24 18 27 27 25 S44 20 55 26 S74 22 84 25 S96 27 100 24 V40 H0z" fill="#7fa7a0" opacity=".7"/><path d="M0 34 C12 29 22 33 34 31 S56 28 68 33 S88 30 100 32 V40 H0z" fill="#4f8a4a"/><path d="M0 37 C20 34 40 38 60 36 S90 35 100 37 V40 H0z" fill="#3c7438"/>'+
   '<path class="bft" d="'+bfL(0,1)+'" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.300" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/><path class="bfd" d="" fill="none" stroke="#fff" stroke-width="1.700" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>'+
   '<svg class="bfx" viewBox="0 0 15 8" aria-hidden="true"><path d="M1 1l13 6M14 1L1 7" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/></svg>';
-function bar(e,pc,cls,tip){e.hidden=false;e.className=cls;if(!e.setAttribute||!e.querySelector){e.textContent=tip;return}e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
+function bar(e,pc,cls,tip){e.hidden=false;e.className=cls+' bflight';if(!e.setAttribute||!e.querySelector){e.textContent=tip;return}e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
   let d=e.querySelector('.bfd');if(!d){e.innerHTML=SCENE+BALL;d=e.querySelector('.bfd')}const t=Math.max(0,Math.min(1,pc/100)),q=bfP(t),b=e.querySelector('.rwb');d.setAttribute('d',bfL(0,t));d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':'#fff');
   if(b){b.style.left=q[0]+'%';b.style.top=(q[1]/40*100)+'%'}e.title=tip}
+/* dieselbe Ballonfahrt als Fortschritt einer Rechnung in den Reitern: kein Text, die Meldung steht nur im Tooltip.
+   Fortschritt aus «x von y» in der Meldung, sonst langsam nach der verstrichenen Zeit. */
+const FL={},fesc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function flight(msg,key){key=key||'x';if(!msg){delete FL[key];return''}const st=FL[key]||(FL[key]={t:Date.now(),pc:4}),m=/(\d+)\s+von\s+(\d+)/.exec(msg);
+  let pc=90*(1-Math.exp(-(Date.now()-st.t)/30000));if(m&&+m[2]>0)pc=Math.max(pc,10+80*Math.min(1,+m[1]/+m[2]));st.pc=pc=Math.max(st.pc,Math.min(96,pc));const t=pc/100,q=bfP(t);
+  return'<div class="bflight inl busy" role="progressbar" aria-valuenow="'+Math.round(pc)+'" aria-label="'+fesc(msg)+'" title="'+fesc(msg)+'">'+SCENE.replace('class="bfd" d=""','class="bfd" d="'+bfL(0,t)+'"')+BALL.replace('class="rwb"','class="rwb" style="left:'+q[0].toFixed(1)+'%;top:'+(q[1]/40*100).toFixed(1)+'%"')+'</div>'}
 function paint(){tm=0;const e=el();if(!e)return;
   if(!RUN.size){if(!burst){e.hidden=true;return}
     bar(e,100,bad?'idle bad':'idle','✓ '+done+' Abruf'+(done===1?'':'e')+' geladen'+(bad?' · '+bad+' fehlgeschlagen':''));
@@ -85,5 +91,5 @@ if(F0&&!F0._net){const wrapped=function(input,init){let url=typeof input==='stri
 /* Connector im Claude-Artefakt */
 function mcp(m){if(!m||m._net||typeof m.callTool!=='function')return m;const ct=m.callTool.bind(m);
   m.callTool=(srv,tool,a)=>{const url=a&&(a.url||(a.urls&&a.urls[0]));return url?track(url,()=>ct(srv,tool,a)):ct(srv,tool,a)};m._net=1;return m}
-window.BWNET={hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice()};
+window.BWNET={flight,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice()};
 })();

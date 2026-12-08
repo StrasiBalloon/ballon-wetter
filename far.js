@@ -342,7 +342,7 @@ function renderWeit(){
     s3='<div class="grid2 stepgrid">'+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Max. Höhe (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div><details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('clr','Abstand Gelände (m)',50)+num('cMaxElev','Startplatz höchstens (m ü. M.)',50)+num('cStep','Startzeiten alle (min)',30)+num('cCand','Startplätze je Startzeit',1)+'</div></details>';
     run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Besten Startplatz suchen</button>'}
   let h='<div class="card">'+(Z?Z.wizard('weit',[['Ballon',Z.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('far')]],run):s2+s3+run)+
-    '<div class="note">'+esc(st.msg||'')+'</div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
+    (window.BWNET&&window.BWNET.flight?window.BWNET.flight(st.msg,'weit'):'')+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
   h+=m==='weit'?weitHtml():progHtml(m);
   el.innerHTML=h;markSel();
 }
@@ -371,7 +371,7 @@ function renderGas(){
   const s3='<div class="grid2 stepgrid"><label>Leistungsfahrt-Ziel<select data-ggoal="1"><option value="dist"'+(G.goal!=='dur'?' selected':'')+'>Strecke (weiteste)</option><option value="dur"'+(G.goal==='dur'?' selected':'')+'>Zeit (längste Dauer)</option></select></label>'+num('maxH','Fahrzeit max. (h)',1)+num('maxFt','Max. Höhe (ft)',500)+'</div>'+
     '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('minH','Fahrzeit mind. (h)',1)+num('goodH','Fahrzeit Ziel (h)',1)+num('moonMin','Mond mind. (%)',5)+'</div></details>';
   const run='<button id="g-run" class="pri"'+(st.busy?' disabled':'')+'>Gasfahrten berechnen</button>';
-  let h='<div class="card">'+(Z?Z.wizard('gas',[['Ballon',Z.load('gas')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('gas')]],run):s2+s3+run)+'<div class="note">'+esc(st.msg||'')+'</div>'+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
+  let h='<div class="card">'+(Z?Z.wizard('gas',[['Ballon',Z.load('gas')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('gas')]],run):s2+s3+run)+(window.BWNET&&window.BWNET.flight?window.BWNET.flight(st.msg,'gas'):'')+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
   if(st.res){
     const gl=G.goal==='dur',okS=st.res.filter(r=>goodR(r)&&r.land).sort(gasRank),b0=okS[0];
     {const hf=()=>{const bB=b0,sl=st.sel!=null?st.res[st.sel]:null,hs=sl&&sl.ok&&sl.land?sl:bB,isB=hs===bB;let h='';if(hs)h+='<div class="hero l'+hs.lv+' clk" data-gi="'+hs.i+'"><div class="big">'+lamp(hs.lv)+(isB?' Beste Leistungsfahrt – ':' Gewählte Fahrt – ')+(gl?'Zeit':'Strecke')+': '+esc(hs.site.n)+' – '+(gl?Math.round(hs.dur/36e5)+' h':Math.round(hs.dist)+' km')+'</div><div class="note">Start '+fDH(hs.t0)+' ('+SLOTN[hs.slot]+') · '+Math.round(hs.dist)+' km in '+Math.round(hs.dur/36e5)+' h · Landung '+fDH(hs.land.t)+' bei '+esc(placeTxt(hs.land.lat,hs.land.lon))+(hs.notes.length?'<br>'+esc(hs.notes.join(' · ')):'')+''+(isB?'':'<div class="note">Beste Fahrt: '+esc(bB.site.n)+', '+Math.round(bB.dist)+' km – in der Liste antippen</div>')+'</div></div>';return h};FG.heroFn=FG.heroFn||{};FG.heroFn.gas=hf;h+='<div id="hero-gas">'+hf()+'</div>'}
