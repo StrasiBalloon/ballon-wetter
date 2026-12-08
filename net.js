@@ -74,12 +74,12 @@ const BLASER='<svg class="rwb rwm" viewBox="0 0 18 25" aria-hidden="true"><defs>
   '<rect x="7.100" y="19.500" width="3.800" height="2.900" rx=".55" fill="url(#bz6)"/><rect x="7.100" y="19.500" width="3.800" height=".7" rx=".35" fill="#0f1a45" opacity=".55"/></svg>';
 /* Gasballon: kugelförmige Hülle mit Netz, Lastring, langen Korbleinen, Füllansatz und Korb mit Ballastsäcken – viewBox 0 0 18 32.
    Der Blaser-Gasballon trägt den Schriftzug; die Mitbewerber haben einfache Farben. Ankerpunkt wie beim Heissluftballon unten am Korb. */
-/* Gasballon wie im Original: Kugel, Netz-Abschluss mit Bögen, Bodenschale, Füllansatz, lange Lastleinen, kleiner Korb (viewBox 0 0 18 36) */
+/* Gasballon wie im Original: Kugel, Netz-Abschluss mit Bögen, Bodenschale, Füllansatz, lange Lastleinen, kleiner Korb (viewBox 0 0 18 25.5) */
 let GZ=0;
 const gasBody=(o)=>{const id='gz'+(++GZ),cx=9,cy=8,R=7.6;let sc='M2.300 11.200';for(let k=0;k<12;k++)sc+=' q.56 .95 1.12 0';
   const low=o.low||'#dde3ea',lines=[[1.700,9.800],[2.600,12.200],[4.200,14],[6.300,15.200],[11.700,15.200],[13.800,14],[15.400,12.200],[16.300,9.800]];
   return'<defs><radialGradient id="'+id+'g" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#fff" stop-opacity=".8"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#0b1f3a" stop-opacity=".32"/></radialGradient><clipPath id="'+id+'c"><circle cx="'+cx+'" cy="'+cy+'" r="'+R+'"/></clipPath></defs>'+
-  lines.map(q=>'<path d="M'+q[0]+' '+q[1]+' L'+(q[0]<9?8.300:9.700)+' 31.200" stroke="#7b8794" stroke-width=".12" opacity=".75"/>').join('')+
+  lines.map(q=>'<path d="M'+q[0]+' '+q[1]+' L'+(q[0]<9?8.300:9.700)+' 22.200" stroke="#7b8794" stroke-width=".12" opacity=".75"/>').join('')+
   '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="'+(o.fill||'#f6f8fa')+'"/>'+
   '<g clip-path="url(#'+id+'c)">'+(o.stripes?[0,1,2,3,4,5].map(n=>'<path d="M'+(1+n*3)+' 0 q'+(n<3?-1.200:1.200)+' 8 0 16 h1.500 q'+(n<3?-1.200:1.200)+' -8 0 -16z" fill="'+o.stripes+'"/>').join(''):'')+
   '<path d="'+sc+' L16.800 18 L1.200 18Z" fill="'+low+'"/>'+[3.300,5.200,7.100,9,10.900,12.800,14.700].map(x=>'<path d="M'+x+' 12.200 Q'+(x+(x-9)*.12)+' 14 '+(9+(x-9)*.55)+' 15.400" stroke="#9aa5b1" stroke-width=".12" fill="none"/>').join('')+(o.art||'')+'</g>'+
@@ -87,12 +87,11 @@ const gasBody=(o)=>{const id='gz'+(++GZ),cx=9,cy=8,R=7.6;let sc='M2.300 11.200';
   '<circle cx="'+cx+'" cy="'+cy+'" r="'+R+'" fill="url(#'+id+'g)"/>'+(o.top||'')+
   '<ellipse cx="9" cy="14.600" rx="3.700" ry="1" fill="#cbbd98" stroke="#a39572" stroke-width=".2"/>'+
   '<rect x="8.550" y="15.300" width=".9" height="2.900" fill="#e6e9ee" stroke="#b7c0ca" stroke-width=".12"/>'+
-  '<rect x="7.700" y="31.100" width="2.600" height="2.300" rx=".3" fill="#8a5a2b" stroke="#5c3a17" stroke-width=".3"/><path d="M7.700 31.900 h2.600" stroke="#5c3a17" stroke-width=".15"/>'+(o.bask||'')};
-const GASB=(cls,c)=>'<svg class="'+cls+' gas" viewBox="0 0 18 36" aria-hidden="true">'+gasBody(Math.random()<.5?{stripes:c[0],low:'#e3e8ee'}:{low:c[0],art:'<path d="M1 11.200 q2 -2.200 4 -.8 t4 -1.200 t4 .9 t4 -1" stroke="'+c[0]+'" stroke-width=".9" fill="none" opacity=".75"/>'})+'</svg>';
-const GASBLASER=()=>{const L=BLOGO;return'<svg class="rwb rwm gas" viewBox="0 0 18 36" aria-hidden="true">'+gasBody({low:'#dfe4ea',
-  top:'<path transform="translate(4.100 4.300) scale(.098)" fill="#1aa0e0" fill-rule="evenodd" d="'+L+'"/><text x="13.900" y="9.700" font-size="1.550" font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="#1aa0e0" text-anchor="end" transform="rotate(14 13.900 9.700)">swisslube</text>'+
-    '<rect x="2.300" y="5.300" width="1.100" height=".8" fill="#e0262b"/><path d="M2.850 5.420v.56M2.570 5.700h.56" stroke="#fff" stroke-width=".18"/><text x="2.900" y="6.800" font-size=".7" font-family="Arial,sans-serif" fill="#222" transform="rotate(80 2.900 6.800)">HB-BLA</text>',
-  bask:'<rect x="8" y="31.600" width=".9" height=".65" fill="#e0262b"/><path d="M8.450 31.680v.5M8.200 31.930h.5" stroke="#fff" stroke-width=".15"/>'})+'</svg>'};
+  '<rect x="7.700" y="22.100" width="2.600" height="2.300" rx=".3" fill="#8a5a2b" stroke="#5c3a17" stroke-width=".3"/><path d="M7.700 22.900 h2.600" stroke="#5c3a17" stroke-width=".15"/>'+(o.bask||'')};
+const GASB=(cls,c)=>'<svg class="'+cls+' gas" viewBox="0 0 18 25.500" aria-hidden="true">'+gasBody(Math.random()<.5?{stripes:c[0],low:'#e3e8ee'}:{low:c[0],art:'<path d="M1 11.200 q2 -2.200 4 -.8 t4 -1.200 t4 .9 t4 -1" stroke="'+c[0]+'" stroke-width=".9" fill="none" opacity=".75"/>'})+'</svg>';
+const GASBLASER=()=>{const L=BLOGO;return'<svg class="rwb rwm gas" viewBox="0 0 18 25.500" aria-hidden="true">'+gasBody({low:'#dfe4ea',
+  top:'<path transform="translate(2.750 5.300) scale(.1165)" fill="#2458b8" fill-rule="evenodd" d="'+L+'"/>',
+  bask:'<rect x="8" y="22.600" width=".9" height=".65" fill="#e0262b"/><path d="M8.450 22.680v.5M8.200 22.930h.5" stroke="#fff" stroke-width=".15"/>'})+'</svg>'};
 const COLS=[['#0a78c2','#ffffff','#e23b2e'],['#d8342b','#ffd23f','#1b4e9b'],['#1f9d55','#ffffff','#f2b01e'],['#6b3fa0','#ffd23f','#ffffff'],['#f28c1e','#ffffff','#1b4e9b']];
 /* Aufgaben: x = Zielkreuze, area = Wertungsgebiete, drop = Markerabwürfe (ohne Angabe: an jedem Kreuz), jeweils als Anteil der Fahrt */
 const TASKS=[['JDG','Judge Declared Goal – vom Wettkampfleiter gesetztes Ziel',{x:[.62]}],['PDG','Pilot Declared Goal – selbst gewähltes Ziel',{x:[.74]}],['HWZ','Hesitation Waltz – eines von mehreren Zielen',{x:[.42,.6,.8],one:1}],
