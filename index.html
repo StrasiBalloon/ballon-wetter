@@ -291,6 +291,7 @@ footer.bb{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 @media(max-width:640px){.grid2{grid-template-columns:1fr 1fr}.wxtime b{min-width:0;flex:1}.wxmap{height:66vh}.synmap{height:52vh}.stepsum{font-size:13.5px}.card h2{font-size:15.5px}table{font-size:12.5px}}
 @media(max-width:400px){.grid2{grid-template-columns:1fr}}
 @supports(height:100dvh){@media(max-width:640px){.vmap{height:62dvh}.wxmap{height:66dvh}}}
+.atm{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:6px 0}.atm-i{display:flex;gap:8px;align-items:center;background:var(--b4,#eef5fb);border-radius:10px;padding:8px}.atm-i .wsy{width:26px;height:26px;flex:none}.atm-i span{display:flex;flex-direction:column}.atm-i small{font-size:12px;opacity:.75}
 #acct{position:relative;display:flex;align-items:center;font-size:13px;color:#fff;margin-left:auto}
 #acct .acct-ic{display:flex;align-items:center;gap:5px;background:transparent;border:0;color:#fff;padding:2px;cursor:pointer}
 #acct .acct-ic svg{width:10px;height:6px}
@@ -351,6 +352,7 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
     <div id="r-fog"></div>
     <div id="r-meteo"></div>
     <div class="card"><div id="r-traj"></div><div id="r-map"></div><div id="r-foot"></div></div>
+    <div id="r-atm"></div>
     <div id="r-stn"></div>
     <div id="r-strasi"></div>
     <div id="r-rest"></div>

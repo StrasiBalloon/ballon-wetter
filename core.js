@@ -86,6 +86,20 @@ function mbParse(j,lat,lon){
   return{lat:m.latitude!=null?m.latitude:lat,lon:m.longitude!=null?m.longitude:lon,elev:m.height!=null?m.height:0,t,h,prof:{},cprof:{},run:m.modelrun_utc};
 }
 
+/* meteoblue Paket air-1h: Thermik, Grenzschicht, Gewitter, Quellwolken, Nullgradgrenze (eigener Abruf – fehlt das Paket im Schlüssel, bleibt der Rest unberührt) */
+function mbAirUrl(lat,lon,key){return'https://my.meteoblue.com/packages/air-1h?'+qs({lat,lon,tz:'UTC',timeformat:'timestamp_utc',forecastDays:7,format:'json',apikey:key})}
+const hPa2m=p=>p==null||!(p>0)?null:Math.round(44330*(1-Math.pow(p/1013.25,0.1903)));
+function mbAirParse(j){const D=j&&j.data_1h;if(!D||!D.time)throw{code:'mb',message:(j&&(j.error_message||j.message))||'Antwort ohne Daten (Paket air nicht freigeschaltet?)'};
+  const t=D.time.map(x=>typeof x==='number'?(x<1e11?x*1000:x):Date.parse(String(x).replace(' ','T')+(String(x).length<=16?':00Z':''))),g=k=>Array.isArray(D[k])?D[k]:[];
+  if(!g('boundarylayerheight').length&&!g('thunderstorm_probability').length)throw{code:'mb',message:'Paket air ohne Werte'};
+  return{t,blh:g('boundarylayerheight'),up:g('convectiveupdraftvelocity'),dth:g('dry_thermal_height'),ts:g('thunderstorm_probability'),cape:g('cape'),li:g('liftedindex'),ccb:g('convectivecloudbase_pressure').map(hPa2m),cct:g('convectivecloudtop_pressure').map(hPa2m),fl:g('freezinglevelheight'),soar:g('soaring_height')}}
+/* Tag auswerten: Thermik an/aus (Aufwind ≥ 1 m/s oder Grenzschicht ≥ 900 m), Gewitter, Quellwolken, Nullgrad */
+function airDay(A,t0,t1,sr,ss){const ix=[];for(let i=0;i<A.t.length;i++)if(A.t[i]>=t0&&A.t[i]<t1)ix.push(i);if(!ix.length)return null;
+  const th=i=>(A.up[i]!=null&&A.up[i]>=1)||(A.up[i]==null&&A.blh[i]!=null&&A.blh[i]>=900),day=ix.filter(i=>A.t[i]>=sr&&A.t[i]<=ss),on=day.filter(th);
+  const mx=(a,l)=>{let b=null,bi=null;for(const i of l)if(a[i]!=null&&(b==null||a[i]>b)){b=a[i];bi=i}return[b,bi]},mn=(a,l)=>{let b=null;for(const i of l)if(a[i]!=null&&(b==null||a[i]<b))b=a[i];return b};
+  const [tsx,tsi]=mx(A.ts,ix),[upx,upi]=mx(A.up,day),[blx]=mx(A.blh,day),[cpx]=mx(A.cape,ix),noon=day.length?day[Math.floor(day.length/2)]:ix[0];
+  return{thOn:on.length?A.t[on[0]]:null,thOff:on.length?A.t[on[on.length-1]]+3600000:null,ts:tsx,tsT:tsi!=null?A.t[tsi]:null,up:upx,blh:blx,cape:cpx,li:mn(A.li,ix),ccb:upi!=null?A.ccb[upi]:null,cct:upi!=null?A.cct[upi]:null,fl:A.fl[noon]}}
+
 /* ---------- Windprofile ---------- */
 function profAt(p,z){/* p: [[z,u,v],...] aufsteigend; linear, ausserhalb konstant */
   if(!p.length)return[0,0];
@@ -649,7 +663,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

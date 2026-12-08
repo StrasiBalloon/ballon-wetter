@@ -499,6 +499,31 @@ async function mbGet(lat,lon,domain){
     return B.mbParse(j,lat,lon)})();
   mem.set(url,{t:Date.now(),p});p.catch(()=>mem.delete(url));return p;
 }
+async function mbAirGet(lat,lon){const url=B.mbAirUrl(lat,lon,SET.mbKey),c=mem.get(url);if(c&&Date.now()-c.t<TTL)return c.p;
+  const p=(async()=>{const j=B.mbFind(await qGen(()=>scrape(url,600000,'meteoblue Luftschichtung (Thermik, Gewitter) für ein Ballonfahrt-Planungstool abrufen')));if(!j)throw{code:'mb',message:'meteoblue: keine lesbare Antwort'};return B.mbAirParse(j)})();
+  mem.set(url,{t:Date.now(),p});p.catch(()=>mem.delete(url));return p}
+/* Karte «Thermik & Gewitter» am gewählten Startplatz (meteoblue air-1h); ohne Schlüssel oder ohne Paket bleibt sie still weg */
+function renderAtm(){const el=$('#r-atm');if(!el)return;const S=siteOf(Q.site);if(!SET.mbKey||!S){el.innerHTML='';return}
+  ST.atm=ST.atm||{};const k=S.lat.toFixed(3)+','+S.lon.toFixed(3),X=ST.atm[k];
+  if(!X){ST.atm[k]={busy:true};mbAirGet(S.lat,S.lon).then(A=>{ST.atm[k]={A}}).catch(e=>{ST.atm[k]={err:errText(e)}}).then(()=>{try{renderAtm()}catch(e){}});el.innerHTML='';return}
+  if(X.busy||X.err||!X.A){el.innerHTML='';return}
+  const d=Q.day||0,base=new Date(new Date().toLocaleDateString('sv',{timeZone:'Europe/Zurich'})+'T00:00:00'),t0=base.getTime()+d*864e5,su=B.sunTimes(t0+12*36e5,S.lat,S.lon),D=B.airDay(X.A,t0,t0+864e5,su.rise,su.set);
+  if(!D){el.innerHTML='';return}
+  const SY=window.BWSYM||{},hm=t=>t==null?'–':fHM(t),f0=v=>v==null?'–':Math.round(v),tsl=D.ts==null?0:D.ts>=40?2:D.ts>=20?1:0;
+  const tip=(sym,lab,val,txt)=>'<div class="atm-i" data-tip="'+esc('<b>'+lab+'</b><br>'+txt)+'">'+sym+'<span><b>'+val+'</b><small>'+lab+'</small></span></div>';
+  const ico=p=>'<svg class="wsy" viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg>';
+  const thS=ico('<path d="M12 21V9m-4 4 4-4 4 4M7 20c0-3 2-3 2-6M17 20c0-3-2-3-2-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>');
+  const cuS=ico('<path d="M6 17h12a4 4 0 0 0 0-8 5 5 0 0 0-9.500-1.500A4 4 0 0 0 6 17z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 20h18" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 2"/>');
+  const flS=ico('<text x="12" y="16" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">0°</text><path d="M2 19h20" stroke="currentColor" stroke-width="1.6"/>');
+  const blS=ico('<path d="M3 8h18" stroke="currentColor" stroke-width="2"/><path d="M6 20c2-4 0-6 2-10M12 20c2-4 0-6 2-10M18 20c-2-4 0-6-2-10" fill="none" stroke="currentColor" stroke-width="1.5"/>');
+  let h='<div class="card"><h2>Thermik &amp; Gewitter · '+esc(S.n.split(' (')[0])+' · '+fDay(t0+12*36e5)+'</h2><div class="atm">'+
+    tip(thS,'Thermik',D.thOn?hm(D.thOn)+'–'+hm(D.thOff):'keine','Aufwind ab 1 m/s'+(D.up!=null?' (max. '+D.up.toFixed(1)+' m/s)':'')+'. Morgenfahrt vor Beginn beenden, Abendfahrt erst nach dem Ende starten.')+
+    tip(lamp(tsl)+(SY.ts||''),'Gewitter (TS)',f0(D.ts)+' %',(D.tsT?'Höchste Wahrscheinlichkeit um '+hm(D.tsT)+'. ':'')+'CAPE '+f0(D.cape)+' J/kg · Lifted Index '+(D.li==null?'–':D.li.toFixed(1))+' (unter 0 = labil).')+
+    tip(cuS,'Quellwolken (CU)',D.ccb?f0(D.ccb)+'–'+f0(D.cct)+' m':'keine','Basis und Obergrenze der Quellwolken zur Zeit der stärksten Thermik, Meter über Meer.')+
+    tip(blS,'Grenzschicht',f0(D.blh)+' m','Höhe der durchmischten Schicht am Nachmittag. Darüber liegt meist eine Inversion.')+
+    tip(flS,'Nullgradgrenze',f0(D.fl)+' m','Höhe der 0-°C-Grenze über Meer um Mittag.')+'</div>';
+  const w=[];if(D.thOn)w.push('Morgenfahrt bis spätestens '+hm(D.thOn)+' beenden; Abendstart ab '+hm(D.thOff)+'.');if(tsl===2)w.push('Gewitter wahrscheinlich – nicht fahren.');else if(tsl===1)w.push('Gewitter möglich – Entwicklung beobachten.');
+  h+=(w.length?'<div class="box l'+Math.max(tsl,D.thOn?1:0)+'">'+esc(w.join(' '))+'</div>':'')+'<div class="note">meteoblue (Paket air) – Planungshilfe.</div></div>';el.innerHTML=h}
 async function loadMB(g,force){
   const fd=ST.fields[g.id];if(!fd)return;
   if(!SET.mbKey){delete fd.m.mb;return}
@@ -717,7 +742,7 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
       const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderKeys();return}
 });
 function renderRegion(){if(ST.surf&&ST.surf.length&&!ST.surf.some(x=>x.id===Q.site))Q.site=ST.surf.some(x=>x.id==='hasle')?'hasle':ST.surf[0].id;
-  for(const f of[renderHead,renderTraj,renderFog,function renderMeteo(){if(window.BWM)window.BWM.region()},renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
+  for(const f of[renderHead,renderTraj,renderFog,function renderMeteo(){if(window.BWM)window.BWM.region()},renderAtm,renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
 function outsideBox(){return''}
 function renderFog(){const el=$('#r-fog');if(!el)return;if(!ST.surf||!window.BWFOG){el.innerHTML='';return}const S=S1(Q.site);
   try{el.innerHTML=S?window.BWFOG.html(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):''}catch(e){el.innerHTML='<div class="card"><h2>Nebel</h2><div class="box l1">Nebelauswertung fehlgeschlagen: '+esc(e.message||String(e))+'</div></div>'}}
