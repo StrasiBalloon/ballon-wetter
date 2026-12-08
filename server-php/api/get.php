@@ -1,7 +1,7 @@
 <?php
 /* /api/get?url=… – erlaubte Quellen: Open-Meteo, meteoblue, ballonfrieden.ch, Overpass. */
 require __DIR__ . '/lib.php';
-$ALLOW = ['/^api\.open-meteo\.com$/', '/^customer-api\.open-meteo\.com$/', '/^(customer-)?historical-forecast-api\.open-meteo\.com$/', '/(^|\.)ballonfrieden\.ch$/', '/^overpass-api\.de$/', '/^overpass\.kumi\.systems$/', '/^overpass\.osm\.ch$/', '/^my\.meteoblue\.com$/', '/^(customer-)?geocoding-api\.open-meteo\.com$/', '/^www\.meteoblue\.com$/'];
+$ALLOW = ['/^aviationweather\.gov$/', '/^api\.open-meteo\.com$/', '/^customer-api\.open-meteo\.com$/', '/^(customer-)?historical-forecast-api\.open-meteo\.com$/', '/(^|\.)ballonfrieden\.ch$/', '/^overpass-api\.de$/', '/^overpass\.kumi\.systems$/', '/^overpass\.osm\.ch$/', '/^my\.meteoblue\.com$/', '/^(customer-)?geocoding-api\.open-meteo\.com$/', '/^www\.meteoblue\.com$/'];
 
 need_login($CFG);
 $target = (string)($_GET['url'] ?? '');

@@ -33,6 +33,7 @@ function classify(url){
   else if(/meteoblue/.test(h))k='meteoblue Höhenwind';
   else if(/ballonfrieden/.test(h))k=p.get('a')==='series'?'Messreihe Station '+(p.get('s')||''):'Messstationen aktuell';
   else if(/openaip/.test(h))k='Lufträume openAIP '+file.slice(0,2).toUpperCase();
+  else if(/aviationweather/.test(h))k='METAR/TAF Flugplätze';
   else if(/overpass/.test(h))k=/osm\.ch$/.test(h)?'Kartendetails OpenStreetMap':'Landeraum OpenStreetMap';
   else if(/openstreetmap\.org$/.test(h))k='Kartendetails OpenStreetMap';
   else if(FILES[file])k=FILES[file];

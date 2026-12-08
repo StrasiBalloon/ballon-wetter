@@ -422,7 +422,7 @@ function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));
   const e=path[path.length-1]||{t:t0};
-  return{kind:kind||'hot',title,key:(kind||'hot')+'|'+title+'|'+t0,path,t0,land:{lat:e.lat,lon:e.lon,t:e.t},dist:x.dist!=null?x.dist:(x.dflown!=null?x.dflown:(path.length?B.dist(path[0].lat,path[0].lon,e.lat,e.lon):0)),site:site||x.site||{n:'Hasle'}};
+  return{src:x,kind:kind||'hot',title,key:(kind||'hot')+'|'+title+'|'+t0,path,t0,land:{lat:e.lat,lon:e.lon,t:e.t},dist:x.dist!=null?x.dist:(x.dflown!=null?x.dflown:(path.length?B.dist(path[0].lat,path[0].lon,e.lat,e.lon):0)),site:site||x.site||{n:'Hasle'}};
 }
 function gasDetail(r){return routeDetail(Object.assign(r,{kind:'gas',key:'gas|'+r.i+'|'+r.t0,title:'Gasfahrt '+r.site.n+' · '+fDH(r.t0)+' → '+fDH(r.land.t)+' · '+Math.round(r.dist)+' km'}),'#g-detail')}
 /* Wetter unterwegs als Grafik: Wind und Temperatur auf Fahrhöhe, Wolken auf Fahrhöhe, Gewitter/Regen */
@@ -464,6 +464,7 @@ async function routeDetail(r,sel){
       return{p,lev,inv,lb,cape:g('cape'),pr:g('precipitation'),cl:g('cloud_cover_low'),cm:g('cloud_cover_mid'),chh:g('cloud_cover_high'),fz:g('freezing_level_height'),w:g('wind_speed_10m'),wd10:g('wind_direction_10m'),gu:g('wind_gusts_10m'),vis:g('visibility'),t2:g('temperature_2m'),qnh:g('pressure_msl'),elev:o.elevation}})}
   catch(e){err=W.errText(e)}
   if(DET[sel]!==r)return;renderGasDetail(r,wx,airAlong(r),err,el,sel);
+  if(window.BWMET)try{window.BWMET.attach(r.src||r,el)}catch(e){}
 }
 const ftm=m=>m==null?'–':Math.round(m/FT/100)*100+' ft ('+Math.round(m/10)*10+' m)';
 /* Text für das Mouseover eines Luftraums: Name, Klasse/Art, Grenzen, zuständige Stelle mit Frequenz */
