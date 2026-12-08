@@ -16,7 +16,7 @@ function renderSet(){
   const el=$('#s-main');if(!el)return;
   const G=SET.gas||{},H=SET.hot,end=W.hotEnd(),B0=W.ballOf(SET.hot.ball);
   const mixTxt=m=>Object.keys(m).filter(k=>+m[k]>0).map(k=>m[k]+'× '+esc(W.cylOf(k).n)).join(', ')||'–';
-  let h='<div class="card"><h2><span class="stn">1</span>Wolken – gilt für alle Fahrten</h2><div class="row">'+chk('cloud.on','Fahrhöhe muss wolkenfrei sein')+'</div><div class="grid2">'+
+  let h=(W.thBox?W.thBox():'')+'<div class="card"><h2><span class="stn">1</span>Wolken – gilt für alle Fahrten</h2><div class="row">'+chk('cloud.on','Fahrhöhe muss wolkenfrei sein')+'</div><div class="grid2">'+
     num('cloud.cov','„In Wolken“ ab Bedeckung (%)',5)+num('cloud.thru','Durchsteigen erlaubt bis Wolkendicke (m)',50)+'</div>'+
     '<div class="note">Fahrhöhe nur unter '+(SET.cloud.cov)+' % Bedeckung, Durchsteigen bis '+SET.cloud.thru+' m Wolkendicke.</div></div>';
   h+='<div class="card"><h2><span class="stn">2</span>Heissluftballon – Fahrtgrenzen</h2><div class="grid2">'+

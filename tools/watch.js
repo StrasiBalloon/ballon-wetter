@@ -7,7 +7,7 @@ const SITE = process.env.SITE_URL || 'https://dev.balloonmanager.com', DAY = 864
 const zday = t => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Zurich' });
 const good = s => !!(s && s.ok && s.lv < 2);
 const AIR = /Luftraum|CTR|TMA|CTA|Sperr|Gefahren|\bLS-?[RDP]|\bLI-?[RDP]|Zone/i;
-const sumOf = r => ({ ok: !!r.ok, lv: r.lv == null ? (r.ok ? 0 : 2) : r.lv, end: r.end ? { lat: +r.end.lat.toFixed(4), lon: +r.end.lon.toFixed(4) } : null, dist: Math.round(r.dflown || r.dist || 0), dur: Math.round((r.dur || 0) / 60000), maxAlt: Math.round(r.maxAlt || 0), warns: (r.warns || []).slice(0, 12).map(x => String(x).slice(0, 160)) });
+const sumOf = r => ({ ok: !!r.ok, lv: r.lv == null ? (r.ok ? 0 : 2) : r.lv, end: r.end ? { lat: +r.end.lat.toFixed(4), lon: +r.end.lon.toFixed(4) } : null, dist: Math.round(r.dflown || r.dist || 0), dur: Math.round((r.dur || 0) / 60000), maxAlt: Math.round(r.maxAlt || 0), warns: (r.warns || []).slice(0, 12).map(x => String(x).slice(0, 160)), notes: (r.notes || []).slice(0, 8).map(x => String(x).slice(0, 160)), wx: globalThis.B && globalThis.B.tripWx ? globalThis.B.tripWx(r) : null });
 function diff(a, b, B) { const ch = [];
   if (good(a) && !good(b)) ch.push('Nicht mehr fahrbar' + (b.warns && b.warns[0] ? ' (' + b.warns[0] + ')' : ''));
   if (!good(a) && good(b)) ch.push('Wieder fahrbar: ' + b.dist + ' km, bis ' + b.maxAlt + ' m');

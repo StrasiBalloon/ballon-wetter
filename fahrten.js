@@ -6,7 +6,7 @@
 if(typeof fetch!=='function'||typeof document==='undefined'||location.protocol==='file:')return;
 const $=s=>document.querySelector(s),W=window.BW,B=window.B,me=()=>window.BWK&&window.BWK.me&&window.BWK.me();
 const post=async(u,b)=>{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json()};
-const sumOf=r=>({ok:!!r.ok,lv:r.lv==null?(r.ok?0:2):r.lv,end:r.end?{lat:+r.end.lat.toFixed(4),lon:+r.end.lon.toFixed(4)}:null,dist:Math.round(r.dflown||r.dist||0),dur:Math.round((r.dur||0)/60000),maxAlt:Math.round(r.maxAlt||0),warns:(r.warns||[]).slice(0,12).map(x=>String(x).slice(0,160))});
+const sumOf=r=>({ok:!!r.ok,lv:r.lv==null?(r.ok?0:2):r.lv,end:r.end?{lat:+r.end.lat.toFixed(4),lon:+r.end.lon.toFixed(4)}:null,dist:Math.round(r.dflown||r.dist||0),dur:Math.round((r.dur||0)/60000),maxAlt:Math.round(r.maxAlt||0),warns:(r.warns||[]).slice(0,12).map(x=>String(x).slice(0,160)),notes:(r.notes||[]).slice(0,8).map(x=>String(x).slice(0,160)),wx:B.tripWx?B.tripWx(r):null});
 /* Arten beobachteter Fahrten: Alpenüberquerung und Weitfahrt (ab Hasle oder eigenem Startplatz) */
 const KIND={alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight'},SELK={'#a-detail':'alpen','#w-detail':'weit','#e-detail2':'eco'},SKEYS=['A','far','eco','th','hot','std','cloud','lift'];
 function pick(kind){if(kind==='eco'){const st=window.BWE&&window.BWE.ST;return st&&st.res&&st.sel!=null?st.res.find(x=>x.i===st.sel):null}if(kind==='weit'){const st=window.BWF&&window.BWF.weitSt&&window.BWF.weitSt();return st&&st.res&&st.sel!=null?st.res[st.sel]:null}const A=window.BWA&&window.BWA.A;return A&&A.res?A.res.find(x=>x.i===A.sel):null}
@@ -56,6 +56,38 @@ function compare(a,b){const rows=[],la=lvOf(a),lb=lvOf(b),pct=(x,y)=>x?Math.roun
   rows.push({n:'Warnungen',a:String(wa.length),b:String(wb.length),d:(nw.length?nw.length+' neu':'')+(nw.length&&gone.length?', ':'')+(gone.length?gone.length+' weggefallen':'')||'gleich',l:nw.some(x=>AIR.test(x))?2:nw.length?1:0,more:nw});
   const ch=Math.max(...rows.map(r=>r.l));return{rows,ch,all:Math.max(lb,ch),lb}}
 const TV={t:null,busy:false,msg:''};
+/* Wettersymbole nach ICAO/WMO: Bedeckung als Kreis in Achteln, Windfiederung (Fahne aus der Richtung, aus der der Wind kommt; halber Strich 5 kt, ganzer 10 kt, Dreieck 50 kt),
+   Nebel = drei waagrechte Striche, Regen = Punkte, Gewitter = Blitzzeichen. */
+const SYM={
+  okta(pc){if(pc==null)return'';const o=Math.round(pc/12.5),c=o<=0?0:o<=2?1:o<=4?2:o<=7?3:4,lab=['SKC','FEW','SCT','BKN','OVC'][c];
+    const f=c===1?'<path d="M12 12V4a8 8 0 0 1 8 8z" fill="currentColor"/>':c===2?'<path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/>':c===3?'<path d="M12 12H4a8 8 0 1 0 8-8z" fill="currentColor"/>':c===4?'<circle cx="12" cy="12" r="8" fill="currentColor"/>':'';
+    return'<svg class="wsy" viewBox="0 0 24 24" role="img" aria-label="'+lab+'"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.8"/>'+f+'</svg><span class="wsl">'+lab+'</span>'},
+  barb(dir,kmh){if(kmh==null)return'';let kt=Math.round(kmh/1.852/5)*5,s='',y=3;if(kt<3)return'<svg class="wsy" viewBox="0 0 24 24" role="img" aria-label="Windstille"><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>';
+    while(kt>=50){s+='<path d="M12 '+y+'l7 1.800-7 1.800z" fill="currentColor"/>';y+=4.2;kt-=50}while(kt>=10){s+='<path d="M12 '+y+'l7-2.400" />';y+=2.8;kt-=10}if(kt>=5){if(y===3)y+=2.8;s+='<path d="M12 '+y+'l3.600-1.200"/>'}
+    return'<svg class="wsy" viewBox="0 0 24 24" role="img" aria-label="Wind aus '+Math.round(dir||0)+'°"><g transform="rotate('+Math.round(dir||0)+' 12 12)" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v17"/>'+s+'</g></svg>'},
+  fog:'<svg class="wsy" viewBox="0 0 24 24" role="img" aria-label="Nebel"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg>',
+  rain(mm){return mm>0?'<svg class="wsy" viewBox="0 0 24 24" role="img" aria-label="Regen">'+(mm>=1?'<circle cx="12" cy="6" r="2.600" fill="currentColor"/><circle cx="7" cy="15" r="2.600" fill="currentColor"/><circle cx="17" cy="15" r="2.600" fill="currentColor"/>':mm>=0.3?'<circle cx="7" cy="12" r="2.800" fill="currentColor"/><circle cx="17" cy="12" r="2.800" fill="currentColor"/>':'<circle cx="12" cy="12" r="3" fill="currentColor"/>')+'</svg>':''},
+  ts:'<svg class="wsy" viewBox="0 0 24 24" role="img" aria-label="Gewitter"><path d="M5 5h13M8 5v15M18 5l-6 7 5 7.500m0 0-4-.8m4 .8.500-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
+/* Warum hat sich die Bewertung geändert? Wetter, Wolken und Wind der gespeicherten und der neusten Fassung nebeneinander. */
+function whyHtml(v0,v1,one){const a=one?null:(v0.sum||{}).wx,b=(v1.sum||{}).wx,na=one?[]:(v0.sum||{}).notes||[],nb=(v1.sum||{}).notes||[];if(!b&&!nb.length)return'';
+  const g=(o,k,f)=>o&&o[k]&&o[k][f]!=null?o[k][f]:null,up=(x,y,ye,re)=>x==null||y==null?null:(y-x>re?2:y-x>ye?1:0),mx=(...l)=>{const v=l.filter(x=>x!=null);return v.length?Math.max(...v):null};
+  const cell=(sy,tx)=>tx==null?'<span class="note">–</span>':(sy||'')+'<span>'+tx+'</span>',line=(n,ca,cb)=>'<div class="wyr"><span class="wyn">'+n+'</span><span class="wyc old">'+(a?ca:'<span class="note">–</span>')+'</span><span class="wya">→</span><span class="wyc">'+cb+'</span></div>';
+  const mm=(o,k)=>{const v=g(o,k,'p');return cell(SYM.rain(v),v==null?null:v.toFixed(1)+' mm')},cl=(o,k)=>{const v=g(o,k,'c');return cell(SYM.okta(v),v==null?null:Math.round(v)+' %')},
+    wd=(o,k)=>{const w=g(o,k,'w'),gu=g(o,k,'g');return cell(SYM.barb(g(o,k,'d'),w),w==null?null:w+' / '+gu+' km/h')},fg=o=>{const f=g(o,'l','f');return f==null?cell('',null):cell(f?SYM.fog:'',f?esc(g(o,'l','ft')||'Nebel'):'kein Nebel')},
+    vi=o=>{const v=g(o,'l','v');return cell('',v==null?null:(v>=10?Math.round(v):v)+' km')},al=o=>{const x=o&&o.a;return x?cell(SYM.barb(x.d,x.sp),'Ø '+x.sp+' km/h, max. '+x.mx+' · '+x.alt+' m'):cell('',null)};
+  const lW=a?mx(up(g(a,'s','p'),g(b,'s','p'),0.1,0.5),up(g(a,'l','p'),g(b,'l','p'),0.1,0.5),g(b,'l','f')>g(a,'l','f')?g(b,'l','f'):0,g(a,'l','v')!=null&&g(b,'l','v')!=null?(g(b,'l','v')<1.5&&g(a,'l','v')>=1.5?2:g(b,'l','v')<g(a,'l','v')*0.7?1:0):null):null,
+    lC=a?mx(up(g(a,'s','c'),g(b,'s','c'),25,50),up(g(a,'l','c'),g(b,'l','c'),25,50)):null,
+    lV=a?mx(up(g(a,'s','g'),g(b,'s','g'),5,10),up(g(a,'l','g'),g(b,'l','g'),5,10),a.a&&b&&b.a?(Math.abs(b.a.sp-a.a.sp)>a.a.sp*0.5?2:Math.abs(b.a.sp-a.a.sp)>a.a.sp*0.25?1:0):null):null;
+  const hd=(t,l)=>'<div class="wyh">'+(l==null?'<span class="dotg"></span>':dot(l))+'<b>'+t+'</b><span class="note">'+(l==null?(one?'aktueller Stand':'Vergleich ab der nächsten Neuberechnung'):l===2?'deutlich schlechter':l===1?'etwas schlechter':'gleich oder besser')+'</span></div>';
+  const key=s=>String(s).replace(/[\d.,]+/g,'#'),ka=na.map(key),kb=nb.map(key);
+  let h='<h3>Warum? Wetter · Wolken · Wind</h3><div class="note">Links gespeichert, rechts neu. Symbole nach ICAO.</div>';
+  if(b){h+='<div class="wy">'+hd('Wetter',lW)+line('Niederschlag Start',mm(a,'s'),mm(b,'s'))+(b.l?line('Niederschlag Landung',mm(a,'l'),mm(b,'l'))+line('Nebel Landung',fg(a),fg(b))+line('Sicht Landung',vi(a),vi(b)):'')+(b.fo!=null?line('Föhn Lugano–Zürich',cell('',a&&a.fo!=null?a.fo+' hPa':null),cell('',b.fo+' hPa')):'')+'</div>'+
+    '<div class="wy">'+hd('Wolken',lC)+line('Tiefe Wolken Start',cl(a,'s'),cl(b,'s'))+(b.l?line('Tiefe Wolken Landung',cl(a,'l'),cl(b,'l')):'')+'</div>'+
+    '<div class="wy">'+hd('Wind',lV)+line('Boden Start (Wind / Böen)',wd(a,'s'),wd(b,'s'))+(b.l?line('Boden Landung',wd(a,'l'),wd(b,'l')):'')+line('Unterwegs',al(a),al(b))+'</div>'}
+  else h+='<div class="note">Wetterwerte werden ab der nächsten Neuberechnung gespeichert.</div>';
+  if(nb.length||na.length)h+='<div class="wy"><div class="wyh"><b>Gründe der Bewertung</b></div>'+(nb.length?nb.map((x,i)=>'<div class="wyg">'+(!one&&na.length&&!ka.includes(kb[i])?'<span class="wynew">neu</span>':'')+esc(x)+'</div>').join(''):'<div class="wyg">keine Beanstandung</div>')+
+    na.filter((x,i)=>!kb.includes(ka[i])).map(x=>'<div class="wyg gone"><span class="wyoff">weggefallen</span>'+esc(x)+'</div>').join('')+'</div>';
+  return h+'<style>.wy{margin:8px 0;padding:8px 10px;border-radius:10px;background:rgba(127,142,163,.09)}.wyh{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.wyr{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 14px minmax(0,1fr);gap:6px;align-items:center;padding:4px 0;border-top:1px solid rgba(127,142,163,.18);font-size:13px}.wyn{font-weight:600}.wyc{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.wyc.old{opacity:.65}.wsy{width:22px;height:22px;flex:none;color:#12365f}.wsl{font-size:10px;font-weight:700;opacity:.7}.wya{opacity:.5}.wyg{font-size:13px;padding:3px 0}.wyg.gone{opacity:.6;text-decoration:line-through}.wynew,.wyoff{display:inline-block;font-size:10px;font-weight:700;border-radius:99px;padding:1px 7px;margin-right:6px;text-decoration:none;background:#cf2e22;color:#fff}.wyoff{background:#18864b}.dotg{display:inline-block;width:12px;height:12px;border-radius:50%;background:#aab4c0;margin-right:2px}</style>'}
 function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.vers&&t.vers.length?t.vers:[{at:t.created,sum:t.sum,path:t.path,by:'save'}]),v0=vs[0],v1=vs[vs.length-1],C=compare(v0.sum,v1.sum),one=vs.length<2;
   const past=t.t0<Date.now(),who=b=>b==='auto'?'automatisch':b==='user'?'von dir':'gespeichert';
   ov.innerHTML='<div class="card"><div class="row" style="margin-bottom:8px"><a class="btnlink" href="fahrten.html">← Meine Fahrten</a><button id="tv-close">zur App</button></div><h2>'+esc(t.title)+'</h2><div class="note">Start '+fDT(t.t0)+' ab '+esc(t.site.n)+' · gespeichert '+fDT(t.created)+(t.last?' · zuletzt neu gerechnet '+fDT(t.last):'')+'</div>'+
@@ -66,6 +98,7 @@ function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.v
     (one?'':'<h3>Vergleich</h3><div class="tw"><table><tr><th></th><th>Gespeichert</th><th>Neu</th><th>Änderung</th></tr>'+C.rows.map(r=>'<tr><td>'+dot(r.l)+'<b>'+r.n+'</b></td><td>'+esc(r.a)+'</td><td>'+esc(r.b)+'</td><td>'+esc(r.d)+'</td></tr>').join('')+'</table></div>'+
       (C.rows[C.rows.length-1].more.length?'<div class="note">Neue Warnungen: '+C.rows[C.rows.length-1].more.map(esc).join(' · ')+'</div>':'')+
       '<div class="note">Ampel je Zeile: grün = gleich oder nur wenig anders (bis 10 %, Landeort bis 10 km, Höhe bis 400 m) · gelb = spürbar anders · rot = stark anders (über 25 %, Landeort über 30 km, Höhe über 1000 m), schlechtere Bewertung oder neue Luftraumwarnung.</div>')+
+    whyHtml(v0,v1,one)+
     '<h3>Alle Fassungen</h3><div class="tw"><table><tr><th>Gerechnet</th><th></th><th>Bewertung</th><th>Strecke</th><th>Fahrzeit</th><th>Grösste Höhe</th><th>Landeort</th></tr>'+vs.slice().reverse().map(v=>{const s=v.sum||{};return'<tr><td>'+fDT(v.at)+'</td><td>'+who(v.by)+'</td><td>'+dot(lvOf(s))+word(s)+'</td><td>'+(good(s)?s.dist+' km':'–')+'</td><td>'+(good(s)?hm(s.dur):'–')+'</td><td>'+(good(s)?s.maxAlt+' m':'–')+'</td><td>'+(good(s)&&s.end?s.end.lat.toFixed(2)+'°N '+s.end.lon.toFixed(2)+'°E':'–')+'</td></tr>'}).join('')+'</table></div>'+
     '<div class="note">Planungshilfe aus der Wetterprognose – die Entscheidung über die Fahrt liegt beim Piloten.</div></div>';
   $('#tv-close').onclick=()=>{ov.remove();history.replaceState(null,'',location.pathname)};$('#tv-run').onclick=tvRun;
@@ -104,5 +137,5 @@ async function tripView(n){const m=/#trip=([a-f0-9]+)/.exec(location.hash);if(!m
     {const vs=t.vers||[],at=Math.max(t.last||0,vs.length?vs[vs.length-1].at:t.created||0);TV.auto=TV.auto||{};
       if(!TV.auto[t.id]&&KIND[t.kind]&&t.t0>Date.now()&&Date.now()-at>3*36e5&&window.BWA){TV.auto[t.id]=1;setTimeout(tvRun,400)}}}catch(e){}}
 setTimeout(()=>tripView(0),1200);window.addEventListener('hashchange',()=>tripView(0));
-window.BWTRIP={save,nachSave,sumOf,L,apply,compare,tripView,TV};
+window.BWSYM=SYM;window.BWTRIP={whyHtml,save,nachSave,sumOf,L,apply,compare,tripView,TV};
 })();

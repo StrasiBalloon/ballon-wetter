@@ -47,16 +47,16 @@ function classify(url){
 }
 const RUN=new Map(),LOG=[];let seq=0,burst=0,done=0,bad=0,tm=0,hideT=0;
 function el(){return typeof document!=='undefined'&&document.querySelector?document.querySelector('#net'):null}
+/* Ladeanzeige als Landebahn: ein Balken, der sich füllt, mit einem kleinen Ballon an der Spitze – was im Einzelnen lädt, steht nur noch im Tooltip */
+const BALL='<svg class="rwb" viewBox="0 0 14 16" aria-hidden="true"><path d="M7 .8c3 0 5.2 2.2 5.2 5 0 2.5-2 4.3-3.4 5.9H5.2C3.800 10.100 1.800 8.300 1.800 5.800 1.800 3 4 .8 7 .8z" fill="#fff"/><rect x="5.300" y="12.600" width="3.400" height="2.600" rx=".6" fill="#ffd27a"/></svg>';
+function bar(e,pc,cls,tip){e.hidden=false;e.className=cls;if(!e.setAttribute||!e.querySelector){e.textContent=tip;return}e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
+  let f=e.querySelector('.rwf');if(!f){e.innerHTML='<div class="rwf"></div>'+BALL;f=e.querySelector('.rwf')}const b=e.querySelector('.rwb');f.style.width=pc+'%';if(b)b.style.left='max(9px,min(calc(100% - 9px),'+pc+'%))';e.title=tip}
 function paint(){tm=0;const e=el();if(!e)return;
   if(!RUN.size){if(!burst){e.hidden=true;return}
-    e.hidden=false;e.className='idle';e.textContent='✓ '+done+' Abruf'+(done===1?'':'e')+' geladen'+(bad?' · '+bad+' fehlgeschlagen':'');
-    clearTimeout(hideT);hideT=setTimeout(()=>{if(!RUN.size){burst=done=bad=0;const x=el();if(x)x.hidden=true}},4000);return}
+    bar(e,100,bad?'idle bad':'idle','✓ '+done+' Abruf'+(done===1?'':'e')+' geladen'+(bad?' · '+bad+' fehlgeschlagen':''));
+    clearTimeout(hideT);hideT=setTimeout(()=>{if(!RUN.size){burst=done=bad=0;const x=el();if(x){x.hidden=true;x.innerHTML=''}}},bad?4000:1500);return}
   clearTimeout(hideT);
-  const G=new Map();for(const r of RUN.values()){const g=G.get(r.k)||{c:0,n:0};g.c++;g.n+=r.n;G.set(r.k,g)}
-  const parts=[...G].map(([k,g])=>k+(g.c>1||g.n>1?' ('+(g.c>1?g.c+' Abrufe':'')+(g.c>1&&g.n>1?', ':'')+(g.n>1?g.n+' Punkte':'')+')':''));
-  e.hidden=false;e.className='busy';
-  e.textContent='Lädt '+(done+1)+'/'+burst+': '+parts.slice(0,3).join(' · ')+(parts.length>3?' · +'+(parts.length-3)+' weitere':'');
-  e.title=LOG.slice(-15).map(l=>l).join('\n');
+  bar(e,Math.max(4,Math.min(97,done/Math.max(1,burst)*100)),'busy'+(bad?' bad':''),'Lädt '+(done+1)+' von '+burst+'\n'+LOG.slice(-15).join('\n'));
 }
 function sched(){if(!tm)tm=setTimeout(paint,120)}
 function start(url){const c=classify(url);if(!c)return 0;const id=++seq;RUN.set(id,Object.assign(c,{t:Date.now()}));burst++;sched();return id}

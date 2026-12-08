@@ -324,10 +324,18 @@ function evalHour(S,t,th){
   if(!S||t>S.t[S.t.length-1]+3600000||t<S.t[0]-3600000)return null;
   const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),h=S.h;
   const m={wind:h.wind_speed_10m[i],gust:h.wind_gusts_10m[i],precip:h.precipitation[i],vis:h.visibility?h.visibility[i]:null,cape:h.cape?h.cape[i]:0,spread:h.temperature_2m[i]-h.dew_point_2m[i],dir:h.wind_direction_10m[i]};
-  Object.assign(m,judge(m,th));const M=mtnCheck(S,[i],th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
+  Object.assign(m,judge(m,th));m.cll=h.cloud_cover_low?h.cloud_cover_low[i]:null;const M=mtnCheck(S,[i],th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
   return m;
 }
 
+/* Wetter einer gerechneten Fahrt in Kurzform (für beobachtete Fahrten: Vergleich «warum hat es sich geändert»):
+   s = Start, l = Landeort, a = unterwegs (Wind aus der Bahn: Mittel, Maximum, Richtung woher, mittlere Höhe), fo = Föhn-Druckdifferenz */
+function tripWx(r){if(!r)return null;const o={},R=(x,n)=>x==null||!isFinite(x)?null:+(+x).toFixed(n||0);
+  if(r.sv)o.s={w:R(r.sv.wind),g:R(r.sv.gust),d:R(r.sv.dir),p:R(r.sv.precip,1),v:r.sv.vis!=null?R(r.sv.vis/1000,1):null,c:R(r.sv.cll)};
+  if(r.wx)o.l={w:R(r.wx.wind),g:R(r.wx.gust),d:R(r.wx.dir),p:R(r.wx.precip,1),v:r.wx.vis!=null?R(r.wx.vis/1000,1):null,c:R(r.wx.cl),f:r.wx.fog?r.wx.fog.lv||0:0,ft:r.wx.fog&&r.wx.fog.lv?String(r.wx.fog.txt||'').slice(0,80):''};
+  const p=(r.ok&&r.path?r.path:[]).filter(q=>!q.desc);if(p.length>2){let km=0,mx=0,al=0,n=0;for(let i=1;i<p.length;i++){const d=dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon),h=(p[i].t-p[i-1].t)/36e5;if(!(h>0))continue;km+=d;mx=Math.max(mx,d/h);al+=p[i].alt||0;n++}
+    const e=p[p.length-1],T=(e.t-p[0].t)/36e5,k=Math.cos(p[0].lat*Math.PI/180),br=(Math.atan2((e.lon-p[0].lon)*k,e.lat-p[0].lat)*180/Math.PI+360)%360;if(T>0&&n)o.a={sp:R(km/T),mx:R(mx),d:R((br+180)%360),alt:R(al/n/100)*100}}
+  if(r.foehn!=null)o.fo=R(r.foehn,1);return Object.keys(o).length?o:null}
 /* ---------- Sonne ---------- */
 function sunTimes(t,lat,lon){
   const d=new Date(t),day0=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),doy=Math.floor((day0-Date.UTC(d.getUTCFullYear(),0,0))/864e5);
@@ -363,7 +371,7 @@ function landingWx(P,t,minBase){
   if(!P||t>P.t[P.t.length-1]+3600000)return null;
   const ix=x=>clamp(Math.round((x-P.t[0])/3600000),0,P.t.length-1);let w=null;
   for(const dh of[-1,0,1]){const f=fogAt(P,ix(t+dh*3600000),minBase);if(!w||f.lv>w.lv)w=f}
-  const i=ix(t);return{fog:w,wind:P.h.wind_speed_10m[i],gust:P.h.wind_gusts_10m[i],dir:P.h.wind_direction_10m[i],precip:P.h.precipitation[i]};
+  const i=ix(t);return{fog:w,wind:P.h.wind_speed_10m[i],gust:P.h.wind_gusts_10m[i],dir:P.h.wind_direction_10m[i],precip:P.h.precipitation[i],cl:P.h.cloud_cover_low?P.h.cloud_cover_low[i]:null,vis:P.h.visibility?P.h.visibility[i]:null};
 }
 
 /* ---------- Gelände ----------
@@ -642,6 +650,6 @@ function osmParseApi(j){
 }
 
 root.B={CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);
