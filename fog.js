@@ -1,13 +1,14 @@
-/* Nebel in der Region: Höhe der Nebelschicht, nebelfreie Gebiete (Karte) und Startplätze im Umkreis von 30 km. */
+/* Nebel in der Region: Höhe der Nebelschicht, nebelfreie Gebiete (Karte) und Startplätze im Umkreis von 50 km.
+   Modell im Raster von rund 8 km; die Karte verfeinert auf rund 1 km mit dem Höhenmodell: Nebel füllt die Täler bis zur Obergrenze, Hügel darüber sind frei. */
 (function(){
 'use strict';
 const W=window.BW,B=window.BC||window.B;
-const R_KM=30,N=11,SPAN=34,PL=[1000,975,950,925,900,875,850,825,800,750,700],SAT=93,DRY=88;
+const R_KM=50,N=15,SPAN=54,FINE=1.2,PL=[1000,975,950,925,900,875,850,825,800,750,700],SAT=93,DRY=88;
 const FOG={},esc=s=>W.esc(s),r10=x=>Math.round(x/10)*10;
 function url(pts,fd){return'https://api.open-meteo.com/v1/forecast?'+new URLSearchParams({latitude:pts.map(p=>p[0].toFixed(4)).join(','),longitude:pts.map(p=>p[1].toFixed(4)).join(','),
   hourly:['temperature_2m','dew_point_2m','relative_humidity_2m','visibility','cloud_cover_low'].concat(...PL.map(p=>['relative_humidity_'+p+'hPa','temperature_'+p+'hPa','geopotential_height_'+p+'hPa'])).join(','),
   forecast_days:String(fd),timezone:'GMT'}).toString()}
-/* Punkte im Kreis um den Startplatz (≈ 7 km Abstand) */
+/* Punkte im Kreis um den Startplatz (≈ 8 km Abstand) */
 function grid(S){const dl=SPAN/111/((N-1)/2),dn=dl/Math.cos(S.lat*Math.PI/180),pts=[];
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){const la=S.lat+(y-(N-1)/2)*dl,lo=S.lon+(x-(N-1)/2)*dn;if(B.dist(S.lat,S.lon,la,lo)<=R_KM+4)pts.push([la,lo])}
   return{pts,dl,dn}}
@@ -77,8 +78,26 @@ function legal(S,ev,A){const f=A.site,el=S.elev||0,baseAgl=f.ground||f.base==nul
   return{c,ok:c.every(x=>x.ok)}}
 /* Nebelmodell für das gewählte Fenster, falls schon geladen: Lage des Startplatzes (lv 2 = im Nebel) – sonst null */
 function siteNow(S,ev){try{if(!S||!ev||!risk(ev))return null;const F=FOG[key(S,Math.min(8,(W.Q.day||0)+2))];if(!F||!F.P)return null;const A=analyse(S,ev);return A&&A.site?A.site:null}catch(e){return null}}
+/* Feinraster (~1,2 km): Nebelschicht der umliegenden Modellpunkte gewichtet übertragen, Lage über/unter der Schicht mit dem echten Gelände */
+const FC=new Map();
+function fine(S,A){const ck=A.F.at+'|'+S.lat+'|'+S.lon+'|'+A.cells.map(c=>c.lv+':'+Math.round(c.top||0)).join(',');if(FC.has(ck))return FC.get(ck);
+  const C=A.cells,cs=Math.cos(S.lat*Math.PI/180),dl=FINE/111,dn=dl/cs,n=Math.ceil(R_KM/FINE),minB=(W.SET.A&&W.SET.A.fogBase)||200,out=[];
+  for(let y=-n;y<=n;y++)for(let x=-n;x<=n;x++){if((x*x+y*y)*FINE*FINE>R_KM*R_KM)continue;const lat=S.lat+y*dl,lon=S.lon+x*dn;
+    const nb=C.map(c=>{const a=(c.lat-lat)*111,b=(c.lon-lon)*111*cs;return[a*a+b*b,c]}).sort((p,q)=>p[0]-q[0]).slice(0,4);
+    let sw=0,fw=0,gw=0,tw=0,tv=0,bw=0,bv=0,ew=0,deep=0;
+    for(const[d2,c]of nb){const w=1/(d2+4);sw+=w;ew+=w*(c.elev||0);if(c.base!=null){fw+=w;bv+=w*c.base;bw+=w;if(c.ground||c.flach)gw+=w;if(c.top!=null){tv+=w*c.top;tw+=w}else if(c.deep)deep+=w}}
+    let lv=0,ab=false;
+    if(fw/sw>=0.5){let e=null;try{e=B.elev(lat,lon)}catch(_){}if(e==null)e=ew/sw;
+      const top=tw>deep?tv/tw:null;
+      if(top!=null&&e>=top+30){lv=0;ab=true}
+      else if(gw/fw>=0.5)lv=2;
+      else{const agl=Math.max(0,bv/bw-e);lv=agl<minB?2:agl<minB+100?1:0}}
+    out.push({lat,lon,dlat:dl,dlon:dn,color:lv===2?'rgba(150,156,168,.70)':lv===1?'rgba(235,175,45,.42)':ab?'rgba(255,214,90,.22)':'rgba(30,160,85,.14)'})}
+  if(FC.size>6)FC.clear();FC.set(ck,out);return out}
 function cellsFor(S,ev){if(!S||!ev||!risk(ev))return null;const A=analyse(S,ev);if(!A||!A.cells)return null;const G=A.F.G;
-  return{cells:A.cells.map(c=>({lat:c.lat,lon:c.lon,dlat:G.dl,dlon:G.dn,color:c.lv===2?'rgba(150,156,168,.68)':c.lv===1?'rgba(235,175,45,.40)':'rgba(30,160,85,.16)'})),
+  let cells;try{cells=fine(S,A)}catch(e){cells=null}
+  if(!cells||!cells.length)cells=A.cells.map(c=>({lat:c.lat,lon:c.lon,dlat:G.dl,dlon:G.dn,color:c.lv===2?'rgba(150,156,168,.68)':c.lv===1?'rgba(235,175,45,.40)':'rgba(30,160,85,.16)'}));
+  return{cells,
     circle:{lat:S.lat,lon:S.lon,km:R_KM},marks:(()=>{const L=landing(S,A);return L&&L.p!=null?[{lat:L.lat,lon:L.lon,kind:'land',color:L.p>=70?'#18864b':L.p>=40?'#d49a00':'#cf2e22',label:'Landeraum '+W.fHM(L.t)+': nebelfrei ca. '+L.p+' %'}]:[]})()}}
 function html(S,ev){
   if(!S||!ev)return'';
@@ -102,7 +121,7 @@ function html(S,ev){
         '<div class="fogchk">'+Lg.c.map(x=>'<div><span class="'+(x.ok?'fok':'fno')+'">'+(x.ok?'✔':'✘')+'</span> '+esc(x.t)+': <b>'+esc(x.v)+'</b></div>').join('')+'</div>'+
         (Ld?(Ld.p!=null?'<div class="fogp"><b>Nebelfreie Landung: ca. '+Ld.p+' %</b> · Landeraum der Trajektorien um '+hm(Ld.t)+': '+Ld.free+' von '+Ld.n+' Rasterpunkten frei'+(Ld.knapp?', '+Ld.knapp+' knapp':'')+'</div>':'<div class="fogp">Landeraum liegt ausserhalb des Nebelrasters ('+R_KM+' km) – Nebel dort nicht geprüft.</div>'):'<div class="fogp">Landeraum: erst sichtbar, wenn die Trajektorien gerechnet sind.</div>')+
         '<div class="note">Vorgaben: VRV-L Art. 24 und 29, VABFP Art. 53. Zusätzlich nötig: Nebelstartberechtigung, Transponder Mode S, Abflugverfahren nach Luftfahrthandbuch. Die Prozentzahl ist eine Schätzung aus einem Modell; Hochnebel wird oft unterschätzt – Webcams und Stationen im Landeraum prüfen.</div></div>'}
-    h+='<div class="note">Nebelfrei: '+(A.n-A.nFog)+' von '+A.n+' Punkten im Umkreis '+R_KM+' km. Karte: grün = frei, gelb = knapp, grau = Nebel.</div>';
+    h+='<div class="note">Nebelfrei: '+(A.n-A.nFog)+' von '+A.n+' Punkten im Umkreis '+R_KM+' km. Karte (Raster ca. 1 km, mit Gelände): grün = frei, hellgelb = über der Nebeldecke (Sonne), gelb = knapp, grau = Nebel.</div>';
   }
   if(A.alts.length)h+='<div class="tw"><table><tr><th></th><th>Startplatz im Umkreis</th><th>Distanz</th><th>Höhe</th><th>Nebel</th><th>Fenster</th></tr>'+
     A.alts.map(x=>'<tr><td>'+W.lamp(x.f.lv)+'</td><td><b>'+esc(x.s.n.split(' (')[0])+'</b></td><td>'+x.d.toFixed(0)+' km '+B.rose(B.bearing(S.lat,S.lon,x.s.lat,x.s.lon))+'</td><td>'+Math.round(x.s.elev||0)+' m</td><td>'+
