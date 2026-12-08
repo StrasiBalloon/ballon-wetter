@@ -60,7 +60,8 @@ const T={
     {s:'#e-head',t:'1 · Einstellungen',x:'Startort, Tage, Ballon und Brenner.'},
     {s:'#e-run',t:'2 · Rechnen',x:'Startet die Suche über die gewählten Tage.'},
     {s:'#e-map',t:'3 · Karte',x:'Die gewählte Fahrt auf der Karte.'},
-    {s:'#e-detail',t:'4 · Details',x:'Wertung, Gas, Profil und «Fahrt beobachten».'}],
+    {s:'#e-detail',t:'4 · Details',x:'Wertung, Gas, Profil und «Fahrt beobachten».'},
+    {s:'#e-replan',t:'In der Luft neu planen',x:'Unterwegs Position, Höhe und Restgas eingeben – die Eco-Fahrt wird mit dem neusten Modelllauf ab dort weitergerechnet, wieder mit möglichst wenig Gas pro Kilometer.'}],
   gas:[
     {t:'Gasballon',x:'Langstrecke mit dem Gasballon über bis zu 72 Stunden: Ballast, Nacht, Meer, Lufträume und Sperrgebiete werden berücksichtigt.'},
     {s:'#g-head',t:'1 · Einstellungen',x:'Startorte, Startzeiten (Sonnenuntergang, Nacht, Sonnenaufgang), Ballast und Ziel (Strecke oder Dauer).'},

@@ -50,7 +50,7 @@ const POTE={};
 function ecoSim(F,o){
   const dt=600,K=o.K||90,tEnd=Math.min(o.tLand,F.tv1+1800000,o.t0+18*3600000),alts=[];for(let a=Math.ceil((o.elev+o.clr)/150)*150;a<=o.maxAlt;a+=150)alts.push(a);
   const terr=(a,b)=>{const g=B.terr4?B.terr4(a,b):null;return g==null?(B.elev(a,b)!=null?B.elev(a,b):600):g};
-  const root={lat:o.lat,lon:o.lon,alt:o.elev,t:o.t0,par:null,d:0,wn:null,fuel:o.fuelL,m:o.m0,T:null,lh:null};let beam=[root],best=null;
+  const root={lat:o.lat,lon:o.lon,alt:o.alt0||o.elev,t:o.t0,par:null,d:0,wn:null,fuel:o.fuelL,m:o.m0,T:null,lh:null};let beam=[root],best=null;
   const N=Math.floor((tEnd-o.t0)/1000/dt);let noT=false;
   for(let i=0;i<N;i++){const next=[];
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
@@ -94,7 +94,7 @@ function starts(){
   return out;
 }
 async function run(){W.newAct&&W.newAct('eco');
-  if(ST.busy)return;ST.busy=true;ST.err='';ST.res=null;ST.sel=null;ST.msg='Lade Wind- und Temperaturfeld …';render();
+  if(ST.busy)return;ST.busy=true;ST.err='';ST.res=null;ST.sel=null;ST.rp=null;ST.msg='Lade Wind- und Temperaturfeld …';render();
   try{
     const E=SET.eco,S=setup(),T=starts();if(!T.length)throw new Error('Keine Startzeit im gewählten Zeitraum.');
     try{if(window.BWF&&window.BWF.ensureDemAround)await window.BWF.ensureDemAround(E.lat,E.lon,t=>{ST.msg=t;render()})}catch(e){}
@@ -144,15 +144,16 @@ function render(){
       note:'Landung bis '+E.sunBuf+' min vor Sonnenuntergang, nie in die Nacht. Verbrauch an eurer Referenzfahrt geeicht.'});
   }
   el.innerHTML=h;
-  if(ST.sel!=null){const r=ST.res&&ST.res[ST.sel];if(r)detail(r)}
+  if(ST.rp)detail(ST.rp,ST.rp.rpTitle);/* in der Luft neu geplant – bleibt, bis eine Fahrt gewählt oder neu gerechnet wird */
+  else if(ST.sel!=null){const r=ST.res&&ST.res[ST.sel];if(r)detail(r)}
 }
-function detail(r){
-  const E=SET.eco,BF=window.BWF;if(!W.mapE)return;BF.showPath(W.mapE,r,f0(r.dist)+' km · '+hm(r.dur),r.site);
-  const t=$('#e-maptitle');if(t)t.innerHTML='<span class="seltag">Ausgewählt</span>Eco Flight · Start '+esc(fDH(r.t0))+' · '+hm(r.dur)+' · '+f0(r.dist)+' km';
+function detail(r,ttl){
+  const E=SET.eco,BF=window.BWF;if(W.mapE)BF.showPath(W.mapE,r,f0(r.dist)+' km · '+hm(r.dur),r.site);
+  const t=$('#e-maptitle');if(t)t.innerHTML='<span class="seltag">'+(ttl?'Neu geplant':'Ausgewählt')+'</span>Eco Flight · Start '+esc(fDH(r.t0))+' · '+hm(r.dur)+' · '+f0(r.dist)+' km';
   const rows=r.path.filter((p,i)=>i===0||i%3===0||i===r.path.length-1);
   const tb='<div class="card"><h2>Gas &amp; Verbrauch über die Fahrt</h2>'+gasSvg(r)+'<details class="more" data-open="ecoTab"'+(W.ST.open.ecoTab?' open':'')+'><summary>Fahrtverlauf (alle 30 min) – Tabelle</summary><div class="tw"><table><tr><th>Zeit</th><th>Ort</th><th>Höhe</th><th>Luft</th><th>Hülle</th><th>Gas l/h</th><th>Gas Rest</th></tr>'+
     rows.map(p=>'<tr><td>'+fDH(p.t)+'</td><td>'+esc(BF.placeTxt(p.lat,p.lon))+'</td><td>'+f0(p.alt)+' m / '+f0(p.alt/0.3048/100)*100+' ft</td><td>'+(p.T!=null?p.T.toFixed(1)+' °C':'–')+'</td><td>'+(p.Te!=null?f0(p.Te)+' °C':'–')+'</td><td>'+(p.lh!=null?f0(p.lh):'–')+'</td><td>'+(p.fuel!=null?f0(p.fuel)+' l':'–')+'</td></tr>').join('')+'</table></div></details></div>';
-  const d=$('#e-detail');if(d){d.innerHTML=tb+'<div id="e-detail2"></div>';BF.routeDetail(BF.asRoute(r,'Eco Flight · '+fDH(r.t0)+' · '+f0(r.dist)+' km','hot',r.site),'#e-detail2')}
+  const d=$('#e-detail');if(d){d.innerHTML=tb+'<div id="e-detail2"></div>';BF.routeDetail(BF.asRoute(r,ttl||('Eco Flight · '+fDH(r.t0)+' · '+f0(r.dist)+' km'),'hot',r.site),'#e-detail2')}
 }
 /* Gasvorrat und Verbrauch als Grafik */
 function gasSvg(r){const P=r.path.filter(p=>p.fuel!=null);if(P.length<2)return'';const Wd=Math.max(600,Math.min(940,(window.innerWidth||940)-40)),Hh=210,L=46,R=46,T=22,Bm=26,t0=P[0].t,t1=P[P.length-1].t,X=t=>L+(Wd-L-R)*(t-t0)/Math.max(1,t1-t0);
@@ -175,9 +176,9 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;if(t.closest('#e-run'))run();
   const es=t.closest('[data-ecosite]');if(es){const s=SITES_E[+es.dataset.ecosite];Object.assign(SET.eco,{name:s.n,lat:s.lat,lon:s.lon,elev:s.elev,cust:null});W.saveSet();render();try{W.mapE.fit({minLat:s.lat-1.2,maxLat:s.lat+1.2,minLon:s.lon-1.9,maxLon:s.lon+1.9})}catch(_){}return}
   if(t.closest('[data-ecolift]')){W.SET.lift.src='eco';W.saveSet()}
-  const r=t.closest('[data-ei]');if(r){ST.sel=+r.dataset.ei;render();const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}});
+  const r=t.closest('[data-ei]');if(r){ST.sel=+r.dataset.ei;ST.rp=null;render();const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}});
 function boot(){try{W.mapE=new window.VMap($('#e-map'),{eu:true});W.pkRegister('eco',{map:()=>W.mapE,cur:()=>SET.eco.cust||null,set:(n,lat,lon)=>{const el=B.elev(lat,lon);SET.eco.cust={n,lat,lon};Object.assign(SET.eco,{name:n,lat,lon,elev:el!=null?Math.round(el):SET.eco.elev});ST.res=null;ST.sel=null},del:()=>{SET.eco.cust=null;Object.assign(SET.eco,{name:SITES_E[0].n,lat:SITES_E[0].lat,lon:SITES_E[0].lon,elev:SITES_E[0].elev})},render:()=>{render();try{W.mapE.setOverlay({lines:[],marks:[{lat:SET.eco.lat,lon:SET.eco.lon,label:'Start '+SET.eco.name,color:'#18864b'}]})}catch(e){}}});W.mapE.fit({minLat:SET.eco.lat-1.2,maxLat:SET.eco.lat+1.2,minLon:SET.eco.lon-1.9,maxLon:SET.eco.lon+1.9})}catch(e){}render()}
 async function prefetch(){const T=starts();if(!T.length)return;const fd=Math.min(16,Math.max(8,Math.ceil((Math.max(...T)-Date.now())/864e5)+2));await field(fd)}
-window.BWE={prefetch,run,render,ecoSim,rateLh,need,get CAL(){return CAL},CAL0,refHours,calib,ST,setup,boot};
+window.BWE={detail,field,prefetch,run,render,ecoSim,rateLh,need,get CAL(){return CAL},CAL0,refHours,calib,ST,setup,boot};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
 })();
