@@ -81,22 +81,35 @@ function newScene(e){let k;do{k=Math.floor(Math.random()*TASKS.length)}while(k==
   e.style.background=SKY[Math.floor(Math.random()*SKY.length)];e.innerHTML=h+balloon('rwb rwm',col[0],col[1],col[2])}
 function place(){const e=el();if(!e||!e.style||typeof document==='undefined')return;try{if(e.parentNode!==document.body)document.body.appendChild(e);const n=document.querySelector('#tabs'),r=n&&n.getBoundingClientRect?n.getBoundingClientRect():null;e.style.top=Math.max(8,r&&r.bottom>0?r.bottom+6:8)+'px'}catch(x){}}
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('scroll',()=>{const e=el();if(e&&!e.hidden)place()},{passive:true});
-function bar(e,pc,cls,tip){const was=e.hidden;e.hidden=false;if(!e.setAttribute||!e.querySelector){e.className=cls;e.textContent=tip;return}
-  if(was||!SC||!e.querySelector('.bfd')){newScene(e);place()}BF=SC.curve;e.className=cls+' bflight';e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
-  const t=Math.max(0,Math.min(1,pc/100)),q=bfP(t),d=e.querySelector('.bfd'),b=e.querySelector('.rwm'),hh=e.querySelector('.rwh');d.setAttribute('d',bfL(0,t));d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':'#fff');
-  if(b){b.style.left=q[0].toFixed(1)+'%';b.style.top=(q[1]/40*100).toFixed(1)+'%'}if(hh){const g=bfP(Math.min(1,t+SC.hare));hh.style.left=g[0].toFixed(1)+'%';hh.style.top=(g[1]/40*100).toFixed(1)+'%'}
+/* Flüssige Bewegung: die Anzeige läuft in einer eigenen Bildschleife. Der gemeldete Stand ist nur das Ziel – der Ballon gleitet dorthin,
+   kriecht dazwischen langsam weiter und stockt nie; am Ende fährt er in knapp einer Sekunde zum Schluss und der Balken blendet aus. */
+const AN={cur:0,tgt:0,idle:false,raf:0,last:0,doneAt:0};
+function draw(e){const t=Math.max(0,Math.min(1,AN.cur/100)),q=bfP(t),d=e.querySelector('.bfd'),b=e.querySelector('.rwm'),hh=e.querySelector('.rwh');if(!d)return;d.setAttribute('d',bfL(0,t));
+  if(b){b.style.left=q[0].toFixed(2)+'%';b.style.top=(q[1]/40*100).toFixed(2)+'%'}if(hh){const g=bfP(Math.min(1,t+SC.hare));hh.style.left=g[0].toFixed(2)+'%';hh.style.top=(g[1]/40*100).toFixed(2)+'%'}
   /* Marker abwerfen, sobald der Ballon am Ziel vorbei ist: fällt aus Fahrhöhe, landet genau oder daneben */
-  for(const m of SC.drops)if(!m.on&&t>=m.t){m.on=true;const g=bfP(m.t),x=Math.max(2,Math.min(98,g[0]+m.off)),k=document.createElement('i');k.className='bfm'+(Math.abs(m.off)<=1?' hit':'');k.style.left=x.toFixed(1)+'%';k.style.setProperty('--fall',Math.max(6,(36-g[1])/40*46).toFixed(0)+'px');k.style.setProperty('--dx',(-m.off*2).toFixed(0)+'px');e.appendChild(k)}
-  e.title='Aufgabe '+SC.task[0]+': '+SC.task[1]+'\n'+tip}
+  for(const m of SC.drops)if(!m.on&&t>=m.t){m.on=true;const g=bfP(m.t),x=Math.max(2,Math.min(98,g[0]+m.off)),k=document.createElement('i');k.className='bfm'+(Math.abs(m.off)<=1?' hit':'');k.style.left=x.toFixed(1)+'%';k.style.setProperty('--fall',Math.max(6,(36-g[1])/40*46).toFixed(0)+'px');k.style.setProperty('--dx',(-m.off*2).toFixed(0)+'px');e.appendChild(k)}}
+function tick(ts){AN.raf=0;const e=el();if(!e||e.hidden||!SC)return;const dt=Math.min(0.1,AN.last?(ts-AN.last)/1000:0.016);AN.last=ts;BF=SC.curve;
+  if(AN.idle){AN.cur=Math.min(100,AN.cur+Math.min(70,Math.max(40,(100-AN.cur)/0.7))*dt)}
+  else if(AN.tgt>AN.cur){AN.cur=Math.min(AN.tgt,AN.cur+Math.min(38,Math.max(7,(AN.tgt-AN.cur)*2.2))*dt)}
+  else if(AN.cur<97)AN.cur=Math.min(97,AN.cur+Math.max(0.25,(97-AN.cur)*0.012)*dt);
+  draw(e);
+  if(AN.cur>=100){if(!AN.doneAt)AN.doneAt=ts;if(ts-AN.doneAt>1500&&AN.idle){e.hidden=true;e.innerHTML='';AN.last=0;return}}else AN.doneAt=0;
+  AN.raf=requestAnimationFrame(tick)}
+function bar(e,pc,cls,tip){const was=e.hidden,idle=/idle/.test(cls);if(!e.setAttribute||!e.querySelector||typeof requestAnimationFrame!=='function'){e.hidden=false;e.className=cls;e.textContent=tip;return}
+  if(was&&idle)return;e.hidden=false;
+  if(was||!SC||!e.querySelector('.bfd')||(!idle&&AN.cur>=99.5)){newScene(e);place();AN.cur=0;AN.doneAt=0;AN.last=0}
+  AN.tgt=Math.max(pc,0);AN.idle=idle;e.className=cls+' bflight';e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
+  const d=e.querySelector('.bfd');if(d)d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':'#fff');e.title='Aufgabe '+SC.task[0]+': '+SC.task[1]+'\n'+tip;
+  if(!AN.raf)AN.raf=requestAnimationFrame(tick)}
 /* Rechnungen in den Reitern melden ihren Stand hierher – angezeigt wird er im selben Balken oben, nicht mehr als Text im Reiter */
 const CALC={};let calcT=0;
 function flight(msg,key){key=key||'x';if(!msg){if(CALC[key]){delete CALC[key];sched()}return''}const st=CALC[key]||(CALC[key]={t:Date.now(),pc:4});st.msg=String(msg);sched();return''}
 function calcPc(){let pc=null,msg='';const now=Date.now();for(const k in CALC){const st=CALC[k];if(now-st.t>15*60000){delete CALC[k];continue}const m=/(\d+)\s+von\s+(\d+)/.exec(st.msg);let p=90*(1-Math.exp(-(now-st.t)/30000));if(m&&+m[2]>0)p=Math.max(p,10+80*Math.min(1,+m[1]/+m[2]));st.pc=Math.max(st.pc,Math.min(96,p));if(pc==null||st.pc<pc){pc=st.pc;msg=st.msg}}return pc==null?null:{pc,msg}}
 function paint(){tm=0;const e=el();if(!e)return;const c=calcPc();clearTimeout(calcT);
   if(c){clearTimeout(hideT);bar(e,c.pc,'busy',c.msg+(RUN.size?'\nLädt '+(done+1)+' von '+burst:''));calcT=setTimeout(sched,1000);return}
-  if(!RUN.size){if(!burst&&e.hidden)return;
+  if(!RUN.size){if(!burst)return;
     bar(e,100,bad?'idle bad':'idle','✓ '+done+' Abruf'+(done===1?'':'e')+' geladen'+(bad?' · '+bad+' fehlgeschlagen':''));
-    clearTimeout(hideT);hideT=setTimeout(()=>{if(!RUN.size&&!calcPc()){burst=done=bad=0;const x=el();if(x){x.hidden=true;x.innerHTML=''}}},bad?4000:1900);return}
+    clearTimeout(hideT);hideT=setTimeout(()=>{if(!RUN.size&&!calcPc()){burst=done=bad=0;const x=el();if(x&&(!x.querySelector||typeof requestAnimationFrame!=='function')){x.hidden=true;x.innerHTML=''}}},bad?4000:1900);return}
   clearTimeout(hideT);
   bar(e,Math.max(4,Math.min(97,done/Math.max(1,burst)*100)),'busy'+(bad?' bad':''),'Lädt '+(done+1)+' von '+burst+'\n'+LOG.slice(-15).join('\n'));
 }

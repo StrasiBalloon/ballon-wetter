@@ -106,15 +106,15 @@ header .bt span{color:var(--acc)}
 .thv{display:flex;flex-direction:column;gap:2px;margin:0}.thv span{font-size:10.5px;font-weight:600;white-space:nowrap}.thv input{width:100%;min-width:0;padding:6px 6px;text-align:center;border-width:2px}
 .thv.g span{color:#18864b}.thv.g input{border-color:#7fc99b}.thv.r span{color:#cf2e22}.thv.r input{border-color:#eba29b}.thv.y span{color:#a06a00}.thv.y input{border-color:#e6c36a}
 @media(max-width:420px){.thr{grid-template-columns:26px minmax(0,1fr) 70px 70px;gap:6px}}
-#net{position:fixed;left:50%;transform:translateX(-50%);top:8px;width:min(94vw,560px);z-index:9990;box-shadow:0 4px 14px rgba(0,30,70,.35),inset 0 0 0 1px rgba(255,255,255,.3)}#net[hidden]{display:none}
+#net{position:fixed;left:50%;transform:translateX(-50%);top:8px;width:min(94vw,560px);z-index:9990;box-shadow:0 4px 14px rgba(0,30,70,.35),inset 0 0 0 1px rgba(255,255,255,.3)}#net[hidden]{display:none}#net{animation:netin .25s ease-out}@keyframes netin{0%{opacity:0;transform:translate(-50%,-8px)}100%{opacity:1;transform:translateX(-50%)}}
 .bflight{position:relative;height:46px;border-radius:10px;overflow:hidden;background:linear-gradient(180deg,#2f6fb8 0,#6fa9dc 45%,#f6d9b0 78%,#f9c98f 100%)}
 .bflight .bfs{position:absolute;inset:0;width:100%;height:100%;display:block}
 .bflight .bfx{position:absolute;bottom:3px;width:15px;height:8px;margin-left:-7.5px}
 .bflight .bfa{position:absolute;bottom:0;height:8px;background:rgba(255,214,64,.5);border:1px dashed rgba(255,255,255,.9);border-bottom:none;border-radius:3px 3px 0 0;box-sizing:border-box}
 .bflight .bfr{position:absolute;width:20px;height:26px;margin:-22px 0 0 -10px;border:2px solid rgba(255,255,255,.9);border-radius:50%;box-shadow:0 0 6px rgba(255,255,255,.6),inset 0 0 6px rgba(255,255,255,.35)}
 .bflight .bfc{position:absolute;top:5px;width:26px;height:9px;border-radius:9px;background:rgba(255,255,255,.75);filter:blur(.4px)}.bflight .bfc::after{content:"";position:absolute;left:6px;top:-4px;width:12px;height:9px;border-radius:50%;background:rgba(255,255,255,.75)}.bflight .bfc.a{left:22%}.bflight .bfc.b{left:63%;top:10px;transform:scale(.7);opacity:.8}
-.bflight .rwb{position:absolute;width:15px;height:21px;margin:-20px 0 0 -7.5px;transition:left .4s ease,top .4s ease;z-index:2;filter:drop-shadow(0 1.5px 1.5px rgba(0,0,0,.3))}.bflight .rwh{width:12px;height:17px;margin:-16px 0 0 -6px;z-index:1;opacity:.95}
-.bflight.busy .rwb{animation:netp 2.2s ease-in-out infinite}@keyframes netp{50%{transform:translateY(-1.5px) rotate(-1.5deg)}}
+.bflight .rwb{position:absolute;width:15px;height:21px;margin:-20px 0 0 -7.5px;z-index:2;will-change:left,top;filter:drop-shadow(0 1.5px 1.5px rgba(0,0,0,.3))}.bflight .rwh{width:12px;height:17px;margin:-16px 0 0 -6px;z-index:1;opacity:.95}
+.bflight .rwb{animation:netp 2.6s ease-in-out infinite}@keyframes netp{50%{transform:translateY(-1.5px) rotate(-1.5deg)}}
 .bflight .bfm{position:absolute;bottom:3px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:#ff7a1a;box-shadow:0 0 0 1px rgba(255,255,255,.8);animation:mkfall .75s cubic-bezier(.5,0,.9,.6) both;z-index:3}
 .bflight .bfm::before{content:"";position:absolute;left:1.5px;bottom:4px;width:2px;height:11px;border-radius:2px;background:linear-gradient(#ffd23f,#ff7a1a);transform-origin:bottom;animation:mktail .75s ease-out both}
 .bflight .bfm.hit::after{content:"";position:absolute;left:-5px;top:-5px;width:15px;height:15px;border-radius:50%;border:2px solid #7dff9b;opacity:0;animation:mkhit .9s .7s ease-out both}
