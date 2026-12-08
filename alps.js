@@ -218,7 +218,7 @@ function render(){
   const air=ST.air,cnt={};if(air)air.zones.forEach(z=>cnt[z.k]=(cnt[z.k]||0)+1);
   rest+='<details class="card" data-open="cat"'+(ST.open.cat?' open':'')+'><summary>Lufträume in der Berechnung</summary>'+(air?'<div class="note">openAIP, Stand '+esc(air.stand)+'.</div><div class="tw"><table><tr><th>Kategorie</th><th>Zonen</th><th>Wirkung</th></tr>'+
     B.CATS.map(c=>'<tr><td>'+esc(c[1])+'</td><td>'+(cnt[c[0]]||0)+'</td><td><select data-cat="'+c[0]+'"><option value="hard"'+(P.cat[c[0]]==='hard'?' selected':'')+'>hart – nie hinein</option><option value="warn"'+(P.cat[c[0]]==='warn'?' selected':'')+'>Warnung (wird gemieden, wenn möglich)</option><option value="off"'+(P.cat[c[0]]==='off'?' selected':'')+'>ignorieren</option></select></td></tr>').join('')+'</table></div>':'<div class="box l2">Luftraumdatei nicht geladen.</div>')+
-    '<div class="row" style="margin-top:8px"><button id="a-live">Luftraum live von openAIP aktualisieren (2 grosse Abrufe)</button><span class="note" id="a-livem"></span></div>'+
+    '<div class="row" style="margin-top:8px"><button id="a-live">Luftraum neu laden (openAIP, täglich 03:00 aktualisiert)</button><span class="note" id="a-livem"></span></div>'+
     '<h3>Eigene OpenAir-Datei ergänzen</h3><div class="row"><input type="file" id="a-file" accept=".txt,.air,.openair"><button id="a-imp">Importieren</button><span class="note" id="a-impm"></span></div><textarea id="a-ta" placeholder="OpenAir-Text (Version 2 mit AY-Zeilen) hier einfügen …"></textarea>'+
     '<div class="note">Hart gesperrt: Verbotszonen, Malpensa, Linate, Bergamo. Klasse A wird ignoriert.</div></details>';
   hd.innerHTML=h;ft.innerHTML=f;rs.innerHTML=rest;document.querySelectorAll('#t-alpen [data-i]').forEach(el=>el.classList.toggle('sel',+el.dataset.i===A.sel));
@@ -231,13 +231,12 @@ async function saveGPX(){
   catch(e){m.textContent='Speichern in dieser Ansicht nicht möglich – GPX-Text unten zum Kopieren.';$('#a-gpxbox').innerHTML='<textarea readonly>'+esc(g)+'</textarea>'}
 }
 function longest(v,d){if(typeof v==='string')return v;if((d||0)>5||v==null||typeof v!=='object')return'';let b='';for(const k of Object.keys(v)){const s=longest(v[k],(d||0)+1);if(s.length>b.length)b=s}return b}
+/* Luftraum: der Server holt openAIP jede Nacht um 03:00 (GitHub-Lauf «Luftraum täglich»); hier nur den neusten Stand frisch laden */
 async function liveAir(){
-  const m=$('#a-livem');m.textContent='Lade openAIP-Exporte (CH + IT, ~1,8 MB) …';
-  try{if(!W.MCP)throw{message:'kein Connector'};let all=[];
-    for(const c of['ch','it']){ST.calls++;W.stat();const res=await W.MCP.callTool('Firecrawl','firecrawl_scrape',{url:'https://s3.openaip.net/openaip-system-exports/'+c+'_asp_v2.txt',formats:['rawHtml'],onlyMainContent:false,maxAge:3600000,objective:'openAIP Luftraumdaten (OpenAir) für Ballon-Routenplanung abrufen'});
-      const t=longest(res&&res.payload!==undefined?res.payload:res);if(!/^AC\s/m.test(t))throw{message:'unerwartetes Dateiformat'};all=all.concat(window.OA.compact(window.OA.parse(t),[43.9,48.3,5.4,11.6],6300))}
-    ST.air={zones:all,stand:new Date().toISOString().slice(0,10),src:'Live-Abruf'};MD.setAir(all);A.res=null;render();
-  }catch(e){m.textContent='Aktualisierung fehlgeschlagen ('+((e&&(e.message||e.code))||'Fehler')+') – eingebauter Stand bleibt.'}
+  const m=$('#a-livem');m.textContent='Lade neusten Luftraum …';
+  try{const r=await fetch('airspace.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw{message:'HTTP '+r.status};const j=await r.json();if(!j||!Array.isArray(j.zones)||!j.zones.length)throw{message:'leere Datei'};
+    ST.air={zones:j.zones,stand:j.stand,src:'neu geladen'};MD.setAir(j.zones);A.res=null;render();const m2=$('#a-livem');if(m2)m2.textContent='Luftraum geladen, Stand '+j.stand+' ('+j.zones.length+' Zonen).';
+  }catch(e){m.textContent='Neu laden fehlgeschlagen ('+((e&&(e.message||e.code))||'Fehler')+') – bisheriger Stand bleibt.'}
 }
 function bindAlps(){
   const el=$('#t-alpen');

@@ -33,3 +33,12 @@ jobs:
           python3 -c "import re,sys;p='index.html';s=open(p).read();open(p,'w').write(re.sub(r'<meta name=\"airv\" content=\"[^\"]*\">',sys.argv[1],s))" "$AV"
           git add airspace.json airspace_eu.json index.html
           git diff --cached --quiet || (git commit -m "Luftraum openAIP $(TZ=Europe/Zurich date +%F)" && git push origin pro)
+      - name: Entwicklungsstand (Branch dev) mitziehen
+        run: |
+          git fetch origin dev || exit 0
+          AV=$(git show origin/main:index.html | grep -o '<meta name="airv" content="[^"]*">' || true)
+          git checkout -B dev origin/dev
+          git checkout origin/main -- airspace.json airspace_eu.json
+          [ -n "$AV" ] && python3 -c "import re,sys;p='index.html';s=open(p).read();open(p,'w').write(re.sub(r'<meta name=\"airv\" content=\"[^\"]*\">',sys.argv[1],s))" "$AV"
+          git add airspace.json airspace_eu.json index.html
+          git diff --cached --quiet || (git commit -m "Luftraum openAIP $(TZ=Europe/Zurich date +%F)" && git push origin dev)
