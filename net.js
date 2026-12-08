@@ -53,6 +53,13 @@ function el(){return typeof document!=='undefined'&&document.querySelector?docum
    Zielkreuze, Wertungsgebiete, Hase, 3D-Ring. An jedem Ziel fällt ein Marker – mal genau, mal daneben. Kein Text; Einzelheiten nur im Tooltip. */
 const balloon=(cls,a,b,c)=>'<svg class="'+cls+'" viewBox="0 0 18 25" aria-hidden="true"><path d="M9 1c4.300 0 7.500 3.200 7.500 7.100 0 3.600-2.800 6.100-4.800 8.500H6.300C4.300 14.200 1.500 11.700 1.500 8.100 1.500 4.200 4.700 1 9 1z" fill="'+a+'"/><path d="M9 1c1.600 0 2.800 3.200 2.800 7.100 0 3.600-1 6.100-1.800 8.500H8C7.200 14.200 6.200 11.700 6.200 8.100 6.200 4.200 7.400 1 9 1z" fill="'+b+'" opacity=".92"/><path d="M9 1c.5 0 .9 3.200.9 7.100 0 3.600-.3 6.100-.5 8.500h-.8c-.2-2.400-.5-4.900-.5-8.500C8.100 4.200 8.500 1 9 1z" fill="'+c+'"/>'+
   '<path d="M6.600 16.800l.8 2.600M11.400 16.800l-.8 2.600" stroke="#3b2a18" stroke-width=".55"/><rect x="7.100" y="19.200" width="3.800" height="3" rx=".6" fill="#8a5a2b" stroke="#5c3a17" stroke-width=".45"/></svg>';
+/* Hauptballon: der Blaser-Ballon – weisse Hülle mit blauem Schriftzug, blaues Unterteil mit Schweizer Fahne, türkiser Rand, blauer Korb */
+const BLASER='<svg class="rwb rwm" viewBox="0 0 18 25" aria-hidden="true"><defs><clipPath id="bzc"><path d="M9 1c4.300 0 7.500 3.200 7.500 7.100 0 3.600-2.800 6.100-4.800 8.500H6.300C4.300 14.200 1.500 11.700 1.500 8.100 1.500 4.200 4.700 1 9 1z"/></clipPath><linearGradient id="bzs" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".16"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient></defs>'+
+  '<g clip-path="url(#bzc)"><rect x="0" y="0" width="18" height="18" fill="#f6f7f9"/><rect x="0" y="11.300" width="18" height="4.300" fill="#1f52c4"/><rect x="0" y="15.600" width="18" height="1.200" fill="#27a3c9"/>'+
+  '<path d="M9 1v16M5.400 2.500C4 6 4.600 12 7.300 16.800M12.600 2.500C14 6 13.400 12 10.700 16.800" fill="none" stroke="#9aa7b8" stroke-width=".18" opacity=".7"/>'+
+  '<text x="9" y="9.300" text-anchor="middle" font-family="Arial Black,Arial,Helvetica,sans-serif" font-weight="900" font-size="3.500" letter-spacing="-.15" fill="#2a56b5">Blaser.</text>'+
+  '<rect x="8.100" y="11.900" width="1.800" height="1.800" fill="#e0262b"/><path d="M9 12.250v1.100M8.450 12.800h1.100" stroke="#fff" stroke-width=".42"/><rect x="0" y="0" width="18" height="18" fill="url(#bzs)"/></g>'+
+  '<path d="M6.300 16.600h5.400l-.9 1.700H7.200z" fill="#4ab3dd"/><path d="M7.200 18.300l.5 1.300M10.800 18.300l-.5 1.300" stroke="#26324d" stroke-width=".45"/><rect x="7.100" y="19.500" width="3.800" height="2.900" rx=".6" fill="#2a3f9d" stroke="#1b2a6b" stroke-width=".4"/></svg>';
 const COLS=[['#0a78c2','#ffffff','#e23b2e'],['#d8342b','#ffd23f','#1b4e9b'],['#1f9d55','#ffffff','#f2b01e'],['#6b3fa0','#ffd23f','#ffffff'],['#f28c1e','#ffffff','#1b4e9b']];
 /* Aufgaben: x = Zielkreuze, area = Wertungsgebiete, drop = Markerabwürfe (ohne Angabe: an jedem Kreuz), jeweils als Anteil der Fahrt */
 const TASKS=[['JDG','Judge Declared Goal – vom Wettkampfleiter gesetztes Ziel',{x:[.62]}],['PDG','Pilot Declared Goal – selbst gewähltes Ziel',{x:[.74]}],['HWZ','Hesitation Waltz – eines von mehreren Zielen',{x:[.42,.6,.8],one:1}],
@@ -65,7 +72,7 @@ const TASKS=[['JDG','Judge Declared Goal – vom Wettkampfleiter gesetztes Ziel'
   ['XDD','Maximum Distance Double Drop – zwei Marker möglichst weit auseinander',{x:[],area:[[.2,.4],[.66,.86]],drop:[.22,.84]}],['ANG','Angle – grösste Abweichung von der Sollrichtung',{x:[],drop:[.3,.8],kink:1}],
   ['3DT','3D Shape Task – längster Weg durch die Figur am Himmel',{x:[],drop:[],ring:.5}]];
 const SKY=['linear-gradient(180deg,#2f6fb8 0,#6fa9dc 45%,#f6d9b0 78%,#f9c98f 100%)','linear-gradient(180deg,#3d86cf 0,#8fc3ee 55%,#dff0fb 100%)','linear-gradient(180deg,#2b4f8f 0,#7d7fb6 42%,#f1a98a 76%,#f8c27c 100%)'];
-const CURV={n:[[4,36],[26,13],[66,13],[94,36]],low:[[4,36],[28,21],[64,21],[94,36]],kink:[[4,36],[34,4],[50,30],[94,36]]};
+const CURV={n:[[4,36],[26,15.500],[66,15.500],[94,36]],low:[[4,36],[28,21],[64,21],[94,36]],kink:[[4,36],[34,4],[50,30],[94,36]]};
 let BF=CURV.n;const bfP=t=>{const u=1-t,a=u*u*u,b=3*u*u*t,c=3*u*t*t,d=t*t*t;return[a*BF[0][0]+b*BF[1][0]+c*BF[2][0]+d*BF[3][0],a*BF[0][1]+b*BF[1][1]+c*BF[2][1]+d*BF[3][1]]};
 const bfL=(a,b)=>{let s='';for(let i=0;i<=24;i++){const q=bfP(a+(b-a)*i/24);s+=(i?' L':'M')+q[0].toFixed(1)+' '+q[1].toFixed(1)}return s};
 const rnd=(a,b)=>a+Math.random()*(b-a);let SC=null,lastTask=-1;
@@ -78,7 +85,7 @@ function newScene(e){let k;do{k=Math.floor(Math.random()*TASKS.length)}while(k==
   for(const t of o.x)h+='<svg class="bfx" style="left:'+bfP(t)[0].toFixed(1)+'%" viewBox="0 0 15 8" aria-hidden="true"><path d="M1 1l13 6M14 1L1 7" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/></svg>';
   if(o.ring!=null){const q=bfP(o.ring);h+='<i class="bfr" style="left:'+q[0].toFixed(1)+'%;top:'+(q[1]/40*100).toFixed(1)+'%"></i>'}
   if(SC.hare){const hc=COLS[(COLS.indexOf(col)+2)%COLS.length];h+=balloon('rwb rwh',hc[0],hc[1],hc[2])}
-  e.style.background=SKY[Math.floor(Math.random()*SKY.length)];e.innerHTML=h+balloon('rwb rwm',col[0],col[1],col[2])}
+  e.style.background=SKY[Math.floor(Math.random()*SKY.length)];e.innerHTML=h+BLASER}
 function place(){const e=el();if(!e||!e.style||typeof document==='undefined')return;try{if(e.parentNode!==document.body)document.body.appendChild(e);const n=document.querySelector('#tabs'),r=n&&n.getBoundingClientRect?n.getBoundingClientRect():null;e.style.top=Math.max(8,r&&r.bottom>0?r.bottom+6:8)+'px'}catch(x){}}
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('scroll',()=>{const e=el();if(e&&!e.hidden)place()},{passive:true});
 /* Flüssige Bewegung: die Anzeige läuft in einer eigenen Bildschleife. Der gemeldete Stand ist nur das Ziel – der Ballon gleitet dorthin,
