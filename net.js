@@ -48,9 +48,12 @@ function classify(url){
 const RUN=new Map(),LOG=[];let seq=0,burst=0,done=0,bad=0,tm=0,hideT=0;
 function el(){return typeof document!=='undefined'&&document.querySelector?document.querySelector('#net'):null}
 /* Ladeanzeige als Landebahn: ein Balken, der sich füllt, mit einem kleinen Ballon an der Spitze – was im Einzelnen lädt, steht nur noch im Tooltip */
-const BALL='<svg class="rwb" viewBox="0 0 14 16" aria-hidden="true"><path d="M7 .8c3 0 5.2 2.2 5.2 5 0 2.5-2 4.3-3.4 5.9H5.2C3.800 10.100 1.800 8.300 1.800 5.800 1.800 3 4 .8 7 .8z" fill="#fff"/><rect x="5.300" y="12.600" width="3.400" height="2.600" rx=".6" fill="#ffd27a"/></svg>';
+const BALL='<svg class="rwb" viewBox="0 0 20 30" aria-hidden="true"><defs><linearGradient id="rwg" x1="0" x2="1"><stop offset="0" stop-color="#0a6fb0"/><stop offset=".45" stop-color="#33b4f2"/><stop offset="1" stop-color="#075a90"/></linearGradient></defs>'+
+  '<ellipse cx="10" cy="26.500" rx="5.500" ry="1.300" fill="#000" opacity=".35"/><path d="M10 1.500c4.600 0 8 3.400 8 7.600 0 3.900-3 6.500-5.100 9.100H7.100C5 15.600 2 13 2 9.100 2 4.900 5.400 1.500 10 1.500z" fill="url(#rwg)"/><path d="M10 1.500c1.700 0 3 3.400 3 7.600 0 3.900-1.100 6.500-1.900 9.100H8.900C8.100 15.600 7 13 7 9.100c0-4.200 1.300-7.600 3-7.600z" fill="#fff" opacity=".85"/><path d="M10 1.500c.6 0 1 3.400 1 7.600 0 3.900-.4 6.500-.6 9.100h-.8C9.400 15.600 9 13 9 9.100c0-4.200.4-7.600 1-7.600z" fill="#e23b2e"/>'+
+  '<path d="M7.400 18.400l.9 2.600M12.600 18.400l-.9 2.600" stroke="#3b2a18" stroke-width=".6"/><rect x="7.900" y="20.800" width="4.200" height="3.200" rx=".6" fill="#8a5a2b" stroke="#5c3a17" stroke-width=".5"/></svg>';
+const RWY='<div class="rwy"><i class="rwt a"></i><i class="rwt c"></i><i class="rwt d"></i><i class="rwt b"></i><span class="rwn a">27</span><span class="rwn b">09</span><i class="rwc"></i></div><i class="rwl t"></i><i class="rwl b"></i><div class="rwd"></div>';
 function bar(e,pc,cls,tip){e.hidden=false;e.className=cls;if(!e.setAttribute||!e.querySelector){e.textContent=tip;return}e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');e.setAttribute('aria-valuenow',Math.round(pc));
-  let f=e.querySelector('.rwf');if(!f){e.innerHTML='<div class="rwf"></div>'+BALL;f=e.querySelector('.rwf')}const b=e.querySelector('.rwb');f.style.width=pc+'%';if(b)b.style.left='max(9px,min(calc(100% - 9px),'+pc+'%))';e.title=tip}
+  let d=e.querySelector('.rwd');if(!d){e.innerHTML=RWY+BALL;d=e.querySelector('.rwd')}const b=e.querySelector('.rwb');d.style.left=pc+'%';if(b)b.style.left='max(12px,min(calc(100% - 12px),'+pc+'%))';e.title=tip}
 function paint(){tm=0;const e=el();if(!e)return;
   if(!RUN.size){if(!burst){e.hidden=true;return}
     bar(e,100,bad?'idle bad':'idle','✓ '+done+' Abruf'+(done===1?'':'e')+' geladen'+(bad?' · '+bad+' fehlgeschlagen':''));
