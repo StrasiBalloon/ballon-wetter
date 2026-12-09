@@ -267,6 +267,7 @@ const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo
 const MTN0={
   schangnau:{sec:[310,10],ok:'NNW entlang der Emme (Eggiwil – Signau)',risk:'nach O/SO Hohgant und Schrattenflue, nach S/SW Honegg und Thunersee'},
   entlebuch:{sec:[0,70],ok:'N bis NO talauswärts Richtung Wolhusen/Luzern',risk:'nach S/SO Brienzer Rothorn und Schrattenflue',chk:1},
+  soerenberg:{sec:[270,10],ok:'W bis N Richtung Flühli, Schangnau und Entlebuch',risk:'nach S Brienzer Rothorn, nach O/SO Giswilerstock und Glaubenbielen'},
   thun:{sec:[300,30],ok:'NW bis N durchs Aaretal Richtung Bern',risk:'nach S/SO Niesen, Stockhorn und Berner Oberland',chk:1},
   interlaken:{sec:[235,290],ok:'W/SW über den Thunersee',risk:'nach S Jungfraugebiet, nach N Harder/Augstmatthorn',chk:1},
   adelboden:{sec:[330,30],ok:'N durchs Engstligental Richtung Frutigen',risk:'nach S Wildstrubel und Gletscher, seitlich steile Flanken',chk:1},
