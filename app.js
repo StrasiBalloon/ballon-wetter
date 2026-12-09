@@ -1037,6 +1037,8 @@ document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')ret
 
 /* Mouseover für Diagramme: jedes Element mit data-tip zeigt einen Hinweis (Maus: beim Überfahren, Touch: beim Antippen) */
 (function(){if(typeof document==='undefined'||!document.body||!document.body.appendChild||!document.createElement)return;const tip=document.createElement('div');tip.id='svgtip';tip.hidden=true;document.body.appendChild(tip);
+  /* eigener esc: dieser Block liegt ausserhalb der Hauptfunktion, deren esc ist hier nicht sichtbar */
+  const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const show=(el,x,y)=>{tip.innerHTML=el.getAttribute('data-tip');tip.hidden=false;const r=tip.getBoundingClientRect?tip.getBoundingClientRect():{width:200,height:60};let L=x+14,T=y+14;if(L+r.width>innerWidth-8)L=Math.max(4,x-r.width-14);if(T+r.height>innerHeight-8)T=Math.max(4,y-r.height-14);tip.style.left=L+'px';tip.style.top=T+'px'};
   document.addEventListener('mousemove',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-tip]');if(el)show(el,e.clientX,e.clientY);else tip.hidden=true});
   document.addEventListener('click',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-tip]');if(el){show(el,e.clientX,e.clientY);return}
