@@ -213,12 +213,12 @@ async function scrapeOutside(url,maxAge){
     for(let k=0;;k++){
       try{const r=await outSlot(()=>fetch(url));const t=await r.text();
         if(r.status===429&&/Daily API request limit/i.test(t)){dErr='Daily API request limit exceeded – Open-Meteo-Tageslimit für diese Adresse'+(ST.proxyErr&&/limit exceeded/i.test(ST.proxyErr)?' und für den Cloudflare-Zwischenserver':'')+' erreicht';ST.omDaily=1;break}
-        if(r.status===429||(r.status>=500&&free)){dErr='Abruf '+host+': HTTP '+r.status+(r.status===429?' (Minutenlimit)':'');if(k<waits.length){stat('Datenquelle '+host+' bremst (Minutenlimit) – neuer Versuch in '+Math.round(waits[k]/1000)+' s …');await sleep(waits[k]);continue}break}
+        if(r.status===429||(r.status>=500&&free)){dErr='Abruf '+host+': HTTP '+r.status+(r.status===429?' (Minutenlimit)':'');if(k<waits.length){stat('Datenquelle '+host+' bremst (Minutenlimit) – neuer Versuch in '+Math.round(waits[k]/1000)+' s …');await sleep(waits[k]);stat('');continue}break}
         /* Fehlerantworten mit JSON (z. B. meteoblue „falscher Schlüssel“) trotzdem weitergeben, damit die Meldung lesbar ist */
         if(r.ok||/^\s*[{[]/.test(t))return{rawHtml:t};
         dErr='Abruf '+host+': HTTP '+r.status;break}
       catch(e){dErr='direkter Abruf '+host+' nicht möglich ('+String(e&&e.message||e).slice(0,60)+')';
-        if(k<waits.length){stat('Datenquelle '+host+' nicht erreichbar (evtl. Minutenlimit) – neuer Versuch in '+Math.round(waits[k]/1000)+' s …');await sleep(waits[k]);continue}
+        if(k<waits.length){stat('Datenquelle '+host+' nicht erreichbar (evtl. Minutenlimit) – neuer Versuch in '+Math.round(waits[k]/1000)+' s …');await sleep(waits[k]);stat('');continue}
         if(!free)ST.noDirect[host]=1;break}
     }}
   else dErr='direkter Abruf '+host+' vom Server gesperrt';
@@ -369,7 +369,7 @@ function om(url,ttl,label){
         const jj=B.extractJSON(raw);
         if(jj&&jj.error&&/limit exceeded|too many/i.test(jj.reason||'')){
           if(/hourly|daily|monthly/i.test(jj.reason)||k>=2)throw{code:'omlimit',message:jj.reason};
-          stat('Open-Meteo-Minutenlimit erreicht – neuer Versuch in 65 s …');await sleep(65000);continue}
+          stat('Open-Meteo-Minutenlimit erreicht – neuer Versuch in 65 s …');await sleep(65000);stat('');continue}
         break}}
     catch(e){/* Connector nicht erreichbar: höchstens 12 h alte gespeicherte Daten weiterverwenden und das deutlich anzeigen */
       if(old&&Date.now()-oldT<12*3600000){ST.stale=Math.min(ST.stale||Infinity,oldT);const b=$('#stale');if(b){b.hidden=false;b.textContent='Achtung: Der Connector ist gerade nicht erreichbar ('+String((e&&e.message)||e).slice(0,80)+'). Angezeigt werden gespeicherte Daten von '+fDH(ST.stale)+'.'}return old}
