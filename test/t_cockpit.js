@@ -17,11 +17,11 @@ ok(ss.every(s=>near(s.z,1500,0.01)),'mittlere Höhe des Fensters');
 /* Lücke im GPS: Fenster über > 90 s werden nicht gebildet */
 {const g=fx.slice(0,30).concat(fx.slice(200,260));const s2=C.windSamples(g);ok(s2.every(s=>(s.t-s.t0)<=90000),'GPS-Lücke: kein Fenster über 90 s')}
 
-/* 2 Höhenbänder füllen sich beim Steigen: 2 m/s Steigen, Wind dreht mit der Höhe */
-{const bands={};let t=t0,la=46.95,lo=7.6,fx2=[];for(let i=0;i<900;i++){const z=1000+2*i,h=30+(z-1000)/10,w=[6*Math.sin(h*Math.PI/180),6*Math.cos(h*Math.PI/180)];fx2.push({lat:la,lon:lo,t,alt:z});const p=B.advance(la,lo,w[0],w[1],1);la=p[0];lo=p[1];t+=1000}
+/* 2 Höhenbänder füllen sich beim Steigen: 1 m/s Steigen, Wind dreht mit der Höhe */
+{const bands={};let t=t0,la=46.95,lo=7.6,fx2=[];for(let i=0;i<900;i++){const z=1000+1*i,h=30+(z-1000)/10,w=[6*Math.sin(h*Math.PI/180),6*Math.cos(h*Math.PI/180)];fx2.push({lat:la,lon:lo,t,alt:z});const p=B.advance(la,lo,w[0],w[1],1);la=p[0];lo=p[1];t+=1000}
   for(const s of C.windSamples(fx2))C.bandAdd(bands,s);const ks=Object.keys(bands).map(Number).sort((a,b)=>a-b);
-  ok(ks.length>=12&&ks[0]===1000&&ks[ks.length-1]>=2600,'Steigen 1000→2800 m: '+ks.length+' Bänder '+ks[0]+'…'+ks[ks.length-1]);
-  const b=bands[2000],h=C.hdg(b.u,b.v);ok(near(h,30+(b.zm-1000)/10,3),'Band 2000–2100: Kurs '+h.toFixed(1)+'° bei '+b.zm.toFixed(0)+' m');
+  ok(ks.length>=8&&ks[0]===1000&&ks[ks.length-1]>=1700,'Steigen 1000→1900 m: '+ks.length+' Bänder '+ks[0]+'…'+ks[ks.length-1]);
+  const b=bands[1500],h=C.hdg(b.u,b.v);ok(near(h,30+(b.zm-1000)/10,3),'Band 1500–1600: Kurs '+h.toFixed(1)+'° bei '+b.zm.toFixed(0)+' m');
   /* exponentielle Glättung: neue Messung im selben Band verschiebt den Wert, ältere zählt weniger */
   const bb={};C.bandAdd(bb,{t:0,u:10,v:0,z:1550});C.bandAdd(bb,{t:60000,u:0,v:10,z:1560});const x=bb[1500];ok(x.n===2&&x.u<10&&x.u>0&&x.v>0&&x.v<10,'Glättung: n=2, u '+x.u.toFixed(2)+', v '+x.v.toFixed(2));
   C.bandAdd(bb,{t:4*36e5,u:0,v:10,z:1560});ok(x.v>9.9,'nach 4 h zählt fast nur die neue Messung')}
@@ -63,4 +63,22 @@ ok(C.angN(5-355)===10&&C.angN(355-5)===-10&&C.angN(180)===-180&&C.angN(270)===-9
   const big=Array.from({length:5000},(_,i)=>({i}));const th=C.thin(big,1500);ok(th.length===1500&&th[0].i===0&&th[1499].i===4999,'Ausdünnen auf 1500 Punkte, Anfang und Ende bleiben');
   const A=C.ahead(47,7,10,0,[10,20,30]);ok(near(B.dist(47,7,A[2].lat,A[2].lon),18,0.05)&&A[0].min===10,'Vorausblick 30 min bei 36 km/h = 18 km')}
 
+
+/* Güte: starkes Steigen/Sinken verfälscht (Grenze 2.5 m/s), Beschleunigen ebenso */
+{ok(C.vsFactor(0.5)===1&&C.vsFactor(-1)===1,'bis 1 m/s Steigen/Sinken volle Güte');
+  ok(near(C.vsFactor(2.5),0.5,1e-9)&&near(C.vsFactor(-1.75),0.75,1e-9),'bis 2.5 m/s leichter Abzug (0.5 bei 2.5, gleich für Sinken)');
+  ok(C.vsFactor(3.5)<0.12&&C.vsFactor(-4)<0.06,'über 2.5 m/s zählt kaum noch: '+C.vsFactor(3.5).toFixed(2)+' bei 3.5 m/s');
+  const calm=C.windSamples(track(u,v,200,1500,0.3,t0,46.95,7.6,0)),fast=C.windSamples(track(u,v,200,1500,3.5,t0,46.95,7.6,0)),sink=C.windSamples(track(u,v,200,3000,-3,t0,46.95,7.6,0));
+  ok(calm.every(s=>s.w>0.85&&!s.fast),'ruhige Fahrt: Güte '+calm[0].w.toFixed(2));
+  ok(fast.length&&fast.every(s=>s.w<0.1&&s.fast)&&sink.every(s=>s.w<0.15&&s.fast),'3.5 m/s Steigen / 3 m/s Sinken: Güte '+fast[0].w.toFixed(2)+' / '+sink[0].w.toFixed(2)+', als schnell markiert');
+  const cl=C.windSamples(track(u,v,200,1500,2,t0,46.95,7.6,0))[0];ok(near(cl.zRaw-cl.z,24,0.5),'Nachlauf: bei 2 m/s Steigen gehört der Wind 24 m tiefer');
+  /* Beschleunigen im Fenster: erste Hälfte 4 m/s, zweite 10 m/s */
+  const acc=[];{let la=46.95,lo=7.6;for(let i=0;i<70;i++){acc.push({lat:la,lon:lo,t:t0+i*1000,alt:1500});const p=B.advance(la,lo,i<35?4:10,0,1);la=p[0];lo=p[1]}}
+  const sa=C.windSamples(acc)[0];ok(sa&&sa.w<0.35,'Beschleunigen im Fenster senkt die Güte: '+sa.w.toFixed(2));
+  /* gute Messung bleibt, wenn danach eine schlechte aus starkem Steigen ins gleiche Band fällt */
+  const bq={};C.bandAdd(bq,{t:0,u:8,v:0,z:1550,w:1,vs:0});C.bandAdd(bq,{t:60000,u:0,v:8,z:1550,w:0.05,vs:3.5});ok(bq[1500].u>7.4&&bq[1500].v<0.6,'schlechte Messung verschiebt das Band kaum: u '+bq[1500].u.toFixed(2));
+  /* Korrektur: unsicheres Band wird nicht gewertet */
+  const mk=(z,ih,isp,q)=>({z,age:2,q,ist:{sp:isp,hd:ih},mod:{sp:5,hd:100},dd:C.angN(ih-100)});
+  const c2=C.corrFrom([mk(1000,110,6,1),mk(1100,112,6,0.9),mk(1200,170,12,0.1)]);ok(c2&&c2.n===2&&c2.skip===1&&near(c2.dd,11,1.5)&&near(c2.k,1.2,0.01),'Korrektur ohne unsicheres Band: dd '+c2.dd+'°, k '+c2.k+', 1 Band nicht gewertet');
+  ok(C.corrFrom([mk(1200,170,12,0.1)])===null,'nur unsichere Messungen → keine Korrektur')}
 console.log(bad?bad+' FEHLER':'alle Cockpit-Tests bestanden');process.exit(bad?1:0);

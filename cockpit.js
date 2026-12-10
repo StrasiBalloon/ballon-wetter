@@ -18,20 +18,39 @@ const distM=(a,b)=>{const p=enu(a.lat,a.lon,b.lat,b.lon);return Math.hypot(p[0],
 const median=a=>{if(!a.length)return null;const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2};
 const altOf=p=>p.alt!=null?p.alt:p.ft!=null?p.ft*FT:null;
 
-/* Wind aus der Drift: Fixe [{lat,lon,t(ms),alt}] zeitlich sortiert → Fenster von min…max s (Ziel ~60 s), je Fenster u,v (m/s) und mittlere Höhe.
+/* Güte einer Windmessung (0…1). Ein Ballon zeigt den Wind nur, wenn er mit der Luft im Gleichgewicht fährt. Was das stört:
+   1. Steigen/Sinken: bis 1 m/s ohne Abzug, bis 2.5 m/s leichter Abzug (auf 0.5), darüber zählt die Messung kaum noch (Angabe David:
+      alles über 2.5 m/s verfälscht Richtung und Tempo). Grund: der Ballon bringt den Schwung der Schicht mit, aus der er kommt.
+   2. Änderung des Steigens im Fenster (Brennen, Ventil): der Ballon ist gerade nicht im Gleichgewicht.
+   3. Beschleunigen oder Drehen im Fenster (erste gegen zweite Hälfte): er passt sich noch an einen neuen Wind an.
+   4. GPS-Genauigkeit im Verhältnis zum Weg im Fenster.
+   5. Höhenspanne im Fenster: je mehr Höhe, desto weniger eindeutig das Band. */
+const VS_OK=1,VS_LIM=2.5,LAG_S=12;
+function vsFactor(vs){const a=Math.abs(vs||0);return a<=VS_OK?1:a<=VS_LIM?1-0.5*(a-VS_OK)/(VS_LIM-VS_OK):Math.max(0.05,0.5*Math.exp(-(a-VS_LIM)/0.6))}
+function sampleQ(x){const sp=Math.max(1.5,x.sp||0),f1=vsFactor(x.vs),f2=1/(1+Math.pow((x.dvs||0)/1.5,2)),f3=1/(1+Math.pow((x.dv||0)/Math.max(1.5,0.35*sp),2)),
+    sv=x.acc!=null&&x.d>0?1.414*x.acc/x.d:0,f4=1/(1+Math.pow(sv/Math.max(1,0.5*sp),2)),f5=x.dz!=null?1/(1+Math.pow(x.dz/200,2)):1;
+  return{w:Math.max(0.02,f1*f2*f3*f4*f5),f:[f1,f2,f3,f4,f5]}}
+/* Wind aus der Drift: Fixe [{lat,lon,t(ms),alt,acc}] zeitlich sortiert → Fenster von min…max s (Ziel ~60 s), je Fenster u,v (m/s), Höhe und Güte w.
+   Die Höhe wird um den Nachlauf korrigiert: beim Steigen trägt der Ballon noch den Wind von weiter unten (z − vs·12 s), beim Sinken umgekehrt.
    Fenster, in denen der Ballon mehr als maxDz Meter steigt oder sinkt, zählen nicht (die Höhe wäre nicht eindeutig). */
 function windSamples(fx,o){o=Object.assign({min:40,max:90,target:60,maxDz:250},o);const out=[];let j=0;
   for(let i=1;i<fx.length;i++){const dt=(fx[i].t-fx[j].t)/1000;if(dt<o.target)continue;let k=i;
     if(dt>o.max){const d2=(fx[i-1].t-fx[j].t)/1000;if(i-1>j&&d2>=o.min)k=i-1;else{j=i;continue}}
-    const a=fx[j],b=fx[k],d=(b.t-a.t)/1000,p=enu(a.lat,a.lon,b.lat,b.lon);let zs=0,zn=0,lo=Infinity,hi=-Infinity;
-    for(let q=j;q<=k;q++){const z=fx[q].alt;if(z!=null&&isFinite(z)){zs+=z;zn++;lo=Math.min(lo,z);hi=Math.max(hi,z)}}
-    if(!zn||hi-lo<=o.maxDz)out.push({t:b.t,t0:a.t,u:p[0]/d,v:p[1]/d,z:zn?zs/zn:null,dz:zn?hi-lo:null});
+    const a=fx[j],b=fx[k],d=(b.t-a.t)/1000,p=enu(a.lat,a.lon,b.lat,b.lon);let zs=0,zn=0,lo=Infinity,hi=-Infinity,acc=0,an=0;
+    for(let q=j;q<=k;q++){const z=fx[q].alt;if(z!=null&&isFinite(z)){zs+=z;zn++;lo=Math.min(lo,z);hi=Math.max(hi,z)}if(fx[q].acc!=null&&isFinite(fx[q].acc)){acc+=fx[q].acc;an++}}
+    if(!zn||hi-lo<=o.maxDz){const u=p[0]/d,v=p[1]/d;let m=j;const tm=(a.t+b.t)/2;while(m<k&&fx[m].t<tm)m++;const c=fx[m];
+      let vs=0,dvs=0,dv=0;const za=a.alt,zb=b.alt,zc=c.alt,ok=z=>z!=null&&isFinite(z);if(ok(za)&&ok(zb))vs=(zb-za)/d;
+      if(m>j&&m<k){const d1=(c.t-a.t)/1000,d2=(b.t-c.t)/1000,p1=enu(a.lat,a.lon,c.lat,c.lon),p2=enu(c.lat,c.lon,b.lat,b.lon);dv=Math.hypot(p2[0]/d2-p1[0]/d1,p2[1]/d2-p1[1]/d1);if(ok(za)&&ok(zb)&&ok(zc))dvs=Math.abs((zb-zc)/d2-(zc-za)/d1)}
+      const zr=zn?zs/zn:null,sp=Math.hypot(u,v),g=sampleQ({vs,dvs,dv,sp,d,dz:zn?hi-lo:null,acc:an?acc/an:null});
+      out.push({t:b.t,t0:a.t,u,v,z:zr!=null?zr-vs*LAG_S:null,zRaw:zr,dz:zn?hi-lo:null,vs,dv,w:g.w,qf:g.f,fast:Math.abs(vs)>VS_LIM})}
     j=k;i=k}
   return out}
-/* Höhenbänder (100 m, m ü. M.): exponentiell geglättet – je länger die letzte Messung zurückliegt, desto stärker zählt die neue */
-function bandAdd(bands,s,o){if(!s||s.z==null||!isFinite(s.z))return null;const tau=(o&&o.tau)||600000,k=Math.floor(s.z/100)*100;let b=bands[k];
-  if(!b){b=bands[k]={z:k,u:s.u,v:s.v,zm:s.z,t:s.t,t0:s.t,n:1};return b}
-  const a=Math.min(1,Math.max(0.3,1-Math.exp(-(s.t-b.t)/tau)));b.u+=a*(s.u-b.u);b.v+=a*(s.v-b.v);b.zm+=a*(s.z-b.zm);b.t=Math.max(b.t,s.t);b.n++;return b}
+/* Höhenbänder (100 m, m ü. M.): gewichtetes Mittel nach Güte; altes Gewicht klingt mit der Zeit ab (tau 10 min), damit frische Messungen mehr zählen.
+   b.w = angesammeltes Gewicht, b.q = Güte 0…1 für Anzeige und Korrektur, b.vs = Steigen der stärksten Messung */
+function bandAdd(bands,s,o){if(!s||s.z==null||!isFinite(s.z))return null;const tau=(o&&o.tau)||600000,k=Math.floor(s.z/100)*100,w=s.w!=null?s.w:1;let b=bands[k];
+  if(!b){b=bands[k]={z:k,u:s.u,v:s.v,zm:s.z,t:s.t,t0:s.t,n:1,w,q:Math.min(1,w),vs:s.vs||0};return b}
+  const we=b.w!=null?b.w*Math.exp(-Math.max(0,s.t-b.t)/tau):0,a=w/(we+w);b.u+=a*(s.u-b.u);b.v+=a*(s.v-b.v);b.zm+=a*(s.z-b.zm);if(a>=0.5)b.vs=s.vs||0;
+  b.w=Math.min(3,we+w);b.q=Math.min(1,b.w);b.t=Math.max(b.t,s.t);b.n++;return b}
 /* Ampel der Abweichung: Richtung nur, wenn es überhaupt Wind hat */
 function devLevel(dd,dk,sp){const a=sp>=1.5?Math.abs(dd):0,k=Math.abs(dk);return a>=30||k>=10?2:a>=15||k>=5?1:0}
 /* Vergleich je Band: modelFn(z,band) → [u,v] m/s oder null */
@@ -39,17 +58,19 @@ function compare(bands,modelFn,now){const rows=[];
   for(const key of Object.keys(bands)){const b=bands[key],is={u:b.u,v:b.v,sp:Math.hypot(b.u,b.v)};is.hd=hdg(b.u,b.v);is.kmh=is.sp*3.6;
     let m=null;try{const w=modelFn?modelFn(b.zm!=null?b.zm:b.z+50,b):null;if(w&&isFinite(w[0])&&isFinite(w[1]))m={u:w[0],v:w[1],sp:Math.hypot(w[0],w[1]),hd:hdg(w[0],w[1])}}catch(e){m=null}
     if(m)m.kmh=m.sp*3.6;const dd=m?angN(is.hd-m.hd):null,dk=m?is.kmh-m.kmh:null;
-    rows.push({z:b.z,zm:b.zm,n:b.n,t:b.t,age:(now-b.t)/60000,ist:is,mod:m,dd,dk,lv:m?devLevel(dd,dk,Math.min(is.sp,m.sp)):null})}
+    rows.push({z:b.z,zm:b.zm,n:b.n,q:b.q!=null?b.q:1,vs:b.vs||0,t:b.t,age:(now-b.t)/60000,ist:is,mod:m,dd,dk,lv:m?devLevel(dd,dk,Math.min(is.sp,m.sp)):null})}
   return rows.sort((a,b)=>b.z-a.z)}
-/* Korrektur für das Modell: k = Median IST/Modell-Tempo, dd = Median Richtungsdifferenz (im Uhrzeigersinn positiv, wie windF in core.js).
-   Nur Bänder mit genug Wind (beide ≥ minMs) und frischen Messungen (≤ maxAge min). */
-function corrFrom(rows,o){o=Object.assign({minMs:1.5,maxAge:60},o);const u=rows.filter(r=>r.mod&&r.ist.sp>=o.minMs&&r.mod.sp>=o.minMs&&r.age<=o.maxAge);if(!u.length)return null;
-  const k=median(u.map(r=>r.ist.sp/r.mod.sp)),dd=median(u.map(r=>r.dd));
-  return{k:Math.min(3,Math.max(0.3,k)),dd,n:u.length,span:Math.max(...u.map(r=>r.age))}}
-function corrText(c){if(!c)return'Noch keine Korrektur: es braucht frische Messungen mit mindestens 1.5 m/s Wind in Bändern, für die das Modell Wind hat.';
+/* Korrektur für das Modell: k = gewichteter Median IST/Modell-Tempo, dd = gewichteter Median der Richtungsdifferenz (im Uhrzeigersinn positiv,
+   wie windF in core.js). Gewicht = Güte des Bands × Frische. Nur Bänder mit genug Wind (beide ≥ minMs), frisch (≤ maxAge min) und Güte ≥ minQ –
+   Messungen aus starkem Steigen/Sinken (> 2.5 m/s) fallen so heraus. */
+function wMedian(v,w){const o=v.map((x,i)=>[x,w[i]]).sort((a,b)=>a[0]-b[0]),tot=o.reduce((q,x)=>q+x[1],0);let c=0;for(let i=0;i<o.length;i++){c+=o[i][1];if(c>=tot/2-1e-12){if(Math.abs(c-tot/2)<1e-9&&i+1<o.length)return(o[i][0]+o[i+1][0])/2;return o[i][0]}}return o.length?o[o.length-1][0]:null}
+function corrFrom(rows,o){o=Object.assign({minMs:1.5,maxAge:60,minQ:0.3},o);const c=rows.filter(r=>r.mod&&r.ist.sp>=o.minMs&&r.mod.sp>=o.minMs&&r.age<=o.maxAge),u=c.filter(r=>(r.q==null?1:r.q)>=o.minQ);if(!u.length)return null;
+  const w=u.map(r=>(r.q==null?1:r.q)*Math.exp(-Math.max(0,r.age)/30)),k=wMedian(u.map(r=>r.ist.sp/r.mod.sp),w),dd=wMedian(u.map(r=>r.dd),w);
+  return{k:Math.min(3,Math.max(0.3,k)),dd,n:u.length,skip:c.length-u.length,span:Math.max(...u.map(r=>r.age))}}
+function corrText(c){if(!c)return'Noch keine Korrektur: es braucht frische, ruhige Messungen (Steigen/Sinken unter 2.5 m/s) mit mindestens 1.5 m/s Wind in Bändern, für die das Modell Wind hat.';
   const a=Math.round(Math.abs(c.dd)),p=Math.round(Math.abs(c.k-1)*100),src=' (aus '+c.n+(c.n===1?' Höhenband':' Höhenbändern')+' der letzten '+Math.max(1,Math.ceil(c.span))+' min)';
   const dir=a<3?'Wind kommt wie im Modell':'Wind dreht '+a+'° '+(c.dd>0?'rechts':'links')+' vom Modell',sp=p<5?'ist gleich stark':'ist '+p+' % '+(c.k>1?'stärker':'schwächer');
-  return dir+' und '+sp+src+'.'}
+  return dir+' und '+sp+src+'.'+(c.skip?' '+c.skip+(c.skip===1?' Band':' Bänder')+' nicht gewertet (unsicher, z. B. starkes Steigen oder Sinken).':'')}
 /* Querabstand zur geplanten Bahn: nächster Punkt auf dem Polygonzug; side 'links'/'rechts' in Fahrtrichtung, sgn +1 = rechts.
    Dazu Soll-Höhe und Soll-Zeit an dieser Stelle (linear zwischen den Bahnpunkten) */
 function crossTrack(path,lat,lon){if(!path||path.length<2)return null;let best=null;
@@ -75,7 +96,7 @@ function trackStats(pts){let d=0,mx=null;for(let i=0;i<pts.length;i++){if(i)d+=d
 function thin(pts,max){if(pts.length<=max)return pts.slice();const out=[],st=(pts.length-1)/(max-1);for(let i=0;i<max;i++)out.push(pts[Math.round(i*st)]);return out}
 /* Vorausblick mit dem aktuellen Kurs: Punkte nach mins Minuten */
 function ahead(lat,lon,u,v,mins){return mins.map(m=>{const la=lat+v*m*60/M_DEG;return{lat:la,lon:lon+u*m*60/(M_DEG*Math.cos((lat+la)/2*RAD)),min:m}})}
-root.BWC={angN,hdg,enu,median,windSamples,bandAdd,devLevel,compare,corrFrom,corrText,crossTrack,vario,motion,recKeep,trackStats,thin,ahead};
+root.BWC={vsFactor,sampleQ,wMedian,angN,hdg,enu,median,windSamples,bandAdd,devLevel,compare,corrFrom,corrText,crossTrack,vario,motion,recKeep,trackStats,thin,ahead};
 
 /* ---------- Oberfläche ---------- */
 if(typeof document==='undefined'||typeof document.createElement!=='function'||typeof document.addEventListener!=='function')return;
@@ -184,9 +205,9 @@ function renderWind(){const el=$('#ck-wind');if(!el)return;const R=rows(),c=corr
   let h='<h3>Wind: gemessen gegen Modell</h3><div class="note">'+st+'</div>';
   if(!R.length)h+='<p class="note">Noch keine Messung. Der IST-Wind entsteht aus der Drift des Ballons über je 40–90 s und füllt sich je 100-m-Band beim Steigen und Sinken'+(f&&f.raw==null?' – dieses Gerät liefert aber keine GPS-Höhe, ohne Höhe gibt es keine Bänder':'')+'.</p>';
   else{const two=(x,y)=>'<b>'+x+'</b><small>'+y+'</small>';
-    h+='<p class="ck-sum">'+esc(corrText(c))+'</p><div class="tw"><table class="ck-wt"><tr><th>Höhe<small>m ü. M.</small></th><th>IST gemessen<small>Kurs (wohin)<br>km/h</small></th><th>Modell<small>Kurs (wohin)<br>km/h</small></th><th>Abweichung<small>IST − Modell</small></th><th>Messung<small>vor</small></th></tr>'+
-    R.map(r=>'<tr'+(r.z===cur?' class="ck-cur"':'')+'><td>'+two(nf(r.z),'bis '+nf(r.z+100))+'</td><td>'+two(d3(r.ist.hd),nf(r.ist.kmh)+' km/h')+'</td><td>'+(r.mod?two(d3(r.mod.hd),nf(r.mod.kmh)+' km/h'):'–')+'</td><td'+cl(r.lv)+'>'+(r.mod?two(Math.min(r.ist.sp,r.mod.sp)>=1.5?sg(r.dd)+'°':'schwach',sg(r.dk)+' km/h'):'–')+'</td><td>'+two(r.age<1?'&lt; 1 min':nf(r.age)+' min',r.n+(r.n===1?' Messung':' Messungen'))+'</td></tr>').join('')+
-    '</table></div><div class="note">Kurs = wohin der Wind den Ballon trägt. Abweichung: + = Wind dreht nach rechts (im Uhrzeigersinn) bzw. ist stärker als im Modell. Farbe: grün &lt; 15° und &lt; 5 km/h, gelb bis 30° / 10 km/h, rot darüber. Die Korrektur nutzt «Rest der Fahrt neu rechnen».</div>'}
+    h+='<p class="ck-sum">'+esc(corrText(c))+'</p><div class="tw"><table class="ck-wt"><tr><th>Höhe<small>m ü. M.</small></th><th>IST gemessen<small>Kurs (wohin)<br>km/h</small></th><th>Modell<small>Kurs (wohin)<br>km/h</small></th><th>Abweichung<small>IST − Modell</small></th><th>Messung<small>vor · Güte</small></th></tr>'+
+    R.map(r=>'<tr class="'+(r.z===cur?'ck-cur ':'')+(r.q<0.3?'ck-lowq':'')+'"><td>'+two(nf(r.z),'bis '+nf(r.z+100))+'</td><td>'+two(d3(r.ist.hd),nf(r.ist.kmh)+' km/h')+'</td><td>'+(r.mod?two(d3(r.mod.hd),nf(r.mod.kmh)+' km/h'):'–')+'</td><td'+cl(r.lv)+'>'+(r.mod?two(Math.min(r.ist.sp,r.mod.sp)>=1.5?sg(r.dd)+'°':'schwach',sg(r.dk)+' km/h'):'–')+'</td><td>'+two(r.age<1?'&lt; 1 min':nf(r.age)+' min',(r.q<0.3?'unsicher'+(Math.abs(r.vs)>1?' · '+(r.vs>0?'+':'−')+Math.abs(r.vs).toFixed(1)+' m/s':''):r.q<0.7?'mittel':'gut')+' · '+r.n+'×')+'</td></tr>').join('')+
+    '</table></div><div class="note">Kurs = wohin der Wind den Ballon trägt. Abweichung: + = Wind dreht nach rechts (im Uhrzeigersinn) bzw. ist stärker als im Modell. Farbe: grün &lt; 15° und &lt; 5 km/h, gelb bis 30° / 10 km/h, rot darüber. Güte: Am besten misst der Ballon in ruhiger Fahrt. Bis 1 m/s Steigen oder Sinken zählt die Messung voll, bis 2.5 m/s weniger, darüber kaum noch – dazu zählen Brennen/Ventilieren, Beschleunigen, GPS-Genauigkeit und die Höhenspanne. «Unsicher» (grau) fliesst nicht in die Korrektur ein. Die Korrektur nutzt «Rest der Fahrt neu rechnen».</div>'}
   el.innerHTML=h}
 function renderTracks(){const el=$('#ck-trk');if(!el)return;const L=ls.get(LTR,[]);if(!Array.isArray(L)||!L.length){el.innerHTML='';return}
   el.innerHTML='<details><summary>Gespeicherte Spuren ('+L.length+')</summary><ul class="ck-tl">'+L.map(x=>'<li>'+esc(x.title||'Fahrt')+' · '+new Date(x.t0).toLocaleDateString('de-CH')+' '+clk(x.t0)+'–'+clk(x.t1)+' · '+nf(x.dist,1)+' km · max. '+nf(x.maxAlt)+' m <button type="button" class="ck-sm" data-ckgpx="'+esc(x.id)+'">GPX</button></li>').join('')+'</ul><div class="note">Die letzten 20 Spuren bleiben in diesem Browser gespeichert.</div></details>'}
