@@ -338,6 +338,24 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 @media(hover:none) and (prefers-color-scheme:dark){button:not(.pri):hover{background:#163049;color:#d7ecfb}}
 @media(prefers-color-scheme:dark){button:not(.pri):hover{background:#1d3d5c;color:#eaf5fd}}
 .btnlink{display:inline-block;padding:9px 14px;border:1px solid var(--b3,#008bd2);border-radius:10px;text-decoration:none;font-weight:600}
+/* Cockpit (cockpit.js): Vollbild in der Luft, für das iPhone – grosse Ziffern, Ränder für Notch und Home-Leiste */
+#cockpit{position:fixed;inset:0;z-index:9000;background:var(--bg);color:var(--fg);overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:max(8px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+#cockpit[hidden]{display:none}html.ck-on,html.ck-on body{overflow:hidden}
+.ck-top{display:flex;align-items:center;gap:8px;margin:0 0 6px}.ck-top b{font-size:19px}.ck-ttl{flex:1;min-width:0;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ck-x{font-size:20px;min-width:44px;min-height:44px;border-radius:12px}
+.ck-gps{font-size:13px;padding:6px 10px;border-radius:10px;margin:0 0 8px;border-left:5px solid var(--go);background:var(--card)}.ck-gps.l1{border-left-color:var(--warn)}.ck-gps.l2{border-left-color:var(--no)}
+.ck-tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}@media(min-width:620px){.ck-tiles{grid-template-columns:repeat(3,1fr)}}
+.ck-t,.ck-pl{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 10px;display:flex;flex-direction:column;min-width:0}
+.ck-t small,.ck-pl small{color:var(--mut);font-size:12px;font-weight:600}.ck-t b{font-size:clamp(30px,10vw,46px);line-height:1.08;font-variant-numeric:tabular-nums;letter-spacing:-.01em}.ck-t span,.ck-pl span{color:var(--mut);font-size:12.5px}
+.ck-t.up b{color:var(--go)}.ck-t.dn b{color:var(--no)}
+.ck-plan{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.ck-plan>.note{grid-column:1/-1}.ck-pl b{font-size:clamp(20px,6.4vw,30px);font-variant-numeric:tabular-nums}.ck-pl.l1{border-color:var(--warn)}.ck-pl.l2{border-color:var(--no)}
+.ck-btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}.ck-btns button{min-height:44px;font-size:15px;border-radius:12px}.ck-btns .ck-stop{background:var(--no);color:#fff;border-color:var(--no)}
+.ck-btns button.ck-sm,.ck-sm{min-height:32px;font-size:12.5px}.ck-fol{display:flex;gap:6px;align-items:center;font-size:14px;min-height:44px}
+.ck-msg{font-size:13px;color:var(--acc);min-height:1em;margin:2px 0 6px}
+.ck-mapw{border-radius:14px;overflow:hidden;border:1px solid var(--line)}#ck-map{height:min(58vh,460px)}
+.ck-sec{margin:10px 0}.ck-sum{font-size:15px;font-weight:600;margin:6px 0}.ck-wt{width:100%;font-size:13.5px}.ck-wt td,.ck-wt th{text-align:center;padding:5px 3px;font-variant-numeric:tabular-nums;vertical-align:top}.ck-wt th{font-size:12.5px;line-height:1.2}.ck-wt small{display:block;font-size:11px;font-weight:500;color:var(--mut)}.ck-wt td b{display:block;font-size:15px;white-space:nowrap}.ck-wt td.l0{color:var(--go);font-weight:700}.ck-wt td.l1{color:var(--warn);font-weight:700}.ck-wt td.l2{color:var(--no);font-weight:700}.ck-wt tr.ck-cur td{background:rgba(0,139,210,.12)}
+.ck-tl{padding-left:18px;font-size:13px}.ck-tl li{margin:4px 0}.ck-note{font-size:12.5px;color:var(--mut);margin:12px 0 4px}
+#ck-badge{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:8999;background:var(--no);color:#fff;border:0;border-radius:99px;padding:10px 16px;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.3)}
 </style>
 </head>
 <body>
@@ -428,6 +446,7 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 <script src="nach.js"></script>
 <script src="fog.js"></script>
 <script src="praxis.js"></script>
+<script src="cockpit.js"></script>
 <script src="land.js"></script>
 <script src="log.js"></script>
 <script src="step.js"></script>
