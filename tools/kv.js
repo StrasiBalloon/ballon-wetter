@@ -14,5 +14,14 @@ function make(env) {
     del: async k => { await call('/values/' + encodeURIComponent(k), { method: 'DELETE' }) } };
 }
 async function mail(to, subject, text, env) { env = env || process.env; if (env.MAIL_OUT) { fs.appendFileSync(env.MAIL_OUT, JSON.stringify({ to, subject, text }) + '\n'); return true } if (!env.RESEND_KEY || !env.MAIL_FROM) return false;
-  try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text }) }); if (!r.ok) { let nm = ''; try { nm = String((await r.json()).name || '') } catch (e) {} console.log('E-Mail-Dienst lehnt ab: HTTP ' + r.status + (nm ? ' (' + nm.replace(/[^a-z_]/gi, '').slice(0, 40) + ')' : '')) } return r.ok } catch (e) { console.log('E-Mail-Dienst nicht erreichbar'); return false } }
+  try { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text }) }); if (!r.ok) console.log('E-Mail-Dienst lehnt ab: HTTP ' + r.status + await why(r, env)); return r.ok } catch (e) { console.log('E-Mail-Dienst nicht erreichbar'); return false } }
+/* Grund einer Ablehnung fürs (öffentliche) Protokoll: Fehlername und Meldung des Dienstes ohne E-Mail-Adressen, dazu Hinweise auf falsch eingetragene Secrets – nie deren Inhalt. */
+async function why(r, env) { let nm = '', msg = '', js = true; try { const t = await r.text(); try { const j = JSON.parse(t); nm = String(j.name || j.error || ''); msg = String(j.message || '') } catch (e) { js = false } } catch (e) { js = false }
+  const hint = [];
+  if (!js) hint.push('Antwort ist kein JSON');
+  if (!/^re_[A-Za-z0-9_]{8,}$/.test(String(env.RESEND_KEY).trim())) hint.push('RESEND_KEY hat nicht die Form «re_…»');
+  if (String(env.RESEND_KEY) !== String(env.RESEND_KEY).trim() || String(env.MAIL_FROM) !== String(env.MAIL_FROM).trim()) hint.push('Secret mit Leerzeichen oder Zeilenumbruch am Rand');
+  if (!/^([^<>@]*<[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+>|[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+)$/.test(String(env.MAIL_FROM).trim())) hint.push('MAIL_FROM hat nicht die Form «Name <adresse@domain>»');
+  msg = msg.replace(/[\w.+-]+@[\w.-]+/g, '…').replace(/[^\wäöüÄÖÜ .,:…-]/g, '').slice(0, 120);
+  return (nm ? ' (' + nm.replace(/[^a-z_]/gi, '').slice(0, 40) + ')' : '') + (msg ? ' – ' + msg : '') + (hint.length ? ' [' + hint.join('; ') + ']' : '') }
 module.exports = { make, mail };

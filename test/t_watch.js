@@ -33,4 +33,11 @@ const m1=fs.readFileSync(MO,'utf8').trim().split('\n').length;try{out=execFileSy
 const m2=fs.readFileSync(MO,'utf8').trim().split('\n').length;ok(m2===m1&&/keine wesentliche Änderung/.test(out),'zweiter Lauf mit gleichem Wetter: keine weitere E-Mail');
 out=execFileSync('node',[path.join(R,'tools/learn.js')],{env,encoding:'utf8'});const L=JSON.parse(JSON.parse(fs.readFileSync(KV,'utf8'))['cfg:learn']);
 ok(L.flights===3&&L.n===90&&L.k===1.1&&L.dd===10&&L.use&&L.kEff>1&&L.kEff<1.1&&L.ddEff>0&&L.ddEff<10,'Lernen: 3 Fahrten, Wind ×'+L.k+' / '+L.dd+'° → vorsichtig angewandt ×'+L.kEff+' / '+L.ddEff+'°');
-console.log(bad?bad+' FEHLER':'alle '+n+' Überwachungs-Tests bestanden');process.exit(bad?1:0);
+/* Ablehnung des E-Mail-Dienstes: Grund steht im Protokoll, aber weder Adressen noch Secrets */
+(async()=>{const {mail}=require(path.join(R,'tools/kv.js')),f0=global.fetch,l0=console.log;let lg='';
+const go=async(status,bodyTxt,e)=>{lg='';global.fetch=async()=>({ok:false,status,text:async()=>bodyTxt});console.log=x=>{lg+=x+'\n'};const r=await mail('nutzer@example.org','s','t',e);console.log=l0;global.fetch=f0;return r};
+let r=await go(403,JSON.stringify({statusCode:403,name:'validation_error',message:'The example.org domain is not verified. Mail to nutzer@example.org refused'}),{RESEND_KEY:'re_abcdefgh1234',MAIL_FROM:'BM <x@example.org>'});
+ok(r===false&&/HTTP 403 \(validation_error\) – The example\.org domain is not verified/.test(lg)&&!/nutzer@|re_abcdefgh|x@example/.test(lg)&&!/\[/.test(lg),'Mail abgelehnt: Fehlername und Meldung im Protokoll, ohne Adressen und Schlüssel');
+r=await go(404,'<html>Not Found</html>',{RESEND_KEY:'geheim-falsch\n',MAIL_FROM:'kein absender'});
+ok(r===false&&/HTTP 404 \[Antwort ist kein JSON; RESEND_KEY hat nicht die Form «re_…»; Secret mit Leerzeichen oder Zeilenumbruch am Rand; MAIL_FROM hat nicht die Form/.test(lg)&&!/geheim|kein absender/.test(lg),'Mail abgelehnt: Hinweise auf falsch eingetragene Secrets, ohne deren Inhalt');
+console.log(bad?bad+' FEHLER':'alle '+n+' Überwachungs-Tests bestanden');process.exit(bad?1:0);})();
