@@ -34,10 +34,17 @@ const m2=fs.readFileSync(MO,'utf8').trim().split('\n').length;ok(m2===m1&&/keine
 out=execFileSync('node',[path.join(R,'tools/learn.js')],{env,encoding:'utf8'});const L=JSON.parse(JSON.parse(fs.readFileSync(KV,'utf8'))['cfg:learn']);
 ok(L.flights===3&&L.n===90&&L.k===1.1&&L.dd===10&&L.use&&L.kEff>1&&L.kEff<1.1&&L.ddEff>0&&L.ddEff<10,'Lernen: 3 Fahrten, Wind ×'+L.k+' / '+L.dd+'° → vorsichtig angewandt ×'+L.kEff+' / '+L.ddEff+'°');
 /* Ablehnung des E-Mail-Dienstes: Grund steht im Protokoll, aber weder Adressen noch Secrets */
-(async()=>{const {mail}=require(path.join(R,'tools/kv.js')),f0=global.fetch,l0=console.log;let lg='';
-const go=async(status,bodyTxt,e)=>{lg='';global.fetch=async()=>({ok:false,status,text:async()=>bodyTxt});console.log=x=>{lg+=x+'\n'};const r=await mail('nutzer@example.org','s','t',e);console.log=l0;global.fetch=f0;return r};
+(async()=>{const KJ=path.join(R,'tools/kv.js'),f0=global.fetch,l0=console.log;let lg='';const fresh=()=>{delete require.cache[require.resolve(KJ)];return require(KJ)};
+const go=async(status,bodyTxt,e)=>{lg='';global.fetch=async()=>({ok:false,status,text:async()=>bodyTxt});const {mail}=fresh();global.fetch=f0;console.log=x=>{lg+=x+'\n'};const r=await mail('nutzer@example.org','s','t',e);console.log=l0;return r};
 let r=await go(403,JSON.stringify({statusCode:403,name:'validation_error',message:'The example.org domain is not verified. Mail to nutzer@example.org refused'}),{RESEND_KEY:'re_abcdefgh1234',MAIL_FROM:'BM <x@example.org>'});
 ok(r===false&&/HTTP 403 \(validation_error\) – The example\.org domain is not verified/.test(lg)&&!/nutzer@|re_abcdefgh|x@example/.test(lg)&&!/\[/.test(lg),'Mail abgelehnt: Fehlername und Meldung im Protokoll, ohne Adressen und Schlüssel');
 r=await go(404,'<html>Not Found</html>',{RESEND_KEY:'geheim-falsch\n',MAIL_FROM:'kein absender'});
 ok(r===false&&/HTTP 404 \[Antwort ist kein JSON; RESEND_KEY hat nicht die Form «re_…»; Secret mit Leerzeichen oder Zeilenumbruch am Rand; MAIL_FROM hat nicht die Form/.test(lg)&&!/geheim|kein absender/.test(lg),'Mail abgelehnt: Hinweise auf falsch eingetragene Secrets, ohne deren Inhalt');
+/* Die Rechnung (tools/headless.js) ersetzt das globale fetch durch eine Attrappe, die jede Netzadresse mit 404 beantwortet – E-Mail und Speicher müssen trotzdem ins Netz */
+{const hits=[];global.fetch=async(u,o)=>{hits.push((o&&o.method||'GET')+' '+String(u).replace(/^https:\/\/([^/]+).*$/,'$1'));return {ok:true,status:200,text:async()=>'{}',json:async()=>({})}};const K=fresh();
+global.fetch=async()=>({ok:false,status:404,json:async()=>({}),text:async()=>''});
+const sent=await K.mail('nutzer@example.org','s','t',{RESEND_KEY:'re_abcdefgh1234',MAIL_FROM:'BM <x@example.org>'}),kv=K.make({CF_API_TOKEN:'t',CF_ACCOUNT_ID:'a',CF_KV_ID:'k'});let put=true;try{await kv.put('trip:x',{a:1},3600)}catch(e){put=false}
+ok(sent===true&&put&&hits.join('|')==='POST api.resend.com|PUT api.cloudflare.com','nach dem Start der Rechnung: E-Mail und Speichern gehen weiter ins echte Netz');
+global.fetch=async()=>({ok:false,status:404,text:async()=>''});const kv2=fresh().make({CF_API_TOKEN:'t',CF_ACCOUNT_ID:'a',CF_KV_ID:'k'});let thrown=false;try{await kv2.put('trip:x',{a:1},3600)}catch(e){thrown=true}global.fetch=f0;
+ok(thrown&&await (async()=>{global.fetch=async()=>({ok:false,status:404,text:async()=>''});const g=await fresh().make({CF_API_TOKEN:'t',CF_ACCOUNT_ID:'a',CF_KV_ID:'k'}).get('x');global.fetch=f0;return g===null})(),'Speicher: fehlgeschlagenes Schreiben (404) ist ein Fehler, fehlender Eintrag beim Lesen nicht')}
 console.log(bad?bad+' FEHLER':'alle '+n+' Überwachungs-Tests bestanden');process.exit(bad?1:0);})();
