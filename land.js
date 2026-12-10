@@ -8,14 +8,18 @@ const B=window.B,W=window.BW,$=s=>document.querySelector(s);
 const{esc,fHM}=W;
 const OVP=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.osm.ch/api/interpreter'];
 const CACHE=new Map();
+const DOWN={};
 const inClaude=()=>!!(window.claude&&window.claude.use);
 /* gültig ist nur eine vollständige Antwort: Overpass meldet Zeitüberschreitung und Überlast als «remark» mit leerer Liste – das ist kein «hier gibt es nichts» */
 const good=j=>!!(j&&Array.isArray(j.elements)&&!(j.remark&&/error|timeout|timed out|rate|memory/i.test(j.remark)));
 async function getJSON(q){const key=q;if(CACHE.has(key))return CACHE.get(key);let err=null;
-  const urls=OVP.map(u=>u+'?data='+encodeURIComponent(q));
+  /* Ein Server, der gerade gescheitert ist, kommt 15 min lang erst nach dem anderen dran – sonst kostet jede Abfrage wieder denselben Fehlversuch (bis 40 s).
+     Getauscht werden nur die beiden weltweiten Server; overpass.osm.ch (nur Schweiz) bleibt letzter Ausweg. */
+  const now=Date.now(),down=u=>DOWN[u]&&now-DOWN[u]<9e5?1:0,ord=OVP.slice(0,2).sort((x,y)=>down(x)-down(y)).concat(OVP.slice(2)),mark=(i,ok)=>{if(ok)delete DOWN[ord[i]];else DOWN[ord[i]]=Date.now()};
+  const urls=ord.map(u=>u+'?data='+encodeURIComponent(q));
   const why=t=>/rate_limited|Too Many/i.test(t)?'Server ausgelastet':/timeout|runtime error/i.test(t)?'Zeitüberschreitung':'ungültige Antwort';
   /* zuerst über den Zwischenserver (gemeinsamer Speicher 7 Tage), dann direkt */
-  for(const u of urls.slice(0,2)){try{const raw=await W.scrape(u,7*864e5,'OpenStreetMap-Landnutzung für die Landeplatzwahl eines Ballonfahrt-Planungstools abrufen');const j=B.extractJSON(raw&&raw.rawHtml!=null?raw.rawHtml:raw);if(good(j)){CACHE.set(key,j);return j}err=(j&&j.remark)?why(j.remark):err||'keine Daten'}catch(e){err=err||String(e&&e.message||e)}}
+  for(let i=0;i<2;i++){const u=urls[i];try{const raw=await W.scrape(u,7*864e5,'OpenStreetMap-Landnutzung für die Landeplatzwahl eines Ballonfahrt-Planungstools abrufen');const j=B.extractJSON(raw&&raw.rawHtml!=null?raw.rawHtml:raw);if(good(j)){mark(i,1);CACHE.set(key,j);return j}mark(i,0);err=(j&&j.remark)?why(j.remark):err||'keine Daten'}catch(e){mark(i,0);err=err||String(e&&e.message||e)}}
   if(!inClaude())for(const u of urls){try{const r=await fetch(u),t=await r.text();if(!r.ok){err='Overpass HTTP '+r.status;continue}let j=null;try{j=JSON.parse(t)}catch(e){err=why(t);continue}if(good(j)){CACHE.set(key,j);return j}err=why(j&&j.remark||'')}catch(e){err='keine Verbindung'}}
   throw{code:'osm',message:'Landnutzung gerade nicht abrufbar (OpenStreetMap: '+err+') – später nochmals'}}
 
