@@ -142,7 +142,7 @@ x=await get('?ride='+id+'&plan=1',cX);ok(x.st===403,'Dritte: keine Planung');
  ok(!/@/.test(vj)&&!('ownerName' in v.j.ride)&&!('trip' in v.j.ride)&&!('mine' in v.j.ride)&&!('dev' in v.j.ride)&&!/Strasmann/.test(vj),'Link: keine Adressen, kein Kontoname, kein Verweis auf gespeicherte Fahrt');
  ok(v.h.get('referrer-policy')==='no-referrer','Link-Abruf ohne Referrer');
  v=await vg({k:key,q:'?since=99999'});ok(v.st===200&&v.j.pts.length===0,'Link: since liefert nur Neues');
- v=await vg(key.slice(0,-1)+'0','5.5.5.5');ok(v.st===404,'falscher Schlüssel: 404');
+ v=await vg(key.slice(0,-1)+(key.endsWith('0')?'1':'0'),'5.5.5.5');ok(v.st===404,'falscher Schlüssel: 404');
  for(let i=0;i<20;i++)await vg(id+'.'+'1'.repeat(40),'6.6.6.6');v=await vg(key,'6.6.6.6');ok(v.st===429,'nach 20 falschen Schlüsseln gebremst (auch für den richtigen)');
  x=await post({action:'view',id},cD);const key2=x.j.key;v=await vg(key);const v2=await vg(key2);ok(v.st===404&&v2.st===200,'neuer Link macht den alten ungültig');
  await post({action:'unview',id},cD);v=await vg(key2);ok(v.st===404,'widerrufener Link: 404');
@@ -191,8 +191,11 @@ x=await get('?ride='+id+'&plan=1',cX);ok(x.st===403,'Dritte: keine Planung');
  await CACHE.delete('pushlast:david@strasmann.eu');dead='https://push.example.org/send/t1';await start('Später');ok(sent.length===4&&JSON.parse(store.get('push:thomas@example.org')).length===3,'totes Abo (410) wird entfernt');
  y=await pq(cT,{action:'test'});ok(y.st===200&&y.j.ok,'Testnachricht an die eigenen Geräte');
  /* ohne Schlüssel: kein Absturz, klare Meldung, auf Wunsch E-Mail */
- const env0={CACHE,TRACK_USERS:env.TRACK_USERS,RESEND_KEY:'x',MAIL_FROM:'noreply@example.org'},mails=[];globalThis.fetch=async(u,o)=>{if(String(u).includes('resend'))mails.push(JSON.parse(o.body));return new Response('{}',{status:200})};
- const r0=await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'test'}}),env:env0});ok(r0.status===503&&/noch nicht eingerichtet/.test((await r0.json()).reason),'ohne VAPID-Schlüssel: «Push noch nicht eingerichtet», kein Absturz');
+ const env0={CACHE,TRACK_USERS:env.TRACK_USERS,RESEND_KEY:'x',MAIL_FROM:'noreply@example.org'},mails=[];globalThis.fetch=async(u,o)=>{if(String(u).includes('resend'))mails.push(JSON.parse(o.body));return new Response('{}',{status:String(u).includes('push.example.org')?410:200})};
+ const r0=await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'test'}}),env:env0});ok(r0.status===200,'ohne VAPID-Schlüssel in der Umgebung: der Server erzeugt selbst ein Schlüsselpaar, kein Absturz');
+ {const k1=JSON.parse(store.get('cfg:vapid')||'null'),g1=await pushApi.onRequestGet({request:rq('/api/track/push',{cookie:cT}),env:env0}),j1=await g1.json();await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'test'}}),env:env0});const k2=JSON.parse(store.get('cfg:vapid')||'null');
+  ok(k1&&k1.pub&&k1.d&&Buffer.from(k1.pub.replace(/-/g,'+').replace(/_/g,'/'),'base64').length===65&&j1.ready&&j1.pub===k1.pub&&k2.pub===k1.pub&&k2.d===k1.d,'selbst erzeugtes Schlüsselpaar: einmalig, stabil, Antwort nennt nur den öffentlichen Teil');
+  ok(!JSON.stringify(j1).includes(k1.d),'der private Schlüssel steht in keiner Antwort');}
  await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'mail',on:true}}),env:env0});await CACHE.delete('pushlast:david@strasmann.eu');
  const z2=await api.onRequestPost({request:rq('/api/track',{cookie:cD,body:{action:'create',title:'Mail',type:'hot'}}),env:env0}),zid2=(await z2.json()).id,r1=await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:zid2,points:[{lat:47,lon:7.6,alt:600}]}}),env:env0});
  ok(r1.status===200&&mails.length===1&&mails[0].to[0]==='thomas@example.org'&&/V D\. ist live \(Heissluft\)/.test(mails[0].subject),'ohne Push: E-Mail an Freunde, die das gewählt haben');

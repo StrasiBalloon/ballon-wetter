@@ -1,5 +1,5 @@
 import { J, DB, session, body, sha, trackOk, trackOf, getUser, putUser, tooMany, mailReady, logEv } from '../../../lib/auth.js';
-import { pushReady, pushUser } from '../../../lib/push.js';
+import { pushKeys, pushUser } from '../../../lib/push.js';
 /* Benachrichtigung «Freund ist live»: nur für freigeschaltete Konten, Opt-in je Gerät.
    GET → { ready, pub, subs, mail, mailReady, people:[{ id, name, follow }] } – Personen nur mit Vorname und Initial, ohne Adressen.
    POST { action: sub | unsub | follow | mail | test } */
@@ -12,8 +12,8 @@ async function people(env, me) {
 export async function onRequestGet({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
   if (!(await trackOk(env, s.email, s.u))) return J({ error: true, code: 'track', reason: 'Kein Zugang' }, 403);
-  const f = s.u.follow || [], subs = (await DB(env).get('push:' + s.email, { type: 'json' })) || [];
-  return J({ ready: pushReady(env), pub: env.VAPID_PUBLIC || null, subs: subs.length, ends: subs.map(x => x.endpoint.slice(-24)), mail: !!s.u.pushMail, mailReady: mailReady(env), people: (await people(env, s.u)).map(p => ({ id: p.id, name: p.name, follow: f.includes(p.email) })) });
+  const K = await pushKeys(env, DB(env)), f = s.u.follow || [], subs = (await DB(env).get('push:' + s.email, { type: 'json' })) || [];
+  return J({ ready: !!K, pub: K ? K.VAPID_PUBLIC : null, subs: subs.length, ends: subs.map(x => x.endpoint.slice(-24)), mail: !!s.u.pushMail, mailReady: mailReady(env), people: (await people(env, s.u)).map(p => ({ id: p.id, name: p.name, follow: f.includes(p.email) })) });
 }
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
@@ -34,7 +34,7 @@ export async function onRequestPost({ request, env }) {
   if (b.action === 'mail') { u.pushMail = !!b.on; await putUser(env, u); return J({ ok: true, mail: u.pushMail }) }
   if (b.action === 'test') {
     if (await tooMany(env, 'pushtest:' + s.email, 5)) return J({ error: true, reason: 'Zu viele Tests – bitte in 15 Minuten nochmals' }, 429);
-    if (!pushReady(env)) return J({ error: true, code: 'nopush', reason: 'Push ist auf dem Server noch nicht eingerichtet (VAPID-Schlüssel fehlen).' }, 503);
+    if (!(await pushKeys(env, kv))) return J({ error: true, code: 'nopush', reason: 'Push ist auf dem Server noch nicht eingerichtet (VAPID-Schlüssel fehlen).' }, 503);
     const n = await pushUser(env, kv, s.email, { title: 'Balloon Manager', body: 'Testnachricht – Benachrichtigungen funktionieren.', url: '/#live' });
     return J({ ok: n > 0, n, reason: n ? '' : 'Kein Gerät hat die Nachricht angenommen' });
   }
