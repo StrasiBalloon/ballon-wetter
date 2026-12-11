@@ -33,6 +33,7 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   // 5) Oberfläche: Kasten, Bereich, Knöpfe, Neuberechnung, Übernehmen
   const html=E.section(R,F,'#a-detail',{idx:St.idx,ceil:6000,wx:null,air:[],xl:'',xlc:''});
   ok(/<h3>Vertikalprofil<\/h3>/.test(html)&&/data-edmode/.test(html)&&/<svg[^>]*aria-label="Vertikalprofil der Fahrt"/.test(html)&&/fill="url\(#bmTerr\)"/.test(html)&&/\d+ km<\/text>/.test(html)&&/rx="9\.500"/.test(html)&&!/Höhenprofil/.test(html)&&/data-edh/.test(html)&&/data-edd/.test(html)&&/data-edstep="-300"/.test(html)&&/data-edfrom/.test(html)&&/data-edto/.test(html),'ein Vertikalprofil mit Gelände, Kilometerachse, Höhenmarken, Umschalter «Fahrt bearbeiten» (kein eigenes Höhenprofil mehr)');
+  globalThis.BW=globalThis.BW||{};const fakeMap={ov:{lines:[],marks:[]},setOverlay(o){this.ov=o},draw(){}};globalThis.BW.mapA=fakeMap;
   E.mount('#a-detail');const $=s=>document.querySelector(s),id='#ed-a-detail',el=$(id),fire=(t,ev)=>(el._h[t]||[]).forEach(f=>f(ev)),tgt=d=>({dataset:d,value:d.v,closest(){return this}});
   const st=E.ED['#a-detail'],base=Math.max(...st.plan.alts);
   ok(st.mode===false&&!/data-handle/.test($(id+'-chart').innerHTML),'Ansicht: ohne Bearbeitungspunkte, nur Fahrweg mit Höhenmarken');
@@ -85,6 +86,13 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
    fire('pointermove',{target:rt(),clientX:xs(4),clientY:Gx.Tp+Gx.ph*2});ok(st.plan.alts.slice(4).every((v,i)=>v>=cor.lo[4+i]),'Ziehen nach unten wird an der verlangten Mindesthöhe begrenzt');
    fire('pointerup',{});ok(st.cor&&st.res&&st.res.pts.length>5&&st.chk.length===st.plan.alts.length,'Nach dem Loslassen: Bahn neu gerechnet, Korridor bleibt sichtbar');
   }
+  // Fahrweg in der Karte anfassen: gleiche Logik, Höhenanzeige an der Karte
+  {const st=E.ED['#a-detail'];st.mode=false;st.cor=null;const a0=st.plan.alts.slice(),pt=st.res.pts[Math.floor(st.res.pts.length*0.4)],g=fakeMap.onRouteGrab&&fakeMap.onRouteGrab({k:'pt',l:{pts:st.res.pts},i:Math.floor(st.res.pts.length*0.4)});
+   ok(g&&st.mode&&st.cor&&fakeMap.gauge&&fakeMap.gauge.hi>=fakeMap.gauge.lo&&fakeMap.gauge.cur===st.plan.alts[st.cor.a],'Klick auf den Fahrweg in der Karte: Korridor und Höhenanzeige erscheinen');
+   const a=st.cor.a,k2=st.cor;g.move(-60);const up1=st.plan.alts.slice();
+   ok(up1.slice(0,a).join()===a0.slice(0,a).join()&&up1.slice(a).every((v,i)=>v>=k2.lo[a+i]&&v<=k2.hi[a+i])&&up1.slice(a).some((v,i)=>v>a0[a+i]||v===k2.hi[a+i]),'Ziehen nach oben hebt die Höhe ab dem Klickpunkt, im Korridor ('+fakeMap.gauge.cur+' m)');
+   g.move(400);ok(up1.length===st.plan.alts.length&&st.plan.alts.slice(a).every((v,i)=>v>=k2.lo[a+i]),'Ziehen nach unten bleibt über der Mindesthöhe');
+   g.up();ok(fakeMap.gauge===null&&st.res.pts.length>5&&(fakeMap.ov.lines||[]).some(l=>l.ed),'Loslassen: Bahn neu gerechnet, gestrichelte neue Bahn in der Karte')}
   {const FARx=globalThis.FAR,BWFx=globalThis.BWF;
    if(FARx&&FARx.setNoFly&&BWFx&&BWFx.profSvg){const rows=[];for(let i=0;i<400;i++)rows.push([[-20,40]]);FARx.setNoFly({d:0.025,lat0:43.5,bufKm:10,rows});const svg=BWFx.profSvg(R,null,[],null);FARx.setNoFly(null);
      ok(/RED PZ – SPERRGEBIET/.test(svg)&&/Ground – Unlimited/.test(svg)&&/bmPZ/.test(svg),'Vertikalprofil zeigt die Red PZ als rotes Sperrgebiet «Ground – Unlimited»');
