@@ -146,9 +146,12 @@ function draw(st){
 function refresh(st){recompute(st);draw(st)}
 function setAlts(st,fn){const a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);for(let i=a;i<=b;i++)st.plan.alts[i]=clamp(r50(fn(st.plan.alts[i])),100,9000);st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st)}
 function syncSliders(st){const h=$('#'+st.id+' [data-edh]'),d=$('#'+st.id+' [data-edd]');if(h)h.value=String(clamp(Math.round(Math.max(...st.plan.alts)/100)*100,600,7000));if(d)d.value=(st.plan.alts.length*st.plan.slot/36e5).toFixed(2)}
-function svgXY(st,svg,e){const G=st.geo,rc=svg.getBoundingClientRect?svg.getBoundingClientRect():{left:0,top:0,width:G.Wd,height:G.Hh};return{x:(e.clientX-rc.left)/Math.max(1,rc.width)*G.Wd,y:(e.clientY-rc.top)/Math.max(1,rc.height)*G.Hh}}
-function slotAt(st,svg,e){const G=st.geo,{x}=svgXY(st,svg,e),h=(x-G.L)/G.pw*G.hrs;return clamp(Math.floor(h/(st.plan.slot/36e5)),0,st.plan.alts.length-1)}
-function zAt(st,svg,e){const G=st.geo,{y}=svgXY(st,svg,e);return G.top*(1-(y-G.Tp)/G.ph)*FT}
+/* Bildschirmposition → Profil-Koordinaten. rc = Rechteck des Profils, beim Aufsetzen des Fingers gemerkt: das SVG wird bei jeder Änderung
+   neu gezeichnet, ein altes SVG-Element hätte beim Ziehen die Grösse 0 (dann stürzte die Höhe nach unten ab) */
+const rcOf=svg=>{const r=svg&&svg.getBoundingClientRect?svg.getBoundingClientRect():null;return r&&r.width>0&&r.height>0?{left:r.left,top:r.top,width:r.width,height:r.height}:null};
+function svgXY(st,rc,e){const G=st.geo;return{x:(e.clientX-rc.left)/rc.width*G.Wd,y:(e.clientY-rc.top)/rc.height*G.Hh}}
+function slotAt(st,rc,e){const G=st.geo,{x}=svgXY(st,rc,e),h=(x-G.L)/G.pw*G.hrs;return clamp(Math.floor(h/(st.plan.slot/36e5)),0,st.plan.alts.length-1)}
+function zAt(st,rc,e){const G=st.geo,{y}=svgXY(st,rc,e);return G.top*(1-clamp((y-G.Tp)/G.ph,0,1))*FT}
 
 function mount(sel){
   const st=ED[sel];if(!st)return;const el=$('#'+st.id);if(!el)return;
@@ -167,10 +170,10 @@ function mount(sel){
     else if(t.dataset.edreset!==undefined){st.plan.alts=st.orig.alts.slice();st.base=st.plan.alts.slice();st.cap=st.origCap;st.from=st.to=0;syncSliders(st);refresh(st)}
     else if(t.dataset.edapply!==undefined)apply(st)
     else if(t.dataset.slot!==undefined&&!drag){const i=+t.dataset.slot;if(e.shiftKey){st.to=Math.max(i,st.from);}else{st.from=st.to=i}draw(st)}});
-  el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg'):null;if(!svg)return;if(!st.geo)return;const i=slotAt(st,svg,e);
+  el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg'):null;if(!svg||!st.geo)return;const rc=rcOf(svg);if(!rc)return;const i=slotAt(st,rc,e);
     if(e.shiftKey){st.to=Math.max(i,st.from)}else if(!(i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to)))st.from=st.to=i;
-    drag={svg,y0:e.clientY,moved:false,z0:null};draw(st);if(svg.setPointerCapture&&e.pointerId!=null)try{svg.setPointerCapture(e.pointerId)}catch(x){}});
-  el.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.abs(e.clientY-drag.y0)<5)return;drag.moved=true;const svg=drag.svg,z=zAt(st,svg,e);setAlts(st,()=>z);recompute(st);draw(st)});
+    drag={rc,y0:e.clientY,moved:false};if(el.setPointerCapture&&e.pointerId!=null)try{el.setPointerCapture(e.pointerId)}catch(x){}draw(st)});
+  el.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.abs(e.clientY-drag.y0)<5)return;drag.moved=true;const z=zAt(st,drag.rc,e);if(!isFinite(z))return;setAlts(st,()=>z);recompute(st);draw(st)});
   const up=()=>{if(drag&&drag.moved)refresh(st);drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 }
 function apply(st){

@@ -1,5 +1,6 @@
 // Fahrt anpassen (edit.js): Höhe je 15-min-Abschnitt, Regler für Höhe und Dauer, Bereich, Warnung bei zu geringer Überhöhung, Neuberechnung, Übernehmen.
 const path=require('path'),fs=require('fs'),vm=require('vm'),{boot}=require(path.join(__dirname,'..','tools','headless.js')),mock=require('./mock.js');
+const drag0=st=>!!st.res&&st.res.pts.length>5;
 const wx=(la,lo,z)=>({sp:z<1500?10:z<3000?35:65,dir:350});let m=null;
 globalThis.__fetchText=async url=>{if(!/open-meteo\.com/.test(url))throw new Error('im Test nicht verfügbar');
   if(!m)m=mock.make(wx,{elev:(x,y)=>globalThis.B.elev(x,y,false)||500});const j=m(url),now=Date.now();
@@ -44,10 +45,14 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   st.base=st.plan.alts.slice();fire('input',{target:tgt({edh:'',v:'4500'})});ok(Math.max(...st.plan.alts)===4500,'Höhenregler 4500 m: höchste Abschnitte auf 4500 m');
   await new Promise(r=>setTimeout(r,400));ok(/Angepasste Fahrt/.test($(id+'-res').innerHTML)&&st.res.pts.length>5,'Regler rechnen die Bahn neu');
   // Ziehen im Profil: Abschnitt 6 wird per Zeigerbewegung auf eine Höhe gesetzt
-  const G=st.geo,svg={getBoundingClientRect:()=>({left:0,top:0,width:G.Wd,height:G.Hh}),setPointerCapture(){}};st.from=st.to=0;
+  // Ziehen im Profil. Das SVG wird nach dem Aufsetzen neu gezeichnet; das alte Element hat dann Grösse 0 (Absturz auf 100 m, gemeldeter Fehler)
+  const G=st.geo;let alive=true;const svg={getBoundingClientRect:()=>alive?({left:0,top:0,width:G.Wd,height:G.Hh}):({left:0,top:0,width:0,height:0}),setPointerCapture(){}};st.from=st.to=0;
   const cl=()=>({closest:s=>/svg/.test(s)?svg:null});
-  fire('pointerdown',{target:cl(),clientX:G.L+G.pw*(6.5*st.plan.slot/36e5/G.hrs),clientY:G.Tp+G.ph*0.4,pointerId:1});ok(st.from===6&&st.to===6,'Zeiger auf Profil wählt den Abschnitt');
-  fire('pointermove',{target:cl(),clientX:300,clientY:G.Tp+G.ph*0.2});const z6=st.plan.alts[6];fire('pointerup',{});ok(z6>0&&z6%50===0&&z6!==4500,'Ziehen im Profil setzt die Höhe des Abschnitts ('+z6+' m)');
+  fire('pointerdown',{target:cl(),clientX:G.L+G.pw*(6.5*st.plan.slot/36e5/G.hrs),clientY:G.Tp+G.ph*0.4,pointerId:1});alive=false;ok(st.from===6&&st.to===6,'Zeiger auf Profil wählt den Abschnitt');
+  const before=st.plan.alts[6];fire('pointermove',{target:cl(),clientX:300,clientY:G.Tp+G.ph*0.2});const z6=st.plan.alts[6],want=Math.round(G.top*0.8*0.3048/50)*50;
+  ok(z6>=want-100&&z6<=want+100&&z6>500,'Ziehen bleibt auf der Zeigerhöhe, auch wenn das SVG neu gezeichnet wurde ('+z6+' m, erwartet ≈ '+want+' m)');
+  fire('pointermove',{target:cl(),clientX:310,clientY:G.Tp+G.ph*0.5});const z6b=st.plan.alts[6];ok(z6b<z6&&z6b>500&&z6b%50===0,'weiterziehen nach unten senkt die Höhe stetig ('+z6b+' m)');
+  fire('pointerup',{});ok(drag0(st),'Loslassen rechnet die Bahn neu');
   // Übernehmen: neue Fahrt an routeDetail
   let got=null;const orig=globalThis.BWF.routeDetail;globalThis.BWF.routeDetail=(R2,sel)=>{got={R2,sel}};
   fire('click',{target:tgt({edapply:''})});globalThis.BWF.routeDetail=orig;
