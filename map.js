@@ -192,7 +192,7 @@ class VMap{
     cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;this.active=true;this.host.classList.add('vm-active');pts.set(e.pointerId,pos(e));try{cv.setPointerCapture(e.pointerId)}catch(_){}
       if(pts.size===1&&this.onRouteGrab&&!this._grab){const p0=pos(e),h0=this._hitAt(p0[0],p0[1]),g0=h0&&h0.k==='pt'?this._tryGrab(h0):null;if(g0){this._grab={g:g0,y0:e.clientY};drag=null;moved=99;return}}
       if(pts.size===1){drag={p:pos(e),c:Object.assign({},this.c)};moved=0}else if(pts.size===2){const a=[...pts.values()];pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);drag=null;moved=99}});
-    cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)&&e.pointerType!=='touch'&&!this.pin){const p=pos(e);this._showTip(this._hitAt(p[0],p[1]),p,false)}});
+    cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)&&e.pointerType!=='touch'&&!this.pin&&!this._grab&&!this._tg){const p=pos(e);this._showTip(this._hitAt(p[0],p[1]),p,false)}});
     cv.addEventListener('pointerleave',()=>{if(!this.pin)this.tip.hidden=true});
     this.tip.addEventListener('click',e=>{if(e.target.closest('[data-x]')){this.pin=null;this.tip.hidden=true}});
     cv.addEventListener('pointermove',e=>{if(this._grab){this._grab.g.move(e.clientY-this._grab.y0);return}if(e.pointerType==='touch'||!pts.has(e.pointerId))return;const p=pos(e);pts.set(e.pointerId,p);
@@ -403,11 +403,9 @@ class VMap{
     cx.fillStyle=dk?'#fff':'#111';cx.font='11px system-ui,sans-serif';cx.fillText(sb<1?(sb*1000)+' m':sb+' km',bx+3,by-4);
     cx.beginPath();cx.moveTo(W-22,54);cx.lineTo(W-16,72);cx.lineTo(W-28,72);cx.closePath();cx.fill();cx.fillText('N',W-26,84);
     /* Höhenanzeige beim Anfassen des Fahrwegs: grüner Korridor (Mindest- bis Höchsthöhe), gelber Punkt = gewählte Höhe, 12 m je Pixel */
-    if(this.gauge){const g=this.gauge,px=this.X(g.lon)+28,py=this.Y(g.lat),f=a=>py-(a-g.a0)/12,txt=(t,x,y)=>{cx.lineWidth=3;cx.strokeStyle='#fff';cx.strokeText(t,x,y);cx.fillStyle='#111';cx.fillText(t,x,y)};
-      cx.save();cx.fillStyle='rgba(24,134,75,.28)';cx.strokeStyle='#18864b';cx.lineWidth=2;cx.fillRect(px-8,f(g.hi),16,Math.max(2,f(g.lo)-f(g.hi)));cx.strokeRect(px-8,f(g.hi),16,Math.max(2,f(g.lo)-f(g.hi)));
-      cx.strokeStyle='#18864b';cx.setLineDash([4,3]);cx.beginPath();cx.moveTo(this.X(g.lon),py);cx.lineTo(px-8,py);cx.stroke();cx.setLineDash([]);
-      cx.font='bold 12px system-ui,sans-serif';txt(Math.round(g.hi)+' m',px+14,f(g.hi)+4);txt(Math.round(g.lo)+' m',px+14,f(g.lo)+4);
-      cx.fillStyle='#ffd23f';cx.strokeStyle='#1b2733';cx.lineWidth=2;cx.beginPath();cx.arc(px,f(g.cur),8,0,7);cx.fill();cx.stroke();txt('Korridor · jetzt '+Math.round(g.cur)+' m',px+14,f(g.cur)+4);cx.restore()}
+    /* Steuerbereich beim Ziehen: nur die Grenzen als Zahlen am Punkt, kein Balken und kein Mouseover */
+    if(this.gauge){const g=this.gauge,px=this.X(g.lon),py=this.Y(g.lat);cx.save();cx.font='bold 13px system-ui,sans-serif';cx.lineWidth=4;cx.strokeStyle='#fff';cx.fillStyle='#0e6b3a';
+      const lab=(t,y)=>{cx.strokeText(t,px+12,y);cx.fillText(t,px+12,y)};lab('max '+Math.round(g.hi)+' m',py-14);lab('min '+Math.round(g.lo)+' m',py+22);cx.restore()}
   }
   _grid(v,dk){
     const cx=this.cx,span=v.maxLon-v.minLon,st=[5,2,1,0.5,0.2,0.1,0.05,0.02,0.01,0.005].find(x=>span/x>=3)||0.005,dg=st<0.01?3:st<0.1?2:st<1?1:0;
