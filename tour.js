@@ -47,13 +47,13 @@ const T={
     {s:'#a-head',t:'1 · Einstellungen',x:'Startplätze, Zeitraum, maximale Höhe und Ballon. Mailänder Lufträume und Sperrgebiete werden automatisch gemieden.'},
     {s:'#a-run',t:'2 · Rechnen',x:'Startet die Suche. Der Ladebalken oben zeigt den Fortschritt.'},
     {s:'#a-mapcard',t:'3 · Ergebnis auf der Karte',x:'Die beste Fahrt ist hervorgehoben. Tippe eine Zeile in der Liste an, um eine andere Fahrt zu sehen. Geht es knapp über die Berge oder gar nicht, zeigt die App eine Alternative mit grösserer Maximalhöhe (violett gestrichelt).'},
-    {s:'#a-detail',t:'4 · Details und Beobachten',x:'Vertikalprofil, Steuerplan, Wetter unterwegs, METAR/TAF der Flugplätze, Fahrtbriefing als PDF – und «Fahrt beobachten»: alle 12 Stunden neu gerechnet, E-Mail bei Änderungen.'}],
+    {s:'#a-detail',t:'4 · Details und Beobachten',x:'Vertikalprofil, «Fahrt anpassen» (Höhe und Dauer mit Reglern, Fahrthöhen je 15 min im Profil verstellen, Bahn wird neu gerechnet), Steuerplan, Wetter unterwegs, METAR/TAF der Flugplätze, Fahrtbriefing als PDF – und «Fahrt beobachten»: alle 12 Stunden neu gerechnet, E-Mail bei Änderungen.'}],
   weit:[
     {t:'Weitfahrt',x:'Weit- und Nachtfahrten mit dem Heissluftballon: so weit wie möglich mit dem Gas an Bord, Landung vor Sonnenuntergang oder an der Küste mit Abstand.'},
     {s:'#w-head',t:'1 · Einstellungen',x:'Startplatz, Tag, Ballon und Flaschen, maximale Höhe.'},
     {s:'#w-run',t:'2 · Rechnen',x:'Rechnet viele Startzeiten und Höhenstrategien durch und sortiert nach Strecke.'},
     {s:'#w-map',t:'3 · Karte',x:'Die gewählte Fahrt mit Steuerplan: wann auf welche Höhe, um die Richtung zu treffen.'},
-    {s:'#w-detail',t:'4 · Details',x:'Profil, Gasverbrauch, Lufträume, METAR/TAF und «Fahrt beobachten».'},
+    {s:'#w-detail',t:'4 · Details',x:'Profil, «Fahrt anpassen» (Höhe und Dauer ändern, Bahn neu rechnen), Gasverbrauch, Lufträume, METAR/TAF und «Fahrt beobachten».'},
     {s:'#w-replan',t:'In der Luft neu planen',x:'Unterwegs Position, Höhe und Restgas eingeben – die Fahrt wird mit dem neusten Modelllauf ab dort weitergerechnet.'},
     {s:'#w-replan [data-cockpit]',t:'Cockpit',x:'Vollbild für die Fahrt mit dem GPS des Telefons: Höhe, Steigen, Fahrt, Kurs, Abstand zur geplanten Bahn, Aufzeichnung als GPX und der gemessene Wind gegen das Modell. «Rest der Fahrt neu rechnen» übernimmt Position, Höhe und Windkorrektur. Auch im Fahrtdetail über «Cockpit».'}],
   eco:[
@@ -61,7 +61,7 @@ const T={
     {s:'#e-head',t:'1 · Einstellungen',x:'Startort, Tage, Ballon und Brenner.'},
     {s:'#e-run',t:'2 · Rechnen',x:'Startet die Suche über die gewählten Tage.'},
     {s:'#e-map',t:'3 · Karte',x:'Die gewählte Fahrt auf der Karte.'},
-    {s:'#e-detail',t:'4 · Details',x:'Wertung, Gas, Profil und «Fahrt beobachten».'},
+    {s:'#e-detail',t:'4 · Details',x:'Wertung, Gas, Profil, «Fahrt anpassen» (Höhe und Dauer ändern, Bahn neu rechnen) und «Fahrt beobachten».'},
     {s:'#e-replan',t:'In der Luft neu planen',x:'Unterwegs Position, Höhe und Restgas eingeben – die Eco-Fahrt wird mit dem neusten Modelllauf ab dort weitergerechnet, wieder mit möglichst wenig Gas pro Kilometer.'},
     {s:'#e-replan [data-cockpit]',t:'Cockpit',x:'Vollbild mit dem GPS des Telefons: Instrumente, Soll/Ist gegen die geplante Eco-Fahrt, Spur aufzeichnen und den gemessenen Wind je Höhenband mit dem Modell vergleichen.'}],
   gas:[
@@ -69,7 +69,7 @@ const T={
     {s:'#g-head',t:'1 · Einstellungen',x:'Startorte, Startzeiten (Sonnenuntergang, Nacht, Sonnenaufgang), Ballast und Ziel (Strecke oder Dauer).'},
     {s:'#g-run',t:'2 · Rechnen',x:'Rechnet alle Startorte und -zeiten. Beim Gasballon fährt im Ladebalken der Blaser-Gasballon.'},
     {s:'#g-map',t:'3 · Karte',x:'Gewählte Fahrt mit Steuerplan. Sperrgebiete erscheinen erst, wenn die Fahrt in die Nähe kommt.'},
-    {s:'#g-detail',t:'4 · Details und Beobachten',x:'Höhenprofil, Ballast, Wetter unterwegs, METAR/TAF, Briefing und «Fahrt beobachten».'},
+    {s:'#g-detail',t:'4 · Details und Beobachten',x:'Höhenprofil, «Fahrt anpassen» (Höhen je Abschnitt ändern, Bahn neu rechnen), Ballast, Wetter unterwegs, METAR/TAF, Briefing und «Fahrt beobachten».'},
     {s:'#g-replan',t:'In der Luft neu planen',x:'Position, Höhe und restlichen Ballast eingeben – Fortsetzung mit dem neusten Modelllauf.'},
     {s:'#g-replan [data-cockpit]',t:'Cockpit',x:'Vollbild mit dem GPS des Telefons: Höhe, Steigen, Fahrt, Kurs, Soll/Ist gegen den Plan und der gemessene Wind gegen das Modell – daraus eine Windkorrektur für «Rest der Fahrt neu rechnen».'}],
   nach:[

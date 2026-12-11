@@ -1,0 +1,57 @@
+// Fahrt anpassen (edit.js): Höhe je 15-min-Abschnitt, Regler für Höhe und Dauer, Bereich, Warnung bei zu geringer Überhöhung, Neuberechnung, Übernehmen.
+const path=require('path'),fs=require('fs'),vm=require('vm'),{boot}=require(path.join(__dirname,'..','tools','headless.js')),mock=require('./mock.js');
+const wx=(la,lo,z)=>({sp:z<1500?10:z<3000?35:65,dir:350});let m=null;
+globalThis.__fetchText=async url=>{if(!/open-meteo\.com/.test(url))throw new Error('im Test nicht verfügbar');
+  if(!m)m=mock.make(wx,{elev:(x,y)=>globalThis.B.elev(x,y,false)||500});const j=m(url),now=Date.now();
+  const sh=o=>{if(o&&o.hourly){const d=Math.floor((now-Date.UTC(2026,10,30))/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
+  (Array.isArray(j)?j:[j]).forEach(sh);return JSON.stringify(j)};
+let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
+(async()=>{const H=await boot({wait:2500}),{W,B,A}=H,P=W.SET.A,St=A.A;
+  vm.runInThisContext(fs.readFileSync(path.join(__dirname,'..','edit.js'),'utf8'),{filename:'edit.js'});const E=globalThis.BWED;
+  Object.assign(P,{sites:['hasle'],days:2,step:120,maxH:6,clr:300,wk:15,north:true,ceil:6000});St.busy=false;await A.run();if(St.err)throw new Error(St.err);
+  const r0=St.res.find(x=>x.ok);ok(!!r0,'Ausgangsfahrt gerechnet ('+(r0&&Math.round(r0.dflown))+' km, max. '+(r0&&Math.round(r0.maxAlt))+' m)');
+  const F=St.grid[St.gk],R=Object.assign(globalThis.BWF.asRoute(r0,'Alpenüberquerung Test','hot',r0.site),{F,noAlt:true,idx:St.idx});
+  // 1) Plan aus der Bahn
+  const slotMin=E.SLOT((R.path[R.path.length-1].t-R.t0)/36e5),plan=E.planFrom(R.path,slotMin);
+  ok(slotMin===15&&plan.alts.length>=8&&plan.alts.length<=28&&plan.alts.every(a=>a%50===0&&a>=100&&a<=6100),'Plan: '+plan.alts.length+' Abschnitte à 15 min, Höhen '+Math.min(...plan.alts)+'–'+Math.max(...plan.alts)+' m');
+  // 2) Nachfahren des unveränderten Plans bleibt nahe an der Originalbahn
+  const res=E.fly(F,plan),e0=R.path[R.path.length-1],e1=res.end;
+  ok(!res.out&&res.pts.length>10&&res.pts[res.pts.length-1].desc&&res.pts.every(p=>isFinite(p.lat)&&isFinite(p.alt)),'Nachfahren: Bahn mit Abstieg ('+res.pts.length+' Punkte)');
+  const dEnd=B.dist(e0.lat,e0.lon,e1.lat,e1.lon);ok(dEnd<60,'unveränderter Plan endet nahe am ursprünglichen Landeort ('+Math.round(dEnd)+' km Abstand)');
+  // 3) Höhe ändern → andere Bahn; zu tief über den Bergen → Warnung mit Zahlen
+  const chk0=E.check(F,plan,res,{idx:St.idx,ceil:6000}),mi=chk0.findIndex(c=>c.margin!=null&&c.tm>2500);
+  ok(mi>=0,'Gebirgsabschnitt im Plan gefunden (Abschnitt '+mi+', Hülle '+(chk0[mi]&&Math.round(chk0[mi].tm))+' m, verlangt '+(chk0[mi]&&Math.round(chk0[mi].need))+' m)');
+  const p2={...plan,alts:plan.alts.slice()};p2.alts[mi]=Math.round(chk0[mi].tm/50)*50+50;const res2=E.fly(F,p2),c2=E.check(F,p2,res2,{idx:St.idx,ceil:6000});
+  const hit=c2.find(c=>c.lv>=1&&/Überhöhung zu gering/.test(c.txt.join()));
+  ok(!!hit&&hit.lv>=1&&/verlangt \d+ m/.test(hit.txt.join()),'zu tief über den Bergen: Warnung «'+(hit&&hit.txt[0])+'»');
+  const p3={...plan,alts:plan.alts.slice()};p3.alts[mi]=Math.round(chk0[mi].tm/50)*50-400;const c3=E.check(F,p3,E.fly(F,p3),{idx:St.idx,ceil:6000});ok(c3.some(c=>c.lv===2),'unter der Gelände-Hülle: rot');
+  const p4={...plan,alts:plan.alts.map(a=>a+800)},res4=E.fly(F,p4);ok(Math.max(...res4.pts.map(p=>p.alt))>Math.max(...res.pts.map(p=>p.alt))+500&&B.dist(res4.end.lat,res4.end.lon,e1.lat,e1.lon)>1,'höherer Plan ergibt andere Bahn und Landeort');
+  // 4) Regler: Höhe und Dauer
+  const cp=E.capPlan([1000,3000,5000,5000,2000],4000),rs=E.resize([1000,2000,3000],5),rs2=E.resize([1000,2000,3000],2);
+  ok(cp.join()==='1000,3000,4000,4000,2000'&&rs.join()==='1000,2000,3000,3000,3000'&&rs2.join()==='1000,2000','Höhenregler setzt das Plateau, Dauerregler kürzt/verlängert');
+  // 5) Oberfläche: Kasten, Bereich, Knöpfe, Neuberechnung, Übernehmen
+  const html=E.box(R,F,'#a-detail',{idx:St.idx,ceil:6000});
+  ok(/Fahrt anpassen/.test(html)&&/data-edh/.test(html)&&/data-edd/.test(html)&&/data-edstep="-300"/.test(html)&&/data-edfrom/.test(html)&&/data-edto/.test(html),'Kasten mit Reglern, Bereich und Knöpfen');
+  E.mount('#a-detail');const $=s=>document.querySelector(s),id='#ed-a-detail',el=$(id),fire=(t,ev)=>(el._h[t]||[]).forEach(f=>f(ev)),tgt=d=>({dataset:d,value:d.v,closest(){return this}});
+  const st=E.ED['#a-detail'],base=Math.max(...st.plan.alts);
+  ok(/<svg/.test($(id+'-chart').innerHTML)&&/Fahrt unverändert/.test($(id+'-res').innerHTML)&&/data-edz="0"/.test($(id+'-tab').innerHTML),'Profil, Tabelle und Ergebnis gezeichnet (unverändert)');
+  st.from=2;st.to=4;fire('click',{target:tgt({edstep:'300'})});
+  ok(st.plan.alts[2]===plan.alts[2]+300&&st.plan.alts[4]===plan.alts[4]+300&&st.plan.alts[1]===plan.alts[1]&&st.plan.alts[5]===plan.alts[5],'Bereich von … bis …: nur die gewählten Abschnitte +300 m');
+  ok(/Angepasste Fahrt/.test($(id+'-res').innerHTML)&&!/NaN|undefined/.test($(id+'-res').innerHTML+$(id+'-chart').innerHTML+$(id+'-tab').innerHTML),'Ergebnis zeigt «Angepasste Fahrt» mit Vergleich');
+  fire('change',{target:tgt({edset:'',v:'3500'})});ok([2,3,4].every(i=>st.plan.alts[i]===3500),'«setzen auf» setzt den Bereich auf 3500 m');
+  fire('change',{target:tgt({edz:'0',v:'1200'})});ok(st.plan.alts[0]===1200,'Tabelle: einzelner Abschnitt änderbar');
+  fire('input',{target:tgt({edd:'',v:'3'})});console.log('  Abschnitte nach Dauerregler:',st.plan.alts.length);ok(st.plan.alts.length===12,'Dauerregler 3 h → 12 Abschnitte');
+  st.base=st.plan.alts.slice();fire('input',{target:tgt({edh:'',v:'4500'})});ok(Math.max(...st.plan.alts)===4500,'Höhenregler 4500 m: höchste Abschnitte auf 4500 m');
+  await new Promise(r=>setTimeout(r,400));ok(/Angepasste Fahrt/.test($(id+'-res').innerHTML)&&st.res.pts.length>5,'Regler rechnen die Bahn neu');
+  // Ziehen im Profil: Abschnitt 6 wird per Zeigerbewegung auf eine Höhe gesetzt
+  const svg={getBoundingClientRect:()=>({left:0,top:0,width:900,height:250}),setPointerCapture(){}};st.from=st.to=0;
+  const cl=()=>({closest:s=>/svg/.test(s)?svg:null});
+  fire('pointerdown',{target:cl(),clientX:50+(900-60)*(6.5/st.plan.alts.length),clientY:100,pointerId:1});ok(st.from===6&&st.to===6,'Zeiger auf Profil wählt den Abschnitt');
+  fire('pointermove',{target:cl(),clientX:300,clientY:60});const z6=st.plan.alts[6];fire('pointerup',{});ok(z6>0&&z6%50===0&&z6!==4500,'Ziehen im Profil setzt die Höhe des Abschnitts ('+z6+' m)');
+  // Übernehmen: neue Fahrt an routeDetail
+  let got=null;const orig=globalThis.BWF.routeDetail;globalThis.BWF.routeDetail=(R2,sel)=>{got={R2,sel}};
+  fire('click',{target:tgt({edapply:''})});globalThis.BWF.routeDetail=orig;
+  ok(got&&got.sel==='#a-detail'&&/angepasst$/.test(got.R2.title)&&got.R2.path.length>5&&got.R2.path[got.R2.path.length-1].desc&&got.R2.key!==R.key&&got.R2.F===F&&got.R2.land.t===got.R2.path[got.R2.path.length-1].t,'Übernehmen: neue Fahrt «'+(got&&got.R2.title)+'» mit eigener Bahn an die Detailansicht');
+  fire('click',{target:tgt({edreset:''})});ok(st.plan.alts.join()===plan.alts.join()&&/Fahrt unverändert/.test($(id+'-res').innerHTML),'Zurücksetzen stellt die ursprüngliche Planung her');
+  console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests «Fahrt anpassen» bestanden');process.exit(bad?1:0);
+})().catch(e=>{console.log('FAIL Abbruch',e&&e.stack||e);process.exit(1)});

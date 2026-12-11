@@ -27,6 +27,7 @@ node test/t_metar.js
 node test/t_air.js
 node test/t_cockpit.js
 cd test && node t_alt.js
+cd test && node t_edit.js
 ```
 
 Nach jedem Commit `node tools/changelog.js` ausführen und die Änderung als «Changelog» committen.

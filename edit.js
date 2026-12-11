@@ -1,0 +1,184 @@
+/* Fahrt anpassen (Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon): nach der Berechnung Höhe und Dauer mit Schiebereglern ändern
+   und die Fahrthöhen je Zeitabschnitt (15 min, bei langen Gasfahrten gröber) im Vertikalprofil verstellen – einzeln, als Bereich von … bis …
+   oder durch Ziehen im Profil. Jede Änderung rechnet die Bahn im selben Windfeld neu (Steigen/Sinken begrenzt, Abstieg am Ende) und prüft
+   die Überhöhung über dem Gelände (Gelände-Hülle + Überhöhung nach Gipfelwind, wie die Planung), Lufträume, Wolken und Sonnenuntergang.
+   Die angepasste Bahn erscheint gestrichelt auf der Karte; «Übernehmen» ersetzt die gezeigte Fahrt. Hängt in renderGasDetail (far.js) ein. */
+(function(root){
+'use strict';
+const B=root.B,W=root.BW,BF=()=>root.BWF,SET=()=>W.SET,esc=W.esc,fHM=W.fHM,fDH=W.fDH,hm=W.hm,FT=0.3048,UP=2.0,DN=2.5;
+const $=s=>document.querySelector(s),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),r50=v=>Math.round(v/50)*50;
+const ED={};
+const SLOT=(durH)=>durH<=10?15:durH<=24?30:durH<=48?60:120;
+const altOf=q=>q.alt!=null?q.alt:(q.ft||0)*FT;
+const mapOf=sel=>{const w=root.BW;return({'#w-detail':w.mapW,'#g-detail':w.mapG,'#a-detail':w.mapA,'#e-detail2':w.mapE})[sel]};
+
+/* Höhe je Zeitabschnitt aus der gerechneten Bahn: Mittel über den Abschnitt, auf 50 m gerundet */
+function planFrom(path,slotMin){
+  const p=path.filter(q=>!q.desc);const P=p.length>1?p:path,t0=P[0].t,tF=P[P.length-1].t,slot=slotMin*60000,n=Math.max(1,Math.ceil((tF-t0)/slot-0.02));
+  const at=t=>{if(t<=P[0].t)return altOf(P[0]);for(let i=1;i<P.length;i++)if(P[i].t>=t){const a=P[i-1],b=P[i],f=(t-a.t)/Math.max(1,b.t-a.t);return altOf(a)+(altOf(b)-altOf(a))*f}return altOf(P[P.length-1])};
+  const alts=[];for(let i=0;i<n;i++){let s=0,c=0;for(let k=0;k<5;k++){s+=at(t0+(i+(k+0.5)/5)*slot);c++}alts.push(r50(s/c))}
+  return{t0,slot,alts,start:{lat:P[0].lat,lon:P[0].lon,elev:B.elev(P[0].lat,P[0].lon,false)||Math.min(altOf(P[0]),600)}};
+}
+/* Bahn im Windfeld nachfahren: Höhe strebt der Soll-Höhe des Abschnitts zu (Steigen 2 m/s, Sinken 2,5 m/s), am Ende Abstieg mit Wind */
+function fly(F,plan,o){
+  o=o||{};const dt=150,t0=plan.t0,slot=plan.slot,n=plan.alts.length,tEnd=t0+n*slot,up=o.up||UP,dn=o.dn||DN;
+  let lat=plan.start.lat,lon=plan.start.lon,t=t0,z=plan.start.elev+10,out=false,k=0;const pts=[{lat,lon,t,alt:z}];
+  while(t<tEnd-1){const step=Math.min(dt,(tEnd-t)/1000),i=Math.min(n-1,Math.floor((t-t0)/slot)),tg=plan.alts[i];
+    z+=clamp(tg-z,-dn*step,up*step);
+    const w1=B.windF(F,lat,lon,z,t),m=B.advance(lat,lon,w1[0],w1[1],step/2),w2=B.windF(F,m[0],m[1],z,t+step*500),p=B.advance(lat,lon,w2[0],w2[1],step);
+    if(B.fieldOutside(F,p[0],p[1])){out=true;break}
+    lat=p[0];lon=p[1];t+=step*1000;k++;if(k%2===0)pts.push({lat,lon,t,alt:z})}
+  if(pts[pts.length-1].t!==t)pts.push({lat,lon,t,alt:z});
+  const tFlight=t;
+  /* Abstieg: Wind der jeweiligen Höhe, bis Boden */
+  let guard=0;
+  while(guard++<400){const g=B.elev(lat,lon,false)||0;if(z<=g+3)break;const step=60,w1=B.windF(F,lat,lon,z,t),p=B.advance(lat,lon,w1[0],w1[1],step);
+    if(B.fieldOutside(F,p[0],p[1]))break;lat=p[0];lon=p[1];t+=step*1000;z=Math.max(B.elev(lat,lon,false)||0,z-dn*step);pts.push({lat,lon,t,alt:z,desc:true})}
+  const g=B.elev(lat,lon,false)||0;if(!pts[pts.length-1].desc||pts[pts.length-1].alt>g+3)pts.push({lat,lon,t:t+Math.max(30000,(z-g)/dn*1000),alt:g,desc:true});
+  for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],s=(b.t-a.t)/1000||1;pts[i].u=(b.lon-a.lon)*111320*Math.cos(pts[i].lat*Math.PI/180)/s;pts[i].v=(b.lat-a.lat)*111320/s;pts[i].ft=pts[i].alt/FT}
+  return{pts,out,tFlight,end:pts[pts.length-1]};
+}
+/* Prüfung je Abschnitt: Überhöhung (Gelände-Hülle + max(Mindest-Überhöhung, Gipfelwind × wk)), Luftraum, Wolken, Höhenlimit */
+function check(F,plan,res,o){
+  o=o||{};const A=SET().A||{},clr=o.clr!=null?o.clr:(A.clr!=null?A.clr:300),wk=o.wk!=null?o.wk:(A.wk!=null?A.wk:15),cov=(SET().cloud&&SET().cloud.cov)||60,margin=A.margin!=null?A.margin:2,n=plan.alts.length,out=[];
+  for(let i=0;i<n;i++)out.push({i,t0:plan.t0+i*plan.slot,alt:plan.alts[i],lv:0,txt:[],need:null,margin:null,tw:0,rq:0,tm:0});
+  for(const p of res.pts){if(p.desc)continue;const i=Math.min(n-1,Math.floor((p.t-plan.t0)/plan.slot)),o2=out[i],g=B.elev(p.lat,p.lon,false)||0,tm=Math.max(g,B.terrMax?(B.terrMax(p.lat,p.lon)||g):g);
+    const early=p.t-plan.t0<30*60000;let lv=0,need,rq=clr,tw=0;
+    if(early){need=g+50;if(p.alt<need)lv=2}
+    else{const ws=B.windF(F,p.lat,p.lon,tm,p.t);tw=Math.hypot(ws[0],ws[1])*3.6;rq=Math.min(1500,Math.max(clr,tw*wk));need=tm+rq;if(p.alt<tm+clr)lv=2;else if(p.alt<need)lv=1}
+    const mg=p.alt-need;if(o2.margin==null||mg<o2.margin){o2.margin=mg;o2.need=need;o2.tw=tw;o2.rq=rq;o2.tm=tm;o2.gnd=g}
+    if(lv>o2.lv)o2.lv=lv;
+    if(o.idx&&p.t-plan.t0>=30*60000){const h=B.zoneHit(o.idx,p.lat,p.lon,p.alt-100,p.alt+100,g,margin);if(h.hard){o2.lv=2;if(!o2.air)o2.txt.push('Sperrzone '+h.hard.n);o2.air=1}else if(h.warn.length){o2.lv=Math.max(o2.lv,1);if(!o2.air)o2.txt.push('Freigabezone '+h.warn[0].n);o2.air=1}}
+    if(F.cl&&B.cloudF(F,p.lat,p.lon,p.alt,p.t)>=cov&&!o2.cloud){o2.cloud=1;o2.lv=Math.max(o2.lv,1);o2.txt.push('in Wolken')}}
+  for(const c of out){
+    if(c.margin!=null&&c.margin<0)c.txt.unshift('Überhöhung zu gering: '+Math.max(0,Math.round(c.alt-c.tm))+' m über Gelände-Hülle, verlangt '+Math.round(c.rq)+' m'+(c.tw>=1?' (Gipfelwind '+Math.round(c.tw)+' km/h)':''));
+    if(o.ceil&&c.alt>o.ceil){c.lv=Math.max(c.lv,1);c.txt.push('über dem eingestellten Limit '+Math.round(o.ceil)+' m')}
+    c.txt=c.txt.filter(Boolean)}
+  return out;
+}
+/* Höhenregler: Plateau (höchste Abschnitte) auf neue Maximalhöhe setzen, alles darüber begrenzen */
+function capPlan(base,C){const mx=Math.max(...base);return base.map(a=>a>=mx-150?C:Math.min(a,C))}
+/* Dauerregler: Abschnitte kürzen oder mit der letzten Höhe verlängern */
+function resize(alts,n){if(n<=alts.length)return alts.slice(0,Math.max(1,n));const o=alts.slice(),l=o[o.length-1];while(o.length<n)o.push(l);return o}
+
+function box(r,F,sel,o){
+  o=o||{};if(!r||!r.path||r.path.length<4||!F)return'';
+  const id='ed-'+sel.slice(1),durH=(r.path[r.path.length-1].t-r.t0)/36e5,slotMin=SLOT(durH),plan=planFrom(r.path,slotMin),n0=plan.alts.length;
+  const st=ED[sel]={sel,id,r,F,idx:o.idx,ceil:o.ceil||null,slotMin,plan,orig:{alts:plan.alts.slice(),n:n0},base:plan.alts.slice(),from:0,to:0,cap:Math.max(...plan.alts),origCap:Math.max(...plan.alts),busy:0,res:null,chk:null};
+  const hMax=Math.max(1,Math.min((F.tv1-plan.t0)/36e5,durH>24?96:16));st.hMax=hMax;
+  return'<h3>Fahrt anpassen</h3><div class="edbox" id="'+id+'"><div class="note">Höhe und Dauer mit den Reglern ändern oder einzelne Abschnitte im Profil verstellen (ziehen, oder Bereich wählen und mit den Knöpfen ändern). Die Bahn wird dabei im selben Windfeld neu gerechnet und auf der Karte gestrichelt gezeigt.</div>'+
+    '<div class="grid2" style="margin:6px 0"><label>Maximale Höhe: <b id="'+id+'-hv"></b><input type="range" data-edh min="600" max="7000" step="100" value="'+Math.min(7000,Math.max(600,Math.round(st.cap/100)*100))+'"></label>'+
+    '<label>Fahrzeit: <b id="'+id+'-dv"></b><input type="range" data-edd min="0.5" max="'+hMax.toFixed(2)+'" step="'+(slotMin<=15?0.25:slotMin/60)+'" value="'+(n0*slotMin/60).toFixed(2)+'"></label></div>'+
+    '<div id="'+id+'-chart" class="chartx"></div>'+
+    '<div class="row" style="margin:6px 0;flex-wrap:wrap;gap:6px;align-items:center"><label>Abschnitt von <select data-edfrom></select></label><label>bis <select data-edto></select></label>'+
+    [-300,-100,100,300].map(d=>'<button type="button" data-edstep="'+d+'">'+(d>0?'+':'−')+Math.abs(d)+' m</button>').join('')+'<label>setzen auf <input type="number" data-edset step="50" style="width:90px" placeholder="m"> m</label><button type="button" data-edreset>Zurücksetzen</button></div>'+
+    '<div id="'+id+'-res"></div>'+
+    '<details class="more" data-open="edTab"'+(W.ST&&W.ST.open&&W.ST.open.edTab?' open':'')+'><summary>Höhen je Abschnitt (Tabelle)</summary><div id="'+id+'-tab" class="tw"></div></details></div>';
+}
+
+function recompute(st){
+  const plan=st.plan;st.res=fly(st.F,plan);st.chk=check(st.F,plan,st.res,{idx:st.idx,ceil:st.ceil});
+}
+function pathOut(st){return st.res.pts.map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:p.alt,ft:p.alt/FT,u:p.u,v:p.v,desc:p.desc}))}
+function stats(st){
+  const r=st.r,res=st.res,p0=r.path[0],e=res.end,eo=r.path[r.path.length-1],km=(a,b)=>B.dist(a.lat,a.lon,b.lat,b.lon);
+  const gas=r.kind==='gas',dist=gas&&B.distG?B.distG(p0.lat,p0.lon,e.lat,e.lon):km(p0,e);
+  return{dist,dur:e.t-st.plan.t0,max:Math.max(...res.pts.map(q=>q.alt)),shift:km(e,eo),end:e,odist:r.dist!=null?r.dist:km(p0,eo),odur:eo.t-r.t0,omax:Math.max(...r.path.map(q=>altOf(q)))};
+}
+const COL=['#18864b','#b97a00','#cf2e22'];
+function chartSvg(st){
+  const p=st.plan,n=p.alts.length,Wd=900,Hh=250,L=50,Bm=26,T=n*p.slot,res=st.res,chk=st.chk,
+    top=Math.max(2500,Math.ceil((Math.max(...p.alts,...st.orig.alts,st.ceil||0,...chk.map(c=>c.need||0))+400)/500)*500),
+    X=t=>L+(t-p.t0)/T*(Wd-L-10),Y=z=>Hh-Bm-clamp(z,0,top)/top*(Hh-Bm-8),zs=top>6000?2000:top>3000?1000:500;
+  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" class="chart" role="img" aria-label="Fahrthöhen anpassen" data-ed="chart" style="touch-action:none;cursor:ns-resize">';
+  for(let z=0;z<=top;z+=zs)s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(z)+'" y2="'+Y(z)+'" stroke="rgba(127,142,163,.3)"/><text x="4" y="'+(Y(z)+4)+'" font-size="10" fill="var(--mut)">'+z+' m</text>';
+  const stepH=Math.max(1,Math.round(n*p.slot/36e5/10)),sl=p.slot;
+  for(let h=0;h<=n*p.slot/36e5+1e-9;h+=stepH){const t=p.t0+h*36e5;s+='<text x="'+X(t)+'" y="'+(Hh-8)+'" font-size="10" text-anchor="middle" fill="var(--mut)">'+(n*p.slot>20*36e5?fDH(t):fHM(t))+'</text>'}
+  /* Auswahl */
+  const a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);
+  s+='<rect x="'+X(p.t0+a*sl)+'" y="8" width="'+(X(p.t0+(b+1)*sl)-X(p.t0+a*sl))+'" height="'+(Hh-Bm-8)+'" fill="#008bd2" fill-opacity=".13" stroke="#008bd2" stroke-opacity=".5"/>';
+  /* Gelände unter der Bahn und verlangte Höhe */
+  const fl=res.pts.filter(q=>!q.desc);
+  let tr='M'+X(fl[0].t)+','+Y(0)+' ',rq='';fl.forEach((q,i)=>{const g=B.elev(q.lat,q.lon,false)||0;tr+='L'+X(q.t).toFixed(1)+','+Y(g).toFixed(1)+' ';const c=chk[Math.min(n-1,Math.floor((q.t-p.t0)/sl))];if(c&&c.need!=null&&q.t-p.t0>=30*60000)rq+=(rq?'L':'M')+X(q.t).toFixed(1)+','+Y(c.need).toFixed(1)+' '});
+  tr+='L'+X(fl[fl.length-1].t)+','+Y(0)+' Z';
+  s+='<path d="'+tr+'" fill="#8a7a6a" opacity=".6"/>'+(rq?'<path d="'+rq+'" fill="none" stroke="#cf2e22" stroke-width="1.4" stroke-dasharray="4 3"><title>verlangte Mindesthöhe (Gelände-Hülle + Überhöhung)</title></path>':'');
+  if(st.ceil)s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(st.ceil)+'" y2="'+Y(st.ceil)+'" stroke="var(--no)" stroke-dasharray="6 4"/><text x="'+(Wd-12)+'" y="'+(Y(st.ceil)-3)+'" font-size="10" text-anchor="end" fill="var(--no)">Limit '+Math.round(st.ceil)+' m</text>';
+  /* ursprüngliche Höhen (grau) und angepasste Stufen */
+  const st0=st.orig.alts;let o0='';for(let i=0;i<Math.min(n,st0.length);i++)o0+=(i?'L':'M')+X(p.t0+i*sl)+','+Y(st0[i])+' L'+X(p.t0+(i+1)*sl)+','+Y(st0[i])+' ';
+  s+='<path d="'+o0+'" fill="none" stroke="#7f8ea3" stroke-width="1.6" stroke-dasharray="3 3"><title>ursprüngliche Planung</title></path>';
+  for(let i=0;i<n;i++){const c=chk[i],x0=X(p.t0+i*sl),x1=X(p.t0+(i+1)*sl);
+    s+='<rect data-slot="'+i+'" x="'+x0.toFixed(1)+'" y="8" width="'+Math.max(1,x1-x0).toFixed(1)+'" height="'+(Hh-Bm-8)+'" fill="transparent"><title>'+fHM(c.t0)+' · '+c.alt+' m'+(c.txt.length?' – '+esc(c.txt.join('; ')):'')+'</title></rect>'+
+      '<line data-slot="'+i+'" x1="'+x0.toFixed(1)+'" x2="'+x1.toFixed(1)+'" y1="'+Y(c.alt).toFixed(1)+'" y2="'+Y(c.alt).toFixed(1)+'" stroke="'+COL[c.lv]+'" stroke-width="4.5" stroke-linecap="round"/>';
+    if(i)s+='<line x1="'+x0.toFixed(1)+'" x2="'+x0.toFixed(1)+'" y1="'+Y(p.alts[i-1]).toFixed(1)+'" y2="'+Y(c.alt).toFixed(1)+'" stroke="'+COL[c.lv]+'" stroke-width="1.6" opacity=".7"/>'}
+  /* tatsächliche Bahnhöhe (mit Steigen/Sinken) */
+  s+='<path d="'+res.pts.map((q,i)=>(i?'L':'M')+X(q.t).toFixed(1)+','+Y(q.alt).toFixed(1)).join(' ')+'" fill="none" stroke="#7a3fb5" stroke-width="1.6" opacity=".8"/>';
+  return s+'</svg><div class="note">Dicke Stufen = Soll-Höhe je '+Math.round(p.slot/60000)+' min (grün in Ordnung, gelb knapp, rot zu tief oder gesperrt), violette Linie = tatsächliche Bahn, grau gestrichelt = ursprüngliche Planung, rot gestrichelt = verlangte Mindesthöhe. Im Profil ziehen oder antippen.</div>';
+}
+function tabHtml(st){
+  const p=st.plan,chk=st.chk;
+  return'<table><tr><th></th><th>Zeit</th><th>Höhe (m)</th><th>Gelände-Hülle</th><th>verlangt</th><th>Überhöhung</th><th>Hinweis</th></tr>'+chk.map((c,i)=>'<tr'+(i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to)?' class="sel"':'')+'><td>'+W.lamp(c.lv)+'</td><td>'+fHM(c.t0)+'</td><td><input type="number" data-edz="'+i+'" step="50" value="'+c.alt+'" style="width:90px"></td><td>'+(c.margin==null?'–':Math.round(c.tm)+' m')+'</td><td>'+(c.margin==null?'–':Math.round(c.need)+' m')+'</td><td>'+(c.margin==null?'–':(c.margin>=0?'+':'−')+Math.abs(Math.round(c.margin))+' m')+'</td><td class="note">'+esc(c.txt.join('; '))+'</td></tr>').join('')+'</table>';
+}
+function resHtml(st){
+  const s=stats(st),chk=st.chk,w2=chk.filter(c=>c.lv===2),w1=chk.filter(c=>c.lv===1),d=(a,b,u,dg)=>{const v=a-b;return Math.abs(v)<0.5*(dg||1)?'±0':(v>0?'+':'−')+Math.abs(v).toFixed(dg?1:0)+u};
+  const ss=B.sunTimes(s.end.t,s.end.lat,s.end.lon).set,late=s.end.t>ss,out=st.res.out;
+  const lv=w2.length||late?2:w1.length||out?1:0;
+  const msgs=[];
+  if(w2.length)msgs.push('<b>'+w2.length+' Abschnitt'+(w2.length>1?'e':'')+' kritisch</b>: '+esc((w2[0].txt[0]||'zu tief'))+' (ab '+fHM(w2[0].t0)+')');
+  if(w1.length)msgs.push(w1.length+' Abschnitt'+(w1.length>1?'e':'')+' mit Warnung: '+esc((w1[0].txt[0]||'knapp'))+' (ab '+fHM(w1[0].t0)+')');
+  if(late)msgs.push('Landung nach Sonnenuntergang ('+fHM(ss)+')');
+  if(out)msgs.push('Die Bahn verlässt das Windfeld und endet dort.');
+  const changed=st.plan.alts.length!==st.orig.n||st.plan.alts.some((a,i)=>a!==st.orig.alts[i]);
+  return'<div class="box l'+lv+'"><b>'+(changed?'Angepasste Fahrt':'Fahrt unverändert')+':</b> '+Math.round(s.dist)+' km ('+d(s.dist,s.odist,' km')+'), Fahrzeit '+hm(s.dur)+' ('+(s.dur>=s.odur?'+':'−')+hm(Math.abs(s.dur-s.odur))+'), höchster Punkt '+Math.round(s.max)+' m ('+d(s.max,s.omax,' m')+'), Landung '+fHM(s.end.t)+(s.shift>1?' – Landeort '+Math.round(s.shift)+' km vom ursprünglichen entfernt':'')+
+    (msgs.length?'<br>'+msgs.join('<br>'):'<br>Überhöhung über dem Gelände auf der ganzen Strecke eingehalten.')+'</div>'+
+    '<div class="row" style="margin:6px 0"><button class="pri" type="button" data-edapply'+(changed?'':' disabled')+'>Übernehmen: Fahrt, Karte und Profil aktualisieren</button><span class="note">Der gestrichelte violette Weg auf der Karte ist die angepasste Bahn.</span></div>';
+}
+function overlay(st){
+  const M=mapOf(st.sel);if(!M||!M.ov)return;const ov=M.ov,pts=pathOut(st),e=pts[pts.length-1],changed=st.plan.alts.length!==st.orig.n||st.plan.alts.some((a,i)=>a!==st.orig.alts[i]);
+  M.setOverlay({lines:(ov.lines||[]).filter(l=>!l.ed).concat(changed?[{pts,color:'#7a3fb5',width:3,dash:[7,5],label:'angepasst',ed:1}]:[]),marks:(ov.marks||[]).filter(q=>!q.ed).concat(changed?[{lat:e.lat,lon:e.lon,label:'Landung (angepasst) '+fHM(e.t),color:'#7a3fb5',kind:'land',ed:1}]:[])},null);
+}
+function draw(st){
+  const c=$('#'+st.id+'-chart'),t=$('#'+st.id+'-tab'),r=$('#'+st.id+'-res');if(!c)return;
+  c.innerHTML=chartSvg(st);if(t)t.innerHTML=tabHtml(st);if(r)r.innerHTML=resHtml(st);
+  const hv=$('#'+st.id+'-hv'),dv=$('#'+st.id+'-dv');if(hv)hv.textContent=Math.round(Math.max(...st.plan.alts))+' m';if(dv)dv.textContent=hm(st.plan.alts.length*st.plan.slot);
+  const fr=$('#'+st.id+' [data-edfrom]'),to=$('#'+st.id+' [data-edto]'),opt=st.plan.alts.map((_,i)=>'<option value="'+i+'">'+fHM(st.plan.t0+i*st.plan.slot)+'</option>').join('');
+  if(fr){fr.innerHTML=opt;fr.value=String(st.from)}if(to){to.innerHTML=opt;to.value=String(st.to)}
+  overlay(st);
+}
+function refresh(st){recompute(st);draw(st)}
+function setAlts(st,fn){const a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);for(let i=a;i<=b;i++)st.plan.alts[i]=clamp(r50(fn(st.plan.alts[i])),100,9000);st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st)}
+function syncSliders(st){const h=$('#'+st.id+' [data-edh]'),d=$('#'+st.id+' [data-edd]');if(h)h.value=String(clamp(Math.round(Math.max(...st.plan.alts)/100)*100,600,7000));if(d)d.value=(st.plan.alts.length*st.plan.slot/36e5).toFixed(2)}
+function slotAt(st,svg,e){const rc=svg.getBoundingClientRect?svg.getBoundingClientRect():{left:0,width:900,top:0,height:250},Wd=900,x=(e.clientX-rc.left)/Math.max(1,rc.width)*Wd,n=st.plan.alts.length;return clamp(Math.floor((x-50)/(Wd-60)*n),0,n-1)}
+function zAt(st,svg,e){const rc=svg.getBoundingClientRect?svg.getBoundingClientRect():{top:0,height:250},Hh=250,y=(e.clientY-rc.top)/Math.max(1,rc.height)*Hh,p=st.plan,top=Math.max(2500,Math.ceil((Math.max(...p.alts,...st.orig.alts,st.ceil||0,...st.chk.map(c=>c.need||0))+400)/500)*500);return(Hh-26-y)/(Hh-26-8)*top}
+
+function mount(sel){
+  const st=ED[sel];if(!st)return;const el=$('#'+st.id);if(!el)return;
+  refresh(st);
+  let drag=null,tmr=null;const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>refresh(st),180)};
+  el.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset)return;
+    if(t.dataset.edh!==undefined){const C=+t.value;st.plan.alts=capPlan(st.base,C);st.cap=C;later()}
+    else if(t.dataset.edd!==undefined){const n=Math.max(1,Math.round(+t.value*36e5/st.plan.slot));st.plan.alts=resize(st.plan.alts,n);st.base=st.plan.alts.slice();st.from=Math.min(st.from,n-1);st.to=Math.min(st.to,n-1);later()}});
+  el.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;
+    if(t.dataset.edfrom!==undefined){st.from=+t.value;if(st.to<st.from)st.to=st.from;draw(st)}
+    else if(t.dataset.edto!==undefined){st.to=+t.value;if(st.from>st.to)st.from=st.to;draw(st)}
+    else if(t.dataset.edset!==undefined){const v=+t.value;if(isFinite(v)&&v>0){setAlts(st,()=>v);refresh(st)}}
+    else if(t.dataset.edz!==undefined){const i=+t.dataset.edz,v=+t.value;if(isFinite(v)&&v>0){st.plan.alts[i]=clamp(r50(v),100,9000);st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st);refresh(st)}}});
+  el.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.target.closest('[data-edstep],[data-edreset],[data-edapply],[data-slot]'):e.target;if(!t||!t.dataset)return;
+    if(t.dataset.edstep!==undefined){const d=+t.dataset.edstep;setAlts(st,a=>a+d);refresh(st)}
+    else if(t.dataset.edreset!==undefined){st.plan.alts=st.orig.alts.slice();st.base=st.plan.alts.slice();st.cap=st.origCap;st.from=st.to=0;syncSliders(st);refresh(st)}
+    else if(t.dataset.edapply!==undefined)apply(st)
+    else if(t.dataset.slot!==undefined&&!drag){const i=+t.dataset.slot;if(e.shiftKey){st.to=Math.max(i,st.from);}else{st.from=st.to=i}draw(st)}});
+  el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg[data-ed]'):null;if(!svg)return;const i=slotAt(st,svg,e);
+    if(e.shiftKey){st.to=Math.max(i,st.from)}else if(!(i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to)))st.from=st.to=i;
+    drag={svg,y0:e.clientY,moved:false,z0:null};draw(st);if(svg.setPointerCapture&&e.pointerId!=null)try{svg.setPointerCapture(e.pointerId)}catch(x){}});
+  el.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.abs(e.clientY-drag.y0)<5)return;drag.moved=true;const svg=$('#'+st.id+'-chart svg')||drag.svg,z=zAt(st,svg,e);setAlts(st,()=>z);recompute(st);draw(st)});
+  const up=()=>{if(drag&&drag.moved)refresh(st);drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+}
+function apply(st){
+  const r=st.r,BFx=BF(),res=st.res,pts=pathOut(st),s=stats(st),e=pts[pts.length-1],R=Object.assign({},r,{path:pts,t0:st.plan.t0,land:{lat:e.lat,lon:e.lon,t:e.t},dist:s.dist,dur:e.t-st.plan.t0,maxAlt:s.max,
+    title:String(r.title||'Fahrt').replace(/ · angepasst$/,'')+' · angepasst',key:String(r.key||'ed').split('|ed')[0]+'|ed'+Date.now()});
+  R.src=Object.assign({},r.src||{},{path:pts,t0:st.plan.t0,dist:s.dist});
+  const M=mapOf(st.sel);if(M&&BFx&&BFx.showPath)try{BFx.showPath(M,R,Math.round(s.dist)+' km',R.site&&R.site.lat!=null?R.site:{lat:pts[0].lat,lon:pts[0].lon,n:'Start'})}catch(x){}
+  if(BFx&&BFx.routeDetail)BFx.routeDetail(R,st.sel);
+}
+root.BWED={box,mount,planFrom,fly,check,capPlan,resize,ED,SLOT,stats:s=>stats(s)};
+})(typeof window!=='undefined'?window:globalThis);
