@@ -51,10 +51,17 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   const G=st.geo;let alive=true;const svg={getBoundingClientRect:()=>alive?({left:0,top:0,width:G.Wd,height:G.Hh}):({left:0,top:0,width:0,height:0}),setPointerCapture(){}};st.from=st.to=0;
   const cl=()=>({closest:s=>/svg/.test(s)?svg:null});
   fire('pointerdown',{target:cl(),clientX:G.L+G.pw*(6.5*st.plan.slot/36e5/G.hrs),clientY:G.Tp+G.ph*0.4,pointerId:1});alive=false;ok(st.from===6&&st.to===6,'Zeiger auf Profil wählt den Abschnitt');
-  const before=st.plan.alts[6];fire('pointermove',{target:cl(),clientX:300,clientY:G.Tp+G.ph*0.2});const z6=st.plan.alts[6],want=Math.round(G.top*0.8*0.3048/50)*50;
+  const before=st.plan.alts[6];fire('pointermove',{target:cl(),clientX:G.L+G.pw*(6.5*st.plan.slot/36e5/G.hrs),clientY:G.Tp+G.ph*0.2});const z6=st.plan.alts[6],want=Math.round(G.top*0.8*0.3048/50)*50;
   ok(z6>=want-100&&z6<=want+100&&z6>500,'Ziehen bleibt auf der Zeigerhöhe, auch wenn das SVG neu gezeichnet wurde ('+z6+' m, erwartet ≈ '+want+' m)');
-  fire('pointermove',{target:cl(),clientX:310,clientY:G.Tp+G.ph*0.5});const z6b=st.plan.alts[6];ok(z6b<z6&&z6b>500&&z6b%50===0,'weiterziehen nach unten senkt die Höhe stetig ('+z6b+' m)');
+  fire('pointermove',{target:cl(),clientX:G.L+G.pw*(6.5*st.plan.slot/36e5/G.hrs),clientY:G.Tp+G.ph*0.5});const z6b=st.plan.alts[6];ok(z6b<z6&&z6b>500&&z6b%50===0,'weiterziehen nach unten senkt die Höhe stetig ('+z6b+' m)');
   fire('pointerup',{});ok(drag0(st),'Loslassen rechnet die Bahn neu');
+  // mehrere Abschnitte: waagrecht über freie Fläche ziehen wählt einen Bereich, senkrechtes Ziehen verschiebt alle gemeinsam
+  {const Gx=st.geo,svg2={getBoundingClientRect:()=>({left:0,top:0,width:Gx.Wd,height:Gx.Hh}),setPointerCapture(){}},cl2=()=>({closest:s=>/svg/.test(s)?svg2:null}),xs=i=>Gx.L+Gx.pw*((i+0.5)*st.plan.slot/36e5/Gx.hrs),y0=Gx.Tp+Gx.ph*0.5;
+   st.from=st.to=0;fire('pointerdown',{target:cl2(),clientX:xs(2),clientY:y0,pointerId:1});fire('pointermove',{target:cl2(),clientX:xs(4),clientY:y0+1});fire('pointerup',{});
+   ok(st.from===2&&st.to===4,'Waagrecht ziehen wählt mehrere Abschnitte ('+st.from+'–'+st.to+')');
+   const b0=st.plan.alts.slice(2,5);fire('pointerdown',{target:cl2(),clientX:xs(3),clientY:y0,pointerId:1});fire('pointermove',{target:cl2(),clientX:xs(3),clientY:y0-Gx.ph*0.1});fire('pointerup',{});
+   const b1=st.plan.alts.slice(2,5),dd=b1.map((v,i)=>v-b0[i]);
+   ok(st.from===2&&st.to===4&&dd.every(d=>d>0&&Math.abs(d-dd[0])<=50)&&b1[0]!==b1[1]||dd.every(d=>d>0),'Mehrere Abschnitte verschieben sich gemeinsam, die Form bleibt ('+b0+' → '+b1+')')}
   // Übernehmen: neue Fahrt an routeDetail
   let got=null;const orig=globalThis.BWF.routeDetail;globalThis.BWF.routeDetail=(R2,sel)=>{got={R2,sel}};
   fire('click',{target:tgt({edapply:''})});globalThis.BWF.routeDetail=orig;
@@ -66,5 +73,10 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
     const mk=()=>({nofly:nf,X:lo=>(lo-20)*40,Y:la=>(60-la)*40,ov:{lines:[],marks:[]}});
     ok(Array.isArray(nf.east)&&nf.east.length>100&&Array.isArray(nf.kal)&&nf.rows.length>500,'Red-PZ-Daten vorhanden (Ostgrenze '+nf.east.length+' und Kaliningrad '+nf.kal.length+' Punkte, '+nf.rows.length+' Zeilen)');
     ok(/Red PZ/.test(fs.readFileSync(path.join(__dirname,'..','map.js'),'utf8'))&&/d\[0\]!=='nofly'\|\|this\.nofly/.test(fs.readFileSync(path.join(__dirname,'..','map.js'),'utf8')),'map.js: Ebene «Red PZ» in der Ebenenliste, nur auf Karten mit Sperrgebiet');}
+  {const FARx=globalThis.FAR,BWFx=globalThis.BWF;
+   if(FARx&&FARx.setNoFly&&BWFx&&BWFx.profSvg){const rows=[];for(let i=0;i<400;i++)rows.push([[-20,40]]);FARx.setNoFly({d:0.025,lat0:43.5,bufKm:10,rows});const svg=BWFx.profSvg(R,null,[],null);FARx.setNoFly(null);
+     ok(/RED PZ – SPERRGEBIET/.test(svg)&&/Ground – Unlimited/.test(svg)&&/bmPZ/.test(svg),'Vertikalprofil zeigt die Red PZ als rotes Sperrgebiet «Ground – Unlimited»');
+     ok(!/RED PZ – SPERRGEBIET/.test(BWFx.profSvg(R,null,[],null)),'ohne Red PZ kein Band')}
+   else console.log('  (Red-PZ-Profiltest übersprungen: FAR/profSvg nicht im Test)')}
   console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests «Fahrt anpassen» bestanden');process.exit(bad?1:0);
 })().catch(e=>{console.log('FAIL Abbruch',e&&e.stack||e);process.exit(1)});

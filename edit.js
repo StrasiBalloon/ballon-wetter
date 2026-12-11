@@ -189,11 +189,20 @@ function mount(sel){
     else if(t.dataset.edreset!==undefined){st.plan.alts=st.orig.alts.slice();st.base=st.plan.alts.slice();st.cap=st.origCap;st.from=st.to=0;syncSliders(st);refresh(st)}
     else if(t.dataset.edapply!==undefined)apply(st)
     });
-  el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg'):null;if(!st.mode||!svg||!st.geo)return;const rc=rcOf(svg);if(!rc)return;const i=slotAt(st,rc,e);
+  el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg'):null;if(!st.mode||!svg||!st.geo)return;const rc=rcOf(svg);if(!rc)return;const i=slotAt(st,rc,e),inRange=i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to),group0=st.from!==st.to;
     if(e.shiftKey){st.to=Math.max(i,st.from)}else if(!(i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to)))st.from=st.to=i;
-    drag={rc,y0:e.clientY,moved:false};if(el.setPointerCapture&&e.pointerId!=null)try{el.setPointerCapture(e.pointerId)}catch(x){}draw(st)});
-  el.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.abs(e.clientY-drag.y0)<5)return;drag.moved=true;const z=zAt(st,drag.rc,e);if(!isFinite(z))return;setAlts(st,()=>z);recompute(st);draw(st)});
-  const up=()=>{if(drag&&drag.moved)refresh(st);drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+    const onH=!!(e.target&&e.target.dataset&&e.target.dataset.handle!==undefined);
+    drag={rc,x0:e.clientX,y0:e.clientY,i0:i,moved:false,mode:null,base:st.plan.alts.slice(),z0:zAt(st,rc,e),group:group0&&inRange,sel:!onH&&!inRange};if(el.setPointerCapture&&e.pointerId!=null)try{el.setPointerCapture(e.pointerId)}catch(x){}draw(st)});
+  /* Ziehen: bei mehreren gewählten Abschnitten verschiebt sich die ganze Auswahl gemeinsam (Form bleibt), mit einem Abschnitt folgt er dem Zeiger;
+     waagrechtes Ziehen auf freier Fläche wählt einen Bereich */
+  el.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x0,dy=e.clientY-drag.y0;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
+    if(!drag.mode)drag.mode=drag.sel&&Math.abs(dx)>2*Math.abs(dy)?'sel':'move';
+    if(drag.mode==='sel'){const j=slotAt(st,drag.rc,e);st.from=Math.min(drag.i0,j);st.to=Math.max(drag.i0,j);draw(st);return}
+    const z=zAt(st,drag.rc,e);if(!isFinite(z))return;
+    if(drag.group&&st.from!==st.to){const d=z-drag.z0,a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);for(let i=a;i<=b;i++)st.plan.alts[i]=clamp(r50(drag.base[i]+d),100,9000);st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st)}
+    else setAlts(st,()=>z);
+    recompute(st);draw(st)});
+  const up=()=>{if(drag&&drag.moved&&drag.mode!=='sel')refresh(st);drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 }
 function apply(st){
   const r=st.r,BFx=BF(),res=st.res,pts=pathOut(st),s=stats(st),e=pts[pts.length-1],R=Object.assign({},r,{path:pts,t0:st.plan.t0,land:{lat:e.lat,lon:e.lon,t:e.t},end:{lat:e.lat,lon:e.lon,t:e.t},dflown:s.dist,dist:s.dist,dur:e.t-st.plan.t0,maxAlt:s.max,
