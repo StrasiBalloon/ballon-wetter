@@ -25,7 +25,8 @@ function summarize(recs, prev, now) {
   let all = [], flights = 0;
   for (const r of recs) { if (!r || !Array.isArray(r.tracks)) continue; for (const t of r.tracks) { if (!Array.isArray(t.seg) || !t.seg.length) continue; flights++; all = all.concat(t.seg) } }
   const tot = stats(all), out = Object.assign({ at: now || Date.now(), flights, use: flights >= 3 && tot.n >= 40, bands: BANDS.map(b => Object.assign({ b }, stats(all.filter(x => x[0] >= b[0] && x[0] < b[1])))) }, tot);
-  out.mw = modelWeights(recs); out.live = recs.filter(r => r && r.src === 'live').length;
+  /* Gewichte gemeinsam und je Ballonart (Heissluft/Gas getrennt, sobald es dafür genug Daten hat); eine Live-Fahrt ist ein Eintrag (laufend aktualisiert, nie addiert) */
+  out.mw = modelWeights(recs); out.mw.byType = { hot: modelWeights(recs.filter(r => r && !r.gas)), gas: modelWeights(recs.filter(r => r && r.gas)) }; out.live = recs.filter(r => r && r.src === 'live').length;
   out.hist = ((prev && prev.hist) || []).concat([{ at: out.at, flights, n: tot.n, kEff: tot.kEff, ddEff: tot.ddEff, mw: Object.fromEntries(Object.entries(out.mw.mods).filter(e => e[1].f != null).map(e => [e[0], e[1].f])) }]).slice(-60);
   return out;
 }

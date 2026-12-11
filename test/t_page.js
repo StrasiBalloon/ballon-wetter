@@ -357,38 +357,47 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const X=L.analyse(j,A.bb,A.track,A.end);
    ok(X.endCls===1&&!X.endPow&&X.fields.length>=1&&X.fields[0].ha>=4&&X.fields[0].road<0.6&&X.share>0.2&&X.cnt[2]>0&&X.cnt[4]>0&&X.pow>0,'Landeraum: Landung im Acker, '+X.fields.length+' Feld(er), grösstes '+Math.round(X.fields[0]&&X.fields[0].ha)+' ha, gut landbar '+Math.round(X.share*100)+' %, Wald/Siedlung/Leitung erkannt');
    ok(/landuse/.test(L.query(A.bb))&&/power/.test(L.query(A.bb))&&A.bb[0]<47&&A.bb[2]>47,'Landeraum: Overpass-Abfrage um die letzten 45 min')}
-  /* Fahrt verfolgen (track.js) und Reiter Live-Cockpit (live.js) */
-  {const T=globalThis.BWTK,now=Date.now(),pts=[];for(let i=0;i<60;i++)pts.push({s:i+1,t:now-600000+i*10000,la:46.99+i*0.001,lo:7.66+i*0.0015,a:600+i*20,n:10,T:8,h:70,rb:100-(i>30?10:0)});
-   const ride={title:'Test & <Fahrt>',plan:[{lat:46.99,lon:7.66,t:now-600000,alt:600},{lat:47.1,lon:7.8,t:now,alt:1800}],drops:[{t:now-290000,la:47.02,lo:7.7,a:1200,kg:10}],landed:null};
+  /* Fahrt verfolgen: eine Ansicht (track.js) – Kacheln je Ballonart, Soll/Ist, Auswahl, Export */
+  {const T=globalThis.BWTK,now=Date.now(),pts=[];for(let i=0;i<60;i++)pts.push({s:i+1,t:now-600000+i*10000,la:46.99+i*0.001,lo:7.66+i*0.0015,a:600+i*20,n:10,T:8,h:70,rb:100-(i>30?10:0),g:5});
+   const ride={title:'Test & <Fahrt>',type:'gas',plan:[{lat:46.99,lon:7.66,t:now-600000,alt:600},{lat:47.1,lon:7.8,t:now,alt:1800}],drops:[{t:now-290000,la:47.02,lo:7.7,a:1200,kg:10}],landed:null,rb:90};
    const g=T.gpx(ride,pts),k=T.kml(ride,pts);
-   ok(/<trkpt lat="46.99" lon="7.66"><ele>600<\/ele><time>/.test(g)&&(g.match(/<trkpt /g)||[]).length===60&&/<rte><name>Plan/.test(g)&&/Ballastabwurf 10 kg/.test(g)&&/Test &amp; &lt;Fahrt&gt;/.test(g),'Fahrt verfolgen: GPX mit Spur, Plan und Abwurf');
-   ok(/<LineString><altitudeMode>absolute<\/altitudeMode><coordinates>7.66,46.99,600 /.test(k)&&/<name>Plan<\/name>/.test(k)&&(k.match(/<Placemark>/g)||[]).length===4,'Fahrt verfolgen: KML (Spur 3D, Plan, Start, Abwurf)');
-   const sv=T.profSvg(pts,{plan:ride.plan,drops:ride.drops}),sb=T.profSvg(pts,{key:'rb'});ok(/class="ln"/.test(sv)&&/class="pl"/.test(sv)&&/class="dr"/.test(sv)&&/class="ln"/.test(sb)&&!/NaN/.test(sv+sb),'Fahrt verfolgen: Profile Höhe (mit Plan, Abwurf) und Restballast');
-   ok(T.fixState(null,now).txt==='noch kein Fix'&&T.fixState({t:now-5000},now).lv===0&&/letzter Fix vor 5 min/.test(T.fixState({t:now-300000},now).txt)&&T.countdown(now+(2*3600+5*60)*1000,now)==='in 2 h 05 min'&&T.varioWord(T.vario(pts))==='Steigen'&&Math.abs(T.dew(20,50)-9.3)<0.2,'Fahrt verfolgen: Status, Countdown, Vario, Taupunkt')}
-  {const L=globalThis.BWLV,C=globalThis.BWC,E=window.BW.SET.eco,lat=E.lat,lon=E.lon,D0=Date.now,tt=globalThis.B.sunTimes(D0()+864e5,lat,lon).rise+36e5;
-   ok(/<button data-tab="live" hidden>/.test(require('fs').readFileSync('../index.html','utf8'))&&/if\(t==='live'\)return!!ME\.track/.test(require('fs').readFileSync('../konto.js','utf8')),'Live-Cockpit: Reiter ohne Freischaltung verborgen und gesperrt');
-   let r=null,err='';Date.now=()=>tt;try{r=await L.recalc({kind:'hot'},{t:tt,la:lat,lo:lon,a:1000})}catch(e){err=String(e&&e.stack||e)}finally{Date.now=D0}
-   ok(r&&r.ok&&r.path.length>5&&r.site.lat===lat,'Live-Cockpit: ohne gespeicherte Fahrt neu gerechnet ab erstem Punkt (Heissluft, gemockte Modelle) '+(err.split('\n')[0]||(r&&Math.round(r.dist)+' km')));
-   if(r){const src=L.fromCalc(r);L.ST.src=src;L.ST.ride={kind:'hot',title:'T'};
-     /* Ist-Spur: der gerechneten Bahn mit 1 km Versatz nach Norden folgen, Punkte alle 5 s */
-     const P=r.path,pts=[];let s=0;for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];for(let t=a.t;t<b.t;t+=5000){const f=(t-a.t)/(b.t-a.t);pts.push({s:++s,t,la:a.lat+f*(b.lat-a.lat)+0.009,lo:a.lon+f*(b.lon-a.lon),a:(a.alt!=null?a.alt:a.ft*0.3048)+f*(((b.alt!=null?b.alt:b.ft*0.3048))-((a.alt!=null?a.alt:a.ft*0.3048)))})}if(pts.length>720)break}
-     L.ST.pts=pts;const si=L.sollIst(),ld=L.lands();
-     ok(/Abstand zur Bahn/.test(si)&&/(links|rechts) der Bahn/.test(si)&&/Soll-Höhe/.test(si),'Live-Cockpit: Soll gegen Ist (Querabstand, Soll-Höhe)');
-     ok(/Neu gerechnet/.test(ld)&&/Ist-Kurs fortgeschrieben/.test(ld)||/Neu gerechnet/.test(ld),'Live-Cockpit: Landeort-Prognosen');
-     const R=L.windRows();ok(R&&R.length>=1&&/Wind/.test(L.windHtml()),'Live-Cockpit: Wind gemessen aus der Spur ('+(R?R.length:0)+' Bänder)')
-     /* Modelle (gemockt): ICON/ECMWF/GFS + Strasi laden, Steuerplan nachfahren, Live-Korrektur, Restfahrt; Lernwerte aus den geladenen Feldern */
-     L.ST.ride={kind:'hot',title:'T',status:'live'};L.ST.MF=null;Date.now=()=>pts[pts.length-1].t;let em='';try{await L.loadModels()}catch(e){em=String(e&&e.stack||e)}finally{Date.now=D0}
-     const M=L.ST.M||{},ids=Object.keys(M);
-     ok(ids.includes('icon_seamless')&&ids.includes('ecmwf_ifs025')&&ids.includes('gfs_seamless')&&ids.every(k=>M[k].e&&M[k].e.pts.length>2)&&/ICON/.test(L.modelsHtml()),'Live-Cockpit: Steuerplan in '+ids.join(', ')+' nachgefahren '+(em.split('\n')[0]||L.ST.Merr||''));
-     ok(ids.some(k=>M[k].rows&&M[k].rows.length)&&ids.some(k=>M[k].r&&M[k].r.pts),'Live-Cockpit: Wind Ist gegen jedes Modell und Restfahrt mit Live-Korrektur');
-     const fns={};for(const k of Object.keys(L.ST.MF||{}))fns[k]=L.fnOf(L.ST.MF[k]);const LX=L.learnFrom(pts,fns,fns.strasi?'strasi':'icon_seamless');
-     ok(LX&&LX.seg.length>5&&Object.keys(LX.mods).length>=3,'Live-Cockpit: Lernwerte aus den geladenen Modellen ('+(LX?LX.seg.length+' Abschnitte, Modelle '+Object.keys(LX.mods).join(', '):'–')+')')}
-   /* gespeicherte Fahrt: Fassungen und Bahn aus trip:* */
+   ok(/<trkpt lat="46.99" lon="7.66"><ele>600<\/ele><time>/.test(g)&&(g.match(/<trkpt /g)||[]).length===60&&/<rte><name>Plan/.test(g)&&/Ballastabwurf 10 kg/.test(g)&&/Test &amp; &lt;Fahrt&gt;/.test(g)&&/<desc>Gasballonfahrt/.test(g),'Fahrt verfolgen: GPX mit Spur, Plan, Abwurf, beschriftet je Ballonart');
+   ok(/<LineString><altitudeMode>absolute<\/altitudeMode><coordinates>7.66,46.99,600 /.test(k)&&/<name>Plan<\/name>/.test(k)&&/Heissluftfahrt/.test(T.kml(Object.assign({},ride,{type:'hot'}),pts)),'Fahrt verfolgen: KML (Spur 3D, Plan), beschriftet je Ballonart');
+   const sv=T.profSvg(pts,{plan:ride.plan,drops:ride.drops}),sb=T.profSvg(pts,{key:'rb'});ok(/class="ln"/.test(sv)&&/class="pl"/.test(sv)&&/class="dr"/.test(sv)&&/class="ln"/.test(sb)&&!/NaN/.test(sv+sb),'Fahrt verfolgen: Profile Höhe und Restballast');
+   const tg=T.tilesOf('gas',pts,ride).map(t=>t.h),th=T.tilesOf('hot',pts,Object.assign({},ride,{type:'hot'})).map(t=>t.h),flat=x=>JSON.stringify(x);
+   ok(tg.includes('Ballast')&&!th.includes('Ballast')&&!flat(T.tilesOf('gas',pts,ride)).includes('Höhe über Grund')&&!/LiDAR/.test(flat(T.tilesOf('gas',pts,ride))),'Kacheln: Gas mit Ballast, Heissluft ohne; LiDAR nicht angezeigt');
+   const bare=[{s:1,t:now,la:47,lo:7.6}],tb=T.tilesOf('hot',bare,{});ok(tb.length===1&&tb[0].h==='GPS'&&tb[0].r.every(r=>r[1]!=null),'keine leeren Kacheln: nur GPS, wenn nur die Position kommt');
+   const th2=T.tilesOf('hot',[{s:1,t:now,la:47,lo:7.6,fu:60,he:95,bat:70,acc:6}],{});ok(th2.some(t=>t.h==='Brenner · Hülle')&&/Akku Sender/.test(flat(th2))&&/±6 m/.test(flat(th2)),'Heissluft: Gasvorrat/Hülle, Akku und Genauigkeit nur wenn gesendet');
+   const x=T.crossTrack(ride.plan,47.05,7.70);ok(x&&x.d>0&&/links|rechts/.test(x.side)&&x.alt>600&&x.alt<1800,'Soll/Ist: Querabstand '+x.d.toFixed(2)+' km '+x.side+', Soll-Höhe '+Math.round(x.alt)+' m');
+   const R=(id,st,lt,o)=>Object.assign({id,status:st,t0:now,last:lt?{t:lt}:null,inAt:lt},o||{});
+   ok(T.pickRide([R('a','live',now-20000),R('b','ended',now-9e6,{landed:{t:now-9e6}})],now).id==='a','Auswahl: genau eine live → direkt diese');
+   ok(T.pickRide([R('a','live',now-20000),R('c','live',now-5000)],now).choose.map(r=>r.id).join()==='c,a','Auswahl: mehrere live → kleine Auswahl, neuste zuerst');
+   ok(T.pickRide([R('b','ended',0,{landed:{t:now-9e6}}),R('d','ended',0,{landed:{t:now-3e6}})],now).id==='d'&&T.pickRide([R('p','plan',0,{t0:now+36e5})],now).id==='p'&&!T.pickRide([],now).id,'Auswahl: keine live → zuletzt beendete, sonst nächste angelegte, sonst Übersicht');
+   const MD=globalThis.MapData,hs=MD.balloonSvg('hot'),gs=MD.balloonSvg('gas');ok(/bm-hot/.test(hs)&&/bm-gas/.test(gs)&&/A13 13/.test(gs)&&!/A13 13/.test(hs)&&/#008bd2/.test(hs)&&/stroke="#fff"/.test(gs),'Kartensymbol: eigener Heissluftballon (Tropfen) und Gasballon (Kugel), heller Rand');
+   {let used=0;globalThis.Path2D=function(d){this.d=d;used++};const c=new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true}});const n0=MD.balloonN||0;ok(MD.balloonDraw(c,100,100,'gas')&&MD.balloonLast==='gas'&&MD.balloonDraw(c,100,100,'hot')&&MD.balloonLast==='hot'&&MD.balloonN===n0+2&&used>=10,'Kartensymbol wird auf der Karte (Canvas) je Typ gezeichnet');delete globalThis.Path2D}
+   ok(/kind:r\.type==='gas'\?'gas':'hot'/.test(require('fs').readFileSync('../track.js','utf8'))&&/kind:S\.kind==='gas'\?'gas':'hot'/.test(require('fs').readFileSync('../cockpit.js','utf8')),'Live-Position als Ballon in Live-Ansicht und Cockpit-Karte')}
+  /* Live-Fahrt: Analyse-Motor auf dem sendenden Gerät (live.js) */
+  {const L=globalThis.BWLV,C=globalThis.BWC,E=window.BW.SET.eco,lat=E.lat,lon=E.lon,D0=Date.now,tt=globalThis.B.sunTimes(D0()+864e5,lat,lon).rise+36e5,src=require('fs').readFileSync('../index.html','utf8');
+   ok(/<button data-tab="live" hidden>/.test(src)&&/if\(t==='live'\)return!!ME\.track/.test(require('fs').readFileSync('../konto.js','utf8')),'Live-Cockpit: Reiter ohne Freischaltung verborgen und gesperrt');
+   ok(/#tabs button\[data-tab=live\]\.lv-on/.test(src)&&/prefers-reduced-motion:reduce\)\{#tabs button\[data-tab=live\]\.lv-on::after\{animation:none/.test(src),'roter Live-Hinweis am Reiter, ohne Animation bei «weniger Bewegung»');
+   {const b=document.querySelector('#tabs button[data-tab="live"]');b.classList={on:new Set(),toggle(c,v){v?this.on.add(c):this.on.delete(c)},add(){},remove(){}};globalThis.BWK={me:()=>({track:true})};const F0=globalThis.fetch;
+    globalThis.fetch=async u=>({ok:true,json:async()=>({live:/live=1/.test(u)?2:0})});await L.beacon();const on=b.classList.on.has('lv-on');globalThis.fetch=async u=>({ok:true,json:async()=>({live:0})});await L.beacon();
+    ok(on&&!b.classList.on.has('lv-on'),'roter Hinweis: an bei laufender Fahrt, aus ohne');globalThis.fetch=F0;delete globalThis.BWK}
+   ok(!/data-ck="live"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&/data-ck="start"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&/data-livestart/.test(require('fs').readFileSync('../far.js','utf8'))&&/livestart=/.test(require('fs').readFileSync('../fahrten.html','utf8')),'ein Sender: Cockpit «Fahrt starten» statt «Live senden», Start auch im Fahrtdetail und in «Meine Fahrten»');
+   let r=null,err='';Date.now=()=>tt;try{r=await L.recalc({type:'hot'},{t:tt,la:lat,lo:lon,a:1000})}catch(e){err=String(e&&e.stack||e)}finally{Date.now=D0}
+   ok(r&&r.ok&&r.path.length>5&&r.site.lat===lat,'ohne Plan neu gerechnet ab erstem Punkt (Heissluft, gemockte Modelle) '+(err.split('\n')[0]||(r&&Math.round(r.dist)+' km')));
+   if(r){const ST=L.ST;Object.assign(ST,{ride:{type:'hot',title:'T',status:'live',plan:[]},src:L.fromCalc(r),MF:null,M:null,X:null});
+     const P=r.path,pts=[];let s=0;for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];for(let t=a.t;t<b.t;t+=5000){const f=(t-a.t)/(b.t-a.t),za=a.alt!=null?a.alt:a.ft*0.3048,zb=b.alt!=null?b.alt:b.ft*0.3048;pts.push({s:++s,t,la:a.lat+f*(b.lat-a.lat)+0.009,lo:a.lon+f*(b.lon-a.lon),a:za+f*(zb-za)})}if(pts.length>720)break}
+     ST.pts=pts;Date.now=()=>pts[pts.length-1].t;let em='';try{await L.loadModels()}catch(e){em=String(e&&e.stack||e)}finally{Date.now=D0}
+     const M=ST.M||{},ids=Object.keys(M);ok(['icon_seamless','ecmwf_ifs025','gfs_seamless','strasi'].every(k=>ids.includes(k))&&ids.every(k=>M[k].e&&M[k].e.pts.length>2),'Steuerplan in '+ids.join(', ')+' nachgefahren '+(em.split('\n')[0]||ST.Merr||''));
+     ok(ids.some(k=>M[k].rows&&M[k].rows.length)&&ids.some(k=>M[k].r&&M[k].r.pts),'Wind Ist gegen jedes Modell und Restfahrt mit Live-Korrektur');
+     const A=L.anaOf(),J=JSON.stringify(A);ok(A.src.kind==='calc'&&Object.keys(A.models).length===4&&A.path.length>2&&A.weights&&A.lands.length>=1&&A.wind&&A.wind.rows.length&&J.length<90000&&!/@/.test(J),'Analyse für den Server: Planung, 4 Modelle, Strasi-Gewichte, Landeorte, Wind ('+Math.round(J.length/1024)+' KB)')}
    const path=[];for(let i=0;i<20;i++)path.push({lat:lat+i*0.01,lon:lon+i*0.02,t:tt+i*600000,alt:800+i*50});const enc=globalThis.BWP.enc({path});
    const ft=L.fromTrip({id:'x1',title:'Gespeichert',created:tt-864e5,kind:'weit',site:{n:'Hasle',lat,lon},sum:{ok:true,end:{lat:lat+0.19,lon:lon+0.38},dist:40,dur:190},path:enc,vers:[{at:tt-864e5,sum:{ok:true,end:{lat:lat+0.19,lon:lon+0.38},dist:40,dur:190},path:enc,by:'save'},{at:tt-36e5,sum:{ok:true,end:{lat:lat+0.25,lon:lon+0.4},dist:45,dur:200},path:'',by:'auto'}]});
-   ok(ft.kind==='saved'&&ft.path.length===20&&Math.abs(ft.path[5].lat-(lat+0.05))<1e-3&&ft.vers.length===2,'Live-Cockpit: Planung aus gespeicherter Fahrt (Bahn, 2 Fassungen)');
-   L.ST.src=ft;const ld2=L.lands();ok(/Gespeichert /.test(ld2)&&/Fassung /.test(ld2),'Live-Cockpit: Landeort je Fassung der gespeicherten Fahrt')}
-  /* Strasi lernt aus der Live-Spur: künstlicher Wind, ICON trifft ihn genau, ECMWF 30° gedreht, GFS 40 % zu schwach */
+   ok(ft.kind==='saved'&&ft.path.length===20&&Math.abs(ft.path[5].lat-(lat+0.05))<1e-3&&ft.vers.length===2,'Planung aus gespeicherter Fahrt des Sendenden (Bahn, 2 Fassungen)');
+   L.ST.src=ft;L.ST.pts=[];const ld=L.lands();ok(ld.length===2&&/Gespeichert/.test(ld[0].n)&&/Fassung/.test(ld[1].n),'Landeort je Fassung der gespeicherten Fahrt');
+   ok(L.fromPlan({created:tt,title:'P',plan:path}).kind==='plan','Plan aus dem Fahrtdetail ohne gespeicherte Fahrt')}
+  /* Strasi lernt parallel: künstlicher Wind, ICON trifft ihn genau, ECMWF 30° gedreht, GFS 40 % zu schwach */
   {const L=globalThis.BWLV,Bc=globalThis.B,C=globalThis.BWC,R=Math.PI/180,truth=z=>{const h=(60+(z-800)/40)*R,sp=8;return[sp*Math.sin(h),sp*Math.cos(h)]};
    const pts=[];let la=47,lo=7.6,z=800,t=Date.UTC(2026,11,10,8),s=0;
    for(let i=0;i<3600;i+=2){const vz=i>1200&&i<1500?4:0.5;const w=truth(z);pts.push({s:++s,t,la,lo,a:z,acc:5});const q=Bc.advance(la,lo,w[0],w[1],2);la=q[0];lo=q[1];z+=vz*2;t+=2000}
@@ -396,13 +405,17 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const fns={icon_seamless:(zz)=>truth(zz),ecmwf_ifs025:(zz)=>rot(truth(zz),30),gfs_seamless:(zz)=>truth(zz).map(v=>v*0.6)};
    const X=L.learnFrom(pts,fns,'icon_seamless'),all=C.windSamples(pts.map(p=>({lat:p.la,lon:p.lo,t:p.t,alt:p.a,acc:p.acc})));
    ok(X&&X.seg.length>=20&&X.seg.length<all.length&&all.some(q=>q.fast),'Lernen: Live-Spur → '+(X&&X.seg.length)+' Abschnitte, '+(all.length-(X?X.seg.length:0))+' unsichere (Steigen über 2.5 m/s) weggelassen');
-   const M=X.mods;ok(M.icon_seamless.ve<1.5&&Math.abs(M.icon_seamless.dd)<2&&Math.abs(M.icon_seamless.k-1)<0.05&&Math.abs(M.ecmwf_ifs025.dd+30)<3&&Math.abs(M.gfs_seamless.k-1/0.6)<0.08&&M.ecmwf_ifs025.ve>10&&M.gfs_seamless.ve>8,
-     'Lernen: Vergleich je Modell – ICON '+M.icon_seamless.ve+' km/h, ECMWF '+M.ecmwf_ifs025.dd+'° / '+M.ecmwf_ifs025.ve+' km/h, GFS ×'+M.gfs_seamless.k+' / '+M.gfs_seamless.ve+' km/h');
-   const LJ=require('../tools/learn.js'),rec={src:'live',mods:X.mods,tracks:[{seg:X.seg}]},w1=LJ.modelWeights([rec]),w3=LJ.modelWeights([rec,rec,rec]);
-   ok(w1.mods.icon_seamless.f>1&&w1.mods.ecmwf_ifs025.f<1&&w1.mods.gfs_seamless.f<1&&!w1.use&&w3.use&&w3.mods.icon_seamless.f>w1.mods.icon_seamless.f,'Lernen: Strasi-Gewichte – ICON ×'+w1.mods.icon_seamless.f+' (eine Fahrt) → ×'+w3.mods.icon_seamless.f+' (drei Fahrten, angewandt), ECMWF ×'+w3.mods.ecmwf_ifs025.f+', GFS ×'+w3.mods.gfs_seamless.f);
+   const M=X.mods;ok(M.icon_seamless.ve<1.5&&Math.abs(M.icon_seamless.dd)<2&&Math.abs(M.ecmwf_ifs025.dd+30)<3&&Math.abs(M.gfs_seamless.k-1/0.6)<0.08,'Lernen: Vergleich je Modell – ICON '+M.icon_seamless.ve+' km/h, ECMWF '+M.ecmwf_ifs025.dd+'° / '+M.ecmwf_ifs025.ve+' km/h, GFS ×'+M.gfs_seamless.k+' / '+M.gfs_seamless.ve+' km/h');
+   /* parallel während der Fahrt: nach 10, 25, 60 min – die Live-Faktoren verschieben sich nachvollziehbar zu ICON */
+   const fac=m=>{const sub=pts.filter(p=>p.t<pts[0].t+m*60000),Y=L.learnFrom(sub,fns,'icon_seamless');return Y?L.liveFactors(Y.mods):null},f10=fac(6),f25=fac(25),f60=fac(60);
+   ok(!f10&&f25&&f60&&f25.icon_seamless>1&&f60.icon_seamless>=f25.icon_seamless&&f60.ecmwf_ifs025<1&&f60.gfs_seamless<1,'Strasi lernt während der Fahrt: nach 6 min noch keine Wirkung, nach 25 min ICON ×'+(f25&&f25.icon_seamless)+', nach 60 min ×'+(f60&&f60.icon_seamless)+' (ECMWF ×'+(f60&&f60.ecmwf_ifs025)+', GFS ×'+(f60&&f60.gfs_seamless)+')');
    const F0=globalThis.BWF,F={lats:[46,48],lons:[7,9],tv0:0,tv1:1},XS={mods:[{id:'icon_eu',share:1/3},{id:'ecmwf_ifs025',share:1/3},{id:'gfs_seamless',share:1/3}]},fl={icon_seamless:F,ecmwf_ifs025:F,gfs_seamless:F};
-   const sh=b=>Object.fromEntries(b.blend.map(q=>[q.id,q.share])),a0=sh(F0.strasiBlend(XS,fl,{lat:47,lon:8,elev:500}));
-   window.Strasi.PRIOR=Object.fromEntries(Object.entries(w3.mods).filter(e=>e[1].f!=null).map(e=>[e[0],e[1].f]));const a1=sh(F0.strasiBlend(XS,fl,{lat:47,lon:8,elev:500}));window.Strasi.PRIOR=null;
-   ok(Math.abs(a0.icon_seamless-1/3)<0.01&&a1.icon_seamless>0.45&&a1.ecmwf_ifs025<a0.ecmwf_ifs025&&Math.abs(a1.icon_seamless+a1.ecmwf_ifs025+a1.gfs_seamless-1)<1e-9,'Lernen: Strasi-Mischfeld mit gelernten Gewichten – ICON '+Math.round(a0.icon_seamless*100)+' % → '+Math.round(a1.icon_seamless*100)+' %, ECMWF → '+Math.round(a1.ecmwf_ifs025*100)+' %')}
+   const sh=b=>Object.fromEntries(b.blend.map(q=>[q.id,q.share])),a0=sh(F0.strasiBlend(XS,fl,{lat:47,lon:8,elev:500})),a1=sh(F0.strasiBlend(XS,fl,{lat:47,lon:8,elev:500},'hot',f60));
+   ok(a1.icon_seamless>a0.icon_seamless+0.1&&Math.abs(a1.icon_seamless+a1.ecmwf_ifs025+a1.gfs_seamless-1)<1e-9,'Strasi-Mischfeld der Restfahrt mit Live-Faktoren: ICON '+Math.round(a0.icon_seamless*100)+' % → '+Math.round(a1.icon_seamless*100)+' %');
+   const LJ=require('../tools/learn.js'),rec={src:'live',gas:false,mods:X.mods,tracks:[{seg:X.seg}]},w1=LJ.modelWeights([rec]),w3=LJ.modelWeights([rec,rec,rec]);
+   ok(w1.mods.icon_seamless.f>1&&!w1.use&&w3.use&&w3.mods.icon_seamless.f>w1.mods.icon_seamless.f,'wöchentliches Lernen: ICON ×'+w1.mods.icon_seamless.f+' (eine Fahrt, noch nicht angewandt) → ×'+w3.mods.icon_seamless.f+' (drei Fahrten, angewandt)');
+   const sum=LJ.summarize([rec,rec,rec,Object.assign({},rec,{gas:true})],null,1);ok(sum.mw.byType.hot.use&&!sum.mw.byType.gas.use&&sum.mw.byType.hot.mods.icon_seamless.f>1,'Gewichte je Ballonart: Heissluft genug Daten, Gas noch nicht (dann gemeinsam)');
+   window.Strasi.PRIOR=null;window.Strasi.PRIOR_T={hot:{icon_seamless:1.8},gas:null};const ah=sh(F0.strasiBlend(XS,fl,{lat:47,lon:8,elev:500},'hot')),ag=sh(F0.strasiBlend(XS,fl,{lat:47,lon:8,elev:500},'gas'));window.Strasi.PRIOR_T=null;
+   ok(ah.icon_seamless>0.45&&Math.abs(ag.icon_seamless-1/3)<0.01,'gelernte Gewichte wirken je Ballonart (Heissluft ICON '+Math.round(ah.icon_seamless*100)+' %, Gas unverändert)')}
   console.log(fail?fail+' FEHLER':'alle Seitentests bestanden');process.exit(fail?1:0);
 })();

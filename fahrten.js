@@ -32,7 +32,7 @@ async function nachSave(R,model){try{if(!me()||!me().feat||!R||!R.out||!R.out.le
 const L={learn:null,on:false};
 function apply(){const x=L.learn,S=W&&W.SET;if(!x||!B||!B.CORR||!S)return;const own=S.corr&&S.corr.on;L.on=false;
   /* gelernte Modellgewichte (aus Live-Fahrten) für das Strasi-Mischfeld */
-  if(window.Strasi){const mw=x.mw;window.Strasi.PRIOR=mw&&mw.use&&S.learnOff!==true?Object.fromEntries(Object.entries(mw.mods||{}).filter(e=>e[1].f!=null).map(e=>[e[0],e[1].f])):null}
+  if(window.Strasi){const mw=x.mw,fac=m=>m&&m.use&&S.learnOff!==true?Object.fromEntries(Object.entries(m.mods||{}).filter(e=>e[1].f!=null).map(e=>[e[0],e[1].f])):null;window.Strasi.PRIOR=fac(mw);window.Strasi.PRIOR_T=mw&&mw.byType?{hot:fac(mw.byType.hot),gas:fac(mw.byType.gas)}:null}
   if(!own&&S.learnOff!==true&&x.use&&isFinite(x.kEff)&&isFinite(x.ddEff)){B.CORR.k=x.kEff;B.CORR.dd=x.ddEff;B.CORR.on=true;L.on=true}
   const el=$('#learn-note');if(el){el.hidden=false;const pc=Math.round((x.kEff-1)*100);
     el.innerHTML='Strasi-Lernmodell: '+(x.flights||0)+' nachgerechnete Fahrten, '+(x.n||0)+' Abschnitte'+(x.use?' · Windkorrektur '+(pc>=0?'+':'')+pc+' %, '+(x.ddEff>=0?'+':'')+(+x.ddEff).toFixed(1)+'°'+(L.on?' (aktiv in allen Rechnungen)':own?' (nicht aktiv: eigene Korrektur aus «Nachrechnen» gilt)':' (ausgeschaltet)'):' · noch zu wenig Daten für eine Korrektur')+

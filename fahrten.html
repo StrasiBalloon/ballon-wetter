@@ -14,9 +14,10 @@ const col=s=>!s.ok||s.lv>=2?'#cf2e22':s.lv===1?'#e0a800':'#18864b',word=s=>!s.ok
 const sumTxt=s=>'<span class="dot" style="background:'+col(s)+'"></span><b>'+word(s)+'</b>'+(s.ok?' · '+s.dist+' km · '+hm(s.dur)+' · bis '+s.maxAlt+' m'+(s.end?' · Landung '+s.end.lat.toFixed(2)+'°N '+s.end.lon.toFixed(2)+'°E':''):'');
 const card=t=>{const past=t.t1<Date.now();return'<div class="trip"><h3>'+esc(t.title)+'</h3><div>'+sumTxt(t.sum)+'</div><div class="note">Start '+fDT(t.t0)+' · gespeichert '+fDT(t.created)+(t.last?' · zuletzt neu gerechnet '+fDT(t.last):t.arch||past?'':' · noch nicht neu gerechnet')+(t.note?' · '+esc(t.note):'')+'</div>'+
   (t.hist&&t.hist.length?'<ul class="hist">'+t.hist.slice().reverse().map(h=>'<li>'+fDT(h.at)+': '+h.ch.map(esc).join(' · ')+'</li>').join('')+'</ul>':'')+
-  '<div class="btns">'+'<a class="btn" href="/#trip='+t.id+'">Ansehen, neu rechnen, vergleichen</a>'+
+  '<div class="btns">'+'<a class="btn" href="/#trip='+t.id+'">Ansehen, neu rechnen, vergleichen</a>'+(TRK&&!t.arch?'<a class="btn" href="/#livestart='+t.id+'">▶ Fahrt starten</a>':'')+
   (t.arch?'':'<button class="sec" data-a="watch" data-on="'+(t.watch?0:1)+'" data-id="'+t.id+'">'+(t.watch?'Überwachung ausschalten':'Überwachung einschalten')+'</button>')+
   '<button class="sec" data-a="archive" data-on="'+(t.arch?0:1)+'" data-id="'+t.id+'">'+(t.arch?'Aus dem Archiv nehmen':'Ins Archiv legen')+'</button><button class="sec" data-a="del" data-id="'+t.id+'">Löschen</button></div></div>'};
+let TRK=false;fetch('/api/me',{cache:'no-store'}).then(r=>r.json()).then(m=>{if(m&&m.track&&!TRK){TRK=true;load()}}).catch(()=>{});
 async function load(){try{const r=await fetch('/api/trips',{cache:'no-store'});if(r.status===401){location.href='/login.html';return}const j=await r.json();if(!j.trips)return msg(j.reason||'Fehler');
   const a=j.trips.filter(t=>!t.arch),b=j.trips.filter(t=>t.arch);
   $('#act').innerHTML=a.length?a.map(card).join(''):'<p class="note">Noch keine. In der App eine Alpenüberquerung, Weitfahrt oder einen Eco Flight rechnen, eine Fahrt wählen und «Fahrt beobachten» antippen.</p>';

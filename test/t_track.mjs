@@ -1,7 +1,7 @@
 /* Live-Tracking «Fahrt verfolgen»: Berechtigung (nur TRACK_USERS), Ingest-Prüfung, Blöcke, Landeerkennung, Geräte-Token, Konto löschen.
    KV als Attrappe im Speicher (mit expirationTtl und Schreibzähler). Aufruf: node test/t_track.mjs */
 const R=new URL('..',import.meta.url).pathname;
-const A=await import(R+'lib/auth.js'),T=await import(R+'lib/track.js'),api=await import(R+'functions/api/track/index.js'),ing=await import(R+'functions/api/track/ingest.js'),me=await import(R+'functions/api/me.js'),mw=await import(R+'functions/_middleware.js');
+const A=await import(R+'lib/auth.js'),PS=await import(R+'lib/push.js'),pushApi=await import(R+'functions/api/track/push.js'),view=await import(R+'functions/api/track/view.js'),adm=await import(R+'functions/api/admin/users.js'),T=await import(R+'lib/track.js'),api=await import(R+'functions/api/track/index.js'),ing=await import(R+'functions/api/track/ingest.js'),me=await import(R+'functions/api/me.js'),mw=await import(R+'functions/_middleware.js');
 const store=new Map(),ttl=new Map();let writes=0;
 const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.type==='json'?JSON.parse(v):v)},put:async(k,v,o)=>{writes++;store.set(k,v);if(o&&o.expirationTtl)ttl.set(k,o.expirationTtl);else ttl.delete(k)},delete:async k=>{store.delete(k);ttl.delete(k)},
   list:async({prefix})=>({keys:[...store.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name})),list_complete:true})};
@@ -16,9 +16,10 @@ const post=async(b,c,e)=>{const r=await api.onRequestPost({request:rq('/api/trac
 const send=async(o,e)=>{const r=await ing.onRequestPost({request:rq('/api/track/ingest',o),env:e||env});return{st:r.status,j:await r.json()}};
 
 /* 1 Berechtigung */
-ok(A.trackOk(env,'david@strasmann.eu')&&A.trackOk(env,'Thomas@Example.ORG ')&&!A.trackOk(env,'fremd@example.org')&&!A.trackOk(env,''),'trackOk: beide Adressen (Gross-/Kleinschreibung egal), dritte nicht');
-ok(A.trackOk({TRACK_USERS:'a@b.ch, C@D.ch'},'c@d.ch')&&!A.trackOk({TRACK_USERS:'a@b.ch'},'david@strasmann.eu'),'TRACK_USERS ersetzt die Standardliste (ohne Einstellung gilt nur der Betreiber)');
-ok(A.trackOk({},'david@strasmann.eu')&&!A.trackOk({},'thomas@example.org'),'ohne TRACK_USERS gilt nur der Betreiber');
+ok(await A.trackOk(env,'david@strasmann.eu')&&await A.trackOk(env,'Thomas@Example.ORG ')&&!(await A.trackOk(env,'fremd@example.org'))&&!(await A.trackOk(env,'')),'trackOk: Startliste (Gross-/Kleinschreibung egal), dritte Adresse nicht');
+ok(A.trackOf({TRACK_USERS:'a@example.org, C@example.org'},'c@example.org',null)&&!A.trackOf({TRACK_USERS:'a@example.org'},'david@strasmann.eu',null),'TRACK_USERS ersetzt die Startliste');
+ok(A.trackOf({},'david@strasmann.eu',null)&&!A.trackOf({},'thomas@example.org',null),'ohne TRACK_USERS gilt nur der Betreiber');
+ok(A.trackOf({},'x@example.org',{track:true})&&!A.trackOf({},'david@strasmann.eu',{track:false})&&!A.trackOf(env,'fremd@example.org',{team:true}),'Haken u.track=true gibt Zugang, u.track=false schlägt die Startliste, Team allein nicht');
 let x=await get('',cT);ok(x.st===200&&Array.isArray(x.j.rides),'Thomas darf die Übersicht sehen');
 x=await get('',cD);ok(x.st===200,'David darf die Übersicht sehen');
 x=await get('',cX);ok(x.st===403&&x.j.reason==='Kein Zugang','Team-Konto: 403 «Kein Zugang»');
@@ -101,17 +102,103 @@ x=await send({cookie:cT,body:{ride:id2,points:[{lat:51.92,lon:7.62}]}});ok(x.st=
 x=await get('?ride='+id+'&plan=1',cT);ok(x.st===200&&x.j.trip&&x.j.trip.id==='abcd1234'&&x.j.trip.path,'Thomas liest die gespeicherte Planung des Sendenden (David) über die Live-Fahrt');
 x=await get('?ride='+id+'&plan=1',cX);ok(x.st===403,'Dritte: keine Planung');
 {const mk=n=>{const seg=[];for(let i=0;i<n;i++)seg.push([1200+i*10,now-3600e3+i*60000,30,28,90,85]);return{model:'strasi',seg,tot:{n,k:1.07,dd:5,ve:4.2,mae:5},bands:[{b:[1000,2000],n,k:1.07,dd:5,ve:4.2,mae:5}],mods:{icon_seamless:{n,k:1.05,dd:3,ve:3.1,mae:3},ecmwf_ifs025:{n,k:1.2,dd:20,ve:9.5,mae:20},gfs_seamless:{n,k:0.7,dd:-12,ve:12.2,mae:12},strasi:{n,k:1.07,dd:5,ve:4.2,mae:5},bogus:{n:3,ve:1}}}};
- x=await post({action:'create',title:'noch in der Luft'},cD);const id3=x.j.id;x=await post({action:'learn',id:id3,rec:mk(20)},cT);ok(x.st===409,'Lernen erst nach der Landung');
  x=await post({action:'learn',id,rec:mk(20)},cX);ok(x.st===403,'Dritte können kein Lernen auslösen');
- x=await post({action:'learn',id,rec:mk(20)},cT);const nk='nach:david@strasmann.eu:live'+id,rec=JSON.parse(store.get(nk)||'null');
- ok(x.j.ok&&x.j.n===20&&rec&&rec.src==='live'&&rec.email==='david@strasmann.eu'&&rec.tracks[0].seg.length===20&&rec.tracks[0].seg[0].length===6&&rec.mods.icon_seamless.ve===3.1&&!rec.mods.bogus,'Lerneintrag beim Sendenden (Format Nachrechnen + Kennzahlen je Modell, Unbekanntes verworfen)');
+ x=await post({action:'learn',id,rec:mk(20)},cT);ok(x.st===403,'nur der Sender schickt den Lerneintrag (eine Quelle je Fahrt)');
+ x=await post({action:'create',title:'noch in der Luft'},cD);const id3=x.j.id;x=await post({action:'learn',id:id3,rec:mk(8)},cD);ok(x.j.ok&&x.j.ver===1,'Strasi lernt schon während der Fahrt (Lerneintrag vor der Landung)');
+ x=await post({action:'learn',id,rec:mk(12)},cD);x=await post({action:'learn',id,rec:mk(20)},cD);const nk='nach:david@strasmann.eu:live'+id,rec=JSON.parse(store.get(nk)||'null');
+ ok(x.j.ok&&x.j.n===20&&x.j.ver===2&&rec&&rec.src==='live'&&rec.type==='weit'.replace('weit','hot')&&rec.tracks[0].seg.length===20&&rec.tracks[0].seg[0].length===6&&rec.mods.icon_seamless.ve===3.1&&!rec.mods.bogus,'Lerneintrag laufend aktualisiert: gleicher Schlüssel, Version 2, 20 Abschnitte (nicht 32), Kennzahlen je Modell');
  ok(!JSON.stringify(rec).includes('"la"')&&!JSON.stringify(rec).includes('lat'),'Lerneintrag enthält keine Positionen');
- x=await post({action:'learn',id,rec:mk(30)},cD);ok(x.j.ok&&x.j.already&&JSON.parse(store.get(nk)).tracks[0].seg.length===20,'zweites Lernen derselben Fahrt: nichts doppelt');
+ ok([...store.keys()].filter(k=>k.startsWith('nach:david@strasmann.eu:live'+id)).length===1,'je Fahrt genau ein Lerneintrag (nie addiert)');
+ x=await get('?ride='+id,cT);ok(x.j.ride.learn&&x.j.ride.learn.n===20&&x.j.ride.learn.ver===2,'Lernstand in der Ansicht');
  const {createRequire}=await import('node:module'),L=createRequire(import.meta.url)('../tools/learn.js');
  const sum=L.summarize([JSON.parse(store.get(nk)),{tracks:[{seg:[[800,1,20,20,10,10]]}]}],null,1);
  ok(sum.live===1&&sum.flights===2&&sum.mw.mods.icon_seamless.f>1&&sum.mw.mods.gfs_seamless.f<1&&sum.mw.mods.ecmwf_ifs025.f<1&&sum.mw.mods.strasi.f==null,'tools/learn.js: Modellgewichte aus der Live-Fahrt (ICON ×'+sum.mw.mods.icon_seamless.f+', ECMWF ×'+sum.mw.mods.ecmwf_ifs025.f+', GFS ×'+sum.mw.mods.gfs_seamless.f+')');
  ok(sum.mw.use===false,'eine Fahrt mit 20 Abschnitten: Gewichte noch nicht angewandt (zu wenig Daten)');
  const many=L.summarize([1,2,3].map(()=>JSON.parse(store.get(nk))),null,1);ok(many.mw.use===true&&many.mw.mods.icon_seamless.f>sum.mw.mods.icon_seamless.f,'mehr Fahrten → Gewichte angewandt und deutlicher (ICON ×'+many.mw.mods.icon_seamless.f+')')}
+
+/* 6c Verwaltung: Haken «Fahrt verfolgen» */
+{const ad=async b=>{const r=await adm.onRequestPost({request:rq('/api/admin/users',{body:b,h:{'cf-access-authenticated-user-email':'david@strasmann.eu'}}),env});return r.json()};
+ let y=await ad({email:'fremd@example.org',track:true});x=await get('',cX);ok(y.ok&&x.st===200,'Haken gesetzt: Drittkonto sieht die Fahrten');
+ const lg=[...store.keys()].filter(k=>k.startsWith('log:fremd@example.org:'));ok(lg.length>=1&&/Fahrt verfolgen freigegeben/.test(store.get(lg[lg.length-1])),'Protokoll: «Fahrt verfolgen freigegeben»');
+ y=await ad({email:'fremd@example.org',track:false});x=await get('',cX);ok(x.st===403,'Haken entfernt: wieder 403');
+ y=await ad({email:'thomas@example.org',track:false});x=await get('',cT);ok(x.st===403,'u.track=false schlägt die Startliste TRACK_USERS');
+ const gl=await(await adm.onRequestGet({env})).json(),th=gl.users.find(u=>u.email==='thomas@example.org');ok(th&&th.track===false&&th.trackSet===false&&th.trackList===true,'Verwaltung liefert Zustand des Hakens');
+ y=await ad({email:'thomas@example.org',track:true});x=await get('',cT);ok(x.st===200,'Haken wieder gesetzt');
+ const ah=(await import('node:fs')).readFileSync(R+'admin.html','utf8');ok(/data-track="/.test(ah)&&/Fahrt verfolgen \(Live-Tracking\)/.test(ah)&&/track:t\.checked/.test(ah),'admin.html: Checkbox «Fahrt verfolgen (Live-Tracking)» je Konto')}
+
+/* 6d Analyse des Senders, Ballonart, Ansichts-Link */
+{x=await post({action:'ana',id,ana:{at:1,models:{icon_seamless:{n:'ICON',e:{lat:47.4,lon:8.4}}},path:[{lat:46.99,lon:7.66,t:now,alt:600}]}},cT);ok(x.st===403,'Analyse nur vom Sender');
+ x=await post({action:'ana',id,ana:{note:'x@example.org'}},cD);ok(x.st===400,'Analyse mit Adresse abgelehnt');
+ x=await post({action:'ana',id,ana:{models:{icon_seamless:{n:'ICON',e:{lat:47.4,lon:8.4}}},src:{kind:'saved'},path:[{lat:46.99,lon:7.66,t:now,alt:600},{lat:47.1,lon:7.8,t:now+36e5,alt:900}]}},cD);const at=x.j.at;
+ ok(x.j.ok&&store.has('trka:'+id)&&!JSON.parse(store.get('trk:'+id)).ana,'Analyse im eigenen Schlüssel (überschreibt nie gleichzeitige Punkte)');
+ x=await get('?ride='+id,cT);ok(x.j.ride.ana&&x.j.ride.ana.models.icon_seamless&&x.j.ride.anaAt===at&&x.j.ride.type==='hot','Freigeschaltete sehen Analyse und Ballonart (Weitfahrt → Heissluft)');
+ x=await get('?ride='+id+'&since=999999&ana='+at,cT);ok(!x.j.ride.ana&&x.j.ride.anaAt===at,'unveränderte Analyse wird nicht nochmals geschickt');
+ const vg=async(k,ip)=>{const r=await view.onRequestGet({request:new Request(H+'/api/track/view'+(k&&k.q||''),{headers:Object.assign({'x-bm-view':k&&k.k||k||''},ip?{'cf-connecting-ip':ip}:{})}),env});return{st:r.status,j:await r.json(),h:r.headers}};
+ x=await vg('');ok(x.st===404,'Link ohne Schlüssel: 404');
+ x=await post({action:'view',id},cT);ok(x.st===403,'nur der Eigentümer erzeugt den Link');
+ x=await post({action:'view',id},cD);const key=x.j.key;ok(/^[a-f0-9]{16}\.[a-f0-9]{40}$/.test(key)&&!store.get('trk:'+id).includes(key.split('.')[1])&&x.j.ride.viewLink===true,'Link: 160-Bit-Schlüssel, gespeichert nur als Fingerabdruck');
+ let v=await vg(key);const vj=JSON.stringify(v.j);
+ ok(v.st===200&&v.j.ride.view&&v.j.pts.length>100&&v.j.ride.ana&&v.j.ride.plan&&v.j.ride.plan.length===11&&v.j.ride.type==='hot','Link zeigt dieselbe Ansicht mit allen Infos (Spur, Plan, Analyse)');
+ ok(!/@/.test(vj)&&!('ownerName' in v.j.ride)&&!('trip' in v.j.ride)&&!('mine' in v.j.ride)&&!('dev' in v.j.ride)&&!/Strasmann/.test(vj),'Link: keine Adressen, kein Kontoname, kein Verweis auf gespeicherte Fahrt');
+ ok(v.h.get('referrer-policy')==='no-referrer','Link-Abruf ohne Referrer');
+ v=await vg({k:key,q:'?since=99999'});ok(v.st===200&&v.j.pts.length===0,'Link: since liefert nur Neues');
+ v=await vg(key.slice(0,-1)+'0','5.5.5.5');ok(v.st===404,'falscher Schlüssel: 404');
+ for(let i=0;i<20;i++)await vg(id+'.'+'1'.repeat(40),'6.6.6.6');v=await vg(key,'6.6.6.6');ok(v.st===429,'nach 20 falschen Schlüsseln gebremst (auch für den richtigen)');
+ x=await post({action:'view',id},cD);const key2=x.j.key;v=await vg(key);const v2=await vg(key2);ok(v.st===404&&v2.st===200,'neuer Link macht den alten ungültig');
+ await post({action:'unview',id},cD);v=await vg(key2);ok(v.st===404,'widerrufener Link: 404');
+ x=await post({action:'view',id},cD);const key3=x.j.key;{const r=JSON.parse(store.get('trk:'+id));const keep=r.landed;r.landed={t:now-31*864e5,la:47,lo:7.6,a:600};await CACHE.put('trk:'+id,JSON.stringify(r));v=await vg(key3);ok(v.st===410,'abgelaufene Fahrt (30 Tage nach Landung): 410');r.landed=keep;await CACHE.put('trk:'+id,JSON.stringify(r))}
+ {const r=await mw.onRequest({request:new Request(H+'/api/track/view',{headers:{'x-bm-view':key3}}),env,next:async()=>new Response('WEITER')});ok(await r.text()==='WEITER','Türsteher lässt den Link-Abruf ohne Sitzung zum Endpunkt durch')}
+ const rt=JSON.parse((await import('node:fs')).readFileSync(R+'_routes.json','utf8'));ok(!rt.include.includes('/track.html')&&!rt.include.includes('/*'),'track.html und ihre Dateien laufen nicht durch den Türsteher (_routes.json)')}
+{x=await post({action:'create',title:'Gas',type:'gas'},cD);const g=x.j.ride;ok(g.type==='gas','Ballonart beim Starten wählbar (Gas)');
+ x=await post({action:'create',trip:'abcd1234'},cD);ok(x.j.ride.type==='hot','gespeicherte Weitfahrt → Heissluft');
+ const st=(n,dt)=>{const a=[];for(let i=0;i<n;i++)a.push({t:i*dt,la:47,lo:7.6,a:700});return a};
+ ok(T.detectLanding(st(20,10000),null,'hot')&&!T.detectLanding(st(20,10000),null,'gas')&&T.detectLanding(st(32,10000),null,'gas'),'Landeerkennung je Art: Heissluft nach 3 min, Gas erst nach 5 min Stillstand');
+ const r={status:'plan',seq:0,type:'gas'};const pp=[];for(let i=1;i<=40;i++)pp.push({seq:i,t:now-400000+i*10000,lat:47,lon:7.6,alt:500+i*2});T.ingest(r,pp,now);ok(!r.air,'Gas: 80 m Steigen gilt noch nicht als «in der Luft» (ab 100 m)');
+ const c=T.cleanPt({lat:47,lon:7,battery:83,fuel_pct:55,envelope_c:96,lidar_distance_m:4},now).p;ok(c.bat===83&&c.fu===55&&c.he===96&&c.g===4,'Bordwerte: Akku, Gasvorrat, Hüllentemperatur (LiDAR wird angenommen, nur nicht angezeigt)')}
+{const r=JSON.parse(store.get('trk:'+id));const keep=r.last;r.last=Object.assign({},keep,{t:Date.now()-10*60000});await CACHE.put('trk:'+id,JSON.stringify(r));x=await get('?live=1',cT);const n0=x.j.live;r.status='live';r.last=Object.assign({},keep,{t:Date.now()-60000});await CACHE.put('trk:'+id,JSON.stringify(r));
+ x=await get('?live=1',cT);ok(x.j.live===n0+1,'Live-Zähler für den roten Reiter: an ('+x.j.live+')');r.last.t=Date.now()-10*60000;await CACHE.put('trk:'+id,JSON.stringify(r));x=await get('?live=1',cT);ok(x.j.live===n0,'Live-Zähler: aus, wenn die Spur älter als 3 min ist');
+ x=await get('?live=1',cX);ok(x.st===403,'Live-Zähler nur mit Zugang');r.last=keep;await CACHE.put('trk:'+id,JSON.stringify(r))}
+
+/* 6e Benachrichtigung «Freund ist live» (Web Push) */
+{const v=await PS.encrypt('When I grow up, I want to be a watermelon',{keys:{p256dh:'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',auth:'BTBZMqHH6r4Tts7J_aSIgg'}},{salt:'DGv6ra1nlYgDCS1FRnbzlw',asPub:'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8',asPriv:'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'});
+ ok(PS.b64u(v)==='DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN','Verschlüsselung aes128gcm = Testvektor RFC 8291 (Anhang A)');
+ const kp=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']),pub=Buffer.from(await crypto.subtle.exportKey('raw',kp.publicKey)).toString('base64url'),d=(await crypto.subtle.exportKey('jwk',kp.privateKey)).d;
+ const envP={CACHE,TRACK_USERS:env.TRACK_USERS,VAPID_PUBLIC:pub,VAPID_PRIVATE:d,VAPID_SUBJECT:'mailto:noreply@example.org'};
+ const va=await PS.vapid('https://push.example.org/send/abc',envP),m=/^vapid t=([^.]+)\.([^.]+)\.([^,]+), k=(.+)$/.exec(va),cl=JSON.parse(Buffer.from(m[2],'base64url'));
+ ok(m&&m[4]===pub&&cl.aud==='https://push.example.org'&&cl.exp>Date.now()/1000&&await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},kp.publicKey,Buffer.from(m[3],'base64url'),new TextEncoder().encode(m[1]+'.'+m[2])),'VAPID-JWT (ES256) gültig signiert, Audience = Push-Dienst');
+ /* Empfänger-Gerät simulieren: eigener Schlüssel, Nachricht wieder entschlüsseln */
+ const ua=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveBits']),uaPub=Buffer.from(await crypto.subtle.exportKey('raw',ua.publicKey)).toString('base64url'),auth=Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url');
+ const pq=(c,b)=>pushApi.onRequestPost({request:rq('/api/track/push',{cookie:c,body:b}),env:envP}).then(async r=>({st:r.status,j:await r.json()})),pg=c=>pushApi.onRequestGet({request:rq('/api/track/push',{cookie:c}),env:envP}).then(async r=>({st:r.status,j:await r.json()}));
+ let y=await pq(cX,{action:'sub',sub:{}});ok(y.st===403,'Push nur für freigeschaltete Konten');
+ y=await pq(cT,{action:'sub',sub:{endpoint:'http://x',keys:{}}});ok(y.st===400,'ungültiges Abo abgelehnt');
+ for(let i=0;i<6;i++)y=await pq(cT,{action:'sub',sub:{endpoint:'https://push.example.org/send/t'+i,keys:{p256dh:uaPub,auth}}});ok(y.j.subs===5,'höchstens 5 Geräte je Konto');
+ y=await pq(cT,{action:'unsub',endpoint:'https://push.example.org/send/t5'});ok(y.j.subs===4,'Gerät abmelden');
+ let g=await pg(cT);ok(g.j.ready&&g.j.pub===pub&&g.j.people.length>=1&&!/@/.test(JSON.stringify(g.j.people))&&g.j.people.some(p=>p.name==='V D.'),'Auswahl der Personen nur mit Vorname und Initial, ohne Adressen');
+ const did=g.j.people.find(p=>p.name==='V D.').id;y=await pq(cT,{action:'follow',id:did,on:true});const tu=JSON.parse(store.get('u:thomas@example.org')),du=JSON.parse(store.get('u:david@strasmann.eu'));
+ ok(y.j.ok&&tu.follow.includes('david@strasmann.eu')&&!(du.follow||[]).length,'Freundschaft einseitig: Thomas folgt David, David folgt niemandem');
+ /* Live-Start von David → Push an Thomas' Geräte (Push-Dienst als Attrappe, die die Nachricht wirklich entschlüsselt) */
+ const FA=globalThis.fetch,sent=[];let dead='';globalThis.fetch=async(u,o)=>{u=String(u);if(u.startsWith('https://push.example.org/')){sent.push({u,o});return new Response('',{status:u===dead?410:201})}return FA(u,o)};
+ const dec=async body=>{const b=new Uint8Array(body),salt=b.slice(0,16),asPub=b.slice(21,86),ct=b.slice(86),asK=await crypto.subtle.importKey('raw',asPub,{name:'ECDH',namedCurve:'P-256'},false,[]),ecdh=new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH',public:asK},ua.privateKey,256));
+   const H=async(k,dt)=>new Uint8Array(await crypto.subtle.sign('HMAC',await crypto.subtle.importKey('raw',k,{name:'HMAC',hash:'SHA-256'},false,['sign']),dt)),te=new TextEncoder(),c=(...a)=>new Uint8Array(a.flatMap(x=>[...x]));
+   const ikm=await H(await H(Buffer.from(auth,'base64url'),ecdh),c(te.encode('WebPush: info\0'),Buffer.from(uaPub,'base64url'),asPub,[1])),prk=await H(salt,ikm),cek=(await H(prk,c(te.encode('Content-Encoding: aes128gcm\0'),[1]))).slice(0,16),nonce=(await H(prk,c(te.encode('Content-Encoding: nonce\0'),[1]))).slice(0,12);
+   const pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:nonce},await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['decrypt']),ct));return JSON.parse(new TextDecoder().decode(pt.slice(0,pt.lastIndexOf(2))))};
+ const start=async(title,c)=>{const z=await api.onRequestPost({request:rq('/api/track',{cookie:c||cD,body:{action:'create',title,type:'gas'}}),env:envP});const zid=(await z.json()).id;await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:c||cD,body:{ride:zid,points:[{lat:51.9,lon:7.6,alt:400}]}}),env:envP});return zid};
+ await CACHE.delete('pushlast:david@strasmann.eu');const z1=await start('Gasfahrt Test');ok(sent.length===4&&sent.every(x=>x.o.headers['content-encoding']==='aes128gcm'&&/^vapid t=/.test(x.o.headers.authorization)),'erste Position → Push an alle 4 Geräte des Freundes');
+ const msg=await dec(sent[0].o.body);ok(msg.title==='V D. ist live (Gas)'&&msg.url==='/track#ride='+z1&&!/\d+\.\d{3}/.test(JSON.stringify(msg)),'Nachricht (entschlüsselt): «V D. ist live (Gas)», öffnet /track#ride=…, keine Position');
+ sent.length=0;await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:z1,points:[{lat:51.901,lon:7.601,alt:420,timestamp:Date.now()+1000}]}}),env:envP});ok(sent.length===0,'weitere Punkte: keine weitere Nachricht');
+ await start('Neustart');ok(sent.length===0,'Neustart innert 30 min: keine Nachricht');
+ await api.onRequestPost({request:rq('/api/track',{cookie:cD,body:{action:'end',id:z1}}),env:envP});ok(sent.length===0,'Fahrtende: keine Nachricht');
+ await CACHE.delete('pushlast:david@strasmann.eu');dead='https://push.example.org/send/t1';await start('Später');ok(sent.length===4&&JSON.parse(store.get('push:thomas@example.org')).length===3,'totes Abo (410) wird entfernt');
+ y=await pq(cT,{action:'test'});ok(y.st===200&&y.j.ok,'Testnachricht an die eigenen Geräte');
+ /* ohne Schlüssel: kein Absturz, klare Meldung, auf Wunsch E-Mail */
+ const env0={CACHE,TRACK_USERS:env.TRACK_USERS,RESEND_KEY:'x',MAIL_FROM:'noreply@example.org'},mails=[];globalThis.fetch=async(u,o)=>{if(String(u).includes('resend'))mails.push(JSON.parse(o.body));return new Response('{}',{status:200})};
+ const r0=await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'test'}}),env:env0});ok(r0.status===503&&/noch nicht eingerichtet/.test((await r0.json()).reason),'ohne VAPID-Schlüssel: «Push noch nicht eingerichtet», kein Absturz');
+ await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'mail',on:true}}),env:env0});await CACHE.delete('pushlast:david@strasmann.eu');
+ const z2=await api.onRequestPost({request:rq('/api/track',{cookie:cD,body:{action:'create',title:'Mail',type:'hot'}}),env:env0}),zid2=(await z2.json()).id,r1=await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:zid2,points:[{lat:47,lon:7.6,alt:600}]}}),env:env0});
+ ok(r1.status===200&&mails.length===1&&mails[0].to[0]==='thomas@example.org'&&/V D\. ist live \(Heissluft\)/.test(mails[0].subject),'ohne Push: E-Mail an Freunde, die das gewählt haben');
+ globalThis.fetch=FA;
+ const pq2=await pushApi.onRequestGet({request:rq('/api/track/push',{cookie:cX}),env:envP});ok(pq2.status===403,'Personenliste nur mit Zugang');
+ const vj=(await import('node:fs')).readFileSync(R+'tools/vapid.js','utf8');ok(/process\.env\.CI/.test(vj)&&!/VAPID_PRIVATE=[A-Za-z0-9_-]{20}/.test(vj),'tools/vapid.js gibt Schlüssel nur lokal aus, enthält selbst keine')}
 
 /* 7 Archiv, Löschen, Konto löschen */
 x=await post({action:'arch',id,on:true},cD);ok(!ttl.has('trk:'+id)&&!ttl.has('trkb:'+id+':0'),'archiviert: Fahrt und Blöcke ohne Ablauf');

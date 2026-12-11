@@ -375,6 +375,7 @@ class VMap{
         if(s>=700)labs.push({t:Math.round(w)+(g!=null?'|'+Math.round(g):'')+(s>=2500?' '+st.name:''),x:x+9,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}}
     for(const m of this.ov.marks||[]){if(m.kind==='hl'?!WX:!LON('mark'))continue;const x=this.X(m.lon),y=this.Y(m.lat);
       if(m.kind==='hl'){const c=m.hl==='H'?'#1f5fbf':'#c0392b';cx.font='800 26px system-ui,sans-serif';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle=dk?'rgba(0,0,0,.75)':'rgba(255,255,255,.9)';cx.strokeText(m.hl,x,y+9);cx.fillStyle=c;cx.fillText(m.hl,x,y+9);cx.font='700 12px system-ui,sans-serif';cx.strokeText(m.label,x,y+24);cx.fillText(m.label,x,y+24);cx.textAlign='left';continue}
+      if((m.kind==='hot'||m.kind==='gas')&&balloonDraw(cx,x,y,m.kind,m.color)){labs.push({t:m.label,x:x+15,y:y-14,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true});continue}
       cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
       labs.push({t:m.label,x:x+11,y:y+4,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true})}
     if(this.mark){const x=this.X(this.mark.lon),y=this.Y(this.mark.lat);cx.strokeStyle=dk?'#fff':'#000';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-7,y);cx.lineTo(x+7,y);cx.moveTo(x,y-7);cx.lineTo(x,y+7);cx.stroke()}
@@ -421,5 +422,17 @@ function boundsOf(pts,minHalf,pad){let a=90,b=-90,c=180,d=-180;for(const p of pt
 MD.setLand=function(j){try{const ny=j.ny,nx=j.nx,y0=my(j.lat0),y1=my(j.lat0+ny*j.d),H=Math.round(ny*1.4),cv=document.createElement('canvas');cv.width=nx;cv.height=H;const c=cv.getContext('2d'),img=c.createImageData(nx,H),rows=window.FAR&&window.FAR.LAND.rows;if(!rows)return;
   for(let y=0;y<H;y++){const lat=imy(y1-(y+0.5)*(y1-y0)/H),r=Math.floor((lat-j.lat0)/j.d);if(r<0||r>=ny)continue;const row=rows[r];for(let x=0;x<nx;x++)if(!row[x]){const o=(y*nx+x)*4;img.data[o]=150;img.data[o+1]=190;img.data[o+2]=225;img.data[o+3]=255}}
   c.putImageData(img,0,0);MD.landImg={cv,lon0:j.lon0,lon1:j.lon0+nx*j.d,y0,y1};MD.redraw()}catch(e){}};
+/* Live-Position als kleines Ballonsymbol (eigene Zeichnung, Farben des Balloon Manager): Heissluft = Tropfenhülle mit Bahnen und Korb,
+   Gas = Kugelhülle mit Netz und Gondel. Box 36×40, die Spitze unten (18,40) liegt auf der Position. */
+const BALLOON={hot:{env:'M18 2C27 2 32 9 32 16C32 23 26 27 22 31H14C10 27 4 23 4 16C4 9 9 2 18 2Z',gore:'M18 2C14 8 13 20 15 31M18 2C22 8 23 20 21 31M8 10C9 19 11 25 14 31M28 10C27 19 25 25 22 31',rope:'M14 31L15 34M22 31L21 34',bask:'M14.5 34H21.5V38H14.5Z'},
+  gas:{env:'M18 2A13 13 0 1 1 17.99 2Z',gore:'M7 9C12 13 24 13 29 9M5.5 18C12 21 24 21 30.5 18',rope:'M8 24L15.5 33M28 24L20.5 33M18 28V33',bask:'M14.5 33H21.5V37H14.5Z'}};
+const BTIP='M15.5 38L18 40.5L20.5 38Z';
+function balloonSvg(type,px){const b=BALLOON[type==='gas'?'gas':'hot'],h=px||34;return'<svg class="bm-balloon bm-'+(type==='gas'?'gas':'hot')+'" viewBox="0 0 36 41" width="'+Math.round(h*36/41)+'" height="'+h+'" aria-label="'+(type==='gas'?'Gasballon':'Heissluftballon')+'"><g stroke="#fff" stroke-width="3.2" fill="none" stroke-linejoin="round"><path d="'+b.env+'"/><path d="'+b.bask+'"/></g><path d="'+b.env+'" fill="#008bd2" stroke="#003a75" stroke-width="1"/><path d="'+b.gore+'" fill="none" stroke="#fff" stroke-width="1.1" opacity=".9"/><path d="'+b.rope+'" stroke="#003a75" stroke-width="1"/><path d="'+b.bask+'" fill="#7a4b22" stroke="#3d2410" stroke-width=".8"/><path d="'+BTIP+'" fill="#003a75"/></svg>'}
+function balloonDraw(cx,x,y,type,col){if(typeof Path2D!=='function')return false;const b=BALLOON[type==='gas'?'gas':'hot'],sc=0.85;MD.balloonN=(MD.balloonN||0)+1;MD.balloonLast=type;
+  cx.save();cx.translate(x-18*sc,y-40.5*sc);cx.scale(sc,sc);const E=new Path2D(b.env),K=new Path2D(b.bask);cx.lineJoin='round';
+  cx.strokeStyle='rgba(255,255,255,.95)';cx.lineWidth=3.2;cx.stroke(E);cx.stroke(K);cx.fillStyle=col||'#008bd2';cx.fill(E);cx.strokeStyle='#003a75';cx.lineWidth=1;cx.stroke(E);
+  cx.strokeStyle='rgba(255,255,255,.9)';cx.lineWidth=1.1;cx.stroke(new Path2D(b.gore));cx.strokeStyle='#003a75';cx.lineWidth=1;cx.stroke(new Path2D(b.rope));
+  cx.fillStyle='#7a4b22';cx.fill(K);cx.strokeStyle='#3d2410';cx.lineWidth=0.8;cx.stroke(K);cx.fillStyle='#003a75';cx.fill(new Path2D(BTIP));cx.restore();return true}
+MD.balloonSvg=balloonSvg;MD.balloonDraw=balloonDraw;MD.BALLOON=BALLOON;
 window.VMap=VMap;window.MapData=MD;window.boundsOf=boundsOf;window.inCH=inCH;
 })();
