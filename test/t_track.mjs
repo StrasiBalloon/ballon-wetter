@@ -5,10 +5,10 @@ const A=await import(R+'lib/auth.js'),T=await import(R+'lib/track.js'),api=await
 const store=new Map(),ttl=new Map();let writes=0;
 const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.type==='json'?JSON.parse(v):v)},put:async(k,v,o)=>{writes++;store.set(k,v);if(o&&o.expirationTtl)ttl.set(k,o.expirationTtl);else ttl.delete(k)},delete:async k=>{store.delete(k);ttl.delete(k)},
   list:async({prefix})=>({keys:[...store.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name})),list_complete:true})};
-const env={CACHE};let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
+const env={CACHE,TRACK_USERS:'david@strasmann.eu,thomas@example.org'};let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 const H='https://dev.balloonmanager.com';
 async function user(email,extra){const u=Object.assign({email,vorname:'V',name:email.split('@')[0],pv:0,ver:true},extra||{});await CACHE.put('u:'+email,JSON.stringify(u));return(await A.makeCookie(env,u)).split(';')[0]}
-const cT=await user('thomas.burkhalter@bluewin.ch'),cD=await user('david@strasmann.eu'),cX=await user('fremd@example.org',{team:true}),cA=await user('admin2@example.org');
+const cT=await user('thomas@example.org'),cD=await user('david@strasmann.eu'),cX=await user('fremd@example.org',{team:true}),cA=await user('admin2@example.org');
 const env2={CACHE,ADMIN:'david@strasmann.eu,admin2@example.org'};
 const rq=(path,o={})=>new Request(H+path,{method:o.body!==undefined||o.raw!==undefined?'POST':'GET',headers:Object.assign({'content-type':o.ct||'application/json'},o.cookie?{cookie:o.cookie}:{},o.h||{}),body:o.raw!==undefined?o.raw:o.body!==undefined?JSON.stringify(o.body):undefined});
 const get=async(q,c,e)=>{const r=await api.onRequestGet({request:rq('/api/track'+q,{cookie:c}),env:e||env});return{st:r.status,j:await r.json()}};
@@ -16,8 +16,9 @@ const post=async(b,c,e)=>{const r=await api.onRequestPost({request:rq('/api/trac
 const send=async(o,e)=>{const r=await ing.onRequestPost({request:rq('/api/track/ingest',o),env:e||env});return{st:r.status,j:await r.json()}};
 
 /* 1 Berechtigung */
-ok(A.trackOk(env,'david@strasmann.eu')&&A.trackOk(env,'Thomas.Burkhalter@Bluewin.CH ')&&!A.trackOk(env,'fremd@example.org')&&!A.trackOk(env,''),'trackOk: beide Adressen (Gross-/Kleinschreibung egal), dritte nicht');
-ok(A.trackOk({TRACK_USERS:'a@b.ch, C@D.ch'},'c@d.ch')&&!A.trackOk({TRACK_USERS:'a@b.ch'},'david@strasmann.eu'),'TRACK_USERS ersetzt die Standardliste');
+ok(A.trackOk(env,'david@strasmann.eu')&&A.trackOk(env,'Thomas@Example.ORG ')&&!A.trackOk(env,'fremd@example.org')&&!A.trackOk(env,''),'trackOk: beide Adressen (Gross-/Kleinschreibung egal), dritte nicht');
+ok(A.trackOk({TRACK_USERS:'a@b.ch, C@D.ch'},'c@d.ch')&&!A.trackOk({TRACK_USERS:'a@b.ch'},'david@strasmann.eu'),'TRACK_USERS ersetzt die Standardliste (ohne Einstellung gilt nur der Betreiber)');
+ok(A.trackOk({},'david@strasmann.eu')&&!A.trackOk({},'thomas@example.org'),'ohne TRACK_USERS gilt nur der Betreiber');
 let x=await get('',cT);ok(x.st===200&&Array.isArray(x.j.rides),'Thomas darf die Übersicht sehen');
 x=await get('',cD);ok(x.st===200,'David darf die Übersicht sehen');
 x=await get('',cX);ok(x.st===403&&x.j.reason==='Kein Zugang','Team-Konto: 403 «Kein Zugang»');
