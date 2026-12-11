@@ -102,9 +102,9 @@ const LIC={air:'<path d="M4 18 12 4l8 14z" fill="none" stroke="currentColor" str
   stn:'<path d="M12 21V8M12 8l6 2-6 2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="21" r="1.5" fill="currentColor"/>',wx:'<path d="M6 16h11a4 4 0 0 0 0-8 5 5 0 0 0-9.500-1.500A4 4 0 0 0 6 16z" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   relief:'<path d="M2 19 9 8l4 6 3-4 6 9z" fill="none" stroke="currentColor" stroke-width="1.8"/>',land:'<path d="M12 3 6 13h4l-3 5h10l-3-5h4z" fill="none" stroke="currentColor" stroke-width="1.6"/>',water:'<path d="M3 9c3-3 6 3 9 0s6 3 9 0M3 15c3-3 6 3 9 0s6 3 9 0" fill="none" stroke="currentColor" stroke-width="1.8"/>',
   road:'<path d="M9 3 6 21M15 3l3 18M12 5v3M12 11v3M12 17v3" fill="none" stroke="currentColor" stroke-width="1.8"/>',rail:'<path d="M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8" fill="none" stroke="currentColor" stroke-width="1.6"/>',power:'<path d="M12 3 7 21M12 3l5 18M8 9h8M6 15h12" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 2l-3 5h3l-2 4" fill="none" stroke="currentColor" stroke-width="1.2"/>',
-  border:'<path d="M3 12h3M9 12h2M14 12h3M20 12h1" stroke="currentColor" stroke-width="2.2"/>',grid:'<path d="M3 8h18M3 16h18M8 3v18M16 3v18" stroke="currentColor" stroke-width="1.3"/>'};
+  border:'<path d="M3 12h3M9 12h2M14 12h3M20 12h1" stroke="currentColor" stroke-width="2.2"/>',nofly:'<path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2"/><path d="M4 20 20 4" stroke="currentColor" stroke-width="1.8"/>',grid:'<path d="M3 8h18M3 16h18M8 3v18M16 3v18" stroke="currentColor" stroke-width="1.3"/>'};
 const LDEF=[['air','Lufträume','Kontrollzonen, Sperr- und Gefahrengebiete (openAIP)'],['route','Fahrwege','Berechnete Trajektorien und Spuren'],['mark','Punkte','Startplätze, Landungen und Markierungen'],['stn','Messstationen','Wind an den Messstationen'],['wx','Wetter-Ebenen','Radar, Wolken, Windpfeile, Isobaren und Farbflächen'],
-  ['relief','Relief','Schummerung des Geländes'],['land','Siedlung & Wald','Siedlungen, Wald, Gletscher, Gebäude'],['water','Gewässer','Seen und Flüsse'],['road','Strassen','Autobahn bis Feldweg'],['rail','Bahn','Eisenbahnlinien'],['power','Stromleitungen','Hochspannungs- und Mittelspannungsleitungen'],['border','Landesgrenzen','Staatsgrenzen'],['grid','Gitternetz','Längen- und Breitengrade']];
+  ['relief','Relief','Schummerung des Geländes'],['land','Siedlung & Wald','Siedlungen, Wald, Gletscher, Gebäude'],['water','Gewässer','Seen und Flüsse'],['road','Strassen','Autobahn bis Feldweg'],['rail','Bahn','Eisenbahnlinien'],['power','Stromleitungen','Hochspannungs- und Mittelspannungsleitungen'],['border','Landesgrenzen','Staatsgrenzen'],['nofly','Red PZ','Gordon-Bennett-Sperrgebiet (Fläche und Grenzlinien, nur Gasballon-Karte)'],['grid','Gitternetz','Längen- und Breitengrade']];
 MD.lay=(()=>{try{return JSON.parse(localStorage.getItem('bwLay')||'{}')||{}}catch(e){return{}}})();
 const LON=k=>MD.lay[k]!==false;
 MD.setLay=(k,on)=>{MD.lay[k]=!!on;try{localStorage.setItem('bwLay',JSON.stringify(MD.lay))}catch(e){}MD.maps.forEach(m=>{m._reliefKey='';m._layUi&&m._layUi()});MD.redraw()};
@@ -154,7 +154,7 @@ class VMap{
   _layUi(){const pn=this._lay;if(!pn||pn.hidden)return;const row=(attr,on,ic,lab,tip)=>'<label class="vm-lr" title="'+tip.replace(/"/g,'&quot;')+'"><svg viewBox="0 0 24 24" aria-hidden="true">'+ic+'</svg><span><b>'+lab+'</b><small>'+tip+'</small></span><input type="checkbox" '+attr+(on?' checked':'')+'><i></i></label>';
     let h='<div class="vm-lh">Ebenen<button type="button" class="vm-lc" aria-label="schliessen">×</button></div>';
     if(this._extra.length)h+='<div class="vm-lg">Wetter</div>'+this._extra.map((it,i)=>row('data-lx="'+i+'"',!!it.get(),it.icon||LIC.wx,it.label,it.tip||'')).join('');
-    h+='<div class="vm-lg">Karte</div>'+LDEF.filter(d=>!(d[0]==='wx'&&this._extra.length)).map(d=>row('data-lk="'+d[0]+'"',LON(d[0]),LIC[d[0]]||'',d[1],d[2])).join('');
+    h+='<div class="vm-lg">Karte</div>'+LDEF.filter(d=>!(d[0]==='wx'&&this._extra.length)&&(d[0]!=='nofly'||this.nofly)).map(d=>row('data-lk="'+d[0]+'"',LON(d[0]),LIC[d[0]]||'',d[1],d[2])).join('');
     pn.innerHTML=h;pn.querySelector('.vm-lc').onclick=e=>{e.stopPropagation();pn.hidden=true;const lb=this.host.querySelector('.vm-layb');if(lb)lb.setAttribute('aria-expanded','false')}}
   setOverlay(ov,bounds,fitKey){if(ov&&window.BWT&&window.BWI&&window.BWI.lang!=='de'){for(const l of ov.lines||[])if(l.label&&!l.__t){l.label=window.BWT(l.label);l.__t=1}for(const k of ov.marks||[])if(k.label&&!k.__t){k.label=window.BWT(k.label);k.__t=1}}
     this.ov=ov||{lines:[],marks:[]};
@@ -340,6 +340,14 @@ class VMap{
         while(kt>=10){cx.beginPath();cx.moveTo(0,yy);cx.lineTo(9,yy-3.5);cx.stroke();yy+=3.6;kt-=10}
         if(kt>=5){if(yy===-Ln)yy+=3.6;cx.beginPath();cx.moveTo(0,yy);cx.lineTo(4.8,yy-1.9);cx.stroke()}
         cx.restore()}}
+    /* Red PZ (Gordon Bennett): ganze Sperrfläche und Grenzlinien, als Ebene ein- und ausblendbar (nur Karten mit this.nofly) */
+    if(this.nofly&&LON('nofly')){const N=this.nofly,d=N.d||0.025;cx.save();cx.fillStyle=dk?'rgba(255,90,90,.20)':'rgba(208,2,27,.13)';
+      for(let r=0;r<N.rows.length;r++){const row=N.rows[r];if(!row||!row.length)continue;const la0=N.lat0+r*d,y1=this.Y(la0),y0=this.Y(la0+d);if(y1<-4||y0>H+4)continue;
+        for(const iv of row){const x0=this.X(iv[0]),x1=this.X(iv[1]);if(x1<-4||x0>W+4)continue;const a=Math.max(-4,x0),b=Math.min(W+4,x1);cx.fillRect(a,y0-0.5,Math.max(1,b-a),Math.max(1,y1-y0)+1)}}
+      cx.strokeStyle='#d0021b';cx.lineWidth=2.6;cx.setLineDash([9,5]);cx.lineJoin='round';
+      for(const L of[N.east,N.kal]){if(!L||L.length<2)continue;cx.beginPath();L.forEach((q,i)=>{const x=this.X(q[1]),y=this.Y(q[0]);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke()}
+      cx.setLineDash([]);cx.restore();
+      const q0=N.east&&N.east[0];if(q0)labs.push({t:'Red PZ',x:this.X(q0[1])+7,y:this.Y(q0[0])-5,p:2,col:'#d0021b',font:'700 12px system-ui,sans-serif',left:true})}
     for(const l of this.ov.lines||[]){const p=l.pts;if(!p||p.length<2)continue;if(l.iso?!WX:!LON('route'))continue;const w=l.width||3;
       if(l.iso){cx.beginPath();p.forEach((q,i)=>{const x=this.X(q.lon),y=this.Y(q.lat);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.strokeStyle=l.color;cx.globalAlpha=dk?0.95:0.8;cx.lineWidth=l.width||1.1;cx.lineJoin='round';cx.stroke();cx.globalAlpha=1;
         if(l.isoLabel){let last=-130,acc=0;for(let i=1;i<p.length;i++){const x=this.X(p[i].lon),y=this.Y(p[i].lat);acc+=Math.hypot(x-this.X(p[i-1].lon),y-this.Y(p[i-1].lat));if(acc-last>260&&x>30&&x<W-30&&y>16&&y<H-16){last=acc;labs.push({t:l.isoLabel,x,y:y+4,p:1,center:true,col:l.color,font:'700 11px system-ui,sans-serif'})}}}

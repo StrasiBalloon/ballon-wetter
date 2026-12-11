@@ -30,8 +30,8 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   const cp=E.capPlan([1000,3000,5000,5000,2000],4000),rs=E.resize([1000,2000,3000],5),rs2=E.resize([1000,2000,3000],2);
   ok(cp.join()==='1000,3000,4000,4000,2000'&&rs.join()==='1000,2000,3000,3000,3000'&&rs2.join()==='1000,2000','Höhenregler setzt das Plateau, Dauerregler kürzt/verlängert');
   // 5) Oberfläche: Kasten, Bereich, Knöpfe, Neuberechnung, Übernehmen
-  const html=E.box(R,F,'#a-detail',{idx:St.idx,ceil:6000});
-  ok(/Fahrt anpassen/.test(html)&&/data-edh/.test(html)&&/data-edd/.test(html)&&/data-edstep="-300"/.test(html)&&/data-edfrom/.test(html)&&/data-edto/.test(html),'Kasten mit Reglern, Bereich und Knöpfen');
+  const html=E.section(R,F,'#a-detail',{idx:St.idx,ceil:6000,wx:null,air:[],xl:'',xlc:''});
+  ok(/Vertikalprofil · Fahrt anpassen/.test(html)&&/<svg[^>]*aria-label="Vertikalprofil der Fahrt"/.test(html)&&/data-slot="0"/.test(html)&&!/Höhenprofil/.test(html)&&/data-edh/.test(html)&&/data-edd/.test(html)&&/data-edstep="-300"/.test(html)&&/data-edfrom/.test(html)&&/data-edto/.test(html),'ein Vertikalprofil mit Reglern, Bereich und Knöpfen (kein eigenes Höhenprofil mehr)');
   E.mount('#a-detail');const $=s=>document.querySelector(s),id='#ed-a-detail',el=$(id),fire=(t,ev)=>(el._h[t]||[]).forEach(f=>f(ev)),tgt=d=>({dataset:d,value:d.v,closest(){return this}});
   const st=E.ED['#a-detail'],base=Math.max(...st.plan.alts);
   ok(/<svg/.test($(id+'-chart').innerHTML)&&/Fahrt unverändert/.test($(id+'-res').innerHTML)&&/data-edz="0"/.test($(id+'-tab').innerHTML),'Profil, Tabelle und Ergebnis gezeichnet (unverändert)');
@@ -44,14 +44,20 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   st.base=st.plan.alts.slice();fire('input',{target:tgt({edh:'',v:'4500'})});ok(Math.max(...st.plan.alts)===4500,'Höhenregler 4500 m: höchste Abschnitte auf 4500 m');
   await new Promise(r=>setTimeout(r,400));ok(/Angepasste Fahrt/.test($(id+'-res').innerHTML)&&st.res.pts.length>5,'Regler rechnen die Bahn neu');
   // Ziehen im Profil: Abschnitt 6 wird per Zeigerbewegung auf eine Höhe gesetzt
-  const svg={getBoundingClientRect:()=>({left:0,top:0,width:900,height:250}),setPointerCapture(){}};st.from=st.to=0;
+  const G=st.geo,svg={getBoundingClientRect:()=>({left:0,top:0,width:G.Wd,height:G.Hh}),setPointerCapture(){}};st.from=st.to=0;
   const cl=()=>({closest:s=>/svg/.test(s)?svg:null});
-  fire('pointerdown',{target:cl(),clientX:50+(900-60)*(6.5/st.plan.alts.length),clientY:100,pointerId:1});ok(st.from===6&&st.to===6,'Zeiger auf Profil wählt den Abschnitt');
-  fire('pointermove',{target:cl(),clientX:300,clientY:60});const z6=st.plan.alts[6];fire('pointerup',{});ok(z6>0&&z6%50===0&&z6!==4500,'Ziehen im Profil setzt die Höhe des Abschnitts ('+z6+' m)');
+  fire('pointerdown',{target:cl(),clientX:G.L+G.pw*(6.5*st.plan.slot/36e5/G.hrs),clientY:G.Tp+G.ph*0.4,pointerId:1});ok(st.from===6&&st.to===6,'Zeiger auf Profil wählt den Abschnitt');
+  fire('pointermove',{target:cl(),clientX:300,clientY:G.Tp+G.ph*0.2});const z6=st.plan.alts[6];fire('pointerup',{});ok(z6>0&&z6%50===0&&z6!==4500,'Ziehen im Profil setzt die Höhe des Abschnitts ('+z6+' m)');
   // Übernehmen: neue Fahrt an routeDetail
   let got=null;const orig=globalThis.BWF.routeDetail;globalThis.BWF.routeDetail=(R2,sel)=>{got={R2,sel}};
   fire('click',{target:tgt({edapply:''})});globalThis.BWF.routeDetail=orig;
   ok(got&&got.sel==='#a-detail'&&/angepasst$/.test(got.R2.title)&&got.R2.path.length>5&&got.R2.path[got.R2.path.length-1].desc&&got.R2.key!==R.key&&got.R2.F===F&&got.R2.land.t===got.R2.path[got.R2.path.length-1].t,'Übernehmen: neue Fahrt «'+(got&&got.R2.title)+'» mit eigener Bahn an die Detailansicht');
   fire('click',{target:tgt({edreset:''})});ok(st.plan.alts.join()===plan.alts.join()&&/Fahrt unverändert/.test($(id+'-res').innerHTML),'Zurücksetzen stellt die ursprüngliche Planung her');
+  // Red PZ als Ebene der Gasballon-Karte: ganze Fläche gezeichnet, per Ebene ausblendbar
+  {const nf=JSON.parse(fs.readFileSync(path.join(__dirname,'..','nofly.json'),'utf8')),MDx=globalThis.MapData,calls=[];
+    const cx=new Proxy({},{get:(t,k)=>k in t?t[k]:(k==='measureText'?(x=>({width:String(x).length*6})):(...a)=>{calls.push([k,a])}),set:(t,k,v)=>{t[k]=v;return true}});
+    const mk=()=>({nofly:nf,X:lo=>(lo-20)*40,Y:la=>(60-la)*40,ov:{lines:[],marks:[]}});
+    ok(Array.isArray(nf.east)&&nf.east.length>100&&Array.isArray(nf.kal)&&nf.rows.length>500,'Red-PZ-Daten vorhanden (Ostgrenze '+nf.east.length+' und Kaliningrad '+nf.kal.length+' Punkte, '+nf.rows.length+' Zeilen)');
+    ok(/Red PZ/.test(fs.readFileSync(path.join(__dirname,'..','map.js'),'utf8'))&&/d\[0\]!=='nofly'\|\|this\.nofly/.test(fs.readFileSync(path.join(__dirname,'..','map.js'),'utf8')),'map.js: Ebene «Red PZ» in der Ebenenliste, nur auf Karten mit Sperrgebiet');}
   console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests «Fahrt anpassen» bestanden');process.exit(bad?1:0);
 })().catch(e=>{console.log('FAIL Abbruch',e&&e.stack||e);process.exit(1)});

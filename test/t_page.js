@@ -121,7 +121,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   ok(A.res.some(r=>r.ok),'mindestens ein Fenster erreicht die Ebene');
   ok(A.res.every(r=>r.t0>=globalThis.B.sunTimes(r.t0,r.site.lat,r.site.lon).rise),'kein Start vor Sonnenaufgang');
   ok(A.res.filter(r=>r.ok).every(r=>r.end.t<=r.sunSet-30*60000&&r.dur<=6*3600e3+1),'alle Landungen ≥30 min vor SU und ≤6 h');
-  ok(/Bestes Fenster|Kein Fenster/.test($('#a-head').innerHTML)&&/<svg/.test($('#a-foot').innerHTML)&&/GPX speichern/.test($('#a-foot').innerHTML),'Alpen-Tab: Urteil, Höhenprofil, GPX-Knopf');
+  ok(/Bestes Fenster|Kein Fenster/.test($('#a-head').innerHTML)&&/GPX speichern/.test($('#a-foot').innerHTML),'Alpen-Tab: Urteil, GPX-Knopf (Höhenprofil jetzt im Vertikalprofil des Details)');
   ok(W.mapA.ov.lines.length===1&&W.mapA.ov.marks.length===2,'Alpenkarte: Fahrweg + Start/Landung');
   ok(/Nebel &amp; Hochnebel/.test($('#a-rest').innerHTML)&&/Wind &amp; Wolken über Hasle/.test($('#a-rest').innerHTML)&&/Lufträume in der Berechnung/.test($('#a-rest').innerHTML),'Alpen: Nebelübersicht, Höhenwind, Luftraum-Einstellungen');
   $('#t-alpen').fire('click',{target:{id:'a-gpx',closest:()=>null}});await wait(100);ok(globalThis._saved&&/\.gpx$/.test(globalThis._saved.filename)&&globalThis._saved.data.size>500,'GPX über downloads gespeichert: '+(globalThis._saved&&globalThis._saved.filename));
@@ -273,9 +273,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    W2.pkApply('eco',47.4870,6.7906,'Montbéliard Test');ok(W2.SET.eco.lat===47.487&&W2.SET.eco.name==='Montbéliard Test'&&/Montbéliard Test/.test(document.querySelector('#e-head').innerHTML),'Eco: eigener Startplatz übernommen');W2.PK.eco.del();
    ok(F.GSITES.some(s=>s.id==='stuttgart')&&W2.SET.gas.sites.includes('stuttgart'),'Gasballon: Startplatz Stuttgart')}
   {const F=globalThis.BWF;await wait(300);const chk={};
-   const W0=globalThis.BW;W0.SET.far.mode='weit';if(!F.FG.weit.res)await F.runWeit();await wait(300);const wr=F.FG.weit.res.find(F.goodR);F.routeDetail(F.asRoute(wr,'T-weit-'+Date.now()),'#w-detail');await wait(2500);const wd=document.querySelector('#w-detail').innerHTML;chk.weit=/aria-label="Wetter unterwegs"/.test(wd)&&!/NaN/.test((wd.match(/aria-label="Wetter unterwegs"[\s\S]*?<\/svg>/)||[''])[0])&&/data-open="rdWx"/.test(wd)&&/Höhenprofil/.test(wd)&&/Steuerplan/.test(wd)&&/Wind &amp; Wolken nach Höhe entlang/.test(wd);
-   const gr=F.FG.gas.res.find(r=>r.ok);F.gasDetail(Object.assign(gr,{key:null}));await wait(2500);const gd=document.querySelector('#g-detail').innerHTML;chk.gas=/Höhenprofil/.test(gd)&&/Steuerplan/.test(gd)&&/Wind &amp; Wolken nach Höhe entlang/.test(gd);
-   const ed=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;chk.eco=/Höhenprofil/.test(ed)&&/Steuerplan/.test(ed)&&/Wind &amp; Wolken nach Höhe entlang/.test(ed);
+   const W0=globalThis.BW;W0.SET.far.mode='weit';if(!F.FG.weit.res)await F.runWeit();await wait(300);const wr=F.FG.weit.res.find(F.goodR);F.routeDetail(F.asRoute(wr,'T-weit-'+Date.now()),'#w-detail');await wait(2500);const wd=document.querySelector('#w-detail').innerHTML;chk.weit=/aria-label="Wetter unterwegs"/.test(wd)&&!/NaN/.test((wd.match(/aria-label="Wetter unterwegs"[\s\S]*?<\/svg>/)||[''])[0])&&/data-open="rdWx"/.test(wd)&&/Vertikalprofil · Fahrt anpassen/.test(wd)&&/Steuerplan/.test(wd)&&/Wind &amp; Wolken nach Höhe entlang/.test(wd);
+   const gr=F.FG.gas.res.find(r=>r.ok);F.gasDetail(Object.assign(gr,{key:null}));await wait(2500);const gd=document.querySelector('#g-detail').innerHTML;chk.gas=/Vertikalprofil · Fahrt anpassen/.test(gd)&&/Steuerplan/.test(gd)&&/Wind &amp; Wolken nach Höhe entlang/.test(gd);
+   const ed=(document.querySelector('#e-detail2')||{innerHTML:''}).innerHTML;chk.eco=/Vertikalprofil · Fahrt anpassen/.test(ed)&&/Steuerplan/.test(ed)&&/Wind &amp; Wolken nach Höhe entlang/.test(ed);
    const ad=document.querySelector('#a-detail').innerHTML;chk.alp=/Wind &amp; Wolken nach Höhe entlang/.test(ad)&&/Steuerplan/.test(ad);
    ok(chk.weit&&chk.gas&&chk.eco&&chk.alp&&!/NaN/.test(wd+gd+ed),'Höhenprofil + Steuerplan + Wind & Wolken nach Höhe: '+JSON.stringify(chk))}
   {const B=globalThis.B,c0=B.cloudF,w0=B.windF;B.cloudF=(F,la,lo,z)=>z>=1400&&z<=2200?80:0;B.windF=()=>[5,5];

@@ -9,6 +9,7 @@ globalThis.__fetchText=async url=>{if(!/open-meteo\.com/.test(url))throw new Err
   (Array.isArray(j)?j:[j]).forEach(sh);return JSON.stringify(j)};
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 (async()=>{const H=await boot({wait:2500}),{W,A}=H,P=W.SET.A,St=A.A,$=s=>document.querySelector(s);
+  require('vm').runInThisContext(require('fs').readFileSync(path.join(__dirname,'..','edit.js'),'utf8'),{filename:'edit.js'});
   const go=async()=>{St.busy=false;await A.run();if(St.err)throw new Error(St.err)};
   Object.assign(P,{sites:['hasle'],days:2,step:120,maxH:6,clr:300,wk:15,north:true});
   // 1) Maximalhöhe 5000 m reicht bei 65 km/h Gipfelwind nicht → Alternative mit grösserer Maximalhöhe
@@ -33,7 +34,8 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   P.ceil=5900;await go();R=St.res;const k=R.find(x=>x.ok&&x.tight!=null&&x.alt);
   ok(!!k&&k.tight<A.TIGHT&&k.alt.ceil>5900&&k.alt.ceil-k.alt.needMax>P.ceil-k.needMax&&/knapp über die Berge: nötig \d+ m, eingestellt max\. 5900 m – Alternative höher: mit max\. \d+ m statt 5900 m mehr Spielraum/.test(k.notes.join(' | ')),'knapp bei 5900 m: '+(k?k.notes.filter(x=>/knapp/.test(x)).join(''):'keine Fahrt'));
   if(k){St.sel=k.i;A.render();const ft=$('#a-foot').innerHTML,ln=W.mapA&&W.mapA.ov?W.mapA.ov.lines.filter(l=>!l.iso):[];
-    ok(/id="a-alt"/.test(ft)&&/data-aceil="\d+"/.test(ft)&&/stroke-dasharray="6 5"/.test(ft)&&/Violett gestrichelt = Alternative/.test(ft)&&!/NaN|undefined/.test(ft),'Detail: Kasten mit Alternative, Knopf und gestrichelte Linie im Höhenprofil');
+    ok(/id="a-alt"/.test(ft)&&/data-aceil="\d+"/.test(ft)&&!/<h3>Höhenprofil<\/h3>/.test(ft)&&!/NaN|undefined/.test(ft),'Detail: Kasten mit Alternative und Knopf, kein eigenes Höhenprofil mehr');
+    {const E=globalThis.BWED;if(E){const R=Object.assign(globalThis.BWF.asRoute(k,'t','hot',k.site),{F:St.grid[St.gk],noAlt:true,idx:St.idx}),h=E.section(R,R.F,'#a-detail',{idx:St.idx,ceil:P.ceil,wx:null,air:[],xl:'',xlc:''});ok(/stroke="#7a3fb5"[^>]*stroke-dasharray="6 5"/.test(h)&&/violett gestrichelt = Alternative mit max\. \d+ m/.test(h),'Vertikalprofil zeigt die Alternative violett gestrichelt')}}
     ok(!W.mapA||(ln.length===2&&ln[0].dash&&/Alternative/.test(ln[0].label)),'Karte: Alternative gestrichelt neben dem Fahrweg')}
   console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests «Alternative höher / Föhn» bestanden');process.exit(bad?1:0);
 })().catch(e=>{console.log('FAIL Abbruch',e&&e.stack||e);process.exit(1)});
