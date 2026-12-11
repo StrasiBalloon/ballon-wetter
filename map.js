@@ -179,29 +179,34 @@ class VMap{
     let tc=null,tap=null;
     const tpos=t=>{const r=cv.getBoundingClientRect();return[t.clientX-r.left,t.clientY-r.top]};
     const two=e=>{const a=tpos(e.touches[0]),b=tpos(e.touches[1]);return{m:[(a[0]+b[0])/2,(a[1]+b[1])/2],d:Math.hypot(a[0]-b[0],a[1]-b[1])}};
-    cv.addEventListener('touchstart',e=>{if(e.touches.length>=2){e.preventDefault();tc=two(e);tap=null;this.tip.hidden=true}else{tap={p:tpos(e.touches[0]),t:Date.now()}}},{passive:false});
+    cv.addEventListener('touchstart',e=>{if(e.touches.length===1&&this.onRouteGrab){const p0=tpos(e.touches[0]),h0=this._hitAt(p0[0],p0[1]),g0=h0&&h0.k==='pt'?this._tryGrab(h0):null;if(g0){e.preventDefault();this._tg={g:g0,y0:e.touches[0].clientY};tap=null;return}}
+      if(e.touches.length>=2){e.preventDefault();tc=two(e);tap=null;this.tip.hidden=true}else{tap={p:tpos(e.touches[0]),t:Date.now()}}},{passive:false});
     cv.addEventListener('touchmove',e=>{
+      if(this._tg){if(e.cancelable)e.preventDefault();this._tg.g.move(e.touches[0].clientY-this._tg.y0);return}
       if(e.touches.length>=2&&tc){if(e.cancelable)e.preventDefault();const n=two(e);
         if(tc.d>5&&n.d>5)this.zoomAt(n.m[0],n.m[1],n.d/tc.d);
         const dx=n.m[0]-tc.m[0],dy=n.m[1]-tc.m[1];if(dx||dy){this.c={lat:clamp(imy(my(this.c.lat)-dy/this.s),33,65),lon:clamp(this.c.lon-dx/this.s,-14,36)};this.draw();this._settle()}
         tc=n;return}
       if(tap){const p=tpos(e.touches[0]);if(Math.hypot(p[0]-tap.p[0],p[1]-tap.p[1])>10){tap=null;showHint('Karte mit zwei Fingern verschieben und zoomen')}}},{passive:false});
-    cv.addEventListener('touchend',e=>{if(e.touches.length<2)tc=null;if(tap&&!e.touches.length){if(Date.now()-tap.t<400)this._click(tap.p);tap=null}});
+    cv.addEventListener('touchend',e=>{if(this._tg){const g=this._tg.g;this._tg=null;try{g.up()}catch(x){}return}if(e.touches.length<2)tc=null;if(tap&&!e.touches.length){if(Date.now()-tap.t<400)this._click(tap.p);tap=null}});
     cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;this.active=true;this.host.classList.add('vm-active');pts.set(e.pointerId,pos(e));try{cv.setPointerCapture(e.pointerId)}catch(_){}
+      if(pts.size===1&&this.onRouteGrab&&!this._grab){const p0=pos(e),h0=this._hitAt(p0[0],p0[1]),g0=h0&&h0.k==='pt'?this._tryGrab(h0):null;if(g0){this._grab={g:g0,y0:e.clientY};drag=null;moved=99;return}}
       if(pts.size===1){drag={p:pos(e),c:Object.assign({},this.c)};moved=0}else if(pts.size===2){const a=[...pts.values()];pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);drag=null;moved=99}});
     cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)&&e.pointerType!=='touch'&&!this.pin){const p=pos(e);this._showTip(this._hitAt(p[0],p[1]),p,false)}});
     cv.addEventListener('pointerleave',()=>{if(!this.pin)this.tip.hidden=true});
     this.tip.addEventListener('click',e=>{if(e.target.closest('[data-x]')){this.pin=null;this.tip.hidden=true}});
-    cv.addEventListener('pointermove',e=>{if(e.pointerType==='touch'||!pts.has(e.pointerId))return;const p=pos(e);pts.set(e.pointerId,p);
+    cv.addEventListener('pointermove',e=>{if(this._grab){this._grab.g.move(e.clientY-this._grab.y0);return}if(e.pointerType==='touch'||!pts.has(e.pointerId))return;const p=pos(e);pts.set(e.pointerId,p);
       if(pinch&&pts.size===2){const a=[...pts.values()],d=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);if(d>5&&pinch>5)this.zoomAt((a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,d/pinch);pinch=d}
       else if(drag){const dx=p[0]-drag.p[0],dy=p[1]-drag.p[1];moved=Math.max(moved,Math.hypot(dx,dy));if(moved>3){this.c={lat:clamp(imy(my(drag.c.lat)+dy/this.s),33,65),lon:clamp(drag.c.lon-dx/this.s,-14,36)};this.draw();this._settle()}}});
     const up=e=>{const had=pts.has(e.pointerId);pts.delete(e.pointerId);if(pts.size<2)pinch=null;if(!pts.size){if(had&&drag&&moved<=3&&e.type==='pointerup')this._click(pos(e));drag=null}else if(pts.size===1){drag={p:[...pts.values()][0],c:Object.assign({},this.c)}}};
-    cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+    const gup=e=>{if(this._grab){const g=this._grab.g;this._grab=null;try{g.up()}catch(x){}}};
+    cv.addEventListener('pointerup',e=>{gup();up(e)});cv.addEventListener('pointercancel',e=>{gup();up(e)});
     cv.addEventListener('dblclick',e=>{const p=pos(e);this.zoomAt(p[0],p[1],2)});
     this.host.querySelector('.vm-ctl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.z==='r'){if(this.fitB)this.fit(this.fitB)}else this.zoomAt(this.W/2,this.H/2,b.dataset.z==='i'?1.8:1/1.8)});
     this.more.addEventListener('click',()=>this.details(true));
   }
   /* Mouseover / Antippen: nächste Messstation oder nächster Wegpunkt einer Trajektorie (bis 14 px) */
+  _tryGrab(h){try{return this.onRouteGrab(h)||null}catch(e){return null}}
   _hitAt(x,y){
     let best=null,bd=14;const v=this.view?this.view():null;
     if(MD.stations&&MD.showSt!==false)for(const st of MD.stations){if(st.wind_mean==null)continue;const sx=this.X(st.lon),sy=this.Y(st.lat);if(sx<-20||sy<-20||sx>this.W+20||sy>this.H+20)continue;const d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'st',st,x:sx,y:sy}}}
@@ -235,7 +240,7 @@ class VMap{
   }
   _click(p){
     if(this.onPick){const q=this.inv(p[0],p[1]),f=this.onPick;this.onPick=null;f(q);return}
-    const hit=this._hitAt(p[0],p[1]);if(hit){if(hit.k==='pt'&&this.onRoutePt)try{this.onRoutePt(hit)}catch(e){}this.pin=hit;this._showTip(hit,p,true);return}
+    const hit=this._hitAt(p[0],p[1]);if(hit){this.pin=hit;this._showTip(hit,p,true);return}
     if(this.pin){this.pin=null;this.tip.hidden=true}
     const q=this.inv(p[0],p[1]),e=B.elev(q.lat,q.lon),zs=((this.opt.eu&&MD.zonesEUall)||MD.zonesAll).filter(z=>q.lat>=z.b[0]&&q.lat<=z.b[1]&&q.lon>=z.b[2]&&q.lon<=z.b[3]&&B.pip(z.pts,q.lat,q.lon));
     const al=(v,agl)=>v>=90000?'unbegrenzt':Math.round(v)+' m'+(agl?' ü. Grund':'');
@@ -397,6 +402,12 @@ class VMap{
     cx.fillStyle=dk?'rgba(20,26,33,.8)':'rgba(255,255,255,.85)';cx.fillRect(bx-6,by-16,bw+12,24);cx.strokeStyle=dk?'#fff':'#111';cx.lineWidth=2;cx.beginPath();cx.moveTo(bx,by-4);cx.lineTo(bx,by+2);cx.lineTo(bx+bw,by+2);cx.lineTo(bx+bw,by-4);cx.stroke();
     cx.fillStyle=dk?'#fff':'#111';cx.font='11px system-ui,sans-serif';cx.fillText(sb<1?(sb*1000)+' m':sb+' km',bx+3,by-4);
     cx.beginPath();cx.moveTo(W-22,54);cx.lineTo(W-16,72);cx.lineTo(W-28,72);cx.closePath();cx.fill();cx.fillText('N',W-26,84);
+    /* Höhenanzeige beim Anfassen des Fahrwegs: grüner Korridor (Mindest- bis Höchsthöhe), gelber Punkt = gewählte Höhe, 12 m je Pixel */
+    if(this.gauge){const g=this.gauge,px=this.X(g.lon)+28,py=this.Y(g.lat),f=a=>py-(a-g.a0)/12,txt=(t,x,y)=>{cx.lineWidth=3;cx.strokeStyle='#fff';cx.strokeText(t,x,y);cx.fillStyle='#111';cx.fillText(t,x,y)};
+      cx.save();cx.fillStyle='rgba(24,134,75,.28)';cx.strokeStyle='#18864b';cx.lineWidth=2;cx.fillRect(px-8,f(g.hi),16,Math.max(2,f(g.lo)-f(g.hi)));cx.strokeRect(px-8,f(g.hi),16,Math.max(2,f(g.lo)-f(g.hi)));
+      cx.strokeStyle='#18864b';cx.setLineDash([4,3]);cx.beginPath();cx.moveTo(this.X(g.lon),py);cx.lineTo(px-8,py);cx.stroke();cx.setLineDash([]);
+      cx.font='bold 12px system-ui,sans-serif';txt(Math.round(g.hi)+' m',px+14,f(g.hi)+4);txt(Math.round(g.lo)+' m',px+14,f(g.lo)+4);
+      cx.fillStyle='#ffd23f';cx.strokeStyle='#1b2733';cx.lineWidth=2;cx.beginPath();cx.arc(px,f(g.cur),8,0,7);cx.fill();cx.stroke();txt('Korridor · jetzt '+Math.round(g.cur)+' m',px+14,f(g.cur)+4);cx.restore()}
   }
   _grid(v,dk){
     const cx=this.cx,span=v.maxLon-v.minLon,st=[5,2,1,0.5,0.2,0.1,0.05,0.02,0.01,0.005].find(x=>span/x>=3)||0.005,dg=st<0.01?3:st<0.1?2:st<1?1:0;

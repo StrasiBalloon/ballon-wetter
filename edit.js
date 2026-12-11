@@ -190,8 +190,12 @@ function mount(sel){
   const st=ED[sel];if(!st)return;const el=$('#'+st.id);if(!el)return;
   refresh(st);
   /* Klick auf den Fahrweg in der Karte: dort beginnt die Höhenänderung, der Korridor erscheint im Vertikalprofil */
-  const M0=mapOf(sel);if(M0)M0.onRoutePt=h=>{const q=h&&h.l&&h.l.pts&&h.l.pts[h.i];if(!q||q.t==null||q.t<st.plan.t0||q.t>st.plan.t0+st.plan.alts.length*st.plan.slot+36e5)return;
-    const i=clamp(Math.floor((q.t-st.plan.t0)/st.plan.slot),0,st.plan.alts.length-1);st.mode=true;st.from=st.to=i;st.cor=corridor(st,i);draw(st);try{el.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(x){}};
+  const M0=mapOf(sel);if(M0)M0.onRouteGrab=h=>{const q=h&&h.l&&h.l.pts&&h.l.pts[h.i];if(!q||q.t==null||q.t<st.plan.t0||q.t>st.plan.t0+st.plan.alts.length*st.plan.slot+36e5)return null;
+    const i=clamp(Math.floor((q.t-st.plan.t0)/st.plan.slot),0,st.plan.alts.length-1);st.mode=true;st.from=st.to=i;st.cor=corridor(st,i);
+    const k=st.cor,base=st.plan.alts.slice(),a0=base[i],out0=st.res.out;let last=base.slice();M0.gauge={lat:q.lat,lon:q.lon,a0,lo:k.lo[i],hi:k.hi[i],cur:a0};draw(st);M0.draw();try{el.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(x){}
+    return{move(dy){const d=-dy*12;for(let j=i;j<base.length;j++)st.plan.alts[j]=clamp(r50(base[j]+d),k.lo[j],k.hi[j]);recompute(st);
+        if(st.res.out&&!out0){st.plan.alts=last.slice();recompute(st)}else last=st.plan.alts.slice();st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st);M0.gauge.cur=st.plan.alts[i];draw(st);M0.draw()},
+      up(){fixup(st,i);st.cor=corridor(st,i);M0.gauge=null;refresh(st);M0.draw()}}};
   let drag=null,tmr=null;const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>refresh(st),180)};
   el.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset)return;
     if(t.dataset.edh!==undefined){const C=+t.value;st.plan.alts=capPlan(st.base,C);st.cap=C;later()}
