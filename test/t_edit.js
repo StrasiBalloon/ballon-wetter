@@ -89,6 +89,10 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   // Fahrweg in der Karte anfassen: gleiche Logik, Höhenanzeige an der Karte
   {const st=E.ED['#a-detail'];st.mode=false;st.cor=null;const a0=st.plan.alts.slice(),pt=st.res.pts[Math.floor(st.res.pts.length*0.4)],g=fakeMap.onRouteGrab&&fakeMap.onRouteGrab({k:'pt',l:{pts:st.res.pts},i:Math.floor(st.res.pts.length*0.4)});
    ok(g&&st.mode&&st.cor&&fakeMap.gauge&&fakeMap.gauge.hi>=fakeMap.gauge.lo&&fakeMap.gauge.cur===st.plan.alts[st.cor.a],'Klick auf den Fahrweg in der Karte: Korridor und Höhenanzeige erscheinen');
+   const fl=(fakeMap.ov.lines||[]).filter(l=>l.fan),fm=(fakeMap.ov.marks||[]).filter(m=>/Landung (hoch|tief)/.test(m.label||''));
+   ok(fl.length===5&&fl.every(l=>l.pts.length>5)&&fm.length===2,'Karte zeigt den Korridor als Bahnenfächer (tiefster bis höchster Fall) mit zwei Landepunkten ('+fl.length+' Bahnen, '+fm.length+' Marken)');
+   const dl=(l,m)=>Math.hypot(l.pts[l.pts.length-1].lat-m.pts[m.pts.length-1].lat,l.pts[l.pts.length-1].lon-m.pts[m.pts.length-1].lon);
+   ok(fl.length===5&&dl(fl[0],fl[4])>0.001,'höchster und tiefster Fall führen im Wind an verschiedene Orte');
    const a=st.cor.a,k2=st.cor;g.move(-60);const up1=st.plan.alts.slice();
    ok(up1.slice(0,a).join()===a0.slice(0,a).join()&&up1.slice(a).every((v,i)=>v>=k2.lo[a+i]&&v<=k2.hi[a+i])&&up1.slice(a).some((v,i)=>v>a0[a+i]||v===k2.hi[a+i]),'Ziehen nach oben hebt die Höhe ab dem Klickpunkt, im Korridor ('+fakeMap.gauge.cur+' m)');
    g.move(400);ok(up1.length===st.plan.alts.length&&st.plan.alts.slice(a).every((v,i)=>v>=k2.lo[a+i]),'Ziehen nach unten bleibt über der Mindesthöhe');
