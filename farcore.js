@@ -30,6 +30,12 @@ function setLand(j){LAND.j=j;LAND.rows=j.rle.map(s=>{const r=new Uint8Array(j.nx
 /* Land/Meer: Europa aus der eingebauten Maske; ausserhalb über das nachgeladene Gelände (Höhe 0 = Meer), sonst unbekannt (null) */
 function isLand(lat,lon){const j=LAND.j;if(j){const r=Math.floor((lat-j.lat0)/j.d),c=Math.floor((lon-j.lon0)/j.d);if(r>=0&&c>=0&&r<j.ny&&c<j.nx)return LAND.rows[r][c]===1}if(LAND.fb)return LAND.fb(lat,lon);return null}
 
+/* Meer (nicht See): Wasser in der Maske und Gelände auf Meereshöhe. Küstenabstand für Heissluft-Landungen: im Umkreis von 10 km darf kein Meer liegen. */
+const COAST_KM=10;
+function isSea(lat,lon){if(isLand(lat,lon)!==false)return false;const e=B.elev?B.elev(lat,lon,false):null;return e==null||e<=2}
+function nearSea(lat,lon,km){km=km||COAST_KM;if(isSea(lat,lon))return true;const cl=Math.cos(lat*Math.PI/180)||1;
+  for(const r of[km/2,km])for(let a=0;a<360;a+=30){if(isSea(lat+r/111.32*Math.cos(a*Math.PI/180),lon+r/(111.32*cl)*Math.sin(a*Math.PI/180)))return true}return false}
+
 /* ---------- Gasballon: Ballast und Grenzen (Race Control / Flughandbuch NL-STU) ---------- */
 const SIZES=[280,380,510,640,840,1000],MINB={280:30,380:45,510:45,640:60,840:60,1000:75},MAXM={280:319,380:433,510:581,640:729,840:957,1000:1140},TOT={280:102,380:119,510:143,640:165,840:186,1000:140};
 const FT=0.3048,GAS0={volume:1000,crew:2,ballastKg:700,reserveKg:25,lowH:100,maxFt:10000,minH:12,goodH:24,maxH:72,seaReserveH:3,moonMin:50,launchWind:22,launchGust:28,sunsetPct:2,forbid:['GB','BY','RU','UA']};
@@ -136,7 +142,7 @@ function longSim(F,lat0,lon0,elev0,t0,o){
     const pot=o.pot;for(const c of buck.values()){const pv=pot?pot.at(c.lat,c.lon,c.t):NaN,w3=(c.wn?c.wn.length:0)*3;c.sc=(pv===pv?Math.max(pv,c.d):c.d)-w3;c.sg=c.d-w3}
     beam=B.diversePick([...buck.values()],K,c=>c.sc,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null);
     for(const c of beam){const dur=c.t-t0;if(dur<1800000)continue;
-      if(isLand(c.lat,c.lon)!==false&&(o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000)){c.v=landVal(c.d,c.lat,c.lon);if(!best||c.v>best.v)best=c}}
+      if(isLand(c.lat,c.lon)!==false&&(o.sunBuf==null||(!nearSea(c.lat,c.lon)&&c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))){c.v=landVal(c.d,c.lat,c.lon);if(!best||c.v>best.v)best=c}}
   }
   if(!best)return{ok:false,t0,why:'keine Landung an Land gefunden'};
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});path.reverse();
@@ -150,6 +156,6 @@ function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt
     term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
   return B.potential(F,{t0,t1,dtH:0.5,res:o.res||0.2,levels,block:o.inside?(a,b)=>!o.inside(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
-    term:(a,b,t)=>{if(isLand(a,b)===false||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
-root.FAR={tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
+    term:(a,b,t)=>{if(isLand(a,b)===false||nearSea(a,b)||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
+root.FAR={tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,isSea,nearSea,COAST_KM,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
 })(typeof window!=='undefined'?window:globalThis);

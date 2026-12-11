@@ -1,4 +1,4 @@
-import { DB, getUser, putUser, grant, DAYS_OF, payEmail } from '../../../lib/auth.js';
+import { DB, getUser, putUser, grant, DAYS_OF, payEmail, notify } from '../../../lib/auth.js';
 /* PayPal-Zahlungsmeldung (IPN). Jeder kann diese Adresse aufrufen – darum zählt nur, was PayPal selbst bestätigt:
    die Meldung wird unverändert an PayPal zurückgeschickt; nur bei "VERIFIED" und passendem Empfänger, Betrag, Währung und Bestellung wird freigeschaltet. Jede Zahlung nur einmal. */
 export async function onRequestPost({ request, env }) {
@@ -16,5 +16,6 @@ export async function onRequestPost({ request, env }) {
   await putUser(env, u);
   await DB(env).put('pay:' + txn, JSON.stringify({ email: ord.email, at: Date.now(), plan: ord.plan, per: ord.per, amt: ord.amt, cur: ord.cur }));
   await DB(env).delete('ord:' + tok);
+  await notify(env, 'Zahlung bestätigt (PayPal)', [ord.email, ord.plan + ' · ' + DAYS_OF[ord.per] + ' Tage · ' + ord.amt + ' ' + ord.cur, 'Automatisch freigeschaltet. PayPal-Vorgang: ' + txn]);
   return ok;
 }

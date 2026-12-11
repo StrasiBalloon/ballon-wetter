@@ -16,7 +16,7 @@ function renderSet(){
   const el=$('#s-main');if(!el)return;
   const G=SET.gas||{},H=SET.hot,end=W.hotEnd(),B0=W.ballOf(SET.hot.ball);
   const mixTxt=m=>Object.keys(m).filter(k=>+m[k]>0).map(k=>m[k]+'× '+esc(W.cylOf(k).n)).join(', ')||'–';
-  let h='<div class="card"><h2><span class="stn">1</span>Wolken – gilt für alle Fahrten</h2><div class="row">'+chk('cloud.on','Fahrhöhe muss wolkenfrei sein')+'</div><div class="grid2">'+
+  let h=(W.thBox?W.thBox():'')+'<div class="card"><h2><span class="stn">1</span>Wolken – gilt für alle Fahrten</h2><div class="row">'+chk('cloud.on','Fahrhöhe muss wolkenfrei sein')+'</div><div class="grid2">'+
     num('cloud.cov','„In Wolken“ ab Bedeckung (%)',5)+num('cloud.thru','Durchsteigen erlaubt bis Wolkendicke (m)',50)+'</div>'+
     '<div class="note">Fahrhöhe nur unter '+(SET.cloud.cov)+' % Bedeckung, Durchsteigen bis '+SET.cloud.thru+' m Wolkendicke.</div></div>';
   h+='<div class="card"><h2><span class="stn">2</span>Heissluftballon – Fahrtgrenzen</h2><div class="grid2">'+
@@ -25,7 +25,7 @@ function renderSet(){
     '<div class="note">Aktiver Ballon '+B0.id+' (Reiter Tragkraft): '+mixTxt(SET.lift.ball===B0.id&&SET.lift.mix||B0.cyl)+' → <b>Fahrzeit höchstens '+end.toFixed(1)+' h</b> (Reserve '+H.res+' %)'+(H.useFuel?'':' – aus')+'</div></div>';
   h+='<div class="card"><h2><span class="stn">3</span>Gasballon – Fahrtgrenzen</h2><div class="grid2">'+
     num('gas.maxFt','Höhe max. (MSL)',500)+num('gas.seaReserveH','Nach Meer noch Ballast für (h)',0.5)+num('gas.launchWind','Startwind max. (km/h)',1)+num('gas.launchGust','Startböen max. (km/h)',1)+'</div>'+
-    '<div class="row" style="margin-top:8px"><b>Nicht befahren:</b>'+[['GB','Sperrgebiet Gordon Bennett 2026 (offizielle Grenze Ost und Kaliningrad)'],['BY','Belarus'],['RU','Russland (mit Kaliningrad)'],['UA','Ukraine']].map(c=>'<label><input type="checkbox" data-gforbid="'+c[0]+'"'+((G.forbid||[]).includes(c[0])?' checked':'')+'> '+c[1]+'</label>').join('')+'</div>'+
+    '<div class="row" style="margin-top:8px"><b>Nicht befahren:</b>'+[['GB','Red PZ'],['BY','Belarus'],['RU','Russland (mit Kaliningrad)'],['UA','Ukraine']].map(c=>'<label><input type="checkbox" data-gforbid="'+c[0]+'"'+((G.forbid||[]).includes(c[0])?' checked':'')+'> '+c[1]+'</label>').join('')+'</div>'+
     '<div class="note">Grobe Umrisse (± 20 km), Reglement prüfen.</div>'+
     '<div class="note">Hülle und Ballast im Reiter Tragkraft.</div></div>';
   const PX=W.ST.proxy;
@@ -40,13 +40,14 @@ function useCard(){const U=W.ST.useData,ms=U&&U.months?Object.keys(U.months).sor
   let h='<div class="card" id="use-card"><h2>Verbrauch je Nutzer</h2>';
   if(!U){if(!W.ST.useBusy)setTimeout(useLoad,0);return h+'<div class="note">lädt …</div></div>'}
   if(U.error)return h+'<div class="note warn">'+esc(U.reason||'nicht erreichbar')+'</div><div class="row"><button data-useload="1">Aktualisieren</button></div></div>';
+  const GR=U.groups&&Object.keys(U.groups).length?U.groups:null,admU=[String((window.BWK&&BWK.me()&&BWK.me().admin&&BWK.me().email)||'')];
   const rows=Object.entries((U.months||{})[m]||{}).sort((a,b)=>(b[1].omw||0)-(a[1].omw||0)),f0=x=>String(Math.round(+x||0)).replace(/\B(?=(\d{3})+(?!\d))/g,"'"),
     sum=k=>rows.reduce((a,r)=>a+(+r[1][k]||0),0),dt=t=>{if(!t)return'–';const d=new Date(t);return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'. '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
   h+='<div class="row"><label>Monat <select id="use-month" data-noi18n>'+ms.map(x=>'<option'+(x===m?' selected':'')+'>'+x+'</option>').join('')+'</select></label><button data-useload="1">Aktualisieren</button></div>';
   if(!rows.length)h+='<div class="note">In diesem Monat noch keine Abrufe gezählt.</div>';
-  else h+='<div style="overflow-x:auto"><table><tr><th>Nutzer</th><th>Open-Meteo Einheiten</th><th>Open-Meteo Abrufe</th><th>meteoblue Abrufe</th><th>Übrige Abrufe</th><th>Aus dem Speicher</th><th>Zuletzt</th></tr>'+
-    rows.map(([u,r])=>'<tr><td data-noi18n>'+esc(u)+'</td><td><b>'+f0(r.omw)+'</b></td><td>'+f0(r.om)+'</td><td>'+f0(r.mb)+'</td><td>'+f0(r.x)+'</td><td>'+f0(r.hit)+'</td><td data-noi18n>'+dt(r.t)+'</td></tr>').join('')+
-    '<tr><td><b>Summe</b></td><td><b>'+f0(sum('omw'))+'</b></td><td>'+f0(sum('om'))+'</td><td>'+f0(sum('mb'))+'</td><td>'+f0(sum('x'))+'</td><td>'+f0(sum('hit'))+'</td><td></td></tr></table></div>';
+  else h+='<div style="overflow-x:auto"><table><tr><th>Nutzer</th>'+(GR?'<th>Kreis</th>':'')+'<th>Open-Meteo Einheiten</th><th>Open-Meteo Abrufe</th><th>meteoblue Abrufe</th><th>Übrige Abrufe</th><th>Aus dem Speicher</th><th>Zuletzt</th></tr>'+
+    rows.map(([u,r])=>'<tr><td data-noi18n>'+esc(u)+'</td>'+(GR?'<td>'+(admU.includes(u)?'Admin':GR[u]==='team'?'Team':GR[u]==='reg'?'Registriert':'–')+'</td>':'')+'<td><b>'+f0(r.omw)+'</b></td><td>'+f0(r.om)+'</td><td>'+f0(r.mb)+'</td><td>'+f0(r.x)+'</td><td>'+f0(r.hit)+'</td><td data-noi18n>'+dt(r.t)+'</td></tr>').join('')+
+    '<tr><td><b>Summe</b></td>'+(GR?'<td></td>':'')+'<td><b>'+f0(sum('omw'))+'</b></td><td>'+f0(sum('om'))+'</td><td>'+f0(sum('mb'))+'</td><td>'+f0(sum('x'))+'</td><td>'+f0(sum('hit'))+'</td><td></td></tr></table></div>';
   return h+'<div class="note">Gezählt wird, was wirklich beim Anbieter abgerufen wurde und damit dein Kontingent verbraucht. «Einheiten» ist die Schätzung nach der Open-Meteo-Zählweise (viele Punkte, Variablen oder Tage zählen mehrfach). Daten aus dem gemeinsamen Speicher kosten nichts. Zählung ab Einführung dieser Übersicht.</div></div>'}
 async function useLoad(){W.ST.useBusy=true;try{const r=await fetch('/api/use',{cache:'no-store'});const j=await r.json();W.ST.useData=j&&j.months?j:{error:true,reason:(j&&j.reason)||('HTTP '+r.status)}}catch(e){W.ST.useData={error:true,reason:'nicht erreichbar'}}W.ST.useBusy=false;renderSet()}
 async function frei(body){W.ST.freiBusy=true;try{const r=await fetch('/api/frei',body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const j=await r.json();if(j.list)W.ST.freiList=j.list;else{const m=$('#frei-msg');if(m)m.textContent=j.reason||'Fehler'}}catch(e){const m=$('#frei-msg');if(m)m.textContent='nicht erreichbar'}W.ST.freiBusy=false;renderSet()}

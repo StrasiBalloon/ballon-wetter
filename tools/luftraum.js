@@ -24,13 +24,14 @@ const old = f => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, f), '
 function enc(zones) { return zones.map(z => { const o = Object.assign({}, z), p = []; let x = 0, y = 0; for (const q of z.pts) { const X = Math.round(q[0] * 1000), Y = Math.round(q[1] * 1000); p.push(X - x, Y - y); x = X; y = Y } delete o.pts; delete o.b; o.p = p; return o }) }
 
 (async () => {
-  const alp = await load(['ch', 'it'], [43.9, 48.3, 5.4, 11.6], 6300);
+  /* Alpenüberquerung: Zielgebiet Turin bis Udine, Startorte bis Filzmoos – darum mit Österreich und bis 14,2° O */
+  const alp = await load(['ch', 'it', 'at'], [43.9, 48.3, 5.4, 14.2], 6300);
   const EU = ['ch', 'it', 'de', 'fr', 'at', 'nl', 'be', 'pl', 'cz', 'dk'];
   const eu = await load(EU, [34, 72, -12, 36], 7000);
   const oa = old('airspace.json'), oe = old('airspace_eu.json');
   if (oa && alp.length < oa.zones.length * 0.5) throw new Error('Alpen: nur ' + alp.length + ' Zonen statt ' + oa.zones.length + ' – alte Datei bleibt');
   if (oe && eu.length < oe.zones.length * 0.5) throw new Error('Europa: nur ' + eu.length + ' Zonen statt ' + oe.zones.length + ' – alte Datei bleibt');
-  fs.writeFileSync(path.join(ROOT, 'airspace.json'), JSON.stringify({ stand, quelle: 'openAIP.net Data Exports (ch_asp_v2, it_asp_v2), CC BY-NC – täglich 03:00 aktualisiert', zones: alp }));
+  fs.writeFileSync(path.join(ROOT, 'airspace.json'), JSON.stringify({ stand, quelle: 'openAIP.net Data Exports (ch_asp_v2, it_asp_v2, at_asp_v2), CC BY-NC – täglich 03:00 aktualisiert', zones: alp }));
   fs.writeFileSync(path.join(ROOT, 'airspace_eu.json'), JSON.stringify({ stand, quelle: 'openAIP.net Data Exports (' + EU.join(', ') + '), CC BY-NC – täglich 03:00 aktualisiert', enc: 'd1000', zones: enc(eu) }));
   /* Browser-Zwischenspeicher (IndexedDB) über die Versionsmarke in index.html erneuern */
   const ip = path.join(ROOT, 'index.html'); let h = fs.readFileSync(ip, 'utf8');

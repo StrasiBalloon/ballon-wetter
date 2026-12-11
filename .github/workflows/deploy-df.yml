@@ -1,6 +1,7 @@
 # Veröffentlicht auf dem eigenen Webhosting (df.eu): main → Hauptseite, dev → DEV-Seite.
 # Läuft erst, wenn die Zugangsdaten als Repository-Secrets hinterlegt sind:
 #   DF_FTP_HOST, DF_FTP_USER, DF_FTP_PASS, DF_DIR_PROD (z. B. /www/), DF_DIR_DEV (z. B. /dev/)
+# Optional: Secret DF_HTPASSWD = Pfad der Passwortdatei auf dem Server, schaltet den Verzeichnisschutz ein
 name: Deploy df.eu
 on:
   push:
@@ -24,15 +25,26 @@ jobs:
         if: steps.chk.outputs.go == '1'
       - name: Paket bauen
         if: steps.chk.outputs.go == '1'
+        env:
+          HTP: ${{ secrets.DF_HTPASSWD }}
         run: |
           mkdir -p out/api
           rsync -a --exclude='.git*' --exclude='.github' --exclude='functions' --exclude='test' --exclude='tools' --exclude='server-php' --exclude='out' --exclude='*.md' --exclude='node_modules' ./ out/
           cp server-php/api/*.php out/api/
           rm -f out/api/config.php
           cp server-php/htaccess.txt out/.htaccess
+          # Verzeichnisschutz: eingeschaltet, sobald das Secret DF_HTPASSWD (Pfad der Passwortdatei auf dem Server) gesetzt ist.
+          # Nach dem Einschalten liegt auch die Einrichtungsseite api/schutz.php hinter der Anmeldung.
+          # Die DEV-Seite (b-dev) hat die eigene Anmeldung mit Registrierung – dort kein zusätzlicher Verzeichnisschutz.
+          if [ -n "$HTP" ] && [ "${{ github.ref_name }}" = "main" ]; then
+            printf '\n# Verzeichnisschutz\nAuthType Basic\nAuthName "Balloon Manager"\nAuthUserFile "%s"\nRequire valid-user\n' "$HTP" >> out/.htaccess
+          fi
           echo "${{ github.ref_name }} ${{ github.sha }} $(date -u +%FT%TZ)" > out/version.txt
+      # df.eu ist ab und zu kurz nicht erreichbar (Verbindungs-Timeout auf Port 21) – dann nach 45 s ein zweiter Versuch
       - name: Hochladen
+        id: up1
         if: steps.chk.outputs.go == '1'
+        continue-on-error: true
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.DF_FTP_HOST }}
@@ -41,6 +53,24 @@ jobs:
           protocol: ftps
           local-dir: out/
           server-dir: ${{ env.DIR }}
+          timeout: 60000
+          exclude: |
+            **/api/config.php
+            **/api/cache/**
+      - name: Kurz warten (Server nicht erreichbar)
+        if: steps.chk.outputs.go == '1' && steps.up1.outcome == 'failure'
+        run: sleep 45
+      - name: Hochladen, zweiter Versuch
+        if: steps.chk.outputs.go == '1' && steps.up1.outcome == 'failure'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.DF_FTP_HOST }}
+          username: ${{ secrets.DF_FTP_USER }}
+          password: ${{ secrets.DF_FTP_PASS }}
+          protocol: ftps
+          local-dir: out/
+          server-dir: ${{ env.DIR }}
+          timeout: 60000
           exclude: |
             **/api/config.php
             **/api/cache/**

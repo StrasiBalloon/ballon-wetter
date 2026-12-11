@@ -86,6 +86,20 @@ function mbParse(j,lat,lon){
   return{lat:m.latitude!=null?m.latitude:lat,lon:m.longitude!=null?m.longitude:lon,elev:m.height!=null?m.height:0,t,h,prof:{},cprof:{},run:m.modelrun_utc};
 }
 
+/* meteoblue Paket air-1h: Thermik, Grenzschicht, Gewitter, Quellwolken, Nullgradgrenze (eigener Abruf – fehlt das Paket im Schlüssel, bleibt der Rest unberührt) */
+function mbAirUrl(lat,lon,key){return'https://my.meteoblue.com/packages/air-1h?'+qs({lat,lon,tz:'UTC',timeformat:'timestamp_utc',forecastDays:7,format:'json',apikey:key})}
+const hPa2m=p=>p==null||!(p>0)?null:Math.round(44330*(1-Math.pow(p/1013.25,0.1903)));
+function mbAirParse(j){const D=j&&j.data_1h;if(!D||!D.time)throw{code:'mb',message:(j&&(j.error_message||j.message))||'Antwort ohne Daten (Paket air nicht freigeschaltet?)'};
+  const t=D.time.map(x=>typeof x==='number'?(x<1e11?x*1000:x):Date.parse(String(x).replace(' ','T')+(String(x).length<=16?':00Z':''))),g=k=>Array.isArray(D[k])?D[k]:[];
+  if(!g('boundarylayerheight').length&&!g('thunderstorm_probability').length)throw{code:'mb',message:'Paket air ohne Werte'};
+  return{t,blh:g('boundarylayerheight'),up:g('convectiveupdraftvelocity'),dth:g('dry_thermal_height'),ts:g('thunderstorm_probability'),cape:g('cape'),li:g('liftedindex'),ccb:g('convectivecloudbase_pressure').map(hPa2m),cct:g('convectivecloudtop_pressure').map(hPa2m),fl:g('freezinglevelheight'),soar:g('soaring_height')}}
+/* Tag auswerten: Thermik an/aus (Aufwind ≥ 1 m/s oder Grenzschicht ≥ 900 m), Gewitter, Quellwolken, Nullgrad */
+function airDay(A,t0,t1,sr,ss){const ix=[];for(let i=0;i<A.t.length;i++)if(A.t[i]>=t0&&A.t[i]<t1)ix.push(i);if(!ix.length)return null;
+  const th=i=>(A.up[i]!=null&&A.up[i]>=1)||(A.up[i]==null&&A.blh[i]!=null&&A.blh[i]>=900),day=ix.filter(i=>A.t[i]>=sr&&A.t[i]<=ss),on=day.filter(th);
+  const mx=(a,l)=>{let b=null,bi=null;for(const i of l)if(a[i]!=null&&(b==null||a[i]>b)){b=a[i];bi=i}return[b,bi]},mn=(a,l)=>{let b=null;for(const i of l)if(a[i]!=null&&(b==null||a[i]<b))b=a[i];return b};
+  const [tsx,tsi]=mx(A.ts,ix),[upx,upi]=mx(A.up,day),[blx]=mx(A.blh,day),[cpx]=mx(A.cape,ix),noon=day.length?day[Math.floor(day.length/2)]:ix[0];
+  return{thOn:on.length?A.t[on[0]]:null,thOff:on.length?A.t[on[on.length-1]]+3600000:null,ts:tsx,tsT:tsi!=null?A.t[tsi]:null,up:upx,blh:blx,cape:cpx,li:mn(A.li,ix),ccb:upi!=null?A.ccb[upi]:null,cct:upi!=null?A.cct[upi]:null,fl:A.fl[noon]}}
+
 /* ---------- Windprofile ---------- */
 function profAt(p,z){/* p: [[z,u,v],...] aufsteigend; linear, ausserhalb konstant */
   if(!p.length)return[0,0];
@@ -232,7 +246,8 @@ function flight(wind,ground,lat0,lon0,elev0,t0,P){
   return path;
 }
 /* Modellvergleich: Endpunkte je Höhe, grösster Abstand, Urteil 0 einig / 1 mässig / 2 uneinig */
-function compare(models,lat0,lon0,alts,t0,durMin){
+/* nLv: nur die ersten nLv Höhen zählen fürs Gesamturteil (die hohen Stufen sind Zusatzinfo) */
+function compare(models,lat0,lon0,alts,t0,durMin,nLv){
   const rows=alts.map(z=>{
     const ends=models.map(m=>{const p=traj((a,b,c,d)=>windF(m.F,a,b,c,d),lat0,lon0,z,t0,durMin),e=p[p.length-1];return{id:m.id,path:p,e,d:dist(lat0,lon0,e.lat,e.lon),br:bearing(lat0,lon0,e.lat,e.lon)}});
     /* Wolken: höchste Bedeckung entlang der Wege auf dieser Höhe */
@@ -242,7 +257,7 @@ function compare(models,lat0,lon0,alts,t0,durMin){
     const lv=ends.length<2?1:sep<=Math.max(3,0.35*mean)?0:sep<=Math.max(6,0.7*mean)?1:2;
     return{z,ends,sep,mean,dsp,lv,cl};
   });
-  return{rows,lv:rows.reduce((m,r)=>Math.max(m,r.lv),0)};
+  return{rows,lv:rows.slice(0,nLv||rows.length).reduce((m,r)=>Math.max(m,r.lv),0)};
 }
 function shear(S,i){const p=siteProfile(S,i),hd=[0,300,600,1000,1500].map(a=>{const w=profAt(p,(S.elev||0)+10+a);return{h:heading(w[0],w[1]),s:Math.hypot(w[0],w[1])*3.6}});let mx=0;for(const a of hd)for(const b of hd)if(a.s>3&&b.s>3)mx=Math.max(mx,angDiff(a.h,b.h));return mx}
 
@@ -252,6 +267,7 @@ const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo
 const MTN0={
   schangnau:{sec:[310,10],ok:'NNW entlang der Emme (Eggiwil – Signau)',risk:'nach O/SO Hohgant und Schrattenflue, nach S/SW Honegg und Thunersee'},
   entlebuch:{sec:[0,70],ok:'N bis NO talauswärts Richtung Wolhusen/Luzern',risk:'nach S/SO Brienzer Rothorn und Schrattenflue',chk:1},
+  soerenberg:{sec:[270,10],ok:'W bis N Richtung Flühli, Schangnau und Entlebuch',risk:'nach S Brienzer Rothorn, nach O/SO Giswilerstock und Glaubenbielen'},
   thun:{sec:[300,30],ok:'NW bis N durchs Aaretal Richtung Bern',risk:'nach S/SO Niesen, Stockhorn und Berner Oberland',chk:1},
   interlaken:{sec:[235,290],ok:'W/SW über den Thunersee',risk:'nach S Jungfraugebiet, nach N Harder/Augstmatthorn',chk:1},
   adelboden:{sec:[330,30],ok:'N durchs Engstligental Richtung Frutigen',risk:'nach S Wildstrubel und Gletscher, seitlich steile Flanken',chk:1},
@@ -324,10 +340,18 @@ function evalHour(S,t,th){
   if(!S||t>S.t[S.t.length-1]+3600000||t<S.t[0]-3600000)return null;
   const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),h=S.h;
   const m={wind:h.wind_speed_10m[i],gust:h.wind_gusts_10m[i],precip:h.precipitation[i],vis:h.visibility?h.visibility[i]:null,cape:h.cape?h.cape[i]:0,spread:h.temperature_2m[i]-h.dew_point_2m[i],dir:h.wind_direction_10m[i]};
-  Object.assign(m,judge(m,th));const M=mtnCheck(S,[i],th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
+  Object.assign(m,judge(m,th));m.cll=h.cloud_cover_low?h.cloud_cover_low[i]:null;const M=mtnCheck(S,[i],th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
   return m;
 }
 
+/* Wetter einer gerechneten Fahrt in Kurzform (für beobachtete Fahrten: Vergleich «warum hat es sich geändert»):
+   s = Start, l = Landeort, a = unterwegs (Wind aus der Bahn: Mittel, Maximum, Richtung woher, mittlere Höhe), fo = Föhn-Druckdifferenz */
+function tripWx(r){if(!r)return null;const o={},R=(x,n)=>x==null||!isFinite(x)?null:+(+x).toFixed(n||0);
+  if(r.sv)o.s={w:R(r.sv.wind),g:R(r.sv.gust),d:R(r.sv.dir),p:R(r.sv.precip,1),v:r.sv.vis!=null?R(r.sv.vis/1000,1):null,c:R(r.sv.cll)};
+  if(r.wx)o.l={w:R(r.wx.wind),g:R(r.wx.gust),d:R(r.wx.dir),p:R(r.wx.precip,1),v:r.wx.vis!=null?R(r.wx.vis/1000,1):null,c:R(r.wx.cl),f:r.wx.fog?r.wx.fog.lv||0:0,ft:r.wx.fog&&r.wx.fog.lv?String(r.wx.fog.txt||'').slice(0,80):''};
+  const p=(r.ok&&r.path?r.path:[]).filter(q=>!q.desc);if(p.length>2){let km=0,mx=0,al=0,n=0;for(let i=1;i<p.length;i++){const d=dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon),h=(p[i].t-p[i-1].t)/36e5;if(!(h>0))continue;km+=d;mx=Math.max(mx,d/h);al+=p[i].alt||0;n++}
+    const e=p[p.length-1],T=(e.t-p[0].t)/36e5,k=Math.cos(p[0].lat*Math.PI/180),br=(Math.atan2((e.lon-p[0].lon)*k,e.lat-p[0].lat)*180/Math.PI+360)%360;if(T>0&&n)o.a={sp:R(km/T),mx:R(mx),d:R((br+180)%360),alt:R(al/n/100)*100}}
+  if(r.foehn!=null)o.fo=R(r.foehn,1);return Object.keys(o).length?o:null}
 /* ---------- Sonne ---------- */
 function sunTimes(t,lat,lon){
   const d=new Date(t),day0=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),doy=Math.floor((day0-Date.UTC(d.getUTCFullYear(),0,0))/864e5);
@@ -363,7 +387,7 @@ function landingWx(P,t,minBase){
   if(!P||t>P.t[P.t.length-1]+3600000)return null;
   const ix=x=>clamp(Math.round((x-P.t[0])/3600000),0,P.t.length-1);let w=null;
   for(const dh of[-1,0,1]){const f=fogAt(P,ix(t+dh*3600000),minBase);if(!w||f.lv>w.lv)w=f}
-  const i=ix(t);return{fog:w,wind:P.h.wind_speed_10m[i],gust:P.h.wind_gusts_10m[i],dir:P.h.wind_direction_10m[i],precip:P.h.precipitation[i]};
+  const i=ix(t);return{fog:w,wind:P.h.wind_speed_10m[i],gust:P.h.wind_gusts_10m[i],dir:P.h.wind_direction_10m[i],precip:P.h.precipitation[i],cl:P.h.cloud_cover_low?P.h.cloud_cover_low[i]:null,vis:P.h.visibility?P.h.visibility[i]:null};
 }
 
 /* ---------- Gelände ----------
@@ -444,10 +468,14 @@ function buildPlain(o){
 }
 
 /* ---------- Luftraum ---------- */
-const CATS=[['A','Klasse A (TMA/CTA Mailand) – liegt über der ganzen Ebene, Standard: ignorieren','off'],['P','Verbotszonen (P)','hard'],['MIL','Malpensa / Linate / Bergamo (CTR, ATZ)','hard'],['CTR','übrige Kontrollzonen & ATZ (Freigabe nötig)','warn'],['TMA','TMA/CTA Klasse C/D (Freigabe nötig)','warn'],['R','Beschränkungszonen / TSA / TRA','warn'],['MATZ','militärische Flugplatzzonen','warn'],['Q','Gefahrenzonen (zeitweise aktiv)','off'],['E','Klasse E (Funk/Transponder)','off']];
+const CATS=[['A','Klasse A (TMA/CTA Mailand) – liegt über der ganzen Ebene, Standard: ignorieren','off'],['P','Verbotszonen (P)','hard'],['MIL','Malpensa / Linate / Bergamo (CTR, ATZ) – einzeln unten einstellbar','hard'],['CTR','übrige Kontrollzonen & ATZ (Freigabe nötig)','warn'],['TMA','TMA/CTA Klasse C/D (Freigabe nötig)','warn'],['R','Beschränkungszonen / TSA / TRA','warn'],['MATZ','militärische Flugplatzzonen','warn'],['Q','Gefahrenzonen (zeitweise aktiv)','off'],['E','Klasse E (Funk/Transponder)','off']];
+/* Grosse Flughäfen Norditaliens einzeln einstellbar (Kontrollzone / ATZ): Schlüssel AP_<IATA> in cat; ohne Eintrag gilt die Kategorie */
+const APS=[['MXP','Mailand Malpensa',/MALPENSA/i,'hard'],['LIN','Mailand Linate',/LINATE/i,'hard'],['BGY','Bergamo Orio al Serio',/BERGAMO|ORIO AL SERIO/i,'hard'],['TRN','Turin Caselle',/TORINO|CASELLE/i,'warn'],['VRN','Verona Villafranca',/VERONA|VILLAFRANCA/i,'warn'],
+  ['VBS','Brescia Montichiari',/BRESCIA|MONTICHIARI/i,'warn'],['VCE','Venedig Tessera',/VENEZIA|TESSERA/i,'warn'],['TSF','Treviso',/TREVISO/i,'warn'],['TRS','Triest Ronchi',/TRIESTE|RONCHI/i,'warn'],['AVB','Aviano (Militär)',/AVIANO/i,'warn'],['BLQ','Bologna',/BOLOGNA/i,'warn'],['GOA','Genua',/GENOVA/i,'warn'],['PMF','Parma',/PARMA/i,'warn'],['CUF','Cuneo',/CUNEO/i,'warn']];
+const apOf=z=>{if(!z||!(z.k==='MIL'||z.k==='CTR'))return null;for(const a of APS)if(a[2].test(z.n||''))return a[0];return null};
 function prepZones(zones,cat,margin,ceil){
   const out=[];
-  for(const z of zones){const sev=cat[z.k]||'off';if(sev==='off')continue;if(z.f>=ceil&&!z.fa)continue;
+  for(const z of zones){const ap=apOf(z),sev=(ap&&cat['AP_'+ap])||cat[z.k]||'off';if(sev==='off')continue;if(z.f>=ceil&&!z.fa)continue;
     const dl=margin/111.32,dn=margin/(111.32*Math.cos(46*R));out.push(Object.assign({},z,{sev,bi:[z.b[0]-dl,z.b[1]+dl,z.b[2]-dn,z.b[3]+dn]}))}
   return out;
 }
@@ -641,7 +669,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,
+root.B={APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

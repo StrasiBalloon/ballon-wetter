@@ -1,5 +1,5 @@
 const R=new URL('..',import.meta.url).pathname;
-const mw=await import(R+'functions/_middleware.js'),reg=await import(R+'functions/api/auth/register.js'),login=await import(R+'functions/api/auth/login.js'),forgot=await import(R+'functions/api/auth/forgot.js'),reset=await import(R+'functions/api/auth/reset.js'),me=await import(R+'functions/api/me.js'),adm=await import(R+'functions/api/admin/users.js'),use=await import(R+'functions/api/use.js');
+const prof=await import(R+'functions/api/auth/profile.js'),mw=await import(R+'functions/_middleware.js'),reg=await import(R+'functions/api/auth/register.js'),login=await import(R+'functions/api/auth/login.js'),forgot=await import(R+'functions/api/auth/forgot.js'),reset=await import(R+'functions/api/auth/reset.js'),me=await import(R+'functions/api/me.js'),adm=await import(R+'functions/api/admin/users.js'),use=await import(R+'functions/api/use.js');
 const store=new Map();
 const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.type==='json'?JSON.parse(v):v)},put:async(k,v)=>{store.set(k,v)},delete:async k=>{store.delete(k)},list:async({prefix})=>({keys:[...store.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name})),list_complete:true})};
 const env={CACHE};let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
@@ -14,12 +14,21 @@ x=await route('/api/get');ok(x.r.status===401,'Schnittstelle ohne Anmeldung → 
 x=await mw.onRequest({request:new Request('https://www.balloonmanager.com/'),env,next:async q=>new Response(q===undefined?'PASS':'CHANGED')});ok(await x.text()==='PASS','Hauptseite: Türsteher greift nicht ein');
 ok((await (await me.onRequest({request:new Request('https://www.balloonmanager.com/api/me'),env})).json()).auth===false,'Hauptseite: /api/me meldet auth:false');
 // Registrieren
-let r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'kurz',agb:true}}),env});ok(r.status===400,'zu kurzes Passwort abgelehnt');
+let r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'kurz',agb:true,mails:true}}),env});ok(r.status===400,'zu kurzes Passwort abgelehnt');
 r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'geheim-1234'}}),env});ok(r.status===400,'ohne Nutzungsbedingungen abgelehnt');
-r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'geheim-1234',agb:true}}),env});let j=await r.json(),c1=ck(r);
-ok(j.ok&&j.me.plan==='full'&&j.me.trial&&j.me.tabs===null&&Math.round((j.me.until-Date.now())/864e5)===14&&c1.startsWith('bm_s='),'Registrierung → 14 Tage Vollversion zum Testen, Sitzung gesetzt');
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Test',name:'Pilot',email:'Pilot@Example.org',passwort:'geheim-1234',agb:true,mails:true}}),env});let j=await r.json(),c1=ck(r);
+ok(j.ok&&j.me.plan==='full'&&j.me.trial&&j.me.tabs===null&&Math.round((j.me.until-Date.now())/864e5)===30&&c1.startsWith('bm_s='),'Registrierung → 30 Tage Vollversion zum Testen, Sitzung gesetzt');
 ok(!store.get('u:pilot@example.org').includes('geheim-1234'),'Passwort steht nicht im Klartext im Speicher');
-r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'A',name:'B',email:'pilot@example.org',passwort:'geheim-1234',agb:true}}),env});ok(r.status===409,'doppelte Registrierung abgelehnt');
+{let q=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'O',name:'M',email:'ohne@example.org',passwort:'geheim-1234',agb:true}}),env});ok(q.status===400,'Registrierung ohne Einverständnis zu System-E-Mails abgelehnt');
+ ok(j.me.mails===true&&JSON.parse(store.get('u:pilot@example.org')).mailsAt>0,'Einverständnis zu System-E-Mails wird gespeichert');
+ q=await prof.onRequestPost({request:rq('/api/auth/profile',{cookie:c1,body:{vorname:'Testi',name:'Pilot',tel:'079 000 00 00',ort:'Hasle',mails:false}}),env});let pj=await q.json();
+ ok(pj.ok&&pj.me.vorname==='Testi'&&pj.me.tel==='079 000 00 00'&&pj.me.ort==='Hasle'&&pj.me.mails===false,'Profil ändern: Name, Telefon, Ort, Benachrichtigungen aus');
+ q=await prof.onRequestPost({request:rq('/api/auth/profile',{cookie:c1,body:{vorname:'Testi',name:'Pilot',alt:'falsch-123',neu:'neu-geheim-99'}}),env});ok(q.status===401,'neues Passwort nur mit richtigem bisherigen');
+ q=await prof.onRequestPost({request:rq('/api/auth/profile',{cookie:c1,body:{vorname:'Test',name:'Pilot',alt:'geheim-1234',neu:'neu-geheim-99',mails:true}}),env});const c2=ck(q);pj=await q.json();
+ ok(pj.ok&&c2.startsWith('bm_s=')&&c2!==c1,'Passwort geändert, neue Sitzung gesetzt');
+ q=await prof.onRequestPost({request:rq('/api/auth/profile',{cookie:c1,body:{vorname:'X',name:'Y'}}),env});ok(q.status===401,'alte Sitzung gilt nach Passwortwechsel nicht mehr');
+ q=await prof.onRequestPost({request:rq('/api/auth/profile',{cookie:c2,body:{vorname:'Test',name:'Pilot',alt:'neu-geheim-99',neu:'geheim-1234'}}),env});c1=ck(q);ok(q.status===200,'Passwort zurückgestellt')}
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'A',name:'B',email:'pilot@example.org',passwort:'geheim-1234',agb:true,mails:true}}),env});ok(r.status===409,'doppelte Registrierung abgelehnt');
 x=await route('/',{cookie:c1});ok(x.r.status===200&&x.seen.headers.get('cf-access-authenticated-user-email')==='pilot@example.org','angemeldet → App, E-Mail wird weitergegeben');
 x=await route('/',{cookie:c1.slice(0,-3)+'abc'});ok(x.r.status===302,'gefälschte Sitzung abgelehnt');
 x=await route('/api/me',{h:{'cf-access-authenticated-user-email':'david@strasmann.eu'}});ok((await x.r.json()).login===false,'untergeschobener Access-Kopf macht niemanden zum Admin');
@@ -39,22 +48,22 @@ x=await route('/',{cookie:c1});ok(x.r.status===302,'alte Sitzung nach Passwortwe
 r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'pilot@example.org',passwort:'geheim-1234'}}),env});ok(r.status===401,'altes Passwort gilt nicht mehr');
 r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'pilot@example.org',passwort:'neues-pw-5678'}}),env});ok((await r.json()).ok,'neues Passwort gilt');
 // Admin und Tarife
-r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Fremd',name:'X',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true}}),env});ok(r.status===403,'Admin-Konto kann kein Fremder anlegen');
-x=await mw.onRequest({request:rq('/api/auth/register',{h:{'x-bm-access':'david@strasmann.eu'},body:{vorname:'Fremd',name:'X',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true}}),env,next:q=>reg.onRequestPost({request:q,env})});ok(x.status===403,'selbst gesetzter Nachweis-Kopf wird entfernt');
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Fremd',name:'X',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true,mails:true}}),env});ok(r.status===403,'Admin-Konto kann kein Fremder anlegen');
+x=await mw.onRequest({request:rq('/api/auth/register',{h:{'x-bm-access':'david@strasmann.eu'},body:{vorname:'Fremd',name:'X',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true,mails:true}}),env,next:q=>reg.onRequestPost({request:q,env})});ok(x.status===403,'selbst gesetzter Nachweis-Kopf wird entfernt');
 // Cloudflare-Access-Nachweis (signiert) nachbauen
 const {subtle}=globalThis.crypto,kp=await subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']),kp2=await subtle.generateKey({name:'RSASSA-PKCS1-v1_5',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},true,['sign','verify']);
 const pubJwk=Object.assign(await subtle.exportKey('jwk',kp.publicKey),{kid:'k1'}),bu=b=>Buffer.from(b).toString('base64url');
 const jwt=async(pl,key)=>{const a=bu(JSON.stringify({alg:'RS256',kid:'k1'}))+'.'+bu(JSON.stringify(pl));return a+'.'+bu(await subtle.sign('RSASSA-PKCS1-v1_5',key||kp.privateKey,new TextEncoder().encode(a)))};
 const FA=globalThis.fetch;globalThis.fetch=async(u,o)=>String(u)==='https://square-surf-3457.cloudflareaccess.com/cdn-cgi/access/certs'?new Response(JSON.stringify({keys:[pubJwk]})):FA(u,o);
 const good=await jwt({iss:'https://square-surf-3457.cloudflareaccess.com',email:'David@Strasmann.eu',exp:Math.floor(Date.now()/1000)+600});
-const regA=(tok,how)=>mw.onRequest({request:rq('/api/auth/register',{h:how==='cookie'?{cookie:'CF_Authorization='+tok}:{'cf-access-jwt-assertion':tok},body:{vorname:'David',name:'S',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true}}),env,next:q=>reg.onRequestPost({request:q,env})});
+const regA=(tok,how)=>mw.onRequest({request:rq('/api/auth/register',{h:how==='cookie'?{cookie:'CF_Authorization='+tok}:{'cf-access-jwt-assertion':tok},body:{vorname:'David',name:'S',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true,mails:true}}),env,next:q=>reg.onRequestPost({request:q,env})});
 r=await regA(await jwt({iss:'https://square-surf-3457.cloudflareaccess.com',email:'david@strasmann.eu',exp:Math.floor(Date.now()/1000)+600},kp2.privateKey));ok(r.status===403,'Access-Nachweis mit fremder Signatur zählt nicht');
 r=await regA(await jwt({iss:'https://boese.cloudflareaccess.com',email:'david@strasmann.eu',exp:Math.floor(Date.now()/1000)+600}));ok(r.status===403,'Access-Nachweis eines fremden Teams zählt nicht');
 r=await regA(await jwt({iss:'https://square-surf-3457.cloudflareaccess.com',email:'david@strasmann.eu',exp:Math.floor(Date.now()/1000)-5}));ok(r.status===403,'abgelaufener Access-Nachweis zählt nicht');
 x=await mw.onRequest({request:new Request('https://www.balloonmanager.com/api/ping',{headers:{'cf-access-jwt-assertion':good,'cf-access-authenticated-user-email':'falsch@example.org'}}),env,next:async q=>new Response(q.headers.get('cf-access-authenticated-user-email'))});ok(await x.text()==='david@strasmann.eu','Hauptseite: E-Mail kommt aus dem geprüften Access-Nachweis');
 x=await mw.onRequest({request:new Request('https://www.balloonmanager.com/api/ping',{headers:{'cf-access-jwt-assertion':'a.b.c','cf-access-authenticated-user-email':'david@strasmann.eu'}}),env,next:async q=>new Response(String(q.headers.get('cf-access-authenticated-user-email')))});ok(await x.text()==='null','Hauptseite: ungültiger Nachweis → keine E-Mail');
 r=await regA(good,'cookie');globalThis.fetch=FA;
-if(0)r=await mw.onRequest({request:rq('/api/auth/register',{h:{'cf-access-authenticated-user-email':'david@strasmann.eu'},body:{vorname:'David',name:'S',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true}}),env,next:q=>reg.onRequestPost({request:q,env})});const ca=ck(r);j=await r.json();ok(j.me.admin&&j.me.plan==='full'&&j.me.tabs===null,'Admin hat alles frei');
+if(0)r=await mw.onRequest({request:rq('/api/auth/register',{h:{'cf-access-authenticated-user-email':'david@strasmann.eu'},body:{vorname:'David',name:'S',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true,mails:true}}),env,next:q=>reg.onRequestPost({request:q,env})});const ca=ck(r);j=await r.json();ok(j.me.admin&&j.me.plan==='full'&&j.me.tabs===null,'Admin hat alles frei');
 x=await route('/api/admin/users',{cookie:ca,body:{email:'pilot@example.org',plan:'pro',days:30}});ok((await x.r.json()).ok,'Admin setzt Tarif Pro');
 x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&!j.trial&&j.tabs.includes('wetter')&&j.tabs.includes('weit')&&j.tabs.includes('nach')&&!j.tabs.includes('alpen')&&!j.tabs.includes('gas')&&Math.round((j.until-Date.now())/864e5)===30,'Pro: Wetterkarte, Weit- und Nachtfahrt frei; Alpen und Gas nicht; 30 Tage ab heute');
 const u=JSON.parse(store.get('u:pilot@example.org'));u.until=Date.now()-1000;store.set('u:pilot@example.org',JSON.stringify(u));
@@ -62,10 +71,11 @@ x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='std'&&j.tab
 x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.users.length===2&&j.resets.length===0,'Verwaltung listet Konten');
 // Zahlung an die PayPal-Adresse
 const link=await import(R+'functions/api/pay/link.js'),ipn=await import(R+'functions/api/pay/ipn.js'),cfg=await import(R+'functions/api/pay/config.js');
-j=await (await cfg.onRequest({env})).json();ok(j.mode==='link'&&j.payTo==='david@strasmann.eu'&&j.prices.pro.m===9&&j.prices.pro.y===79&&j.prices.full.m===19&&j.prices.full.y===169&&j.trialDays===14,'Preise 9/79 und 19/169, Zahlung an die PayPal-Adresse');
-r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'y',cur:'EUR'}}),env});j=await r.json();const pu=new URL(j.url),tk=pu.searchParams.get('custom');
+j=await (await cfg.onRequest({env})).json();ok(j.mode==='link'&&j.payTo==='david@strasmann.eu'&&j.prices.pro.m===undefined&&j.prices.pro.y===79&&j.prices.full.y===169&&j.trialDays===30,'nur Jahresgebühr 79 und 169, Zahlung an die PayPal-Adresse');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});j=await r.json();const pu=new URL(j.url),tk=pu.searchParams.get('custom');
 ok(pu.hostname==='www.paypal.com'&&pu.searchParams.get('business')==='david@strasmann.eu'&&pu.searchParams.get('amount')==='169.00'&&pu.searchParams.get('currency_code')==='EUR'&&pu.searchParams.get('notify_url')===H+'/api/pay/ipn','PayPal-Link: Empfänger, Betrag und Währung vom Server');
-r=await link.onRequestPost({request:rq('/api/pay/link',{body:{plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===401,'Bestellen nur angemeldet');
+r=await link.onRequestPost({request:rq('/api/pay/link',{body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===401,'Bestellen nur angemeldet');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===400,'Bestellen nur mit Bestätigung «keine Rückerstattung»');
 const F0=globalThis.fetch;let verdict='INVALID';globalThis.fetch=async(u,o)=>{if(String(u).includes('ipnpb.paypal.com'))return new Response(o.body.startsWith('cmd=_notify-validate&')?verdict:'INVALID');return F0(u,o)};
 const ipnReq=o=>new Request(H+'/api/pay/ipn',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.assign({payment_status:'Completed',txn_id:'TX1',custom:tk,receiver_email:'david@strasmann.eu',mc_gross:'169.00',mc_currency:'EUR'},o||{})).toString()});
 const planNow=async()=>(await (await route('/api/me',{cookie:c2})).r.json());
@@ -76,9 +86,128 @@ await ipn.onRequestPost({request:ipnReq({mc_gross:'1.00'}),env});ok((await planN
 x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.orders.length===1&&j.orders[0].tok===tk&&/Betrag stimmt nicht/.test(j.orders[0].note),'Admin sieht die offene Bestellung mit Hinweis');
 await ipn.onRequestPost({request:ipnReq(),env});j=await planNow();ok(j.plan==='full'&&Math.round((j.until-Date.now())/864e5)===365,'bestätigte Zahlung → Vollversion für 365 Tage');
 const un=j.until;await ipn.onRequestPost({request:ipnReq(),env});ok((await planNow()).until===un,'dieselbe Zahlung zählt nur einmal');
-r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'m',cur:'CHF'}}),env});const tk2=new URL((await r.json()).url).searchParams.get('custom');
-x=await route('/api/admin/users',{cookie:ca,body:{order:tk2}});j=await planNow();ok(Math.round((j.until-un)/864e5)===30,'Admin schaltet offene Bestellung frei: gleicher Tarif verlängert um 30 Tage');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'m',cur:'CHF'}}),env});const tk2=new URL((await r.json()).url).searchParams.get('custom');
+x=await route('/api/admin/users',{cookie:ca,body:{order:tk2}});j=await planNow();ok(Math.round((j.until-un)/864e5)===365,'Admin schaltet offene Bestellung frei: gleicher Tarif verlängert um ein Jahr (auch wenn «Monat» verlangt wurde)');
 globalThis.fetch=F0;
+// Twint
+const apay=await import(R+'functions/api/admin/pay.js');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'pro',per:'m',via:'twint'}}),env});ok(r.status===400,'Twint ohne hinterlegte Nummer nicht wählbar');
+r=await mw.onRequest({request:rq('/api/admin/pay',{cookie:c2,body:{twint:'+41 79 000 00 00'}}),env,next:q=>apay.onRequestPost({request:q,env})});ok(r.status===403,'Zahlungsangaben ändert nur der Admin');
+r=await mw.onRequest({request:rq('/api/admin/pay',{cookie:ca,body:{twint:'+41 79 000 00 00',twintName:'Test Empfänger'}}),env,next:q=>apay.onRequestPost({request:q,env})});ok((await r.json()).ok,'Admin hinterlegt Twint-Nummer');
+j=await (await cfg.onRequest({env})).json();ok(j.twint===true&&!JSON.stringify(j).includes('079')&&!JSON.stringify(j).includes('+41'),'öffentliche Angaben verraten die Twint-Nummer nicht');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'pro',per:'y',cur:'EUR',via:'twint'}}),env});j=await r.json();ok(j.twint==='+41 79 000 00 00'&&j.amt===79&&j.cur==='CHF'&&/^BM-[0-9A-F]{8}$/.test(j.code),'Twint-Bestellung: Nummer, 79 CHF und Code');
+x=await route('/api/admin/users',{cookie:ca});const to=(await x.r.json()).orders.find(o=>o.via==='twint');ok(to&&to.code===j.code,'Admin sieht die Twint-Bestellung mit Code');
+x=await route('/api/admin/users',{cookie:ca,body:{order:to.tok}});j=await planNow();ok(j.plan==='pro'&&Math.round((j.until-Date.now())/864e5)===365,'Admin schaltet Twint-Bestellung frei: Pro für 365 Tage');
+// Hinweise an den Betreiber
+const sent=[],FM=globalThis.fetch;globalThis.fetch=async(u,o)=>{if(String(u)==='https://api.resend.com/emails'){sent.push(JSON.parse(o.body));return new Response('{}')}if(String(u).includes('ipnpb.paypal.com'))return new Response('VERIFIED');return FM(u,o)};
+const envM=Object.assign({},env,{RESEND_KEY:'test',MAIL_FROM:'Balloon Manager <noreply@balloonmanager.com>'});
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Neu',name:'Kunde',email:'neu@example.org',passwort:'kunden-pw-1',agb:true,mails:true}}),env:envM});const cn=ck(r);
+const SA=()=>sent.filter(m=>m.to[0]==='david@strasmann.eu');
+ok(SA().length===1&&SA()[0].to[0]==='david@strasmann.eu'&&/Neue Registrierung/.test(SA()[0].subject)&&SA()[0].text.includes('neu@example.org')&&!SA()[0].text.includes('kunden-pw-1'),'Registrierung → Hinweis an den Betreiber (ohne Passwort)');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:cn,body:{verzicht:true,plan:'pro',per:'m',cur:'CHF'}}),env:envM});const tk3=new URL((await r.json()).url).searchParams.get('custom');
+ok(SA().length===2&&/Bestellung ausgelöst \(PayPal\)/.test(SA()[1].subject)&&SA()[1].text.includes('79 CHF'),'Bestellung ausgelöst → Hinweis an den Betreiber');
+await ipn.onRequestPost({request:new Request(H+'/api/pay/ipn',{method:'POST',body:new URLSearchParams({payment_status:'Completed',txn_id:'TX9',custom:tk3,receiver_email:'david@strasmann.eu',mc_gross:'79.00',mc_currency:'CHF'}).toString()}),env:envM});
+ok(SA().length===3&&/Zahlung bestätigt/.test(SA()[2].subject),'Zahlung bestätigt → Hinweis an den Betreiber');
+// Erinnerung 30 Tage vor Ablauf
+const {remindDue}=await import(R+'lib/auth.js');const setU=(m,f)=>{const u=JSON.parse(store.get('u:'+m));f(u);store.set('u:'+m,JSON.stringify(u))};
+sent.length=0;ok(await remindDue(envM,H,true)===0&&sent.length===0,'Erinnerung: wer noch über 30 Tage hat, bekommt nichts');
+setU('neu@example.org',u=>{u.until=Date.now()+29*864e5});
+ok(await remindDue(envM,H,true)===1&&sent.length===1&&sent[0].to[0]==='neu@example.org'&&/läuft am/.test(sent[0].subject)&&sent[0].text.includes(H+'/abo.html'),'Erinnerung 30 Tage vor Ablauf an den Nutzer, mit Link zur Verlängerung');
+ok(await remindDue(envM,H,true)===0&&sent.length===1,'Erinnerung nur einmal je Laufzeit');
+ok(await remindDue(envM,H)===0,'Erinnerungslauf höchstens einmal am Tag');
+setU('neu@example.org',u=>{u.until=Date.now()+20*864e5;u.trial=true;u.remFor=0});ok(await remindDue(envM,H,true)===0,'keine Erinnerung in der Testphase');
+const cron=await import(R+'functions/api/cron/remind.js');store.delete('cron:remind');setU('neu@example.org',u=>{u.trial=false;u.remFor=0});sent.length=0;
+r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===1&&sent.length===1,'Zeitplaner: Aufruf ohne Anmeldung verschickt die fällige Erinnerung');
+r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===0&&sent.length===1,'Zeitplaner: zweiter Aufruf am selben Tag verschickt nichts');
+globalThis.fetch=FM;
+// Zwei Kreise: Team und Registriert
+{const team=await import(R+'functions/api/admin/team.js'),link=await import(R+'functions/api/pay/link.js');
+let t=await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'Anna@Blaser.example\nkein-mail, pilot@example.org'}}),env});let tj=await t.json();ok(tj.ok&&tj.list.length===2&&tj.bad.length===1&&tj.on===1,'Team-Liste gespeichert, bestehendes Konto angeglichen, ungültige Adresse gemeldet');
+ok(JSON.parse(store.get('u:pilot@example.org')).team===true,'bestehendes Konto ist jetzt im Team');
+let a=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Anna',name:'B',email:'anna@blaser.example',passwort:'team-pw-1234',agb:true,mails:true}}),env});let aj=await a.json(),ca=ck(a);
+ok(aj.ok&&aj.me.team&&aj.me.plan==='full'&&!aj.me.trial&&aj.me.tabs===null,'Registrierung mit Team-Adresse → Team: alles frei, keine Testphase');
+setU('anna@blaser.example',u=>{u.until=Date.now()-864e5});let m2=await (await route('/api/me',{cookie:ca})).r.json();ok(m2.plan==='full'&&m2.team,'Team läuft nicht ab');
+a=await link.onRequestPost({request:rq('/api/pay/link',{cookie:ca,body:{plan:'pro',cur:'CHF',verzicht:true}}),env});ok(a.status===400,'Team kann nichts bestellen');
+t=await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'anna@blaser.example'}}),env});tj=await t.json();ok(tj.off===1&&!JSON.parse(store.get('u:pilot@example.org')).team,'von der Liste genommen → zurück zu Registriert');
+await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'pilot@example.org',team:true}}),env});await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'anna@blaser.example'}}),env});
+ok(JSON.parse(store.get('u:pilot@example.org')).team===true,'von Hand zugeteiltes Konto bleibt beim Speichern der Liste im Team');
+await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'pilot@example.org',team:false}}),env});
+let ug=await (await use.onRequest({request:new Request(H+'/api/use',{headers:{'cf-access-authenticated-user-email':'david@strasmann.eu'}}),env})).json();ok(ug.groups&&ug.groups['anna@blaser.example']==='team'&&ug.groups['pilot@example.org']==='reg','Statistik kennt den Kreis je Konto')}
+// Team über ganze Domain: erst nach Bestätigung der E-Mail (Link + Sitzung)
+{const team=await import(R+'functions/api/admin/team.js'),conf=await import(R+'functions/api/auth/confirm.js');const F0=globalThis.fetch,mails=[];globalThis.fetch=async(u,o)=>{if(String(u).includes('api.resend.com')){mails.push(JSON.parse(o.body));return new Response('{}')}return F0(u,o)};
+const envT=Object.assign({},env,{RESEND_KEY:'k',MAIL_FROM:'BM <x@example.org>'});
+let t=await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'anna@blaser.example\n@Firma.example\nteam.example\nkein mail'}}),env:envT});let tj=await t.json();
+ok(tj.ok&&tj.list.includes('@firma.example')&&tj.list.includes('@team.example')&&tj.bad.join()==='kein,mail','Team-Liste nimmt Domains zeilenweise an (mit und ohne @)');
+/* Konto bestand schon (ohne E-Mail-Versand angelegt) → eigener Team-Link */
+let a=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Fritz',name:'F',email:'fritz@firma.example',passwort:'dom-pw-12345',agb:true,mails:true}}),env});let aj=await a.json(),cf=ck(a);await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cf,body:{resend:true}}),env:envT});
+const link=(mails.find(m=>m.to[0]==='fritz@firma.example')||{text:''}).text.match(/team\.html#([a-f0-9]{64})/);
+ok(aj.ok&&!aj.me.team&&aj.me.teamWait&&aj.me.trial&&!!link,'Registrierung mit Adresse einer Team-Domain → noch nicht Team, Bestätigungs-Mail unterwegs');
+a=await conf.onRequestPost({request:rq('/api/auth/confirm',{body:{token:link[1]}}),env:envT});ok(a.status===401,'Link ohne Anmeldung bestätigt nichts (Mail-Filter)');
+const cg=ck(await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Gast',name:'G',email:'gast@example.org',passwort:'gast-pw-1234',agb:true,mails:true}}),env:envT}));
+a=await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cg,body:{token:link[1]}}),env:envT});ok(a.status===403,'Link mit fremdem Konto bestätigt nichts');
+a=await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cf,body:{token:'0'.repeat(64)}}),env:envT});ok(a.status===410,'erfundener Link bestätigt nichts');
+a=await conf.onRequestPost({request:rq('/api/auth/confirm',{cookie:cf,body:{token:link[1]}}),env:envT});aj=await a.json();ok(aj.ok&&aj.me.team&&!aj.me.teamWait&&aj.me.plan==='full'&&!aj.me.trial,'eigenes Konto + Link → Team');
+ok(!store.get('tc:'+[...store.keys()].filter(k=>k.startsWith('tc:')).join('')),'Link ist verbraucht');
+globalThis.fetch=F0}
+// Gespeicherte Fahrten, Nachrechnungen, Lernmodell
+{const trips=await import(R+'functions/api/trips.js'),nach=await import(R+'functions/api/nach.js'),learn=await import(R+'functions/api/learn.js');
+const cu=ck(await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'anna@blaser.example',passwort:'team-pw-1234'}}),env}));const cg=ck(await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'gast@example.org',passwort:'gast-pw-1234'}}),env}));
+const tp={kind:'alpen',title:'Alpen ab Hasle',t0:Date.now()+2*864e5,t1:Date.now()+2*864e5+5*36e5,site:{id:'hasle',n:'Hasle',lat:47.02,lon:7.66,elev0:560},set:{A:{ceil:6000}},sum:{ok:true,lv:0,end:{lat:45,lon:8},dist:250,dur:300,maxAlt:5800,warns:[]},path:'abc'};
+let t=await trips.onRequestPost({request:rq('/api/trips',{body:{action:'save',trip:tp}}),env});ok(t.status===401,'Fahrt speichern nur angemeldet');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'save',trip:tp}}),env});ok(t.status===200,'Fahrt speichern in der Testphase (Vollversion) möglich');
+setU('gast@example.org',u=>{u.until=0;u.trial=false;u.plan='std'});t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'save',trip:Object.assign({},tp,{t0:tp.t0+36e5})}}),env});ok(t.status===403,'Fahrt speichern ohne Vollversion abgelehnt');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:tp}}),env});let tj=await t.json();const tid=tj.id;ok(tj.ok&&tid,'Team speichert Fahrt');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:tp}}),env});tj=await t.json();ok(tj.ok&&tj.updated&&tj.id===tid,'gleiche Fahrt nochmals → aktualisiert statt doppelt');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:Object.assign({},tp,{kind:'x'})}}),env});ok(t.status===400,'unvollständige Fahrt abgelehnt');
+tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cu}),env})).json();ok(tj.trips.length===1&&tj.trips[0].watch&&!tj.trips[0].arch,'eigene Fahrten: 1, überwacht');
+tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cg}),env})).json();ok(tj.trips.length===1&&tj.trips[0].email==='gast@example.org','jeder sieht nur die eigenen Fahrten');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'del',id:tid}}),env});ok(t.status===404,'fremde Fahrt kann nicht gelöscht werden');
+await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'archive',id:tid,on:true}}),env});await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'watch',id:tid,on:false}}),env});
+tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cu}),env})).json();ok(tj.trips[0].arch&&!tj.trips[0].watch,'Archiv und Überwachung umschaltbar');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'update',id:tid,sum:{ok:true,lv:1,end:{lat:44.9,lon:8.4},dist:300,dur:330,maxAlt:5900,warns:['TMA MILANO']},path:'neu'}}),env});tj=await t.json();
+ok(tj.ok&&tj.trip.vers.length===2&&tj.trip.vers[0].by==='save'&&tj.trip.vers[1].by==='user'&&tj.trip.sum.dist===300&&tj.trip.path==='neu','neu gerechnet → zweite Fassung neben der gespeicherten');
+for(let i=0;i<7;i++)t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'update',id:tid,sum:{ok:true,lv:0,dist:300+i},path:'p'+i}}),env});tj=await t.json();ok(tj.trip.vers.length===6&&tj.trip.vers[0].by==='save'&&tj.trip.vers[5].sum.dist===306,'höchstens sechs Fassungen: die gespeicherte und die letzten fünf');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'update',id:tid,sum:{ok:true}}}),env});ok(t.status===404,'fremde Fahrt kann nicht überschrieben werden');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'del',id:tid}}),env});tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cu}),env})).json();ok(tj.trips.length===0,'Fahrt gelöscht');
+const nb={name:'Testfahrt',model:'best_match',tot:{n:2,k:1.1,dd:8,ve:6,mae:9},bands:[{b:[1000,2000],n:2,k:1.1,dd:8}],tracks:[{id:'f1',t0:1e12,t1:1e12+36e5,dist:40,seg:[[1500,1e12,33,30,190,180],[1600,1e12+18e5,22,20,200,195]]}]};
+t=await nach.onRequestPost({request:rq('/api/nach',{cookie:cu,body:nb}),env});tj=await t.json();ok(tj.ok&&!tj.replaced,'Nachrechnung gespeichert');
+t=await nach.onRequestPost({request:rq('/api/nach',{cookie:cu,body:nb}),env});tj=await t.json();ok(tj.ok&&tj.replaced&&[...store.keys()].filter(k=>k.startsWith('nach:')).length===1,'gleiche Spur nochmals → ersetzt (zählt nicht doppelt)');
+tj=await (await nach.onRequestGet({request:rq('/api/nach',{cookie:cu}),env})).json();ok(tj.list.length===1&&tj.list[0].tracks[0].n===2&&!tj.list[0].tracks[0].seg,'Liste der eigenen Nachrechnungen ohne Abschnitte');
+t=await nach.onRequestPost({request:rq('/api/nach',{cookie:cu,body:{tracks:[]}}),env});ok(t.status===400,'leere Nachrechnung abgelehnt');
+store.set('cfg:learn',JSON.stringify({use:true,kEff:1.03,ddEff:2}));tj=await (await learn.onRequestGet({env})).json();ok(tj.learn.kEff===1.03,'Lernmodell abrufbar')}
+// Nutzer-Protokoll und Fehlerbericht
+{const lg=await import(R+'functions/api/log.js'),bug=await import(R+'functions/api/bug.js'),al=await import(R+'functions/api/admin/log.js');
+const cu=ck(await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'anna@blaser.example',passwort:'team-pw-1234'}}),env}));
+let t=await lg.onRequestPost({request:rq('/api/log',{body:{ev:[{t:1,k:'Klick',d:'x'}]}}),env});ok(t.status===401,'Protokoll nur angemeldet');
+t=await lg.onRequestPost({request:rq('/api/log',{cookie:cu,body:{ev:[{t:Date.now(),k:'Reiter',d:'alpen'},{t:Date.now()+1,k:'Abruf fehlgeschlagen',d:'GET /api/get → HTTP 502'},{k:''}]}}),env});ok((await t.json()).n===2,'Schritte der App gespeichert');
+const day=new Date().toISOString().slice(0,10);let j=await (await al.onRequestGet({request:rq('/api/admin/log?email=anna@blaser.example'),env})).json();ok(j.days[0]===day,'Admin sieht die Tage mit Protokoll');
+j=await (await al.onRequestGet({request:rq('/api/admin/log?email=anna@blaser.example&day='+day),env})).json();ok(j.ev.some(e=>e.k==='Angemeldet'&&e.s)&&j.ev.some(e=>e.k==='Reiter')&&j.ev.some(e=>/Fahrt beobachten/.test(e.k)),'Protokoll enthält Anmeldung (Server), Schritte der App und gespeicherte Fahrt');
+x=await route('/api/admin/log',{cookie:cu});ok(x.r.status===403,'Protokoll und Berichte nur für den Admin');
+t=await bug.onRequestPost({request:rq('/api/bug',{cookie:cu,body:{text:'kurz'}}),env});ok(t.status===400,'Bericht ohne Beschreibung abgelehnt');
+t=await bug.onRequestPost({request:rq('/api/bug',{cookie:cu,body:{text:'PDF-Knopf tut nichts',info:{ver:'2.5.0',tab:'alpen',apiKey:'geheim',set:'{}'},ev:[{t:1,k:'Klick',d:'PDF'}]}}),env});j=await t.json();const bid=j.id;ok(j.ok&&bid,'Fehlerbericht gespeichert');
+j=await (await al.onRequestGet({request:rq('/api/admin/log'),env})).json();ok(j.bugs.length===1&&j.bugs[0].email==='anna@blaser.example'&&!j.bugs[0].done,'Admin sieht den Bericht in der Liste');
+j=await (await al.onRequestGet({request:rq('/api/admin/log?bug='+bid),env})).json();ok(j.bug.ev.length===1&&j.bug.info.ver==='2.5.0'&&!('apiKey' in j.bug.info)&&!store.get('bug:'+bid).includes('geheim'),'Bericht mit Schritten und Angaben, Schlüssel werden nie gespeichert');
+await al.onRequestPost({request:rq('/api/admin/log',{body:{bug:bid,done:true}}),env});j=await (await al.onRequestGet({request:rq('/api/admin/log'),env})).json();ok(j.bugs[0].done,'Bericht als erledigt markiert');
+await al.onRequestPost({request:rq('/api/admin/log',{body:{bug:bid,del:true}}),env});ok(!store.get('bug:'+bid),'Bericht gelöscht')}
+// E-Mail-Bestätigung, Konto löschen
+{const ver=await import(R+'functions/api/auth/verify.js'),del=await import(R+'functions/api/auth/delete.js'),team=await import(R+'functions/api/admin/team.js');const F0=globalThis.fetch,mails=[];globalThis.fetch=async(u,o)=>{if(String(u).includes('api.resend.com')){mails.push(JSON.parse(o.body));return new Response('{}')}return F0(u,o)};
+const envM=Object.assign({},env,{RESEND_KEY:'k',MAIL_FROM:'BM <x@example.org>'}),routeM=async(p,o)=>{const m=await import(R+'functions/_middleware.js');let hit=false;const r=await m.onRequest({request:rq(p,o),env:envM,next:async()=>{hit=true;return new Response('ok')}});return{r,hit}};
+await team.onRequestPost({request:rq('/api/admin/team',{body:{list:'@werk.example'}}),env:envM});
+let a=await reg.onRequestPost({request:rq('/api/auth/register',{body:{vorname:'Vera',name:'V',email:'vera@werk.example',passwort:'vera-pw-1234',agb:true,mails:true}}),env:envM});let aj=await a.json();const cv=ck(a);
+const lk=(mails.find(m=>m.to[0]==='vera@werk.example'&&/verify\.html#/.test(m.text))||{text:''}).text.match(/verify\.html#([a-f0-9]{64})/);
+ok(aj.ok&&aj.me.verify&&!aj.me.team&&!!lk&&!mails.some(m=>/team\.html#/.test(m.text)),'Registrierung mit E-Mail-Versand → Konto unbestätigt, genau eine Bestätigungs-Mail');
+let x=await routeM('/api/get?url=x',{cookie:cv});ok(x.r.status===403&&!x.hit,'unbestätigtes Konto: Schnittstellen gesperrt');x=await routeM('/api/me',{cookie:cv});ok(x.hit,'unbestätigtes Konto: /api/me erreichbar (für den Hinweis)');
+a=await ver.onRequestPost({request:rq('/api/auth/verify',{body:{token:'0'.repeat(64)}}),env:envM});ok(a.status===410,'erfundener Bestätigungslink abgelehnt');
+a=await ver.onRequestPost({request:rq('/api/auth/verify',{cookie:cv,body:{resend:true}}),env:envM});ok((await a.json()).ok&&mails.filter(m=>m.to[0]==='vera@werk.example').length===2,'Bestätigungs-Mail nochmals angefordert');
+a=await ver.onRequestPost({request:rq('/api/auth/verify',{body:{token:lk[1]}}),env:envM});aj=await a.json();ok(aj.ok&&aj.team,'Link bestätigt das Konto – Adresse einer Team-Domain ist damit im Team');
+x=await routeM('/api/get?url=x',{cookie:cv});ok(x.hit,'bestätigtes Konto: Schnittstellen offen');
+a=await ver.onRequestPost({request:rq('/api/auth/verify',{body:{token:lk[1]}}),env:envM});ok(a.status===410,'Bestätigungslink nur einmal verwendbar');
+const trips=await import(R+'functions/api/trips.js');await trips.onRequestPost({request:rq('/api/trips',{cookie:cv,body:{action:'save',trip:{kind:'alpen',title:'T',t0:Date.now()+864e5,t1:Date.now()+864e5+36e5,site:{id:'hasle',n:'H',lat:47,lon:7.6},set:{A:{}},sum:{ok:true,lv:0},path:''}}}),env:envM});
+a=await del.onRequestPost({request:rq('/api/auth/delete',{cookie:cv,body:{passwort:'falsch'}}),env:envM});ok(a.status===401&&!!store.get('u:vera@werk.example'),'Konto löschen nur mit richtigem Passwort');
+a=await del.onRequestPost({request:rq('/api/auth/delete',{cookie:cv,body:{passwort:'vera-pw-1234'}}),env:envM});ok((await a.json()).ok&&![...store.keys()].some(k=>k.includes('vera@werk.example'))&&/Max-Age=0/.test(a.headers.get('set-cookie')),'Konto gelöscht: Konto, Fahrten und Protokoll sind weg, abgemeldet');
+a=await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'david@strasmann.eu',purge:true}}),env});ok(a.status===400||a.status===404,'Admin-Konto kann nicht gelöscht werden');
+await adm.onRequestPost({request:rq('/api/admin/users',{body:{email:'gast@example.org',purge:true}}),env});ok(!store.get('u:gast@example.org'),'Admin löscht ein Testkonto ganz');
+globalThis.fetch=F0}
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);

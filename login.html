@@ -6,14 +6,15 @@
 <form id="f-reg" hidden><label>Vorname<input type="text" name="vorname" autocomplete="given-name" required></label><label>Name<input type="text" name="name" autocomplete="family-name" required></label>
 <label>E-Mail (dein Benutzername)<input type="email" name="email" autocomplete="email" required></label><label>Passwort (mindestens 8 Zeichen)<input type="password" name="passwort" autocomplete="new-password" minlength="8" required></label>
 <label class="chk"><input type="checkbox" name="agb" required> <span>Ich akzeptiere die <a href="agb.html" target="_blank">Nutzungsbedingungen und den Datenschutz</a>.</span></label>
-<button type="submit">Kostenlos registrieren</button><p class="note">Du testest 14 Tage die Vollversion gratis. Danach bleibt die Standard-Version mit Region und Tragkraft kostenlos; Pro und Vollversion wählst du unter «Tarif».</p></form>
+<label class="chk"><input type="checkbox" name="mails" required> <span>Ich bin einverstanden, dass mir Balloon Manager System-E-Mails schickt (Bestätigung, Passwort, Fahrt-Überwachung, Tarif-Erinnerung). Die Benachrichtigungen kann ich im Profil ausschalten.</span></label>
+<button type="submit">Kostenlos registrieren</button><p class="note">Du testest 30 Tage die Vollversion gratis. Danach bleibt die Standard-Version mit Region und Tragkraft kostenlos; Pro und Vollversion wählst du unter «Tarif». Mitglieder des Blaser Ballooning Teams registrieren sich mit ihrer Team-Adresse – für sie ist alles frei, je nach Adresse nach einer Bestätigung per E-Mail.</p></form>
 <form id="f-fg" hidden><h2>Passwort vergessen</h2><p class="note">Gib deine E-Mail-Adresse ein. Du bekommst einen Link, mit dem du ein neues Passwort vergibst. Er gilt 60 Minuten.</p><label>E-Mail<input type="email" name="email" autocomplete="username" required></label><button type="submit">Link anfordern</button><br><button type="button" class="link" id="t-back">Zurück zur Anmeldung</button></form>
 <div id="msg" class="msg" role="status"></div></div></main>
 <script>
 const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t};
 const show=m=>{$('#f-in').hidden=m!=='in';$('#f-reg').hidden=m!=='reg';$('#f-fg').hidden=m!=='fg';$('#t-in').classList.toggle('on',m!=='reg');$('#t-reg').classList.toggle('on',m==='reg');msg('')};
 $('#t-in').onclick=()=>show('in');$('#t-reg').onclick=()=>show('reg');$('#t-fg').onclick=()=>show('fg');$('#t-back').onclick=()=>show('in');if(location.hash==='#registrieren')show('reg');
-async function post(url,f){const d=Object.fromEntries(new FormData(f));if(f.agb)d.agb=f.agb.checked;msg('Bitte warten …','note');const b=f.querySelector('button[type=submit]');b.disabled=true;
+async function post(url,f){const d=Object.fromEntries(new FormData(f));if(f.agb)d.agb=f.agb.checked;if(f.mails)d.mails=f.mails.checked;msg('Bitte warten …','note');const b=f.querySelector('button[type=submit]');b.disabled=true;
   try{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});return await r.json()}catch(e){return{reason:'Server nicht erreichbar'}}finally{b.disabled=false}}
 $('#f-in').onsubmit=async e=>{e.preventDefault();const j=await post('/api/auth/login',e.target);if(!j.ok)return msg(j.reason||'Fehler');location.href='/'};
 $('#f-reg').onsubmit=async e=>{e.preventDefault();const j=await post('/api/auth/register',e.target);if(!j.ok)return msg(j.reason||'Fehler');location.href='/'};

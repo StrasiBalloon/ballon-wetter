@@ -1,0 +1,45 @@
+/* Balloon Manager – Nutzer-Protokoll und Fehlerbericht.
+   Protokoll: hält fest, was in der App angetippt und geändert wurde, welche Abrufe fehlschlugen und welche Fehler auftraten, und schickt es
+   gebündelt an den Server (30 Tage aufbewahrt, nur der Admin sieht es). Nicht festgehalten: Passwörter, Schlüssel, frei eingetippter Text.
+   Fehlerbericht: «Problem melden» schickt die Beschreibung zusammen mit den letzten Schritten, Version, Gerät und Einstellungen (ohne Schlüssel).
+   Läuft nur mit eigener Anmeldung (BWK.me()). */
+(function(){
+'use strict';
+if(typeof fetch!=='function'||typeof document==='undefined'||location.protocol==='file:')return;
+const $=s=>document.querySelector(s),me=()=>window.BWK&&window.BWK.me&&window.BWK.me(),BUF=[],MAX=250;let sent=0,lastErr='';
+const cut=(s,n)=>String(s==null?'':s).replace(/\s+/g,' ').trim().slice(0,n||160);
+function add(k,d){BUF.push({t:Date.now(),k,d:cut(d,220)});if(BUF.length>MAX){BUF.shift();sent=Math.max(0,sent-1)}}
+const tabNow=()=>{const b=$('#tabs button.on');return b?b.dataset.tab:''};
+const dkey=el=>{const d=el.dataset||{};for(const k of Object.keys(d))if(k!=='noi18n'&&k!=='paired')return k+(d[k]&&d[k].length<40?'='+d[k]:'');return el.id||el.name||''};
+document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;const b=t.closest('button,a,summary,[data-tab],tr.clk,.win');if(!b)return;
+  if(b.dataset&&b.dataset.tab&&b.closest('#tabs'))return add('Reiter',b.dataset.tab);
+  add('Klick',(cut(b.textContent,50)||b.tagName)+(dkey(b)?' ['+dkey(b)+']':'')+' · '+tabNow())},true);
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.tagName)return;const ty=(t.type||'').toLowerCase();if(ty==='password'||ty==='file')return add('Eingabe',(dkey(t)||ty)+(ty==='file'?' ('+(t.files?t.files.length:0)+' Datei)':''));
+  const v=t.tagName==='SELECT'?t.value:ty==='checkbox'||ty==='radio'?(t.checked?'ein':'aus'):ty==='number'||ty==='range'||ty==='date'||ty==='time'?t.value:'(Text)';add('Eingabe',(dkey(t)||t.tagName)+' → '+v+' · '+tabNow())},true);
+window.addEventListener('error',e=>{lastErr=cut((e.message||'Fehler')+' @ '+String(e.filename||'').split('/').pop()+':'+(e.lineno||0),300);add('Fehler',lastErr)});
+window.addEventListener('unhandledrejection',e=>{const r=e.reason;lastErr=cut((r&&(r.message||r.reason))||r,300);add('Fehler',lastErr)});
+/* fehlgeschlagene Abrufe: nur Server und Pfad, nie die Abfrage (dort können Schlüssel stehen) */
+const F0=window.fetch;window.fetch=function(u,o){const s=String(u&&u.url||u),m=(o&&o.method)||'GET';let nm=s;try{const x=new URL(s,location.href);nm=(x.origin===location.origin?'':x.hostname)+x.pathname;if(x.pathname==='/api/get'&&x.searchParams.get('url'))nm='/api/get → '+new URL(x.searchParams.get('url')).hostname}catch(_){}
+  const t0=Date.now();return F0.apply(this,arguments).then(r=>{if(!r.ok&&!/\/api\/(log|me|use)$/.test(nm))add('Abruf fehlgeschlagen',m+' '+nm+' → HTTP '+r.status+(r.headers&&r.headers.get('x-bw-sw')?' ('+r.headers.get('x-bw-sw')+')':''));else if(Date.now()-t0>15000)add('Abruf langsam',m+' '+nm+' '+Math.round((Date.now()-t0)/1000)+' s');return r},e=>{add('Abruf fehlgeschlagen',m+' '+nm+' → '+cut(e&&e.message,80));throw e})};
+/* Statuszeile der App (Meldungen an den Nutzer) mitschreiben */
+setTimeout(()=>{const st=$('#stat');if(st&&typeof MutationObserver==='function'){let last='';new MutationObserver(()=>{const t=cut(st.textContent,200);if(t&&t!==last){last=t;if(/fehl|nicht|Fehler|überlast|limit|error/i.test(t))add('Meldung',t)}}).observe(st,{childList:true,characterData:true,subtree:true})}},1500);
+function flush(bye){if(!me()||!me().feat||sent>=BUF.length)return;const ev=BUF.slice(sent,sent+120),body=JSON.stringify({ev});sent+=ev.length;
+  try{if(bye&&navigator.sendBeacon)navigator.sendBeacon('/api/log',new Blob([body],{type:'application/json'}));else F0('/api/log',{method:'POST',headers:{'content-type':'application/json'},body,keepalive:true}).catch(()=>{})}catch(e){}}
+/* selten senden: jeder Versand ist ein Schreibvorgang im Speicher (Tagesgrenze im Gratis-Tarif) */
+setInterval(()=>flush(false),300000);window.addEventListener('pagehide',()=>flush(true));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
+add('App geöffnet',(window.BW_VER?'v'+window.BW_VER.v:'')+' · '+location.pathname);
+
+/* Einstellungen ohne Schlüssel */
+function safeSet(){try{const S=window.BW&&window.BW.SET;if(!S)return null;const walk=o=>{if(!o||typeof o!=='object')return o;if(Array.isArray(o))return o.length>60?'['+o.length+' Einträge]':o.map(walk);const r={};for(const k of Object.keys(o)){if(/key|token|secret|pass/i.test(k))continue;r[k]=walk(o[k])}return r};const j=JSON.stringify(walk(S));return j.length>30000?j.slice(0,30000)+'…':j}catch(e){return null}}
+function info(){const W=window.BW||{},ST=W.ST||{},m=me()||{};return{ver:window.BW_VER?window.BW_VER.v:'',page:location.pathname+cut(location.hash,60),tab:tabNow(),ua:navigator.userAgent,lang:navigator.language,screen:screen.width+'×'+screen.height+' @'+(window.devicePixelRatio||1),view:innerWidth+'×'+innerHeight,dark:!!(window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches),online:navigator.onLine,standalone:!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode:standalone)').matches)),
+  plan:m.plan||'',team:!!m.team,proxy:!!ST.proxy,act:ST.act||'',stat:cut(($('#stat')||{}).textContent,300),lastErr,set:safeSet(),time:new Date().toString()}}
+function open(){let ov=$('#bugbox');if(ov){ov.hidden=false;return}ov=document.createElement('div');ov.id='bugbox';ov.style.cssText='position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto';
+  ov.innerHTML='<div class="card" style="max-width:560px;width:100%;margin-top:6vh"><h2>Problem melden</h2><p class="note">Beschreib kurz, was du tun wolltest und was stattdessen passiert ist.</p><textarea id="bug-txt" rows="6" style="width:100%;font:inherit;box-sizing:border-box" placeholder="Zum Beispiel: Alpenüberquerung ab Hasle gerechnet, beim Antippen von «Fahrtbriefing als PDF» passiert nichts."></textarea>'+
+    '<p class="note">Mitgeschickt werden automatisch: deine letzten Schritte in der App, aufgetretene Fehler, Version, Gerät und Browser, Bildschirmgrösse und deine Einstellungen. Nicht mitgeschickt: Passwörter und Schlüssel.</p><div class="row"><button type="button" class="pri" id="bug-send">Senden</button><button type="button" id="bug-x">Abbrechen</button><span class="note" id="bug-msg"></span></div></div>';
+  document.body.appendChild(ov);$('#bug-x').onclick=()=>{ov.hidden=true};
+  $('#bug-send').onclick=async()=>{const txt=$('#bug-txt').value.trim(),msg=$('#bug-msg');if(txt.length<5){msg.textContent='Bitte kurz beschreiben, was passiert ist.';return}$('#bug-send').disabled=true;msg.textContent='Sende …';add('Problem gemeldet','');
+    try{const r=await F0('/api/bug',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:txt,info:info(),ev:BUF.slice(-200)})}),j=await r.json();
+      if(j.ok){msg.textContent='Danke – der Bericht ist angekommen (Nr. '+j.id+').';$('#bug-txt').value='';setTimeout(()=>{ov.hidden=true;msg.textContent=''},2500)}else msg.textContent=j.reason||'Senden nicht möglich'}catch(e){msg.textContent='Server nicht erreichbar'}$('#bug-send').disabled=false}}
+document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('[data-bug]'))open()});
+window.BWU={add,flush,open,info,BUF};
+})();

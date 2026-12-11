@@ -28,4 +28,5 @@ if (!is_admin($CFG)) J(['error' => true, 'reason' => 'nur für den Admin'], 403)
 $prev = gmdate('Y-m', gmmktime(0, 0, 0, (int)gmdate('n') - 1, 1, (int)gmdate('Y')));
 $months = [];
 foreach ([$mo, $prev] as $m) { $j = jget('use_' . $m); $months[$m] = $j ? $j : new stdClass(); }
-J(['months' => $months]);
+$groups = []; foreach (kv_all('users') as $u) $groups[$u['email']] = !empty($u['team']) ? 'team' : 'reg';
+J(['months' => $months, 'groups' => (object)$groups]);

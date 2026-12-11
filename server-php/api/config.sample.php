@@ -8,5 +8,8 @@ return [
   'ADMIN'  => 'david@strasmann.eu',
   'FREI'   => '',
   'LIMIT'  => 0,
+  'AUTH'   => '',      // eigene Anmeldung mit Registrierung: 'on' = ein, 'off' = aus, leer = nur auf der Test-Adresse b-dev.…
+  'RESEND_KEY' => '',  // E-Mail-Versand (Passwort vergessen, Hinweise, Erinnerung) über resend.com
+  'MAIL_FROM'  => '',  // z. B. Balloon Manager <noreply@balloonmanager.com>
   'PUBLIC' => false,   // true = ohne Anmeldung nutzbar (nicht empfohlen)
 ];

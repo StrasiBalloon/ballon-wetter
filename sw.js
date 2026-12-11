@@ -9,4 +9,5 @@ const mark=async r=>{const h=new Headers(r.headers);h.set('x-bw-sw','cache');ret
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
   if(u.pathname.startsWith('/api/')){e.respondWith(fetch(new Request(e.request,{redirect:'manual'})).then(r=>{if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))return sw('login',401);if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r})
     .catch(()=>caches.match(e.request).then(r=>r?mark(r):sw('offline',503))));return}
-  e.respondWith(fetch(e.request,{cache:'no-cache'}).then(r=>{if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request).then(r=>r||Response.error())))});
+  /* immer beim Server nachfragen (ETag) – sonst hält der Browser-Cache von Cloudflare (4 h) alte Programmteile fest */
+  e.respondWith((e.request.mode==='navigate'?fetch(e.request,{cache:'no-cache'}):fetch(e.request.url,{cache:'no-cache',credentials:'same-origin'})).then(r=>{if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request).then(r=>r||Response.error())))});

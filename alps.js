@@ -12,9 +12,10 @@ const rng=(a,b,st)=>{const r=[];for(let x=a;x<=b+1e-9;x+=st)r.push(+x.toFixed(3)
 /* Südlich des Alpenhauptkamms: grob entlang der Wasserscheide (Seealpen – Mont Blanc – Simplon – Gotthard – Bernina – Reschen – Brenner – Tauern – Karawanken), dazu Italien, Adria, Balkan und die Inseln */
 const SOUTH=[[3.5,43.2],[7.53,43.78],[7.0,44.2],[6.9,44.45],[7.0,44.85],[6.75,45.15],[7.1,45.45],[6.85,45.85],[7.6,45.95],[8.1,46.25],[8.45,46.45],[9.0,46.5],[9.6,46.4],[10.2,46.6],[10.5,46.85],[11.3,46.95],[12.2,47.05],[12.9,47.05],[13.7,46.55],[14.6,46.4],[15.5,46.6],[20.5,46.6],[20.5,35],[3.5,35]];
 function southOf(la,lo){let c=false;for(let i=0,j=SOUTH.length-1;i<SOUTH.length;j=i++){const[xi,yi]=SOUTH[i],[xj,yj]=SOUTH[j];if((yi>la)!==(yj>la)&&lo<(xj-xi)*(la-yi)/(yj-yi)+xi)c=!c}return c}
-const GRID=FINEA?{lats:rngA(44.8,47.8,0.15),lons:rngA(6.6,10.2,0.2)}:{lats:[44.8,45.3,45.8,46.3,46.8,47.3,47.8],lons:[6.6,7.3,8.0,8.7,9.4,10.1]},GRID_E=FINEA?rngA(10.4,13.6,0.2):[10.8,11.5,12.2,12.9,13.6];
+const GRID=FINEA?{lats:rngA(44.35,47.8,0.15),lons:rngA(6.6,10.2,0.2)}:{lats:[44.8,45.3,45.8,46.3,46.8,47.3,47.8],lons:[6.6,7.3,8.0,8.7,9.4,10.1]},GRID_E=FINEA?rngA(10.4,13.6,0.2):[10.8,11.5,12.2,12.9,13.6];
 /* Osten (Dolomiten, Venetien, Friaul) nur, wenn Toblach gewählt ist */
-const eastOn=()=>(P.sites||[]).includes('toblach');
+/* Zielgebiet immer die ganze Ebene von Turin bis Udine (Pilotenvorgabe) – darum immer auch das östliche Windraster */
+const eastOn=()=>true;
 /* Windfeld: Standard Westalpen, mit Toblach nach Osten, bei eigenem Startplatz so weit erweitert, dass er drin liegt (gleiche Maschenweite) */
 const aGrid=()=>{const E=eastOn(),c=P.cust&&(P.sites||[]).includes('cust')&&isFinite(+P.cust.lat)&&isFinite(+P.cust.lon)?P.cust:null;
   const lats=GRID.lats.slice(),lons=E?GRID.lons.concat(GRID_E):GRID.lons.slice(),sa=lats[1]-lats[0],so=lons[1]-lons[0];let k=E?'|E':'';
@@ -40,10 +41,10 @@ async function ensureDemEast(){
 }
 /* Startorte der Alpenüberquerung (Ortslage, nicht die genaue Startwiese) */
 const STARTS=[{id:'lausanne',n:'Lausanne',lat:46.545,lon:6.640,elev0:600},{id:'fribourg',n:'Fribourg',lat:46.806,lon:7.161,elev0:630},{id:'thun',n:'Thun',lat:46.758,lon:7.628,elev0:560},
-  {id:'hasle',n:'Hasle (Ballonwiese)',lat:HASLE.lat,lon:HASLE.lon,elev0:HASLE.elev0},{id:'buochs',n:'Buochs',lat:46.974,lon:8.420,elev0:450},{id:'ebnat',n:'Ebnat-Kappel',lat:47.262,lon:9.125,elev0:640},{id:'gossau',n:'Gossau SG',lat:47.416,lon:9.250,elev0:640},{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220}];
+  {id:'hasle',n:'Hasle (Ballonwiese)',lat:HASLE.lat,lon:HASLE.lon,elev0:HASLE.elev0},{id:'buochs',n:'Buochs',lat:46.974,lon:8.420,elev0:450},{id:'ebnat',n:'Ebnat-Kappel',lat:47.262,lon:9.125,elev0:640},{id:'gossau',n:'Gossau SG',lat:47.416,lon:9.250,elev0:640},{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220},{id:'filzmoos',n:'Filzmoos (Salzburg)',lat:47.4335,lon:13.5180,elev0:1057}];
 /* eigener Startplatz (SET.A.cust) zusätzlich zu den festen Startorten */
 const allS=()=>STARTS.concat(P.cust&&isFinite(+P.cust.lat)?[{id:'cust',n:P.cust.n||'Eigener Startplatz',lat:+P.cust.lat,lon:+P.cust.lon,elev0:Math.round(B.elev(+P.cust.lat,+P.cust.lon)||500)}]:[]);
-if(P.wk==null)P.wk=15;if(!P.sites)P.sites=STARTS.map(s=>s.id);if(!P.tobl){P.tobl=1;if(!P.sites.includes('toblach'))P.sites.push('toblach')}if(!P.days)P.days=3;
+if(P.wk==null)P.wk=15;if(!P.sites)P.sites=STARTS.map(s=>s.id);if(!P.tobl){P.tobl=1;if(!P.sites.includes('toblach'))P.sites.push('toblach')}if(!P.apV1){P.apV1=1;P.cat=P.cat||{};for(const a of B.APS)if(P.cat['AP_'+a[0]]==null)P.cat['AP_'+a[0]]=a[0]==='MXP'?'hard':(['MXP','LIN','BGY'].includes(a[0])?(P.cat.MIL||a[3]):(P.cat.CTR||a[3]))}if(!P.filz){P.filz=1;if(!P.sites.includes('filzmoos'))P.sites.push('filzmoos')}if(!P.days)P.days=3;
 const REFS0=[[45.07,7.69,'Turin'],[45.47,7.88,'Ivrea'],[45.32,8.42,'Vercelli'],[45.446,8.62,'Novara'],[45.19,9.16,'Pavia']],REFS_E=[[45.67,12.24,'Treviso'],[45.96,12.66,'Pordenone'],[46.06,13.24,'Udine']];
 let REFS=REFS0;
 const yieldUI=()=>new Promise(r=>setTimeout(r,12));
@@ -68,7 +69,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     W.loadProfile(HASLE).then(render);
     const lakes=(ST.base?ST.base.lakes:[]).map(l=>{let a=90,b=-90,c=180,d=-180;const q=l.p.map(p=>{a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1]);return[p[1],p[0]]});return{b:[a,b,c,d],q}});
     A.msg='Suche flaches Gelände in Italien …';render();await yieldUI();
-    const plain=A.plain=B.buildPlain({lat0:44.8,lon0:6.6,lat1:47.8,lon1:E?13.8:10.08,maxElev:P.flatMax,lakes});
+    const plain=A.plain=B.buildPlain({lat0:44.35,lon0:6.6,lat1:47.8,lon1:13.8,maxElev:P.flatMax,lakes});
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m gefunden – Grenzwert prüfen.');
     const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
     const step=P.step*60000,now=Date.now(),starts=[];
@@ -77,13 +78,24 @@ async function run(){W.newAct&&W.newAct('alpen');
     starts.sort((x,y)=>x.t-y.t);
     if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');
     const res=[],POTA={};
+    const sim=(i,ceil,ix)=>{const dk=new Date(starts[i].ss).toISOString().slice(0,10)+'|'+ceil;if(!POTA[dk]){const T=starts.filter(q=>new Date(q.ss).toISOString().slice(0,10)===dk.slice(0,10)).map(q=>q.t),lv=[];for(let z=600;z<=ceil;z+=600)lv.push(z);
+        POTA[dk]=B.potential(F,{t0:Math.min(...T),t1:Math.min(starts[i].ss,Math.max(...T)+W.hotMaxH(P.maxH)*36e5),dtH:0.5,res:0.1,levels:lv,ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+P.clr,term:(la,lo)=>-plain.d(la,lo)})}
+      const S=starts[i].S;return B.simulate({pot:POTA[dk],cloud:W.cloudOpt(),shear:W.shearLim(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx:ix})};
     for(let i=0;i<starts.length;i++){
       A.msg='Berechne '+starts[i].S.n+' · Start '+(i+1)+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen) …';render();await yieldUI();
-      const dk=new Date(starts[i].ss).toISOString().slice(0,10);if(!POTA[dk]){const T=starts.filter(q=>new Date(q.ss).toISOString().slice(0,10)===dk).map(q=>q.t),lv=[];for(let z=600;z<=P.ceil;z+=600)lv.push(z);
-        POTA[dk]=B.potential(F,{t0:Math.min(...T),t1:Math.min(starts[i].ss,Math.max(...T)+W.hotMaxH(P.maxH)*36e5),dtH:0.5,res:0.1,levels:lv,ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+P.clr,term:(la,lo)=>-plain.d(la,lo)})}
-      const S=starts[i].S,r=B.simulate({pot:POTA[dk],cloud:W.cloudOpt(),shear:W.shearLim(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil:P.ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx});
+      const r=sim(i,P.ceil,idx),S=starts[i].S;
       r.i=i;r.site=S;r.sv=A.ssurf&&A.ssurf[S.id]?B.evalHour(A.ssurf[S.id],r.t0,SET.th):null;res.push(r);
     }
+    /* Alternative «höher als eingestellt»: Geht es mit der eingestellten Maximalhöhe gar nicht oder nur knapp über die Berge
+       (weniger als TIGHT m zwischen nötiger Höhe und Maximalhöhe), dieselbe Fahrt mit +500, +1000 und +1500 m rechnen (höchstens 7000 m).
+       Die erste Höhe, mit der die Überquerung gelingt, wird als Alternative gezeigt – die eingestellte Fahrt bleibt unverändert. */
+    {const AZ={};let q=0;for(const r of res){r.alt=null;r.tight=null;r.ceil0=P.ceil;
+      if(r.ok){if(!(r.needMax>0&&P.ceil-r.needMax<TIGHT))continue;r.tight=Math.max(0,Math.round(P.ceil-r.needMax))}else if(!(r.stats&&r.stats.pruneT>0))continue;
+      if(q++%8===0){A.msg='Rechne Alternativen mit grösserer Maximalhöhe …';render();await yieldUI()}
+      for(let c=P.ceil+500;c<=Math.min(7000,P.ceil+1500);c+=500){if(!AZ[c])AZ[c]=_sim(B.prepZones(ST.air.zones,P.cat,P.margin,c));
+        const a=sim(r.i,c,AZ[c]);if(!a.ok)continue;
+        if(r.ok&&!(c-a.needMax>=TIGHT||c-a.needMax>P.ceil-r.needMax+100))continue;
+        r.alt={ceil:c,dur:a.dur,dflown:a.dflown,maxAlt:a.maxAlt,needMax:a.needMax,end:a.end,path:a.path,warns:a.warns};break}}}
     /* Nach der Überquerung so weit wie möglich weiter: Landung irgendwo auf Land oder Insel südlich des Alpenhauptkamms */
     {const ok=res.filter(r=>r.ok);if(!P.north&&ok.length&&window.BWF&&window.BWF.grid&&window.FAR&&FAR.longSim){
       A.msg='Lade Windfeld südlich der Alpen …';render();await yieldUI();let FS=null;
@@ -100,6 +112,8 @@ async function run(){W.newAct&&W.newAct('alpen');
         r.end={lat:e.lat,lon:e.lon,t:tD};r.dflown=d2;r.far=1;r.dur=tD-r.t0;r.sunSet=ssE;r.path=r.path.slice(0,j+1).concat(tail,[{lat:e.lat,lon:e.lon,alt:g,t:tD,desc:true,u:0,v:0}]);
         r.warns=r.warns.concat(L.warns||[]).filter((x,i,A2)=>A2.indexOf(x)===i);r.maxAlt=Math.max(r.maxAlt||0,L.maxAlt||0);
         let sea=0;for(let k=1;k<tail.length;k++)if(window.FAR.isLand&&FAR.isLand(tail[k].lat,tail[k].lon)===false)sea+=B.dist(tail[k-1].lat,tail[k-1].lon,tail[k].lat,tail[k].lon);r.seaKm=sea}}}
+    /* Küstenregel: liegt der Landeort näher als 10 km an der Küste (oder über Meer), die Fahrt kürzen – Landung am letzten Punkt der Bahn, der die Regel einhält */
+    for(const r of res)if(r.ok)coastCut(r,plain);
     /* Wetter am Landeort (Nebel, Bodenwind): ein gebündelter Abruf je 8 Punkte */
     A.msg='Lade Nebel- und Bodenwinddaten für die Landeorte …';render();
     const pts=[];for(const r of res)if(r.ok){const la=+r.end.lat.toFixed(1),lo=+r.end.lon.toFixed(1);if(!pts.some(p=>p[0]===la&&p[1]===lo))pts.push([la,lo])}
@@ -110,9 +124,20 @@ async function run(){W.newAct&&W.newAct('alpen');
   }catch(e){A.msg='';A.err=e&&e.code?W.errText(e):(e&&e.message)||String(e)}
   A.busy=false;render();
 }
+function coastCut(r,plain){
+  if(!(r.end&&r.path&&r.path.length>2&&window.FAR&&FAR.nearSea&&FAR.nearSea(r.end.lat,r.end.lon)))return false;
+  const p=r.path,flat=n=>(plain&&plain.isFlat(n.lat,n.lon))||(r.far&&southOf(n.lat,n.lon)&&(B.elev(n.lat,n.lon,false)||0)<=(+P.flatMax||600));
+  let k=-1;for(let i=p.length-1;i>0;i--){const n=p[i];if(n.desc)continue;if(FAR.isLand(n.lat,n.lon)===false||FAR.nearSea(n.lat,n.lon)||!flat(n))continue;k=i;break}
+  if(k<1)return false;const n=p[k],g=B.elev(n.lat,n.lon,false)||0,tD=n.t+Math.max(60,(n.alt-g)/Math.max(0.5,P.desc||2.5))*1000,e0=r.end;
+  r.path=p.slice(0,k+1).concat([{lat:n.lat,lon:n.lon,alt:g,t:tD,desc:true,u:0,v:0}]);r.end={lat:n.lat,lon:n.lon,t:tD};r.dflown=B.dist(r.site.lat,r.site.lon,n.lat,n.lon);r.dur=tD-r.t0;r.sunSet=B.sunTimes(tD,n.lat,n.lon).set;
+  r.maxAlt=Math.max(...r.path.map(q=>q.alt||0));r.coastCut=Math.round(B.dist(e0.lat,e0.lon,n.lat,n.lon));
+  let sea=0;for(let i=1;i<r.path.length;i++)if(FAR.isLand(r.path[i].lat,r.path[i].lon)===false)sea+=B.dist(r.path[i-1].lat,r.path[i-1].lon,r.path[i].lat,r.path[i].lon);r.seaKm=sea;return true}
+/* Grenze «knapp über die Berge»: weniger als so viele Meter zwischen nötiger Höhe (Gelände + Überhöhung) und eingestellter Maximalhöhe */
+const TIGHT=300;
+const altTxt=r=>r.alt?'Alternative höher: mit max. '+r.alt.ceil+' m statt '+(r.ceil0||P.ceil)+' m '+(r.ok?'mehr Spielraum über den Bergen':'ist die Überquerung möglich')+' ('+hm(r.alt.dur)+', '+Math.round(r.alt.dflown)+' km, gefahren bis '+Math.round(r.alt.maxAlt)+' m)':'';
 function judge(r){
   r.wx=null;r.lv=2;r.notes=[];
-  if(!r.ok){r.notes.push(r.why);return}
+  if(!r.ok){r.notes.push(r.why);if(r.alt)r.notes.push(altTxt(r));return}
   let lv=0;const up=(l,t)=>{lv=Math.max(lv,l);r.notes.push(t)};
   let b=null,bd=1e9;for(const p of A.land||[]){const d=B.dist(r.end.lat,r.end.lon,p.lat,p.lon);if(d<bd){bd=d;b=p}}
   if(b&&bd<25){const wx=r.wx=B.landingWx(b.P,r.end.t,P.fogBase);if(wx){r.wx.km=bd;
@@ -123,13 +148,19 @@ function judge(r){
   if(r.sv){if(r.sv.lv)up(r.sv.lv,'Start '+r.site.n.split(' (')[0]+': '+r.sv.why.join(', '))}else up(1,'Wetter am Startort nicht geladen');
   if(r.warns.length)up(1,r.warns.length+' Freigabe-/Warnzone'+(r.warns.length>1?'n':'')+' berührt');
   if(r.pastData)up(1,'Fahrt reicht über das Prognoseende');
+  if(r.coastCut!=null)up(0,'Fahrt gekürzt'+(r.coastCut?', Landung '+r.coastCut+' km früher':'')+': mindestens '+FAR.COAST_KM+' km vor der Küste');
+  if(r.end&&window.FAR&&FAR.nearSea&&FAR.nearSea(r.end.lat,r.end.lon))up(2,'Landeort näher als '+FAR.COAST_KM+' km an der Küste');
   if(r.seaKm>=5)up(1,'Strecke über Meer ('+Math.round(r.seaKm)+' km)');
   if(A.foehn){const d=foehnAt(r.t0,r.end?r.end.t:r.t0+6*36e5);if(d!=null){r.foehn=d;const a2=Math.abs(d),kind=d>0?'Südföhn':'Nordföhn';
-    if(a2>=8)up(2,'starker '+kind+' (Lugano–Zürich '+(d>0?'+':'')+d.toFixed(1)+' hPa) – Lee-Turbulenz und Rotoren');else if(a2>=4)up(1,kind+' (Lugano–Zürich '+(d>0?'+':'')+d.toFixed(1)+' hPa) – Turbulenz im Lee möglich')}}
+    /* Föhn ist ein Hinweis, kein Ausschluss (Pilotenvorgabe): massgebend ist, dass die Überhöhung über den Bergen eingehalten wird –
+       und die wächst in der Rechnung mit dem Gipfelwind. Eine Fahrt mit r.ok hält sie auf dem ganzen Weg ein. */
+    if(a2>=4)up(0,(a2>=8?'starker ':'')+kind+' (Lugano–Zürich '+(d>0?'+':'')+d.toFixed(1)+' hPa) – Hinweis: Überhöhung über den Bergen eingehalten'+(r.rqMax>0?' (bis '+Math.round(r.rqMax)+' m bei Gipfelwind '+Math.round(r.twMax)+' km/h)':''))}}
+  if(r.tight!=null)up(0,'knapp über die Berge: nötig '+Math.round(r.needMax)+' m, eingestellt max. '+(r.ceil0||P.ceil)+' m'+(r.alt?' – '+altTxt(r):''));
   r.lv=lv;
 }
 const ranked=(L)=>(L||A.res).slice().sort((a,b)=>a.lv-b.lv||(b.ok-a.ok)||((b.ok?b.dflown:0)-(a.ok?a.dflown:0))||a.warns.length-b.warns.length||a.t0-b.t0);
 
+const ALTC='#7a3fb5',altBtn=r=>'<button data-aceil="'+r.alt.ceil+'">Mit max. '+r.alt.ceil+' m neu rechnen</button>';
 function altChart(r){
   const Wd=900,Hh=260,L=46,Bm=24,p=r.path,t0=p[0].t,T=Math.max(0.5,(p[p.length-1].t-t0)/3600000),ym=Math.max(6500,P.ceil+400);
   const X=t=>L+(t-t0)/3600000/T*(Wd-L-10),Y=z=>Hh-Bm-clamp(z,0,ym)/ym*(Hh-Bm-8);
@@ -146,7 +177,8 @@ function altChart(r){
   s+='<path d="'+tr+'" fill="#8a7a6a" opacity=".6"/><path d="'+en+'" fill="none" stroke="#8a7a6a" stroke-dasharray="3 3"/>';
   s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(P.ceil)+'" y2="'+Y(P.ceil)+'" stroke="var(--no)" stroke-dasharray="6 4"/><text x="'+(Wd-12)+'" y="'+(Y(P.ceil)-3)+'" font-size="10" text-anchor="end" fill="var(--no)">Limit '+P.ceil+' m</text>';
   for(let i=1;i<p.length;i++)s+='<line x1="'+X(p[i-1].t).toFixed(1)+'" y1="'+Y(p[i-1].alt).toFixed(1)+'" x2="'+X(p[i].t).toFixed(1)+'" y2="'+Y(p[i].alt).toFixed(1)+'" stroke="'+altColor(p[i].alt)+'" stroke-width="3.2" stroke-linecap="round"/>';
-  return s+'</svg><div class="note">Braun = Gelände, grau = Wolken, rot/gelb = Lufträume.</div>';
+  if(r.alt&&r.alt.path){const tE=p[p.length-1].t,q=r.alt.path.filter(n=>n.t<=tE+1);if(q.length>1)s+='<path d="'+q.map((n,i)=>(i?'L':'M')+X(n.t).toFixed(1)+','+Y(n.alt).toFixed(1)).join(' ')+'" fill="none" stroke="'+ALTC+'" stroke-width="2" stroke-dasharray="6 5"/>'}
+  return s+'</svg><div class="note">Braun = Gelände, grau = Wolken, rot/gelb = Lufträume.'+(r.alt?' Violett gestrichelt = Alternative mit max. '+r.alt.ceil+' m.':'')+'</div>';
 }
 
 function render(){
@@ -155,20 +187,21 @@ function render(){
   const ST1=window.BWSTEP,MOD='<label>Wettermodell<select data-p="model" data-str="1">'+[['best_match','Standard (bestes je Ort)'],['icon_eu','ICON-EU'],['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS']].map(m=>'<option value="'+m[0]+'"'+(m[0]===P.model?' selected':'')+'>'+m[1]+'</option>').join('')+'</select></label>';
   const s2='<div class="row" style="margin-bottom:8px">'+allS().map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="row" style="margin-bottom:6px"><label><input type="checkbox" data-anorth="1"'+(P.north?' checked':'')+'> Landung in Norditalien</label></div>'+W.pickBox('alp');
   const s3='<div class="grid2 stepgrid">'+num('maxH','Max. Fahrzeit (h)',0.5)+num('ceil','Max. Höhe (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+MOD+'</div>'+
-    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('fogBase','Hochnebel-Basis mind. (m ü. Grund)',50)+num('flatMax','Flaches Gelände bis (m MSL)',10)+num('clr','Mindest-Überhöhung über Gelände (m)',50)+num('wk','Überhöhung je km/h Gipfelwind (m)',5)+num('margin','Puffer um harte Lufträume (km)',0.5)+num('desc','Sinkrate Abstieg (m/s)',0.5)+
+    '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('fogBase','Hochnebel-Basis mind. (m ü. Grund)',50)+num('flatMax','Flaches Gelände bis (m MSL) – Zielgebiet Ebene Turin bis Udine, im Süden bis zur Küste bei Genua',10)+num('clr','Mindest-Überhöhung über Gelände (m)',50)+num('wk','Überhöhung je km/h Gipfelwind (m)',5)+num('margin','Puffer um harte Lufträume (km)',0.5)+num('desc','Sinkrate Abstieg (m/s)',0.5)+
     '<label>Startraster<select data-p="step">'+[30,60,120].map(x=>'<option value="'+x+'"'+(x===P.step?' selected':'')+'>alle '+x+' min</option>').join('')+'</select></label></div></details>';
   const run='<button class="pri" id="a-run"'+(A.busy?' disabled':'')+'>'+(A.busy?'Rechne …':'Fenster berechnen')+'</button>';
   let h='<div class="card">'+(ST1?ST1.wizard('alpen',[['Ballon',ST1.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',ST1.when('A')]],run):s2+s3+run)+
-    (A.msg?'<div class="box">'+esc(A.msg)+'</div>':'')+(A.err?'<div class="box l2">'+esc(A.err)+'</div>':'')+(A.landErr?'<div class="box l1">Nebel-/Winddaten der Landeorte nicht ladbar: '+esc(A.landErr)+'</div>':'')+'</div>';
+    (window.BWNET&&window.BWNET.flight?window.BWNET.flight(A.msg,'alps'):'')+(A.err?'<div class="box l2">'+esc(A.err)+'</div>':'')+(A.landErr?'<div class="box l1">Nebel-/Winddaten der Landeorte nicht ladbar: '+esc(A.landErr)+'</div>':'')+'</div>';
   let f='',rest='';
   const r=A.res&&A.res.find(x=>x.i===A.sel);
   if(A.res){
     const RES=A.res,okV=x=>x.ok&&x.lv<2&&x.path&&x.path.length>1,okL=ranked(RES).filter(okV);
     if(RES.length){
     const best=okL[0]||ranked(RES)[0],nOk=RES.filter(x=>x.ok).length;
-    h+='<div class="hero l'+(okL[0]?best.lv:2)+(okL[0]?' clk" data-i="'+best.i:'')+'"><div class="big">'+(okL[0]?(best.lv===0?'Bestes Fenster':'Bestes Fenster (mit Vorbehalt)')+': Start '+esc(best.site.n)+' '+fDH(best.t0)+' → Landung '+fHM(best.end.t)+' '+esc(nearPlace(best.end.lat,best.end.lon))+' '+lamp(best.lv):'Kein Fenster erfüllt alle Bedingungen')+'</div><div class="note">'+
-      (okL[0]?'Fahrzeit '+hm(best.dur)+', max. '+Math.round(best.maxAlt)+' m, '+Math.round(best.dflown)+' km, Landung '+Math.round((best.sunSet-best.end.t)/60000)+' min vor Sonnenuntergang ('+fHM(best.sunSet)+')'+(best.wx?' · Landeort: '+esc(best.wx.fog.txt)+', Bodenwind '+Math.round(best.wx.wind)+' km/h':'')+(best.notes.length?'<br>Vorbehalte: '+esc(best.notes.join(' · ')):''):esc(best.why||''))+
-      '<br>'+RES.filter(x=>x.ok&&x.lv===0).length+' grün, '+RES.filter(x=>x.ok&&x.lv===1).length+' gelb, '+RES.filter(x=>!(x.ok&&x.lv<2)).length+' rot · '+RES.length+' Starts, '+nOk+' erreichen Italien.</div></div>';
+    {const bB=best,sl=RES.find(x=>x.i===A.sel),hs=sl&&sl.ok&&sl.end&&sl.path&&sl.path.length>1?sl:bB,isB=hs===bB,hok=isB?okL[0]:true;h+='<div class="hero l'+(hok?hs.lv:2)+(hok?' clk" data-i="'+hs.i:'')+'"><div class="big">'+(hok?(isB?(hs.lv===0?'Bestes Fenster':'Bestes Fenster (mit Vorbehalt)'):'Gewählte Fahrt')+': Start '+esc(hs.site.n)+' '+fDH(hs.t0)+' → Landung '+fHM(hs.end.t)+' '+esc(nearPlace(hs.end.lat,hs.end.lon))+' '+lamp(hs.lv):'Kein Fenster erfüllt alle Bedingungen')+'</div><div class="note">'+
+      (hok?'Fahrzeit '+hm(hs.dur)+', max. '+Math.round(hs.maxAlt)+' m, '+Math.round(hs.dflown)+' km, Landung '+Math.round((hs.sunSet-hs.end.t)/60000)+' min vor Sonnenuntergang ('+fHM(hs.sunSet)+')'+(hs.wx?' · Landeort: '+esc(hs.wx.fog.txt)+', Bodenwind '+Math.round(hs.wx.wind)+' km/h':'')+(hs.notes.length?'<br>Vorbehalte: '+esc(hs.notes.join(' · ')):''):esc(hs.why||''))+
+      (!hok&&RES.some(x=>!x.ok&&x.alt)?(x=>'<br><b>'+esc(altTxt(x))+'</b> – Start '+esc(x.site.n)+' '+fDH(x.t0)+'. Wetter am Landeort wird beim Neurechnen geprüft. '+altBtn(x))(RES.filter(x=>!x.ok&&x.alt).sort((a,b)=>a.alt.ceil-b.alt.ceil||b.alt.dflown-a.alt.dflown)[0]):'')+
+      (isB||!okL[0]?'':'<br>Bestes Fenster: Start '+esc(bB.site.n)+' '+fDH(bB.t0)+' – in der Liste antippen')+'<br>'+RES.filter(x=>x.ok&&x.lv===0).length+' grün, '+RES.filter(x=>x.ok&&x.lv===1).length+' gelb, '+RES.filter(x=>!(x.ok&&x.lv<2)).length+' rot · '+RES.length+' Starts, '+nOk+' erreichen Italien.</div></div>';}
     h+=window.BWF.top10({title:'Alpenüberquerungen',rankTxt:'bestes Wetter, dann weiteste Strecke',rows:okL,valid:okV,attr:x=>'data-i="'+x.i+'"',
       cols:[['',x=>lamp(x.lv)],['Startort',x=>esc(x.site.n)],['Start',x=>fDH(x.t0)],['Wetter am Start',x=>x.sv?lamp(x.sv.lv)+' <span class="note">'+Math.round(x.sv.wind)+'/'+Math.round(x.sv.gust)+' km/h</span>':'–'],['Landung',x=>fHM(x.end.t)+' <span class="note">(SU '+fHM(x.sunSet)+')</span>'],['Landeort',x=>esc(nearPlace(x.end.lat,x.end.lon))+' <span class="note">'+Math.round(B.elev(x.end.lat,x.end.lon,false)||0)+' m</span>'],['Nebel / Wind dort',x=>x.wx?'<span class="chip l'+x.wx.fog.lv+'">'+esc(x.wx.fog.short)+'</span> '+Math.round(x.wx.wind)+' km/h':'–'],['Dauer',x=>hm(x.dur)],['Strecke',x=>'<b>'+Math.round(x.dflown)+' km</b>'],['max. Höhe',x=>Math.round(x.maxAlt)+' m'],['Lufträume',x=>x.warns.length?esc(x.warns.length+'× '+x.warns[0]+(x.warns.length>1?' …':'')):'–']],
       note:lamp(0)+' Go · '+lamp(1)+' mit Einschränkungen (z. B. Freigabezone, knapper Nebel, Wind am Start). Nebel = schlechtester Wert von 1 h vor bis 1 h nach der Landung am nächstgelegenen Abfragepunkt.'});
@@ -179,12 +212,13 @@ function render(){
     if(window.BWF&&window.BWF.routeDetail)setTimeout(()=>window.BWF.routeDetail(Object.assign(window.BWF.asRoute(r,'Alpenüberquerung ab '+r.site.n+' · '+fDH(r.t0)+(r.ok?' · '+Math.round(r.dflown||0)+' km':' (bester Versuch)'),'hot',r.site),{F:A.grid&&(A.grid[A.gk]),noAlt:true,idx:A.idx}),'#a-detail'),0);
     const hr=p.filter((n,i)=>i>0&&!n.desc&&Math.round((n.t-r.t0)/600000)%6===0);
     let iso=[];try{const Y=window.BWSYN;if(Y&&Y.S.F){const tm=(r.t0+(r.end?r.end.t:r.t0))/2,k=Y.idxAt(tm);iso=Y.overlay(k,{step:1,box:[43,49.5,4,16],noHL:true}).lines;if(A.synKey!==r.site.id+'|'+r.t0){A.synKey=r.site.id+'|'+r.t0;Y.setTime(tm)}}}catch(e){}
-    if(W.mapA)W.mapA.setOverlay({lines:iso.concat([{pts:p,colorFn:n=>altColor(n.alt),width:4,color:'#222',ticks:hr.map(n=>({lat:n.lat,lon:n.lon,label:fHM(n.t)+' · '+Math.round(n.alt/100)*100+' m'}))}]),
+    if(W.mapA)W.mapA.setOverlay({lines:iso.concat(r.alt&&r.alt.path?[{pts:r.alt.path,color:ALTC,width:2.2,dash:[6,5],label:'Alternative '+r.alt.ceil+' m'}]:[],[{pts:p,colorFn:n=>altColor(n.alt),width:4,color:'#222',ticks:hr.map(n=>({lat:n.lat,lon:n.lon,label:fHM(n.t)+' · '+Math.round(n.alt/100)*100+' m'}))}]),
       marks:[{lat:r.site.lat,lon:r.site.lon,label:'Start '+r.site.n.split(' (')[0]+' '+fHM(r.t0),color:'#18864b'},{lat:r.end.lat,lon:r.end.lon,label:(r.ok?'Landung ':'Ende ')+fHM(r.end.t),color:r.ok?'#18864b':'#cf2e22',kind:'land'}]},window.boundsOf(p.concat([r.site]),0.4,0.15),'r'+r.site.id+r.t0);
     f='<div class="legend"><span><i class="sw" style="background:'+altColor(600)+'"></i>tief</span><span><i class="sw" style="background:'+altColor(3000)+'"></i>3000 m</span><span><i class="sw" style="background:'+altColor(6000)+'"></i>6000 m</span><span><i class="sw" style="background:#d73027"></i>Malpensa / Linate / Bergamo</span><span><i class="sw" style="background:#2a5bd7"></i>übrige Kontrollzonen (CTR)</span><span>○ = Stundenmarken</span><span>dünne Linien = Isobaren (1 hPa, blau hoch / rot tief)</span></div>'+
       (r.notes.length?'<div class="box l'+r.lv+'">'+esc(r.notes.join(' · '))+'</div>':'<div class="box l0">Keine Beanstandung im Modell.</div>')+
+      (r.alt?'<div class="box l0" id="a-alt"><b>'+esc(altTxt(r))+'.</b> Auf der Karte und im Vertikalprofil violett gestrichelt. Wetter am Landeort und Lufträume werden beim Neurechnen geprüft. '+altBtn(r)+'</div>':'')+
       (r.warns.length?'<div class="box l1"><b>Berührte Freigabe-/Warnzonen:</b> '+r.warns.map(esc).join('; ')+'</div>':'')+
-      '<div class="note">Höchstes Gelände '+Math.round(r.topMax)+' m, Gipfelwind '+Math.round(r.twMax)+' km/h, nötig '+Math.round(r.needMax)+' m, gefahren max. '+Math.round(r.maxAlt)+' m.</div><h3>Höhenprofil</h3>'+'<div class="chartx">'+altChart(r)+'</div>'+
+      '<div class="note">Höchstes Gelände '+Math.round(r.topMax)+' m, Gipfelwind '+Math.round(r.twMax)+' km/h, nötig '+Math.round(r.needMax)+' m, gefahren max. '+Math.round(r.maxAlt)+' m.</div>'+
       '<div class="row" style="margin-top:8px"><button id="a-gpx">GPX speichern</button><span class="note" id="a-gpxm"></span></div><div id="a-gpxbox"></div>'+
       '<details data-open="wp"'+(ST.open.wp?' open':'')+' style="margin-top:8px"><summary>Wegpunkte (alle 30 min)</summary><div class="tw"><table><tr><th>Zeit</th><th>Position</th><th>Höhe</th><th>Gelände</th><th>Kurs</th><th>Fahrt</th><th>Phase</th></tr>'+
       p.filter((n,i)=>i%3===0||i===p.length-1).map(n=>'<tr><td>'+fHM(n.t)+'</td><td>'+n.lat.toFixed(3)+'°N '+n.lon.toFixed(3)+'°E</td><td>'+Math.round(n.alt)+' m</td><td>'+Math.round(B.elev(n.lat,n.lon,false)||0)+' m</td><td>'+Math.round(B.heading(n.u,n.v))+'° '+B.rose(B.heading(n.u,n.v))+'</td><td>'+Math.round(Math.hypot(n.u,n.v)*3.6)+' km/h</td><td>'+(n.desc?'Abstieg':'Fahrt')+(n.it?' · Italien':'')+'</td></tr>').join('')+'</table></div></details>';
@@ -205,8 +239,10 @@ function render(){
   }
   const air=ST.air,cnt={};if(air)air.zones.forEach(z=>cnt[z.k]=(cnt[z.k]||0)+1);
   rest+='<details class="card" data-open="cat"'+(ST.open.cat?' open':'')+'><summary>Lufträume in der Berechnung</summary>'+(air?'<div class="note">openAIP, Stand '+esc(air.stand)+'.</div><div class="tw"><table><tr><th>Kategorie</th><th>Zonen</th><th>Wirkung</th></tr>'+
-    B.CATS.map(c=>'<tr><td>'+esc(c[1])+'</td><td>'+(cnt[c[0]]||0)+'</td><td><select data-cat="'+c[0]+'"><option value="hard"'+(P.cat[c[0]]==='hard'?' selected':'')+'>hart – nie hinein</option><option value="warn"'+(P.cat[c[0]]==='warn'?' selected':'')+'>Warnung (wird gemieden, wenn möglich)</option><option value="off"'+(P.cat[c[0]]==='off'?' selected':'')+'>ignorieren</option></select></td></tr>').join('')+'</table></div>':'<div class="box l2">Luftraumdatei nicht geladen.</div>')+
-    '<div class="row" style="margin-top:8px"><button id="a-live">Luftraum live von openAIP aktualisieren (2 grosse Abrufe)</button><span class="note" id="a-livem"></span></div>'+
+    B.CATS.map(c=>'<tr><td>'+esc(c[1])+'</td><td>'+(cnt[c[0]]||0)+'</td><td><select data-cat="'+c[0]+'"><option value="hard"'+(P.cat[c[0]]==='hard'?' selected':'')+'>hart – nie hinein</option><option value="warn"'+(P.cat[c[0]]==='warn'?' selected':'')+'>Warnung (wird gemieden, wenn möglich)</option><option value="off"'+(P.cat[c[0]]==='off'?' selected':'')+'>ignorieren</option></select></td></tr>').join('')+'</table></div>'+
+    '<h3 style="margin:10px 0 4px">Grosse Flughäfen Norditalien</h3><div class="note">Kontrollzone und ATZ je Flughafen – geht der Kategorie oben vor.</div><div class="tw"><table><tr><th>Flughafen</th><th>Zonen</th><th>Wirkung</th></tr>'+
+    B.APS.map(a=>{const k='AP_'+a[0],v=P.cat[k]||a[3],n=air.zones.filter(z=>B.apOf(z)===a[0]).length;return'<tr><td>'+esc(a[1])+' ('+a[0]+')</td><td>'+n+'</td><td><select data-cat="'+k+'"><option value="hard"'+(v==='hard'?' selected':'')+'>hart – nie hinein</option><option value="warn"'+(v==='warn'?' selected':'')+'>Hinweis (wird gemieden, wenn möglich)</option><option value="off"'+(v==='off'?' selected':'')+'>ignorieren</option></select></td></tr>'}).join('')+'</table></div>':'<div class="box l2">Luftraumdatei nicht geladen.</div>')+
+    '<div class="row" style="margin-top:8px"><button id="a-live">Luftraum neu laden (openAIP, täglich 03:00 aktualisiert)</button><span class="note" id="a-livem"></span></div>'+
     '<h3>Eigene OpenAir-Datei ergänzen</h3><div class="row"><input type="file" id="a-file" accept=".txt,.air,.openair"><button id="a-imp">Importieren</button><span class="note" id="a-impm"></span></div><textarea id="a-ta" placeholder="OpenAir-Text (Version 2 mit AY-Zeilen) hier einfügen …"></textarea>'+
     '<div class="note">Hart gesperrt: Verbotszonen, Malpensa, Linate, Bergamo. Klasse A wird ignoriert.</div></details>';
   hd.innerHTML=h;ft.innerHTML=f;rs.innerHTML=rest;document.querySelectorAll('#t-alpen [data-i]').forEach(el=>el.classList.toggle('sel',+el.dataset.i===A.sel));
@@ -219,13 +255,12 @@ async function saveGPX(){
   catch(e){m.textContent='Speichern in dieser Ansicht nicht möglich – GPX-Text unten zum Kopieren.';$('#a-gpxbox').innerHTML='<textarea readonly>'+esc(g)+'</textarea>'}
 }
 function longest(v,d){if(typeof v==='string')return v;if((d||0)>5||v==null||typeof v!=='object')return'';let b='';for(const k of Object.keys(v)){const s=longest(v[k],(d||0)+1);if(s.length>b.length)b=s}return b}
+/* Luftraum: der Server holt openAIP jede Nacht um 03:00 (GitHub-Lauf «Luftraum täglich»); hier nur den neusten Stand frisch laden */
 async function liveAir(){
-  const m=$('#a-livem');m.textContent='Lade openAIP-Exporte (CH + IT, ~1,8 MB) …';
-  try{if(!W.MCP)throw{message:'kein Connector'};let all=[];
-    for(const c of['ch','it']){ST.calls++;W.stat();const res=await W.MCP.callTool('Firecrawl','firecrawl_scrape',{url:'https://s3.openaip.net/openaip-system-exports/'+c+'_asp_v2.txt',formats:['rawHtml'],onlyMainContent:false,maxAge:3600000,objective:'openAIP Luftraumdaten (OpenAir) für Ballon-Routenplanung abrufen'});
-      const t=longest(res&&res.payload!==undefined?res.payload:res);if(!/^AC\s/m.test(t))throw{message:'unerwartetes Dateiformat'};all=all.concat(window.OA.compact(window.OA.parse(t),[43.9,48.3,5.4,11.6],6300))}
-    ST.air={zones:all,stand:new Date().toISOString().slice(0,10),src:'Live-Abruf'};MD.setAir(all);A.res=null;render();
-  }catch(e){m.textContent='Aktualisierung fehlgeschlagen ('+((e&&(e.message||e.code))||'Fehler')+') – eingebauter Stand bleibt.'}
+  const m=$('#a-livem');m.textContent='Lade neusten Luftraum …';
+  try{const r=await fetch('airspace.json?'+Date.now(),{cache:'no-store'});if(!r.ok)throw{message:'HTTP '+r.status};const j=await r.json();if(!j||!Array.isArray(j.zones)||!j.zones.length)throw{message:'leere Datei'};
+    ST.air={zones:j.zones,stand:j.stand,src:'neu geladen'};MD.setAir(j.zones);A.res=null;render();const m2=$('#a-livem');if(m2)m2.textContent='Luftraum geladen, Stand '+j.stand+' ('+j.zones.length+' Zonen).';
+  }catch(e){m.textContent='Neu laden fehlgeschlagen ('+((e&&(e.message||e.code))||'Fehler')+') – bisheriger Stand bleibt.'}
 }
 function bindAlps(){
   const el=$('#t-alpen');
@@ -237,7 +272,7 @@ function bindAlps(){
     else if(t.dataset.cat){P.cat[t.dataset.cat]=t.value;W.saveSet()}
     else if(t.id==='a-file'&&t.files[0])t.files[0].text().then(x=>{$('#a-ta').value=x})});
   el.addEventListener('click',e=>{const t=e.target;
-    if(t.id==='a-run')run();else if(t.id==='a-gpx')saveGPX();else if(t.id==='a-live')liveAir();
+    if(t.dataset&&t.dataset.aceil){P.ceil=clamp(+t.dataset.aceil,2500,7000);W.saveSet();run()}else if(t.id==='a-run')run();else if(t.id==='a-gpx')saveGPX();else if(t.id==='a-live')liveAir();
     else if(t.id==='a-imp'){try{const z=window.OA.compact(window.OA.parse($('#a-ta').value),[43.9,48.3,5.4,11.6],6300);if(ST.air){ST.air.zones=ST.air.zones.concat(z);MD.setAir(ST.air.zones)}$('#a-impm').textContent=z.length+' Zonen im Kartengebiet ergänzt.'}catch(x){$('#a-impm').textContent='Import fehlgeschlagen.'}}
     else{const r=t.closest('[data-i]');if(r){A.sel=+r.dataset.i;render();$('#a-mapcard').scrollIntoView({behavior:'smooth',block:'start'})}}});
 }
@@ -248,7 +283,7 @@ function renderInfo(){
   const air=ST.air;
   ($('#info-main')||$('#t-annahmen')).innerHTML='<div class="card"><h2>Nur Planungshilfe</h2><p>Nicht zur alleinigen Flugplanung. Modelldaten und vereinfachte Annahmen. Ersetzt weder Flugwetter, AIP, NOTAM, DABS noch die eigene Beurteilung.</p>'+
   '<h3>Wetter</h3><ul><li>Open-Meteo (ICON-D2, ICON-EU, ECMWF, GFS), meteoblue. Ab Tag 4 nur Trend.</li><li>Föhn, Talwinde, Rotoren und Nebel sind schwach abgebildet.</li></ul>'+
-  '<h3>Rechnung</h3><ul><li>Vorausschau, mehrere Taktiken, Steuerplan mit Wechsel ±1 h.</li><li>Überhöhung über Bergen = Gipfelwind × 15 m je km/h (max. 1500 m). Windscherung max. 25 km/h je 300 m.</li><li>Heissluft: Gas je Höhe und Temperatur. Gas: Ballast je Steigen, Sonnenuntergang 2 %.</li><li>Landung an Land, Hochgebirge gemieden; Gas bis Ende der bürgerlichen Dämmerung, ohne BY/RU/UA.</li><li>Ergebnisse sind optimistisch (perfekte Höhensteuerung).</li></ul>'+
+  '<h3>Rechnung</h3><ul><li>Vorausschau, mehrere Taktiken, Steuerplan mit Wechsel ±1 h.</li><li>Überhöhung über Bergen = Gipfelwind × 15 m je km/h (max. 1500 m). Windscherung max. 25 km/h je 300 m.</li><li>Föhn ist ein Hinweis, kein Ausschluss: massgebend ist die eingehaltene Überhöhung. Geht es knapp über die Berge (unter 300 m Spielraum) oder gar nicht, zeigt die App eine Alternative mit grösserer Maximalhöhe.</li><li>Heissluft: Gas je Höhe und Temperatur. Gas: Ballast je Steigen, Sonnenuntergang 2 %.</li><li>Landung an Land, Hochgebirge gemieden; Gas bis Ende der bürgerlichen Dämmerung, ohne BY/RU/UA.</li><li>Ergebnisse sind optimistisch (perfekte Höhensteuerung).</li></ul>'+
   '<h3>Sicherheit</h3><ul><li>Föhn Lugano–Zürich ab ±4 hPa, Leewellen, Vereisung, Sauerstoff (EASA), DABS (täglich, nur CH).</li></ul>'+
   '<h3>Luftraum</h3><ul><li>openAIP, Stand '+esc(air?air.stand:'–')+', täglich 03:00 aktualisiert. Kein amtliches AIP, ohne NOTAM ausserhalb CH.</li></ul>'+
   '<h3>Landeraum</h3><ul><li>OpenStreetMap: freie Felder, Wald, Wasser, Siedlung, Schutzgebiete, Leitungen, Wege. Vor Ort beurteilen.</li></ul>'+
@@ -300,6 +335,6 @@ const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegi
 async function tabLoad(id){const T=TABPRE[id];if(!T||TABDONE[T[0]])return;TABDONE[T[0]]=1;
   if(T[0]==='Region')return T[1]();
   try{if(!await W.proxyOK())return;W.stat('Lade Wetter: '+T[0]+' …');await T[1]();W.stat(T[0]+': Wetter geladen.')}catch(e){TABDONE[T[0]]=0}}
-window.BWA={southOf,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad};
+window.BWA={southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad,altTxt,TIGHT};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

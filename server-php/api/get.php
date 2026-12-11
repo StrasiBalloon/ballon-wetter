@@ -1,7 +1,7 @@
 <?php
 /* /api/get?url=… – erlaubte Quellen: Open-Meteo, meteoblue, ballonfrieden.ch, Overpass. */
 require __DIR__ . '/lib.php';
-$ALLOW = ['/^api\.open-meteo\.com$/', '/^customer-api\.open-meteo\.com$/', '/^(customer-)?historical-forecast-api\.open-meteo\.com$/', '/(^|\.)ballonfrieden\.ch$/', '/^overpass-api\.de$/', '/^overpass\.kumi\.systems$/', '/^overpass\.osm\.ch$/', '/^my\.meteoblue\.com$/', '/^(customer-)?geocoding-api\.open-meteo\.com$/', '/^www\.meteoblue\.com$/'];
+$ALLOW = ['/^aviationweather\.gov$/', '/^api\.open-meteo\.com$/', '/^customer-api\.open-meteo\.com$/', '/^(customer-)?historical-forecast-api\.open-meteo\.com$/', '/(^|\.)ballonfrieden\.ch$/', '/^overpass-api\.de$/', '/^overpass\.kumi\.systems$/', '/^overpass\.osm\.ch$/', '/^my\.meteoblue\.com$/', '/^(customer-)?geocoding-api\.open-meteo\.com$/', '/^www\.meteoblue\.com$/'];
 
 need_login($CFG);
 $target = (string)($_GET['url'] ?? '');
@@ -63,7 +63,7 @@ if ($LIM > 0 && !$admin && $hasCache && !in_array($who, frei_list($CFG), true)) 
 
 /* Schlüssel nur serverseitig anhängen */
 $fHost = $host; $fQuery = $query; $freeGeo = null;
-if ($CFG['OM_KEY'] !== '' && $host === 'api.open-meteo.com') { $fHost = 'customer-api.open-meteo.com'; $fQuery = q_set($query, 'apikey', $CFG['OM_KEY']); }
+if ($CFG['OM_KEY'] !== '' && $host === 'api.open-meteo.com' && strpos($path, '/data/') !== 0) { $fHost = 'customer-api.open-meteo.com'; $fQuery = q_set($query, 'apikey', $CFG['OM_KEY']); }
 if ($CFG['OM_KEY'] !== '' && $host === 'geocoding-api.open-meteo.com') { $freeGeo = build($scheme, $host, $path, $query); $fHost = 'customer-geocoding-api.open-meteo.com'; $fQuery = q_set($query, 'apikey', $CFG['OM_KEY']); }
 if (preg_match('/meteoblue/', $host) && (($q['apikey'] ?? '') === '@server' || empty($q['apikey']))) {
   if ($CFG['MB_KEY'] === '') J(['error' => true, 'error_message' => 'meteoblue-Schlüssel ist auf dem Server nicht hinterlegt'], 400);
@@ -91,7 +91,9 @@ header('content-type: ' . $ct); header('x-bw-cache: MISS');
 if ($rlN !== null) header('x-bw-rl: ' . $rlN);
 header('cache-control: ' . ($ok ? 'private, max-age=' . min($ttl, 600) : 'no-store'));
 /* nc=1: nicht zwischenspeichern (einmalige Massenabrufe) */
-if ($ok && $hasCache && strlen($r['body']) < 24e6 && ($_GET['nc'] ?? '') !== '1') {
+/* Overpass meldet Zeitüberschreitung/Überlast mit Status 200 und «remark» – solche Antworten nie speichern */
+$badOv = preg_match('/overpass/', (string)parse_url($target, PHP_URL_HOST)) && preg_match('/"remark"\s*:\s*"[^"]*(error|timeout|timed out|rate|memory)/i', substr($r['body'], -600) . substr($r['body'], 0, 600));
+if ($ok && !$badOv && $hasCache && strlen($r['body']) < 24e6 && ($_GET['nc'] ?? '') !== '1') {
   @mkdir(dirname($file), 0700, true);
   $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
   if (@file_put_contents($tmp, gzencode($r['body'], 5)) !== false) { @rename($tmp, $file . '.gz'); @file_put_contents($file . '.ct', $ct); }
