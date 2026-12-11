@@ -196,7 +196,7 @@ function mount(sel){
   const up=()=>{if(drag&&drag.moved)refresh(st);drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 }
 function apply(st){
-  const r=st.r,BFx=BF(),res=st.res,pts=pathOut(st),s=stats(st),e=pts[pts.length-1],R=Object.assign({},r,{path:pts,t0:st.plan.t0,land:{lat:e.lat,lon:e.lon,t:e.t},dist:s.dist,dur:e.t-st.plan.t0,maxAlt:s.max,
+  const r=st.r,BFx=BF(),res=st.res,pts=pathOut(st),s=stats(st),e=pts[pts.length-1],R=Object.assign({},r,{path:pts,t0:st.plan.t0,land:{lat:e.lat,lon:e.lon,t:e.t},end:{lat:e.lat,lon:e.lon,t:e.t},dflown:s.dist,dist:s.dist,dur:e.t-st.plan.t0,maxAlt:s.max,
     title:String(r.title||'Fahrt').replace(/ · angepasst$/,'')+' · angepasst',key:String(r.key||'ed').split('|ed')[0]+'|ed'+Date.now()});
   R.src=Object.assign({},r.src||{},{path:pts,t0:st.plan.t0,dist:s.dist});
   const M=mapOf(st.sel);if(M&&BFx&&BFx.showPath)try{BFx.showPath(M,R,Math.round(s.dist)+' km',R.site&&R.site.lat!=null?R.site:{lat:pts[0].lat,lon:pts[0].lon,n:'Start'})}catch(x){}

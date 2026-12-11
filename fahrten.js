@@ -11,13 +11,15 @@ const sumOf=r=>{const E=r.end||r.land;return{ok:!!r.ok,lv:r.lv==null?(r.ok?0:2):
 const KIND={alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballonfahrt'},SELK={'#a-detail':'alpen','#w-detail':'weit','#e-detail2':'eco','#g-detail':'gas'},SKEYS=['A','far','eco','gas','th','hot','std','cloud','lift'];
 function pick(kind){if(kind==='gas'){const st=window.BWF&&window.BWF.FG&&window.BWF.FG.gas;return st&&st.res&&st.sel!=null?st.res.find(x=>x.i===st.sel):null}if(kind==='eco'){const st=window.BWE&&window.BWE.ST;return st&&st.res&&st.sel!=null?st.res.find(x=>x.i===st.sel):null}if(kind==='weit'){const st=window.BWF&&window.BWF.weitSt&&window.BWF.weitSt();return st&&st.res&&st.sel!=null?st.res[st.sel]:null}const A=window.BWA&&window.BWA.A;return A&&A.res?A.res.find(x=>x.i===A.sel):null}
 async function save(sel){const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.textContent=t};
-  try{if(!me())return say('Bitte zuerst anmelden.');const kind=SELK[sel]||'',r=kind?pick(kind):null;if(!r||!r.ok||!r.path||!r.site)return say('Keine Fahrt gewählt.');
-    const S=W.SET,e=r.path[r.path.length-1],d=window.BWF.DETget(sel)||{},set={};SKEYS.forEach(k=>{if((k==='far'&&kind!=='weit')||(k==='eco'&&kind!=='eco')||(k==='gas'&&kind!=='gas'))return;set[k]=S[k]||null});
-    const trip={kind,title:(kind==='alpen'&&d.title)||(KIND[kind]+' ab '+r.site.n),t0:r.t0,t1:(r.end&&r.end.t)||(r.land&&r.land.t)||e.t,site:{id:r.site.id,n:r.site.n,lat:r.site.lat,lon:r.site.lon,elev0:r.site.elev0},
+  try{if(!me())return say('Bitte zuerst anmelden.');const kind=SELK[sel]||'';let r=kind?pick(kind):null;if(!r||!r.ok||!r.path||!r.site)return say('Keine Fahrt gewählt.');
+    const d=window.BWF.DETget(sel)||{},adj=/\|ed\d/.test(d.key||'')&&d.path&&d.path.length>3&&d.site?d:null;/* angepasste Fahrt (Vertikalprofil, «Übernehmen») wird statt der berechneten gespeichert */
+    r=adj?Object.assign({},r,adj):r;
+    const S=W.SET,e=r.path[r.path.length-1],set={};SKEYS.forEach(k=>{if((k==='far'&&kind!=='weit')||(k==='eco'&&kind!=='eco')||(k==='gas'&&kind!=='gas'))return;set[k]=S[k]||null});
+    const trip={kind,title:(adj&&adj.title)||(kind==='alpen'&&d.title)||(KIND[kind]+' ab '+r.site.n),t0:r.t0,t1:(r.end&&r.end.t)||(r.land&&r.land.t)||e.t,site:{id:r.site.id,n:r.site.n,lat:r.site.lat,lon:r.site.lon,elev0:r.site.elev0},
       set:JSON.parse(JSON.stringify(set)),sum:sumOf(r),path:window.BWP.enc(r)};
     say('Speichere …');const j=await post('/api/trips',{action:'save',watch:true,trip});
     if(!j.ok)return say(j.reason||'Speichern nicht möglich');
-    if(msg)msg.innerHTML='Die Fahrt wird beobachtet: Sie wird alle 12 Stunden neu gerechnet; bei einer wesentlichen Änderung bekommst du eine E-Mail. <a href="fahrten.html">Meine Fahrten</a>'}
+    if(msg)msg.innerHTML=(adj?'Deine angepasste Fahrt wird beobachtet:':'Die Fahrt wird beobachtet:')+' Sie wird alle 12 Stunden neu gerechnet; bei einer wesentlichen Änderung bekommst du eine E-Mail. <a href="fahrten.html">Meine Fahrten</a>'}
   catch(e){say('Server nicht erreichbar')}}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-tripsave]');if(b){save(b.dataset.tripsave)}});
 
