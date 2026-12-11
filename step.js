@@ -48,14 +48,17 @@ function wizard(id,parts,run){const n=parts.length,c=Math.min(WZ[id]||0,n-1);
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-wzgo]');if(!b)return;if(b.dataset.rshow){const r=document.querySelector('#r-wins');if(r)try{r.scrollIntoView({behavior:'smooth',block:'start'})}catch(_){}return}const w=b.closest('[data-wz]');if(!w)return;const id=w.dataset.wz,i=+b.dataset.wzgo;WZ[id]=i;
   const S=w.querySelectorAll('[data-wzi]'),n=S.length;S.forEach(x=>{x.hidden=+x.dataset.wzi!==i});w.querySelectorAll('.wzst').forEach((x,k)=>{x.className='wzst'+(k===i?' on':k<i?' done':'')});
   const f=w.querySelector('.wzfill');if(f)f.style.width=Math.round((i+1)/n*100)+'%';try{w.scrollIntoView({block:'nearest'})}catch(_){}});
-/* Zeitraum: bestimmter Tag oder die nächsten 3, 5 oder 7 Tage */
+/* Zeitraum: bestimmter Tag (mit wählbarer Startzeit) oder die nächsten 3, 5 oder 7 Tage */
 const WO=()=>({A:SET.A,far:SET.far,gas:SET.gas,eco:SET.eco,reg:SET.reg});
 function when(k){const o=WO()[k]||{},day=o.when==='day',dn=+o.daysN||(day?3:([3,5,7].includes(+o.days)?+o.days:3)),now=Date.now(),wd=['So','Mo','Di','Mi','Do','Fr','Sa'];
   const days=[0,1,2,3,4,5,6].map(d=>{const t=new Date(now+d*864e5);return[d,(d===0?'Heute ':d===1?'Morgen ':'')+wd[t.getDay()]+' '+String(t.getDate()).padStart(2,'0')+'.'+String(t.getMonth()+1).padStart(2,'0')+'.']});
   return'<div class="whbox"><label class="slot"><input type="radio" name="wh-'+k+'" data-wh="'+k+'|mode|days"'+(day?'':' checked')+'> Die nächsten</label><select data-wh="'+k+'|days">'+[3,5,7].map(x=>opt(x,dn,x+' Tage')).join('')+'</select>'+
-    '<span class="note" style="margin:0 6px">oder</span><label class="slot"><input type="radio" name="wh-'+k+'" data-wh="'+k+'|mode|day"'+(day?' checked':'')+'> Bestimmter Tag</label><select data-wh="'+k+'|day">'+days.map(x=>opt(x[0],+o.dayOff||0,x[1])).join('')+'</select></div>'}
+    '<span class="note" style="margin:0 6px">oder</span><label class="slot"><input type="radio" name="wh-'+k+'" data-wh="'+k+'|mode|day"'+(day?' checked':'')+'> Bestimmter Tag</label><select data-wh="'+k+'|day">'+days.map(x=>opt(x[0],+o.dayOff||0,x[1])).join('')+'</select>'+
+    (day&&k!=='reg'?'<label class="slot whst">Start <select data-wh="'+k+'|tstart" aria-label="Startzeit"><option value="">automatisch</option>'+TIMES.map(x=>'<option value="'+x+'"'+(o.tStart===x?' selected':'')+'>'+x+'</option>').join('')+'</select></label>':'')+'</div>'}
+/* Startzeiten für einen bestimmten Tag: 24 h, Ortszeit, 15-min-Schritte; «automatisch» = wie bisher (alle sinnvollen Startzeiten) */
+const TIMES=[];for(let m=0;m<1440;m+=15)TIMES.push(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.wh)return;const a=t.dataset.wh.split('|'),o=WO()[a[0]];if(!o)return;
-  if(a[1]==='mode')o.when=a[2];else if(a[1]==='days'){o.when='days';o.daysN=+t.value}else if(a[1]==='day'){o.when='day';o.dayOff=+t.value}
+  if(a[1]==='mode')o.when=a[2];else if(a[1]==='days'){o.when='days';o.daysN=+t.value}else if(a[1]==='day'){o.when='day';o.dayOff=+t.value}else if(a[1]==='tstart'){o.tStart=/^\d\d:\d\d$/.test(t.value)?t.value:''}
   if(o.when==='day')o.days=(+o.dayOff||0)+1;else o.days=+o.daysN||3;if(a[0]==='eco')o.mode='days';
   W.saveSet();rerender()});
 setTimeout(rerender,0);

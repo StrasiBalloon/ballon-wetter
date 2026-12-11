@@ -66,7 +66,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');
     const P=SET.far,idx=ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,P.maxAlt+500)):null,res=[],now=Date.now();
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=Date.parse(S.daily.time[d]+'T12:00:00Z'),su=B.sunTimes(tt,S0.lat,S0.lon);
-      for(let t=Math.ceil((su.rise+20*60000)/3600000)*3600000;t<=su.set-P.minH*3600000-P.sunBuf*60000;t+=P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
+      const FX=W.startFix&&W.startFix(P,d,now);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     const POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
       const j=jobs[i],dk=new Date(j.tLand).toISOString().slice(0,10);if(!POT[dk]){const t0d=Math.min(...jobs.filter(q=>new Date(q.tLand).toISOString().slice(0,10)===dk).map(q=>q.t));POT[dk]=FAR.hotPot(F,S0.lat,S0.lon,t0d,Math.min(j.tLand+20*60000,t0d+W.hotMaxH(P.maxH)*36e5+36e5),{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf})}
@@ -152,7 +152,7 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     const P=SET.far,sites=nSites().filter(s=>P.prog==='toblach'||P.nSites.includes(s.id));if(!sites.length)throw new Error('Kein Startplatz gewählt.');
     const idx=chIdx(),now=Date.now(),jobs=[];
     for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d))continue;const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
-      for(const off of P.nOff){const t=Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
+      const FX=W.startFix&&W.startFix(P,d,now);for(const off of(FX?[Math.round((ss-FX)/60000)]:P.nOff)){const t=FX||Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
       const j=jobs[i],S=j.s.id==='belp'?st.belp:W.S1(j.s.id),el=S&&S.elev!=null?S.elev:j.s.elev0;
@@ -194,7 +194,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
     if(!cand.length)throw new Error('Keine Startplätze unter '+P.cMaxElev+' m gefunden.');
     const now=Date.now(),cLat=(a+b)/2,cLon=(c+d)/2,jobs=[];
     for(let dd=0;dd<P.days;dd++){if(W.dayIn&&!W.dayIn(P,dd))continue;const su=B.sunTimes(now+dd*864e5,cLat,cLon),tEnd=su.set-P.sunBuf*60000-2*36e5;
-      for(let t=Math.ceil((su.rise+20*60000)/36e5)*36e5;t<=tEnd;t+=P.cStep*60000){if(t<=now||t<F.tv0||t>=F.tv1)continue;
+      const FX=W.startFix&&W.startFix(P,dd,now);for(let t=FX||Math.ceil((su.rise+20*60000)/36e5)*36e5;FX?t===FX:t<=tEnd;t=FX?t+1:t+P.cStep*60000){if(t<=now||t<F.tv0||t>=F.tv1)continue;
         /* Vorauswahl: wie weit trägt der Wind (ca. 800 m über Grund) bis zur Grenze? */
         const sc=cand.map(p=>{const w=B.windF(F,p.lat,p.lon,p.elev+800,t),sp=Math.hypot(w[0],w[1])*3.6,h=B.heading(w[0],w[1]);let run=0,q=[p.lat,p.lon];
           for(let k=0;k<300;k++){q=B.advance(q[0],q[1],Math.sin(h*B.R)*1000,Math.cos(h*B.R)*1000,3);if(!inside(q[0],q[1]))break;run+=3}
@@ -239,8 +239,8 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     /* Startzeiten automatisch je Startort: Sonnenuntergang, Nacht (Sonnenuntergang + 4 h) und Sonnenaufgang (30 min davor) */
     if(!G.slots||!G.slots.length)G.slots=['ss','night','sr'];
     for(const s of GSITES.filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){if(G.when==='day'&&d!==(+G.dayOff||0))continue;const su=B.sunTimes(now+d*864e5,s.lat,s.lon),q=900000,rd=t=>Math.round(t/q)*q;
-      const cand=[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
-      for(const[k,tl]of cand)if(G.slots.includes(k)&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
+      const FX=W.startFix&&W.startFix(G,d,now),cand=FX?[['fix',FX]]:[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
+      for(const[k,tl]of cand)if((k==='fix'||G.slots.includes(k))&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){const j=jobs[i];st.msg='Berechne '+j.s.n+' '+fDH(j.t)+' ('+(i+1)+' von '+jobs.length+') …';if(i%2===0){renderGas();await yieldUI()}
       if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';renderGas();await yieldUI();const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=FAR.gasPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000)}

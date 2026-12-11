@@ -123,7 +123,7 @@ async function tvRun(){const t=TV.t;if(!t||TV.busy)return;const A=window.BWA,S=W
   const keep={};SKEYS.forEach(k=>{keep[k]=S[k]===undefined?undefined:JSON.stringify(S[k])});
   const inPlace=(k,v)=>{if(S[k]&&typeof S[k]==='object'&&v&&typeof v==='object'){for(const q of Object.keys(S[k]))delete S[k][q];Object.assign(S[k],v)}else S[k]=v};
   TV.busy=true;TV.msg='Lade neustes Wetter und rechne neu … das dauert bis zu einer Minute.';tvDraw();let err='';
-  try{const ts=t.set||{},day={when:'day',dayOff:d,days:d+1};let res,step;
+  try{const ts=t.set||{},st=new Date(t.t0),day={when:'day',dayOff:d,days:d+1,tStart:String(st.getHours()).padStart(2,'0')+':'+String(Math.floor(st.getMinutes()/15)*15).padStart(2,'0')};let res,step;/* gleiche Startzeit wie gespeichert */
     ['th','hot','std','cloud','lift'].forEach(k=>{if(ts[k])S[k]=JSON.parse(JSON.stringify(ts[k]))});
     if(t.kind==='weit'){const F=S.far;if(ts.A&&ts.A.cat!=null)S.A.cat=ts.A.cat;Object.assign(F,JSON.parse(JSON.stringify(ts.far||{})),day,{mode:'weit'});
       if(t.site.id==='cust')F.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};else delete F.cust;

@@ -74,7 +74,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
     const step=P.step*60000,now=Date.now(),starts=[];
     for(const S of SS)for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const t=now+d*864e5,sr=B.sunTimes(t,S.lat,S.lon).rise,ss=B.sunTimes(t,45.4,S.lon>10?S.lon:8.4).set;
-      for(let s=Math.ceil(Math.max(sr,now+15*60000)/step)*step;s<=ss-P.sunBuf*60000-90*60000;s+=step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000)starts.push({t:s,ss,S})}
+      const FX=W.startFix&&W.startFix(P,d,now);for(let s=FX||Math.ceil(Math.max(sr,now+15*60000)/step)*step;FX?s===FX:s<=ss-P.sunBuf*60000-90*60000;s=FX?s+1:s+step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000&&(!FX||s>now))starts.push({t:s,ss,S})}
     starts.sort((x,y)=>x.t-y.t);
     if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');
     const res=[],POTA={};

@@ -90,7 +90,7 @@ function starts(){
   const E=SET.eco,now=Date.now(),out=[];
   if(E.mode==='date'&&E.when==null){if(!E.date)throw new Error('Bitte ein Datum eingeben.');const t=new Date(E.date+'T'+(E.time||'08:00')+':00').getTime();if(!(t>0))throw new Error('Datum/Startzeit ungültig.');
     if(t<now-3600000)throw new Error('Das Datum liegt in der Vergangenheit – gerechnet wird mit der Prognose.');if(t>now+15.5*864e5)throw new Error('Die Prognose reicht nur rund 16 Tage voraus.');out.push(t);return out}
-  for(let d=0;d<E.days;d++){if(W.dayIn&&!W.dayIn(E,d))continue;const su=B.sunTimes(now+d*864e5,E.lat,E.lon);for(let t=Math.ceil((su.rise+E.from*36e5)/(15*60000))*15*60000;t<=su.rise+E.to*36e5;t+=E.step*60000)if(t>now)out.push(t)}
+  for(let d=0;d<E.days;d++){if(W.dayIn&&!W.dayIn(E,d))continue;const su=B.sunTimes(now+d*864e5,E.lat,E.lon);const FX=W.startFix&&W.startFix(E,d,now);if(FX){if(FX>now)out.push(FX);continue}for(let t=Math.ceil((su.rise+E.from*36e5)/(15*60000))*15*60000;t<=su.rise+E.to*36e5;t+=E.step*60000)if(t>now)out.push(t)}
   return out;
 }
 async function run(){W.newAct&&W.newAct('eco');
