@@ -81,4 +81,10 @@ ok(C.angN(5-355)===10&&C.angN(355-5)===-10&&C.angN(180)===-180&&C.angN(270)===-9
   const mk=(z,ih,isp,q)=>({z,age:2,q,ist:{sp:isp,hd:ih},mod:{sp:5,hd:100},dd:C.angN(ih-100)});
   const c2=C.corrFrom([mk(1000,110,6,1),mk(1100,112,6,0.9),mk(1200,170,12,0.1)]);ok(c2&&c2.n===2&&c2.skip===1&&near(c2.dd,11,1.5)&&near(c2.k,1.2,0.01),'Korrektur ohne unsicheres Band: dd '+c2.dd+'°, k '+c2.k+', 1 Band nicht gewertet');
   ok(C.corrFrom([mk(1200,170,12,0.1)])===null,'nur unsichere Messungen → keine Korrektur')}
+/* Live senden: Warteschlange */
+{const q=[];const f=(t,o)=>Object.assign({t,lat:46.95123456,lon:7.6,alt:1234.56,acc:7},o||{});let seq=0;
+  for(let t=0;t<10000;t+=1000)if(C.liveKeep(q,f(t)))q.push(C.livePt(f(t),{kmh:12.34,hd:87.6},0.456,++seq));
+  ok(q.length===5&&q[0].lat===46.951235&&q[0].alt===1234.6&&q[0].speed_kmh===12.3&&q[0].course===88&&q[0].vario_ms===0.46&&q[0].accuracy===7,'Live: höchstens alle 2 s ein Punkt, gerundet ('+q.length+' aus 10 s)');
+  ok(C.liveAck(q,3).map(p=>p.seq).join()==='4,5','Quittung bis Laufnummer 3 → nur 4 und 5 bleiben');
+  const big=[];for(let i=1;i<=9000;i++)big.push({seq:i});const c=C.liveCap(big,6000);ok(c.length<=6000&&c[0].seq===1&&c[c.length-1].seq===9000&&c.slice(-3000).every((p,i,a)=>!i||p.seq===a[i-1].seq+1),'lange Funkstille: Warteschlange begrenzt ('+c.length+'), neueste Punkte vollständig')}
 console.log(bad?bad+' FEHLER':'alle Cockpit-Tests bestanden');process.exit(bad?1:0);

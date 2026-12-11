@@ -2,12 +2,12 @@
    Aufruf: node tools/hilfe.js   Bilder liegen in hilfe/*.jpg */
 const fs=require('fs'),path=require('path'),R=path.join(__dirname,'..');
 const src=fs.readFileSync(path.join(R,'tour.js'),'utf8');const T=new Function(src.slice(src.indexOf('const T={'),src.indexOf('const NAME='))+';return T')();
-const NAME={start:'Erste Fahrt',app:'Überblick',region:'Region',wetter:'Wetterkarte',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',setup:'Einstellungen'};
+const NAME={start:'Erste Fahrt',app:'Überblick',region:'Region',wetter:'Wetterkarte',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',live:'Live-Cockpit',setup:'Einstellungen'};
 const IMG={app:[['app','Kopfzeile mit Ladebalken, Reitern, Sprache und Benutzer-Icon'],['menu','Benutzer-Menü']],region:[['region','Startplatz, Fenster und Tagesübersicht'],['traj','Trajektorien und Karte mit Nebel und Landeraum'],['nebel','Nebel: Startplatz, Nebelstart-Regeln, Startplätze im Umkreis']],
   wetter:[['wetter','Wetterkarte mit Zeitleiste und Ebenen-Knopf']],alpen:[['alpen','Ballon, Startplatz, Eckdaten, Zeitraum und Grosswetterlage']],weit:[['weit','Weitfahrt einstellen'],['replan','Neu planen in der Luft']],eco:[['eco','Eco Flight einstellen']],
-  gas:[['gas','Gasballon einstellen']],nach:[['nach','Fahrten wählen und nachrechnen']],lift:[['lift','Tragkraft mit Wetter aus dem Modell']],setup:[['setup','Deine Grenzwerte mit Symbolen']]};
+  gas:[['gas','Gasballon einstellen']],nach:[['nach','Fahrten wählen und nachrechnen']],lift:[['lift','Tragkraft mit Wetter aus dem Modell']],setup:[['setup','Deine Grenzwerte mit Symbolen']],live:[['live','Live-Cockpit: laufende Fahrt gegen die gespeicherte Planung'],['track','Fahrt verfolgen: Live-Ansicht mit Karte, Kacheln und Profilen']]};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const order=['start','app','region','wetter','alpen','weit','eco','gas','nach','lift','setup'];
+const order=['start','app','region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'];
 let toc='',body='';
 for(const k of order){const st=T[k];if(!st)continue;const intro=st.find(x=>!x.s)||{x:''},steps=st.filter(x=>x!==intro);
   toc+='<a href="#'+k+'">'+NAME[k]+'</a>';

@@ -416,7 +416,7 @@ function airAlong(r){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s]});
+const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));
@@ -628,6 +628,8 @@ const RMOD=[['icon_seamless','ICON (DWD)'],['ecmwf_ifs025','ECMWF IFS'],['gfs_se
 function strasiBlend(X,flds,site){const parts=[],mods=(X&&X.mods)||[];
   const add=(id,ids)=>{const F=flds[id];if(!F)return;const ms=mods.filter(m=>ids.includes(m.id));if(!ms.length)return;const sh=ms.reduce((a,m)=>a+(m.share||0),0);if(!(sh>0))return;parts.push({F,id,share:sh,corr:ms.slice().sort((x,y)=>(y.share||0)-(x.share||0))[0].corr||null})};
   add('icon_seamless',['icon_d2','icon_eu']);add('ecmwf_ifs025',['ecmwf_ifs025']);add('gfs_seamless',['gfs_seamless']);if(!parts.length)return null;
+  /* gelernte Modellgewichte aus Live-Fahrten (cfg:learn.mw, über fahrten.js in Strasi.PRIOR): Faktor auf die Gewichte der Messstationen */
+  const PR=window.Strasi&&window.Strasi.PRIOR;if(PR)parts.forEach(q=>{const f=+PR[q.id];if(f>0&&isFinite(f)){q.prior=f;q.share*=f}});
   const sw=parts.reduce((a,q)=>a+q.share,0);parts.forEach(q=>q.share/=sw);const F0=parts[0].F;
   return{blend:parts,elev:site.elev,near:{lat:site.lat,lon:site.lon},bucket:window.Strasi&&window.Strasi.bucket,lats:F0.lats,lons:F0.lons,tv0:Math.min.apply(null,parts.map(q=>q.F.tv0)),tv1:Math.max.apply(null,parts.map(q=>q.F.tv1)),single:false}}
 /* Strasi-Modell und Modellvergleich: läuft bei jeder Fahrt automatisch mit (Alpen, Weitfahrt, Eco Flight, Gasballon) */
@@ -651,7 +653,7 @@ async function robust0(sel){const r=DET[sel];let box=$('#rob-'+sel.slice(1));if(
   /* Karte des Reiters: Strasi und die Modellbahnen zusätzlich zum Plan */
   try{const M=({'#w-detail':W.mapW,'#g-detail':W.mapG,'#a-detail':W.mapA,'#e-detail2':W.mapE})[sel];if(M&&M.ov){const ov=M.ov;M.setOverlay({lines:(ov.lines||[]).filter(l=>!l.rob).concat(all.filter(x=>x.e&&x.e.pts).map(x=>({pts:x.e.pts,color:x.col,width:x.strasi?3.2:2.6,dash:x.strasi?[10,4]:[7,5],label:x.n.split(' ')[0],rob:1}))),marks:(ov.marks||[]).filter(q=>!q.rob).concat(all.filter(x=>x.e).map(x=>({lat:x.e.lat,lon:x.e.lon,label:x.n.split(' ')[0]+' '+Math.round(x.d)+' km',color:x.col,rob:1})))},null)}}catch(e){}
   const NM={icon_seamless:'ICON',ecmwf_ifs025:'ECMWF',gfs_seamless:'GFS'};let sb='';
-  if(sr&&!sr.err){const wt=sr.parts.map(q=>NM[q.id]+' '+Math.round(q.share*100)+' %').join(', '),lv=sr.out?1:sr.off<=Math.max(10,0.1*D0)?0:sr.off<=Math.max(25,0.25*D0)?1:2;
+  if(sr&&!sr.err){const wt=sr.parts.map(q=>NM[q.id]+' '+Math.round(q.share*100)+' %'+(q.prior&&Math.abs(q.prior-1)>=0.01?' (gelernt ×'+q.prior.toFixed(2)+')':'')).join(', '),lv=sr.out?1:sr.off<=Math.max(10,0.1*D0)?0:sr.off<=Math.max(25,0.25*D0)?1:2;
     sb='<div class="box l'+lv+'" style="border-left-color:'+SCOL+'"><b>Strasi-Modell:</b> '+(sr.out?'Die Bahn verlässt das Windfeld nach '+Math.round(sr.d)+' km.':'Mit demselben Steuerplan Landung bei '+placeTxt(sr.e.lat,sr.e.lon)+' nach <b>'+Math.round(sr.d)+' km</b> (Plan '+Math.round(D0)+' km) – <b>'+Math.round(sr.off)+' km</b> vom geplanten Landeort.')+
       '<div class="note">Gewichte: '+wt+'. '+(X.nSt?'Aus '+X.nSt+' Messstation'+(X.nSt===1?'':'en')+' am Startort (letzte 3 Tage)'+(X.from?', übernommen von '+esc(String(X.from).split(' (')[0]):'')+'; Bodenkorrektur bis 600 m über Grund im Umkreis des Starts.':'Keine Messstation am Startort ('+esc(X.why||'keine Daten')+') – Modelle gleich gewichtet, ohne Bodenkorrektur.')+'</div></div>'}
   else if(sr&&sr.err)sb='<div class="box l1" style="border-left-color:'+SCOL+'"><b>Strasi-Modell:</b> nicht berechnet – '+esc(sr.err)+'</div>';

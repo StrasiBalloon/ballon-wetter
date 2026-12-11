@@ -79,12 +79,20 @@ const T={
   lift:[
     {t:'Tragkraft',x:'Rechnet, wie viel dein Ballon bei Temperatur, Höhe und Hüllentemperatur tragen kann – mit Personen, Flaschen und Ausrüstung.'},
     {s:'#l-main',t:'Werte eingeben',x:'Ballon wählen, Gewichte eintragen. Die Ampel zeigt, ob das Abfluggewicht passt.'}],
+  live:[
+    {t:'Live-Cockpit – die laufende Fahrt gegen ihre Planung',x:'Dieser Reiter ist nur für die beiden Konten sichtbar, die für «Fahrt verfolgen» freigeschaltet sind. Er zeigt eine Fahrt, die gerade live gesendet wird, neben ihrer Planung.'},
+    {s:'#lv-sel',t:'1 · Laufende Fahrt wählen',x:'Oben stehen die Fahrten, die gerade live sind, darunter geplante. Ist keine live, steht ein Hinweis da. Live senden schaltest du im Cockpit mit «Live senden» ein; die Fahrt legst du vorher auf «Fahrt verfolgen» an und ordnest ihr dort deine gespeicherte Fahrt zu.'},
+    {s:'#lv-si',t:'2 · Planung und Soll gegen Ist',x:'Mit zugeordneter gespeicherter Fahrt gilt deren Planung («gespeichert vom …»). Sonst wird die Fahrt ab dem ersten Punkt der Spur neu gerechnet («jetzt neu gerechnet»). Darunter: Abstand zur Bahn, Soll-Höhe an dieser Stelle und Minuten vor oder hinter dem Plan.'},
+    {s:'#lv-mod',t:'3 · Modelle gegen Ist – und Strasi lernt',x:'Der Steuerplan in ICON, ECMWF, GFS und im Strasi-Mischfeld nachgefahren, als Bahnen auf der Karte. Dazu je Modell die Abweichung des gemessenen Winds und die Restfahrt mit dieser Live-Korrektur. Nach der Landung entsteht einmal ein Lerneintrag (nur Vergleichswerte): daraus lernt das Strasi-Modell Windkorrektur und Gewichte der Modelle.'},
+    {s:'#lv-land',t:'4 · Landeort-Prognosen',x:'Jede Fassung der Planung mit ihrem Landeort, dazu der Ist-Kurs grob fortgeschrieben bis zur geplanten Landezeit – mit Abstand von der aktuellen Position.'},
+    {s:'#lv-wind',t:'5 · Wind gemessen gegen Modell',x:'Aus der Drift der Spur entsteht je 100-m-Band der tatsächliche Wind und wird mit dem Modell verglichen – wie im Cockpit. Unsichere Messungen (starkes Steigen oder Sinken) zählen nicht.'},
+    {s:'#lv-detail',t:'6 · Fahrtdetail',x:'Das bekannte Fahrtdetail der Planung: Steuerplan, Strasi-Modell, Modellvergleich ICON/ECMWF/GFS, Wetter und Lufträume.'}],
   setup:[
     {t:'Einstellungen',x:'Hier legst du fest, was für dich fahrbar ist. Alle Ampeln der App richten sich danach.'},
     {s:'#s-main .card',t:'Grenzwerte',x:'Wind, Böen, Sicht, Spread und Wolken – mit Symbolen. Grün = gut, gelb = mit Vorbehalt, rot = nicht fahren.'},
     {s:'#s-main',t:'Ballone und Quellen',x:'Deine Ballone mit Gewichten, Wettermodelle und Datenquellen.'}]
 };
-const NAME={start:'Erste Fahrt',app:'Überblick',region:'Region',wetter:'Wetterkarte',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',setup:'Einstellungen'};
+const NAME={start:'Erste Fahrt',app:'Überblick',region:'Region',wetter:'Wetterkarte',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',live:'Live-Cockpit',setup:'Einstellungen'};
 const LS={get(){try{return JSON.parse(localStorage.getItem('bwTour')||'{}')||{}}catch(e){return{}}},set(o){try{localStorage.setItem('bwTour',JSON.stringify(o))}catch(e){}}};
 const cur=()=>{const s=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);return s?s.id.slice(2):'region'};
 const vis=el=>{if(!el)return false;const r=el.getBoundingClientRect();return r.width>2&&r.height>2};

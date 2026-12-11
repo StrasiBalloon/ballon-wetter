@@ -22,3 +22,4 @@ jobs:
           for t in t_core t_far t_sim t_cloud t_std t_strasi t_mtn t_page; do
             if [ -f "$t.js" ]; then echo "== $t"; node "$t.js" | tail -3; fi
           done
+          echo "== t_track"; node t_track.mjs | tail -3
