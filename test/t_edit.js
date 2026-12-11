@@ -73,6 +73,18 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
     const mk=()=>({nofly:nf,X:lo=>(lo-20)*40,Y:la=>(60-la)*40,ov:{lines:[],marks:[]}});
     ok(Array.isArray(nf.east)&&nf.east.length>100&&Array.isArray(nf.kal)&&nf.rows.length>500,'Red-PZ-Daten vorhanden (Ostgrenze '+nf.east.length+' und Kaliningrad '+nf.kal.length+' Punkte, '+nf.rows.length+' Zeilen)');
     ok(/Red PZ/.test(fs.readFileSync(path.join(__dirname,'..','map.js'),'utf8'))&&/d\[0\]!=='nofly'\|\|this\.nofly/.test(fs.readFileSync(path.join(__dirname,'..','map.js'),'utf8')),'map.js: Ebene «Red PZ» in der Ebenenliste, nur auf Karten mit Sperrgebiet');}
+  // Fahrweg anfassen: Korridor ab dem Klickpunkt, Höhenänderung gilt ab hier für den Rest, alles bleibt innerhalb des Korridors
+  {const Gx=st.geo,svg3={getBoundingClientRect:()=>({left:0,top:0,width:Gx.Wd,height:Gx.Hh}),setPointerCapture(){}},rt=()=>({closest:s=>/svg/.test(s)?svg3:null,dataset:{routehit:'1'}}),xs=i=>Gx.L+Gx.pw*((i+0.5)*st.plan.slot/36e5/Gx.hrs),y0=Gx.Tp+Gx.ph*0.5;
+   st.mode=false;st.cor=null;const a0=st.plan.alts.slice();
+   fire('pointerdown',{target:rt(),clientX:xs(4),clientY:y0,pointerId:1});
+   ok(st.mode&&st.cor&&st.cor.a===4&&st.cor.lo.length===st.plan.alts.length&&st.cor.lo.every((v,i)=>v<=st.cor.hi[i]),'Klick auf den Fahrweg öffnet den Korridor ab Abschnitt 4 und schaltet in den Bearbeitungsmodus');
+   const cor=st.cor;fire('pointermove',{target:rt(),clientX:xs(4),clientY:y0-Gx.ph*0.3});
+   const a1=st.plan.alts;ok(a1.slice(0,4).join()===a0.slice(0,4).join()&&a1.slice(4).some((v,i)=>v!==a0[4+i]),'Ziehen ändert nur ab dem Klickpunkt');
+   ok(a1.slice(4).every((v,i)=>v>=cor.lo[4+i]&&v<=cor.hi[4+i]),'Alle Abschnitte bleiben im Korridor ('+a1.slice(4)+')');
+   fire('pointermove',{target:rt(),clientX:xs(4),clientY:y0-Gx.ph*2});ok(st.plan.alts.slice(4).every((v,i)=>v<=cor.hi[4+i]),'Ziehen über den Rand hinaus wird am Korridor begrenzt');
+   fire('pointermove',{target:rt(),clientX:xs(4),clientY:Gx.Tp+Gx.ph*2});ok(st.plan.alts.slice(4).every((v,i)=>v>=cor.lo[4+i]),'Ziehen nach unten wird an der verlangten Mindesthöhe begrenzt');
+   fire('pointerup',{});ok(st.cor&&st.res&&st.res.pts.length>5&&st.chk.length===st.plan.alts.length,'Nach dem Loslassen: Bahn neu gerechnet, Korridor bleibt sichtbar');
+  }
   {const FARx=globalThis.FAR,BWFx=globalThis.BWF;
    if(FARx&&FARx.setNoFly&&BWFx&&BWFx.profSvg){const rows=[];for(let i=0;i<400;i++)rows.push([[-20,40]]);FARx.setNoFly({d:0.025,lat0:43.5,bufKm:10,rows});const svg=BWFx.profSvg(R,null,[],null);FARx.setNoFly(null);
      ok(/RED PZ – SPERRGEBIET/.test(svg)&&/Ground – Unlimited/.test(svg)&&/bmPZ/.test(svg),'Vertikalprofil zeigt die Red PZ als rotes Sperrgebiet «Ground – Unlimited»');

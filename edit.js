@@ -110,6 +110,9 @@ function layer(st,G){
   /* Warnzeichen wie im Flugplaner: Abschnitt mit zu geringer Überhöhung, Luftraum oder Wolken */
   for(let i=0;i<n;i++){const c=chk[i];if(!c.lv)continue;const x=hx(i+0.5),y=yA(c.alt)-16;
     s+='<g data-tip="'+esc('<b>'+fHM(c.t0)+' · '+c.alt+' m</b><br>'+(c.txt.join('; ')||'Warnung'))+'"><path d="M'+x.toFixed(1)+' '+(y-9).toFixed(1)+' l9 16 h-18 z" fill="'+(c.lv>1?'#cf2e22':'#f2c200')+'" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/><text x="'+x.toFixed(1)+'" y="'+(y+4.5).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="800" fill="'+(c.lv>1?'#fff':'#1b2733')+'" pointer-events="none">!</text></g>'}
+  if(st.cor&&ed){const k=st.cor,a=k.a;let up='',dn='';for(let i=a;i<n;i++){up+=(up?'L':'M')+hx(i).toFixed(1)+','+yA(k.hi[i]).toFixed(1)+' L'+hx(i+1).toFixed(1)+','+yA(k.hi[i]).toFixed(1)+' ';dn=' L'+hx(i+1).toFixed(1)+','+yA(k.lo[i]).toFixed(1)+' L'+hx(i).toFixed(1)+','+yA(k.lo[i]).toFixed(1)+dn}
+    s+='<path d="'+up+dn+' Z" fill="#18864b" fill-opacity=".16" stroke="#18864b" stroke-width="1.4" stroke-dasharray="5 3" pointer-events="none"><title>Korridor: so hoch und tief ist die Fahrt ab hier fahrbar</title></path><line x1="'+hx(a).toFixed(1)+'" x2="'+hx(a).toFixed(1)+'" y1="'+Tp+'" y2="'+(Tp+ph)+'" stroke="#18864b" stroke-width="1.4" pointer-events="none"/><text x="'+(hx(a)+5).toFixed(1)+'" y="'+Math.max(Tp+12,yA(k.hi[a])-5).toFixed(1)+'" font-size="11" font-weight="700" fill="#126b3b" stroke="#fff" stroke-width="3" paint-order="stroke" pointer-events="none">Korridor ab '+fHM(st.plan.t0+a*sl)+': '+k.lo[a]+'–'+k.hi[a]+' m</text>'}
+  if(st.res&&st.res.pts&&st.res.pts.length>1)s+='<path data-routehit="1" d="'+st.res.pts.map((q,i)=>(i?'L':'M')+X((q.t-p.t0)/36e5).toFixed(1)+','+yA(q.alt).toFixed(1)).join(' ')+'" fill="none" stroke="transparent" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" pointer-events="stroke" style="cursor:grab"><title>Fahrweg anfassen und senkrecht ziehen: ab hier ändert sich die Höhe</title></path>';
   if(ed){
     for(let i=0;i<n;i++){const c=chk[i],x0=hx(i),x1=hx(i+1);
       s+='<line x1="'+x0.toFixed(1)+'" x2="'+x1.toFixed(1)+'" y1="'+yA(c.alt).toFixed(1)+'" y2="'+yA(c.alt).toFixed(1)+'" stroke="'+COL[c.lv]+'" stroke-width="3" opacity=".55" pointer-events="none"/>';
@@ -151,6 +154,7 @@ function overlay(st){
   M.setOverlay({lines:(ov.lines||[]).filter(l=>!l.ed).concat(changed?[{pts,color:'#7a3fb5',width:3,dash:[7,5],label:'angepasst',ed:1}]:[]),marks:(ov.marks||[]).filter(q=>!q.ed).concat(changed?[{lat:e.lat,lon:e.lon,label:'Landung (angepasst) '+fHM(e.t),color:'#7a3fb5',kind:'land',ed:1}]:[])},null);
 }
 function draw(st){
+  if(!st.mode)st.cor=null;
   const c=$('#'+st.id+'-chart'),t=$('#'+st.id+'-tab'),r=$('#'+st.id+'-res');if(!c)return;
   c.innerHTML=profile(st);if(t)t.innerHTML=tabHtml(st);if(r)r.innerHTML=resHtml(st);
   const hv=$('#'+st.id+'-hv'),dv=$('#'+st.id+'-dv');if(hv)hv.textContent=Math.round(Math.max(...st.plan.alts))+' m';if(dv)dv.textContent=hm(st.plan.alts.length*st.plan.slot);
@@ -162,6 +166,17 @@ function draw(st){
   overlay(st);
 }
 function refresh(st){recompute(st);draw(st)}
+/* Korridor ab Abschnitt a: je Abschnitt untere Grenze = verlangte Mindesthöhe (Überhöhung), obere Grenze = höchste Höhe ohne Sperrzone, höchstens 7000 m */
+const ceil50=v=>Math.ceil(v/50)*50;
+function corridor(st,a){const n=st.plan.alts.length,sl=st.plan.slot,t0=st.plan.t0,A=SET().A||{},mg=A.margin!=null?A.margin:2,TOP=7000,lo=[],hi=[];
+  for(let i=0;i<n;i++){const c=st.chk[i],pts=(st.res.pts||[]).filter(p=>!p.desc&&Math.min(n-1,Math.floor((p.t-t0)/sl))===i);
+    const l=i<a?st.plan.alts[i]:clamp(ceil50(c&&c.need!=null?c.need:100),100,TOP);let h=TOP;
+    if(i>=a&&st.idx&&B.zoneHit&&pts.length){h=l;for(let z=Math.max(l,50);z<=TOP;z+=100){let bad=false;for(const p of pts){const g=B.elev(p.lat,p.lon,false)||0,r=B.zoneHit(st.idx,p.lat,p.lon,z-100,z+100,g,mg);if(r.hard){bad=true;break}}if(bad)break;h=z}}
+    lo.push(i<a?st.plan.alts[i]:l);hi.push(i<a?st.plan.alts[i]:Math.max(l,h))}
+  return{a,lo,hi}}
+/* nach dem Loslassen: Abschnitte, die jetzt zu tief sind (die Bahn hat sich verschoben), auf die verlangte Höhe heben, bis alles fahrbar ist */
+function fixup(st,a){for(let k=0;k<4;k++){let ch=false;st.chk.forEach((c,i)=>{if(i>=a&&c.lv===2&&c.need!=null&&!c.air&&c.alt<c.need){const v=Math.min(7000,ceil50(c.need));if(v!==st.plan.alts[i]){st.plan.alts[i]=v;ch=true}}});if(!ch)break;recompute(st)}
+  st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st)}
 function setAlts(st,fn){const a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);for(let i=a;i<=b;i++)st.plan.alts[i]=clamp(r50(fn(st.plan.alts[i])),100,9000);st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st)}
 function syncSliders(st){const h=$('#'+st.id+' [data-edh]'),d=$('#'+st.id+' [data-edd]');if(h)h.value=String(clamp(Math.round(Math.max(...st.plan.alts)/100)*100,600,7000));if(d)d.value=(st.plan.alts.length*st.plan.slot/36e5).toFixed(2)}
 /* Bildschirmposition → Profil-Koordinaten. rc = Rechteck des Profils, beim Aufsetzen des Fingers gemerkt: das SVG wird bei jeder Änderung
@@ -174,6 +189,9 @@ function zAt(st,rc,e){const G=st.geo,{y}=svgXY(st,rc,e);return G.top*(1-clamp((y
 function mount(sel){
   const st=ED[sel];if(!st)return;const el=$('#'+st.id);if(!el)return;
   refresh(st);
+  /* Klick auf den Fahrweg in der Karte: dort beginnt die Höhenänderung, der Korridor erscheint im Vertikalprofil */
+  const M0=mapOf(sel);if(M0)M0.onRoutePt=h=>{const q=h&&h.l&&h.l.pts&&h.l.pts[h.i];if(!q||q.t==null||q.t<st.plan.t0||q.t>st.plan.t0+st.plan.alts.length*st.plan.slot+36e5)return;
+    const i=clamp(Math.floor((q.t-st.plan.t0)/st.plan.slot),0,st.plan.alts.length-1);st.mode=true;st.from=st.to=i;st.cor=corridor(st,i);draw(st);try{el.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(x){}};
   let drag=null,tmr=null;const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>refresh(st),180)};
   el.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset)return;
     if(t.dataset.edh!==undefined){const C=+t.value;st.plan.alts=capPlan(st.base,C);st.cap=C;later()}
@@ -189,7 +207,9 @@ function mount(sel){
     else if(t.dataset.edreset!==undefined){st.plan.alts=st.orig.alts.slice();st.base=st.plan.alts.slice();st.cap=st.origCap;st.from=st.to=0;syncSliders(st);refresh(st)}
     else if(t.dataset.edapply!==undefined)apply(st)
     });
-  el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg'):null;if(!st.mode||!svg||!st.geo)return;const rc=rcOf(svg);if(!rc)return;const i=slotAt(st,rc,e),inRange=i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to),group0=st.from!==st.to;
+  el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg'):null,isR=!!(e.target&&e.target.dataset&&e.target.dataset.routehit!==undefined);if((!st.mode&&!isR)||!svg||!st.geo)return;const rc=rcOf(svg);if(!rc)return;const i=slotAt(st,rc,e);
+    if(isR){st.mode=true;st.from=st.to=i;st.cor=corridor(st,i);drag={rc,x0:e.clientX,y0:e.clientY,i0:i,moved:false,mode:'trace',a:i,base:st.plan.alts.slice(),z0:zAt(st,rc,e),last:st.plan.alts.slice(),out0:st.res.out};if(el.setPointerCapture&&e.pointerId!=null)try{el.setPointerCapture(e.pointerId)}catch(x){}draw(st);return}
+    const inRange=i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to),group0=st.from!==st.to;
     if(e.shiftKey){st.to=Math.max(i,st.from)}else if(!(i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to)))st.from=st.to=i;
     const onH=!!(e.target&&e.target.dataset&&e.target.dataset.handle!==undefined);
     drag={rc,x0:e.clientX,y0:e.clientY,i0:i,moved:false,mode:null,base:st.plan.alts.slice(),z0:zAt(st,rc,e),group:group0&&inRange,sel:!onH&&!inRange};if(el.setPointerCapture&&e.pointerId!=null)try{el.setPointerCapture(e.pointerId)}catch(x){}draw(st)});
@@ -197,12 +217,14 @@ function mount(sel){
      waagrechtes Ziehen auf freier Fläche wählt einen Bereich */
   el.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x0,dy=e.clientY-drag.y0;if(!drag.moved&&Math.hypot(dx,dy)<5)return;drag.moved=true;
     if(!drag.mode)drag.mode=drag.sel&&Math.abs(dx)>2*Math.abs(dy)?'sel':'move';
+    if(drag.mode==='trace'){const z=zAt(st,drag.rc,e);if(!isFinite(z))return;const d=z-drag.z0,k=st.cor;for(let i=drag.a;i<st.plan.alts.length;i++)st.plan.alts[i]=clamp(r50(drag.base[i]+d),k.lo[i],k.hi[i]);
+      recompute(st);if(st.res.out&&!drag.out0){st.plan.alts=drag.last.slice();recompute(st)}else drag.last=st.plan.alts.slice();st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st);draw(st);return}
     if(drag.mode==='sel'){const j=slotAt(st,drag.rc,e);st.from=Math.min(drag.i0,j);st.to=Math.max(drag.i0,j);draw(st);return}
     const z=zAt(st,drag.rc,e);if(!isFinite(z))return;
     if(drag.group&&st.from!==st.to){const d=z-drag.z0,a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);for(let i=a;i<=b;i++)st.plan.alts[i]=clamp(r50(drag.base[i]+d),100,9000);st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st)}
     else setAlts(st,()=>z);
     recompute(st);draw(st)});
-  const up=()=>{if(drag&&drag.moved&&drag.mode!=='sel')refresh(st);drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  const up=()=>{if(drag&&drag.mode==='trace'){if(drag.moved){fixup(st,drag.a);st.cor=corridor(st,drag.a)}refresh(st)}else if(drag&&drag.moved&&drag.mode!=='sel')refresh(st);drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 }
 function apply(st){
   const r=st.r,BFx=BF(),res=st.res,pts=pathOut(st),s=stats(st),e=pts[pts.length-1],R=Object.assign({},r,{path:pts,t0:st.plan.t0,land:{lat:e.lat,lon:e.lon,t:e.t},end:{lat:e.lat,lon:e.lon,t:e.t},dflown:s.dist,dist:s.dist,dur:e.t-st.plan.t0,maxAlt:s.max,

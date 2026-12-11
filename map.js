@@ -235,7 +235,7 @@ class VMap{
   }
   _click(p){
     if(this.onPick){const q=this.inv(p[0],p[1]),f=this.onPick;this.onPick=null;f(q);return}
-    const hit=this._hitAt(p[0],p[1]);if(hit){this.pin=hit;this._showTip(hit,p,true);return}
+    const hit=this._hitAt(p[0],p[1]);if(hit){if(hit.k==='pt'&&this.onRoutePt)try{this.onRoutePt(hit)}catch(e){}this.pin=hit;this._showTip(hit,p,true);return}
     if(this.pin){this.pin=null;this.tip.hidden=true}
     const q=this.inv(p[0],p[1]),e=B.elev(q.lat,q.lon),zs=((this.opt.eu&&MD.zonesEUall)||MD.zonesAll).filter(z=>q.lat>=z.b[0]&&q.lat<=z.b[1]&&q.lon>=z.b[2]&&q.lon<=z.b[3]&&B.pip(z.pts,q.lat,q.lon));
     const al=(v,agl)=>v>=90000?'unbegrenzt':Math.round(v)+' m'+(agl?' ü. Grund':'');
