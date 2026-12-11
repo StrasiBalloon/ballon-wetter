@@ -490,8 +490,8 @@ function dnBands(P,Xt,y0,hh){if(!P||P.length<2||!window.FAR||!FAR.sunElev)return
   return s}
 /* ---------- Vertikalprofil mit schaltbaren Schichten (vorerst nur ausserhalb von dev./www. sichtbar, d. h. auf b-dev) ----------
    Jede Schicht ist im SVG mit data-xl markiert; die Knöpfe blenden sie über eine Klasse am Rahmen ein und aus – ohne neu zu rechnen. */
-const XLAB=typeof location==='undefined'||!/^(dev|www)\.balloonmanager\.com$/.test(location.hostname||'');
-const XL=[['cloud','Wolken',1],['wind','Wind',1],['fz','0 °C',1],['temp','Temperatur',0],['ice','Vereisung',0],['shear','Scherung',0],['rain','Niederschlag',1],['inv','Inversion',1],['air','Luftraum',1],['terr','Gelände',1],['dn','Tag/Nacht',1]];
+const XLAB=true;
+const XL=[['places','Orte & Berge',1],['cloud','Wolken',1],['wind','Wind',1],['fz','0 °C',1],['temp','Temperatur',0],['ice','Vereisung',0],['shear','Scherung',0],['rain','Niederschlag',1],['inv','Inversion',1],['air','Luftraum',1],['terr','Gelände',1],['dn','Tag/Nacht',1]];
 const xlOn=k=>{const o=SET.xl||{},d=XL.find(x=>x[0]===k);return o[k]!=null?!!o[k]:!!(d&&d[2])};
 const xlCls=()=>XL.filter(x=>!xlOn(x[0])).map(x=>' xl-off-'+x[0]).join('');
 function xlBar(){return'<div class="xlbar" role="group" aria-label="Schichten im Vertikalprofil">'+XL.map(x=>'<button type="button" class="xlb'+(xlOn(x[0])?' on':'')+'" data-xlt="'+x[0]+'" aria-pressed="'+(xlOn(x[0])?'true':'false')+'">'+x[1]+'</button>').join('')+'</div>'+
@@ -520,10 +520,39 @@ function xlExtra(wx,G){const{X,Y,hOf,hrs,top,Tp,ph}=G,C=wx.map((w,k)=>{if(!w)ret
 /* Gasballon: Ballast grob beim Durchsteigen einer Inversion – die Luft wird um dT wärmer und damit leichter, das Gas zieht verzögert nach;
    Auftriebsverlust ≈ Gesamtmasse × dT / T (Kelvin) */
 function invBal(dT,Tlo){try{const G=Object.assign({},FAR.GAS0,SET.gas),M=FAR.mass0?FAR.mass0(G):900;return Math.max(1,Math.round(M*dT/((Tlo!=null?Tlo:0)+273.15)))}catch(e){return Math.max(1,Math.round(900*dT/273))}}
+/* Gelände unter der Fahrt, fein abgetastet (alle ~1,5 km), mit Orten, Bergen und Pässen entlang des Weges und einer Kilometerachse */
+function profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph){
+  const p=r.path,cum=[0];for(let i=1;i<p.length;i++)cum.push(cum[i-1]+B.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon));
+  const tot=cum[cum.length-1];if(!(tot>0.5))return{terr:'',places:'',km:''};
+  const at=k=>{let i=1;while(i<cum.length-1&&cum[i]<k)i++;const a=p[i-1],b=p[i],d=cum[i]-cum[i-1]||1e-9,f=clamp((k-cum[i-1])/d,0,1);return{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f,h:hOf(a.t+(b.t-a.t)*f)}};
+  const NS=Math.min(420,Math.max(40,Math.round(tot/1.5))),S=[];for(let s=0;s<=NS;s++){const q=at(tot*s/NS);q.k=tot*s/NS;q.g=B.elev(q.lat,q.lon,false)||0;q.m=B.terrMax?(B.terrMax(q.lat,q.lon)||q.g):q.g;S.push(q)}
+  const base=Tp+ph,pt=(q,v)=>X(q.h).toFixed(1)+','+Y(v/FT).toFixed(1);
+  const terr='<polygon data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,Math.max(q.g,q.m))).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="#58763f" opacity=".5"><title>Gelände-Hülle (höchster Punkt in der Umgebung)</title></polygon>'+
+    '<polygon data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,q.g)).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="url(#bmTerr)" stroke="#4c6b2f" stroke-width="1"><title>Gelände unter dem Fahrweg</title></polygon>';
+  let a=90,b=-90,c=180,d=-180;for(const q of S){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
+  const cand=[];for(const l of (MD&&MD.labels)||[]){if(l.k!=='pl'&&l.k!=='peak'&&l.k!=='pass'&&l.k!=='apt')continue;if(l.lat<a-0.1||l.lat>b+0.1||l.lon<c-0.15||l.lon>d+0.15)continue;
+    const lim=l.k==='pl'?(l.r<=1?4:l.r<=2?2.5:1.5):l.k==='apt'?3:6;let bd=1e9,bq=null;for(const q of S){const dd=B.dist(l.lat,l.lon,q.lat,q.lon);if(dd<bd){bd=dd;bq=q}}
+    if(bd>lim)continue;const el=+((/(\d{3,4})\s*$/.exec(l.t)||[])[1]||0);cand.push({l,q:bq,bd,pri:l.k==='peak'?100+el/50:l.k==='pass'?60:l.k==='apt'?70:50-(l.r||0)*8-bd})}
+  cand.sort((x,y)=>y.pri-x.pri);const used=[],out=[];
+  for(const o of cand){if(out.length>=22)break;const x=X(o.q.h),w=o.l.t.length*5.6+10;if(used.some(u=>x+w/2>u[0]&&x-w/2<u[1]))continue;used.push([x-w/2,x+w/2]);out.push(Object.assign(o,{x,w}))}
+  let places='';for(const o of out){const g=B.elev(o.l.lat,o.l.lon,false),gy=Y((g!=null?g:o.q.g)/FT),pk=o.l.k==='peak'||o.l.k==='pass',col=pk?'#6b3f12':o.l.k==='apt'?'#4a2c8f':'#1b2733';
+    places+='<g data-xl="places" pointer-events="none"><circle cx="'+o.x.toFixed(1)+'" cy="'+gy.toFixed(1)+'" r="'+(pk?3.4:2.8)+'" fill="'+(pk?'#7a4a1a':'#3b2a1a')+'" stroke="#fff" stroke-width="1"/>'+
+      '<text x="'+o.x.toFixed(1)+'" y="'+(gy-7).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="'+(pk?600:500)+'" fill="'+col+'" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">'+esc((pk?'▲ ':'')+o.l.t)+'</text></g>'}
+  const st=tot>600?100:tot>300?50:tot>120?20:tot>50?10:5;let km='';for(let k=0;k<=tot+1e-6;k+=st){const x=X(at(k).h);km+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+(Hh-Bt+30)+'" y2="'+(Hh-Bt+35)+'" stroke="#6b7684"/><text x="'+x.toFixed(1)+'" y="'+(Hh-Bt+46)+'" text-anchor="middle" font-size="11" fill="#1b2733">'+k+' km</text>'}
+  return{terr,places,km,S}
+}
+/* Höhenmarken auf Abschnitten mit gleichbleibender Höhe (≥ 20 min) */
+function profPills(r,X,Y,hOf){
+  const p=r.path.filter(q=>!q.desc),zOf=q=>q.alt!=null?q.alt:(q.ft||0)*FT;if(p.length<2)return'';const out=[];let g0=0;
+  for(let i=1;i<=p.length;i++){const end=i===p.length||Math.abs(zOf(p[i])-zOf(p[g0]))>150;
+    if(end){const a=p[g0],b=p[i-1];if(b.t-a.t>=20*60000){let z=0,n=0;for(let k=g0;k<i;k++){z+=zOf(p[k]);n++}out.push({h:hOf((a.t+b.t)/2),z:z/n})}g0=i}}
+  return out.map(o=>{const t=Math.round(o.z/10)*10+' m',w=t.length*6.6+14,x=X(o.h),y=Y(o.z/FT);return'<g pointer-events="none"><rect x="'+(x-w/2).toFixed(1)+'" y="'+(y-10).toFixed(1)+'" width="'+w.toFixed(1)+'" height="19" rx="9.500" fill="#fff" stroke="#7b1fa2" stroke-width="1.600"/><text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#1b2733">'+t+'</text></g>'}).join('')
+}
 function profSvg(r,wx,air,ed){
-  const Wd=940,Hh=440,L=54,Rm=12,Tp=12,Bt=68,gasK=r.kind==='gas',hrs=Math.max(gasK?6:1,(r.land.t-r.t0)/3600000),mx=Math.max(...r.path.map(p=>p.ft)),top=Math.max(r.topFt||0,gasK?Math.max(12000,Math.ceil((mx+3000)/2000)*2000):Math.max(5000,Math.ceil((mx+2000)/1000)*1000)),pw=Wd-L-Rm,ph=Hh-Tp-Bt;
+  const Wd=940,Hh=448,L=54,Rm=12,Tp=12,Bt=76,gasK=r.kind==='gas',hrs=Math.max(gasK?6:1,(r.land.t-r.t0)/3600000),mx=Math.max(...r.path.map(p=>p.ft)),top=Math.max(r.topFt||0,gasK?Math.max(12000,Math.ceil((mx+3000)/2000)*2000):Math.max(5000,Math.ceil((mx+2000)/1000)*1000)),pw=Wd-L-Rm,ph=Hh-Tp-Bt;
   const X=h=>L+pw*Math.max(0,Math.min(1,h/hrs)),Y=ft=>Tp+ph*(1-Math.max(0,Math.min(1,ft/top))),hOf=t=>(t-r.t0)/3600000;
-  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;font:11px system-ui,sans-serif'+(ed?';touch-action:none;cursor:ns-resize':'')+'" role="img" aria-label="Vertikalprofil der Fahrt"><rect x="'+L+'" y="'+Tp+'" width="'+pw+'" height="'+ph+'" fill="#eef4fb"/>';
+  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;font:11px system-ui,sans-serif'+(ed&&ed.edit?';touch-action:none;cursor:ns-resize':'')+'" role="img" aria-label="Vertikalprofil der Fahrt"><defs><linearGradient id="bmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc3ea"/><stop offset="1" stop-color="#e6f1fb"/></linearGradient><linearGradient id="bmTerr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa35a"/><stop offset="1" stop-color="#b6cf84"/></linearGradient></defs><rect x="'+L+'" y="'+Tp+'" width="'+pw+'" height="'+ph+'" fill="url(#bmSky)"/>';
+  const TR=profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph);
   s+='<g data-xl="dn">'+dnBands(r.path,t=>X(hOf(t)),Tp,ph)+'</g>';
   if(wx)wx.forEach((w,k)=>{if(!w)return;const h0=k?hOf((wx[k-1]?wx[k-1].p.t:w.p.t)+(w.p.t-(wx[k-1]?wx[k-1].p.t:w.p.t))/2):0,nx=wx[k+1],h1=nx?hOf(w.p.t+(nx.p.t-w.p.t)/2):hrs;
     w.lev.forEach((l,j)=>{const a=j?(w.lev[j-1].z+l.z)/2:l.z-150,b=j<w.lev.length-1?(l.z+w.lev[j+1].z)/2:l.z+400,cc=l.cc!=null?l.cc:(l.rh>=97?80:0);if(cc>=15){const cov=(SET.cloud&&SET.cloud.cov)||60,dense=cc>=cov,tip='<b>Wolken '+Math.round(cc)+' %</b>'+(dense?' – gilt als <b>in Wolken</b> (ab '+cov+' %)':'')+'<br>'+ftm(a)+' – '+ftm(b)+'<br>'+fHM(r.t0+h0*36e5)+'–'+fHM(r.t0+h1*36e5);s+='<rect data-xl="cloud" x="'+X(h0)+'" y="'+Y(b/FT)+'" width="'+Math.max(1,X(h1)-X(h0))+'" height="'+Math.max(1,Y(a/FT)-Y(b/FT))+'" fill="'+(dense?'#4b5563':'#8b95a3')+'" fill-opacity="'+(0.18+0.72*Math.pow(cc/100,1.3)).toFixed(2)+'"'+(dense?' stroke="#374151" stroke-width=".6"':'')+' data-tip="'+esc(tip)+'"/>'}});
@@ -532,13 +561,15 @@ function profSvg(r,wx,air,ed){
       s+='<rect data-xl="inv" x="'+X(h0)+'" y="'+yh+'" width="'+wd+'" height="'+hh+'" fill="'+col+'" fill-opacity="'+[0.06,0.12,0.2][st]+'" pointer-events="all" stroke="'+col+'" stroke-width="'+[1.1,1.8,2.6][st]+'" stroke-dasharray="4 2" data-tip="'+esc(tip)+'"/>';
       if(wd>=26&&hh>=9)s+='<text data-xl="inv" x="'+(X(h0)+wd/2).toFixed(1)+'" y="'+(yh+Math.min(hh/2+4,14)).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="700" fill="'+col+'" pointer-events="none">+'+v.dT.toFixed(1)+'°</text>'});
     if(w.fz!=null)s+='<line data-xl="fz" x1="'+X(h0)+'" x2="'+X(h1)+'" y1="'+Y(w.fz/FT)+'" y2="'+Y(w.fz/FT)+'" stroke="#1f6fd1" stroke-width="2" stroke-dasharray="6 3" data-tip="'+esc('<b>Nullgradgrenze</b> '+ftm(w.fz))+'"/>';
-    const st=w.cape>=800||(w.cape>=300&&w.pr>=0.5)?2:w.cape>=300||w.pr>=0.3?1:0;s+='<rect x="'+X(h0)+'" y="'+(Hh-Bt+24)+'" width="'+Math.max(1,X(h1)-X(h0))+'" height="9" fill="'+['#1fa35c','#f2c200','#d93025'][st]+'" data-tip="'+esc('<b>'+['ruhig','Schauer möglich','Gewitter'][st]+'</b><br>CAPE '+Math.round(w.cape||0)+' J/kg, Niederschlag '+(w.pr||0).toFixed(1)+' mm/h')+'"/>'});
+    const st=w.cape>=800||(w.cape>=300&&w.pr>=0.5)?2:w.cape>=300||w.pr>=0.3?1:0;s+='<rect x="'+X(h0)+'" y="'+(Hh-Bt+19)+'" width="'+Math.max(1,X(h1)-X(h0))+'" height="9" fill="'+['#1fa35c','#f2c200','#d93025'][st]+'" data-tip="'+esc('<b>'+['ruhig','Schauer möglich','Gewitter'][st]+'</b><br>CAPE '+Math.round(w.cape||0)+' J/kg, Niederschlag '+(w.pr||0).toFixed(1)+' mm/h')+'"/>'});
   air.forEach(a=>{const c=a.sev==='hard'?'#d93025':a.sev==='warn'?'#e67e22':'#2a5bd7';s+='<rect data-xl="air" x="'+X(hOf(a.tIn)-0.25)+'" y="'+Y(Math.min(top,a.hi/FT))+'" width="'+Math.max(3,X(hOf(a.tOut)+0.25)-X(hOf(a.tIn)-0.25))+'" height="'+Math.max(2,Y(a.lo/FT)-Y(Math.min(top,a.hi/FT)))+'" fill="'+c+'" fill-opacity="'+(a.inside?0.22:0.08)+'" stroke="'+c+'" stroke-width="'+(a.inside?1.8:1)+'" stroke-dasharray="'+(a.inside?'':'5 3')+'" data-tip="'+esc(airTip(a.z,a.lo,a.hi,a))+'"/>'});
-  for(let ft=0;ft<=top;ft+=top>16000?4000:top>8000?2000:1000)s+='<line x1="'+L+'" x2="'+(Wd-Rm)+'" y1="'+Y(ft)+'" y2="'+Y(ft)+'" stroke="#9aa3af" stroke-width=".5"/><text x="'+(L-5)+'" y="'+(Y(ft)+4)+'" text-anchor="end">'+(ft?ft/1000+'k ft':'0')+'</text>';
-  {const gp=[];for(const p of r.path){const g=B.elev(p.lat,p.lon);if(g!=null)gp.push(X(hOf(p.t)).toFixed(1)+','+Y(g/FT).toFixed(1))}if(gp.length>1){const a=gp[0].split(','),z=gp[gp.length-1].split(',');s+='<polygon data-xl="terr" points="'+a[0]+','+(Tp+ph)+' '+gp.join(' ')+' '+z[0]+','+(Tp+ph)+'" fill="#a98b5b" opacity=".55"><title>Gelände unter dem Fahrweg</title></polygon>'}}
+  for(let ft=0;ft<=top;ft+=top>16000?4000:top>8000?2000:1000)s+='<line x1="'+L+'" x2="'+(Wd-Rm)+'" y1="'+Y(ft)+'" y2="'+Y(ft)+'" stroke="#9aa3af" stroke-width=".5"/><text x="'+(L-5)+'" y="'+(Y(ft)+4)+'" text-anchor="end">'+(ft?ft/1000+'k ft':'0')+'</text>'+(ft?'<text x="'+(L-5)+'" y="'+(Y(ft)+15)+'" text-anchor="end" font-size="9" fill="#5b6573">'+Math.round(ft*FT/10)*10+' m</text>':'');
+  s+=TR.terr||'';
   for(let hh=0;hh<=hrs;hh+=hrs>36?6:hrs>12?3:hrs>4?1:0.5)s+='<line x1="'+X(hh)+'" x2="'+X(hh)+'" y1="'+Tp+'" y2="'+(Hh-Bt)+'" stroke="#9aa3af" stroke-width=".5"/><text x="'+X(hh)+'" y="'+(Hh-Bt+14)+'" text-anchor="middle">'+fHM(r.t0+hh*3600000)+'</text>';
   if(XLAB&&wx)s+=xlExtra(wx,{X,Y,hOf,hrs,top,Tp,ph,L,Wd,Rm});
-  s+='<polyline fill="none" stroke="#111" stroke-width="2.6" points="'+r.path.map(p=>X(hOf(p.t)).toFixed(1)+','+Y(p.ft).toFixed(1)).join(' ')+'"/>';
+  s+=TR.places||'';
+  {const rp=r.path.map(p=>X(hOf(p.t)).toFixed(1)+','+Y(p.ft).toFixed(1)).join(' ');s+='<polyline fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" points="'+rp+'"/><polyline fill="none" stroke="#8e24aa" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" points="'+rp+'"><title>Fahrweg (Höhe über Zeit)</title></polyline>'+(ed&&ed.edit?'':profPills(r,X,Y,hOf))}
+  s+=TR.km||'';
   if(ed)s+=ed({X,Y,hOf,L,pw,Tp,ph,top,Wd,Hh,Rm,hrs});
   s+='<text x="'+L+'" y="'+(Hh-17)+'">Dunkelgrau = in Wolken (ab '+((SET.cloud&&SET.cloud.cov)||60)+' %), hellgrau = einzelne Wolken · orange gestrichelt = Inversion (Zahl = wie viel wärmer oben, je dunkler desto stärker) · blau gestrichelt = Nullgradgrenze · dunkel hinterlegt = Nacht</text><text x="'+L+'" y="'+(Hh-4)+'">Kästen = Lufträume (durchgezogen: in Fahrhöhe, gestrichelt: unter-/überfahren) · Maus darauf oder antippen zeigt Klasse, Grenzen, Funkstelle und Frequenz · Streifen unten: grün ruhig, gelb Schauer, rot Gewitter</text></svg>';
   return s;

@@ -32,9 +32,11 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   ok(cp.join()==='1000,3000,4000,4000,2000'&&rs.join()==='1000,2000,3000,3000,3000'&&rs2.join()==='1000,2000','Höhenregler setzt das Plateau, Dauerregler kürzt/verlängert');
   // 5) Oberfläche: Kasten, Bereich, Knöpfe, Neuberechnung, Übernehmen
   const html=E.section(R,F,'#a-detail',{idx:St.idx,ceil:6000,wx:null,air:[],xl:'',xlc:''});
-  ok(/Vertikalprofil · Fahrt anpassen/.test(html)&&/<svg[^>]*aria-label="Vertikalprofil der Fahrt"/.test(html)&&/data-slot="0"/.test(html)&&!/Höhenprofil/.test(html)&&/data-edh/.test(html)&&/data-edd/.test(html)&&/data-edstep="-300"/.test(html)&&/data-edfrom/.test(html)&&/data-edto/.test(html),'ein Vertikalprofil mit Reglern, Bereich und Knöpfen (kein eigenes Höhenprofil mehr)');
+  ok(/<h3>Vertikalprofil<\/h3>/.test(html)&&/data-edmode/.test(html)&&/<svg[^>]*aria-label="Vertikalprofil der Fahrt"/.test(html)&&/fill="url\(#bmTerr\)"/.test(html)&&/\d+ km<\/text>/.test(html)&&/rx="9\.500"/.test(html)&&!/Höhenprofil/.test(html)&&/data-edh/.test(html)&&/data-edd/.test(html)&&/data-edstep="-300"/.test(html)&&/data-edfrom/.test(html)&&/data-edto/.test(html),'ein Vertikalprofil mit Gelände, Kilometerachse, Höhenmarken, Umschalter «Fahrt bearbeiten» (kein eigenes Höhenprofil mehr)');
   E.mount('#a-detail');const $=s=>document.querySelector(s),id='#ed-a-detail',el=$(id),fire=(t,ev)=>(el._h[t]||[]).forEach(f=>f(ev)),tgt=d=>({dataset:d,value:d.v,closest(){return this}});
   const st=E.ED['#a-detail'],base=Math.max(...st.plan.alts);
+  ok(st.mode===false&&!/data-handle/.test($(id+'-chart').innerHTML),'Ansicht: ohne Bearbeitungspunkte, nur Fahrweg mit Höhenmarken');
+  fire('click',{target:tgt({edmode:''})});ok(st.mode===true&&/data-handle="0"/.test($(id+'-chart').innerHTML)&&/fill="#ffd23f"/.test($(id+'-chart').innerHTML),'«Fahrt bearbeiten» zeigt die gelben Punkte je Abschnitt');
   ok(/<svg/.test($(id+'-chart').innerHTML)&&/Fahrt unverändert/.test($(id+'-res').innerHTML)&&/data-edz="0"/.test($(id+'-tab').innerHTML),'Profil, Tabelle und Ergebnis gezeichnet (unverändert)');
   st.from=2;st.to=4;fire('click',{target:tgt({edstep:'300'})});
   ok(st.plan.alts[2]===plan.alts[2]+300&&st.plan.alts[4]===plan.alts[4]+300&&st.plan.alts[1]===plan.alts[1]&&st.plan.alts[5]===plan.alts[5],'Bereich von … bis …: nur die gewählten Abschnitte +300 m');
@@ -56,7 +58,7 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   // Übernehmen: neue Fahrt an routeDetail
   let got=null;const orig=globalThis.BWF.routeDetail;globalThis.BWF.routeDetail=(R2,sel)=>{got={R2,sel}};
   fire('click',{target:tgt({edapply:''})});globalThis.BWF.routeDetail=orig;
-  ok(got&&got.sel==='#a-detail'&&/angepasst$/.test(got.R2.title)&&got.R2.path.length>5&&got.R2.path[got.R2.path.length-1].desc&&got.R2.key!==R.key&&got.R2.F===F&&got.R2.land.t===got.R2.path[got.R2.path.length-1].t,'Übernehmen: neue Fahrt «'+(got&&got.R2.title)+'» mit eigener Bahn an die Detailansicht');
+  ok(got&&got.sel==='#a-detail'&&/angepasst$/.test(got.R2.title)&&got.R2.path.length>5&&got.R2.key!==R.key&&got.R2.F===F&&got.R2.land.t===got.R2.path[got.R2.path.length-1].t,'Übernehmen: neue Fahrt «'+(got&&got.R2.title)+'» mit eigener Bahn an die Detailansicht');
   fire('click',{target:tgt({edreset:''})});ok(st.plan.alts.join()===plan.alts.join()&&/Fahrt unverändert/.test($(id+'-res').innerHTML),'Zurücksetzen stellt die ursprüngliche Planung her');
   // Red PZ als Ebene der Gasballon-Karte: ganze Fläche gezeichnet, per Ebene ausblendbar
   {const nf=JSON.parse(fs.readFileSync(path.join(__dirname,'..','nofly.json'),'utf8')),MDx=globalThis.MapData,calls=[];

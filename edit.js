@@ -39,12 +39,15 @@ function fly(F,plan,o){
   return{pts,out,tFlight,end:pts[pts.length-1]};
 }
 /* Prüfung je Abschnitt: Überhöhung (Gelände-Hülle + max(Mindest-Überhöhung, Gipfelwind × wk)), Luftraum, Wolken, Höhenlimit */
+/* flaches Gelände (Ebene): die Planung verlangt dort nur die Mindest-Überhöhung über Grund, nicht die Gelände-Hülle */
+function isFlat(lat,lon,g){const A=(SET()&&SET().A)||{},pl=root.BWA&&root.BWA.A&&root.BWA.A.plain;return pl&&pl.isFlat?!!pl.isFlat(lat,lon):g<=(A.flatMax!=null?A.flatMax:600)}
 function check(F,plan,res,o){
   o=o||{};const A=SET().A||{},clr=o.clr!=null?o.clr:(A.clr!=null?A.clr:300),wk=o.wk!=null?o.wk:(A.wk!=null?A.wk:15),cov=(SET().cloud&&SET().cloud.cov)||60,margin=A.margin!=null?A.margin:2,n=plan.alts.length,out=[];
   for(let i=0;i<n;i++)out.push({i,t0:plan.t0+i*plan.slot,alt:plan.alts[i],lv:0,txt:[],need:null,margin:null,tw:0,rq:0,tm:0});
   for(const p of res.pts){if(p.desc)continue;const i=Math.min(n-1,Math.floor((p.t-plan.t0)/plan.slot)),o2=out[i],g=B.elev(p.lat,p.lon,false)||0,tm=Math.max(g,B.terrMax?(B.terrMax(p.lat,p.lon)||g):g);
     const early=p.t-plan.t0<30*60000;let lv=0,need,rq=clr,tw=0;
-    if(early){need=g+50;if(p.alt<need)lv=2}
+    if(early){need=g+10;if(p.alt<g-20)lv=2}
+    else if(isFlat(p.lat,p.lon,g)){need=g+clr;rq=clr;if(p.alt<need&&!(res.tFlight&&p.t>res.tFlight-30*60000))lv=2}
     else{const ws=B.windF(F,p.lat,p.lon,tm,p.t);tw=Math.hypot(ws[0],ws[1])*3.6;rq=Math.min(1500,Math.max(clr,tw*wk));need=tm+rq;if(p.alt<tm+clr)lv=2;else if(p.alt<need)lv=1}
     const mg=p.alt-need;if(o2.margin==null||mg<o2.margin){o2.margin=mg;o2.need=need;o2.tw=tw;o2.rq=rq;o2.tm=tm;o2.gnd=g}
     if(lv>o2.lv)o2.lv=lv;
@@ -64,21 +67,27 @@ function resize(alts,n){if(n<=alts.length)return alts.slice(0,Math.max(1,n));con
 function section(r,F,sel,o){
   o=o||{};if(!r||!r.path||r.path.length<4||!F)return'';
   const id='ed-'+sel.slice(1),durH=(r.path[r.path.length-1].t-r.t0)/36e5,slotMin=SLOT(durH),plan=planFrom(r.path,slotMin),n0=plan.alts.length;
-  const st=ED[sel]={sel,id,r,F,idx:o.idx,ceil:o.ceil||null,wx:o.wx||null,air:o.air||[],slotMin,plan,orig:{alts:plan.alts.slice(),n:n0},base:plan.alts.slice(),from:0,to:0,cap:Math.max(...plan.alts),origCap:Math.max(...plan.alts),res:null,chk:null,geo:null,topFt:0};
+  const st=ED[sel]={sel,id,r,F,idx:o.idx,ceil:o.ceil||null,wx:o.wx||null,air:o.air||[],slotMin,plan,orig:{alts:plan.alts.slice(),n:n0},base:plan.alts.slice(),mode:false,from:0,to:0,cap:Math.max(...plan.alts),origCap:Math.max(...plan.alts),res:null,chk:null,geo:null,topFt:0};
   const hMax=Math.max(1,Math.min((F.tv1-plan.t0)/36e5,durH>24?96:16));st.hMax=hMax;recompute(st);
-  return'<h3>Vertikalprofil · Fahrt anpassen</h3><div class="edbox" id="'+id+'"><div class="note">Höhe und Dauer mit den Reglern ändern oder die Fahrthöhen im Profil verstellen: ziehen, antippen (Shift = Bereich) oder unten Bereich wählen und mit den Knöpfen ändern. Die Bahn wird im selben Windfeld neu gerechnet und auf der Karte gestrichelt gezeigt.</div>'+
+  return'<h3>Vertikalprofil</h3><div class="edbox" id="'+id+'"><div class="row" style="margin:2px 0 6px;align-items:center;gap:8px"><button type="button" data-edmode class="pri" aria-pressed="false">Fahrt bearbeiten</button><span class="note" id="'+id+'-hint">Wolken, Wind, Lufträume, Orte und Berge entlang der Fahrt. «Fahrt bearbeiten» öffnet die Höhen zum Verstellen.</span></div>'+
+    '<div class="edctl" id="'+id+'-ctl" hidden><div class="note">Gelbe Punkte = Soll-Höhe je Abschnitt: ziehen, oder antippen (Shift = Bereich) und unten mit den Knöpfen ändern. Die Bahn wird im selben Windfeld neu gerechnet und auf der Karte gestrichelt gezeigt.</div>'+
     '<div class="grid2" style="margin:6px 0"><label>Maximale Höhe: <b id="'+id+'-hv"></b><input type="range" data-edh min="600" max="7000" step="100" value="'+Math.min(7000,Math.max(600,Math.round(st.cap/100)*100))+'"></label>'+
-    '<label>Fahrzeit: <b id="'+id+'-dv"></b><input type="range" data-edd min="0.5" max="'+hMax.toFixed(2)+'" step="'+(slotMin<=15?0.25:slotMin/60)+'" value="'+(n0*slotMin/60).toFixed(2)+'"></label></div>'+
+    '<label>Fahrzeit: <b id="'+id+'-dv"></b><input type="range" data-edd min="0.5" max="'+hMax.toFixed(2)+'" step="'+(slotMin<=15?0.25:slotMin/60)+'" value="'+(n0*slotMin/60).toFixed(2)+'"></label></div></div>'+
     (o.xl||'')+'<div id="'+id+'-chart" class="chartx xlwrap'+(o.xlc||'')+'">'+profile(st)+'</div>'+
-    '<div class="row" style="margin:6px 0;flex-wrap:wrap;gap:6px;align-items:center"><label>Abschnitt von <select data-edfrom></select></label><label>bis <select data-edto></select></label>'+
+    '<div class="edctl" id="'+id+'-ctl2" hidden><div class="note" id="'+id+'-sel"></div><div class="row" style="margin:6px 0;flex-wrap:wrap;gap:6px;align-items:center"><label>Abschnitt von <select data-edfrom></select></label><label>bis <select data-edto></select></label>'+
     [-300,-100,100,300].map(d=>'<button type="button" data-edstep="'+d+'">'+(d>0?'+':'−')+Math.abs(d)+' m</button>').join('')+'<label>setzen auf <input type="number" data-edset step="50" style="width:90px" placeholder="m"> m</label><button type="button" data-edreset>Zurücksetzen</button></div>'+
-    '<div id="'+id+'-res"></div>'+
-    '<details class="more" data-open="edTab"'+(W.ST&&W.ST.open&&W.ST.open.edTab?' open':'')+'><summary>Höhen je Abschnitt (Tabelle)</summary><div id="'+id+'-tab" class="tw"></div></details></div>';
+    '<details class="more" data-open="edTab"'+(W.ST&&W.ST.open&&W.ST.open.edTab?' open':'')+'><summary>Höhen je Abschnitt (Tabelle)</summary><div id="'+id+'-tab" class="tw"></div></details></div>'+
+    '<div id="'+id+'-res"></div></div>';
 }
 const changedOf=st=>st.plan.alts.length!==st.orig.n||st.plan.alts.some((a,i)=>a!==st.orig.alts[i]);
 
 function recompute(st){
-  const plan=st.plan;st.res=fly(st.F,plan);st.chk=check(st.F,plan,st.res,{idx:st.idx,ceil:st.ceil});
+  const plan=st.plan;
+  /* unverändert: die geplante Bahn selbst prüfen (nicht ihre Nachbildung aus den gemittelten Abschnittshöhen) */
+  if(!changedOf(st)){const pts=st.r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:altOf(q),ft:altOf(q)/FT,u:q.u,v:q.v,desc:q.desc})),fl=pts.filter(q=>!q.desc);
+    st.res={pts,out:false,tFlight:(fl[fl.length-1]||pts[pts.length-1]).t,end:pts[pts.length-1]}}
+  else st.res=fly(st.F,plan);
+  st.chk=check(st.F,plan,st.res,{idx:st.idx,ceil:st.ceil});
 }
 function pathOut(st){return st.res.pts.map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:p.alt,ft:p.alt/FT,u:p.u,v:p.v,desc:p.desc}))}
 function stats(st){
@@ -89,19 +98,24 @@ function stats(st){
 const COL=['#18864b','#b97a00','#cf2e22'],ALTC='#7a3fb5';
 /* Ebene über dem Vertikalprofil (far.js profSvg): Auswahl, Soll-Höhen je Abschnitt, ursprüngliche Planung, verlangte Mindesthöhe, Limit, Alternative */
 function layer(st,G){
-  st.geo=G;const p=st.plan,n=p.alts.length,chk=st.chk,sl=p.slot,{X,Y,Tp,ph,L,Wd}=G,hx=i=>X((i*sl)/36e5),yA=m=>Y(m/FT);
-  const a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);let s='<g data-edlayer="1">';
-  s+='<rect x="'+hx(a).toFixed(1)+'" y="'+Tp+'" width="'+(hx(b+1)-hx(a)).toFixed(1)+'" height="'+ph+'" fill="#008bd2" fill-opacity=".13" stroke="#008bd2" stroke-opacity=".5"/>';
-  const o0=st.orig.alts;let od='';for(let i=0;i<o0.length;i++)od+=(i?'L':'M')+hx(i).toFixed(1)+','+yA(o0[i]).toFixed(1)+' L'+hx(i+1).toFixed(1)+','+yA(o0[i]).toFixed(1)+' ';
-  s+='<path d="'+od+'" fill="none" stroke="#7f8ea3" stroke-width="1.6" stroke-dasharray="3 3" pointer-events="none"><title>ursprüngliche Planung</title></path>';
-  let rq='';for(let i=0;i<n;i++){const c=chk[i];if(c.need!=null&&i*sl>=30*60000)rq+=(rq?'L':'M')+hx(i).toFixed(1)+','+yA(c.need).toFixed(1)+' L'+hx(i+1).toFixed(1)+','+yA(c.need).toFixed(1)+' '}
-  if(rq)s+='<path d="'+rq+'" fill="none" stroke="#cf2e22" stroke-width="1.5" stroke-dasharray="4 3" pointer-events="none"><title>verlangte Mindesthöhe (Gelände-Hülle + Überhöhung)</title></path>';
+  st.geo=G;const p=st.plan,n=p.alts.length,chk=st.chk,sl=p.slot,{X,Y,Tp,ph,L,Wd}=G,hx=i=>X((i*sl)/36e5),yA=m=>Y(m/FT),ed=st.mode;let s='<g data-edlayer="1">';
+  if(ed){const a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);
+    s+='<rect x="'+hx(a).toFixed(1)+'" y="'+Tp+'" width="'+(hx(b+1)-hx(a)).toFixed(1)+'" height="'+ph+'" fill="#ffd23f" fill-opacity=".18" stroke="#e0a800" stroke-opacity=".6" pointer-events="none"/>';
+    const o0=st.orig.alts;let od='';for(let i=0;i<o0.length;i++)od+=(i?'L':'M')+hx(i).toFixed(1)+','+yA(o0[i]).toFixed(1)+' L'+hx(i+1).toFixed(1)+','+yA(o0[i]).toFixed(1)+' ';
+    s+='<path d="'+od+'" fill="none" stroke="#5b6573" stroke-width="1.6" stroke-dasharray="3 3" pointer-events="none"><title>ursprüngliche Planung</title></path>';
+    let rq='';for(let i=0;i<n;i++){const c=chk[i];if(c.need!=null&&i*sl>=30*60000)rq+=(rq?'L':'M')+hx(i).toFixed(1)+','+yA(c.need).toFixed(1)+' L'+hx(i+1).toFixed(1)+','+yA(c.need).toFixed(1)+' '}
+    if(rq)s+='<path d="'+rq+'" fill="none" stroke="#cf2e22" stroke-width="1.6" stroke-dasharray="4 3" pointer-events="none"><title>verlangte Mindesthöhe (Gelände-Hülle + Überhöhung)</title></path>'}
   if(st.ceil)s+='<line x1="'+L+'" x2="'+(Wd-G.Rm)+'" y1="'+yA(st.ceil)+'" y2="'+yA(st.ceil)+'" stroke="#cf2e22" stroke-dasharray="6 4" pointer-events="none"/><text x="'+(Wd-G.Rm-3)+'" y="'+(yA(st.ceil)-3)+'" text-anchor="end" font-size="10" fill="#cf2e22">Limit '+Math.round(st.ceil)+' m</text>';
   const al=st.r.src&&st.r.src.alt;if(al&&al.path&&al.path.length>1){const tE=st.r.path[st.r.path.length-1].t,q=al.path.filter(x=>x.t<=tE+1);if(q.length>1)s+='<path d="'+q.map((x,i)=>(i?'L':'M')+X((x.t-p.t0)/36e5).toFixed(1)+','+yA(x.alt).toFixed(1)).join(' ')+'" fill="none" stroke="'+ALTC+'" stroke-width="2" stroke-dasharray="6 5" pointer-events="none"><title>Alternative mit max. '+al.ceil+' m</title></path>'}
-  for(let i=0;i<n;i++){const c=chk[i],x0=hx(i),x1=hx(i+1);
-    s+='<line x1="'+x0.toFixed(1)+'" x2="'+x1.toFixed(1)+'" y1="'+yA(c.alt).toFixed(1)+'" y2="'+yA(c.alt).toFixed(1)+'" stroke="'+COL[c.lv]+'" stroke-width="5" stroke-linecap="round" pointer-events="none"/>';
-    if(i)s+='<line x1="'+x0.toFixed(1)+'" x2="'+x0.toFixed(1)+'" y1="'+yA(p.alts[i-1]).toFixed(1)+'" y2="'+yA(c.alt).toFixed(1)+'" stroke="'+COL[c.lv]+'" stroke-width="1.6" opacity=".7" pointer-events="none"/>'}
-  for(let i=0;i<n;i++){const c=chk[i],x0=hx(i),x1=hx(i+1);s+='<rect data-slot="'+i+'" x="'+x0.toFixed(1)+'" y="'+Tp+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" height="'+ph+'" fill="transparent" data-tip="'+esc('<b>'+fHM(c.t0)+' · '+c.alt+' m</b>'+(c.margin!=null?'<br>Gelände-Hülle '+Math.round(c.tm)+' m, verlangt '+Math.round(c.need)+' m, Überhöhung '+(c.margin>=0?'+':'−')+Math.abs(Math.round(c.margin))+' m':'')+(c.txt.length?'<br>'+c.txt.join('; '):''))+'"/>'}
+  /* Warnzeichen wie im Flugplaner: Abschnitt mit zu geringer Überhöhung, Luftraum oder Wolken */
+  for(let i=0;i<n;i++){const c=chk[i];if(!c.lv)continue;const x=hx(i+0.5),y=yA(c.alt)-16;
+    s+='<g data-tip="'+esc('<b>'+fHM(c.t0)+' · '+c.alt+' m</b><br>'+(c.txt.join('; ')||'Warnung'))+'"><path d="M'+x.toFixed(1)+' '+(y-9).toFixed(1)+' l9 16 h-18 z" fill="'+(c.lv>1?'#cf2e22':'#f2c200')+'" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/><text x="'+x.toFixed(1)+'" y="'+(y+4.5).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="800" fill="'+(c.lv>1?'#fff':'#1b2733')+'" pointer-events="none">!</text></g>'}
+  if(ed){
+    for(let i=0;i<n;i++){const c=chk[i],x0=hx(i),x1=hx(i+1);
+      s+='<line x1="'+x0.toFixed(1)+'" x2="'+x1.toFixed(1)+'" y1="'+yA(c.alt).toFixed(1)+'" y2="'+yA(c.alt).toFixed(1)+'" stroke="'+COL[c.lv]+'" stroke-width="3" opacity=".55" pointer-events="none"/>';
+      if(i)s+='<line x1="'+x0.toFixed(1)+'" x2="'+x0.toFixed(1)+'" y1="'+yA(p.alts[i-1]).toFixed(1)+'" y2="'+yA(c.alt).toFixed(1)+'" stroke="'+COL[c.lv]+'" stroke-width="1.4" opacity=".5" pointer-events="none"/>'}
+    for(let i=0;i<n;i++){const c=chk[i],sel=i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to);
+      s+='<circle data-handle="'+i+'" cx="'+hx(i+0.5).toFixed(1)+'" cy="'+yA(c.alt).toFixed(1)+'" r="'+(sel?8.5:7)+'" fill="#ffd23f" stroke="'+(sel?'#1b2733':'#fff')+'" stroke-width="2"><title>'+fHM(c.t0)+' · '+c.alt+' m</title></circle>'}}
   return s+'</g>';
 }
 /* Das Vertikalprofil der (angepassten) Fahrt: dasselbe Profil wie sonst, mit Bearbeitungsebene */
@@ -111,7 +125,8 @@ function profile(st){
   const mxFt=Math.max(...cur.path.map(q=>q.ft!=null?q.ft:altOf(q)/FT),...st.plan.alts.map(a=>a/FT),...st.orig.alts.map(a=>a/FT));
   st.topFt=Math.max(st.topFt||0,Math.ceil((mxFt+2000)/1000)*1000);cur.topFt=st.topFt;
   let air=st.air;if(!first)try{air=BFx.airAlong(cur)}catch(x){air=[]}
-  return BFx.profSvg(cur,st.wx,air||[],G=>layer(st,G))+'<div class="note">Dicke Stufen = Soll-Höhe je '+Math.round(st.plan.slot/60000)+' min (grün in Ordnung, gelb knapp, rot zu tief oder gesperrt), schwarze Linie = Bahn, grau gestrichelt = ursprüngliche Planung, rot gestrichelt = verlangte Mindesthöhe'+(st.r.src&&st.r.src.alt?', violett gestrichelt = Alternative mit max. '+st.r.src.alt.ceil+' m':'')+'. Im Profil ziehen oder antippen.</div>';
+  const LY=G=>layer(st,G);LY.edit=st.mode;
+  return BFx.profSvg(cur,st.wx,air||[],LY)+'<div class="note">Violette Linie = Fahrweg mit Höhe, Dreieck = Warnung (Überhöhung, Luftraum, Wolken)'+(st.mode?', gelbe Punkte = Soll-Höhe je '+Math.round(st.plan.slot/60000)+' min (grün in Ordnung, gelb knapp, rot zu tief), grau gestrichelt = ursprüngliche Planung, rot gestrichelt = verlangte Mindesthöhe':'')+(st.r.src&&st.r.src.alt?', violett gestrichelt = Alternative mit max. '+st.r.src.alt.ceil+' m':'')+'. Gelände, Orte und Berge entlang der Fahrt, unten Zeit und Kilometer.</div>';
 }
 function tabHtml(st){
   const p=st.plan,chk=st.chk;
@@ -141,6 +156,9 @@ function draw(st){
   const hv=$('#'+st.id+'-hv'),dv=$('#'+st.id+'-dv');if(hv)hv.textContent=Math.round(Math.max(...st.plan.alts))+' m';if(dv)dv.textContent=hm(st.plan.alts.length*st.plan.slot);
   const fr=$('#'+st.id+' [data-edfrom]'),to=$('#'+st.id+' [data-edto]'),opt=st.plan.alts.map((_,i)=>'<option value="'+i+'">'+fHM(st.plan.t0+i*st.plan.slot)+'</option>').join('');
   if(fr){fr.innerHTML=opt;fr.value=String(st.from)}if(to){to.innerHTML=opt;to.value=String(st.to)}
+  const m=$('#'+st.id+' [data-edmode]'),c1=$('#'+st.id+'-ctl'),c2=$('#'+st.id+'-ctl2'),hint=$('#'+st.id+'-hint');
+  if(m){m.textContent=st.mode?'Bearbeiten beenden':'Fahrt bearbeiten';m.setAttribute&&m.setAttribute('aria-pressed',st.mode?'true':'false')}if(c1)c1.hidden=!st.mode;if(c2)c2.hidden=!st.mode;if(hint)hint.hidden=st.mode;
+  const si=$('#'+st.id+'-sel');if(si&&st.chk){const a=Math.min(st.from,st.to),b=Math.max(st.from,st.to),c=st.chk[a];si.textContent=a===b?'Abschnitt '+fHM(c.t0)+': '+c.alt+' m'+(c.margin!=null?' · Gelände-Hülle '+Math.round(c.tm)+' m, verlangt '+Math.round(c.need)+' m, Überhöhung '+(c.margin>=0?'+':'−')+Math.abs(Math.round(c.margin))+' m':'')+(c.txt.length?' · '+c.txt.join('; '):''):'Abschnitte '+fHM(c.t0)+' bis '+fHM(st.chk[b].t0+st.plan.slot)+' gewählt'}
   overlay(st);
 }
 function refresh(st){recompute(st);draw(st)}
@@ -165,12 +183,13 @@ function mount(sel){
     else if(t.dataset.edto!==undefined){st.to=+t.value;if(st.from>st.to)st.from=st.to;draw(st)}
     else if(t.dataset.edset!==undefined){const v=+t.value;if(isFinite(v)&&v>0){setAlts(st,()=>v);refresh(st)}}
     else if(t.dataset.edz!==undefined){const i=+t.dataset.edz,v=+t.value;if(isFinite(v)&&v>0){st.plan.alts[i]=clamp(r50(v),100,9000);st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st);refresh(st)}}});
-  el.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.target.closest('[data-edstep],[data-edreset],[data-edapply],[data-slot]'):e.target;if(!t||!t.dataset)return;
-    if(t.dataset.edstep!==undefined){const d=+t.dataset.edstep;setAlts(st,a=>a+d);refresh(st)}
+  el.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.target.closest('[data-edmode],[data-edstep],[data-edreset],[data-edapply]'):e.target;if(!t||!t.dataset)return;
+    if(t.dataset.edmode!==undefined){st.mode=!st.mode;draw(st)}
+    else if(t.dataset.edstep!==undefined){const d=+t.dataset.edstep;setAlts(st,a=>a+d);refresh(st)}
     else if(t.dataset.edreset!==undefined){st.plan.alts=st.orig.alts.slice();st.base=st.plan.alts.slice();st.cap=st.origCap;st.from=st.to=0;syncSliders(st);refresh(st)}
     else if(t.dataset.edapply!==undefined)apply(st)
-    else if(t.dataset.slot!==undefined&&!drag){const i=+t.dataset.slot;if(e.shiftKey){st.to=Math.max(i,st.from);}else{st.from=st.to=i}draw(st)}});
-  el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg'):null;if(!svg||!st.geo)return;const rc=rcOf(svg);if(!rc)return;const i=slotAt(st,rc,e);
+    });
+  el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg'):null;if(!st.mode||!svg||!st.geo)return;const rc=rcOf(svg);if(!rc)return;const i=slotAt(st,rc,e);
     if(e.shiftKey){st.to=Math.max(i,st.from)}else if(!(i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to)))st.from=st.to=i;
     drag={rc,y0:e.clientY,moved:false};if(el.setPointerCapture&&e.pointerId!=null)try{el.setPointerCapture(e.pointerId)}catch(x){}draw(st)});
   el.addEventListener('pointermove',e=>{if(!drag)return;if(!drag.moved&&Math.abs(e.clientY-drag.y0)<5)return;drag.moved=true;const z=zAt(st,drag.rc,e);if(!isFinite(z))return;setAlts(st,()=>z);recompute(st);draw(st)});
