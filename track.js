@@ -86,10 +86,13 @@ function profSvg(pts,o){o=Object.assign({key:'a',w:900,h:200,unit:'m',plan:null,
   for(const d of o.drops||[])if(d.t>=t0&&d.t<=t1)s+='<line class="dr" x1="'+X(d.t).toFixed(1)+'" x2="'+X(d.t).toFixed(1)+'" y1="'+T+'" y2="'+(H-Bt)+'"><title>Ballastabwurf '+clk(d.t)+(d.kg?' · '+d.kg+' kg':'')+'</title></line>';
   if(P.length){const e=P[P.length-1];s+='<circle cx="'+X(e.t).toFixed(1)+'" cy="'+Y(e[k]).toFixed(1)+'" r="4" class="pt"/>'}
   return s+'<text x="'+L+'" y="10" class="u">'+xe(o.unit)+'</text></svg>'}
-function pickRide(rides,now){const live=rides.filter(r=>group(r,now)==='live');if(live.length===1)return{id:live[0].id};if(live.length>1)return{choose:live.sort((a,b)=>((b.last&&b.last.t)||0)-((a.last&&a.last.t)||0))};
-  const done=rides.filter(r=>r.status==='ended'||r.status==='landed').sort((a,b)=>((b.landed&&b.landed.t)||b.ended||0)-((a.landed&&a.landed.t)||a.ended||0)),next=rides.filter(r=>r.status==='plan'&&r.t0>now).sort((a,b)=>a.t0-b.t0);
-  return done.length?{id:done[0].id}:next.length?{id:next[0].id}:{}}
-root.BWTK={pickRide,crossTrack,tilesOf,TYW,merge,dew,vario,varioWord,motion,ago,fixState,countdown,group,stats,gpx,kml,profSvg,altCol,distKm,STW};
+/* Reihenfolge der Liste: alphabetisch nach Pilot (de-CH, ohne Gross/Klein), bei gleichem Piloten die jüngste Fahrt zuerst */
+function orderRides(L){const k=r=>(r.tStart||r.t0||r.created||0);return(L||[]).slice().sort((a,b)=>String(a.pilot||'').localeCompare(String(b.pilot||''),'de-CH',{sensitivity:'base'})||k(b)-k(a))}
+/* erste Fakten einer Zeile, ohne Klick: Zeit seit letztem Punkt, Fahrzeit, Höhe, Geschwindigkeit, Kurs, Vario, Distanz vom Start */
+function rowFacts(r,now){const l=r.last,F=[];if(!l)return F;F.push(['letzter Punkt','vor '+ago(now-l.t)]);if(r.tStart)F.push(['Fahrzeit',ago(((r.landed&&r.landed.t)||l.t)-r.tStart)]);
+  if(l.a!=null)F.push(['Höhe',nf(l.a)+' m']);if(l.v!=null)F.push(['Fahrt',nf(l.v)+' km/h']);if(l.c!=null)F.push(['Kurs',String(Math.round(l.c)%360).padStart(3,'0')+'°']);if(l.vs!=null)F.push(['Vario',(l.vs>0?'+':'')+nf(l.vs,1)+' m/s']);
+  if(r.p0)F.push(['vom Start',nf(distKm(r.p0,l),1)+' km']);return F}
+root.BWTK={orderRides,rowFacts,crossTrack,tilesOf,TYW,merge,dew,vario,varioWord,motion,ago,fixState,countdown,group,stats,gpx,kml,profSvg,altCol,distKm,STW};
 
 /* ---------- Seite track.html ---------- */
 if(typeof document==='undefined'||typeof document.getElementById!=='function'||!document.getElementById('tk-app'))return;
@@ -100,49 +103,82 @@ const msg=(t,c)=>{msgEl.className='msg '+(c||'err');msgEl.textContent=t||''};
 const S={rides:[],ride:null,pts:[],since:0,map:null,fitted:false,poll:null,tick:null,tok:'',vl:'',vk:null,ana:null,anaAt:0};
 const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{cache:'no-store'});
   if(r.status===401){location.href='/login.html?r='+encodeURIComponent(location.pathname+location.hash);throw new Error('login')}const j=await r.json().catch(()=>({error:true,reason:'Antwort nicht lesbar'}));if(r.status===403&&j.code==='track'){noAccess();throw new Error('track')}return j};
-function noAccess(){stop();app.innerHTML='<div class="card"><h1>Kein Zugang</h1><p>«Fahrt verfolgen» ist für dieses Konto nicht freigeschaltet. Den Zugang gibt der Betreiber in der Verwaltung frei. Wer vom Piloten einen Ansichts-Link hat, öffnet ihn direkt.</p><p><a href="/">Zur App</a></p></div>'}
+function noAccess(){stop();stopList();if(DLG)DLG.hidden=true;app.innerHTML='<div class="card"><h1>Kein Zugang</h1><p>«Fahrt verfolgen» ist für dieses Konto nicht freigeschaltet. Den Zugang gibt der Betreiber in der Verwaltung frei. Wer vom Piloten einen Ansichts-Link hat, öffnet ihn direkt.</p><p><a href="/">Zur App</a></p></div>'}
 function stop(){if(S.poll)clearInterval(S.poll);if(S.tick)clearInterval(S.tick);S.poll=S.tick=null}
+function stopList(){if(S.lpoll)clearInterval(S.lpoll);if(S.ltick)clearInterval(S.ltick);S.lpoll=S.ltick=null}
+/* Fenster mit allen Daten einer Fahrt (Vollbild auf dem Handy), schliessbar mit ✕, ESC oder Zurück */
+let DLG=null;const box=()=>S.vk||!DLG?app:DLG.querySelector('.tk-dlgc');
+function dlgOpen(){if(!DLG){DLG=document.createElement('div');DLG.className='tk-dlg';DLG.setAttribute('role','dialog');DLG.setAttribute('aria-modal','true');DLG.innerHTML='<div class="tk-dlgw"><button type="button" class="tk-x" aria-label="Schliessen" data-close="1">✕</button><div class="tk-dlgc"></div></div>';document.body.appendChild(DLG);
+    DLG.addEventListener('click',e=>{if(e.target===DLG||(e.target.closest&&e.target.closest('[data-close]')))dlgClose()})}
+  DLG.hidden=false;document.documentElement.classList.add('tk-modal')}
+function dlgClose(){if(rideId()){if(S.fromList)history.back();else{history.replaceState(null,'',location.pathname+location.search);route()}}}
+function dlgHide(){stop();if(DLG){DLG.hidden=true;DLG.querySelector('.tk-dlgc').innerHTML=''}document.documentElement.classList.remove('tk-modal');S.ride=null;S.map=null}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&DLG&&!DLG.hidden)dlgClose()});
 const rideId=()=>{const m=/[#&]ride=([a-f0-9]{16})/.exec(location.hash);return m?m[1]:null};
 /* Ansichts-Link: #v=<Fahrt>.<Schlüssel> – ohne Konto, nur diese Fahrt, nur lesend */
 const viewKey=()=>{const m=/[#&]v=([a-f0-9]{16}\.[a-f0-9]{40})/.exec(location.hash);return m?m[1]:null};
 const lamp=l=>'<span class="tk-l l'+l+'"></span>';
-const NOTE='<div class="card tk-priv"><b>Datenschutz.</b> Positionen sind persönliche Daten. Mitsehen können alle Konten, die der Betreiber für «Fahrt verfolgen» freigeschaltet hat, und alle, die vom Piloten einen Ansichts-Link bekommen – der Link zeigt alle Infos dieser einen Fahrt (Spur, Bordwerte, Plan, Modelle), nur lesend. Wer eine Fahrt angelegt hat, kann den Link jederzeit widerrufen und die Fahrt beenden oder löschen. Punkte werden 30 Tage nach der Landung gelöscht, ausser die Fahrt liegt im Archiv; beim Löschen des Kontos gehen die eigenen Fahrten mit.</div>';
+const NOTE='<div class="card tk-priv"><b>Datenschutz.</b> Positionen sind persönliche Daten. Mitsehen können alle Konten, die der Betreiber für «Fahrt verfolgen» freigeschaltet hat, und alle mit dem Ansichts-Link des Piloten (alle Infos dieser einen Fahrt, nur lesend). Beendete Fahrten liegen im Fahrtenbuch des Piloten; er kann sie jederzeit löschen und den Link widerrufen. Nicht beendete Fahrten werden 30 Tage nach der Landung gelöscht. Beim Löschen der Fahrt oder des Kontos geht alles weg; der Lerneintrag bleibt nur als anonyme Vergleichswerte.</div>';
 const MCOL={icon_seamless:'#e67e22',ecmwf_ifs025:'#8e44ad',gfs_seamless:'#2e8b57',strasi:'#c2185b'};
 
-/* ----- Übersicht ----- */
-async function list(){stop();S.ride=null;S.pts=[];S.since=0;S.map=null;S.tok='';S.vl='';S.ana=null;S.anaAt=0;
-  let j;try{j=await api('/api/track')}catch(e){return}if(!j.rides){msg(j.reason||'Fehler');return}S.rides=j.rides;msg('');
-  drawList();S.tick=setInterval(drawCount,1000);S.poll=setInterval(async()=>{try{const k=await api('/api/track');if(k.rides){S.rides=k.rides;drawList()}}catch(e){}},30000)}
-function card(r){const now=Date.now(),g=BWTK.group(r,now),fx=BWTK.fixState(r.last,now);
-  return'<div class="trip tk-c" data-id="'+r.id+'"><h3>'+esc(r.title)+' <span class="tk-b s-'+r.status+'">'+BWTK.STW[r.status]+'</span> <span class="tk-ty">'+(TYW[r.type]||'')+'</span></h3>'+
-    '<div class="note"><b class="tk-pi" style="color:'+(r.col||'#008bd2')+'">● '+esc(r.pilot||'–')+'</b> · '+(TYW[r.type]||'')+(r.mine?' · eigene Fahrt':'')+(r.site?' · '+esc(r.site):'')+' · '+(r.tStart?'Start '+fDT(r.tStart):'Start '+fDT(r.t0))+(r.n?' · '+nf(r.dist,1)+' km':'')+(r.maxA!=null?' · max. '+nf(r.maxA)+' m':'')+'</div>'+
-    (g==='plan'?'<div class="tk-cd" data-cd="'+r.t0+'">'+BWTK.countdown(r.t0,now)+'</div>':g==='live'?'<div>'+lamp(fx.lv)+esc(fx.txt)+(r.landed?' · gelandet '+clk(r.landed.t):'')+'</div>':'<div class="note">'+(r.landed?'Landung '+fDT(r.landed.t):'ohne Spur')+(r.arch?' · im Archiv':'')+'</div>')+
-    '<div class="btns"><a class="btn" href="#ride='+r.id+'">'+(g==='live'?'Live-Ansicht':'Ansehen')+'</a></div></div>'}
-function drawList(){const now=Date.now(),R0=S.rides,G={plan:[],live:[],done:[]};for(const r of R0)G[BWTK.group(r,now)].push(r);
-  const sec=(k,t,e)=>'<div class="card"><h2>'+t+' ('+G[k].length+')</h2>'+(G[k].length?G[k].map(card).join(''):'<p class="note">'+e+'</p>')+'</div>';
-  app.innerHTML='<h1>Fahrt verfolgen</h1>'+sec('live','Laufende Fahrten','Gerade ist niemand in der Luft.')+(G.plan.length?sec('plan','Angelegt, noch ohne Position',''):'')+
-    '<div class="card"><p class="note"><b>Fahrt starten</b> in der App: im Fahrtdetail oder in «Meine Fahrten» auf «Fahrt starten» (mit Plan) – oder im Reiter Live-Cockpit «Live starten» (ohne Plan). Das Cockpit sendet, die Fahrt erscheint hier sofort.</p></div>'+
-    sec('done','Beendete Fahrten','Noch keine.')+NOTE}
+/* ----- Übersicht: eine Zeile je Fahrt mit den ersten Fakten; Tipp öffnet das Fenster ----- */
+async function list(){if(S.lpoll)return;await loadList();S.lpoll=setInterval(loadList,15000);S.ltick=setInterval(drawCount,1000)}
+async function loadList(){let j;try{j=await api('/api/track')}catch(e){return}if(!S.favLoaded)await favLoad();if(!j.rides){msg(j.reason||'Fehler');return}S.rides=j.rides;msg('');drawList()}
+function row(r){const now=Date.now(),g=BWTK.group(r,now),fx=BWTK.fixState(r.last,now),F=BWTK.rowFacts(r,now),sym=MapSym(r.type,r.col);
+  return'<a class="tk-row s-'+g+'" href="#ride='+r.id+'" data-open="'+r.id+'"><span class="tk-sym">'+sym+'</span><span class="tk-rm"><span class="tk-rh"><b class="tk-pi" style="color:'+(r.col||'#008bd2')+'">'+esc(r.pilot||'–')+'</b> '+star(r)+(g==='live'?'<span class="tk-dot'+(fx.lv?' old':'')+'"></span><span class="tk-b s-live">live</span>':'<span class="tk-b s-'+r.status+'">'+BWTK.STW[r.status]+'</span>')+' <span class="tk-ty">'+(TYW[r.type]||'')+'</span></span>'+
+    '<span class="tk-rt">'+esc(r.title)+(r.site?' · '+esc(r.site):'')+'</span>'+
+    (g==='plan'?'<span class="tk-cd" data-cd="'+r.t0+'">'+BWTK.countdown(r.t0,now)+'</span>':'<span class="tk-rf">'+F.map(x=>'<span><small>'+x[0]+'</small><b>'+x[1]+'</b></span>').join('')+'</span>')+'</span></a>'}
+function drawList(){const now=Date.now(),R0=BWTK.orderRides(S.rides),G={plan:[],live:[],done:[]};for(const r of R0)G[BWTK.group(r,now)].push(r);
+  const sec=(k,t,e,open)=>'<details class="card tk-sec" data-sec="'+k+'"'+((S.secOpen&&S.secOpen[k]!=null?S.secOpen[k]:open)?' open':'')+'><summary><h2>'+t+' ('+G[k].length+')</h2></summary>'+(G[k].length?G[k].map(row).join(''):'<p class="note">'+e+'</p>')+'</details>';
+  const fq=$('#tk-fq'),fqv=fq?fq.value:'',foc=document.activeElement===fq;
+  app.innerHTML='<h1>Fahrt verfolgen</h1>'+sec('live','Laufende Fahrten','Gerade ist niemand in der Luft.',true)+favHtml()+(G.plan.length?sec('plan','Angelegt, noch ohne Position','',G.live.length<3):'')+
+    sec('done','Beendete Fahrten','Noch keine.',G.live.length<2&&G.done.length<=5)+
+    '<div class="card"><p class="note"><b>Fahrt starten</b> in der App: im Fahrtdetail oder in «Meine Fahrten» auf «Fahrt starten» (mit Plan) – oder im Reiter Live-Cockpit «Live starten» (ohne Plan). Das Cockpit sendet, die Fahrt erscheint hier sofort.</p></div>'+NOTE;
+  app.querySelectorAll('details[data-sec]').forEach(d=>d.addEventListener('toggle',()=>{S.secOpen=S.secOpen||{};S.secOpen[d.dataset.sec]=d.open}));
+  {const f=$('#tk-fq');if(f){f.value=fqv;if(foc){f.focus();try{f.setSelectionRange(fqv.length,fqv.length)}catch(e){}}if(S.hits)hitsDraw()}}}
 function drawCount(){const now=Date.now();document.querySelectorAll('[data-cd]').forEach(el=>{el.textContent=BWTK.countdown(+el.dataset.cd,now)})}
+app.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-open]');if(a)S.fromList=true});
+/* Favoriten: Stern beim Piloten (Liste, Fenster) und kleine Liste mit Suche. Ein Stern = Push beim Start jeder neuen Fahrt dieses Piloten (einmal je Fahrt). */
+async function favLoad(){S.favLoaded=true;try{const r=await fetch('/api/track/push',{cache:'no-store'});const j=await r.json();if(j&&!j.error){S.favs=j.favs||[];S.pushPub=j.pub;S.pushMail=j.mail}}catch(e){S.favs=[]}}
+const isFav=id=>(S.favs||[]).some(f=>f.id===id);
+function star(r){if(!r.pid||r.mine||S.vk)return'';const on=isFav(r.pid);return'<button type="button" class="tk-star'+(on?' on':'')+'" data-star="'+r.pid+'" data-name="'+esc(r.pilot||'')+'" aria-pressed="'+on+'" title="'+(on?'Favorit entfernen':'Als Favorit: Nachricht, wenn dieser Pilot live geht')+'">'+(on?'★':'☆')+'</button>'}
+function favHtml(){const F=S.favs||[];return'<div class="card tk-fav"><h2>Favoriten</h2><div class="tk-fs"><input type="search" id="tk-fq" placeholder="Pilot suchen …" autocomplete="off" aria-label="Pilot suchen"><div id="tk-fh" class="tk-fh" hidden></div></div>'+
+  (F.length?'<div class="tk-fl">'+F.map(f=>'<span class="tk-fi">'+(f.live?'<span class="tk-dot"></span>':'')+esc(f.name)+'<button type="button" class="tk-star on" data-star="'+f.id+'" data-name="'+esc(f.name)+'" aria-pressed="true" title="Favorit entfernen">★</button></span>').join('')+'</div>':'')+(S.favMsg?'<p class="note tk-fm">'+esc(S.favMsg)+'</p>':'')+'</div>'}
+let FQT=0;
+app.addEventListener('input',e=>{if(e.target.id!=='tk-fq')return;clearTimeout(FQT);const q=e.target.value.trim();if(q.length<2){S.hits=null;hitsDraw();return}
+  FQT=setTimeout(async()=>{try{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'search',q})});const j=await r.json();S.hits=j.hits||[];hitsDraw()}catch(err){}},300)});
+function hitsDraw(){const el=$('#tk-fh');if(!el)return;const H=S.hits;if(!H){el.hidden=true;el.innerHTML='';return}el.hidden=false;
+  el.innerHTML=H.length?H.map(h=>'<button type="button" class="tk-hit" data-star="'+h.id+'" data-name="'+esc(h.name)+'" data-add="1">'+(isFav(h.id)||h.fav?'★':'☆')+' '+esc(h.name)+'</button>').join(''):'<span class="note">Kein Pilot gefunden.</span>'}
+async function pushOn(){/* einmalig: Erlaubnis und Abo auf diesem Gerät */
+  try{if(!('serviceWorker' in navigator)||!('PushManager' in window))return'Push geht in diesem Browser nicht'+(/iPhone|iPad/.test(navigator.userAgent||'')?' (iPhone: App zum Home-Bildschirm hinzufügen)':'')+'.';
+    let reg=await navigator.serviceWorker.getRegistration();if(!reg)reg=await navigator.serviceWorker.register('/sw.js');reg=await navigator.serviceWorker.ready;if(await reg.pushManager.getSubscription())return'';
+    if(Notification.permission==='denied')return'Benachrichtigungen sind im Browser blockiert.';if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted')return'Ohne Erlaubnis keine Nachricht – der Favorit ist trotzdem gespeichert.';
+    if(!S.pushPub)await favLoad();const k=S.pushPub,u8=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((k.length+3)%4)),c=>c.charCodeAt(0));
+    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8});await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'sub',sub:sub.toJSON()})});return''}
+  catch(e){return'Push nicht möglich – der Favorit ist trotzdem gespeichert.'}}
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-star]');if(!b)return;e.preventDefault();e.stopPropagation();const id=b.dataset.star,on=b.dataset.add?true:!isFav(id);
+  try{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'follow',id,on})});const j=await r.json();if(!j.ok){S.favMsg=j.reason||'Fehler';drawList();return}}catch(err){return}
+  S.favMsg='';if(on){const m=await pushOn();S.favMsg=m}S.hits=null;await favLoad();drawList();if(S.ride&&$('#tk-live'))drawRide()},true);
+const MapSym=(t,c)=>root.MapData&&root.MapData.balloonSvg?root.MapData.balloonSvg(t,30,c):'';
 
 /* ----- Live-Ansicht ----- */
-async function open(id){stop();S.pts=[];S.since=0;S.ride=null;S.map=null;S.fitted=false;S.ana=null;S.anaAt=0;
-  app.innerHTML='<p class="note">Lade Fahrt …</p>';await pull(id,true);if(!S.ride)return;S.poll=setInterval(()=>pull(id),15000);S.tick=setInterval(()=>{drawStatus();},1000)}
+async function open(id){stop();S.pts=[];S.since=0;S.ride=null;S.map=null;S.fitted=false;S.ana=null;S.anaAt=0;S.rid=id;S.tok='';S.vl='';if(!S.vk)dlgOpen();
+  box().innerHTML='<p class="note">Lade Fahrt …</p>';await pull(id,true);if(!S.ride)return;S.poll=setInterval(()=>pull(id),15000);S.tick=setInterval(()=>{drawStatus();},1000)}
 async function pull(id,first){let j;const q='since='+S.since+'&ana='+(S.anaAt||0);
   try{if(S.vk){const r=await fetch('/api/track/view?'+q,{cache:'no-store',headers:{'x-bm-view':S.vk}});j=await r.json().catch(()=>({reason:'Antwort nicht lesbar'}))}else j=await api('/api/track?ride='+id+'&'+q)}
   catch(e){if(e.message!=='login'&&e.message!=='track'&&S.ride)drawStatus('Keine Verbindung – nächster Versuch in 15 s');return}
-  if(!j.ride){app.innerHTML='<div class="card"><h2>'+(S.vk?'Link nicht gültig':'Fahrt nicht gefunden')+'</h2><p class="note">'+esc(j.reason||'')+'</p>'+(S.vk?'':'<a href="#list">← Übersicht</a>')+'</div>';stop();return}
+  if(S.rid!==id&&!S.vk)return;
+  if(!j.ride){box().innerHTML='<div class="card"><h2>'+(S.vk?'Link nicht gültig':'Fahrt nicht gefunden')+'</h2><p class="note">'+esc(j.reason||'')+'</p></div>';stop();return}
   const plan=S.ride&&S.ride.plan;S.ride=j.ride;if(!j.ride.plan)S.ride.plan=plan||[];if(j.ride.ana){S.ana=j.ride.ana;S.anaAt=j.ride.anaAt||0}S.learn=j.ride.learn||S.learn||null;
   S.pts=BWTK.merge(S.pts,j.pts||[]);S.since=S.pts.length?S.pts[S.pts.length-1].s:S.since;
   if(first||!$('#tk-live'))drawRide();else{drawStatus();drawTiles();drawMap();drawProf();drawFacts();drawAna()}}
 const planPath=()=>{const r=S.ride;return r.plan&&r.plan.length>1?r.plan:S.ana&&S.ana.path&&S.ana.path.length>1?S.ana.path:[]};
 function drawRide(){const r=S.ride,V=!!r.view;
-  app.innerHTML='<div id="tk-live">'+(V?'':'<p class="tk-back"><a href="#list">← Übersicht</a></p>')+'<h1>'+esc(r.title)+' <span class="tk-b s-'+r.status+'" id="tk-st">'+BWTK.STW[r.status]+'</span></h1>'+
-    '<div class="tk-who"><b style="color:'+(r.col||'#008bd2')+'">● '+esc(r.pilot||'Pilot')+'</b> · '+(TYW[r.type]||'')+(V?' · Ansicht über den Link des Piloten':r.mine?' · eigene Fahrt':'')+'</div><div class="note">'+(r.site?esc(r.site)+' · ':'')+(r.tStart?'Start '+fDT(r.tStart):'angelegt '+fDT(r.t0))+'</div>'+
-    (r.mine?'<div class="card tk-own"><div class="btns">'+(r.status!=='ended'?'<button type="button" data-x="share" class="pri">Link teilen</button>':'')+(r.viewLink?'<button type="button" class="sec" data-x="unview">Link widerrufen</button>':'')+(r.status!=='ended'?'<button type="button" class="sec" data-x="end">Fahrt beenden</button>':'')+'</div><div id="tk-vl"></div>'+
-      '<details class="tk-adv"><summary>Erweitert</summary><div class="btns">'+(r.status==='live'?'<button type="button" class="sec" data-x="land">Landung melden</button>':'')+(r.status==='ended'?'<button type="button" class="sec" data-x="reopen">Wieder öffnen</button>':'')+'<button type="button" class="sec" data-x="arch">'+(r.arch?'Aus dem Archiv nehmen':'Ins Archiv legen')+'</button>'+(r.status!=='ended'?'<button type="button" class="sec" data-x="token">'+(r.dev?'Neues Geräte-Token':'Geräte-Token für ein anderes Gerät')+'</button>':'')+'<button type="button" class="sec" data-x="del">Löschen</button></div><div id="tk-tok"></div>'+
-      '<p class="note">Link: Wer ihn hat, sieht diese eine Fahrt mit allen Infos, ohne Konto, nur lesend. «Link teilen» erzeugt beim ersten Mal einen neuen Link (ein früherer wird ungültig); «widerrufen» sperrt ihn sofort. Er verfällt mit der Fahrt.'+(r.viewLink?' <b>Zurzeit ist ein Link aktiv.</b>':'')+'</p>'+
-      '<p class="note">Geräte-Token (nur für Fremdgeräte statt des Handys): POST an <code>'+esc(location.origin)+'/api/track/ingest</code>, Kopf <code>Authorization: Bearer &lt;Token&gt;</code>, JSON mit seq, timestamp, latitude, longitude, altitude, speed_kmh, satellites, accuracy, temperature, pressure, humidity, vario_ms, battery und je nach Ballon remaining_kg/drop_kg (Gas) oder fuel_pct/envelope_c (Heissluft); OsmAnd/Traccar: <code>?id=&lt;Token&gt;&amp;lat=…&amp;lon=…</code>.</p></details></div>':'')+
+  box().innerHTML='<div id="tk-live">'+(V?'':'<p class="tk-back"><a href="#" data-close="1">← Übersicht</a></p>')+'<h1>'+esc(r.title)+' <span class="tk-b s-'+r.status+'" id="tk-st">'+BWTK.STW[r.status]+'</span></h1>'+
+    '<div class="tk-who"><b style="color:'+(r.col||'#008bd2')+'">● '+esc(r.pilot||'Pilot')+'</b>'+star(r)+' · '+(TYW[r.type]||'')+(V?' · Ansicht über den Link des Piloten':r.mine?' · eigene Fahrt':'')+'</div><div class="note">'+(r.site?esc(r.site)+' · ':'')+(r.tStart?'Start '+fDT(r.tStart):'angelegt '+fDT(r.t0))+'</div>'+
+    (r.mine?'<div class="card tk-own"><h3>Fahrt verwalten <span class="tk-i" title="Nur du als Pilot siehst diese Knöpfe.">ⓘ</span></h3><div class="btns">'+(r.status!=='ended'?'<button type="button" data-x="share" class="pri" title="Ansichts-Link: diese Fahrt ohne Konto ansehen, nur lesend">Link teilen</button>':'')+(r.viewLink?'<button type="button" class="sec" data-x="unview" title="Link sofort sperren">Widerrufen</button>':'')+
+      (r.status==='live'?'<button type="button" class="sec" data-x="land">Landung melden</button>':'')+(r.status!=='ended'?'<button type="button" class="sec" data-x="end">Fahrt beenden</button>':'<button type="button" class="sec" data-x="reopen">Wieder öffnen</button>')+'<button type="button" class="sec" data-x="arch" title="Archiv: ohne Ablauf aufbewahren">'+(r.arch?'Aus dem Archiv':'Archiv')+'</button><button type="button" class="sec" data-x="del">Löschen</button></div><div id="tk-vl"></div>'+
+      (r.status!=='ended'?'<details class="tk-adv"><summary>Erweitert</summary><div class="btns"><button type="button" class="sec" data-x="token" title="Für ein anderes Gerät statt des Handys">Neues Token</button></div><div id="tk-tok"></div><p class="note">Fremdgerät: <code>'+esc(location.origin)+'/api/track/ingest</code> · Kopf <code>Authorization: Bearer &lt;Token&gt;</code></p></details>':'')+'</div>':'')+
     '<div id="tk-fix" class="tk-fix"></div><div id="tk-tiles" class="tk-tiles"></div><div id="tk-si"></div>'+
     '<div class="card"><h2>Karte</h2><div id="tk-map" class="vmap"></div><div class="note">Grau gestrichelt: Plan · Spur nach Höhe eingefärbt (blau tief, rot hoch) · farbig gestrichelt: Steuerplan in ICON (orange), ECMWF (violett), GFS (grün), Strasi (pink); fein gepunktet: Restfahrt mit Live-Korrektur.'+(r.type==='gas'?' Gelbe Dreiecke: Ballastabwurf.':'')+' Aktualisiert alle 15 s.</div></div>'+
     '<div id="tk-ana"></div>'+
@@ -198,27 +234,23 @@ function drawMap(){const host=$('#tk-map');if(!host||!root.VMap)return;base();tr
   const sun=$('#tk-sun'),l=S.pts[S.pts.length-1]||planPath()[0];if(sun&&l&&root.B&&root.B.sunTimes){const la=l.la!=null?l.la:l.lat,lo=l.lo!=null?l.lo:l.lon,s=root.B.sunTimes(Date.now(),la,lo);if(s&&s.rise)sun.textContent='Sonne heute an der '+(S.pts.length?'letzten Position':'Startstelle')+': Aufgang '+clk(s.rise)+', Untergang '+clk(s.set)+'.'}}
 function save(name,text,type){try{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([text],{type}));a.href=u;a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(u);a.remove()},500)}catch(e){msg('Speichern nicht möglich')}}
 const fname=ext=>(S.ride.type==='gas'?'gasfahrt-':'heissluftfahrt-')+String(S.ride.title||'').toLowerCase().replace(/[^a-z0-9äöü]+/g,'-').replace(/^-|-$/g,'').slice(0,40)+'-'+new Date(S.pts.length?S.pts[0].t:S.ride.t0).toISOString().slice(0,10)+'.'+ext;
-function vlBox(){const el=$('#tk-vl');if(!el)return;el.innerHTML='<div class="tk-tokb"><b>Ansichts-Link:</b><code id="tk-vlu">'+esc(S.vl)+'</code><div class="btns">'+(navigator.share?'<button type="button" data-x="share2">Teilen</button>':'')+'<button type="button" class="sec" data-x="copy">Kopieren</button></div><span class="note">Wer diesen Link hat, sieht diese Fahrt mit allen Infos – ohne Konto, nur lesend.</span></div>'}
-function tokBox(){const el=$('#tk-tok');if(el)el.innerHTML='<div class="tk-tokb"><b>Geräte-Token – nur jetzt sichtbar, bitte gleich ins Gerät übernehmen:</b><code>'+esc(S.tok)+'</code><span class="note">Wer das Token kennt, kann auf diese Fahrt senden (nicht mitsehen). «Fahrt beenden» macht es ungültig.</span></div>'}
+function vlBox(){const el=$('#tk-vl');if(!el)return;el.innerHTML='<div class="tk-tokb"><code id="tk-vlu">'+esc(S.vl)+'</code><div class="btns">'+(navigator.share?'<button type="button" data-x="share2">Teilen</button>':'')+'<button type="button" class="sec" data-x="copy">Link kopieren</button><button type="button" class="sec" data-x="unview">Widerrufen</button></div></div>'}
+function tokBox(){const el=$('#tk-tok');if(el)el.innerHTML='<div class="tk-tokb"><b>Token – nur jetzt sichtbar:</b><code>'+esc(S.tok)+'</code><div class="btns"><button type="button" class="sec" data-x="tokcopy">Kopieren</button></div></div>'}
 const lsKey=id=>{try{const o=JSON.parse(localStorage.getItem('bwLive')||'{}');return o&&o.ride===id&&o.vkey?o.vkey:''}catch(e){return''}};
-app.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-x]');if(!b||!S.ride)return;const x=b.dataset.x,r=S.ride;
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-x]');if(!b||!S.ride)return;const x=b.dataset.x,r=S.ride;
   if(x==='gpx')return save(fname('gpx'),BWTK.gpx(r,S.pts),'application/gpx+xml');if(x==='kml')return save(fname('kml'),BWTK.kml(r,S.pts),'application/vnd.google-earth.kml+xml');
   if(x==='share2'){try{await navigator.share({title:r.title,text:'Fahrt live verfolgen: '+r.title,url:S.vl})}catch(_){}return}
+  if(x==='tokcopy'){try{await navigator.clipboard.writeText(S.tok);msg('Token kopiert.','ok')}catch(_){prompt('Token',S.tok)}return}
   if(x==='copy'){try{await navigator.clipboard.writeText(S.vl);msg('Link kopiert.','ok')}catch(_){prompt('Ansichts-Link',S.vl)}return}
   if(x==='share'){const k=lsKey(r.id);if(k&&r.viewLink){S.vl=location.origin+location.pathname+'#v='+k;vlBox();return}if(r.viewLink&&!confirm('Neuen Link erzeugen? Der bisherige wird ungültig.'))return}
   if(x==='unview'&&!confirm('Link widerrufen? Wer ihn hat, sieht die Fahrt danach nicht mehr.'))return;
   if(x==='del'&&!confirm('Diese Fahrt mit allen Punkten endgültig löschen?'))return;if(x==='end'&&!confirm('Fahrt beenden? Danach nimmt sie keine Punkte mehr an.'))return;if(x==='land'&&!confirm('Landung jetzt melden (letzte Position)?'))return;
   try{const j=await api('/api/track',{action:x==='share'?'view':x,id:r.id,on:x==='arch'?!r.arch:undefined});if(!j.ok)return msg(j.reason||'Fehler');
-    if(x==='del'){location.hash='';return}if(x==='token'){S.tok=j.token;tokBox();msg('Token erzeugt.','ok');return}
+    if(x==='del'){dlgClose();loadList();return}if(x==='token'){S.tok=j.token;tokBox();msg('Token erzeugt.','ok');return}
     if(x==='share'){S.vl=location.origin+location.pathname+'#v='+j.key;try{const o=JSON.parse(localStorage.getItem('bwLive')||'{}');if(o&&o.ride===r.id){o.vkey=j.key;localStorage.setItem('bwLive',JSON.stringify(o))}}catch(_){}
       S.ride=Object.assign(j.ride,{plan:j.ride.plan||r.plan});drawRide();if(navigator.share){try{await navigator.share({title:r.title,text:'Fahrt live verfolgen: '+r.title,url:S.vl})}catch(_){}}else{try{await navigator.clipboard.writeText(S.vl);msg('Link erzeugt und kopiert.','ok')}catch(_){msg('Link erzeugt.','ok')}}return}
     S.tok='';S.vl='';S.ride=Object.assign(j.ride,{plan:j.ride.plan||r.plan});drawRide();msg('Gespeichert.','ok')}catch(_){}});
-/* «Fahrt verfolgen» führt direkt zur Fahrt: genau eine live → diese; mehrere live → kleine Auswahl; keine live → zuletzt beendete oder nächste
-   angelegte Fahrt; sonst die Übersicht. #list zeigt immer die Übersicht. */
-async function auto(){stop();let j;try{j=await api('/api/track')}catch(e){return}if(!j.rides){msg(j.reason||'Fehler');return}S.rides=j.rides;const now=Date.now(),p=pickRide(j.rides,now);
-  if(p.id){location.replace('#ride='+p.id);return}
-  if(p.choose){app.innerHTML='<h1>Fahrt verfolgen</h1><div class="card"><h2>Mehrere Fahrten sind live</h2>'+p.choose.map(r=>'<a class="tk-pick" href="#ride='+r.id+'"><b>'+esc(r.title)+'</b><span>'+(TYW[r.type]||'')+' · '+'<b style="color:'+(r.col||'#008bd2')+'">● '+esc(r.pilot||'–')+'</b>'+' · letzter Punkt vor '+(r.last?BWTK.ago(now-r.last.t):'–')+'</span></a>').join('')+'<p><a href="#list">Alle Fahrten</a></p></div>'+NOTE;return}
-  list()}
-function route(){msg('');S.vk=viewKey();if(S.vk){open(S.vk.split('.')[0]);return}const id=rideId();if(id)open(id);else if(/[#&]list/.test(location.hash))list();else auto()}
+/* Liste immer (auch bei genau einer Live-Fahrt); #ride=<id> öffnet zusätzlich das Fenster dieser Fahrt (Push-Tipp, Lesezeichen) */
+function route(){msg('');S.vk=viewKey();if(S.vk){open(S.vk.split('.')[0]);return}list();const id=rideId();if(id){if(id!==S.rid||!DLG||DLG.hidden)open(id)}else{dlgHide();S.rid=null;S.fromList=false}}
 window.addEventListener('hashchange',route);route();
 })();

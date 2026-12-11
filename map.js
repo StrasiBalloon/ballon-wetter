@@ -422,17 +422,22 @@ function boundsOf(pts,minHalf,pad){let a=90,b=-90,c=180,d=-180;for(const p of pt
 MD.setLand=function(j){try{const ny=j.ny,nx=j.nx,y0=my(j.lat0),y1=my(j.lat0+ny*j.d),H=Math.round(ny*1.4),cv=document.createElement('canvas');cv.width=nx;cv.height=H;const c=cv.getContext('2d'),img=c.createImageData(nx,H),rows=window.FAR&&window.FAR.LAND.rows;if(!rows)return;
   for(let y=0;y<H;y++){const lat=imy(y1-(y+0.5)*(y1-y0)/H),r=Math.floor((lat-j.lat0)/j.d);if(r<0||r>=ny)continue;const row=rows[r];for(let x=0;x<nx;x++)if(!row[x]){const o=(y*nx+x)*4;img.data[o]=150;img.data[o+1]=190;img.data[o+2]=225;img.data[o+3]=255}}
   c.putImageData(img,0,0);MD.landImg={cv,lon0:j.lon0,lon1:j.lon0+nx*j.d,y0,y1};MD.redraw()}catch(e){}};
-/* Live-Position als kleines Ballonsymbol (eigene Zeichnung, Farben des Balloon Manager): Heissluft = Tropfenhülle mit Bahnen und Korb,
-   Gas = Kugelhülle mit Netz und Gondel. Box 36×40, die Spitze unten (18,40) liegt auf der Position. */
-const BALLOON={hot:{env:'M18 2C27 2 32 9 32 16C32 23 26 27 22 31H14C10 27 4 23 4 16C4 9 9 2 18 2Z',gore:'M18 2C14 8 13 20 15 31M18 2C22 8 23 20 21 31M8 10C9 19 11 25 14 31M28 10C27 19 25 25 22 31',rope:'M14 31L15 34M22 31L21 34',bask:'M14.5 34H21.5V38H14.5Z'},
-  gas:{env:'M18 2A13 13 0 1 1 17.99 2Z',gore:'M7 9C12 13 24 13 29 9M5.5 18C12 21 24 21 30.5 18',rope:'M8 24L15.5 33M28 24L20.5 33M18 28V33',bask:'M14.5 33H21.5V37H14.5Z'}};
-const BTIP='M15.5 38L18 40.5L20.5 38Z';
-function balloonSvg(type,px){const b=BALLOON[type==='gas'?'gas':'hot'],h=px||34;return'<svg class="bm-balloon bm-'+(type==='gas'?'gas':'hot')+'" viewBox="0 0 36 41" width="'+Math.round(h*36/41)+'" height="'+h+'" aria-label="'+(type==='gas'?'Gasballon':'Heissluftballon')+'"><g stroke="#fff" stroke-width="3.2" fill="none" stroke-linejoin="round"><path d="'+b.env+'"/><path d="'+b.bask+'"/></g><path d="'+b.env+'" fill="#008bd2" stroke="#003a75" stroke-width="1"/><path d="'+b.gore+'" fill="none" stroke="#fff" stroke-width="1.1" opacity=".9"/><path d="'+b.rope+'" stroke="#003a75" stroke-width="1"/><path d="'+b.bask+'" fill="#7a4b22" stroke="#3d2410" stroke-width=".8"/><path d="'+BTIP+'" fill="#003a75"/></svg>'}
-function balloonDraw(cx,x,y,type,col){if(typeof Path2D!=='function')return false;const b=BALLOON[type==='gas'?'gas':'hot'],sc=0.85;MD.balloonN=(MD.balloonN||0)+1;MD.balloonLast=type;
-  cx.save();cx.translate(x-18*sc,y-40.5*sc);cx.scale(sc,sc);const E=new Path2D(b.env),K=new Path2D(b.bask);cx.lineJoin='round';
-  cx.strokeStyle='rgba(255,255,255,.95)';cx.lineWidth=3.2;cx.stroke(E);cx.stroke(K);cx.fillStyle=col||'#008bd2';cx.fill(E);cx.strokeStyle='#003a75';cx.lineWidth=1;cx.stroke(E);
-  cx.strokeStyle='rgba(255,255,255,.9)';cx.lineWidth=1.1;cx.stroke(new Path2D(b.gore));cx.strokeStyle='#003a75';cx.lineWidth=1;cx.stroke(new Path2D(b.rope));
-  cx.fillStyle='#7a4b22';cx.fill(K);cx.strokeStyle='#3d2410';cx.lineWidth=0.8;cx.stroke(K);cx.fillStyle='#003a75';cx.fill(new Path2D(BTIP));cx.restore();return true}
-MD.balloonSvg=balloonSvg;MD.balloonDraw=balloonDraw;MD.BALLOON=BALLOON;
+/* Live-Position als kleines Ballonsymbol im Blaser-Look (eigene Zeichnung): Hülle mit blauen (#008bd2) und weissen Bahnen, Rand Marine (#003a75),
+   Korb/Gondel dunkel. Heissluft = Tropfenhülle mit Korb, Gas = Kugelhülle mit Netz und Gondel. Die Pilotenfarbe färbt NIE die Hülle, nur den Punkt
+   an der Spitze (Position) – so bleiben mehrere Piloten unterscheidbar. Box 36×41, die Spitze (18,40) liegt auf der Position. */
+const BALLOON={hot:{env:'M18 2C27 2 32 9 32 16C32 23 26 27 22 31H14C10 27 4 23 4 16C4 9 9 2 18 2Z',rope:'M14 31L15 34M22 31L21 34',bask:'M14.5 34H21.5V38H14.5Z'},
+  gas:{env:'M18 2A13 13 0 1 1 17.99 2Z',rope:'M8 24L15.5 33M28 24L20.5 33M18 28V33',bask:'M14.5 33H21.5V37H14.5Z'}};
+const BSTRIPE=[[7.5,4],[15,6],[24.5,4]],BCOL={blue:'#008bd2',navy:'#003a75',white:'#ffffff',bask:'#2b2f36'};
+function balloonSvg(type,px,col){const t=type==='gas'?'gas':'hot',b=BALLOON[t],h=px||34,id='bmc-'+t;return'<svg class="bm-balloon bm-'+t+'" viewBox="0 0 36 42" width="'+Math.round(h*36/42)+'" height="'+h+'" aria-label="'+(t==='gas'?'Gasballon':'Heissluftballon')+'"><defs><clipPath id="'+id+'"><path d="'+b.env+'"/></clipPath></defs>'+
+  '<g stroke="#fff" stroke-width="3.2" fill="none" stroke-linejoin="round"><path d="'+b.env+'"/><path d="'+b.bask+'"/></g><path d="'+b.env+'" fill="'+BCOL.blue+'"/><g clip-path="url(#'+id+')" fill="'+BCOL.white+'">'+BSTRIPE.map(q=>'<rect x="'+q[0]+'" y="0" width="'+q[1]+'" height="34"/>').join('')+'</g>'+
+  '<path d="'+b.env+'" fill="none" stroke="'+BCOL.navy+'" stroke-width="1.1"/><path d="'+b.rope+'" stroke="'+BCOL.navy+'" stroke-width="1"/><path d="'+b.bask+'" fill="'+BCOL.bask+'" stroke="#111" stroke-width=".6"/>'+
+  '<circle cx="18" cy="39.6" r="2.4" fill="'+(col||BCOL.navy)+'" stroke="#fff" stroke-width="1.2"/></svg>'}
+function balloonDraw(cx,x,y,type,col){if(typeof Path2D!=='function')return false;const t=type==='gas'?'gas':'hot',b=BALLOON[t],sc=0.85;MD.balloonN=(MD.balloonN||0)+1;MD.balloonLast=t;
+  cx.save();cx.translate(x-18*sc,y-39.6*sc);cx.scale(sc,sc);const E=new Path2D(b.env),K=new Path2D(b.bask);cx.lineJoin='round';
+  cx.strokeStyle='rgba(255,255,255,.95)';cx.lineWidth=3.2;cx.stroke(E);cx.stroke(K);cx.fillStyle=BCOL.blue;cx.fill(E);
+  cx.save();cx.clip(E);cx.fillStyle=BCOL.white;for(const q of BSTRIPE)cx.fillRect(q[0],0,q[1],34);cx.restore();
+  cx.strokeStyle=BCOL.navy;cx.lineWidth=1.1;cx.stroke(E);cx.lineWidth=1;cx.stroke(new Path2D(b.rope));cx.fillStyle=BCOL.bask;cx.fill(K);
+  cx.beginPath();cx.arc(18,39.6,2.4,0,7);cx.fillStyle=col||BCOL.navy;cx.fill();cx.strokeStyle='#fff';cx.lineWidth=1.2;cx.stroke();cx.restore();MD.balloonCol=col||null;return true}
+MD.balloonSvg=balloonSvg;MD.balloonDraw=balloonDraw;MD.BALLOON=BALLOON;MD.BCOL=BCOL;
 window.VMap=VMap;window.MapData=MD;window.boundsOf=boundsOf;window.inCH=inCH;
 })();

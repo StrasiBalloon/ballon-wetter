@@ -31,3 +31,12 @@ jobs:
           OM_KEY: ${{ secrets.OM_KEY }}
           SITE_URL: https://dev.balloonmanager.com
         run: node tools/watch.js
+      - name: Live-Fahrten nachholen (beenden, nachrechnen, Zusammenfassung)
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          RESEND_KEY: ${{ secrets.RESEND_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          SITE_URL: https://dev.balloonmanager.com
+        run: node tools/trackpost.js

@@ -1,6 +1,6 @@
 /* Live-Tracking «Fahrt verfolgen»: Berechtigung (nur TRACK_USERS), Ingest-Prüfung, Blöcke, Landeerkennung, Geräte-Token, Konto löschen.
    KV als Attrappe im Speicher (mit expirationTtl und Schreibzähler). Aufruf: node test/t_track.mjs */
-const R=new URL('..',import.meta.url).pathname;
+const R=new URL('..',import.meta.url).pathname;const {createRequire:createRequire0}=await import('node:module');
 const A=await import(R+'lib/auth.js'),PS=await import(R+'lib/push.js'),pushApi=await import(R+'functions/api/track/push.js'),view=await import(R+'functions/api/track/view.js'),adm=await import(R+'functions/api/admin/users.js'),T=await import(R+'lib/track.js'),api=await import(R+'functions/api/track/index.js'),ing=await import(R+'functions/api/track/ingest.js'),me=await import(R+'functions/api/me.js'),mw=await import(R+'functions/_middleware.js');
 const store=new Map(),ttl=new Map();let writes=0;
 const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.type==='json'?JSON.parse(v):v)},put:async(k,v,o)=>{writes++;store.set(k,v);if(o&&o.expirationTtl)ttl.set(k,o.expirationTtl);else ttl.delete(k)},delete:async k=>{store.delete(k);ttl.delete(k)},
@@ -173,8 +173,10 @@ x=await get('?ride='+id+'&plan=1',cX);ok(x.st===403,'Dritte: keine Planung');
  y=await pq(cT,{action:'sub',sub:{endpoint:'http://x',keys:{}}});ok(y.st===400,'ungültiges Abo abgelehnt');
  for(let i=0;i<6;i++)y=await pq(cT,{action:'sub',sub:{endpoint:'https://push.example.org/send/t'+i,keys:{p256dh:uaPub,auth}}});ok(y.j.subs===5,'höchstens 5 Geräte je Konto');
  y=await pq(cT,{action:'unsub',endpoint:'https://push.example.org/send/t5'});ok(y.j.subs===4,'Gerät abmelden');
- let g=await pg(cT);ok(g.j.ready&&g.j.pub===pub&&g.j.people.length>=1&&!/@/.test(JSON.stringify(g.j.people))&&g.j.people.some(p=>p.name==='V D.'),'Auswahl der Personen nur mit Vorname und Initial, ohne Adressen');
- const did=g.j.people.find(p=>p.name==='V D.').id;y=await pq(cT,{action:'follow',id:did,on:true});const tu=JSON.parse(store.get('u:thomas@example.org')),du=JSON.parse(store.get('u:david@strasmann.eu'));
+ let g=await pg(cT);ok(g.j.ready&&g.j.pub===pub&&!('people' in g.j),'keine Liste aller Personen mehr');
+ const sr=await pq(cT,{action:'search',q:'da'});ok(sr.j.hits.length>=1&&!/@/.test(JSON.stringify(sr.j))&&sr.j.hits.some(p=>p.name==='V D.'),'Suche: Treffer nur mit Vorname und Initial, ohne Adressen');
+ ok((await pq(cT,{action:'search',q:'d'})).j.hits.length===0,'Suche erst ab 2 Zeichen');
+ const did=sr.j.hits.find(p=>p.name==='V D.').id;y=await pq(cT,{action:'follow',id:did,on:true});const tu=JSON.parse(store.get('u:thomas@example.org')),du=JSON.parse(store.get('u:david@strasmann.eu'));
  ok(y.j.ok&&tu.follow.includes('david@strasmann.eu')&&!(du.follow||[]).length,'Freundschaft einseitig: Thomas folgt David, David folgt niemandem');
  /* Live-Start von David → Push an Thomas' Geräte (Push-Dienst als Attrappe, die die Nachricht wirklich entschlüsselt) */
  const FA=globalThis.fetch,sent=[];let dead='';globalThis.fetch=async(u,o)=>{u=String(u);if(u.startsWith('https://push.example.org/')){sent.push({u,o});return new Response('',{status:u===dead?410:201})}return FA(u,o)};
@@ -183,29 +185,87 @@ x=await get('?ride='+id+'&plan=1',cX);ok(x.st===403,'Dritte: keine Planung');
    const ikm=await H(await H(Buffer.from(auth,'base64url'),ecdh),c(te.encode('WebPush: info\0'),Buffer.from(uaPub,'base64url'),asPub,[1])),prk=await H(salt,ikm),cek=(await H(prk,c(te.encode('Content-Encoding: aes128gcm\0'),[1]))).slice(0,16),nonce=(await H(prk,c(te.encode('Content-Encoding: nonce\0'),[1]))).slice(0,12);
    const pt=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:nonce},await crypto.subtle.importKey('raw',cek,'AES-GCM',false,['decrypt']),ct));return JSON.parse(new TextDecoder().decode(pt.slice(0,pt.lastIndexOf(2))))};
  const start=async(title,c)=>{const z=await api.onRequestPost({request:rq('/api/track',{cookie:c||cD,body:{action:'create',title,type:'gas'}}),env:envP});const zid=(await z.json()).id;await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:c||cD,body:{ride:zid,points:[{lat:51.9,lon:7.6,alt:400}]}}),env:envP});return zid};
- await CACHE.delete('pushlast:david@strasmann.eu');const z1=await start('Gasfahrt Test');ok(sent.length===4&&sent.every(x=>x.o.headers['content-encoding']==='aes128gcm'&&/^vapid t=/.test(x.o.headers.authorization)),'erste Position → Push an alle 4 Geräte des Freundes');
+ const z1=await start('Gasfahrt Test');ok(sent.length===4&&sent.every(x=>x.o.headers['content-encoding']==='aes128gcm'&&/^vapid t=/.test(x.o.headers.authorization)),'erste Position → Push an alle 4 Geräte des Freundes');
  const msg=await dec(sent[0].o.body);ok(msg.title==='V D. ist live (Gas)'&&msg.url==='/track#ride='+z1&&!/\d+\.\d{3}/.test(JSON.stringify(msg)),'Nachricht (entschlüsselt): «V D. ist live (Gas)», öffnet /track#ride=…, keine Position');
  sent.length=0;await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:z1,points:[{lat:51.901,lon:7.601,alt:420,timestamp:Date.now()+1000}]}}),env:envP});ok(sent.length===0,'weitere Punkte: keine weitere Nachricht');
- await start('Neustart');ok(sent.length===0,'Neustart innert 30 min: keine Nachricht');
+ {const r=JSON.parse(store.get('trk:'+z1));r.status='plan';r.inAt=0;await CACHE.put('trk:'+z1,JSON.stringify(r));await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:z1,points:[{lat:51.902,lon:7.602,alt:430,timestamp:Date.now()+2000}]}}),env:envP});ok(sent.length===0,'dieselbe Fahrt nochmals gestartet (Neustart/Netzabbruch): keine zweite Nachricht')}
+ await start('Neue Fahrt');ok(sent.length===4,'eine NEUE Fahrt löst wieder eine Nachricht aus');sent.length=0;
+ {const L0=sent.length;const z=await start('Eigene',cT);ok(sent.length===L0,'keine Nachricht an den Piloten selbst')}
  await api.onRequestPost({request:rq('/api/track',{cookie:cD,body:{action:'end',id:z1}}),env:envP});ok(sent.length===0,'Fahrtende: keine Nachricht');
- await CACHE.delete('pushlast:david@strasmann.eu');dead='https://push.example.org/send/t1';await start('Später');ok(sent.length===4&&JSON.parse(store.get('push:thomas@example.org')).length===3,'totes Abo (410) wird entfernt');
- y=await pq(cT,{action:'test'});ok(y.st===200&&y.j.ok,'Testnachricht an die eigenen Geräte');
+ dead='https://push.example.org/send/t1';await start('Später');ok(sent.length===4&&JSON.parse(store.get('push:thomas@example.org')).length===3,'totes Abo (410) wird entfernt');
  /* ohne Schlüssel: kein Absturz, klare Meldung, auf Wunsch E-Mail */
  const env0={CACHE,TRACK_USERS:env.TRACK_USERS,RESEND_KEY:'x',MAIL_FROM:'noreply@example.org'},mails=[];globalThis.fetch=async(u,o)=>{if(String(u).includes('resend'))mails.push(JSON.parse(o.body));return new Response('{}',{status:String(u).includes('push.example.org')?410:200})};
- const r0=await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'test'}}),env:env0});ok(r0.status===200,'ohne VAPID-Schlüssel in der Umgebung: der Server erzeugt selbst ein Schlüsselpaar, kein Absturz');
- {const k1=JSON.parse(store.get('cfg:vapid')||'null'),g1=await pushApi.onRequestGet({request:rq('/api/track/push',{cookie:cT}),env:env0}),j1=await g1.json();await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'test'}}),env:env0});const k2=JSON.parse(store.get('cfg:vapid')||'null');
+ const r0=await pushApi.onRequestGet({request:rq('/api/track/push',{cookie:cT}),env:env0});ok(r0.status===200&&(await r0.json()).ready,'ohne VAPID-Schlüssel in der Umgebung: der Server erzeugt selbst ein Schlüsselpaar, kein Absturz');
+ {const k1=JSON.parse(store.get('cfg:vapid')||'null'),g1=await pushApi.onRequestGet({request:rq('/api/track/push',{cookie:cT}),env:env0}),j1=await g1.json();await pushApi.onRequestGet({request:rq('/api/track/push',{cookie:cT}),env:env0});const k2=JSON.parse(store.get('cfg:vapid')||'null');
   ok(k1&&k1.pub&&k1.d&&Buffer.from(k1.pub.replace(/-/g,'+').replace(/_/g,'/'),'base64').length===65&&j1.ready&&j1.pub===k1.pub&&k2.pub===k1.pub&&k2.d===k1.d,'selbst erzeugtes Schlüsselpaar: einmalig, stabil, Antwort nennt nur den öffentlichen Teil');
   ok(!JSON.stringify(j1).includes(k1.d),'der private Schlüssel steht in keiner Antwort');}
- await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'mail',on:true}}),env:env0});await CACHE.delete('pushlast:david@strasmann.eu');
+ await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'mail',on:true}}),env:env0});
  const z2=await api.onRequestPost({request:rq('/api/track',{cookie:cD,body:{action:'create',title:'Mail',type:'hot'}}),env:env0}),zid2=(await z2.json()).id,r1=await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:zid2,points:[{lat:47,lon:7.6,alt:600}]}}),env:env0});
  ok(r1.status===200&&mails.length===1&&mails[0].to[0]==='thomas@example.org'&&/V D\. ist live \(Heissluft\)/.test(mails[0].subject),'ohne Push: E-Mail an Freunde, die das gewählt haben');
  globalThis.fetch=FA;
  const pq2=await pushApi.onRequestGet({request:rq('/api/track/push',{cookie:cX}),env:envP});ok(pq2.status===403,'Personenliste nur mit Zugang');
  const vj=(await import('node:fs')).readFileSync(R+'tools/vapid.js','utf8');ok(/process\.env\.CI/.test(vj)&&!/VAPID_PRIVATE=[A-Za-z0-9_-]{20}/.test(vj),'tools/vapid.js gibt Schlüssel nur lokal aus, enthält selbst keine')}
 
+/* 6f Nur der Eigentümer stellt ein; Fahrtenbuch; Nachrechnen und Zusammenfassung; Nachholen im Lauf */
+{const envM={CACHE,TRACK_USERS:env.TRACK_USERS,RESEND_KEY:'re_test',MAIL_FROM:'Balloon Manager <noreply@example.org>',ADMIN:'david@strasmann.eu,admin2@example.org'},FA=globalThis.fetch,mails=[];
+ globalThis.fetch=async(u,o)=>{u=String(u);if(u.includes('api.resend.com')){const m=JSON.parse(o.body);if(/Zusammenfassung/.test(m.subject))mails.push(m);return new Response('{}',{status:200})}return FA(u,o)};
+ const P2=(b,c)=>api.onRequestPost({request:rq('/api/track',{cookie:c,body:b}),env:envM}).then(async r=>({st:r.status,j:await r.json()}));
+ await CACHE.put('u:admin2@example.org',JSON.stringify(Object.assign(JSON.parse(store.get('u:admin2@example.org')),{track:true})));
+ let z=await P2({action:'create',title:'Fahrtenbuch',type:'gas'},cD);const fid=z.j.id;
+ const pts=[];for(let i=0;i<400;i++){const t=Date.now()-3600e3+i*8000;pts.push({seq:i+1,t,lat:47+i*0.0004,lon:7.6+i*0.0007,alt:600+Math.min(i,200)*4,speed_kmh:14,course:60,vario_ms:i<200?0.5:0,accuracy:6,satellites:12,battery:80,temperature:5,pressure:900,humidity:70,remaining_kg:300-(i>150?20:0),drop_kg:i===150?20:undefined,event:i===150?'drop':undefined})}
+ for(let i=0;i<pts.length;i+=200){const r=JSON.parse(store.get('trk:'+fid));r.inAt=0;await CACHE.put('trk:'+fid,JSON.stringify(r));await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:fid,points:pts.slice(i,i+200)}}),env:envM})}
+ for(const a of ['end','land','arch','token','view','unview','del','update','ana','post','learn']){const t=await P2({action:a,id:fid,on:true},cT),ad=await P2({action:a,id:fid,on:true},cA);ok(t.st===403&&ad.st===403,'«'+a+'»: anderes Konto und Admin → 403')}
+ x=await get('?ride='+fid,cT);ok(x.j.ride.mine===false&&!('dev' in x.j.ride&&x.j.ride.dev===undefined)&&x.j.ride.mine===false,'Zuschauer bekommt mine=false (keine Bedienelemente)');
+ const tj=(await import('node:fs')).readFileSync(R+'track.js','utf8');ok(/\(r\.mine\?'<div class="card tk-own"/.test(tj),'Bedienelemente nur für den Eigentümer gerendert');
+ z=await P2({action:'post',id:fid,post:{ver:1,mods:{}}},cD);ok(z.st===409,'Nachrechnen erst nach dem Ende');
+ z=await P2({action:'end',id:fid},cD);const rr=JSON.parse(store.get('trk:'+fid));ok(z.j.ok&&rr.arch===true&&!ttl.has('trk:'+fid)&&rr.blk.every(([n])=>!ttl.has('trkb:'+fid+':'+n)),'beendete Fahrt im Fahrtenbuch: ohne Ablauf');
+ x=await get('?ride='+fid,cD);const all=x.j.pts;ok(all.length===400&&all[150].db===20&&all[10].vs===0.5&&all[10].acc===6&&all[10].n===12&&all[10].bat===80&&all[10].T===5&&all[10].p===900&&all[10].v===14&&all[10].c===60&&all[150].e==='drop'&&x.j.ride.drops.length===1&&x.j.ride.type==='gas','alle 400 Punkte mit allen Feldern gespeichert (Höhe, Fahrt, Kurs, Vario, Genauigkeit, Bordwerte, Abwurf, Ereignis)');
+ const T2=await import(R+'track.js'.replace('track.js','lib/track.js'));
+ {const g=await import('node:vm');const ctx={};ctx.window=ctx;ctx.globalThis=ctx;g.runInNewContext((await import('node:fs')).readFileSync(R+'track.js','utf8'),ctx);const K=ctx.BWTK,gx=K.gpx({title:'F',type:'gas',drops:x.j.ride.drops,plan:[]},all),km=K.kml({title:'F',type:'gas',drops:x.j.ride.drops},all);ok((gx.match(/<trkpt /g)||[]).length===400&&/Ballastabwurf 20 kg/.test(gx)&&(km.match(/ /g)||[]).length>400,'Fahrtenbuch exportierbar als GPX und KML (alle Punkte)')}
+ const post={ver:1,by:'gerät',n:42,mods:{icon_seamless:{n:42,k:1.05,dd:4,mae:6,ve:4.1,hit:0.71},ecmwf_ifs025:{n:42,k:0.88,dd:-12,mae:13,ve:8.3,hit:0.38},gfs_seamless:{n:42,k:1.3,dd:18,mae:19,ve:11.2,hit:0.21},strasi:{n:42,k:1.02,dd:2,mae:5,ve:3.8,hit:0.76}},best:'strasi',bands:[{b:[500,1000],n:20,ve:3.5,dd:2,k:1,hit:0.8}],land:{icon_seamless:4.2,strasi:2.1}};
+ await CACHE.put('nach:david@strasmann.eu:live'+fid,JSON.stringify({src:'live',gas:true,mods:post.mods,tracks:[{seg:Array.from({length:42},(_,i)=>[900,1,20,19,60,58])}]}));
+ z=await P2({action:'post',id:fid,post},cD);ok(z.j.ok&&z.j.stored&&z.j.mailed&&mails.length===1,'Nachrechnung gespeichert, genau eine Mail');
+ const M=mails[0];ok(M.to[0]==='david@strasmann.eu'&&/^Deine Fahrt vom \d\d\.\d\d\.\d{4} – Zusammenfassung$/.test(M.subject)&&M.text&&M.html&&!/<img/i.test(M.html),'Mail an den Sender, Betreff, Text- und HTML-Teil, ohne Tracking-Pixel');
+ ok(/Eckdaten/.test(M.text)&&/Ballast: Restballast 280 kg, 1 Abwürfe \(20 kg\)/.test(M.text)&&/Soll gegen Ist/.test(M.text)&&/Landeort Strasi mit deinem Steuerplan: 2.1 km/.test(M.text)&&/Treffer 76 %/.test(M.text)&&/Am besten lag: Strasi/.test(M.text),'Mail: Eckdaten (mit Ballast), Soll/Ist, Wind je Modell mit Trefferquote, bestes Modell');
+ ok(/So hat deine Fahrt das Strasi-Modell verbessert/.test(M.text)&&/Verwertbare ruhige Messungen dieser Fahrt: 42, davon 42 Abschnitte/.test(M.text)&&/ICON \d+ % → \d+ %/.test(M.text)&&/vorher \d+\.\d km\/h, mit den neuen Gewichten \d+\.\d km\/h/.test(M.text)&&/beim nächsten wöchentlichen Lauf im Strasi-Modell angewandt|Das Strasi-Modell nutzt diese Gewichte noch nicht/.test(M.text),'Mail: Strasi-Beitrag mit Gewichtsverschiebung und ehrlicher Mindestmenge');
+ ok(/Herzlichen Dank fürs Mitfahren/.test(M.text)&&/freiwillige Spende, ohne Gegenleistung und ohne Abo/.test(M.text)&&/https:\/\/www\.paypal\.com\/donate\/\?business=david%40strasmann\.eu&currency_code=CHF/.test(M.text)&&/\/track#ride=/.test(M.text),'Mail: Dank, PayPal-Spendenlink (freiwillig), Link zur Fahrt');
+ {const TPm=await import(R+'lib/trackpost.js'),mm=TPm.buildMail({ride:{title:'X',type:'hot',t0:Date.now()},stats:null,post:{n:12,mods:{icon_seamless:{n:12,ve:3}}},before:TPm.mwOf([]),after:TPm.mwOf([{mods:{icon_seamless:{n:12,ve:3},gfs_seamless:{n:12,ve:9}}}]),seg:12,link:'https://example.org/track#ride=x'});
+  ok(/noch 1 Fahrt und 66 Abschnitte/.test(mm.text)&&/Landeort gegen Prognose: nicht berechenbar/.test(mm.text)&&!/Unterstützen/.test(mm.text),'Mail: Mindestmenge ehrlich («noch 1 Fahrt und 66 Abschnitte»), Nicht-Berechenbares wird so benannt')}
+ z=await P2({action:'post',id:fid,post},cD);ok(z.j.already&&mails.length===1,'erneutes Nachrechnen/Öffnen: nichts doppelt, keine zweite Mail');
+ /* u.mails=false: keine Mail */
+ {const u=JSON.parse(store.get('u:thomas@example.org'));u.mails=false;await CACHE.put('u:thomas@example.org',JSON.stringify(u));let q=await P2({action:'create',title:'Ohne Mail'},cT);const tid=q.j.id;
+  await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cT,body:{ride:tid,points:[{lat:47,lon:7.6,alt:600},{lat:47.001,lon:7.601,alt:610,timestamp:Date.now()+1000}]}}),env:envM});await P2({action:'end',id:tid},cT);q=await P2({action:'post',id:tid,post},cT);ok(q.j.ok&&mails.length===1&&JSON.parse(store.get('trka:'+tid)).mailed==='aus','u.mails=false: keine Mail');u.mails=true;await CACHE.put('u:thomas@example.org',JSON.stringify(u))}
+ /* Handy fällt aus: Fahrt ohne Punkte seit 6 h → der Lauf beendet, rechnet nach (Open-Meteo als Attrappe) und schickt einmal die Mail */
+ {let q=await P2({action:'create',title:'Akku leer',type:'hot'},cD);const lid=q.j.id,t0=Date.now()-9*36e5,pp=[];let la=47,lo=7.6;
+  for(let i=0;i<300;i++){pp.push({seq:i+1,t:t0+i*5000,lat:+la.toFixed(6),lon:+lo.toFixed(6),alt:800+i*0.5});la+=8*Math.cos(60*Math.PI/180)*5/111320;lo+=8*Math.sin(60*Math.PI/180)*5/(111320*Math.cos(47*Math.PI/180))}
+  for(let i=0;i<pp.length;i+=150){const r=JSON.parse(store.get('trk:'+lid));r.inAt=0;await CACHE.put('trk:'+lid,JSON.stringify(r));await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:lid,points:pp.slice(i,i+150)}}),env:envM})}
+  const TP=createRequire0(import.meta.url)('../tools/trackpost.js'),om=[];const fakeOM=async u=>{om.push(u);const m=/models=(\w+)/.exec(u)[1],time=[],H={time};const PLs=[1000,950,925,900,850,800,700,600,500];for(let h=0;h<48;h++)time.push(new Date(Math.floor(t0/36e5)*36e5-12*36e5+h*36e5).toISOString().slice(0,16));
+   for(const p of PLs){H['wind_speed_'+p+'hPa']=time.map(()=>m==='icon_seamless'?8:m==='gfs_seamless'?4:8);H['wind_direction_'+p+'hPa']=time.map(()=>m==='ecmwf_ifs025'?270:240);H['geopotential_height_'+p+'hPa']=time.map(()=>44330*(1-Math.pow(p/1013.25,0.1903)))}return new Response(JSON.stringify({hourly:H}))};
+  const out=[],logs=[];const L0=console.log;console.log=(...a)=>logs.push(a.join(' '));
+  const c1=await TP.run({kv:CACHE,env:{TRACK_USERS:env.TRACK_USERS,MAIL_OUT:'1'},fetch:fakeOM,mail:async(to,s,t,e,h)=>{out.push({to,s,t,h});return true}});
+  const c2=await TP.run({kv:CACHE,env:{TRACK_USERS:env.TRACK_USERS,MAIL_OUT:'1'},fetch:fakeOM,mail:async(to,s,t,e,h)=>{out.push({to,s,t,h});return true}});console.log=L0;
+  const rl=JSON.parse(store.get('trk:'+lid)),A=JSON.parse(store.get('trka:'+lid));
+  ok(rl.status==='ended'&&rl.arch===true&&A.post&&A.post.by==='lauf'&&A.analysed.ver===1,'Lauf: ausgefallenes Handy → Fahrt beendet, ins Fahrtenbuch, nachgerechnet');
+  ok(A.post.mods.icon_seamless&&A.post.mods.icon_seamless.ve<A.post.mods.ecmwf_ifs025.ve&&A.post.mods.icon_seamless.ve<A.post.mods.gfs_seamless.ve&&A.post.best==='icon_seamless','Lauf: Modellvergleich aus der Spur (ICON trifft den künstlichen Wind am besten, Fehler '+A.post.mods.icon_seamless.ve+' km/h)');
+  ok(out.filter(m=>/Zusammenfassung/.test(m.s)).length===1&&c2.nachgerechnet===0&&c2.mails===0,'Lauf: Zusammenfassung genau einmal, zweiter Lauf tut nichts doppelt');
+  ok(om.every(u=>/historical-forecast-api\.open-meteo\.com/.test(u))&&!logs.some(l=>/@|\d+\.\d{3,}/.test(l)),'Lauf: Modellwind von Open-Meteo, Protokoll ohne Adressen und Positionen')}
+ /* Löschen: Lerneintrag bleibt nur als anonyme Vergleichswerte */
+ z=await P2({action:'del',id:fid},cD);const ne=JSON.parse(store.get('nach:david@strasmann.eu:live'+fid));ok(z.j.ok&&ne.ride===null&&ne.name==='Live-Fahrt'&&!store.has('trka:'+fid),'Fahrt löschen: alles weg, Lerneintrag nur noch als anonyme Vergleichswerte');
+ globalThis.fetch=FA}
+
+/* 6g Skalierung: 2000 freigeschaltete Konten – Suche liefert höchstens 8 Treffer, ohne Adressen, ohne Durchsuchen aller Konten */
+{const pidx=JSON.parse(store.get('pidx'));for(let i=0;i<2000;i++){const e='pilot'+i+'@example.org';pidx.push({id:('00000000'+i.toString(16)).slice(-16),n:(i%2?'Anna':'Andreas')+' '+String.fromCharCode(65+i%26)+'.',k:((i%2?'anna':'andreas')+' '+String.fromCharCode(97+i%26)+'. muster'+i),e})}await CACHE.put('pidx',JSON.stringify(pidx));
+ let reads=0;const G0=CACHE.get,L0=CACHE.list;let lists=0;CACHE.get=async(k,o)=>{reads++;return G0(k,o)};CACHE.list=async(o)=>{lists++;return L0(o)};
+ const t0=performance.now(),q=await pushApi.onRequestPost({request:rq('/api/track/push',{cookie:cT,body:{action:'search',q:'an'}}),env}),j=await q.json(),ms=performance.now()-t0;CACHE.get=G0;CACHE.list=L0;
+ ok(j.hits.length===8&&!/@/.test(JSON.stringify(j))&&j.hits.every(h=>/^(Anna|Andreas) [A-Z]\.$/.test(h.name)),'2000 Konten: Suche «an» liefert höchstens 8 Treffer, nur Vorname + Initial');
+ ok(lists===0&&reads<30&&ms<200,'Suche ohne Durchsuchen aller Konten ('+reads+' Lesezugriffe, '+Math.round(ms)+' ms)');
+ await CACHE.put('pidx',JSON.stringify(pidx.slice(0,pidx.length-2000)));
+ const actK=[...store.keys()].filter(k=>k.startsWith('tidx:'));ok(actK.includes('tidx:act'),'Index der aktiven Fahrten gepflegt (Übersicht ohne Durchsuchen aller Fahrten)')}
+
 /* 7 Archiv, Löschen, Konto löschen */
 x=await post({action:'arch',id,on:true},cD);ok(!ttl.has('trk:'+id)&&!ttl.has('trkb:'+id+':0'),'archiviert: Fahrt und Blöcke ohne Ablauf');
 x=await post({action:'arch',id,on:false},cD);ok(ttl.has('trk:'+id)&&ttl.has('trkb:'+id+':1'),'aus dem Archiv: wieder mit Ablauf');
 x=await post({action:'del',id:id2},cT);ok(x.j.ok&&!store.has('trk:'+id2),'Eigentümer löscht seine Fahrt');
-await A.wipeUser(env,'david@strasmann.eu');ok(![...store.keys()].some(k=>k.startsWith('trk:')||k.startsWith('trkb:')),'Konto löschen entfernt Fahrten und Punkt-Blöcke');
+{const dIds=[...store.keys()].filter(k=>k.startsWith('trk:')&&JSON.parse(store.get(k)).owner==='david@strasmann.eu').map(k=>k.slice(4));await A.wipeUser(env,'david@strasmann.eu');
+ ok(dIds.length>0&&!dIds.some(i=>store.has('trk:'+i)||store.has('trka:'+i)||[...store.keys()].some(k=>k.startsWith('trkb:'+i)))&&![...store.keys()].some(k=>k.startsWith('push:david')||k.startsWith('nach:david')),'Konto löschen entfernt eigene Fahrten, Punkt-Blöcke, Analysen, Lerneinträge und Abos')}
 console.log(bad?bad+' FEHLER':'alle '+n+' Tracking-Tests bestanden');process.exit(bad?1:0);

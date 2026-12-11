@@ -52,15 +52,15 @@ const MNAME={icon_seamless:'ICON',ecmwf_ifs025:'ECMWF',gfs_seamless:'GFS',strasi
 const BANDS=[[0,500],[500,1000],[1000,2000],[2000,3000],[3000,9000]];
 const med=a=>{if(!a.length)return null;const q=a.slice().sort((x,y)=>x-y),m=q.length>>1;return q.length%2?q[m]:(q[m-1]+q[m])/2};
 /* Kennzahlen wie tools/learn.js: k = Median Ist/Modell-Stärke, dd = Median Richtungsdifferenz, mae = Median |dd|, ve = gewichteter Vektorfehler km/h */
-function mstat(rows){const s=rows.filter(r=>r.ms>=1.5&&r.as>=1.5);let ew=0,e=0;for(const r of rows){ew+=r.w;e+=r.w*r.ve}
-  return{n:rows.length,k:s.length?Math.round(med(s.map(r=>r.as/r.ms))*1000)/1000:null,dd:s.length?Math.round(med(s.map(r=>r.dd))*10)/10:null,mae:s.length?Math.round(med(s.map(r=>Math.abs(r.dd)))*10)/10:null,ve:ew?Math.round(e/ew*10)/10:null}}
+function mstat(rows){const s=rows.filter(r=>r.ms>=1.5&&r.as>=1.5);let ew=0,e=0,hw=0;for(const r of rows){ew+=r.w;e+=r.w*r.ve;const a=Math.min(r.as,r.ms)>=1.5?Math.abs(r.dd):0;if(a<15&&Math.abs(r.dk||0)<5)hw+=r.w}
+  return{hit:ew?Math.round(hw/ew*100)/100:null,n:rows.length,k:s.length?Math.round(med(s.map(r=>r.as/r.ms))*1000)/1000:null,dd:s.length?Math.round(med(s.map(r=>r.dd))*10)/10:null,mae:s.length?Math.round(med(s.map(r=>Math.abs(r.dd)))*10)/10:null,ve:ew?Math.round(e/ew*10)/10:null}}
 /* Live-Spur → Vergleich je Modell (fns: id → (z,t,lat,lon) → [u,v] m/s). Messungen mit Güte < 0.3 fallen weg (u. a. Steigen/Sinken über 2.5 m/s,
    ungenaues GPS, Beschleunigen), die übrigen zählen nach Güte – wie im Cockpit. ref: Modell für die Abschnitte im Format «Nachrechnen». */
 function learnFrom(pts,fns,ref){const c=C();const fx=pts.filter(p=>p.a!=null).map(p=>({lat:p.la,lon:p.lo,t:p.t,alt:p.a,acc:p.acc}));if(fx.length<10)return null;
   const S=c.windSamples(fx).filter(s=>s.z!=null&&s.w>=0.3),per={},seg=[],at=t=>{let b=fx[0];for(const p of fx){if(p.t>t)break;b=p}return b};
   for(const s of S){const p=at(s.t),as=Math.hypot(s.u,s.v),ah=c.hdg(s.u,s.v);
     for(const id of Object.keys(fns)){let w=null;try{w=fns[id](s.z,s.t,p.lat,p.lon)}catch(e){}if(!w||!isFinite(w[0])||!isFinite(w[1]))continue;const ms=Math.hypot(w[0],w[1]),mh=c.hdg(w[0],w[1]);
-      (per[id]=per[id]||[]).push({z:s.z,t:s.t,as,ms,dd:c.angN(ah-mh),ve:Math.hypot(s.u-w[0],s.v-w[1])*3.6,w:s.w});
+      (per[id]=per[id]||[]).push({z:s.z,t:s.t,as,ms,dd:c.angN(ah-mh),dk:(as-ms)*3.6,ve:Math.hypot(s.u-w[0],s.v-w[1])*3.6,w:s.w});
       if(id===ref)seg.push([Math.round(s.z),s.t,Math.round(as*36)/10,Math.round(ms*36)/10,Math.round(ah),Math.round(mh)])}}
   const mods={};for(const id of Object.keys(per))mods[id]=mstat(per[id]);const R=per[ref]||[];
   return{model:ref,seg,mods,tot:mstat(R),bands:BANDS.map(b=>Object.assign({b},mstat(R.filter(r=>r.z>=b[0]&&r.z<b[1])))),n:S.length}}
@@ -117,7 +117,7 @@ async function learn(force){const rd=ST.ride,MF=ST.MF;if(!rd||!MF)return;if(!for
   try{const j=await post({action:'learn',id:rd.id,rec:L});if(j.ok){ST.learnAt=Date.now();ST.learnN=L.seg.length;ST.learnMsg='Lerneintrag v'+j.ver+': '+j.n+' Abschnitte'}else ST.learnMsg=j.reason||'Lernen nicht möglich'}catch(e){ST.learnMsg='Server nicht erreichbar'}}
 /* ein Lauf: Punkte holen, Planung bestimmen, Modelle, Analyse auf den Server, ggf. lernen */
 async function run(id,final){if(ST.running)return;ST.running=true;
-  try{if(ST.id!==id){Object.assign(ST,{id,ride:null,pts:[],since:0,src:null,planTrip:undefined,calc:null,calcErr:'',MF:null,M:null,Mw:null,Merr:'',X:null,live:null,lf:null,hist:[],learnAt:0,learnN:0,learnMsg:''})}
+  try{if(ST.id!==id){Object.assign(ST,{postDone:null,id,ride:null,pts:[],since:0,src:null,planTrip:undefined,calc:null,calcErr:'',MF:null,M:null,Mw:null,Merr:'',X:null,live:null,lf:null,hist:[],learnAt:0,learnN:0,learnMsg:''})}
     const j=await get('/api/track?ride='+id+'&since='+ST.since);if(!j.ride)return;const plan=ST.ride&&ST.ride.plan;ST.ride=j.ride;if(!j.ride.plan)ST.ride.plan=plan||[];
     const T=root.BWTK;ST.pts=T?T.merge(ST.pts,j.pts||[]):ST.pts.concat(j.pts||[]);if(ST.pts.length)ST.since=ST.pts[ST.pts.length-1].s;
     if(!ST.src)ST.src=await source();if(!ST.src&&ST.pts.length&&!ST.calcErr)await runCalc();
@@ -127,7 +127,12 @@ async function run(id,final){if(ST.running)return;ST.running=true;
     {const l=ST.pts[ST.pts.length-1],T=root.BWTK;if(ST.src&&ST.src.kind==='calc'&&l&&T&&Date.now()-(ST.calcAt||0)>20*60000&&!(ST.ride.status==='landed'||ST.ride.status==='ended')){const x=T.crossTrack(ST.src.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt})),l.la,l.lo);if(x&&x.d>15){await runCalc(l);ST.MF=null}}}
     if(ST.src&&!ST.MF)await loadModels();else{blend();models()}
     if(ST.src||ST.calcErr){const r=await post({action:'ana',id,ana:anaOf()});if(r.ok)ST.anaAt=Date.now()}
-    await learn(final||ST.ride.status==='landed'||ST.ride.status==='ended')}
+    await learn(final||ST.ride.status==='landed'||ST.ride.status==='ended');
+    /* Nachrechnen nach dem Ende: echte Spur gegen ICON/ECMWF/GFS/Strasi, Landeort gegen Steuerplan – einmal je Fahrt; der Server schickt dann die Zusammenfassung */
+    if(final&&ST.MF&&(ST.ride.status==='ended'||ST.ride.status==='landed')&&ST.postDone!==id){const fns={};for(const k of Object.keys(ST.MF))fns[k]=fnOf(ST.MF[k]);const L=learnFrom(ST.pts,fns,ST.MF.strasi?'strasi':Object.keys(ST.MF)[0]);
+      const lp=ST.ride.landed?{la:ST.ride.landed.la,lo:ST.ride.landed.lo}:ST.pts.length?ST.pts[ST.pts.length-1]:null,land={},T=root.BWTK;for(const k of Object.keys(ST.M||{})){const e=ST.M[k].e;if(e&&!e.out&&lp&&T)land[k]=Math.round(T.distKm({la:e.lat,lo:e.lon},lp)*10)/10}
+      let best=null;if(L)for(const k of Object.keys(L.mods))if(L.mods[k].n>=5&&L.mods[k].ve!=null&&(!best||L.mods[k].ve<L.mods[best].ve))best=k;
+      const r=await post({action:'post',id,post:{ver:1,by:'gerät',n:L?L.n:0,mods:L?L.mods:{},best,bands:L?L.bands.filter(b=>b.n):[],land}});if(r&&r.ok)ST.postDone=id}}
   catch(e){}finally{ST.running=false}}
 /* Takt auf dem sendenden Gerät: erste Analyse bald nach dem Start, dann alle 3 min (lernt dabei mit); nach dem Ende einmal abschliessend */
 setInterval(()=>{const c=C(),L=c&&c.LV;if(!L||!L.ride||!ok())return;if(L.on&&(Date.now()-ST.anaAt>3*60000||ST.id!==L.ride))run(L.ride);else if(!L.on&&ST.id===L.ride&&!ST.fin){ST.fin=1;run(L.ride,true)}},30000);
@@ -138,12 +143,11 @@ function draw(){const el=$('#lv-main');if(!el)return;if(!ok()){el.innerHTML='<di
   const L=C()&&C().LV,on=!!(L&&L.on);
   const live=on?'<b>● Live: «'+esc(L.title)+'»</b>'+(L.sent?' · zuletzt angekommen '+clk(L.sent):'')+(L.q.length?' · '+L.q.length+' Punkt(e) warten':'')+(L.err?' · '+esc(L.err):''):'';
   let h='<div class="card lv-start">'+(on?'<div class="box l0">'+live+'</div><div class="row"><button type="button" id="lv-ck" class="pri">Cockpit öffnen</button><button type="button" id="lv-link">Link kopieren</button><button type="button" id="lv-end" class="sec">Fahrt beenden</button></div>'
-    :'<div class="row"><button type="button" id="lv-go" class="pri lv-go"'+(ST.starting?' disabled':'')+'>'+(ST.starting?'Warte auf GPS …':'▶ Live starten')+'</button><span class="note">Geht immer, auch ohne gespeicherte Fahrt: das Cockpit öffnet sich und sendet sofort. Ab dem ersten Punkt rechnet dein Handy die Fahrt (gespeicherte Planung oder neu) und teilt sie mit allen Zuschauern. Mit Plan geht es auch im Fahrtdetail oder in «Meine Fahrten» mit «Fahrt starten».</span></div>'+
-      '<details><summary class="note">Name, Fahrtart, Startplatz (freiwillig)</summary><div class="row"><label style="margin:0;flex:1;min-width:160px">Name<input type="text" id="lv-n" maxlength="120" placeholder="z. B. Abendfahrt"></label><label style="margin:0">Fahrtart<select id="lv-k"><option value="hot">Heissluft</option><option value="weit">Weitfahrt</option><option value="alpen">Alpenüberquerung</option><option value="eco">Eco Flight</option><option value="gas">Gasballon</option></select></label><label style="margin:0;flex:1;min-width:160px">Startplatz<input type="text" id="lv-s" maxlength="80"></label></div></details>')+
+    :'<div class="row"><button type="button" id="lv-go" class="pri lv-go" title="Live-Fahrt starten: das Cockpit öffnet sich und sendet sofort"'+(ST.starting?' disabled':'')+'>'+(ST.starting?'Warte auf GPS …':'▶ Live starten')+'</button>'+
+      '<details class="lv-opt"><summary class="note">Name, Fahrtart, Startplatz</summary><div class="row"><label style="margin:0;flex:1;min-width:160px">Name<input type="text" id="lv-n" maxlength="120"></label><label style="margin:0">Fahrtart<select id="lv-k"><option value="hot">Heissluft</option><option value="weit">Weitfahrt</option><option value="alpen">Alpenüberquerung</option><option value="eco">Eco Flight</option><option value="gas">Gasballon</option></select></label><label style="margin:0;flex:1;min-width:160px">Startplatz<input type="text" id="lv-s" maxlength="80"></label></div></details></div>')+
     (ST.smsg?'<p class="note">'+esc(ST.smsg)+'</p>':'')+'</div>';
   const src='track.html?embed=1'+(on?'#ride='+L.ride:'');
-  h+='<div class="card" id="lv-push"></div>';
-  h+='<div class="card"><h2>Fahrt verfolgen</h2><iframe id="lv-frame" title="Fahrt verfolgen" src="'+src+'" style="width:100%;height:min(1400px,85vh);border:0;border-radius:10px"></iframe><div class="note"><a href="'+src.replace('?embed=1','')+'" target="_blank" rel="noopener">Im eigenen Fenster öffnen ↗</a></div></div>';
+  h+='<div class="card"><h2>Fahrt verfolgen</h2><iframe id="lv-frame" title="Fahrt verfolgen" src="'+src+'" style="width:100%;height:min(1400px,85vh);border:0;border-radius:10px"></iframe><div class="note"><a href="'+src.replace('?embed=1','')+'" target="_blank" rel="noopener">Im eigenen Fenster öffnen ↗</a></div></div><details class="card lv-adv"><summary>Erweitert</summary><div id="lv-push"></div></details>';
   const key=on+'|'+(L&&L.ride)+'|'+ST.starting+'|'+ST.smsg;if(el.dataset.k!==key){el.dataset.k=key;el.innerHTML=h;if(PU.j)pushDraw();else pushLoad()}
   else{const b=el.querySelector('.lv-start .box');if(b&&on)b.innerHTML=live}}
 function show(){draw()}
@@ -162,19 +166,14 @@ async function pushSub(){try{if(!('serviceWorker' in navigator)||!('PushManager'
 async function pushLoad(){try{PU.j=await get('/api/track/push');PU.sub=await pushSub()}catch(e){PU.j=null}pushDraw()}
 function pushDraw(){const el=$('#lv-push');if(!el)return;const j=PU.j;if(!j||j.error){el.innerHTML='';return}
   const ios=/iPhone|iPad/.test(navigator.userAgent||''),standalone=root.matchMedia&&matchMedia('(display-mode: standalone)').matches,can='PushManager' in root&&'serviceWorker' in navigator;
-  el.innerHTML='<h2>Benachrichtigen, wenn jemand live geht</h2>'+(j.ready?'':'<div class="box l1">Push ist auf dem Server noch nicht eingerichtet (VAPID-Schlüssel fehlen).'+(j.mailReady?' Du kannst stattdessen eine E-Mail wählen.':'')+'</div>')+
-    (j.ready?'<label class="chk"><input type="checkbox" id="pu-dev"'+(PU.sub?' checked':'')+(can?'':' disabled')+'> Benachrichtigung auf diesem Gerät</label>'+(PU.sub?' <button type="button" id="pu-test" class="sec">Testnachricht</button>':''):'')+
-    (ios&&!standalone?'<p class="note">iPhone/iPad: Push geht nur, wenn Balloon Manager zum Home-Bildschirm hinzugefügt ist (Teilen › «Zum Home-Bildschirm», ab iOS 16.4) und von dort geöffnet wird.</p>':!can?'<p class="note">Dieser Browser kann keine Push-Nachrichten empfangen.</p>':'')+
-    (j.mailReady?'<label class="chk"><input type="checkbox" id="pu-mail"'+(j.mail?' checked':'')+'> Stattdessen E-Mail, wenn kein Gerät erreichbar ist</label>':'')+
-    '<h3>Wen willst du verfolgen?</h3>'+(j.people.length?j.people.map(p=>'<label class="chk"><input type="checkbox" data-pf="'+esc(p.id)+'"'+(p.follow?' checked':'')+'> '+esc(p.name)+' ist live</label>').join(''):'<p class="note">Noch keine anderen freigeschalteten Konten.</p>')+
-    '<p class="note">Einseitig: Die markierte Person erfährt nichts davon. Eine Nachricht kommt beim Start einer Fahrt (höchstens alle 30 min je Pilot), nicht beim Ende; sie enthält keine Position.</p>'+(PU.msg?'<p class="note"><b>'+esc(PU.msg)+'</b></p>':'')}
+  el.innerHTML='<b>Benachrichtigungen</b> <span class="note" title="Favoriten setzt du mit dem Stern ☆ in «Fahrt verfolgen».">ⓘ</span>'+(j.ready?'<label class="chk"><input type="checkbox" id="pu-dev"'+(PU.sub?' checked':'')+(can?'':' disabled')+'> Auf diesem Gerät</label>':'')+
+    (j.mailReady?'<label class="chk"><input type="checkbox" id="pu-mail"'+(j.mail?' checked':'')+'> E-Mail, wenn kein Gerät erreichbar ist</label>':'')+(ios&&!standalone?'<p class="note">iPhone: nur mit der App auf dem Home-Bildschirm (iOS 16.4+).</p>':'')+(PU.msg?'<p class="note">'+esc(PU.msg)+'</p>':'')}
 document.addEventListener('change',async e=>{const t=e.target;if(!t)return;
   if(t.id==='pu-dev'){try{if(t.checked){const perm=await Notification.requestPermission();if(perm!=='granted'){PU.msg='Benachrichtigungen sind im Browser nicht erlaubt.';t.checked=false;return pushDraw()}
       const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(PU.j.pub)}),r=await post2({action:'sub',sub:sub.toJSON()});PU.msg=r.ok?'Dieses Gerät wird benachrichtigt.':(r.reason||'Fehler')}
     else{const sub=await pushSub();if(sub){await post2({action:'unsub',endpoint:sub.endpoint});await sub.unsubscribe()}PU.msg='Dieses Gerät ist abgemeldet.'}}catch(err){PU.msg='Nicht möglich: '+String(err&&err.message||err)}pushLoad();return}
   if(t.id==='pu-mail'){await post2({action:'mail',on:t.checked});pushLoad();return}
-  if(t.dataset&&t.dataset.pf){const r=await post2({action:'follow',id:t.dataset.pf,on:t.checked});PU.msg=r.ok?'Gespeichert.':(r.reason||'Fehler');pushLoad()}});
-document.addEventListener('click',async e=>{if(e.target&&e.target.id==='pu-test'){const r=await post2({action:'test'});PU.msg=r.ok?'Testnachricht verschickt.':(r.reason||'Fehler');pushDraw()}});
+});
 const post2=async b=>{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json()};
 
 /* «Fahrt starten» aus «Meine Fahrten»: /#livestart=<gespeicherte Fahrt> */

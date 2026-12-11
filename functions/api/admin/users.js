@@ -1,5 +1,7 @@
-import { J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv } from '../../../lib/auth.js';
-/* Nur Admin (der Türsteher prüft): Konten mit Tarif, offene Bestellungen (Zahlung an die PayPal-Adresse), offene Passwort-Anfragen;
+import { pidxPut } from '../../../lib/track.js';
+import { sha, J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv } from '../../../lib/auth.js';
+/* Nur Admin (der Türsteher prüft). Hinweis Skalierung: die Kontenliste lädt bewusst alle Konten (nur Admin, selten) – bei vielen Tausend Konten wird sie langsam.
+    Konten mit Tarif, offene Bestellungen (Zahlung an die PayPal-Adresse), offene Passwort-Anfragen;
    Tarif von Hand setzen (auch: Bestellung nach Zahlungseingang freischalten), Passwort setzen */
 export async function onRequestGet({ env }) {
   const users = [], resets = [], orders = []; let cur;
@@ -24,7 +26,7 @@ export async function onRequestPost({ request, env }) {
   if (b.verify) { u.ver = true }
   if (b.team != null) { u.team = !!b.team; u.teamBy = 'manual'; u.teamWait = false }
   /* Fahrt verfolgen (Live-Tracking) ein-/ausschalten – nur dieser Haken gibt Zugang */
-  if (b.track != null) { u.track = !!b.track; await logEv(env, u.email, 'Fahrt verfolgen ' + (u.track ? 'freigegeben' : 'gesperrt'), 'durch Admin ' + String(request.headers.get('cf-access-authenticated-user-email') || '').slice(0, 80)) }
+  if (b.track != null) { u.track = !!b.track; await pidxPut(DB(env), sha, u, trackOf(env, u.email, u)); await logEv(env, u.email, 'Fahrt verfolgen ' + (u.track ? 'freigegeben' : 'gesperrt'), 'durch Admin ' + String(request.headers.get('cf-access-authenticated-user-email') || '').slice(0, 80)) }
   if (b.passwort != null) { if (!pwOk(b.passwort)) return J({ error: true, reason: 'Passwort mindestens 8 Zeichen' }, 400); u.pw = await hashPw(b.passwort); u.pv = (u.pv || 0) + 1 }
   await putUser(env, u); return J({ ok: true });
 }

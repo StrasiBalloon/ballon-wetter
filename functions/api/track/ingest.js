@@ -47,9 +47,10 @@ async function handle(request, env, waitUntil) {
   if (r.inAt && now - r.inAt < TK.MININT) return J({ error: true, code: 'rate', reason: 'Zu schnell – höchstens alle 4 s senden', retry: Math.ceil((TK.MININT - (now - r.inAt)) / 1000) }, 429);
   const was = r.status, o = ingest(r, raw, now);
   for (const blk of o.blocks) await putBlock(DB(env), r, blk, now);
+  const first = was === 'plan' && r.status === 'live' && !r.notified; if (first) r.notified = now;
   if (o.acc || o.blocks.length) await putRide(DB(env), r, now);
-  /* erste gültige Position: Freunde benachrichtigen (im Hintergrund, blockiert das Senden nicht) */
-  if (was === 'plan' && r.status === 'live') { const job = notifyLive(env, DB(env), r, { trackOf, pushUser, mailReady, sendMail, origin: request.url }).catch(() => null); if (waitUntil) waitUntil(job); else await job }
+  /* erste gültige Position: Favoriten benachrichtigen – genau einmal je Fahrt (Marker r.notified), im Hintergrund */
+  if (first) { const job = notifyLive(env, DB(env), r, { trackOf, pushUser, mailReady, sendMail, origin: request.url }).catch(() => null); if (waitUntil) waitUntil(job); else await job }
   return J({ ok: true, acc: o.acc, dup: o.dup, rej: o.rej, why: o.why, seq: r.seq, status: r.status });
 }
 export const onRequestPost = ({ request, env, waitUntil }) => handle(request, env, waitUntil);
