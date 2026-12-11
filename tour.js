@@ -46,7 +46,7 @@ const T={
     {t:'Alpenüberquerung',x:'Sucht Tage und Startzeiten, an denen ein Heissluftballon über die Alpen kommt – mit Fahrhöhe, Sauerstoff, Lufträumen und Landung im Süden.'},
     {s:'#a-head',t:'1 · Einstellungen',x:'Startplätze, Zeitraum, maximale Höhe und Ballon. Mailänder Lufträume und Sperrgebiete werden automatisch gemieden.'},
     {s:'#a-run',t:'2 · Rechnen',x:'Startet die Suche. Der Ladebalken oben zeigt den Fortschritt.'},
-    {s:'#a-mapcard',t:'3 · Ergebnis auf der Karte',x:'Die beste Fahrt ist hervorgehoben. Tippe eine Zeile in der Liste an, um eine andere Fahrt zu sehen.'},
+    {s:'#a-mapcard',t:'3 · Ergebnis auf der Karte',x:'Die beste Fahrt ist hervorgehoben. Tippe eine Zeile in der Liste an, um eine andere Fahrt zu sehen. Geht es knapp über die Berge oder gar nicht, zeigt die App eine Alternative mit grösserer Maximalhöhe (violett gestrichelt).'},
     {s:'#a-detail',t:'4 · Details und Beobachten',x:'Vertikalprofil, Steuerplan, Wetter unterwegs, METAR/TAF der Flugplätze, Fahrtbriefing als PDF – und «Fahrt beobachten»: alle 12 Stunden neu gerechnet, E-Mail bei Änderungen.'}],
   weit:[
     {t:'Weitfahrt',x:'Weit- und Nachtfahrten mit dem Heissluftballon: so weit wie möglich mit dem Gas an Bord, Landung vor Sonnenuntergang oder an der Küste mit Abstand.'},
