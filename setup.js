@@ -18,16 +18,15 @@ function renderSet(){
   const mixTxt=m=>Object.keys(m).filter(k=>+m[k]>0).map(k=>m[k]+'× '+esc(W.cylOf(k).n)).join(', ')||'–';
   let h=(W.thBox?W.thBox():'')+'<div class="card"><h2><span class="stn">1</span>Wolken – gilt für alle Fahrten</h2><div class="row">'+chk('cloud.on','Fahrhöhe muss wolkenfrei sein')+'</div><div class="grid2">'+
     num('cloud.cov','„In Wolken“ ab Bedeckung (%)',5)+num('cloud.thru','Durchsteigen erlaubt bis Wolkendicke (m)',50)+'</div>'+
-    '<div class="note">Fahrhöhe nur unter '+(SET.cloud.cov)+' % Bedeckung, Durchsteigen bis '+SET.cloud.thru+' m Wolkendicke.</div></div>';
+    '</div></div>';
   h+='<div class="card"><h2><span class="stn">2</span>Heissluftballon – Fahrtgrenzen</h2><div class="grid2">'+
     num('hot.res','Reserve bei der Landung (%)',5)+num('std.climb','Steigrate max. (m/s)',0.5)+num('std.sink','Sinkrate max. (m/s)',0.5)+num('far.maxAlt','Höhe max. Weit-/Nachtfahrt (MSL)',100)+num('A.ceil','Höhenlimit Alpenüberquerung (MSL)',100)+num('far.clr','Mindestabstand zum Gelände (m)',50)+num('std.shear','Windscherung max. beim Steigen/Sinken (km/h je 300 m, 0 = aus)',5)+
-    '</div><div class="note">Windscherung: Höhenwechsel nur, wenn sich der Wind zwischen alter und neuer Höhe auf keinem 300-m-Abschnitt um mehr als '+((SET.std||{}).shear||0)+' km/h ändert – also kein Sprung von 20 auf 150 km/h auf einmal (Turbulenz). Wie schnell der Wind oben ist, spielt keine Rolle. Gilt für Alpenüberquerung, Weitfahrt, Nachtfahrt, Regionen und Eco Flight.</div><div class="row" style="margin-top:6px">'+chk('hot.useFuel','Fahrzeit aus dem Gasvorrat des aktiven Ballons begrenzen')+'</div>'+
+    '</div><div class="row" style="margin-top:6px">'+chk('hot.useFuel','Fahrzeit aus dem Gasvorrat des aktiven Ballons begrenzen')+'</div>'+
     '<div class="note">Aktiver Ballon '+B0.id+' (Reiter Tragkraft): '+mixTxt(SET.lift.ball===B0.id&&SET.lift.mix||B0.cyl)+' → <b>Fahrzeit höchstens '+end.toFixed(1)+' h</b> (Reserve '+H.res+' %)'+(H.useFuel?'':' – aus')+'</div></div>';
   h+='<div class="card"><h2><span class="stn">3</span>Gasballon – Fahrtgrenzen</h2><div class="grid2">'+
     num('gas.maxFt','Höhe max. (MSL)',500)+num('gas.seaReserveH','Nach Meer noch Ballast für (h)',0.5)+num('gas.launchWind','Startwind max. (km/h)',1)+num('gas.launchGust','Startböen max. (km/h)',1)+'</div>'+
     '<div class="row" style="margin-top:8px"><b>Nicht befahren:</b>'+[['GB','Red PZ'],['BY','Belarus'],['RU','Russland (mit Kaliningrad)'],['UA','Ukraine']].map(c=>'<label><input type="checkbox" data-gforbid="'+c[0]+'"'+((G.forbid||[]).includes(c[0])?' checked':'')+'> '+c[1]+'</label>').join('')+'</div>'+
-    '<div class="note">Grobe Umrisse (± 20 km), Reglement prüfen.</div>'+
-    '<div class="note">Hülle und Ballast im Reiter Tragkraft.</div></div>';
+    '</div>';
   const PX=W.ST.proxy;
   h+='<div class="note" style="margin:0 4px 10px">Wird sofort gespeichert.</div>';
   {const P=W.ST.proxy,adm=(P&&P.admin&&P.user)||(W.inClaude&&(typeof W.inClaude==='function'?W.inClaude():W.inClaude));
@@ -48,7 +47,7 @@ function useCard(){const U=W.ST.useData,ms=U&&U.months?Object.keys(U.months).sor
   else h+='<div style="overflow-x:auto"><table><tr><th>Nutzer</th>'+(GR?'<th>Kreis</th>':'')+'<th>Open-Meteo Einheiten</th><th>Open-Meteo Abrufe</th><th>meteoblue Abrufe</th><th>Übrige Abrufe</th><th>Aus dem Speicher</th><th>Zuletzt</th></tr>'+
     rows.map(([u,r])=>'<tr><td data-noi18n>'+esc(u)+'</td>'+(GR?'<td>'+(admU.includes(u)?'Admin':GR[u]==='team'?'Team':GR[u]==='reg'?'Registriert':'–')+'</td>':'')+'<td><b>'+f0(r.omw)+'</b></td><td>'+f0(r.om)+'</td><td>'+f0(r.mb)+'</td><td>'+f0(r.x)+'</td><td>'+f0(r.hit)+'</td><td data-noi18n>'+dt(r.t)+'</td></tr>').join('')+
     '<tr><td><b>Summe</b></td>'+(GR?'<td></td>':'')+'<td><b>'+f0(sum('omw'))+'</b></td><td>'+f0(sum('om'))+'</td><td>'+f0(sum('mb'))+'</td><td>'+f0(sum('x'))+'</td><td>'+f0(sum('hit'))+'</td><td></td></tr></table></div>';
-  return h+'<div class="note">Gezählt wird, was wirklich beim Anbieter abgerufen wurde und damit dein Kontingent verbraucht. «Einheiten» ist die Schätzung nach der Open-Meteo-Zählweise (viele Punkte, Variablen oder Tage zählen mehrfach). Daten aus dem gemeinsamen Speicher kosten nichts. Zählung ab Einführung dieser Übersicht.</div></div>'}
+  return h+'</div>'}
 async function useLoad(){W.ST.useBusy=true;try{const r=await fetch('/api/use',{cache:'no-store'});const j=await r.json();W.ST.useData=j&&j.months?j:{error:true,reason:(j&&j.reason)||('HTTP '+r.status)}}catch(e){W.ST.useData={error:true,reason:'nicht erreichbar'}}W.ST.useBusy=false;renderSet()}
 async function frei(body){W.ST.freiBusy=true;try{const r=await fetch('/api/frei',body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const j=await r.json();if(j.list)W.ST.freiList=j.list;else{const m=$('#frei-msg');if(m)m.textContent=j.reason||'Fehler'}}catch(e){const m=$('#frei-msg');if(m)m.textContent='nicht erreichbar'}W.ST.freiBusy=false;renderSet()}
 function freiLoad(){frei(null)}
