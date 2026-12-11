@@ -151,10 +151,10 @@ function resHtml(st){
 }
 function overlay(st){
   const M=mapOf(st.sel);if(!M||!M.ov)return;const ov=M.ov,pts=pathOut(st),e=pts[pts.length-1],changed=changedOf(st);
-  M.setOverlay({lines:(ov.lines||[]).filter(l=>!l.ed).concat(changed?[{pts,color:'#7a3fb5',width:3,dash:[7,5],label:'angepasst',ed:1}]:[]),marks:(ov.marks||[]).filter(q=>!q.ed).concat(changed?[{lat:e.lat,lon:e.lon,label:'Landung (angepasst) '+fHM(e.t),color:'#7a3fb5',kind:'land',ed:1}]:[])},null);
+  M.setOverlay({lines:(ov.lines||[]).filter(l=>!l.ed).concat(st.mode&&st.fan?st.fan:[]).concat(changed?[{pts,color:'#7a3fb5',width:3,dash:[7,5],label:'angepasst',ed:1}]:[]),marks:(ov.marks||[]).filter(q=>!q.ed).concat(st.mode&&st.fan?st.fan.filter(l=>l.end.ext).map(l=>({lat:l.end.lat,lon:l.end.lon,label:'Landung '+(l.end.q?'hoch':'tief')+' '+fHM(l.end.t),color:'#18864b',kind:'land',ed:1})):[]).concat(changed?[{lat:e.lat,lon:e.lon,label:'Landung (angepasst) '+fHM(e.t),color:'#7a3fb5',kind:'land',ed:1}]:[])},null);
 }
 function draw(st){
-  if(!st.mode)st.cor=null;
+  if(!st.mode){st.cor=null;st.fan=null}
   const c=$('#'+st.id+'-chart'),t=$('#'+st.id+'-tab'),r=$('#'+st.id+'-res');if(!c)return;
   c.innerHTML=profile(st);if(t)t.innerHTML=tabHtml(st);if(r)r.innerHTML=resHtml(st);
   const hv=$('#'+st.id+'-hv'),dv=$('#'+st.id+'-dv');if(hv)hv.textContent=Math.round(Math.max(...st.plan.alts))+' m';if(dv)dv.textContent=hm(st.plan.alts.length*st.plan.slot);
@@ -175,6 +175,12 @@ function corridor(st,a){const n=st.plan.alts.length,sl=st.plan.slot,t0=st.plan.t
     lo.push(i<a?st.plan.alts[i]:l);hi.push(i<a?st.plan.alts[i]:Math.max(l,h))}
   return{a,lo,hi}}
 /* nach dem Loslassen: Abschnitte, die jetzt zu tief sind (die Bahn hat sich verschoben), auf die verlangte Höhe heben, bis alles fahrbar ist */
+/* Korridor auf der Karte: Bahnen für gleichmässig verteilte Höhen zwischen Untergrenze und Obergrenze ab dem Klickpunkt, gerechnet im selben Windfeld
+   (so sieht man, wohin die Fahrt je nach Höhe führt – tiefster und höchster Fall hervorgehoben) */
+function fanOf(st,a){const k=st.cor;if(!k)return[];const out=[],N=5;
+  for(let q=0;q<N;q++){const t=q/(N-1),alts=st.plan.alts.map((v,j)=>j<a?v:clamp(r50(k.lo[j]+(k.hi[j]-k.lo[j])*t),100,9000)),res=fly(st.F,Object.assign({},st.plan,{alts})),pts=res.pts.map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:p.alt})),e=pts[pts.length-1],ext=q===0||q===N-1;
+    out.push({pts,color:ext?'#18864b':'#6fbf8e',width:ext?3:1.6,dash:ext?[2,0]:[5,4],label:q===0?'tiefster Korridor':q===N-1?'höchster Korridor':'',ed:1,fan:1,end:{lat:e.lat,lon:e.lon,t:e.t,ext,q}})}
+  return out}
 function fixup(st,a){for(let k=0;k<4;k++){let ch=false;st.chk.forEach((c,i)=>{if(i>=a&&c.lv===2&&c.need!=null&&!c.air&&c.alt<c.need){const v=Math.min(7000,ceil50(c.need));if(v!==st.plan.alts[i]){st.plan.alts[i]=v;ch=true}}});if(!ch)break;recompute(st)}
   st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st)}
 function setAlts(st,fn){const a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);for(let i=a;i<=b;i++)st.plan.alts[i]=clamp(r50(fn(st.plan.alts[i])),100,9000);st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st)}
@@ -191,11 +197,11 @@ function mount(sel){
   refresh(st);
   /* Klick auf den Fahrweg in der Karte: dort beginnt die Höhenänderung, der Korridor erscheint im Vertikalprofil */
   const M0=mapOf(sel);if(M0)M0.onRouteGrab=h=>{const q=h&&h.l&&h.l.pts&&h.l.pts[h.i];if(!q||q.t==null||q.t<st.plan.t0||q.t>st.plan.t0+st.plan.alts.length*st.plan.slot+36e5)return null;
-    const i=clamp(Math.floor((q.t-st.plan.t0)/st.plan.slot),0,st.plan.alts.length-1);st.mode=true;st.from=st.to=i;st.cor=corridor(st,i);
-    const k=st.cor,base=st.plan.alts.slice(),a0=base[i],out0=st.res.out;let last=base.slice();M0.gauge={lat:q.lat,lon:q.lon,a0,lo:k.lo[i],hi:k.hi[i],cur:a0};draw(st);M0.draw();try{el.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(x){}
+    const i=clamp(Math.floor((q.t-st.plan.t0)/st.plan.slot),0,st.plan.alts.length-1);st.mode=true;st.from=st.to=i;st.cor=corridor(st,i);st.fan=fanOf(st,i);
+    const k=st.cor,base=st.plan.alts.slice(),a0=base[i],out0=st.res.out;let last=base.slice();M0.gauge={lat:q.lat,lon:q.lon,a0,lo:k.lo[i],hi:k.hi[i],cur:a0};draw(st);M0.draw();
     return{move(dy){const d=-dy*12;for(let j=i;j<base.length;j++)st.plan.alts[j]=clamp(r50(base[j]+d),k.lo[j],k.hi[j]);recompute(st);
         if(st.res.out&&!out0){st.plan.alts=last.slice();recompute(st)}else last=st.plan.alts.slice();st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st);M0.gauge.cur=st.plan.alts[i];draw(st);M0.draw()},
-      up(){fixup(st,i);st.cor=corridor(st,i);M0.gauge=null;refresh(st);M0.draw()}}};
+      up(){fixup(st,i);st.cor=corridor(st,i);st.fan=fanOf(st,i);M0.gauge=null;refresh(st);M0.draw()}}};
   let drag=null,tmr=null;const later=()=>{clearTimeout(tmr);tmr=setTimeout(()=>refresh(st),180)};
   el.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset)return;
     if(t.dataset.edh!==undefined){const C=+t.value;st.plan.alts=capPlan(st.base,C);st.cap=C;later()}
@@ -212,7 +218,7 @@ function mount(sel){
     else if(t.dataset.edapply!==undefined)apply(st)
     });
   el.addEventListener('pointerdown',e=>{const svg=e.target&&e.target.closest?e.target.closest('svg'):null,isR=!!(e.target&&e.target.dataset&&e.target.dataset.routehit!==undefined);if((!st.mode&&!isR)||!svg||!st.geo)return;const rc=rcOf(svg);if(!rc)return;const i=slotAt(st,rc,e);
-    if(isR){st.mode=true;st.from=st.to=i;st.cor=corridor(st,i);drag={rc,x0:e.clientX,y0:e.clientY,i0:i,moved:false,mode:'trace',a:i,base:st.plan.alts.slice(),z0:zAt(st,rc,e),last:st.plan.alts.slice(),out0:st.res.out};if(el.setPointerCapture&&e.pointerId!=null)try{el.setPointerCapture(e.pointerId)}catch(x){}draw(st);return}
+    if(isR){st.mode=true;st.from=st.to=i;st.cor=corridor(st,i);st.fan=fanOf(st,i);drag={rc,x0:e.clientX,y0:e.clientY,i0:i,moved:false,mode:'trace',a:i,base:st.plan.alts.slice(),z0:zAt(st,rc,e),last:st.plan.alts.slice(),out0:st.res.out};if(el.setPointerCapture&&e.pointerId!=null)try{el.setPointerCapture(e.pointerId)}catch(x){}draw(st);return}
     const inRange=i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to),group0=st.from!==st.to;
     if(e.shiftKey){st.to=Math.max(i,st.from)}else if(!(i>=Math.min(st.from,st.to)&&i<=Math.max(st.from,st.to)))st.from=st.to=i;
     const onH=!!(e.target&&e.target.dataset&&e.target.dataset.handle!==undefined);
@@ -228,7 +234,7 @@ function mount(sel){
     if(drag.group&&st.from!==st.to){const d=z-drag.z0,a=Math.min(st.from,st.to),b=Math.max(st.from,st.to);for(let i=a;i<=b;i++)st.plan.alts[i]=clamp(r50(drag.base[i]+d),100,9000);st.base=st.plan.alts.slice();st.cap=Math.max(...st.plan.alts);syncSliders(st)}
     else setAlts(st,()=>z);
     recompute(st);draw(st)});
-  const up=()=>{if(drag&&drag.mode==='trace'){if(drag.moved){fixup(st,drag.a);st.cor=corridor(st,drag.a)}refresh(st)}else if(drag&&drag.moved&&drag.mode!=='sel')refresh(st);drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  const up=()=>{if(drag&&drag.mode==='trace'){if(drag.moved){fixup(st,drag.a);st.cor=corridor(st,drag.a);st.fan=fanOf(st,drag.a)}refresh(st)}else if(drag&&drag.moved&&drag.mode!=='sel')refresh(st);drag=null};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
 }
 function apply(st){
   const r=st.r,BFx=BF(),res=st.res,pts=pathOut(st),s=stats(st),e=pts[pts.length-1],R=Object.assign({},r,{path:pts,t0:st.plan.t0,land:{lat:e.lat,lon:e.lon,t:e.t},end:{lat:e.lat,lon:e.lon,t:e.t},dflown:s.dist,dist:s.dist,dur:e.t-st.plan.t0,maxAlt:s.max,
