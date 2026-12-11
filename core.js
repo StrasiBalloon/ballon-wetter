@@ -153,7 +153,9 @@ function buildField(rows,lats,lons,pl){
    Bodennah (<300 m ü. Grund) wird geländefolgend interpoliert, ab 1500 m ü. Grund auf gleicher MSL-Höhe, dazwischen gleitend. */
 /* Mischfeld (Strasi): gewichtete Modelle, Bodenkorrektur (Faktor, Richtungsdrehung) klingt bis 600 m über Grund aus */
 function blendWind(F,lat,lon,z,t){
-  let u=0,v=0,W=0;const f=clamp(1-(z-F.elev)/600,0,1),bk=F.bucket?F.bucket(t):0;
+  let u=0,v=0,W=0,f=clamp(1-(z-F.elev)/600,0,1);const bk=F.bucket?F.bucket(t):0;
+  /* Fahrten: die Bodenkorrektur stammt von Stationen am Startort und gilt nur dort (voll bis 30 km, ausgeklungen bei 60 km) */
+  if(f>0&&F.near)f*=clamp(1-(dist(lat,lon,F.near.lat,F.near.lon)-30)/30,0,1);
   for(const p of F.blend){if(t<p.F.tv0-3600000||t>p.F.tv1+3600000)continue;const w=windF(p.F,lat,lon,z,t);let a=w[0],b=w[1];
     if(f>0&&p.corr){const cb=p.corr.b[bk],k=1+(cb.k-1)*f,sp=Math.hypot(a,b)*k,th=Math.atan2(a,b)+cb.dd*f*R;a=sp*Math.sin(th);b=sp*Math.cos(th)}
     u+=p.share*a;v+=p.share*b;W+=p.share}

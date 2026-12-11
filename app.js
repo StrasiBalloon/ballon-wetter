@@ -665,16 +665,13 @@ function applyStrasi(){
     if(X.ens)raw.t.forEach((t,i)=>{const e=X.ens.byT.get(t);if(e){if(e.g75!=null&&e.g75>h.wind_gusts_10m[i])h.wind_gusts_10m[i]=e.g75;if(e.w75!=null&&e.w75>h.wind_speed_10m[i])h.wind_speed_10m[i]=e.w75}});
     return Object.assign({},raw,{h,_raw:raw,strasi:true,ens:X.ens})});
 }
-async function runStrasi(){
-  const S0=siteOf(Q.site);if(!S0||ST.strasiBusy)return;const SM=window.Strasi;
-  ST.strasiBusy=true;ST.strasi[S0.id]={msg:'Lade Messstationen …'};renderStrasi();
-  try{
+/* Training an den Messstationen um einen Ort (Region und Startorte der Fahrten): liefert Modelle mit Gewicht (share) und Bodenkorrektur (corr) */
+async function strasiFit(S0,elev,say){const SM=window.Strasi;say=say||(()=>{});
     if(!ST.stn)await loadStations(true);if(!ST.stn)throw{message:'Messstationen nicht verfügbar'+(ST.stnErr?': '+ST.stnErr:'')};
-    const Sr=(S1(S0.id)||{})._raw||S1(S0.id),elev=Sr?Sr.elev:(S0.elev0||500);
     const near=ST.stn.map(s=>({s,d:B.dist(S0.lat,S0.lon,s.lat,s.lon)})).filter(x=>x.d<=45&&x.s.wind_mean!=null&&Math.abs((x.s.height||elev)-elev)<=500).sort((a,b)=>a.d-b.d).slice(0,4);
     if(!near.length)throw{message:'keine passende Messstation im Umkreis von 45 km (Höhe ±500 m)'};
     const now=Date.now(),from=Math.floor(now/1000-3.3*86400);
-    ST.strasi[S0.id].msg='Lade Messreihen von '+near.length+' Stationen und die Modellwerte der letzten 3 Tage …';renderStrasi();
+    say('Lade Messreihen von '+near.length+' Stationen und die Modellwerte der letzten 3 Tage …');
     const pts=near.map(x=>[x.s.lat,x.s.lon]).concat([[S0.lat,S0.lon]]);
     const url='https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>(+p[0]).toFixed(4)).join(','),longitude:pts.map(p=>(+p[1]).toFixed(4)).join(','),hourly:SM.VARS.join(','),models:SM.MODS.map(m=>m[0]).join(','),past_days:3,forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'});
     const [omj,series]=await Promise.all([om(url),Promise.all(near.map(x=>qGen(()=>scrape('https://ballonfrieden.ch/wetterstationen/api.php?a=series&s='+encodeURIComponent(x.s.abbr)+'&from='+from,600000,'Messreihe einer Wetterstation für ein Ballonfahrt-Planungstool lesen')).then(p=>{const j=(function f(v,d){d=d||0;if(d>12||v==null)return null;if(typeof v==='string'){const i=v.indexOf('{'),e=v.lastIndexOf('}');if(i<0||e<i)return null;try{return f(JSON.parse(v.slice(i,e+1)),d+1)}catch(_){return null}}if(Array.isArray(v)){for(const y of v){const r=f(y,d+1);if(r)return r}return null}if(typeof v==='object'){if(Array.isArray(v.rows)&&Array.isArray(v.columns))return v;for(const k of Object.keys(v)){const r=f(v[k],d+1);if(r)return r}}return null})(p);return j})))]);
@@ -683,7 +680,23 @@ async function runStrasi(){
     if(!stations.length)throw{message:'keine Messreihen erhalten'};
     const out=SM.build(stations,{lat:S0.lat,lon:S0.lon,elev},SM.modelSeries(locs[locs.length-1]),now,B.dist);
     if(!out.mods.length)throw{message:'zu wenige gemeinsame Daten von Messung und Modell'};
-    out.key=S0.id+S0.lat+S0.lon;out.at=now;out.nSt=stations.length;
+    out.at=now;out.nSt=stations.length;out.stn=stations.map(x=>x.st.name||x.st.abbr);return out}
+/* Strasi für einen beliebigen Startort (Alpen, Weitfahrt, Eco Flight, Gasballon). Ohne Messstation in der Nähe: Modelle gleich gewichtet, ohne Bodenkorrektur. */
+ST.strasiR={};
+function strasiSite(P){const key=(+P.lat).toFixed(2)+','+(+P.lon).toFixed(2),c=ST.strasiR[key],now=Date.now();if(c&&now-c.at<3*3600000)return c.p;
+  const p=(async()=>{const SM=window.Strasi;
+    try{for(const id of Object.keys(ST.strasi)){const X=ST.strasi[id],s=siteOf(id);if(X&&X.mods&&X.mods.length&&s&&now-(X.at||0)<6*3600000&&B.dist(P.lat,P.lon,s.lat,s.lon)<3)return{mods:X.mods,nSt:X.nSt||0,at:X.at,from:s.n}}}catch(e){}
+    try{const o=await strasiFit({lat:+P.lat,lon:+P.lon},P.elev!=null?P.elev:500);if(!o.mods.length)throw{message:'zu wenige gemeinsame Daten von Messung und Modell'};return{mods:o.mods,nSt:o.nSt,at:o.at,stn:o.stn}}
+    catch(e){return{mods:SM.MODS.map(m=>({id:m[0],name:m[1],share:1/SM.MODS.length,corr:null})),nSt:0,at:now,why:String((e&&e.message)||e).replace('Fehler beim Laden: ','')}}})();
+  ST.strasiR[key]={at:now,p};return p}
+async function runStrasi(){
+  const S0=siteOf(Q.site);if(!S0||ST.strasiBusy)return;const SM=window.Strasi;
+  ST.strasiBusy=true;ST.strasi[S0.id]={msg:'Lade Messstationen …'};renderStrasi();
+  try{
+    const Sr=(S1(S0.id)||{})._raw||S1(S0.id),elev=Sr?Sr.elev:(S0.elev0||500);
+    const out=await strasiFit(S0,elev,m=>{ST.strasi[S0.id].msg=m;renderStrasi()});
+    if(!out.mods.length)throw{message:'zu wenige gemeinsame Daten von Messung und Modell'};
+    out.key=S0.id+S0.lat+S0.lon;
     /* Ensemble (ICON, 40 Läufe): Streuung und Risiko; mit der ICON-EU-Korrektur der Stationen korrigiert */
     try{ST.strasi[S0.id]={msg:'Lade Ensemble (40 Läufe) …'};renderStrasi();
       const ej=await om('https://ensemble-api.open-meteo.com/v1/ensemble?'+B.qs({latitude:S0.lat,longitude:S0.lon,hourly:'wind_speed_10m,wind_gusts_10m,wind_direction_10m,temperature_2m,dew_point_2m',models:'icon_seamless',forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'}));
@@ -1029,7 +1042,7 @@ async function dataStatus(){let ov=$('#dstat');if(!ov){ov=document.createElement
     '<style>.dsl{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;margin-top:8px}.dsc{padding:10px 12px;border-radius:12px;background:rgba(127,142,163,.10)}.dsh{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.dsh b{font-size:16px}.dsh small{opacity:.7}.dsr{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0}.dsr span{opacity:.7}.dsr b{text-align:right}.dsb{height:6px;border-radius:9px;background:rgba(127,142,163,.25);overflow:hidden;margin:4px 0}.dsb i{display:block;height:100%}.dotg{display:inline-block;width:12px;height:12px;border-radius:50%;background:#aab4c0}</style>';
   if($('#dstat')){ov.innerHTML=h;bind()}}
 document.addEventListener('click',e=>{const a=e.target&&e.target.closest&&e.target.closest('#ds-open');if(a){e.preventDefault();dataStatus()}});
-window.BW={dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d)=>P.when!=='day'||d===(+P.dayOff||0),omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d)=>P.when!=='day'||d===(+P.dayOff||0),omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});

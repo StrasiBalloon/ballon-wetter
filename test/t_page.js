@@ -122,8 +122,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   ok(A.res.every(r=>r.t0>=globalThis.B.sunTimes(r.t0,r.site.lat,r.site.lon).rise),'kein Start vor Sonnenaufgang');
   ok(A.res.filter(r=>r.ok).every(r=>r.end.t<=r.sunSet-30*60000&&r.dur<=6*3600e3+1),'alle Landungen ≥30 min vor SU und ≤6 h');
   ok(/Bestes Fenster|Kein Fenster/.test($('#a-head').innerHTML)&&/GPX speichern/.test($('#a-foot').innerHTML),'Alpen-Tab: Urteil, GPX-Knopf (Höhenprofil jetzt im Vertikalprofil des Details)');
-  ok(W.mapA.ov.lines.length===1&&W.mapA.ov.marks.length===2,'Alpenkarte: Fahrweg + Start/Landung');
-  ok(/Nebel &amp; Hochnebel/.test($('#a-rest').innerHTML)&&/Wind &amp; Wolken über Hasle/.test($('#a-rest').innerHTML)&&/Lufträume in der Berechnung/.test($('#a-rest').innerHTML),'Alpen: Nebelübersicht, Höhenwind, Luftraum-Einstellungen');
+  ok(W.mapA.ov.lines.filter(l=>!l.rob).length===1&&W.mapA.ov.marks.filter(m=>!m.rob).length===2,'Alpenkarte: Fahrweg + Start/Landung (dazu gestrichelt Strasi und Modelle)');
+  ok(/Nebel &amp; Hochnebel/.test($('#a-rest').innerHTML)&&/Wind &amp; Wolken über [^<]+ bis 6000 m/.test($('#a-rest').innerHTML)&&/Lufträume in der Berechnung/.test($('#a-rest').innerHTML),'Alpen: Nebelübersicht, Höhenwind, Luftraum-Einstellungen');
   $('#t-alpen').fire('click',{target:{id:'a-gpx',closest:()=>null}});await wait(100);ok(globalThis._saved&&/\.gpx$/.test(globalThis._saved.filename)&&globalThis._saved.data.size>500,'GPX über downloads gespeichert: '+(globalThis._saved&&globalThis._saved.filename));
   $('#t-alpen').fire('change',{target:{dataset:{p:'maxH'},value:'3'}});ok(W.SET.A.maxH===3,'Parameter änderbar');
   tabs[1].onclick();tabs[2].onclick();{const ih=$('#info-main').innerHTML;ok(/Nicht zur alleinigen Flugplanung/.test(ih)&&/CC BY-NC/.test(ih)&&/Kartenkacheln/.test(ih),'Tab Annahmen & Grenzen')}
@@ -335,7 +335,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const pb=document.querySelector('#printbox').innerHTML;ok(/Fahrtbriefing/.test(pb)&&/Steuerplan/.test(pb)&&!/<button/.test(pb)&&globalThis.PRINTED===1,'Briefing: ohne PDF-Bibliothek Druckansicht ohne Knöpfe');
    /* Robustheit über Modelle */
    const wr=(F.FG.weit.res||[]).find(F.goodR);if(wr){F.routeDetail(F.asRoute(wr,'T-rob-'+Date.now()),'#w-detail');await wait(2500);const c0=calls.length;await F.robust('#w-detail');const rb=document.querySelector('#rob-w-detail').innerHTML;
-     ok(/Steuerplan in anderen Modellen/.test(rb)&&/von 3/.test(rb)&&!/NaN|undefined/.test(rb)&&calls.slice(c0).some(u=>/models=ecmwf_ifs025/.test(u)),'Robustheit: Steuerplan in ICON/ECMWF/GFS nachgefahren ('+(calls.length-c0)+' Abrufe)')}
+     ok(/Steuerplan in anderen Modellen/.test(rb)&&/von 3/.test(rb)&&!/NaN|undefined/.test(rb)&&calls.some(u=>/models=ecmwf_ifs025/.test(u)),'Robustheit: Steuerplan in ICON/ECMWF/GFS nachgefahren, läuft automatisch mit');
+     ok(/<b>Strasi-Modell:<\/b>/.test(rb)&&/Gewichte: ICON \d+ %, ECMWF \d+ %, GFS \d+ %/.test(rb)&&/Strasi<\/b>/.test(rb),'Strasi-Modell rechnet bei der Fahrt automatisch mit (Gewichte, Landeort, Zeile in der Tabelle)')}
    /* Neuplanung in der Luft (Gas) */
    P.rpMount();document.querySelector('#rp-pos-gas').value='51.0, 9.0';document.querySelector('#rp-alt-gas').value='1500';document.querySelector('#rp-bal-gas').value='300';document.querySelector('#rp-h-gas').value='24';
    ok(/Gasballon/.test(P.rpHtml('gas'))&&/Heissluft/.test(P.rpHtml('hot'))&&/rp-bal-gas/.test(P.rpHtml('gas'))&&/rp-fuel-hot/.test(P.rpHtml('hot'))&&!/<select/.test(P.rpHtml('gas')),'Neuplanung: Gasballon-Reiter rechnet mit dem gewählten Gasballon, Weitfahrt mit dem gewählten Heissluftballon');

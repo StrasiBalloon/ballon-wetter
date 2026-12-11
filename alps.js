@@ -232,10 +232,14 @@ function render(){
   const F=A.grid[A.gk],HP=ST.prof.hasle;
   if(F&&F.tv0!==Infinity){
     const t1=Math.ceil(Math.max(Date.now(),F.tv0)/3600000/3)*3*3600000,cols=[];for(let t=t1;t<=F.tv1&&cols.length<18;t+=3*3600000)cols.push({l:W.fT(t,{weekday:'short'})+' '+W.fT(t,{hour:'2-digit'}),t,sel:r&&Math.abs(t-r.t0)<5400000});
-    const ok=HP&&HP.t,ix=t=>clamp(Math.round((t-HP.t[0])/3600000),0,HP.t.length-1),g=k=>t=>ok&&HP.h[k]&&t<=HP.t[HP.t.length-1]?HP.h[k][ix(t)]:null;
-    rest+='<details class="card" data-open="airA"'+(ST.open.airA?' open':'')+'><summary>Wind &amp; Wolken über Hasle bis 6000 m</summary>'+W.airTable({cols,rows:[6000,5500,5000,4500,4000,3500,3000,2500,2000,1500,1000].map(z=>({l:z+' m',z})).concat([{l:'Boden 569 m',z:580}]),
-      wind:(z,t)=>B.windF(F,HASLE.lat,HASLE.lon,z,t),cloud:ok?(z,t)=>t<=HP.t[HP.t.length-1]?B.cloudS(HP,t,z):0:null,frz:g('freezing_level_height'),
-      top:[{l:'Nullgradgrenze',fn:g('freezing_level_height'),fmt:v=>Math.round(v/10)*10+' m'},{l:'Wolken hoch',fn:g('cloud_cover_high')},{l:'Wolken mittel',fn:g('cloud_cover_mid')},{l:'Wolken tief',fn:g('cloud_cover_low')}]})+'</details>';
+    /* gilt für den Startplatz der gewählten Fahrt (sonst den ersten gewählten Startplatz); nur über Hasle gibt es zusätzlich das Punktprofil */
+    const S=(r&&r.site)||allS().find(x=>(P.sites||[]).includes(x.id))||{n:'Hasle',lat:HASLE.lat,lon:HASLE.lon,elev0:569},isH=B.dist(S.lat,S.lon,HASLE.lat,HASLE.lon)<3;
+    const el=Math.round(isH?569:(S.elev0!=null?S.elev0:(B.elev(S.lat,S.lon,false)||500))),ok=isH&&HP&&HP.t,ix=t=>clamp(Math.round((t-HP.t[0])/3600000),0,HP.t.length-1),g=k=>t=>ok&&HP.h[k]&&t<=HP.t[HP.t.length-1]?HP.h[k][ix(t)]:null;
+    const frzF=F.tt?t=>{let p=null;for(let z=el;z<=6500;z+=100){const T=B.tempF(F,S.lat,S.lon,z,t);if(T==null||T!==T)continue;if(T<=0)return p==null?z:Math.round(p.z+(z-p.z)*p.T/(p.T-T));p={z,T}}return null}:null;
+    const frz=ok?g('freezing_level_height'):frzF,nm=String(S.n||'Startplatz').split(' (')[0];
+    rest+='<details class="card" data-open="airA"'+(ST.open.airA?' open':'')+'><summary>Wind &amp; Wolken über '+esc(nm)+' bis 6000 m</summary>'+W.airTable({cols,rows:[6000,5500,5000,4500,4000,3500,3000,2500,2000,1500,1000].filter(z=>z>=el+150).map(z=>({l:z+' m',z})).concat([{l:'Boden '+el+' m',z:el+10}]),
+      wind:(z,t)=>B.windF(F,S.lat,S.lon,z,t),cloud:ok?(z,t)=>t<=HP.t[HP.t.length-1]?B.cloudS(HP,t,z):0:F.cl?(z,t)=>B.cloudF(F,S.lat,S.lon,z,t):null,frz,
+      top:ok?[{l:'Nullgradgrenze',fn:g('freezing_level_height'),fmt:v=>Math.round(v/10)*10+' m'},{l:'Wolken hoch',fn:g('cloud_cover_high')},{l:'Wolken mittel',fn:g('cloud_cover_mid')},{l:'Wolken tief',fn:g('cloud_cover_low')}]:frz?[{l:'Nullgradgrenze',fn:frz,fmt:v=>Math.round(v/10)*10+' m'}]:[]})+'</details>';
   }
   const air=ST.air,cnt={};if(air)air.zones.forEach(z=>cnt[z.k]=(cnt[z.k]||0)+1);
   rest+='<details class="card" data-open="cat"'+(ST.open.cat?' open':'')+'><summary>Lufträume in der Berechnung</summary>'+(air?'<div class="note">openAIP, Stand '+esc(air.stand)+'.</div><div class="tw"><table><tr><th>Kategorie</th><th>Zonen</th><th>Wirkung</th></tr>'+
