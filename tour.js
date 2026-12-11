@@ -37,11 +37,13 @@ const T={
     {s:'#r-map',t:'3 · Karte',x:'Ziehen verschiebt, + / − zoomt. Fährst du über einen Fahrweg, siehst du Zeit und Höhe; ein Klick hält den Punkt fest und zeigt Lufträume und Gelände.'},
     {s:'#r-atm',t:'Thermik & Gewitter',x:'Wann beginnt die Thermik? Bis dann muss eine Morgenfahrt fertig sein. Dazu Gewitterwahrscheinlichkeit, Quellwolken und Nullgradgrenze (meteoblue).'}],
   wetter:[
-    {t:'Wetterkarte',x:'Grosswetterlage und Wind in vier Höhen, 72 Stunden zum Abspielen. Startet mit rund 200 km um deinen Startplatz.'},
+    {t:'Wetterkarte',x:'Wind in Bewegung vom Boden bis FL200, Isobaren, Wolken und Regen – 72 Stunden zum Abspielen, mit mehreren Wettermodellen. Startet mit rund 200 km um deinen Startplatz.'},
+    {s:'#x-model',t:'Modell',x:'Auto nimmt je Ort das beste Modell. Gelistet sind nur Modelle, die den ganzen Ausschnitt abdecken (ICON-D2, AROME, ICON-EU, ECMWF, GFS …). Unten links auf der Karte steht, welches Modell und welcher Lauf gerade gilt.'},
+    {s:'#x-lev',t:'Höhe',x:'GND bis FL200 in 1000-ft-Schritten: mit − und + oder direkt wählen. Bis 6000 ft Höhe über Meer, ab 7000 ft Flugfläche. «＋ vergleichen» behält bis zu drei Höhen für die Werte am Punkt. Mit einer eingeblendeten Fahrt folgt die Höhe der Fahrhöhe.'},
+    {s:'#x-route',t:'Fahrt einblenden',x:'Eine gerechnete Fahrt oder eine aus «Meine Fahrten» (Archiv, beobachtet, eigene Live-Spur). Der Ballon läuft mit der Zeit mit. Liegt die Fahrt ausserhalb der 72 h, siehst du nur die Linie.'},
+    {s:'.wxlay2',t:'Ebenen',x:'Strömung, Windpfeile, Böen, Isobaren, Wolken nach Stockwerk, Regen, Radar, Nebel, Gewitter, Temperatur. Kombinierbar: eine Farbfläche (gestrichelter Rand) plus beliebig Linien und Symbole; die Deckkraft stellst du mit dem Regler ein.'},
     {s:'#x-play',t:'Abspielen',x:'Lässt die Stunden laufen. Mit «◀ 1 h» und «1 h ▶» gehst du schrittweise, der Schieber darunter springt direkt zu einer Stunde.'},
-    {s:'#x-lev',t:'Höhe',x:'Boden, 1500 m, 3000 m oder 5500 m. Mit einer eingeblendeten Fahrt folgt die Höhe automatisch der Fahrhöhe.'},
-    {s:'#x-map .vm-layb',t:'Ebenen',x:'Windpfeile, Böen, Isobaren, Wolken nach Stockwerk, Regen, Radar – alles einzeln ein- und ausschaltbar. Jede Ebene ist kurz erklärt.'},
-    {s:'#x-map',t:'Punkt antippen',x:'Ein Klick in die Karte zeigt die Werte an diesem Ort für die gewählte Stunde. Die Fähnchen sind Messstationen mit dem Wind von jetzt.'},
+    {s:'#x-map',t:'Werte am Punkt',x:'Maus über die Karte, am Handy antippen: Wind in den gewählten Höhen in km/h und kt, Richtung in Grad und Himmelsrichtung, Böen am Boden, dazu Stunde und Modell.'},
     {s:'#r-stn',t:'Messwerte jetzt',x:'Gemessener Wind der Stationen um deinen Startplatz – der Abgleich zwischen Prognose und Wirklichkeit vor dem Start. Ampel nach deinen Grenzwerten.'}],
   alpen:[
     {t:'Alpenüberquerung',x:'Sucht Tage und Startzeiten, an denen ein Heissluftballon über die Alpen kommt – mit Fahrhöhe, Sauerstoff, Lufträumen und Landung im Süden.'},
