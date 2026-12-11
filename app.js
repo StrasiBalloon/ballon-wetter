@@ -927,7 +927,7 @@ const THI={wind:'<g fill="none" stroke="currentColor" stroke-width="2" stroke-li
 const THR=[['wind','Bodenwind','km/h','wGo','wNo'],['gust','Böen','km/h','gGo','gNo'],['rain','Niederschlag','mm in 3 h','pGo','pNo'],['vis','Sicht','km','visGo','visNo',1],['cape','Gewitterneigung (CAPE)','J/kg','capeGo','capeNo'],['fog','Nebel: Taupunktabstand','°C',null,'spread',1,'gelb unter'],
   ['climb','Berg: nötiges Steigen','m/s','mRateGo','mRateNo'],['wind','Berg: Höhenwind 3000 m','km/h','mHiGo','mHiNo'],['dir','Berg: Richtung ausserhalb des Sektors','°',null,'mOut'],['mtn','Berg: Überhöhung über Gelände','m',null,'mClr',0,'Abstand']];
 function thBox(){const th=SET.th,ic=k=>'<svg class="thi" viewBox="0 0 24 24" aria-hidden="true">'+THI[k]+'</svg>',inp=(k,cls,lab)=>k?'<label class="thv '+cls+'"><span>'+lab+'</span><input type="number" step="any" inputmode="decimal" data-th="'+k+'" value="'+th[k]+'"></label>':'<span class="thv"></span>';
-  let h='<div class="card" id="s-th"><h2>Wetter-Ampel – deine Grenzwerte</h2><div class="note">Links: bis hier ist es grün. Rechts: ab hier ist es rot. Dazwischen gelb. Gilt für alle Reiter. Symbole nach ICAO.</div><div class="thl">'+
+  let h='<div class="card" id="s-th"><h2>Wetter-Ampel – deine Grenzwerte</h2><div class="thl">'+
     THR.map(r=>'<div class="thr">'+ic(r[0])+'<div class="thn"><b>'+r[1]+'</b><small>'+r[2]+'</small></div>'+inp(r[3],'g',r[5]?'grün ab':'grün bis')+inp(r[4],r[6]?'y':'r',r[6]||(r[5]?'rot unter':'rot ab'))+'</div>').join('')+'</div>'+
     '<div class="row" style="margin-top:8px"><button data-reset="th">Auf Standard zurücksetzen</button></div>'+
     '<details class="more" data-open="thx"'+(ST.open.thx?' open':'')+'><summary>Weitere Einstellungen: Bergstartplätze, Waldhaus, Karte</summary>'+

@@ -62,5 +62,15 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.da
   if(o.when==='day')o.days=(+o.dayOff||0)+1;else o.days=+o.daysN||3;if(a[0]==='eco')o.mode='days';
   W.saveSet();rerender()});
 setTimeout(rerender,0);
-window.BWSTEP={load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
+/* Schrittleisten im Kopf jedes Reiters: ein Tipp springt zum Abschnitt (data-go: Selektor oder text:Überschrift, Ausweichziele mit |).
+   Ist ein Ziel (noch) nicht sichtbar, z. B. das Ergebnis vor dem Rechnen, gilt das nächste Ausweichziel; sonst der Kopf des Reiters. */
+function stepTarget(sec,go){const vis=el=>el&&!el.hidden&&el.getClientRects&&el.getClientRects().length>0&&!(el.innerHTML!==undefined&&el.children&&el.children.length===0&&!el.textContent.trim()&&el.tagName!=='BUTTON');
+  for(const g of String(go||'').split('|')){let el=null;if(g.startsWith('text:')){const q=g.slice(5).toLowerCase();el=[...sec.querySelectorAll('h2,h3,summary,legend')].find(h=>vis(h)&&h.textContent.toLowerCase().includes(q));if(el)el=el.closest('.card,details')||el}
+    else try{el=sec.querySelector(g)||document.querySelector(g)}catch(e){el=null}if(vis(el))return el}
+  return sec.querySelector('.phead')}
+function stepGo(b){const sec=b.closest('section')||document;const el=stepTarget(sec,b.dataset.go);if(!el)return;try{el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})}catch(e){}
+  const f=el.matches&&el.matches('button,a,input,select,summary')?el:el.querySelector&&el.querySelector('button,a,input,select,summary');if(!el.hasAttribute('tabindex')&&!f)el.setAttribute('tabindex','-1');setTimeout(()=>{try{(f||el).focus({preventScroll:true})}catch(e){}},350);
+  const ol=b.closest('.psteps');if(ol)ol.querySelectorAll('li').forEach(li=>li.classList.toggle('on',li.contains(b)))}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('.pstep');if(b){e.preventDefault();stepGo(b)}});
+window.BWSTEP={stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
 })();
