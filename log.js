@@ -22,9 +22,10 @@ function render(){const el=$('#log-main');if(!el)return;
   for(const e of E){const d=e.t.slice(0,10);if(d!==cur){if(cur)h+='</ul>';cur=d;h+='<h3 class="logday">'+fd(e.t)+'</h3><ul class="loglist">'}
     h+='<li><span class="logt">'+e.t.slice(11,16)+'</span>'+(e.v?'<span class="logv">v'+esc(e.v)+'</span>':'')+'<span class="logm">'+hl(e.m,hq)+(e.b?'<span class="logb">'+hl(e.b,hq).replace(/\n/g,'<br>')+'</span>':'')+'</span></li>'}
   box.innerHTML=E.length?h+'</ul>':'<div class="note">Nichts gefunden.</div>'}
-async function showTab(){const b=document.querySelector('[data-tab="log"]');if(!b)return;let ok=!!(window.claude&&window.claude.use);
+/* Abschnitt «Log» unter Einstellungen – nur für den Admin sichtbar; lädt beim Aufklappen */
+async function showTab(){const b=$('#set-log');if(!b)return;let ok=!!(window.claude&&window.claude.use);
   if(!ok)try{const P=await W.proxyOK();ok=!!(P&&P.admin&&P.user)}catch(e){}
-  b.hidden=!ok;if(!ok){const s=$('#t-log');if(s)s.hidden=true;if(location.hash==='#log')location.hash='#region'}}
+  b.hidden=!ok;if(!ok)b.open=false;else if(!b.dataset.bound){b.dataset.bound='1';b.addEventListener('toggle',()=>{if(b.open)render()})}}
 function boot(){showTab()}
 window.BWLOG={L,render,load,showTab};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);

@@ -11,7 +11,7 @@ function El(id){const e={id,_h:{},dataset:{},style:{},hidden:false,_html:'',text
   addEventListener(t,f){(e._h[t]=e._h[t]||[]).push(f)},querySelector(s){return s==='canvas'?(e._cv=e._cv||Object.assign(El('canvas'),{getContext:()=>e._ctx||(e._ctx=ctx()),width:0,height:0,setPointerCapture(){}})):(e._sub=e._sub||{})[s]||(e._sub[s]=El(s))},
   querySelectorAll(){return[]},getBoundingClientRect:()=>({width:900,height:560,left:0,top:0}),after(){},scrollIntoView(){},closest(){return null},offsetParent:{},
   fire(t,ev){(e._h[t]||[]).forEach(f=>f(ev))}};return e}
-const els={},tabs=['region','wetter','alpen','annahmen'].map(t=>Object.assign(El('tab'),{dataset:{tab:t}}));
+const els={},tabs=['region','wetter','alpen','setup'].map(t=>Object.assign(El('tab'),{dataset:{tab:t}}));
 globalThis.window=globalThis;
 globalThis.document={readyState:'complete',querySelector:s=>els[s]||(els[s]=El(s)),querySelectorAll:s=>s==='#tabs button'?tabs:[],createElement:t=>t==='canvas'?Object.assign(El('c'),{getContext:()=>ctx(),width:0,height:0}):El(t),addEventListener(){}};
 globalThis.requestAnimationFrame=f=>setTimeout(()=>{drawOps++;f()},0);globalThis.matchMedia=()=>({matches:false,addEventListener(){}});globalThis.devicePixelRatio=1;

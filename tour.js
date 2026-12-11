@@ -22,7 +22,7 @@ const T={
     {t:'Geschafft!',x:'Das war deine erste Fahrt. Für längere Fahrten gibt es die Reiter Weitfahrt, Alpenüberquerung, Eco Flight und Gasballon – dort kannst du eine Fahrt auch «beobachten» lassen. Jeder Reiter hat oben ein «?» mit seiner eigenen Tour.'}],
   app:[
     {t:'Willkommen bei Balloon Manager',x:'Diese kurze Tour zeigt dir, wo du was findest. Du kannst sie jederzeit über das «?» oben in jedem Reiter oder über «Tutorial» im Benutzer-Menü wieder starten.'},
-    {s:'#tabs',t:'Reiter',x:'Jeder Reiter ist ein Werkzeug: Region (Fahrt am Startplatz), Wetterkarte, Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon, Nachrechnen, Tragkraft und Einstellungen. Ein Schloss heisst: im Tarif nicht enthalten.'},
+    {s:'#tabs',t:'Reiter',x:'Jeder Reiter ist ein Werkzeug: Region (Fahrt am Startplatz), Wetterkarte, Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon, Nachrechnen, Tragkraft und Einstellungen (mit «Annahmen & Grenzen»). Ein Schloss heisst: im Tarif nicht enthalten.'},
     {s:'#net',t:'Ladebalken',x:'Hier fährt ein Ballon, solange Daten geladen oder Fahrten gerechnet werden. Ist er am Ziel, ist alles da.'},
     {s:'#acct',t:'Dein Konto',x:'Über dein Icon erreichst du Profil, Meine Fahrten, Problem melden und Abmelden. Im Profil schaltest du auch die E-Mail-Benachrichtigungen ein oder aus.'},
     {s:'#lang',t:'Sprache',x:'Die App spricht Deutsch, Englisch und weitere Sprachen. «Auto» nimmt die Sprache deines Geräts.'},
@@ -88,7 +88,9 @@ const T={
   setup:[
     {t:'Einstellungen',x:'Hier legst du fest, was für dich fahrbar ist. Alle Ampeln der App richten sich danach.'},
     {s:'#s-main .card',t:'Grenzwerte',x:'Wind, Böen, Sicht, Spread und Wolken – mit Symbolen. Grün = gut, gelb = mit Vorbehalt, rot = nicht fahren.'},
-    {s:'#s-main',t:'Ballone und Quellen',x:'Deine Ballone mit Gewichten, Wettermodelle und Datenquellen.'}]
+    {s:'#s-main',t:'Ballone und Quellen',x:'Deine Ballone mit Gewichten, Wettermodelle und Datenquellen.'},
+    {s:'#annahmen',t:'Annahmen & Grenzen',x:'Aufklappen: was das Tool annimmt (Modelle, Gelände, Lufträume, Fahrphysik) und wo seine Grenzen liegen. Es ist eine Planungshilfe – die Entscheidung liegt beim Piloten.'},
+    {s:'#set-log',t:'Log (nur Admin)',x:'Aufklappen: Änderungsprotokoll der App, durchsuchbar. Nur für den Admin sichtbar.'}]
 };
 const NAME={start:'Erste Fahrt',app:'Überblick',region:'Region',wetter:'Wetterkarte',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',live:'Live-Cockpit',setup:'Einstellungen'};
 const LS={get(){try{return JSON.parse(localStorage.getItem('bwTour')||'{}')||{}}catch(e){return{}}},set(o){try{localStorage.setItem('bwTour',JSON.stringify(o))}catch(e){}}};

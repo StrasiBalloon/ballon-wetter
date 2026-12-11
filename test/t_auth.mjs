@@ -67,7 +67,7 @@ if(0)r=await mw.onRequest({request:rq('/api/auth/register',{h:{'cf-access-authen
 x=await route('/api/admin/users',{cookie:ca,body:{email:'pilot@example.org',plan:'pro',days:30}});ok((await x.r.json()).ok,'Admin setzt Tarif Pro');
 x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&!j.trial&&j.tabs.includes('wetter')&&j.tabs.includes('weit')&&j.tabs.includes('nach')&&!j.tabs.includes('alpen')&&!j.tabs.includes('gas')&&Math.round((j.until-Date.now())/864e5)===30,'Pro: Wetterkarte, Weit- und Nachtfahrt frei; Alpen und Gas nicht; 30 Tage ab heute');
 const u=JSON.parse(store.get('u:pilot@example.org'));u.until=Date.now()-1000;store.set('u:pilot@example.org',JSON.stringify(u));
-x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='std'&&j.tabs.join()==='region,lift,setup,annahmen','nach Ablauf zurück auf Standard (Region, Tragkraft)');
+x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='std'&&j.tabs.join()==='region,lift,setup','nach Ablauf zurück auf Standard (Region, Tragkraft)');
 x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.users.length===2&&j.resets.length===0,'Verwaltung listet Konten');
 // Zahlung an die PayPal-Adresse
 const link=await import(R+'functions/api/pay/link.js'),ipn=await import(R+'functions/api/pay/ipn.js'),cfg=await import(R+'functions/api/pay/config.js');

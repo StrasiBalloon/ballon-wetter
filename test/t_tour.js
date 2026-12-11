@@ -10,7 +10,9 @@ for(const k in T)for(const st of T[k]){if(!st.s)continue;
   for(const a of st.s.match(/\[data-[\w-]+/g)||[])ok(code.includes(a.slice(1)+'='),'Tour '+k+' «'+st.t+'»: Attribut '+a.slice(1)+' gibt es nicht mehr');
   for(const a of st.s.match(/\[data-tab=([\w-]+)\]/g)||[])ok(code.includes('data-tab="'+a.slice(10,-1)+'"'),'Tour '+k+': Reiter '+a+' fehlt')}
 /* Reiter ohne Tour? */
-for(const m of fs.readFileSync(path.join(R,'index.html'),'utf8').matchAll(/<section id="t-([a-z]+)"/g))if(!['annahmen','log'].includes(m[1]))ok(!!T[m[1]],'Reiter «'+m[1]+'» hat keine Tour');
+for(const m of fs.readFileSync(path.join(R,'index.html'),'utf8').matchAll(/<section id="t-([a-z]+)"/g))ok(!!T[m[1]],'Reiter «'+m[1]+'» hat keine Tour');
 /* Anleitung aktuell? */
 const h=fs.readFileSync(path.join(R,'hilfe.html'),'utf8');for(const k in T)for(const st of T[k])ok(h.includes(st.x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')),'Anleitung veraltet (node tools/hilfe.js): «'+st.t+'»');
+/* «Annahmen & Grenzen» und «Log» sind keine Reiter mehr, sondern Abschnitte unter Einstellungen */
+{const ix=fs.readFileSync(path.join(R,'index.html'),'utf8');ok(!/data-tab="(annahmen|log)"/.test(ix)&&!/id="t-(annahmen|log)"/.test(ix)&&/<details class="card setx" id="annahmen">/.test(ix)&&/id="set-log" hidden/.test(ix),'Annahmen & Grenzen und Log stehen unter Einstellungen')}
 console.log(bad?bad+' FEHLER':'alle '+n+' Tutorial-Tests bestanden');process.exit(bad?1:0);

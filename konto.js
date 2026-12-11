@@ -3,10 +3,10 @@
 (function(){
 'use strict';
 if(typeof fetch!=='function'||typeof document==='undefined'||!document.querySelector||location.protocol==='file:')return;
-const $=s=>document.querySelector(s),NAMES={std:'Standard',pro:'Pro',full:'Vollversion'},TABS={std:['region','lift','setup','annahmen'],pro:['region','lift','setup','annahmen','wetter','weit','nach'],full:null};
+const $=s=>document.querySelector(s),NAMES={std:'Standard',pro:'Pro',full:'Vollversion'},TABS={std:['region','lift','setup'],pro:['region','lift','setup','wetter','weit','nach'],full:null};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let ME=null,view=null;
-const plan=()=>ME.admin&&view?view:ME.plan,allowed=t=>{if(t==='live')return!!ME.track;const a=TABS[plan()];return !a||a.includes(t)||(ME.admin&&t==='log')};
+const plan=()=>ME.admin&&view?view:ME.plan,allowed=t=>{if(t==='live')return!!ME.track;const a=TABS[plan()];return !a||a.includes(t)};
 function need(t){return TABS.pro.includes(t)?'pro':'full'}
 function gate(){const nav=$('#tabs');if(!nav)return;let on=null;
   nav.querySelectorAll('button[data-tab]').forEach(b=>{const ok=allowed(b.dataset.tab);b.classList.toggle('locked',!ok);b.setAttribute('aria-disabled',ok?'false':'true');if(b.classList.contains('on'))on=b});

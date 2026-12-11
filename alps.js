@@ -1,4 +1,4 @@
-/* Ballon-Wetter v2 – Tab Alpenüberquerung, Tab Annahmen, Start der Seite. */
+/* Ballon-Wetter v2 – Tab Alpenüberquerung, «Annahmen & Grenzen» (Abschnitt unter Einstellungen), Start der Seite. */
 (function(){
 'use strict';
 const B=window.B,MD=window.MapData,W=window.BW,clamp=B.clamp,$=s=>document.querySelector(s);
@@ -296,12 +296,14 @@ function renderInfo(){
 
 /* ---------- Start ---------- */
 let BOOTED=false,CUR='region';
-function showTab(id){
-  if(!['region','wetter','alpen','weit','eco','gas','nach','lift','live','setup','annahmen','log'].includes(id))id='region';CUR=id;
+/* «Annahmen & Grenzen» und «Log» stehen als aufklappbare Abschnitte unter Einstellungen: alte Sprünge (#annahmen, #log) öffnen dort */
+function openSet(id){const d=$('#'+(id==='log'?'set-log':'annahmen'));if(!d||d.hidden)return;d.open=true;if(id==='log'&&window.BWLOG)window.BWLOG.render();setTimeout(()=>{try{d.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}},80)}
+function showTab(id){let sub=null;if(id==='annahmen'||id==='log'){sub=id;id='setup'}
+  if(!['region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'].includes(id))id='region';CUR=id;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
-  ['region','wetter','alpen','weit','eco','gas','nach','lift','live','setup','annahmen','log'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
+  ['region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
   if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA){W.mapA.resize();if(window.BWSYN)window.BWSYN.render()}if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='nach'&&W.mapN){W.mapN.resize();window.BWN&&window.BWN.render()}if(id==='eco'&&W.mapE){W.mapE.resize();window.BWE&&window.BWE.render()}if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
-  if(id==='log'&&window.BWLOG)window.BWLOG.render();if(id==='live'&&window.BWLV)window.BWLV.show();if(id==='wetter'&&window.BWX)window.BWX.render();
+  if(sub)openSet(sub);if(id==='live'&&window.BWLV)window.BWLV.show();if(id==='wetter'&&window.BWX)window.BWX.render();
   if(BOOTED)tabLoad(id);
 }
 async function getJSON(f){const r=await fetch(f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()}
