@@ -17,13 +17,14 @@ const send=async(o,e)=>{const r=await ing.onRequestPost({request:rq('/api/track/
 
 /* 1 Berechtigung */
 ok(await A.trackOk(env,'david@strasmann.eu')&&await A.trackOk(env,'Thomas@Example.ORG ')&&!(await A.trackOk(env,'fremd@example.org'))&&!(await A.trackOk(env,'')),'trackOk: Startliste (Gross-/Kleinschreibung egal), dritte Adresse nicht');
-ok(A.trackOf({TRACK_USERS:'a@example.org, C@example.org'},'c@example.org',null)&&!A.trackOf({TRACK_USERS:'a@example.org'},'david@strasmann.eu',null),'TRACK_USERS ersetzt die Startliste');
+ok(A.trackOf({TRACK_USERS:'a@example.org, C@example.org'},'c@example.org',null)&&A.trackOf({TRACK_USERS:'a@example.org'},'david@strasmann.eu',null)&&!A.trackOf({TRACK_USERS:'a@example.org'},'thomas@example.org',null),'TRACK_USERS ergänzt die Startliste – der Betreiber bleibt drin, auch wenn die Cloudflare-Variable nur eine andere Adresse nennt (Ursache «403» bei David)');
 ok(A.trackOf({},'david@strasmann.eu',null)&&!A.trackOf({},'thomas@example.org',null),'ohne TRACK_USERS gilt nur der Betreiber');
-ok(A.trackOf({},'x@example.org',{track:true})&&!A.trackOf({},'david@strasmann.eu',{track:false})&&!A.trackOf(env,'fremd@example.org',{team:true}),'Haken u.track=true gibt Zugang, u.track=false schlägt die Startliste, Team allein nicht');
+ok(A.trackOf({},'x@example.org',{track:true})&&!A.trackOf(env,'thomas@example.org',{track:false})&&A.trackOf({},'david@strasmann.eu',{track:false})&&!A.trackOf(env,'fremd@example.org',{team:true}),'Haken u.track=true gibt Zugang, u.track=false schlägt die Startliste (Betreiber sperrt sich nie selbst aus), Team allein nicht');
 let x=await get('',cT);ok(x.st===200&&Array.isArray(x.j.rides),'Thomas darf die Übersicht sehen');
 x=await get('',cD);ok(x.st===200,'David darf die Übersicht sehen');
-x=await get('',cX);ok(x.st===403&&x.j.reason==='Kein Zugang','Team-Konto: 403 «Kein Zugang»');
-x=await get('',cA,env2);ok(x.st===403,'anderes Admin-Konto: 403');
+x=await get('',cX);ok(x.st===403&&x.j.code==='track'&&/nicht freigeschaltet – bitte beim Betreiber melden/.test(x.j.reason),'Team-Konto: 403 mit Code «track» und klarem Grund («'+x.j.reason+'»)');
+x=await get('',cA,env2);ok(x.st===200,'zweites Admin-Konto (ADMIN) hat als Betreiber Zugang');
+x=await get('',cD,{CACHE,TRACK_USERS:'thomas@example.org'});ok(x.st===200,'David mit TRACK_USERS=nur Thomas: trotzdem Zugang (kein 403)');
 x=await get('',null);ok(x.st===401,'nicht angemeldet: 401');
 x=await post({action:'create',title:'X'},cX);ok(x.st===403,'Dritte können keine Fahrt anlegen');
 {const j=await(await me.onRequest({request:rq('/api/me',{cookie:cD}),env})).json(),k=await(await me.onRequest({request:rq('/api/me',{cookie:cX}),env})).json();ok(j.track===true&&k.track===false,'/api/me: track true nur für die beiden')}
@@ -193,6 +194,26 @@ x=await get('?ride='+id+'&plan=1',cX);ok(x.st===403,'Dritte: keine Planung');
  {const L0=sent.length;const z=await start('Eigene',cT);ok(sent.length===L0,'keine Nachricht an den Piloten selbst')}
  await api.onRequestPost({request:rq('/api/track',{cookie:cD,body:{action:'end',id:z1}}),env:envP});ok(sent.length===0,'Fahrtende: keine Nachricht');
  dead='https://push.example.org/send/t1';await start('Später');ok(sent.length===4&&JSON.parse(store.get('push:thomas@example.org')).length===3,'totes Abo (410) wird entfernt');
+ /* 403 vom Pushdienst (FCM/Apple: Schlüssel oder Signatur passt nicht zum Abo): Abo bereinigen, Konto als «veraltet» markieren, Gerät abonniert still neu */
+ {const Fd=globalThis.fetch;let deny='/t2';sent.length=0;globalThis.fetch=async(u,o)=>{u=String(u);if(u.startsWith('https://push.example.org/')){sent.push({u,o});return new Response('',{status:deny&&u.endsWith(deny)?403:201})}return FA(u,o)};
+  await start('Abo alt');const L3=JSON.parse(store.get('push:thomas@example.org'));
+  ok(sent.length===3&&L3.length===2&&!L3.some(q=>q.endpoint.endsWith('/t2'))&&store.get('pushstale:thomas@example.org')==='1','403 vom Pushdienst: Abo entfernt, Konto als veraltet markiert');
+  g=await pg(cT);ok(g.j.stale===true,'GET meldet stale:true → das Gerät erneuert sein Abo');
+  y=await pq(cT,{action:'sub',sub:{endpoint:'https://push.example.org/send/t2',keys:{p256dh:uaPub,auth}}});ok(y.j.ok&&y.j.was===true&&!store.has('pushstale:thomas@example.org')&&(await pg(cT)).j.stale===false&&JSON.parse(store.get('push:thomas@example.org')).every(q=>q.kid===pub),'neues Abo: «war veraltet» zurückgemeldet, Markierung weg, Abo mit Schlüssel-Kennung');
+  deny='';const L=JSON.parse(store.get('push:thomas@example.org'));L[0].kid='ALT';await CACHE.put('push:thomas@example.org',JSON.stringify(L));sent.length=0;await start('Schlüssel gewechselt');
+  ok(sent.length===L.length-1&&!sent.some(x=>x.u===L[0].endpoint)&&store.get('pushstale:thomas@example.org')==='1','Abo zu einem alten Schlüssel: gar nicht gesendet (sonst 403), als veraltet markiert');
+  await pq(cT,{action:'sub',sub:{endpoint:L[0].endpoint,keys:{p256dh:uaPub,auth}}});ok(!store.has('pushstale:thomas@example.org')&&JSON.parse(store.get('push:thomas@example.org')).length===L.length,'erneuertes Abo ersetzt das alte');
+  globalThis.fetch=Fd}
+ /* 403 je Ursache: immer mit Code und verständlichem Grund */
+ {const e2={CACHE,TRACK_USERS:env.TRACK_USERS,VAPID_PUBLIC:pub,VAPID_PRIVATE:d};
+  const a1=await pq(cX,{action:'follow',id:'x',on:true}),a2=await api.onRequestPost({request:rq('/api/track',{cookie:cT,body:{action:'end',id:z1}}),env:e2}).then(async r=>({st:r.status,j:await r.json()}));
+  const a3=await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cT,body:{ride:z1,points:[{lat:47,lon:7.6}]}}),env:e2}).then(async r=>({st:r.status,j:await r.json()}));
+  const cV=await user('neu@example.org',{ver:false,track:true}),a4=await mw.onRequest({request:rq('/api/track/push',{cookie:cV}),env:e2,next:async()=>new Response('WEITER')}).then(async r=>({st:r.status,j:await r.json()}));
+  const a5=await pq(cT,{action:'follow',id:'0000000000000000',on:true}),a6=await pq(cT,{action:'gibtsnicht'});
+  const all=[a1,a2,a3,a4,a5,a6],bad=/^(fehler|error|http)\b|\b(403|404|400)\b/i;
+  ok(a1.st===403&&a1.j.code==='track'&&a2.st===403&&a2.j.code==='owner'&&a3.st===403&&a3.j.code==='owner'&&a4.st===403&&a4.j.code==='verify'&&a5.st===404&&a5.j.code==='pilot'&&a6.j.code==='action','403/404 je Ursache mit Code: track, owner (ändern), owner (senden), verify (Adresse unbestätigt), pilot, action');
+  ok(all.every(x=>x.j.reason&&x.j.reason.length>15&&!bad.test(x.j.reason)),'jeder Grund ist ein ganzer Satz ohne «Fehler»/«HTTP 403»: '+all.map(x=>x.j.code).join(', '))}
+ ok(Object.entries(T.WHY).every(([k,v])=>v.length>15&&/–|\./.test(v)&&!/^(fehler|http)/i.test(v)),'Server-Gründe (WHY): '+Object.keys(T.WHY).length+' Codes, alle mit Satz und nächster Handlung');
  /* ohne Schlüssel: kein Absturz, klare Meldung, auf Wunsch E-Mail */
  const env0={CACHE,TRACK_USERS:env.TRACK_USERS,RESEND_KEY:'x',MAIL_FROM:'noreply@example.org'},mails=[];globalThis.fetch=async(u,o)=>{if(String(u).includes('resend'))mails.push(JSON.parse(o.body));return new Response('{}',{status:String(u).includes('push.example.org')?410:200})};
  const r0=await pushApi.onRequestGet({request:rq('/api/track/push',{cookie:cT}),env:env0});ok(r0.status===200&&(await r0.json()).ready,'ohne VAPID-Schlüssel in der Umgebung: der Server erzeugt selbst ein Schlüsselpaar, kein Absturz');

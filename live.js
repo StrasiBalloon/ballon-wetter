@@ -8,6 +8,7 @@
 (function(){
 'use strict';
 const root=typeof window!=='undefined'?window:globalThis;
+const whyV=x=>root.BWTK&&root.BWTK.why?root.BWTK.why(x):(x&&x.reason)||'Das hat nicht geklappt – bitte nochmals versuchen.';
 if(typeof document==='undefined')return;
 const $=s=>document.querySelector(s),W=()=>root.BW||{},B=()=>root.B,C=()=>root.BWC;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -114,7 +115,7 @@ function anaOf(){const src=ST.src,M=ST.M||{},c=C(),ref=M.strasi?'strasi':Object.
 async function learn(force){const rd=ST.ride,MF=ST.MF;if(!rd||!MF)return;if(!force&&Date.now()-(ST.learnAt||0)<10*60000)return;
   const fns={};for(const id of Object.keys(MF))fns[id]=fnOf(MF[id]);const L=learnFrom(ST.pts,fns,MF.strasi?'strasi':Object.keys(MF)[0]);
   if(!L||L.seg.length<5){ST.learnMsg='noch zu wenige ruhige Messungen';return}if(L.seg.length===ST.learnN&&!force)return;
-  try{const j=await post({action:'learn',id:rd.id,rec:L});if(j.ok){ST.learnAt=Date.now();ST.learnN=L.seg.length;ST.learnMsg='Lerneintrag v'+j.ver+': '+j.n+' Abschnitte'}else ST.learnMsg=j.reason||'Lernen nicht möglich'}catch(e){ST.learnMsg='Server nicht erreichbar'}}
+  try{const j=await post({action:'learn',id:rd.id,rec:L});if(j.ok){ST.learnAt=Date.now();ST.learnN=L.seg.length;ST.learnMsg='Lerneintrag v'+j.ver+': '+j.n+' Abschnitte'}else ST.learnMsg=whyV(j)}catch(e){ST.learnMsg=whyV('net')}}
 /* ein Lauf: Punkte holen, Planung bestimmen, Modelle, Analyse auf den Server, ggf. lernen */
 async function run(id,final){if(ST.running)return;ST.running=true;
   try{if(ST.id!==id){Object.assign(ST,{postDone:null,id,ride:null,pts:[],since:0,src:null,planTrip:undefined,calc:null,calcErr:'',MF:null,M:null,Mw:null,Merr:'',X:null,live:null,lf:null,hist:[],learnAt:0,learnN:0,learnMsg:''})}
@@ -163,18 +164,19 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
 const PU={j:null,sub:null,msg:''};
 const u8=s=>Uint8Array.from(atob(String(s).replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((String(s).length+3)%4)),c=>c.charCodeAt(0));
 async function pushSub(){try{if(!('serviceWorker' in navigator)||!('PushManager' in root))return null;const reg=await navigator.serviceWorker.getRegistration();return reg?await reg.pushManager.getSubscription():null}catch(e){return null}}
-async function pushLoad(){try{PU.j=await get('/api/track/push');PU.sub=await pushSub()}catch(e){PU.j=null}pushDraw()}
-function pushDraw(){const el=$('#lv-push');if(!el)return;const j=PU.j;if(!j||j.error){el.innerHTML='';return}
+async function pushLoad(){try{PU.j=await get('/api/track/push');PU.sub=await pushSub();
+    /* Abo still abgleichen: alter Schlüssel oder vom Pushdienst abgelehnt → neu abonnieren (nur mit erteilter Erlaubnis) */
+    if(PU.j&&PU.j.pub&&root.Notification&&Notification.permission==='granted'&&((PU.sub&&!root.BWTK.sameKey(PU.sub,PU.j.pub))||PU.j.stale)){const r=await root.BWTK.pushEnsure(PU.j.pub,{stale:PU.j.stale,post:post2});if(r.ok){PU.j.stale=false;PU.sub=await pushSub();if(r.renewed)PU.msg=whyV('renewed')}}}catch(e){PU.j=null}pushDraw()}
+function pushDraw(){const el=$('#lv-push');if(!el)return;const j=PU.j;if(!j||j.error){el.innerHTML=j&&j.code&&j.code!=='track'?'<p class="note">'+esc(whyV(j))+'</p>':'';return}
   const ios=/iPhone|iPad/.test(navigator.userAgent||''),standalone=root.matchMedia&&matchMedia('(display-mode: standalone)').matches,can='PushManager' in root&&'serviceWorker' in navigator;
   el.innerHTML='<b>Benachrichtigungen</b> <span class="note" title="Favoriten setzt du mit dem Stern ☆ in «Fahrt verfolgen».">ⓘ</span>'+(j.ready?'<label class="chk"><input type="checkbox" id="pu-dev"'+(PU.sub?' checked':'')+(can?'':' disabled')+'> Auf diesem Gerät</label>':'')+
     (j.mailReady?'<label class="chk"><input type="checkbox" id="pu-mail"'+(j.mail?' checked':'')+'> E-Mail, wenn kein Gerät erreichbar ist</label>':'')+(ios&&!standalone?'<p class="note">iPhone: nur mit der App auf dem Home-Bildschirm (iOS 16.4+).</p>':'')+(PU.msg?'<p class="note">'+esc(PU.msg)+'</p>':'')}
 document.addEventListener('change',async e=>{const t=e.target;if(!t)return;
-  if(t.id==='pu-dev'){try{if(t.checked){const perm=await Notification.requestPermission();if(perm!=='granted'){PU.msg='Benachrichtigungen sind im Browser nicht erlaubt.';t.checked=false;return pushDraw()}
-      const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(PU.j.pub)}),r=await post2({action:'sub',sub:sub.toJSON()});PU.msg=r.ok?'Dieses Gerät wird benachrichtigt.':(r.reason||'Fehler')}
-    else{const sub=await pushSub();if(sub){await post2({action:'unsub',endpoint:sub.endpoint});await sub.unsubscribe()}PU.msg='Dieses Gerät ist abgemeldet.'}}catch(err){PU.msg='Nicht möglich: '+String(err&&err.message||err)}pushLoad();return}
+  if(t.id==='pu-dev'){try{if(t.checked){const r=await root.BWTK.pushEnsure(PU.j&&PU.j.pub,{ask:true,stale:PU.j&&PU.j.stale,post:post2});if(!r.ok){PU.msg=whyV(r.code);t.checked=false;return pushDraw()}PU.msg=r.renewed?whyV('renewed'):'Dieses Gerät wird benachrichtigt.'}
+    else{const sub=await pushSub();if(sub){await post2({action:'unsub',endpoint:sub.endpoint});await sub.unsubscribe()}PU.msg='Dieses Gerät ist abgemeldet.'}}catch(err){PU.msg=whyV(err&&err.name==='TypeError'?'net':'subfail')}pushLoad();return}
   if(t.id==='pu-mail'){await post2({action:'mail',on:t.checked});pushLoad();return}
 });
-const post2=async b=>{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json()};
+const post2=async b=>{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json().catch(()=>({code:r.status>=500?'store':'other'}))};
 
 /* «Fahrt starten» aus «Meine Fahrten»: /#livestart=<gespeicherte Fahrt> */
 async function fromLink(n){const m=/[#&]livestart=([a-f0-9]+)/.exec(location.hash);if(!m)return;if(!ok()){if((n||0)<12)setTimeout(()=>fromLink((n||0)+1),800);return}

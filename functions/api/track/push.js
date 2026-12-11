@@ -1,6 +1,6 @@
 import { J, DB, session, body, sha, trackOk, trackOf, trackUsers, getUser, putUser, tooMany, mailReady, logEv } from '../../../lib/auth.js';
 import { pushKeys } from '../../../lib/push.js';
-import { pidxFind, pidxById, pidxPut, pidOf, folSet, actList } from '../../../lib/track.js';
+import { no, pidxFind, pidxById, pidxPut, pidOf, folSet, actList } from '../../../lib/track.js';
 /* Favoriten und Benachrichtigung «… ist live» – nur für freigeschaltete Konten.
    GET → { ready, pub, subs, mail, mailReady, favs:[{ id, name, live }] }   (Namen nur Vorname + Initial, nie Adressen)
    POST { action: search (q) | follow (id, on) | sub | unsub | mail }
@@ -14,7 +14,7 @@ async function ensureIdx(env, me) {
   do { const l = await kv.list({ prefix: 'u:', cursor: cur }); for (const k of l.keys) { const u = await kv.get(k.name, { type: 'json' }); if (u && trackOf(env, u.email, u)) L.push(u) } cur = l.list_complete ? null : l.cursor } while (cur);
   await kv.put('pidx', '[]'); for (const u of L) await pidxPut(kv, sha, u, true);
 }
-async function gate(request, env) { const s = await session(request, env); if (!s) return { res: J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401) }; if (!(await trackOk(env, s.email, s.u))) return { res: J({ error: true, code: 'track', reason: 'Kein Zugang' }, 403) }; return { s } }
+async function gate(request, env) { const s = await session(request, env); if (!s) return { res: no('login', 401) }; if (!(await trackOk(env, s.email, s.u))) return { res: no('track', 403) }; return { s } }
 export async function onRequestGet({ request, env }) {
   const g = await gate(request, env); if (g.res) return g.res; const s = g.s, kv = DB(env); await ensureIdx(env, s.u);
   const f = s.u.follow || [], ids = []; for (const e of f) ids.push(await pidOf(sha, e));
@@ -22,28 +22,33 @@ export async function onRequestGet({ request, env }) {
   const favs = (await pidxById(kv, ids)).map(x => ({ id: x.id, name: x.n, live: liveO.has(x.e) })).sort((a, b) => (b.live - a.live) || a.name.localeCompare(b.name, 'de-CH', { sensitivity: 'base' }));
   const subs = (await kv.get('push:' + s.email, { type: 'json' })) || [];
   const K = await pushKeys(env, kv);
-  return J({ ready: !!K, pub: K ? K.VAPID_PUBLIC : null, subs: subs.length, mail: !!s.u.pushMail, mailReady: mailReady(env), favs });
+  /* stale: ein Abo wurde vom Pushdienst abgelehnt oder passt nicht mehr zum Schlüssel → das Gerät soll still neu abonnieren */
+  const stale = !!(await kv.get('pushstale:' + s.email).catch(() => null)) || (K ? subs.some(q => q.kid && q.kid !== K.VAPID_PUBLIC) : false);
+  return J({ ready: !!K, pub: K ? K.VAPID_PUBLIC : null, subs: subs.length, stale, mail: !!s.u.pushMail, mailReady: mailReady(env), favs });
 }
 export async function onRequestPost({ request, env }) {
   const g = await gate(request, env); if (g.res) return g.res; const s = g.s, b = await body(request), kv = DB(env), u = s.u;
   if (b.action === 'search') {
-    if (await tooMany(env, 'psearch:' + s.email, 120)) return J({ error: true, reason: 'Zu viele Suchen – bitte kurz warten' }, 429);
+    if (await tooMany(env, 'psearch:' + s.email, 120)) return no('limit', 429);
     await ensureIdx(env, u); const f = new Set(u.follow || []), mine = await pidOf(sha, s.email);
     const L = (await pidxFind(kv, b.q, 8, s.email)).filter(x => x.id !== mine); const fid = new Set(); for (const e of f) fid.add(await pidOf(sha, e));
     return J({ hits: L.map(x => ({ id: x.id, name: x.name, fav: fid.has(x.id) })) });
   }
   if (b.action === 'follow') {
-    await ensureIdx(env, u); const p = (await pidxById(kv, [String(b.id || '')]))[0]; if (!p || p.e === s.email) return J({ error: true, reason: 'Pilot nicht gefunden' }, 404);
+    await ensureIdx(env, u); const p = (await pidxById(kv, [String(b.id || '')]))[0]; if (!p || p.e === s.email) return no('pilot', 404);
     u.follow = (u.follow || []).filter(e => e !== p.e); if (b.on) u.follow.push(p.e); u.follow = u.follow.slice(-200); await putUser(env, u); await folSet(kv, p.e, s.email, !!b.on);
     await logEv(env, s.email, 'Favorit ' + (b.on ? 'gesetzt' : 'entfernt'), p.n); return J({ ok: true, fav: !!b.on });
   }
   if (b.action === 'sub') {
     const x = b.sub || {}, ep = String(x.endpoint || ''), k = x.keys || {};
-    if (!/^https:\/\/[^\s]{10,900}$/.test(ep) || !/^[\w-]{80,100}$/.test(k.p256dh || '') || !/^[\w-]{16,30}$/.test(k.auth || '')) return J({ error: true, reason: 'Abo ungültig' }, 400);
-    const L = ((await kv.get('push:' + s.email, { type: 'json' })) || []).filter(q => q.endpoint !== ep); L.push({ endpoint: ep, keys: { p256dh: k.p256dh, auth: k.auth }, at: Date.now() });
-    await kv.put('push:' + s.email, JSON.stringify(L.slice(-5))); return J({ ok: true, subs: Math.min(5, L.length) });
+    if (!/^https:\/\/[^\s]{10,900}$/.test(ep) || !/^[\w-]{80,100}$/.test(k.p256dh || '') || !/^[\w-]{16,30}$/.test(k.auth || '')) return no('badsub', 400);
+    const K = await pushKeys(env, kv); if (!K) return no('nokeys', 503);
+    /* Abo mit dem Schlüssel merken, unter dem es angelegt wurde (kid); Abos zu einem alten Schlüssel fallen weg */
+    const L = ((await kv.get('push:' + s.email, { type: 'json' })) || []).filter(q => q.endpoint !== ep && !(q.kid && q.kid !== K.VAPID_PUBLIC)); L.push({ endpoint: ep, keys: { p256dh: k.p256dh, auth: k.auth }, kid: K.VAPID_PUBLIC, at: Date.now() });
+    const was = !!(await kv.get('pushstale:' + s.email).catch(() => null)); if (was) await kv.delete('pushstale:' + s.email);
+    await kv.put('push:' + s.email, JSON.stringify(L.slice(-5))); return J({ ok: true, subs: Math.min(5, L.length), was });
   }
   if (b.action === 'unsub') { const L = ((await kv.get('push:' + s.email, { type: 'json' })) || []).filter(q => q.endpoint !== String(b.endpoint || '')); await kv.put('push:' + s.email, JSON.stringify(L)); return J({ ok: true, subs: L.length }) }
   if (b.action === 'mail') { u.pushMail = !!b.on; await putUser(env, u); return J({ ok: true, mail: u.pushMail }) }
-  return J({ error: true, reason: 'unbekannte Aktion' }, 400);
+  return no('action', 400);
 }

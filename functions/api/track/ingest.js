@@ -1,6 +1,6 @@
 import { J, DB, session, sha, trackOk, trackOf, mailReady, sendMail } from '../../../lib/auth.js';
 import { pushUser } from '../../../lib/push.js';
-import { TK, rkey, okId, ingest, putRide, putBlock, blocked as blk, strike as stk, notifyLive } from '../../../lib/track.js';
+import { no, TK, rkey, okId, ingest, putRide, putBlock, blocked as blk, strike as stk, notifyLive } from '../../../lib/track.js';
 /* Live-Tracking: Punkte annehmen.
    1. Cockpit (Handy an Bord, angemeldet): POST { ride, points:[…] } mit Sitzung – nur für eigene Fahrten und nur für freigeschaltete Konten.
    2. Andere Geräte (Traccar, OsmAnd, Tasker, eigene App): Geräte-Token der Fahrt, ohne Sitzung –
@@ -17,13 +17,13 @@ function osm(q) {
   const sp = g('speed'); return [{ lat: g('lat'), lon: g('lon'), timestamp: g('timestamp'), altitude: g('altitude'), speed_kmh: sp != null && sp !== '' ? +sp * 1.852 : null, course: g('bearing') || g('heading'), accuracy: g('accuracy') || g('hdop'), satellites: g('sat') }];
 }
 async function handle(request, env, waitUntil) {
-  if (!DB(env)) return J({ error: true, reason: 'Speicher fehlt' }, 503);
+  if (!DB(env)) return no('store', 503);
   const ip = ipOf(request), u = new URL(request.url), now = Date.now();
-  if (+(request.headers.get('content-length') || 0) > TK.MAXBODY) return J({ error: true, reason: 'Sendung zu gross' }, 413);
+  if (+(request.headers.get('content-length') || 0) > TK.MAXBODY) return no('big', 413);
   const txt = request.method === 'POST' ? await request.text() : '';
-  if (txt.length > TK.MAXBODY) return J({ error: true, reason: 'Sendung zu gross' }, 413);
+  if (txt.length > TK.MAXBODY) return no('big', 413);
   let b = null, raw = null; const ct = request.headers.get('content-type') || '';
-  if (/json/.test(ct) || /^\s*[[{]/.test(txt)) { try { b = JSON.parse(txt) } catch (e) { return J({ error: true, reason: 'JSON nicht lesbar' }, 400) } }
+  if (/json/.test(ct) || /^\s*[[{]/.test(txt)) { try { b = JSON.parse(txt) } catch (e) { return no('json', 400) } }
   const form = !b && txt ? new URLSearchParams(txt) : null;
   if (Array.isArray(b)) raw = b; else if (b && Array.isArray(b.points)) raw = b.points; else if (b && Array.isArray(b.locations)) raw = b.locations; else if (b && (b.lat != null || b.latitude != null)) raw = [b];
   else raw = osm(form && form.get('lat') != null ? form : u.searchParams) || [];
@@ -31,20 +31,20 @@ async function handle(request, env, waitUntil) {
   const auth = request.headers.get('authorization') || '', tok = (/^Bearer\s+(\S+)$/i.exec(auth) || [])[1] || request.headers.get('x-bm-token') || u.searchParams.get('token') || u.searchParams.get('id') || (form && form.get('id')) || (b && !Array.isArray(b) && b.token) || '';
   let r = null;
   if (tok) {
-    if (await blocked(env, ip)) return J({ error: true, reason: 'Zu viele Fehlversuche – bitte in 15 Minuten nochmals' }, 429);
+    if (await blocked(env, ip)) return no('locked', 429);
     const id = String(tok).split('.')[0]; r = okId(id) ? await DB(env).get(rkey(id), { type: 'json' }) : null;
-    if (!r || !r.dev || r.dev !== await sha(String(tok)) || !(await trackOk(env, r.owner))) { await strike(env, ip); return J({ error: true, reason: 'Geräte-Token ungültig' }, 401) }
+    if (!r || !r.dev || r.dev !== await sha(String(tok)) || !(await trackOk(env, r.owner))) { await strike(env, ip); return no('token', 401) }
   } else {
     const s = await session(request, env);
-    if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden oder Geräte-Token mitschicken' }, 401);
-    if (!(await trackOk(env, s.email, s.u))) return J({ error: true, code: 'track', reason: 'Kein Zugang' }, 403);
+    if (!s) return no('login', 401);
+    if (!(await trackOk(env, s.email, s.u))) return no('track', 403);
     const id = String(b && b.ride || ''); r = okId(id) ? await DB(env).get(rkey(id), { type: 'json' }) : null;
-    if (!r) return J({ error: true, reason: 'Fahrt nicht gefunden' }, 404);
-    if (r.owner !== s.email) return J({ error: true, reason: 'Nur auf eigene Fahrten senden' }, 403);
+    if (!r) return no('gone', 404);
+    if (r.owner !== s.email) return no('owner', 403);
   }
-  if (r.status === 'ended') return J({ error: true, code: 'ended', reason: 'Die Fahrt ist beendet' }, 409);
+  if (r.status === 'ended') return no('ended', 409);
   if (!raw.length) return J({ ok: true, acc: 0, dup: 0, rej: 0, seq: r.seq, status: r.status });
-  if (r.inAt && now - r.inAt < TK.MININT) return J({ error: true, code: 'rate', reason: 'Zu schnell – höchstens alle 4 s senden', retry: Math.ceil((TK.MININT - (now - r.inAt)) / 1000) }, 429);
+  if (r.inAt && now - r.inAt < TK.MININT) return no('rate', 429, { retry: Math.ceil((TK.MININT - (now - r.inAt)) / 1000) });
   const was = r.status, o = ingest(r, raw, now);
   for (const blk of o.blocks) await putBlock(DB(env), r, blk, now);
   const first = was === 'plan' && r.status === 'live' && !r.notified; if (first) r.notified = now;

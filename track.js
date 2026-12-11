@@ -92,7 +92,44 @@ function orderRides(L){const k=r=>(r.tStart||r.t0||r.created||0);return(L||[]).s
 function rowFacts(r,now){const l=r.last,F=[];if(!l)return F;F.push(['letzter Punkt','vor '+ago(now-l.t)]);if(r.tStart)F.push(['Fahrzeit',ago(((r.landed&&r.landed.t)||l.t)-r.tStart)]);
   if(l.a!=null)F.push(['Höhe',nf(l.a)+' m']);if(l.v!=null)F.push(['Fahrt',nf(l.v)+' km/h']);if(l.c!=null)F.push(['Kurs',String(Math.round(l.c)%360).padStart(3,'0')+'°']);if(l.vs!=null)F.push(['Vario',(l.vs>0?'+':'')+nf(l.vs,1)+' m/s']);
   if(r.p0)F.push(['vom Start',nf(distKm(r.p0,l),1)+' km']);return F}
-root.BWTK={orderRides,rowFacts,crossTrack,tilesOf,TYW,merge,dew,vario,varioWord,motion,ago,fixState,countdown,group,stats,gpx,kml,profSvg,altCol,distKm,STW};
+/* Meldungen zu Push, Favoriten und Live: Code → kurzer Grund mit nächster Handlung (nie «Fehler» oder «HTTP 403»). Die Server-Codes stehen in lib/track.js WHY. */
+const MSG={login:'Bitte zuerst anmelden.',verify:'Bitte zuerst deine E-Mail-Adresse bestätigen (Link in der Anmeldemail).',
+  track:'Dein Konto ist für Live-Tracking nicht freigeschaltet – bitte beim Betreiber melden.',
+  denied:'Benachrichtigungen sind im Browser blockiert – in den Seiteneinstellungen erlauben.',
+  perm:'Ohne Erlaubnis keine Nachricht – der Favorit ist trotzdem gespeichert.',
+  ios:'Auf dem iPhone: App zuerst zum Home-Bildschirm hinzufügen (iOS 16.4+).',
+  unsupported:'Dieses Gerät/Browser unterstützt keine Push-Nachrichten.',
+  renewed:'Abo war veraltet, wurde erneuert – bitte nochmals versuchen.',
+  subfail:'Das Abo konnte auf diesem Gerät nicht angelegt werden – Seite neu laden und nochmals versuchen.',
+  nokeys:'Benachrichtigungen sind auf dem Server noch nicht bereit – bitte später nochmals versuchen.',
+  badsub:'Das Abo dieses Geräts ist ungültig – Benachrichtigung aus- und wieder einschalten.',
+  net:'Keine Verbindung zum Server – bitte später nochmals versuchen.',
+  limit:'Zu viele Suchen – bitte eine Minute warten.',pilot:'Pilot nicht gefunden – vielleicht hat er Live-Tracking abgeschaltet.',
+  gone:'Diese Fahrt gibt es nicht mehr – sie wurde gelöscht oder ist abgelaufen.',owner:'Nur der Pilot dieser Fahrt kann das ändern.',
+  ended:'Die Fahrt ist beendet – es werden keine Punkte mehr angenommen.',token:'Das Geräte-Token ist ungültig – in «Fahrt verwalten › Erweitert» ein neues erzeugen.',
+  locked:'Zu viele Fehlversuche – bitte in 15 Minuten nochmals versuchen.',store:'Der Speicher ist gerade nicht erreichbar – bitte später nochmals versuchen.',
+  trip:'Die gespeicherte Fahrt gibt es nicht mehr – bitte in «Meine Fahrten» neu wählen.',maxact:'Zu viele offene Fahrten – bitte zuerst eine beenden oder löschen.',
+  nopos:'Noch keine Position – eine Landung kann erst nach dem ersten Punkt gemeldet werden.',early:'Nachrechnen geht erst, wenn die Fahrt beendet ist.',
+  action:'Das kennt der Server nicht – bitte die Seite neu laden (veraltete Version).',other:'Das hat nicht geklappt – bitte die Seite neu laden und nochmals versuchen.'};
+/* Text zu einer Antwort ({code, reason}), einem Code oder einem Fehlerobjekt; übersetzt, wenn die App eine andere Sprache zeigt */
+function why(x){const c=typeof x==='string'?x:x&&x.code;let t=MSG[c]||(x&&typeof x==='object'&&x.reason&&!/^(fehler|error|http)\b/i.test(String(x.reason))?String(x.reason):'')||(x&&x.name==='TypeError'?MSG.net:MSG.other);
+  try{if(root.BWT&&root.BWI&&root.BWI.lang!=='de')t=root.BWT(t)}catch(e){}return t}
+/* Push auf diesem Gerät sicherstellen: Abo anlegen oder – wenn es zu einem alten Schlüssel gehört oder der Server es verworfen hat – still erneuern.
+   ask=false: nie nach der Erlaubnis fragen (Abgleich beim Öffnen). → {ok, renewed} oder {code} */
+const u8k=s=>Uint8Array.from(atob(String(s).replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((String(s).length+3)%4)),c=>c.charCodeAt(0));
+function sameKey(sub,pub){try{const k=sub&&sub.options&&sub.options.applicationServerKey;if(!k)return true;const a=new Uint8Array(k),b=u8k(pub);return a.length===b.length&&a.every((v,i)=>v===b[i])}catch(e){return true}}
+async function pushEnsure(pub,o){o=o||{};const N=root.navigator||{},ios=/iPhone|iPad/.test(N.userAgent||''),pm=root.Notification;
+  if(!('serviceWorker' in N)||!('PushManager' in root)||!pm)return{code:ios&&!(root.matchMedia&&root.matchMedia('(display-mode: standalone)').matches)?'ios':'unsupported'};
+  if(!pub)return{code:'nokeys'};if(pm.permission==='denied')return{code:'denied'};
+  if(pm.permission!=='granted'){if(!o.ask)return{code:'perm'};let p='default';try{p=await pm.requestPermission()}catch(e){}if(p!=='granted')return{code:p==='denied'?'denied':'perm'}}
+  try{let reg=await N.serviceWorker.getRegistration();if(!reg)reg=await N.serviceWorker.register('/sw.js');reg=await N.serviceWorker.ready;
+    let sub=await reg.pushManager.getSubscription(),renewed=false;
+    if(sub&&(!sameKey(sub,pub)||o.stale)){try{await sub.unsubscribe()}catch(e){}sub=null;renewed=true}
+    if(!sub){try{sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8k(pub)})}catch(e){return{code:e&&e.name==='NotAllowedError'?'denied':'subfail'}}}
+    const post=o.post||(async b=>{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json().catch(()=>({code:'other'}))});
+    const j=await post({action:'sub',sub:sub.toJSON()});if(!j||!j.ok)return{code:(j&&j.code)||'subfail'};return{ok:true,renewed:renewed||!!j.was}}
+  catch(e){return{code:e&&e.name==='TypeError'?'net':'subfail'}}}
+root.BWTK={MSG,why,pushEnsure,sameKey,orderRides,rowFacts,crossTrack,tilesOf,TYW,merge,dew,vario,varioWord,motion,ago,fixState,countdown,group,stats,gpx,kml,profSvg,altCol,distKm,STW};
 
 /* ---------- Seite track.html ---------- */
 if(typeof document==='undefined'||typeof document.getElementById!=='function'||!document.getElementById('tk-app'))return;
@@ -102,8 +139,8 @@ const app=$('#tk-app'),msgEl=$('#msg');
 const msg=(t,c)=>{msgEl.className='msg '+(c||'err');msgEl.textContent=t||''};
 const S={rides:[],ride:null,pts:[],since:0,map:null,fitted:false,poll:null,tick:null,tok:'',vl:'',vk:null,ana:null,anaAt:0};
 const api=async(u,b)=>{const r=await fetch(u,b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{cache:'no-store'});
-  if(r.status===401){location.href='/login.html?r='+encodeURIComponent(location.pathname+location.hash);throw new Error('login')}const j=await r.json().catch(()=>({error:true,reason:'Antwort nicht lesbar'}));if(r.status===403&&j.code==='track'){noAccess();throw new Error('track')}return j};
-function noAccess(){stop();stopList();if(DLG)DLG.hidden=true;app.innerHTML='<div class="card"><h1>Kein Zugang</h1><p>«Fahrt verfolgen» ist für dieses Konto nicht freigeschaltet. Den Zugang gibt der Betreiber in der Verwaltung frei. Wer vom Piloten einen Ansichts-Link hat, öffnet ihn direkt.</p><p><a href="/">Zur App</a></p></div>'}
+  if(r.status===401){location.href='/login.html?r='+encodeURIComponent(location.pathname+location.hash);throw new Error('login')}const j=await r.json().catch(()=>({error:true,code:r.status>=500?'store':'other'}));if(r.status===403&&j.code==='track'){noAccess();throw new Error('track')}return j};
+function noAccess(){stop();stopList();if(DLG)DLG.hidden=true;app.innerHTML='<div class="card"><h1>Nicht freigeschaltet</h1><p>'+esc(why('track'))+' Wer vom Piloten einen Ansichts-Link hat, öffnet ihn direkt.</p><p><a href="/">Zur App</a></p></div>'}
 function stop(){if(S.poll)clearInterval(S.poll);if(S.tick)clearInterval(S.tick);S.poll=S.tick=null}
 function stopList(){if(S.lpoll)clearInterval(S.lpoll);if(S.ltick)clearInterval(S.ltick);S.lpoll=S.ltick=null}
 /* Fenster mit allen Daten einer Fahrt (Vollbild auf dem Handy), schliessbar mit ✕, ESC oder Zurück */
@@ -123,7 +160,7 @@ const MCOL={icon_seamless:'#e67e22',ecmwf_ifs025:'#8e44ad',gfs_seamless:'#2e8b57
 
 /* ----- Übersicht: eine Zeile je Fahrt mit den ersten Fakten; Tipp öffnet das Fenster ----- */
 async function list(){if(S.lpoll)return;await loadList();S.lpoll=setInterval(loadList,15000);S.ltick=setInterval(drawCount,1000)}
-async function loadList(){let j;try{j=await api('/api/track')}catch(e){return}if(!S.favLoaded)await favLoad();if(!j.rides){msg(j.reason||'Fehler');return}S.rides=j.rides;msg('');drawList()}
+async function loadList(){let j;try{j=await api('/api/track')}catch(e){return}if(!S.favLoaded)await favLoad();if(!j.rides){msg(why(j));return}S.rides=j.rides;msg('');drawList()}
 function row(r){const now=Date.now(),g=BWTK.group(r,now),fx=BWTK.fixState(r.last,now),F=BWTK.rowFacts(r,now),sym=MapSym(r.type,r.col);
   return'<a class="tk-row s-'+g+'" href="#ride='+r.id+'" data-open="'+r.id+'"><span class="tk-sym">'+sym+'</span><span class="tk-rm"><span class="tk-rh"><b class="tk-pi" style="color:'+(r.col||'#008bd2')+'">'+esc(r.pilot||'–')+'</b> '+star(r)+(g==='live'?'<span class="tk-dot'+(fx.lv?' old':'')+'"></span><span class="tk-b s-live">live</span>':'<span class="tk-b s-'+r.status+'">'+BWTK.STW[r.status]+'</span>')+' <span class="tk-ty">'+(TYW[r.type]||'')+'</span></span>'+
     '<span class="tk-rt">'+esc(r.title)+(r.site?' · '+esc(r.site):'')+'</span>'+
@@ -139,25 +176,22 @@ function drawList(){const now=Date.now(),R0=BWTK.orderRides(S.rides),G={plan:[],
 function drawCount(){const now=Date.now();document.querySelectorAll('[data-cd]').forEach(el=>{el.textContent=BWTK.countdown(+el.dataset.cd,now)})}
 app.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-open]');if(a)S.fromList=true});
 /* Favoriten: Stern beim Piloten (Liste, Fenster) und kleine Liste mit Suche. Ein Stern = Push beim Start jeder neuen Fahrt dieses Piloten (einmal je Fahrt). */
-async function favLoad(){S.favLoaded=true;try{const r=await fetch('/api/track/push',{cache:'no-store'});const j=await r.json();if(j&&!j.error){S.favs=j.favs||[];S.pushPub=j.pub;S.pushMail=j.mail}}catch(e){S.favs=[]}}
+async function favLoad(){S.favLoaded=true;try{const r=await fetch('/api/track/push',{cache:'no-store'});const j=await r.json();if(j&&!j.error){S.favs=j.favs||[];S.pushPub=j.pub;S.pushMail=j.mail;S.pushStale=!!j.stale;pushSync()}}catch(e){S.favs=[]}}
+/* beim Öffnen: hat dieses Gerät schon die Erlaubnis, das Abo still mit dem Server abgleichen (alter Schlüssel / vom Pushdienst abgelehnt → neu abonnieren) */
+async function pushSync(){try{if(!S.pushPub||!(root.Notification&&Notification.permission==='granted'))return;const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(),sub=reg&&reg.pushManager?await reg.pushManager.getSubscription():null;if(!sub&&!S.pushStale)return;if(sub&&sameKey(sub,S.pushPub)&&!S.pushStale)return;const r=await pushEnsure(S.pushPub,{stale:S.pushStale});S.pushStale=false;if(r.renewed){S.favMsg=why('renewed');if(typeof drawList==='function'&&!S.ride)drawList()}}catch(e){}}
 const isFav=id=>(S.favs||[]).some(f=>f.id===id);
 function star(r){if(!r.pid||r.mine||S.vk)return'';const on=isFav(r.pid);return'<button type="button" class="tk-star'+(on?' on':'')+'" data-star="'+r.pid+'" data-name="'+esc(r.pilot||'')+'" aria-pressed="'+on+'" title="'+(on?'Favorit entfernen':'Als Favorit: Nachricht, wenn dieser Pilot live geht')+'">'+(on?'★':'☆')+'</button>'}
 function favHtml(){const F=S.favs||[];return'<div class="card tk-fav"><h2>Favoriten</h2><div class="tk-fs"><input type="search" id="tk-fq" placeholder="Pilot suchen …" autocomplete="off" aria-label="Pilot suchen"><div id="tk-fh" class="tk-fh" hidden></div></div>'+
   (F.length?'<div class="tk-fl">'+F.map(f=>'<span class="tk-fi">'+(f.live?'<span class="tk-dot"></span>':'')+esc(f.name)+'<button type="button" class="tk-star on" data-star="'+f.id+'" data-name="'+esc(f.name)+'" aria-pressed="true" title="Favorit entfernen">★</button></span>').join('')+'</div>':'')+(S.favMsg?'<p class="note tk-fm">'+esc(S.favMsg)+'</p>':'')+'</div>'}
 let FQT=0;
 app.addEventListener('input',e=>{if(e.target.id!=='tk-fq')return;clearTimeout(FQT);const q=e.target.value.trim();if(q.length<2){S.hits=null;hitsDraw();return}
-  FQT=setTimeout(async()=>{try{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'search',q})});const j=await r.json();S.hits=j.hits||[];hitsDraw()}catch(err){}},300)});
+  FQT=setTimeout(async()=>{try{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'search',q})});const j=await r.json().catch(()=>({code:'other'}));S.hits=j.hits||[];S.hitErr=j.hits?'':why(j);hitsDraw()}catch(err){S.hits=[];S.hitErr=why('net');hitsDraw()}},300)});
 function hitsDraw(){const el=$('#tk-fh');if(!el)return;const H=S.hits;if(!H){el.hidden=true;el.innerHTML='';return}el.hidden=false;
-  el.innerHTML=H.length?H.map(h=>'<button type="button" class="tk-hit" data-star="'+h.id+'" data-name="'+esc(h.name)+'" data-add="1">'+(isFav(h.id)||h.fav?'★':'☆')+' '+esc(h.name)+'</button>').join(''):'<span class="note">Kein Pilot gefunden.</span>'}
-async function pushOn(){/* einmalig: Erlaubnis und Abo auf diesem Gerät */
-  try{if(!('serviceWorker' in navigator)||!('PushManager' in window))return'Push geht in diesem Browser nicht'+(/iPhone|iPad/.test(navigator.userAgent||'')?' (iPhone: App zum Home-Bildschirm hinzufügen)':'')+'.';
-    let reg=await navigator.serviceWorker.getRegistration();if(!reg)reg=await navigator.serviceWorker.register('/sw.js');reg=await navigator.serviceWorker.ready;if(await reg.pushManager.getSubscription())return'';
-    if(Notification.permission==='denied')return'Benachrichtigungen sind im Browser blockiert.';if(Notification.permission!=='granted'&&await Notification.requestPermission()!=='granted')return'Ohne Erlaubnis keine Nachricht – der Favorit ist trotzdem gespeichert.';
-    if(!S.pushPub)await favLoad();const k=S.pushPub,u8=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((k.length+3)%4)),c=>c.charCodeAt(0));
-    const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8});await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'sub',sub:sub.toJSON()})});return''}
-  catch(e){return'Push nicht möglich – der Favorit ist trotzdem gespeichert.'}}
+  el.innerHTML=H.length?H.map(h=>'<button type="button" class="tk-hit" data-star="'+h.id+'" data-name="'+esc(h.name)+'" data-add="1">'+(isFav(h.id)||h.fav?'★':'☆')+' '+esc(h.name)+'</button>').join(''):'<span class="note">'+esc(S.hitErr||'Kein Pilot gefunden.')+'</span>'}
+async function pushOn(){/* Erlaubnis und Abo auf diesem Gerät (beim ersten Stern) */
+  if(!S.pushPub)await favLoad();const r=await pushEnsure(S.pushPub,{ask:true,stale:S.pushStale});S.pushStale=false;return r.ok?(r.renewed?why('renewed'):''):why(r.code)}
 document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-star]');if(!b)return;e.preventDefault();e.stopPropagation();const id=b.dataset.star,on=b.dataset.add?true:!isFav(id);
-  try{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'follow',id,on})});const j=await r.json();if(!j.ok){S.favMsg=j.reason||'Fehler';drawList();return}}catch(err){return}
+  try{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'follow',id,on})});const j=await r.json().catch(()=>({code:'other'}));if(!j.ok){S.favMsg=why(j);drawList();return}}catch(err){S.favMsg=why('net');drawList();return}
   S.favMsg='';if(on){const m=await pushOn();S.favMsg=m}S.hits=null;await favLoad();drawList();if(S.ride&&$('#tk-live'))drawRide()},true);
 const MapSym=(t,c)=>root.MapData&&root.MapData.balloonSvg?root.MapData.balloonSvg(t,30,c):'';
 
@@ -245,7 +279,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
   if(x==='share'){const k=lsKey(r.id);if(k&&r.viewLink){S.vl=location.origin+location.pathname+'#v='+k;vlBox();return}if(r.viewLink&&!confirm('Neuen Link erzeugen? Der bisherige wird ungültig.'))return}
   if(x==='unview'&&!confirm('Link widerrufen? Wer ihn hat, sieht die Fahrt danach nicht mehr.'))return;
   if(x==='del'&&!confirm('Diese Fahrt mit allen Punkten endgültig löschen?'))return;if(x==='end'&&!confirm('Fahrt beenden? Danach nimmt sie keine Punkte mehr an.'))return;if(x==='land'&&!confirm('Landung jetzt melden (letzte Position)?'))return;
-  try{const j=await api('/api/track',{action:x==='share'?'view':x,id:r.id,on:x==='arch'?!r.arch:undefined});if(!j.ok)return msg(j.reason||'Fehler');
+  try{const j=await api('/api/track',{action:x==='share'?'view':x,id:r.id,on:x==='arch'?!r.arch:undefined});if(!j.ok)return msg(why(j));
     if(x==='del'){dlgClose();loadList();return}if(x==='token'){S.tok=j.token;tokBox();msg('Token erzeugt.','ok');return}
     if(x==='share'){S.vl=location.origin+location.pathname+'#v='+j.key;try{const o=JSON.parse(localStorage.getItem('bwLive')||'{}');if(o&&o.ride===r.id){o.vkey=j.key;localStorage.setItem('bwLive',JSON.stringify(o))}}catch(_){}
       S.ride=Object.assign(j.ride,{plan:j.ride.plan||r.plan});drawRide();if(navigator.share){try{await navigator.share({title:r.title,text:'Fahrt live verfolgen: '+r.title,url:S.vl})}catch(_){}}else{try{await navigator.clipboard.writeText(S.vl);msg('Link erzeugt und kopiert.','ok')}catch(_){msg('Link erzeugt.','ok')}}return}

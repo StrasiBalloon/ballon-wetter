@@ -5,6 +5,8 @@
 (function(){
 'use strict';
 const root=typeof window!=='undefined'?window:globalThis;
+/* Live-Meldungen: Code vom Server → verständlicher Grund (track.js BWTK.why), sonst der Text des Servers */
+const whyL=(j,f)=>{try{if(root.BWTK&&root.BWTK.why&&j&&(j.code||j.reason))return root.BWTK.why(j)}catch(e){}return(j&&j.reason)||f};
 const RAD=Math.PI/180,M_DEG=111320,FT=0.3048;
 
 /* ---------- reine Rechenfunktionen ---------- */
@@ -290,8 +292,8 @@ async function lvFlush(){if(!LV.on||LV.busy||!LV.ride)return;if(!LV.q.length){re
     if(j.ok){LV.q=liveAck(LV.q,Math.max(j.seq||0,pts[pts.length-1].seq));LV.sent=Date.now();LV.err=j.rej?j.rej+' Punkt(e) abgelehnt: '+(j.why||[]).join(', '):''}
     else if(j.status_===409){LV.on=false;LV.err='';LV.txt='Die Fahrt ist beendet – Senden ausgeschaltet.';LV.q=[];lvStop()}
     else if(j.status_===429)LV.err='';
-    else if(j.status_===401||j.status_===403){LV.err=j.reason||'nicht angemeldet';}
-    else LV.err=j.reason||'Server antwortet nicht'}
+    else if(j.status_===401||j.status_===403){LV.err=whyL(j,'Bitte zuerst anmelden.');}
+    else LV.err=j.status_?whyL(j,'Der Server hat die Punkte nicht angenommen – sie werden später nachgereicht.'):'Keine Verbindung – die Punkte werden gesammelt und später nachgereicht.'}
   catch(e){LV.err='kein Netz – wird nachgereicht'}
   finally{LV.busy=false;lvSave();render()}}
 function lvStart(){if(LV.timer)clearInterval(LV.timer);LV.timer=setInterval(lvFlush,15000);startGps()}
@@ -306,7 +308,7 @@ const waitFix=ms=>new Promise(res=>{const t0=Date.now(),k=setInterval(()=>{const
 async function liveStart(o){o=o||{};if(!trackOn())return{error:'Für dieses Konto ist «Fahrt verfolgen» nicht freigeschaltet.'};if(LV.on)return{error:'Dieses Handy sendet schon: «'+LV.title+'».'};
   startGps();const f=await waitFix(o.wait||30000);if(!f){if(!(S.open||(S.rec&&S.rec.on)))stopGps();return{error:'Kein GPS: '+(S.err&&S.err!=='Warte auf GPS …'?S.err:'keine Position innert 30 s')+' – Fahrt nicht gestartet.'}}
   const now=Date.now(),c=await lvPost({action:'create',title:String(o.title||'').trim()||'Fahrt '+new Date(now).toLocaleDateString('de-CH')+' '+clk(now),kind:o.kind||(o.type==='gas'?'gas':'hot'),type:o.type||(o.kind==='gas'?'gas':'hot'),site:o.site||'',t0:now,trip:o.trip||undefined,plan:o.plan&&o.plan.length>1?thin(o.plan,600).map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:altOf(p)})):undefined});
-  if(!c.ok){if(!(S.open||(S.rec&&S.rec.on)))stopGps();return{error:c.reason||'Fahrt nicht angelegt'}}
+  if(!c.ok){if(!(S.open||(S.rec&&S.rec.on)))stopGps();return{error:whyL(c,'Die Fahrt konnte nicht angelegt werden – bitte nochmals versuchen.')}}
   LV.q=[];LV.seq=0;LV.ride=c.id;LV.title=c.ride.title;LV.vkey='';LV.on=true;
   if(!(S.rec&&S.rec.on)){S.rec={on:true,t0:Date.now(),title:LV.title||'Live-Fahrt',pts:[],dist:0};save()}LV.err='';LV.txt='';LV.seq++;LV.q.push(livePt(f,motion(S.fx),vario(S.fx),LV.seq));lvSave();lvStart();lvWakeOn();updBadge();
   await lvFlush();if(o.open!==false&&!S.open)open(o.sel||'');render();return{ok:true,id:c.id,title:LV.title}}
@@ -320,9 +322,9 @@ async function liveEnd(){if(!LV.ride)return{error:'Keine Fahrt aktiv.'};const id
   LV.ending=false;try{if(root.BWLV&&root.BWLV.beacon)root.BWLV.beacon()}catch(e){}
   /* ohne Netz: Rest bleibt in der Warteschlange und Beenden wird beim nächsten Netz nachgeholt */
   if(net||LV.q.length){LV.endLater=id;lvSave()}
-  return j.ok?{ok:true,id}:{error:j.reason||'Beenden nicht möglich – wird nachgeholt'}}
+  return j.ok?{ok:true,id}:{error:whyL(j,'Beenden ist gerade nicht möglich – wird automatisch nachgeholt.')}}
 /* Ansichts-Link der laufenden Fahrt: einmal erzeugen und auf diesem Gerät merken (der Server kennt nur den Fingerabdruck); teilen oder kopieren */
-async function liveLink(){if(!LV.ride)return{error:'Keine Fahrt aktiv.'};if(!LV.vkey){const j=await lvPost({action:'view',id:LV.ride});if(!j.ok)return{error:j.reason||'Link nicht erzeugt'};LV.vkey=j.key;lvSave()}
+async function liveLink(){if(!LV.ride)return{error:'Keine Fahrt aktiv.'};if(!LV.vkey){const j=await lvPost({action:'view',id:LV.ride});if(!j.ok)return{error:whyL(j,'Der Link konnte nicht erzeugt werden – bitte nochmals versuchen.')};LV.vkey=j.key;lvSave()}
   const url=location.origin+'/track.html#v='+LV.vkey;try{if(navigator.share){await navigator.share({title:LV.title,text:'Fahrt live verfolgen: '+LV.title,url});return{ok:true,url,shared:true}}}catch(e){}
   try{await navigator.clipboard.writeText(url);return{ok:true,url}}catch(e){try{prompt('Ansichts-Link',url)}catch(_){}return{ok:true,url}}}
 /* Nachreichen nach «Fahrt beenden» ohne Netz: Restpunkte senden, dann die Fahrt beenden */

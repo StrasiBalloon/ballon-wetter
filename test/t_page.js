@@ -358,6 +358,24 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(X.endCls===1&&!X.endPow&&X.fields.length>=1&&X.fields[0].ha>=4&&X.fields[0].road<0.6&&X.share>0.2&&X.cnt[2]>0&&X.cnt[4]>0&&X.pow>0,'Landeraum: Landung im Acker, '+X.fields.length+' Feld(er), grösstes '+Math.round(X.fields[0]&&X.fields[0].ha)+' ha, gut landbar '+Math.round(X.share*100)+' %, Wald/Siedlung/Leitung erkannt');
    ok(/landuse/.test(L.query(A.bb))&&/power/.test(L.query(A.bb))&&A.bb[0]<47&&A.bb[2]>47,'Landeraum: Overpass-Abfrage um die letzten 45 min')}
   /* Fahrt verfolgen: eine Ansicht (track.js) – Kacheln je Ballonart, Soll/Ist, Auswahl, Export */
+  {/* Push-/Favoriten-/Live-Meldungen: Code → verständlicher Grund, nie «Fehler»/«HTTP 403»; Abo mit altem Schlüssel wird still erneuert */
+   const T=globalThis.BWTK,bad=/^(fehler|error|http)\b|\bHTTP\b|\b40[0-9]\b/i,codes=Object.keys(T.MSG);
+   ok(codes.length>=25&&codes.every(c=>T.why(c).length>15&&!bad.test(T.why(c)))&&T.why({code:'track'})==='Dein Konto ist für Live-Tracking nicht freigeschaltet – bitte beim Betreiber melden.'&&T.why({error:true,reason:'HTTP 403'})===T.MSG.other&&T.why({reason:'Fehler'})===T.MSG.other&&T.why({name:'TypeError'})===T.MSG.net&&T.why({code:'neu',reason:'Ein eigener, klarer Satz vom Server.'})==='Ein eigener, klarer Satz vom Server.','Meldungen: '+codes.length+' Codes mit Satz und nächster Handlung; «HTTP 403»/«Fehler» vom Server werden ersetzt');
+   const src=['track.js','live.js','cockpit.js'].map(f=>require('fs').readFileSync('../'+f,'utf8')).join('\n');ok(!/\|\|\s*'Fehler'/.test(src)&&!/reason\|\|'Fehler/.test(src),'keine rohen «Fehler»-Rückfälle mehr in track.js, live.js, cockpit.js');
+   const sv={};for(const k of['navigator','Notification','PushManager','matchMedia'])sv[k]=Object.getOwnPropertyDescriptor(globalThis,k);const put=(k,v)=>Object.defineProperty(globalThis,k,{value:v,configurable:true,writable:true});
+   const key=new Uint8Array(65).fill(7),pub=Buffer.from(key).toString('base64url'),oldKey=new Uint8Array(65).fill(3);let cur=null,unsub=0,subs=0,posted=[];
+   const reg={pushManager:{getSubscription:async()=>cur,subscribe:async o=>{subs++;cur={options:{applicationServerKey:o.applicationServerKey.buffer},endpoint:'https://push.example.org/neu',unsubscribe:async()=>{unsub++;cur=null},toJSON:()=>({endpoint:'https://push.example.org/neu',keys:{}})};return cur}}};
+   const nav={userAgent:'Mozilla/5.0 (X11; Linux)',serviceWorker:{getRegistration:async()=>reg,register:async()=>reg,ready:Promise.resolve(reg)}};
+   put('navigator',{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)'});put('Notification',{permission:'default'});delete globalThis.PushManager;put('matchMedia',()=>({matches:false}));
+   const r1=await T.pushEnsure(pub,{ask:true});put('navigator',{userAgent:'Mozilla/5.0 (X11; Linux)'});const r2=await T.pushEnsure(pub,{ask:true});
+   put('navigator',nav);put('PushManager',function(){});put('Notification',{permission:'denied'});const r3=await T.pushEnsure(pub,{ask:true});
+   put('Notification',{permission:'default',requestPermission:async()=>'default'});const r4=await T.pushEnsure(pub,{ask:true});
+   put('Notification',{permission:'granted'});cur={options:{applicationServerKey:oldKey.buffer},endpoint:'https://push.example.org/alt',unsubscribe:async()=>{unsub++;cur=null},toJSON:()=>({})};
+   const r5=await T.pushEnsure(pub,{post:async b=>{posted.push(b);return{ok:true,subs:1,was:false}}});const r6=await T.pushEnsure(pub,{post:async b=>{posted.push(b);return{ok:true,subs:1,was:true}}});
+   const r7=await T.pushEnsure(pub,{post:async()=>({error:true,code:'track',reason:'x'})});
+   for(const k of Object.keys(sv)){if(sv[k])Object.defineProperty(globalThis,k,sv[k]);else delete globalThis[k]}
+   ok(r1.code==='ios'&&r2.code==='unsupported'&&r3.code==='denied'&&r4.code==='perm'&&T.why(r1.code)==='Auf dem iPhone: App zuerst zum Home-Bildschirm hinzufügen (iOS 16.4+).'&&T.why(r3.code)==='Benachrichtigungen sind im Browser blockiert – in den Seiteneinstellungen erlauben.','Push-Gründe: iPhone ohne Home-Bildschirm, Browser ohne Push, blockiert, keine Erlaubnis');
+   ok(r5.ok&&r5.renewed&&unsub===1&&subs===1&&posted[0].action==='sub'&&r6.ok&&r6.renewed&&subs===1&&r7.code==='track'&&T.why(r5.renewed?'renewed':'')==='Abo war veraltet, wurde erneuert – bitte nochmals versuchen.','Abo zu altem Schlüssel: abgemeldet, neu abonniert, «wurde erneuert»; Server-403 ergibt «nicht freigeschaltet»')}
   {const T=globalThis.BWTK,now=Date.now(),pts=[];for(let i=0;i<60;i++)pts.push({s:i+1,t:now-600000+i*10000,la:46.99+i*0.001,lo:7.66+i*0.0015,a:600+i*20,n:10,T:8,h:70,rb:100-(i>30?10:0),g:5});
    const ride={title:'Test & <Fahrt>',type:'gas',plan:[{lat:46.99,lon:7.66,t:now-600000,alt:600},{lat:47.1,lon:7.8,t:now,alt:1800}],drops:[{t:now-290000,la:47.02,lo:7.7,a:1200,kg:10}],landed:null,rb:90};
    const g=T.gpx(ride,pts),k=T.kml(ride,pts);
