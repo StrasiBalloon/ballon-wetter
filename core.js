@@ -314,6 +314,10 @@ function mtnCheck(S,idx,th){
     else if(D.hi>(th.mHiGo||30))up(1,(foehn?'Föhn möglich: ':'')+'Höhenwind 3000 m '+Math.round(D.hi)+' km/h');}
   return{lv,why,hd:D.hd,sp:D.sp,hi:D.hi,obs};
 }
+/* Fehlende Ampelwerte (R-03): nie als 0 werten. Liste der fehlenden Werte in m.nd; Stufe mindestens 1 («Daten fehlen», nie Grün).
+   Grenzwerte und Regeln bleiben gleich. th.nd===false schaltet das ab (nur Gasballon: dort bleibt alles wie bisher). */
+const ND=[['wind','Bodenwind'],['gust','Böen'],['precip','Niederschlag'],['vis','Sicht'],['cape','CAPE'],['spread','Taupunktabstand']];
+const noVal=v=>v==null||(typeof v==='number'&&!isFinite(v));
 function judge(m,th){
   let lv=0;const why=[],up=(l,t)=>{lv=Math.max(lv,l);why.push(t)};
   if(m.wind>th.wNo)up(2,'Bodenwind '+Math.round(m.wind)+' km/h');else if(m.wind>th.wGo)up(1,'Bodenwind '+Math.round(m.wind)+' km/h');
@@ -323,7 +327,10 @@ function judge(m,th){
   if(m.cape>th.capeNo)up(2,'Gewitterneigung (CAPE '+Math.round(m.cape)+')');else if(m.cape>th.capeGo)up(1,'CAPE '+Math.round(m.cape));
   if(m.spread!=null&&m.spread<th.spread)up(1,'Nebel-/Hochnebelgefahr (Taupunktabstand '+m.spread.toFixed(1)+DC+')');
   else if(m.cl!=null&&m.cl>=(th.clGo!=null?th.clGo:80))up(1,'tiefe Wolken '+Math.round(m.cl)+' % – Nebel/Hochnebel möglich, Start nur mit nebelfreier Landung (Durchstoss)');
-  return{lv,why};
+  if(th.nd===false)return{lv,why};
+  const nd=ND.filter(([k,l])=>noVal(m[k])||(m.nd&&m.nd.includes(l))).map(x=>x[1]);
+  if(nd.length)up(1,'Daten fehlen: '+nd.join(', '));
+  return{lv,why,nd};
 }
 function evalWin(S,d,win,th,now){
   if(!S.daily||!S.daily.time[d])return null;
@@ -332,18 +339,23 @@ function evalWin(S,d,win,th,now){
   const hrs=win==='am'?[srH,srH+1,srH+2]:[ssH-3,ssH-2,ssH-1];
   const idx=hrs.map(h=>S.hIdx[date+'T'+String(h).padStart(2,'0')+':00']).filter(i=>i!=null);
   if(!idx.length)return null;
-  const g=k=>idx.map(i=>S.h[k]?S.h[k][i]:null).filter(x=>x!=null),mx=k=>{const a=g(k);return a.length?Math.max.apply(null,a):null},mn=k=>{const a=g(k);return a.length?Math.min.apply(null,a):null};
-  const m={idx,hrs,date,sr,ss,start:S.t[idx[0]],end:S.t[idx[idx.length-1]]+3600000,wind:mx('wind_speed_10m'),gust:mx('wind_gusts_10m'),precip:g('precipitation').reduce((a,b)=>a+b,0),
+  const g=k=>idx.map(i=>S.h[k]?S.h[k][i]:null).filter(x=>!noVal(x)),mx=k=>{const a=g(k);return a.length?Math.max.apply(null,a):null},mn=k=>{const a=g(k);return a.length?Math.min.apply(null,a):null};
+  const pr=g('precipitation');
+  const m={idx,hrs,date,sr,ss,start:S.t[idx[0]],end:S.t[idx[idx.length-1]]+3600000,wind:mx('wind_speed_10m'),gust:mx('wind_gusts_10m'),precip:pr.length?pr.reduce((a,b)=>a+b,0):null,
     cl:mx('cloud_cover_low'),cc:mx('cloud_cover'),vis:mn('visibility'),cape:mx('cape'),dir:S.h.wind_direction_10m[idx[0]]};
-  const sp=idx.map(i=>S.h.temperature_2m[i]-S.h.dew_point_2m[i]).filter(x=>!isNaN(x));m.spread=sp.length?Math.min.apply(null,sp):null;
-  const j=judge(m,th);m.lv=j.lv;m.why=j.why;m.past=m.end<(now||Date.now());
+  const sp=idx.filter(i=>!noVal(S.h.temperature_2m[i])&&!noVal(S.h.dew_point_2m[i])).map(i=>S.h.temperature_2m[i]-S.h.dew_point_2m[i]);m.spread=sp.length?Math.min.apply(null,sp):null;
+  /* fehlt ein Wert in einer Stunde des Fensters, gilt er als fehlend (das Maximum der übrigen Stunden könnte zu tief sein) */
+  m.nd=[['wind_speed_10m','Bodenwind'],['wind_gusts_10m','Böen'],['precipitation','Niederschlag'],['visibility','Sicht'],['cape','CAPE']].filter(([k])=>g(k).length<idx.length).map(x=>x[1]);
+  if(sp.length<idx.length)m.nd.push('Taupunktabstand');
+  const j=judge(m,th);m.lv=j.lv;m.why=j.why;m.nd=j.nd||[];m.past=m.end<(now||Date.now());
   const M=mtnCheck(S,idx,th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
   return m;
 }
 function evalHour(S,t,th){
   if(!S||t>S.t[S.t.length-1]+3600000||t<S.t[0]-3600000)return null;
   const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),h=S.h;
-  const m={wind:h.wind_speed_10m[i],gust:h.wind_gusts_10m[i],precip:h.precipitation[i],vis:h.visibility?h.visibility[i]:null,cape:h.cape?h.cape[i]:0,spread:h.temperature_2m[i]-h.dew_point_2m[i],dir:h.wind_direction_10m[i]};
+  const v=k=>h[k]?h[k][i]:null,sp=noVal(v('temperature_2m'))||noVal(v('dew_point_2m'))?null:h.temperature_2m[i]-h.dew_point_2m[i];
+  const m={wind:v('wind_speed_10m'),gust:v('wind_gusts_10m'),precip:v('precipitation'),vis:v('visibility'),cape:th.nd===false?(h.cape?h.cape[i]:0):v('cape'),spread:th.nd===false?h.temperature_2m[i]-h.dew_point_2m[i]:sp,dir:h.wind_direction_10m[i]};
   Object.assign(m,judge(m,th));m.cll=h.cloud_cover_low?h.cloud_cover_low[i]:null;const M=mtnCheck(S,[i],th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
   return m;
 }
@@ -369,6 +381,8 @@ function sunTimes(t,lat,lon){
 function fogAt(P,i,minBase){
   const h=P.h,e=P.elev||0,vis=h.visibility?h.visibility[i]:null,t=h.temperature_2m[i],td=h.dew_point_2m[i],rh0=h.relative_humidity_2m[i],cl=(h.cloud_cover_low&&h.cloud_cover_low[i])||0,spread=t-td;
   if((vis!=null&&vis<1000)||(rh0>=98&&spread<0.6))return{lv:2,short:'Nebel',base:0,txt:'Bodennebel'+(vis!=null?' (Sicht '+Math.round(vis)+' m)':'')};
+  /* R-03: ohne Feuchte oder Temperatur/Taupunkt lässt sich Nebel nicht ausschliessen – nie «nebelfrei» */
+  if(noVal(rh0)||noVal(t)||noVal(td))return{lv:1,short:'Daten fehlen',base:null,nd:true,txt:'Nebeldaten fehlen (Feuchte/Taupunkt) – Nebel nicht beurteilbar'};
   let base=null,pH=2,pR=rh0;
   if(rh0>=94)base=Math.max(0,spread*125);
   else for(const p of FOG_PL){

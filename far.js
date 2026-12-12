@@ -273,7 +273,7 @@ const gasRank=(a,b)=>a.lv-b.lv||(b.ok-a.ok)||gMet(b)-gMet(a)||(b.dist||0)-(a.dis
 function localTime(ds,h){const g=Date.parse(ds+'T'+String(h).padStart(2,'0')+':00:00Z');const off=parseInt(W.fT(g,{hour:'2-digit',hourCycle:'h23'}),10)-new Date(g).getUTCHours();return g-((off+24)%24)*3600000}
 function judgeGas(r,S){
   const G=SET.gas,nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
-  if(S){const e=B.evalHour(S,r.t0,{wGo:G.launchWind,wNo:G.launchWind*1.3,gGo:G.launchGust,gNo:G.launchGust*1.3,pGo:0.2,pNo:1,visGo:5,visNo:2,capeGo:500,capeNo:800,spread:-99});
+  if(S){const e=B.evalHour(S,r.t0,{wGo:G.launchWind,wNo:G.launchWind*1.3,gGo:G.launchGust,gNo:G.launchGust*1.3,pGo:0.2,pNo:1,visGo:5,visNo:2,capeGo:500,capeNo:800,spread:-99,nd:false});
     r.sv=e;if(e&&e.lv)up(e.lv,'Start: '+e.why.join(', '));if(!e)up(1,'Startwetter unbekannt')}else up(1,'Startwetter unbekannt');
   if(!r.ok){r.lv=2;r.notes=[r.why].concat(nm);return}
   const h=r.dur/3600000;if(h<G.minH)up(2,'nur '+h.toFixed(0)+' h');else if(h<G.goodH)up(1,h.toFixed(0)+' h (Ziel '+G.goodH+' h)');

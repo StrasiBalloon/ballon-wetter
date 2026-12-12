@@ -2,7 +2,7 @@
 (function(){
 'use strict';
 const B=window.B,MD=window.MapData,W=window.BW,clamp=B.clamp,$=s=>document.querySelector(s);
-const{ST,A,SET,esc,fHM,fDay,fDH,hm,chip,lamp,LVN,HASLE,sortRows,sth,sortNote,fbar,fpass}=W;
+const{ST,A,SET,esc,fHM,fDay,fDH,hm,chip,lamp,LVN,rN,HASLE,sortRows,sth,sortNote,fbar,fpass}=W;
 const P=SET.A;
 const altColor=z=>'hsl('+Math.round(225-225*clamp((z-300)/5700,0,1))+',85%,44%)';
 const rngA=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
@@ -143,7 +143,8 @@ function judge(r){
   if(b&&bd<25){const wx=r.wx=B.landingWx(b.P,r.end.t,P.fogBase);if(wx){r.wx.km=bd;
       if(wx.fog.lv)up(wx.fog.lv,'Landeort: '+wx.fog.txt);
       if(wx.wind>SET.th.wNo||wx.gust>SET.th.gNo)up(2,'Bodenwind am Landeort '+Math.round(wx.wind)+'/'+Math.round(wx.gust)+' km/h');else if(wx.wind>SET.th.wGo||wx.gust>SET.th.gGo)up(1,'Bodenwind am Landeort '+Math.round(wx.wind)+'/'+Math.round(wx.gust)+' km/h');
-      if(wx.precip>SET.th.pNo)up(2,'Niederschlag am Landeort')}else up(1,'Landezeit ausserhalb der Nebelprognose')}
+      if(wx.precip>SET.th.pNo)up(2,'Niederschlag am Landeort');
+      {const nd=[['wind','Bodenwind'],['gust','Böen'],['precip','Niederschlag']].filter(([k])=>wx[k]==null||!isFinite(wx[k])).map(x=>x[1]);if(nd.length)up(1,'Landeort: Daten fehlen: '+nd.join(', '))}}else up(1,'Landezeit ausserhalb der Nebelprognose')}
   else up(1,'keine Nebel-/Winddaten für den Landeort');
   if(r.sv){if(r.sv.lv)up(r.sv.lv,'Start '+r.site.n.split(' (')[0]+': '+r.sv.why.join(', '))}else up(1,'Wetter am Startort nicht geladen');
   if(r.warns.length)up(1,r.warns.length+' Freigabe-/Warnzone'+(r.warns.length>1?'n':'')+' berührt');
@@ -203,7 +204,7 @@ function render(){
       (!hok&&RES.some(x=>!x.ok&&x.alt)?(x=>'<br><b>'+esc(altTxt(x))+'</b> – Start '+esc(x.site.n)+' '+fDH(x.t0)+'. Wetter am Landeort wird beim Neurechnen geprüft. '+altBtn(x))(RES.filter(x=>!x.ok&&x.alt).sort((a,b)=>a.alt.ceil-b.alt.ceil||b.alt.dflown-a.alt.dflown)[0]):'')+
       (isB||!okL[0]?'':'<br>Bestes Fenster: Start '+esc(bB.site.n)+' '+fDH(bB.t0)+' – in der Liste antippen')+'<br>'+RES.filter(x=>x.ok&&x.lv===0).length+' grün, '+RES.filter(x=>x.ok&&x.lv===1).length+' gelb, '+RES.filter(x=>!(x.ok&&x.lv<2)).length+' rot · '+RES.length+' Starts, '+nOk+' erreichen Italien.</div></div>';}
     h+=window.BWF.top10({title:'Alpenüberquerungen',rankTxt:'bestes Wetter, dann weiteste Strecke',rows:okL,valid:okV,attr:x=>'data-i="'+x.i+'"',
-      cols:[['',x=>lamp(x.lv)],['Startort',x=>esc(x.site.n)],['Start',x=>fDH(x.t0)],['Wetter am Start',x=>x.sv?lamp(x.sv.lv)+' <span class="note">'+Math.round(x.sv.wind)+'/'+Math.round(x.sv.gust)+' km/h</span>':'–'],['Landung',x=>fHM(x.end.t)+' <span class="note">(SU '+fHM(x.sunSet)+')</span>'],['Landeort',x=>esc(nearPlace(x.end.lat,x.end.lon))+' <span class="note">'+Math.round(B.elev(x.end.lat,x.end.lon,false)||0)+' m</span>'],['Nebel / Wind dort',x=>x.wx?'<span class="chip l'+x.wx.fog.lv+'">'+esc(x.wx.fog.short)+'</span> '+Math.round(x.wx.wind)+' km/h':'–'],['Dauer',x=>hm(x.dur)],['Strecke',x=>'<b>'+Math.round(x.dflown)+' km</b>'],['max. Höhe',x=>Math.round(x.maxAlt)+' m'],['Lufträume',x=>x.warns.length?esc(x.warns.length+'× '+x.warns[0]+(x.warns.length>1?' …':'')):'–']],
+      cols:[['',x=>lamp(x.lv)],['Startort',x=>esc(x.site.n)],['Start',x=>fDH(x.t0)],['Wetter am Start',x=>x.sv?lamp(x.sv.lv,0,x.sv.nd)+' <span class="note">'+rN(x.sv.wind)+'/'+rN(x.sv.gust)+' km/h</span>':'–'],['Landung',x=>fHM(x.end.t)+' <span class="note">(SU '+fHM(x.sunSet)+')</span>'],['Landeort',x=>esc(nearPlace(x.end.lat,x.end.lon))+' <span class="note">'+Math.round(B.elev(x.end.lat,x.end.lon,false)||0)+' m</span>'],['Nebel / Wind dort',x=>x.wx?'<span class="chip l'+x.wx.fog.lv+'">'+esc(x.wx.fog.short)+'</span> '+Math.round(x.wx.wind)+' km/h':'–'],['Dauer',x=>hm(x.dur)],['Strecke',x=>'<b>'+Math.round(x.dflown)+' km</b>'],['max. Höhe',x=>Math.round(x.maxAlt)+' m'],['Lufträume',x=>x.warns.length?esc(x.warns.length+'× '+x.warns[0]+(x.warns.length>1?' …':'')):'–']],
       note:lamp(0)+' Go · '+lamp(1)+' mit Einschränkungen (z. B. Freigabezone, knapper Nebel, Wind am Start). Nebel = schlechtester Wert von 1 h vor bis 1 h nach der Landung am nächstgelegenen Abfragepunkt.'});
     }
   }

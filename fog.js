@@ -125,7 +125,7 @@ function html(S,ev){
   }
   if(A.alts.length)h+='<div class="tw"><table><tr><th></th><th>Startplatz im Umkreis</th><th>Distanz</th><th>Höhe</th><th>Nebel</th><th>Fenster</th></tr>'+
     A.alts.map(x=>'<tr><td>'+W.lamp(x.f.lv)+'</td><td><b>'+esc(x.s.n.split(' (')[0])+'</b></td><td>'+x.d.toFixed(0)+' km '+B.rose(B.bearing(S.lat,S.lon,x.s.lat,x.s.lon))+'</td><td>'+Math.round(x.s.elev||0)+' m</td><td>'+
-      esc(lvTxt(Object.assign({elev:x.s.elev},x.f)))+'</td><td>'+(x.e?W.lamp(x.e.lv)+' '+Math.round(x.e.wind)+'/'+Math.round(x.e.gust)+' km/h':'–')+'</td></tr>').join('')+'</table></div>';
+      esc(lvTxt(Object.assign({elev:x.s.elev},x.f)))+'</td><td>'+(x.e?W.lamp(x.e.lv,0,x.e.nd)+' '+W.rN(x.e.wind)+'/'+W.rN(x.e.gust)+' km/h':'–')+'</td></tr>').join('')+'</table></div>';
   else h+='<div class="note">Kein weiterer Startplatz im Umkreis von '+R_KM+' km.</div>';
   if(A.free.length&&f.lv>0)h+='<div class="note"><b>Nebelfreie Gebiete:</b> '+A.free.map(c=>{const p=place(c.lat,c.lon);return(p?esc(p)+' ':'')+'('+c.d.toFixed(0)+' km '+B.rose(c.b)+', '+Math.round(c.elev)+' m'+(c.above?', über dem Nebel':'')+')'}).join(' · ')+'</div>';
   h+='<div class="note">Modelle unterschätzen Hochnebel oft – Webcams und Stationen prüfen.</div></div>';
