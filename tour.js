@@ -132,7 +132,7 @@ function heads(){for(const sec of document.querySelectorAll('main section[id^="t
     const b=document.createElement('button');b.type='button';b.className='tour-q';b.title='Tutorial zu '+NAME[name];b.setAttribute('aria-label','Tutorial zu '+NAME[name]);b.textContent='?';b.onclick=e=>{e.stopPropagation();start(name)};h.appendChild(b)}}
 /* beim ersten Besuch eines Reiters einmal anbieten */
 let offered={};
-function offer(name){const o=LS.get();if(o.off||o[name]||offered[name]||st||!T[name])return;offered[name]=1;
+function offer(name){const o=LS.get();if(o.off||o[name]||offered[name]||st||!T[name])return;if(document.getElementById('ein-ask')){setTimeout(()=>offer(name),3000);return}offered[name]=1;
   const t=document.createElement('div');t.className='tour-offer';t.innerHTML=name==='start'?'<span><b>Willkommen!</b> Rechne mit mir deine erste Fahrt – mit deinem Ballon und Startplatz (3 Minuten).</span>':'<span><b>Neu hier?</b> Kurze Tour zu «'+NAME[name]+'» (1 Minute).</span><button type="button" class="pri" data-o="go">Tour starten</button><button type="button" data-o="later">Später</button><button type="button" data-o="never" class="tour-skip">Nie mehr anbieten</button>';
   document.body.appendChild(t);const done=()=>t.remove();
   t.onclick=e=>{const b=e.target.closest&&e.target.closest('[data-o]');if(!b)return;const k=b.dataset.o,o2=LS.get();if(k==='go'){done();start(name)}else if(k==='never'){o2.off=1;LS.set(o2);done()}else{done()}};

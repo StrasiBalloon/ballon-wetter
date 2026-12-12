@@ -24,6 +24,8 @@ for (const lang of ['en', 'fr']) {
     while ((x = w.nextNode())) { const el = x.parentElement; if (!el || el.closest('script,style,[data-noi18n],#lang') || !x.nodeValue.trim()) continue; const r = el.getBoundingClientRect(), cs = getComputedStyle(el); if (!r.width || cs.visibility === 'hidden' || cs.display === 'none') continue; out.push(x.nodeValue.trim()) } return out }, sel);
   const isDe = await p.evaluate(() => (s => window.BWI.mixed(s)).toString());
   const de = arr => p.evaluate(a => a.filter(s => window.BWI.mixed(s.replace(/[A-ZÄÖÜ][a-zäöüß]+(?:\s[A-ZÄÖÜ][a-zäöüß]+)*/g, m => /[äöüß]/.test(m) ? m : ''))), arr);
+  /* Einrichtungs-Angebot (neues Konto) übersetzt, dann «Später» */
+  if (await p.$('#ein-ask')) { const ea = await grab('#ein-ask'), de2 = ea.filter(isGerman); ok(ea.length >= 4 && !de2.length, lang + ': Einrichtungs-Angebot übersetzt (' + ea.join(' | ') + ')' + (de2.length ? ' – DEUTSCH: ' + de2.join(' | ') : '')); await p.click('#ein-ask [data-einx="later"]') }
   /* Konto-Menü mit «Hilfe & Tutorial» */
   await p.click('#acct-ic'); await p.click('#acct .acct-help>summary'); const menu = await grab('#acct-menu'); const dm = menu.filter(isGerman);
   ok(menu.length >= 6 && !dm.length, lang + ': Konto-Menü vollständig übersetzt (' + menu.join(' | ') + ')' + (dm.length ? ' – DEUTSCH: ' + dm.join(' | ') : ''));
