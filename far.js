@@ -108,7 +108,10 @@ const FPROG=[['weit','1. Ab Hasle oder eigenem Startplatz – beliebige Richtung
 const FMODES=[['weit','1. Ab Startplatz (Hasle oder eigener) – beliebige Richtung'],['ch','2. Switzerland – innerhalb der Schweiz'],['fr','3. France – innerhalb Frankreichs (Festland)'],['de','4. Germany – innerhalb Deutschlands'],['bw','5. Baden-Württemberg – innerhalb BW'],['nacht','Nachtfahrt ab Waldhaus / Grünenmatt / Bern-Belp']];
 const REG=['ch','fr','de','bw'],isReg=m=>REG.includes(m);
 const RNAME={ch:'der Schweiz',fr:'Frankreichs',de:'Deutschlands',bw:'Baden-Württembergs'};
-function nSites(){if(SET.far.prog==='toblach')return[{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220}];const ss=W.sites(),g=id=>ss.find(x=>x.id===id),c=SET.far.cust&&wStart();return(c&&c.id==='cust'?[c]:[]).concat([Object.assign({elev0:600},g('waldhaus')),Object.assign({elev0:640},g('gruenenmatt')),BELP]).filter(x=>x&&x.lat)}
+function nSites(){if(SET.far.prog==='toblach')return[{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220}];const ss=W.sites(),g=id=>ss.find(x=>x.id===id),c=SET.far.cust&&wStart();
+  /* Vorlage Blaser: Waldhaus, Grünenmatt, Belp wie bisher; sonst die Favoriten des Kontos (höchstens 3) */
+  if(g('waldhaus'))return(c&&c.id==='cust'?[c]:[]).concat([Object.assign({elev0:600},g('waldhaus')),Object.assign({elev0:640},g('gruenenmatt')),BELP]).filter(x=>x&&x.lat);
+  return(c&&c.id==='cust'?[c]:[]).concat(ss.filter(x=>x.fav&&x.id!=='cust').slice(0,3)).filter(x=>x&&x.lat)}
 /* Sperrgebiet Gordon Bennett 2026 laden; Abstand der Fahrt zur Grenze und die Grenzstücke in der Nähe (nur dann wird sie gezeichnet) */
 let NFP=null;function noflyLoad(){if(!NFP)NFP=fetch('nofly.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(j=>{FAR.setNoFly(j);return j}).catch(e=>{NFP=null;return null});return NFP}
 if(SET.gas&&!SET.gas.gb26){SET.gas.gb26=1;SET.gas.forbid=SET.gas.forbid||[];if(!SET.gas.forbid.includes('GB'))SET.gas.forbid.unshift('GB');W.saveSet()}

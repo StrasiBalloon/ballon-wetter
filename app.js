@@ -20,12 +20,7 @@ const arrow=(u,v,col)=>'<span class="ar" style="transform:rotate('+Math.round(B.
 const spCol=sp=>sp<10?'var(--go)':sp<20?'#6f9a12':sp<35?'var(--warn)':sp<55?'#d9641a':'var(--no)';
 
 /* ---------- Stammdaten & Einstellungen ---------- */
-const HASLE={id:'hasle',n:'Ballonwiese Blaser (Hasle)',lat:47.019,lon:7.656,g:'Tal',elev0:569};
-const SITES0=[HASLE,
- {id:'waldhaus',n:'Waldhaus',lat:47.16161,lon:7.76475,g:'Tal'},{id:'gruenenmatt',n:'Grünenmatt',lat:47.00899,lon:7.7234,g:'Tal'},
- {id:'affoltern',n:'Affoltern i.E.',lat:47.06496,lon:7.73395,g:'Tal'},{id:'weyer',n:'Weyer (Weier i.E.)',lat:47.06242,lon:7.75061,g:'Tal'},
- {id:'schangnau',n:'Schangnau',lat:46.830,lon:7.850,g:'Berg'},{id:'entlebuch',n:'Entlebuch',lat:46.990,lon:8.060,g:'Berg'},{id:'soerenberg',n:'Sörenberg',lat:46.822,lon:8.038,g:'Berg'},{id:'thun',n:'Thun',lat:46.758,lon:7.628,g:'Berg'},
- {id:'interlaken',n:'Interlaken',lat:46.686,lon:7.863,g:'Berg'},{id:'adelboden',n:'Adelboden',lat:46.492,lon:7.560,g:'Berg'},{id:'gstaad',n:'Gstaad',lat:46.475,lon:7.285,g:'Berg'}];
+const SITES0=window.SITES_TPL_BLASER||[],HASLE=SITES0[0];
 const MODELS=[['icon_d2','ICON-D2','#18864b'],['icon_eu','ICON-EU','#235fb5'],['ecmwf_ifs025','ECMWF','#cf2e22'],['gfs_seamless','GFS','#b97a00'],['mb','meteoblue','#7b3fb5']];
 const FANCOL=['#444b55','#235fb5','#18864b','#b97a00','#d9641a','#cf2e22','#8e24aa','#5d2a86'];
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k){try{localStorage.removeItem(k)}catch(e){}},
@@ -125,7 +120,21 @@ MD.auto=SET.auto!==false;
 const mtnCfg=id=>B.MTN0[id]||SET.mtn&&SET.mtn[id]?Object.assign({},B.MTN0[id],SET.mtn&&SET.mtn[id]):null;
 /* eigener Startplatz (Koordinaten oder Klick auf die Karte) – eigene Gruppe mit eigenem Windfeld */
 const custOK=()=>SET.cust&&isFinite(+SET.cust.lat)&&isFinite(+SET.cust.lon)&&Math.abs(+SET.cust.lat)<=90&&Math.abs(+SET.cust.lon)<=180;
-const sites=()=>SITES0.map(s=>{const o=s.id==='waldhaus'?Object.assign({},s,{lat:+SET.wald[0],lon:+SET.wald[1]}):Object.assign({},s);if(s.g==='Berg')o.mtn=mtnCfg(s.id);return o}).concat((Array.isArray(SET.favs)?SET.favs:[]).map((f,i)=>({id:'fav'+i,n:f.n,lat:+f.lat,lon:+f.lon,g:'Fav',elev0:f.elev}))).concat(custOK()?[{id:'cust',n:SET.cust.n||'Eigener Startplatz',lat:+SET.cust.lat,lon:+SET.cust.lon,g:'Eig'}]:[]);
+/* ---------- Startplätze je Nutzer (im Konto, verwaltet unter «Mein Profil») ----------
+   SET.sites = [{ id, n, lat, lon, elev, berg, grp, fav, note }]; Bergstartplätze (berg) bekommen die Bergregeln (Sektor, Steigen).
+   Vorlage «Blaser Ballooning Team» = die bisherigen Plätze (SITES0): Team- und Admin-Konten bekommen sie vorbelegt,
+   bestehende Geräte übernehmen sie einmalig samt Favoriten und eigenem Startplatz (Migration, nichts geht verloren). Neue Konten starten leer. */
+const SITE_TPL=()=>SITES0.map(s=>({id:s.id,n:s.n,lat:s.id==='waldhaus'?+SET.wald[0]:s.lat,lon:s.id==='waldhaus'?+SET.wald[1]:s.lon,elev:s.elev0!=null?s.elev0:null,berg:s.g==='Berg',grp:s.g==='Berg'?'Berge / Voralpen':'Tal (Vorlage Blaser Ballooning Team)',fav:s.id==='hasle',tpl:'blaser'}));
+const legacySites=()=>(Array.isArray(SET.favs)?SET.favs:[]).map((f,i)=>({id:'fav'+i,n:f.n,lat:+f.lat,lon:+f.lon,elev:f.elev!=null?f.elev:null,fav:true})).concat(custOK()?[{id:'cust',n:SET.cust.n||'Eigener Startplatz',lat:+SET.cust.lat,lon:+SET.cust.lon,elev:null}]:[]);
+function initSites(me){if(Array.isArray(SET.sites))return false;const pre=window.__bwPre,had=!pre||pre.s!=null;
+  if(!me&&!had)return false;/* neues Gerät: erst mit dem Konto entscheiden */
+  SET.sites=(had||(me&&(me.team||me.admin)))?SITE_TPL().concat(legacySites()):[];saveSet();return true}
+initSites(null);
+/* sobald das Konto bekannt ist: neues Gerät → Vorlage (Team/Admin) oder leer; danach Region neu */
+(function waitMe(n){const K=window.BWK,me=K&&K.me&&K.me();if(me&&me.login){if(initSites(me)&&ST){ST.surf=null;try{loadRegion()}catch(e){}}return}if((n||0)<60)setTimeout(()=>waitMe((n||0)+1),250)})();
+const MAXREG=16;
+const sites=()=>{const pre=window.__bwPre,L=Array.isArray(SET.sites)?SET.sites:(pre&&pre.s==null)?[]:SITE_TPL();
+  return L.filter(s=>s&&isFinite(+s.lat)&&isFinite(+s.lon)).slice().sort((a,b)=>(b.fav?1:0)-(a.fav?1:0)).slice(0,MAXREG).map(s=>{const o={id:String(s.id),n:s.n||'Startplatz',lat:+s.lat,lon:+s.lon,g:s.berg?'Berg':'Tal',grp:s.fav?'Favoriten':s.grp||(s.berg?'Berge / Voralpen':'Meine Startplätze'),fav:!!s.fav};if(s.elev!=null)o.elev0=+s.elev;if(s.berg)o.mtn=mtnCfg(o.id);return o}).concat(custOK()&&!L.some(x=>Math.abs(+x.lat-+SET.cust.lat)<1e-4&&Math.abs(+x.lon-+SET.cust.lon)<1e-4)?[{id:'cust',n:SET.cust.n||'Gewählter Ort',lat:+SET.cust.lat,lon:+SET.cust.lon,g:'Tal',grp:'Gewählter Ort (nicht gespeichert)'}]:[])};
 
 /* ---------- Zustand ---------- */
 const ST={surf:null,surfErr:null,surfAt:0,prof:{},fields:{},air:null,base:null,calls:0,open:{}};
@@ -616,6 +625,8 @@ function wake(){if(document.hidden)return;const S0=ST.surf&&ST.surf[0],d0=S0&&S0
   if(ST.surfAt&&(Date.now()-ST.surfAt>2*3600000||(d0&&d0<today))&&!ST.busyWake){ST.busyWake=1;Promise.resolve(loadRegion()).finally(()=>{ST.busyWake=0})}else if(ST.surf)renderRegion()}
 if(typeof document!=='undefined'&&document.addEventListener){document.addEventListener('visibilitychange',wake);window.addEventListener&&window.addEventListener('pageshow',e=>{if(e&&e.persisted)wake()});window.addEventListener&&window.addEventListener('focus',wake);setInterval(wake,10*60000)}
 async function loadRegion(){newAct('region');
+  /* noch kein Startplatz im Konto: Hinweis statt Rechnung */
+  if(!sites().length){const h=$('#r-head');if(h)h.innerHTML='<div class="card"><h2>Noch kein Startplatz</h2><p>Lege unter «Mein Profil» deine Startplätze an – mit Suche, Koordinaten, GPS oder auf der Karte. Sie gelten in allen Reitern und auf jedem Gerät.</p><p><a class="btn pri" href="profil.html#startplaetze">Startplatz anlegen</a></p></div>';stat('');return}
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
   try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
   renderRegion();ensureSite();
@@ -788,7 +799,7 @@ function renderHead(){
       '<br>'+(tal.e.lv<2?'Bestes Fenster: ':'Am wenigsten schlecht: ')+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Bestes Fenster anzeigen</button></div></div>'}
   else if(tal){h+='<div class="hero l'+tal.e.lv+'"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="note">Bodenwind max. '+Math.round(tal.e.wind)+' km/h, Böen '+Math.round(tal.e.gust)+' km/h, Niederschlag '+tal.e.precip.toFixed(1)+' mm'+(tal.e.why.length?' · '+esc(tal.e.why.join(', ')):' · keine Beanstandung im Modell')+
       (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
-  {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+['Tal','Berg','Fav','Eig'].filter(g=>ST.surf.some(s=>s.g===g)).map(g=>'<optgroup label="'+(g==='Tal'?'Raum Hasle / Rüegsau':g==='Berg'?'Berge / Voralpen':g==='Fav'?'Favoriten':'Eigener Startplatz')+'">'+ST.surf.filter(s=>s.g===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
+  {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+[...new Set(ST.surf.map(s=>s.grp||'Meine Startplätze'))].map(g=>'<optgroup label="'+esc(g)+'">'+ST.surf.filter(s=>(s.grp||'Meine Startplätze')===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label> <a href="profil.html#startplaetze" class="note">im Profil bearbeiten</a><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
     const wz=Z?Z.wizard('region',[['Ballon',Z.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button class="pri" data-wzgo="0" data-rshow="1">Fenster unten ansehen ↓</button>'):s2;
     h='<div class="card">'+wz+'</div>'+h}
   h+='<div class="card" id="r-wins"><div class="days">';
@@ -1048,7 +1059,7 @@ document.addEventListener('click',e=>{const a=e.target&&e.target.closest&&e.targ
 function startFix(P,d,now){if(!P||P.when!=='day'||!/^\d\d:\d\d$/.test(P.tStart||'')||d!==(+P.dayOff||0))return null;const x=new Date((now||Date.now())+d*864e5);x.setHours(+P.tStart.slice(0,2),+P.tStart.slice(3,5),0,0);return x.getTime()}
 /* E-Mail bestätigt (Hinweis verschwindet ohne Neuladen): Zwischenserver neu prüfen und die Region nachladen */
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('bm-verified',()=>{ST.proxyP=null;ST.proxy=null;ST.verifyWait=false;ST.stnTry=0;proxyOK().then(()=>{try{loadRegion()}catch(e){}try{loadStations(true)}catch(e){}})});
-window.BW={startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d)=>P.when!=='day'||d===(+P.dayOff||0),omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d)=>P.when!=='day'||d===(+P.dayOff||0),omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});
