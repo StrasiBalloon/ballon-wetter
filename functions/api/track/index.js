@@ -43,7 +43,7 @@ export async function onRequestGet({ request, env }) {
   if (!r || !(isAdmin(env, s.email) || await trackOk(env, r.owner))) return no('gone', 404);
   if (u.searchParams.get('plan') === '1') {
     const t = r.trip ? await DB(env).get('trip:' + r.owner + ':' + r.trip, { type: 'json' }) : null;
-    return J({ trip: t ? { id: t.id, title: t.title, kind: t.kind, created: t.created, last: t.last || null, t0: t.t0, t1: t.t1, site: t.site, set: t.set, sum: t.sum, path: t.path, vers: t.vers || [] } : null, owner: r.ownerName || '' });
+    return J({ trip: t ? { id: t.id, title: t.title, kind: t.kind, created: t.created, last: t.last || null, t0: t.t0, t1: t.t1, site: t.site, set: t.set, sum: t.sum, path: t.path, vers: t.vers || [] } : null });
   }
   const since = Math.max(0, Math.floor(+u.searchParams.get('since') || 0));
   const pts = await pointsSince(DB(env), r, since), p = pubRide(r, s.email); p.pid = await pidOf(sha, r.owner);
@@ -65,7 +65,7 @@ export async function onRequestPost({ request, env }) {
       plan = cleanPlan(decPath(t.path)); if (t0 == null) t0 = t.t0; if (!title) title = t.title; kind = t.kind || kind;
     } else if (Array.isArray(b.plan)) plan = cleanPlan(b.plan);
     if (t0 == null) t0 = plan.length && plan[0].t ? plan[0].t : now;
-    const r = { id: rnd(8), owner: s.email, ownerName: ((s.u.vorname || '') + ' ' + (s.u.name || '')).trim().slice(0, 80), pilot: pilotOf(s.u), title: title || 'Fahrt ' + new Date(t0).toISOString().slice(0, 10), kind, created: now, t0,
+    const r = { id: rnd(8), owner: s.email, pilot: pilotOf(s.u), title: title || 'Fahrt ' + new Date(t0).toISOString().slice(0, 10), kind, created: now, t0,
       type: null, status: 'plan', site: String(b.site || '').trim().slice(0, 80), plan, trip: b.trip ? String(b.trip).replace(/[^a-f0-9]/g, '').slice(0, 16) : null, seq: 0, n: 0, tail: [], blk: [], rec: [], drops: [], arch: false };
     r.type = typeOf(b.type, kind);
     if (JSON.stringify(r).length > 80000) return no('plan', 413);

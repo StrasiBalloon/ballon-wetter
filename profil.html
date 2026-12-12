@@ -2,10 +2,19 @@
 <style>.pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 14px}.ro{background:#f1f5f9;border-radius:8px;padding:9px 11px;margin:4px 0 12px;color:#334155}.sw{display:flex;gap:10px;align-items:flex-start;margin:8px 0}.sw input{width:20px;height:20px;margin-top:2px;flex:none}</style></head>
 <body><header><img src="bm_mark.svg" alt=""><div><b>Balloon Manager</b><span>Wetter · Trajektorien · Flugplanung</span></div><a href="/">Zur App</a></header>
 <main class="wide"><h1>Mein Profil</h1>
+<div id="p-inc" class="card note" hidden>Profil vervollständigen: Wohnort und Land fehlen noch – freiwillig, nichts ist gesperrt.</div>
 <form id="pf">
 <div class="card"><h2>Meine Angaben</h2>
 <div class="pf"><label>Vorname<input type="text" name="vorname" autocomplete="given-name" required maxlength="80"></label><label>Name<input type="text" name="name" autocomplete="family-name" required maxlength="80"></label>
-<label>Telefon (freiwillig)<input type="tel" name="tel" autocomplete="tel" maxlength="40"></label><label>Ort (freiwillig)<input type="text" name="ort" autocomplete="address-level2" maxlength="80"></label></div>
+<label>Telefon (freiwillig)<input type="tel" name="tel" autocomplete="tel" maxlength="40"></label><label>Wohnort<input type="text" name="ort" autocomplete="address-level2" maxlength="80"></label>
+<label>PLZ (freiwillig)<input type="text" name="plz" autocomplete="postal-code" maxlength="10"></label><label>Land<select name="land" autocomplete="country"></select></label>
+<label>Adresse (freiwillig)<input type="text" name="strasse" autocomplete="street-address" maxlength="120" placeholder="Strasse und Nr."></label></div>
+<p class="note">Wohnort, Land und Adresse sieht nur der Betreiber – nie andere Nutzer und keine öffentliche Seite. Die Adresse brauchen wir nur für Rechnungen und falls wir dich erreichen müssen.</p></div>
+<div class="card"><h2>Name nach aussen</h2>
+<div class="pf"><label>Username (freiwillig)<input type="text" name="uname" id="p-un" maxlength="20" autocapitalize="off" spellcheck="false" placeholder="z. B. strasi.pilot"><span class="note" id="p-uno"></span></label></div>
+<p class="note" id="p-unw">3–20 Zeichen: a–z, 0–9, Punkt, Unterstrich, Bindestrich. Ändern höchstens alle 30 Tage; der alte Name wird frei.</p>
+<label class="sw"><input type="radio" name="show" value="user"><span><b>Username</b> zeigen</span></label><label class="sw"><input type="radio" name="show" value="name"><span><b>Vorname + Initial</b> zeigen <span class="note" id="p-real"></span></span></label>
+<p class="note">So erscheinst du bei «Fahrt verfolgen», in der Pilotensuche und in Benachrichtigungen an andere. Gesucht werden kannst du nur unter diesem Namen.</p>
 <div class="note">E-Mail (Benutzername)</div><div class="ro" id="em">–</div>
 <div class="note">Tarif</div><div class="ro" id="pl">–</div></div>
 <div class="card"><h2>E-Mails vom System</h2>
@@ -16,13 +25,17 @@
 </form>
 <div id="msg" class="msg" role="status"></div>
 <p class="note">Konto löschen: unter <a href="fahrten.html">Meine Fahrten</a> ganz unten.</p></main>
+<script src="konto-form.js"></script>
 <script>
 const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},f=$('#pf');
-function fill(me){f.vorname.value=me.vorname||'';f.name.value=me.name||'';f.tel.value=me.tel||'';f.ort.value=me.ort||'';f.mails.checked=me.mails!==false;$('#em').textContent=me.email||'–';
+let OWN='';function fill(me){f.vorname.value=me.vorname||'';f.name.value=me.name||'';f.tel.value=me.tel||'';f.ort.value=me.ort||'';f.plz.value=me.plz||'';BMForm.fillLand(f.land,me.land||'',true);f.strasse.value=me.strasse||'';f.uname.value=me.uname||'';OWN=(me.uname||'').toLowerCase();
+  for(const r of f.show)r.checked=r.value===(me.show||'name');$('#p-real').textContent='('+((me.vorname||'Pilot')+(me.name?' '+me.name[0].toUpperCase()+'.':''))+')';$('#p-inc').hidden=!me.incomplete;
+  if(me.uname&&me.unameAt&&Date.now()-me.unameAt<30*864e5)$('#p-unw').textContent='Username wieder änderbar ab '+new Date(me.unameAt+30*864e5).toLocaleDateString('de-CH')+'.';f.mails.checked=me.mails!==false;$('#em').textContent=me.email||'–';
   $('#pl').textContent=me.admin?'Admin':me.team?'Blaser Ballooning Team':(me.planName||me.plan||'–')+(me.until?' · bis '+new Date(me.until).toLocaleDateString('de-CH'):'')}
+BMForm.unameWatch($('#p-un'),$('#p-uno'),'');$('#p-un').addEventListener('focus',()=>{},{once:true});
 fetch('/api/me',{cache:'no-store'}).then(r=>r.json()).then(me=>{if(!me||!me.login){location.href='/login.html';return}fill(me)}).catch(()=>msg('Server nicht erreichbar'));
-f.onsubmit=async e=>{e.preventDefault();const d={vorname:f.vorname.value,name:f.name.value,tel:f.tel.value,ort:f.ort.value,mails:f.mails.checked};
+f.onsubmit=async e=>{e.preventDefault();const d={vorname:f.vorname.value,name:f.name.value,tel:f.tel.value,ort:f.ort.value,plz:f.plz.value,land:f.land.value,strasse:f.strasse.value,uname:f.uname.value,show:(f.querySelector('[name=show]:checked')||{}).value,mails:f.mails.checked};
   if(f.neu.value||f.alt.value){d.alt=f.alt.value;d.neu=f.neu.value}msg('Speichere …','note');
   try{const r=await fetch('/api/auth/profile',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)}),j=await r.json();
-    if(!j.ok)return msg(j.reason||'Speichern nicht möglich');f.alt.value='';f.neu.value='';fill(j.me);msg('Gespeichert.','ok')}catch(err){msg('Server nicht erreichbar')}};
+    if(!j.ok)return msg(j.reason||'Speichern nicht möglich – bitte nochmals versuchen.');f.alt.value='';f.neu.value='';fill(j.me);msg('Gespeichert.','ok')}catch(err){msg('Server nicht erreichbar')}};
 </script></body></html>

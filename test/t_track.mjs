@@ -84,7 +84,7 @@ x=await send({cookie:cD,raw:'x'.repeat(100*1024)});ok(x.st===413,'zu grosse Send
  const r4={status:'live',seq:0};T.ingest(r4,[{seq:1,t:now,lat:47,lon:7,drop_kg:10,remaining_kg:150}],now);ok(r4.drops.length===1&&r4.drops[0].kg===10&&r4.rb===150,'Ballastabwurf und Restballast')}
 
 /* 6 Geräte-Token */
-x=await post({action:'create',title:'Gasballon',plan:[{lat:51.9,lon:7.6},{lat:52,lon:8}]},cT);const id2=x.j.id;ok(x.j.ok&&x.j.ride.plan.length===2&&x.j.ride.ownerName,'Thomas legt eigene Fahrt an (Plan aus dem Cockpit)');
+x=await post({action:'create',title:'Gasballon',plan:[{lat:51.9,lon:7.6},{lat:52,lon:8}]},cT);const id2=x.j.id;ok(x.j.ok&&x.j.ride.plan.length===2&&!('ownerName' in x.j.ride)&&x.j.ride.pilot==='V T.','Thomas legt eigene Fahrt an (Plan aus dem Cockpit), nach aussen nur der Anzeigename');
 x=await post({action:'token',id:id2},cT);const tok=x.j.token;ok(/^[a-f0-9]{16}\.[a-f0-9]{40}$/.test(tok)&&!store.get('trk:'+id2).includes(tok.split('.')[1]),'Token einmal angezeigt, gespeichert nur der Fingerabdruck');
 x=await send({h:{authorization:'Bearer '+tok},body:{points:[{latitude:51.91,longitude:7.61,altitude:300,timestamp:Math.floor(now/1000)-5,satellites:9,temperature:12.5,pressure:980,humidity:70,lidar_distance_m:4,vario_ms:0.4,remaining_kg:200,event:'fix'}]}});
 ok(x.st===200&&x.j.acc===1,'Gerät mit Bearer-Token (Felder wie Eimers, Zeit in s)');
