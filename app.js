@@ -821,7 +821,9 @@ function renderHead(){
   const el=$('#r-head');
   if(ST.surfErr){el.innerHTML='<div class="box l2">'+esc(errText(ST.surfErr))+'</div>';return}
   if(!ST.surf){el.innerHTML='<div class="card">Lade Wetterdaten (Open-Meteo über deinen Firecrawl-Connector) …</div>';return}
-  pickWindow();const S=S1(Q.site),th=SET.th,nd=S.daily.time.length;
+  /* gewählter Startplatz nicht (mehr) in den Wetterdaten, z. B. nach Import/Wechsel der Startplätze: ersten vorhandenen nehmen statt Skriptfehler */
+  if(!S1(Q.site)&&ST.surf.length){Q.site=ST.surf[0].id;Q.day=null;Q.hour=null}
+  pickWindow();const S=S1(Q.site);if(!S||!S.daily||!S.daily.time){el.innerHTML='<div class="box l1">Für diesen Startplatz liegen noch keine Tagesdaten vor.</div>';return}const th=SET.th,nd=S.daily.time.length;
   /* wichtigste Aussage: bestes Fenster */
   const all=[];for(const s of ST.surf)for(let d=0;d<nd;d++)for(const w of['am','pm']){if(!inReg(d))continue;const e=B.evalWin(s,d,w,th);if(e&&!e.past)all.push({s,d,w,e})}
   const own=S.g==='Eig'||S.g==='Fav',rank=(a,b)=>a.e.lv-b.e.lv||a.e.start-b.e.start||a.e.wind-b.e.wind,tal=all.filter(x=>own?x.s.id===S.id:x.s.g==='Tal').sort(rank)[0],berg=own?null:all.filter(x=>x.s.g==='Berg').sort(rank)[0];
