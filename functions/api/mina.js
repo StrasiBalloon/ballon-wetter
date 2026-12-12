@@ -5,7 +5,7 @@
    Gespräche werden nicht gespeichert. */
 import { J, DB, session, body, planOf } from '../../lib/auth.js';
 import { tabOk, PLAN_CFG } from '../../lib/plans.js';
-import { MODEL_DEFAULT, LIM, quota, toolSchema, checkCall, numbersOk, messages, parse, cleanFacts } from '../../lib/mina.js';
+import { MODEL_DEFAULT, LIM, quota, toolSchema, checkCall, numbersOk, messages, parse, cleanFacts, about } from '../../lib/mina.js';
 const day = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
 async function hash(s) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(s))); return [...new Uint8Array(b)].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join('') }
 const minaOk = plan => !!(PLAN_CFG[plan] && PLAN_CFG[plan].mina);
@@ -27,6 +27,7 @@ export async function onRequestPost({ request, env }) {
   const b = await body(request), tab = String(b.tab || ''), lang = ['de', 'en', 'fr'].includes(b.lang) ? b.lang : 'de', msg = String(b.msg || '').trim().slice(0, LIM.msg);
   if (!msg) return J({ error: true, code: 'empty' }, 400);
   if (!tabOk(plan, tab)) return J({ error: true, code: 'tab', reason: 'Dieser Reiter gehört zu «Höhenflug».' }, 403);
+  const fix = about(msg, lang); if (fix) return J({ text: fix });
   /* Kontingent (vor dem Aufruf zählen; KV ist nicht atomar – kleine Überschreitung bei gleichzeitigen Aufrufen möglich) */
   const kv = DB(env), d = day(), Q = quota(env), ku = 'mina:' + d + ':' + await hash(s.email), ka = 'mina:' + d + ':all';
   const nu = +(await kv.get(ku)) || 0, na = +(await kv.get(ka)) || 0;

@@ -75,4 +75,5 @@ ok(/Mina\s*KI/.test(v.tag) && !/erfundene Person/.test(v.tag), 'Kennzeichnung «
 const sentF = P1.calls[0].facts; ok(sentF && !JSON.stringify(sentF).match(/thomas|@example/) && sentF.tab, 'Browser schickt Fakten ohne E-Mail/Namen');
 await P1.p.click('#mina .mchg button'); await P1.p.waitForTimeout(200); ok((await P1.p.evaluate(() => window.BW.SET.lift.pax)) === pax0, '«zurück» stellt den vorherigen Stand wieder her');
 await br.close(); srv.kill();
+ok(/Wilhelmine Reichard/.test(L.about('woher kommt dein name', 'de')) && /AI/.test(L.about('What is your name?', 'en')) && L.about('Wir sind zu dritt', 'de') === null && L.about('Wie heisst der Startplatz?', 'de') === null, 'Frage nach dem Namen: feste Antwort, Planungsfragen nicht betroffen');
 console.log(bad ? bad + ' von ' + n + ' Mina-Tests fehlgeschlagen' : 'alle ' + n + ' Mina-Tests bestanden'); process.exit(bad ? 1 : 0);
