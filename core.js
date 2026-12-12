@@ -370,6 +370,18 @@ function tripWx(r){if(!r)return null;const o={},R=(x,n)=>x==null||!isFinite(x)?n
   const p=(r.ok&&r.path?r.path:[]).filter(q=>!q.desc);if(p.length>2){let km=0,mx=0,al=0,n=0;for(let i=1;i<p.length;i++){const d=dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon),h=(p[i].t-p[i-1].t)/36e5;if(!(h>0))continue;km+=d;mx=Math.max(mx,d/h);al+=p[i].alt||0;n++}
     const e=p[p.length-1],T=(e.t-p[0].t)/36e5,k=Math.cos(p[0].lat*Math.PI/180),br=(Math.atan2((e.lon-p[0].lon)*k,e.lat-p[0].lat)*180/Math.PI+360)%360;if(T>0&&n)o.a={sp:R(km/T),mx:R(mx),d:R((br+180)%360),alt:R(al/n/100)*100}}
   if(r.foehn!=null)o.fo=R(r.foehn,1);return Object.keys(o).length?o:null}
+/* ---------- Ranglisten (Top 10): höchstens 2 Fenster je Tag und Startplatz ----------
+   rows: schon sortiert und gefiltert (beste zuerst). Behält die Reihenfolge; je (Kalendertag in der Zeitzone des Startplatzes, Startplatz)
+   sind die ersten 2 sichtbar, weitere hängen am zweiten («+ n weitere Fenster an diesem Tag»). Listenlänge 10 bei einem Tag, je weiterem
+   abgefragten Tag +5, höchstens 30 (o.days = abgefragte Tage; sonst aus o.all bzw. rows gezählt). Reine Auswahl – nichts wird gerechnet oder bewertet.
+   Startplatz-Schlüssel nach Lage (Regionen haben je Startzeit eine eigene id). Zeitzone: site.tz, sonst Europe/Zurich. */
+const dayFmt={};
+function dayOf(t,tz){tz=tz||'Europe/Zurich';try{const f=dayFmt[tz]||(dayFmt[tz]=new Intl.DateTimeFormat('sv',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}));return f.format(new Date(t))}catch(e){return new Date(t).toISOString().slice(0,10)}}
+function pickTop(rows,o){o=o||{};const site=o.site||(r=>r.site),tOf=o.t||(r=>r.t0),key=r=>{const s=site(r)||{};return dayOf(tOf(r),s.tz)+'|'+(s.lat!=null?(+s.lat).toFixed(3)+','+(+s.lon).toFixed(3):s.id)};
+  const nd=o.days||new Set((o.all||rows).map(r=>{const s=site(r)||{};return dayOf(tOf(r),s.tz)})).size||1,limit=Math.min(30,10+5*Math.max(0,nd-1));
+  const G=new Map(),list=[];for(const r of rows){const k=key(r),g=G.get(k)||{n:0,last:null};G.set(k,g);
+    if(g.n<2){g.n++;if(list.length<limit){const e={r,more:[]};list.push(e);g.last=e}}else if(g.last)g.last.more.push(r)}
+  return{list,limit,days:nd}}
 /* ---------- Sonne ---------- */
 function sunTimes(t,lat,lon){
   const d=new Date(t),day0=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),doy=Math.floor((day0-Date.UTC(d.getUTCFullYear(),0,0))/864e5);
@@ -751,7 +763,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={DC,terrStepKm,segSamples,envBound,segCells4,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={DC,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

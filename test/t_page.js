@@ -117,7 +117,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   console.log('Abrufe Alpenberechnung:',calls.length-a0);ok(calls.length-a0<=24,'Alpen: ≤ 24 Abrufe (mit Toblach und Filzmoos: Gelände Osten, einmalig; +4 Grosswetterlage)');
   const best=Am.ranked()[0];console.log('  bestes:',new Date(best.t0).toISOString(),best.ok,best.lv,best.notes.join(' | '));
   {const cnt={};A.res.forEach(r=>{const k=r.site.id+':'+(r.ok?'ok':r.why.replace(/[0-9]+/g,'N'));cnt[k]=(cnt[k]||0)+1});console.log(cnt)}
-  {const ah=document.querySelector('#a-head').innerHTML,n=(ah.match(/<tr class="clk" data-i=/g)||[]).length;ok(/Top 10 – Alpenüberquerungen|Keine Fahrt mit gültiger Trajektorie/.test(ah)&&n<=10&&!/Startort × Tag/.test(ah),'Alpen: Top 10 ('+n+' Fahrten)')}
+  {const ah=document.querySelector('#a-head').innerHTML,n=(ah.match(/<tr class="clk" data-i=/g)||[]).length;const lim=+((ah.match(/Top (\d+) – Alpenüberquerungen/)||[])[1]||10);ok(/Top \d+ – Alpenüberquerungen|Keine Fahrt mit gültiger Trajektorie/.test(ah)&&n<=lim&&lim<=30&&!/Startort × Tag/.test(ah),'Alpen: Top '+lim+' ('+n+' Fahrten sichtbar, höchstens 2 je Tag und Startplatz)')}
   ok(A.res.some(r=>r.ok),'mindestens ein Fenster erreicht die Ebene');
   ok(A.res.every(r=>r.t0>=globalThis.B.sunTimes(r.t0,r.site.lat,r.site.lon).rise),'kein Start vor Sonnenaufgang');
   ok(A.res.filter(r=>r.ok).every(r=>r.end.t<=r.sunSet-30*60000&&r.dur<=6*3600e3+1),'alle Landungen ≥30 min vor SU und ≤6 h');
