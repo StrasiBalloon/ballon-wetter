@@ -85,7 +85,7 @@ const T={
   live:[
     {t:'Live-Cockpit – Fahrt starten, senden, verfolgen',x:'Diesen Reiter sehen nur Konten, die der Betreiber für «Fahrt verfolgen» freigeschaltet hat. Der rote Punkt blinkt, solange jemand live ist.'},
     {s:'.lv-start',t:'1 · Live starten',x:'Ein Tipp: sobald das Handy eine GPS-Position hat, wird die Fahrt angelegt, das Cockpit öffnet sich und sendet. Mit Plan geht es im Fahrtdetail oder in «Meine Fahrten» mit «Fahrt starten». Aufzeichnung stoppen oder «Fahrt beenden» beendet beides.'},
-    {s:'#lv-frame',t:'2 · Verfolgen',x:'Eine Liste: je Fahrt eine Zeile mit Pilot, Ballonart, Höhe, Fahrt, Kurs, Vario und Zeit seit dem letzten Punkt. Ein Tipp öffnet das Fenster mit allen Daten: Karte mit Plan, Modellen und Spur, Soll gegen Ist, Wind, Profile.'},
+    {s:'#lv-frame',t:'2 · Verfolgen',x:'Je Fahrt eine Karte: grosser Status (LIVE, beendet, geplant), Pilot, Ballonsymbol und die vier wichtigsten Zahlen – in «Live jetzt», «Beendet» und «Geplant». Ein Tipp öffnet das Fenster: oben Karte mit Spur und Trajektorien, darunter Kernzahlen, Plan, Modellvergleich mit Strasi, Profile und Bordwerte.'},
     {t:'3 · Favoriten',x:'Tippe beim Piloten auf ☆ oder suche ihn in «Favoriten». Geht er live, kommt einmal je Fahrt eine Nachricht; ein Tipp darauf öffnet seine Fahrt.'},
     {t:'4 · Nach der Fahrt',x:'Die Fahrt liegt in deinem Fahrtenbuch (GPX/KML), wird mit der echten Spur nachgerechnet, und du bekommst eine Zusammenfassung per E-Mail. Das Strasi-Modell lernt daraus mit.'}],
   setup:[
