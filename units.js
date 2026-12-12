@@ -46,12 +46,16 @@ const NAMES={alt:'Höhe',wind:'Wind',temp:'Temperatur',mass:'Gewicht',dist:'Dist
    Ausnahmen: Eingabefelder, Skripte und alles mit data-nounit. Bereits umgerechnete Texte enthalten keine metrischen Einheiten mehr – zweimal anwenden ändert nichts. */
 const NUM="(?<![\\d.,'’])(-?\\d{1,3}(?:['’\\u202f]\\d{3})+(?:[.,]\\d+)?|-?\\d+(?:[.,]\\d+)?)",SP="(\\s?|\\u202f)";
 const num=s=>+String(s).replace(/['’\u202f]/g,'').replace(',','.');
-const RX=[['wind',new RegExp(NUM+SP+'km\\/h','g')],['press',new RegExp(NUM+SP+'hPa\\b','g')],['temp',new RegExp(NUM+SP+'°C\\b','g')],['vol',new RegExp(NUM+SP+'m³','g')],
+/* Temperatur-DIFFERENZEN (Taupunktabstand, Spread, Inversionsstärke …) kennzeichnet die Quelle mit DC = « \u2060°C» (unsichtbarer Wortverbinder vor «°C», in core.js als B.DC).
+   Sie werden nur mit 9/5 umgerechnet, ohne +32; die absolute Regel «°C» greift dort nicht, weil zwischen Zahl und «°C» der Wortverbinder steht. */
+const DC=' \u2060°C';
+const RX=[['tempD',new RegExp(NUM+'(\\s?|\\u202f)\\u2060°C','g')],['wind',new RegExp(NUM+SP+'km\\/h','g')],['press',new RegExp(NUM+SP+'hPa\\b','g')],['temp',new RegExp(NUM+SP+'°C\\b','g')],['vol',new RegExp(NUM+SP+'m³','g')],
   ['mass',new RegExp(NUM+SP+'kg\\b','g')],['dist',new RegExp(NUM+SP+'km\\b(?!\\/)','g')],['altR',new RegExp(NUM+'(\\s?[–-]\\s?)'+NUM+SP+'m\\b(?![\\/³²a-zA-Zäöü])','g')],['alt',new RegExp(NUM+SP+'m\\b(?![\\/³²a-zA-Zäöü])','g')]];
 const dec=(k,v)=>{const d=typeof DEC[k]==='object'?DEC[k][unit(k)]:DEC[k];const a=Math.abs(v);return k==='dist'&&a>=100?0:k==='mass'&&a<10?1:d};
 function conv(k,x){const v=num(x),y=to(k,from(k,v,DEF[k]));return grp(y,dec(k,y))}
 function text(t){if(!t||typeof t!=='string')return t;const g=cur;let o=t;
-  for(const [k,re] of RX){if(k==='altR'){if(g.alt===DEF.alt)continue;o=o.replace(re,(m,a,sep,b,sp)=>conv('alt',a)+sep+conv('alt',b)+(sp||' ')+g.alt);continue}
+  for(const [k,re] of RX){if(k==='tempD'){if(g.temp===DEF.temp)continue;o=o.replace(re,(m,a)=>{const d=Math.max(1,(String(a).split(/[.,]/)[1]||'').length),y=num(a)*9/5;return grp(y,d)+g.temp});continue}
+    if(k==='altR'){if(g.alt===DEF.alt)continue;o=o.replace(re,(m,a,sep,b,sp)=>conv('alt',a)+sep+conv('alt',b)+(sp||' ')+g.alt);continue}
     if(g[k]===DEF[k])continue;o=o.replace(re,(m,a,sp)=>conv(k,a)+(g[k].startsWith('°')?'':(sp||' '))+g[k])}return o}
 const active=()=>Object.keys(DEF).some(k=>cur[k]!==DEF[k]);
 const SKIP=/^(SCRIPT|STYLE|INPUT|TEXTAREA|SELECT|OPTION|CODE)$/;
@@ -65,7 +69,7 @@ function watch(rootEl){if(typeof document==='undefined'||typeof MutationObserver
 /* Canvas (Karten, Diagramme): Beschriftungen laufen über dieselbe Umrechnung – eine Stelle für DOM, SVG und Canvas */
 if(typeof CanvasRenderingContext2D!=='undefined'&&CanvasRenderingContext2D.prototype&&!CanvasRenderingContext2D.prototype.__u){const P=CanvasRenderingContext2D.prototype,F=P.fillText,S=P.strokeText;P.__u=1;
   P.fillText=function(t,...a){return F.call(this,active()&&typeof t==='string'?text(t):t,...a)};P.strokeText=function(t,...a){return S.call(this,active()&&typeof t==='string'?text(t):t,...a)}}
-const U={K,DEF,NAMES,set,get:()=>Object.assign({},cur),unit,to,from,fmt,parse,suggest,list:k=>Object.keys(K[k].u),text,watch,active};
+const U={K,DEF,NAMES,DC,set,get:()=>Object.assign({},cur),unit,to,from,fmt,parse,suggest,list:k=>Object.keys(K[k].u),text,watch,active};
 root.U=U;if(typeof module!=='undefined'&&module.exports)module.exports=U;
 /* in der App: gewählte Einheiten aus den Einstellungen übernehmen */
 try{if(root.BW&&root.BW.SET&&root.BW.SET.units){set(root.BW.SET.units);if(typeof document!=='undefined'){const go=()=>watch(document.body);if(document.body)go();else document.addEventListener('DOMContentLoaded',go)}}}catch(e){}

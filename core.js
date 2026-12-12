@@ -264,6 +264,8 @@ function compare(models,lat0,lon0,alts,t0,durMin,nLv){
 function shear(S,i){const p=siteProfile(S,i),hd=[0,300,600,1000,1500].map(a=>{const w=profAt(p,(S.elev||0)+10+a);return{h:heading(w[0],w[1]),s:Math.hypot(w[0],w[1])*3.6}});let mx=0;for(const a of hd)for(const b of hd)if(a.s>3&&b.s>3)mx=Math.max(mx,angDiff(a.h,b.h));return mx}
 
 /* ---------- Go / Achtung / No-Go ---------- */
+/* Temperatur-DIFFERENZ in Texten (Taupunktabstand, Spread, Inversion): Wortverbinder vor «°C» – U.text rechnet das in °F nur ×9/5 um, ohne +32 (units.js) */
+const DC=' \u2060°C';
 const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1.5,mClr:300,mRateGo:1.5,mRateNo:3,mHiGo:30,mHiNo:45,mOut:25};
 /* ---------- Bergstartplätze: fahrbare Richtung (Fahrtrichtung = wohin der Ballon fährt, im Uhrzeigersinn von–bis) ---------- */
 const MTN0={
@@ -319,7 +321,7 @@ function judge(m,th){
   if(m.precip>th.pNo)up(2,'Niederschlag '+m.precip.toFixed(1)+' mm');else if(m.precip>th.pGo)up(1,'Niederschlag '+m.precip.toFixed(1)+' mm');
   if(m.vis!=null){if(m.vis<th.visNo*1000)up(2,'Sicht '+(m.vis/1000).toFixed(1)+' km');else if(m.vis<th.visGo*1000)up(1,'Sicht '+(m.vis/1000).toFixed(1)+' km')}
   if(m.cape>th.capeNo)up(2,'Gewitterneigung (CAPE '+Math.round(m.cape)+')');else if(m.cape>th.capeGo)up(1,'CAPE '+Math.round(m.cape));
-  if(m.spread!=null&&m.spread<th.spread)up(1,'Nebel-/Hochnebelgefahr (Taupunktabstand '+m.spread.toFixed(1)+' °C)');
+  if(m.spread!=null&&m.spread<th.spread)up(1,'Nebel-/Hochnebelgefahr (Taupunktabstand '+m.spread.toFixed(1)+DC+')');
   else if(m.cl!=null&&m.cl>=(th.clGo!=null?th.clGo:80))up(1,'tiefe Wolken '+Math.round(m.cl)+' % – Nebel/Hochnebel möglich, Start nur mit nebelfreier Landung (Durchstoss)');
   return{lv,why};
 }
@@ -671,7 +673,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={DC,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);
