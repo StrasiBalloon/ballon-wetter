@@ -118,6 +118,15 @@ function gasSim(F,lat0,lon0,t0,s0,opt){
   return{ok:true,t0,land:{lat:bestAll.lat,lon:bestAll.lon,t:bestAll.t},mtn:!!bestAll.mtn,dist:B.distG?B.distG(lat0,lon0,bestAll.lat,bestAll.lon):bestAll.d,dur:bestAll.t-t0,leftH:bestAll.left,ballastUsed:used,ballastLeft:bestAll.M-fixMass(s),seaH,maxSea,path,maxFt:Math.max.apply(null,path.map(p=>p.ft))};
 }
 
+/* R-05: Strahl nur aus geländegeprüften Fahrten. pick() wählt aus den Fachbesten; wer gewählt ist, wird geprüft (ok einmal je Fahrt gemerkt);
+   scheitert eine, ersetzt sie die nächstbeste ihres Fachs (ungeprüft, sie wird in der nächsten Runde geprüft), dann wird neu gewählt. */
+function pickOk(buck,next,K2,ok,cmp,scr,pick){const keyOf=new Map();next.forEach((c,j)=>keyOf.set(c,K2[j]));
+  for(let it=0;it<30;it++){const beam=pick();let bad=0;
+    for(const c of beam){if(c._ok==null)c._ok=!!ok(c);if(c._ok)continue;bad++;const key=keyOf.get(c);
+      const rest=next.filter((q,j)=>K2[j]===key&&q._ok!==false).sort(cmp);if(rest.length){scr(rest[0]);buck.set(key,rest[0])}else buck.delete(key)}
+    if(!bad)return beam}
+  return pick().filter(c=>(c._ok==null?(c._ok=!!ok(c)):c._ok))}
+
 /* ---------- Heissluft-Weitfahrt: Strahlsuche über Fahrhöhe (Entscheid alle 30 min), Landung bei Tag an Land ---------- */
 function longSim(F,lat0,lon0,elev0,t0,o){
   const dt=600,K=o.K||90,tEnd=Math.min(t0+o.maxH*3600000,o.tLand,F.tv1+1800000),alts=[];for(let a=600;a<=o.maxAlt;a+=300)alts.push(a);
@@ -136,11 +145,17 @@ function longSim(F,lat0,lon0,elev0,t0,o){
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
         /* Höhe kostet Gas: Verbrauch je Schritt aus Lufttemperatur und Höhe (Eco-Physik, an eurer Referenzfahrt geeicht) plus 1 l je 100 m Steigen */
         let fuel=null;if(o.fuel){const T=o.fuel.T(z,p[0],p[1],t),lh=o.fuel.rate(T,z);if(lh==null)continue;fuel=n.fuel-lh*dt/3600-Math.max(0,z-(i===0?elev0:n.alt))/100;if(fuel<o.fuel.res)continue}
-        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel})}}
+        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel,i})}}
     if(!next.length)break;
-    const buck=new Map();for(const c of next){const key=Math.round(c.lat*10)+'|'+Math.round(c.lon*7)+'|'+c.alt,q=buck.get(key);if(!q||c.d>q.d)buck.set(key,c)}
-    const pot=o.pot;for(const c of buck.values()){const pv=pot?pot.at(c.lat,c.lon,c.t):NaN,w3=(c.wn?c.wn.length:0)*3;c.sc=(pv===pv?Math.max(pv,c.d):c.d)-w3;c.sg=c.d-w3}
-    beam=B.diversePick([...buck.values()],K,c=>c.sc,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null);
+    /* R-05: Gelände zwischen den Rechenpunkten (Abstand eine Rasterweite, höchstens 2 km; grobe Vorprüfung mit Blockmaxima). Höhe dort: beim Steigen linear
+       von der alten zur neuen Höhe (der Ballon braucht Zeit zum Steigen), beim Sinken die neue Höhe. Geprüft werden nur die Fahrten,
+       die in den Strahl kommen (pickOk); scheitert eine, rückt die nächstbeste desselben Fachs nach – weniger Rechenzeit, jede Fahrt im Strahl ist geprüft. */
+    const segOk=c=>{const n=c.par,a=c.alt;if(c.i===0||!B.segSamples)return true;const ub=B.envBound?B.envBound(n.lat,n.lon,c.lat,c.lon):null;if(ub!=null&&Math.min(a,n.alt)>=ub+o.clr)return true;
+      return !B.segSamples(n.lat,n.lon,c.lat,c.lon,1).some(s=>Math.min(a,n.alt+(a-n.alt)*s[2])<terr(s[0],s[1])+o.clr)};
+    const buck=new Map(),K2=next.map(c=>Math.round(c.lat*10)+'|'+Math.round(c.lon*7)+'|'+c.alt);next.forEach((c,j)=>{const q=buck.get(K2[j]);if(!q||c.d>q.d)buck.set(K2[j],c)});
+    const pot=o.pot,scr=c=>{const pv=pot?pot.at(c.lat,c.lon,c.t):NaN,w3=(c.wn?c.wn.length:0)*3;c.sc=(pv===pv?Math.max(pv,c.d):c.d)-w3;c.sg=c.d-w3};for(const c of buck.values())scr(c);
+    beam=pickOk(buck,next,K2,segOk,(x,y)=>y.d-x.d,scr,()=>B.diversePick([...buck.values()],K,c=>c.sc,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null));
+    if(!beam.length)break;
     for(const c of beam){const dur=c.t-t0;if(dur<1800000)continue;
       if(isLand(c.lat,c.lon)!==false&&(o.sunBuf==null||(!nearSea(c.lat,c.lon)&&c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))){c.v=landVal(c.d,c.lat,c.lon);if(!best||c.v>best.v)best=c}}
   }
@@ -157,5 +172,5 @@ function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
   return B.potential(F,{t0,t1,dtH:0.5,res:o.res||0.2,levels,block:o.inside?(a,b)=>!o.inside(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
     term:(a,b,t)=>{if(isLand(a,b)===false||nearSea(a,b)||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
-root.FAR={tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,isSea,nearSea,COAST_KM,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
+root.FAR={tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,isSea,nearSea,COAST_KM,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,pickOk,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
 })(typeof window!=='undefined'?window:globalThis);

@@ -24,7 +24,9 @@ const lats=[44.8,45.3,45.8,46.3,46.8,47.3],lons=[6.6,7.3,8.0,8.7,9.4,10.1];
 function field(w){const om=mock.make(w,{elev:(a,b)=>B.elev(a,b)||500}),rows=lats.map(la=>B.parseOM(om(B.urlField(lons.map(lo=>[la,lo]),'best_match',B.PL_ALP))));return B.buildField(rows,lats,lons,B.PL_ALP)}
 function runSim(F,t0,extra){const ss=B.sunTimes(t0,45.3,8.4).set;return B.simulate(Object.assign({F,lat:47.019,lon:7.656,elev:569,t0,maxH:6,ceil:6000,clr:300,margin:2,desc:2.5,sunSet:ss,sunBuf:30,K:110,plain,idx},extra||{}))}
 const t0=Date.UTC(2026,11,1,7,0);// 08:00 MEZ
-let F=field((la,lo,z)=>({sp:z<1500?10:z<3000?35:65,dir:350}));T=Date.now();let r=runSim(F,t0);
+/* Wind aus 340° (Spur über Simplon/Domodossola). Mit 350° führt die Spur über die Ostflanke des Monte Rosa: dort liegen Gelände-Hülle + Überhöhung
+   (≈4700 + 975 m) zwischen den Rechenpunkten über 6000 m – seit R-05 (Prüfung auch zwischen den Punkten) zu Recht keine zulässige Route. */
+let F=field((la,lo,z)=>({sp:z<1500?10:z<3000?35:65,dir:340}));T=Date.now();let r=runSim(F,t0);
 console.log('Sim N-Wind:',r.ok,r.why,'Dauer',(r.dur/3600e3).toFixed(2),'h, max',Math.round(r.maxAlt),'m, Ende',r.end.lat.toFixed(3),r.end.lon.toFixed(3),Math.round(r.end.alt),'m Tiefe',r.depth,'warns',r.warns,'Stats',JSON.stringify(r.stats),Date.now()-T,'ms');
 ok(r.ok&&plain.isFlat(r.end.lat,r.end.lon)&&B.isIt(r.end.lat,r.end.lon),'N-Wind 65 km/h oben: Landung in flachem Gelände in Italien');
 ok(r.dur<=6*3600e3+1&&r.end.t<=r.sunSet-30*60000,'innerhalb 6 h und ≥30 min vor Sonnenuntergang (Landung '+new Date(r.end.t+3600e3).toISOString().slice(11,16)+', SU '+new Date(r.sunSet+3600e3).toISOString().slice(11,16)+' MEZ)');
@@ -33,6 +35,7 @@ ok(Math.abs(r.end.alt-B.elev(r.end.lat,r.end.lon))<5,'Landung auf Geländehöhe'
 ok(r.path.filter((p,i)=>p.mt&&i>=3).every(p=>p.alt>=p.tm+p.rq-1)&&r.rqMax>=900&&r.rqMax<=1500,'Überhöhung nach Gipfelwind eingehalten (bis '+Math.round(r.rqMax)+' m bei '+Math.round(r.twMax)+' km/h)');{const r0=runSim(F,t0,{wk:0});ok(r0.rqMax===300,'Faktor 0: nur Mindest-Überhöhung')}
 let bad=0,low=0;for(const p of r.path){const gg=B.elev(p.lat,p.lon,false);const hh=B.zoneHit(idx,p.lat,p.lon,p.alt,p.alt,gg,0);if(hh.hard)bad++;if(!p.desc&&p.t-t0>1800e3&&!plain.isFlat(p.lat,p.lon)&&p.alt<B.terrMax(p.lat,p.lon)+299)low++}
 ok(bad===0,'kein Wegpunkt in harter Zone');ok(low===0,'Geländeabstand 300 m zur Hülle eingehalten');
+{let lowS=0;const P=r.path.filter(p=>!p.desc);for(let i=4;i<P.length;i++)for(const s of B.segSamples(P[i-1].lat,P[i-1].lon,P[i].lat,P[i].lon)){const la=s[0],lo=s[1],al=P[i-1].alt+(P[i].alt-P[i-1].alt)*s[2];if(!plain.isFlat(la,lo)&&al<B.terrMax(la,lo)+299)lowS++}ok(lowS===0,'Geländeabstand 300 m zur Hülle auch zwischen den Rechenpunkten (R-05)')}
 ok(r.path.every((p,i)=>!i||Math.abs(p.alt-r.path[i-1].alt)<=(p.desc?2.5*300+1:901)),'Steig-/Sinkraten eingehalten');
 const gx=B.gpx('Test',r.path);ok(gx.includes('<trkpt')&&gx.split('<trkpt').length-1===r.path.length&&gx.includes('<wpt'),'GPX mit '+r.path.length+' Punkten');
 // schwacher Wind -> nicht erreichbar

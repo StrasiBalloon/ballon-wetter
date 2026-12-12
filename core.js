@@ -438,30 +438,70 @@ function elev(lat,lon,fine){
    das Modellgelände glättet Gipfel um mehrere hundert Meter, die Spanne ist ein Mass dafür. */
 /* Gelände für tiefes Fahren (Eco Flight): höchster der vier umliegenden Rasterpunkte des feinsten Rasters – weniger vorsichtig als terrMax,
    das für Alpenüberquerungen zusätzlich ±2 Zellen und die halbe Reliefspanne aufschlägt */
+/* Zwischenspeicher je Rasterzelle (R-05: viele Prüfpunkte je Rechenschritt): terrMax hängt bei den Rastern ohne Interpolation nur von der Zelle ab.
+   Gilt, solange DEM.grids (Feld, Länge, ver) gleich bleibt; die Werte selbst ändern sich dadurch nicht. */
+const TC={a:null,n:-1,v:-1,m:new Map()};
+function tcOk(){if(TC.a!==DEM.grids||TC.n!==DEM.grids.length||TC.v!==DEM.ver){TC.a=DEM.grids;TC.n=DEM.grids.length;TC.v=DEM.ver;TC.m.clear()}if(TC.m.size>400000)TC.m.clear()}
 function terr4(lat,lon){
   for(const g of DEM.grids){if(g.mx){const v=gridVal(g,lat,lon);if(v!=null)return v;continue}
     const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;const iy=Math.min(fy|0,g.ny-2),ix=Math.min(fx|0,g.nx-2),k=iy*g.nx+ix,z=g.z;
-    const c=[z[k],z[k+1],z[k+g.nx],z[k+g.nx+1]];if(c.some(v=>v<-900))continue;return Math.max(...c)}
+    const a=z[k],b=z[k+1],c=z[k+g.nx],d=z[k+g.nx+1];if(a<-900||b<-900||c<-900||d<-900)continue;return Math.max(a,b,c,d)}
   return null;
 }
 function terrMax(lat,lon){
-  for(const g of DEM.grids){
+  tcOk();let gi=-1;
+  for(const g of DEM.grids){gi++;
     if(g.coarse){/* grobe Raster: eu2 ist schon Maximum-gefiltert, die Länder-Raster nehmen den höchsten der vier umliegenden Punkte */
       if(g.mx){const v=gridVal(g,lat,lon);if(v!=null)return v;continue}
       const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;const iy=Math.min(fy|0,g.ny-2),ix=Math.min(fx|0,g.nx-2),k=iy*g.nx+ix,z=g.z;
-      const c=[z[k],z[k+1],z[k+g.nx],z[k+g.nx+1]];if(c.some(v=>v<-900))continue;return Math.max(...c)}
+      const ck=gi*1e9+k,cv=TC.m.get(ck);if(cv!==undefined){if(cv===null)continue;return cv}
+      const c=[z[k],z[k+1],z[k+g.nx],z[k+g.nx+1]];if(c.some(v=>v<-900)){TC.m.set(ck,null);continue}const mv=Math.max(...c);TC.m.set(ck,mv);return mv}
     const cy=Math.round((lat-g.lat0)/g.dlat),cx=Math.round((lon-g.lon0)/g.dlon);if(cy<0||cx<0||cy>=g.ny||cx>=g.nx)continue;
+    const ck=gi*1e9+5e8+cy*g.nx+cx,cv=TC.m.get(ck);if(cv!==undefined){if(cv===null)continue;return cv}
     let m=-1e9,lo=1e9,bad=false;const r=g.dlat<0.03?2:1;
     for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900){bad=true;continue}if(v>m)m=v;if(v<lo)lo=v}
-    if(m>-1e8&&!bad)return m+0.5*(m-lo);
+    if(m>-1e8&&!bad){const mv=m+0.5*(m-lo);TC.m.set(ck,mv);return mv}TC.m.set(ck,null);
   }
   return null;
 }
 
 /* Punkte ZWISCHEN zwei Rechenpunkten für die Geländeprüfung (ohne Anfang und Ende): [lat, lon, Anteil 0…1].
-   Abstand = halbe Rasterweite des Geländerasters am Ort, höchstens 1 km, mindestens 200 m – so fällt kein Rasterpunkt zwischen zwei Prüfungen durch. */
+   Abstand = halbe Rasterweite des Geländerasters am Ort, höchstens 1 km, mindestens 200 m – so fällt kein Rasterpunkt zwischen zwei Prüfungen durch.
+   cell=1 (nur für terrMax, das ohnehin ±1–2 Zellen um den Punkt abdeckt): eine Rasterweite, höchstens 2 km. */
 function terrStepKm(lat,lon){for(const g of DEM.grids){const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;return clamp(Math.min(g.dlat*111.2,g.dlon*111.2*Math.cos(lat*R))/2,0.2,1)}return 1}
-function segSamples(la0,lo0,la1,lo1){const n=Math.ceil(dist(la0,lo0,la1,lo1)/terrStepKm(la0,lo0)),out=[];for(let i=1;i<n;i++){const f=i/n;out.push([la0+(la1-la0)*f,lo0+(lo1-lo0)*f,f])}return out}
+function segSamples(la0,lo0,la1,lo1,cell){const n=Math.ceil(dist(la0,lo0,la1,lo1)/(cell?Math.min(2,terrStepKm(la0,lo0)*2):terrStepKm(la0,lo0))),out=[];for(let i=1;i<n;i++){const f=i/n;out.push([la0+(la1-la0)*f,lo0+(lo1-lo0)*f,f])}return out}
+
+/* Grobe Vorprüfung (R-05, Rechenzeit): obere Schranke für terrMax UND terr4 in einem Rechteck um einen Abschnitt, aus Blockmaxima (4×4 Zellen) des Rasters.
+   Nur wenn das Rechteck ganz in einem Raster liegt, kein früheres Raster es berührt und keine Lücke drin ist – sonst null (dann fein prüfen). */
+const BLK=4,BLKC=typeof WeakMap!=='undefined'?new WeakMap():null;
+function blocks(g){let b=BLKC&&BLKC.get(g);if(b)return b;const ny=Math.ceil(g.ny/BLK),nx=Math.ceil(g.nx/BLK),mx=new Float32Array(ny*nx).fill(-1e9),mn=new Float32Array(ny*nx).fill(1e9),bad=new Uint8Array(ny*nx);
+  for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++){const v=g.z[y*g.nx+x],k=((y/BLK)|0)*nx+((x/BLK)|0);if(v<-900){bad[k]=1;continue}if(v>mx[k])mx[k]=v;if(v<mn[k])mn[k]=v}
+  b={ny,nx,mx,mn,bad};if(BLKC)BLKC.set(g,b);return b}
+function envBound(la0,lo0,la1,lo1){const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);
+  for(const g of DEM.grids){const y0=(a-g.lat0)/g.dlat,y1=(b-g.lat0)/g.dlat,x0=(c-g.lon0)/g.dlon,x1=(d-g.lon0)/g.dlon;
+    if(y1<0||x1<0||y0>g.ny-1||x0>g.nx-1)continue;/* berührt dieses Raster nicht */
+    if(y0<0||x0<0||y1>g.ny-1||x1>g.nx-1)return null;/* nur teilweise drin */
+    const r=g.coarse?1:(g.dlat<0.03?2:1)+1,Q=blocks(g),by0=Math.max(0,Math.floor(y0)-r)/BLK|0,by1=Math.min(g.ny-1,Math.ceil(y1)+r)/BLK|0,bx0=Math.max(0,Math.floor(x0)-r)/BLK|0,bx1=Math.min(g.nx-1,Math.ceil(x1)+r)/BLK|0;
+    let M=-1e9,m=1e9;for(let y=by0;y<=by1;y++)for(let x=bx0;x<=bx1;x++){const k=y*Q.nx+x;if(Q.bad[k])return null;if(Q.mx[k]>M)M=Q.mx[k];if(Q.mn[k]<m)m=Q.mn[k]}
+    return g.coarse?M:M+0.5*(M-m)}
+  return null}
+
+/* Exakte Zellfolge für terr4 (Eco, R-05): alle Rasterzellen, die der Abschnitt schneidet (Amanatides-Woo), je Zelle der höchste der vier Eckpunkte
+   (ohne die Zellen der beiden Rechenpunkte) und der Anteil t, an dem der Abschnitt die Zelle betritt. fn(höhe,t,lat,lon) → false bricht ab (Konflikt). Rückgabe true/false, oder null, wenn das
+   Raster dafür nicht passt (dann wie bisher mit Punkten prüfen). Gleicher Wert wie terr4 an jedem Punkt der Strecke, ohne Lücken. */
+function segCells4(la0,lo0,la1,lo1,fn){const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);let G=null;
+  for(const g of DEM.grids){const y0=(a-g.lat0)/g.dlat,y1=(b-g.lat0)/g.dlat,x0=(c-g.lon0)/g.dlon,x1=(d-g.lon0)/g.dlon;if(y1<0||x1<0||y0>g.ny-1||x0>g.nx-1)continue;
+    if(g.mx||y0<0||x0<0||y1>g.ny-1||x1>g.nx-1)return null;G=g;break}
+  if(!G)return null;const g=G,z=g.z,fy0=(la0-g.lat0)/g.dlat,fx0=(lo0-g.lon0)/g.dlon,dy=(la1-la0)/g.dlat,dx=(lo1-lo0)/g.dlon;
+  let iy=Math.min(fy0|0,g.ny-2),ix=Math.min(fx0|0,g.nx-2);const iy1=Math.min(((la1-g.lat0)/g.dlat)|0,g.ny-2),ix1=Math.min(((lo1-g.lon0)/g.dlon)|0,g.nx-2);
+  const sy=dy>0?1:-1,sx=dx>0?1:-1,tdy=dy?Math.abs(1/dy):Infinity,tdx=dx?Math.abs(1/dx):Infinity;
+  let ty=dy?((dy>0?Math.floor(fy0)+1-fy0:fy0-Math.floor(fy0))*tdy):Infinity,tx=dx?((dx>0?Math.floor(fx0)+1-fx0:fx0-Math.floor(fx0))*tdx):Infinity,t=0;
+  /* erste und letzte Zelle sind die der Rechenpunkte – dort prüft der Aufrufer schon (terr4 am Punkt) */
+  for(let it=0;it<100000;it++){if(iy===iy1&&ix===ix1)return true;
+    if(it>0){const k=iy*g.nx+ix,p=z[k],q=z[k+1],r=z[k+g.nx],u=z[k+g.nx+1];if(p<-900||q<-900||r<-900||u<-900)return null;
+      if(fn(Math.max(p,q,r,u),t,la0+(la1-la0)*t,lo0+(lo1-lo0)*t)===false)return false}
+    if(tx<ty){t=tx;tx+=tdx;ix=Math.max(0,Math.min(ix+sx,g.nx-2))}else{t=ty;ty+=tdy;iy=Math.max(0,Math.min(iy+sy,g.ny-2))}if(t>1)return true}
+  return null}
 
 /* ---------- Italien / flaches Gelände ---------- */
 const CREST=[[6.62,45.12],[6.80,45.82],[7.17,45.87],[7.66,45.98],[7.87,45.94],[8.03,46.10],[8.15,46.25],[8.38,46.46],[8.47,46.30],[8.60,46.12],[8.85,46.07],[9.03,45.83],[9.12,46.04],[9.25,46.45],[9.33,46.50],[9.60,46.30],[9.90,46.38],[10.05,46.25],[10.13,46.42],[10.45,46.55],[10.47,46.86],[10.73,46.79],[11.10,46.91],[11.32,46.98],[11.51,47.00],[11.75,47.03],[12.04,47.09],[12.21,47.07],[12.30,46.90],[12.37,46.74],[12.72,46.63],[12.94,46.60],[13.28,46.56],[13.71,46.52]];
@@ -533,6 +573,8 @@ function descend(o,n){
     if(g1==null){why='Abstieg ausserhalb der Geländedaten';break}
     if(na<=g1){frac=clamp((alt-g1)/((alt-g1)+(g1-na)||1),0.05,1);na=g1}
     const q=frac<1?advance(lat,lon,w[0],w[1],step*frac):p,g=frac<1?(elev(q[0],q[1],false)||g1):g1;if(frac<1)na=g;
+    /* R-05: Gelände zwischen den 5-min-Punkten (25 m Toleranz für das geglättete Modellgelände beim Aufsetzen) */
+    if(segSamples(lat,lon,q[0],q[1]).some(s=>{const gs=elev(s[0],s[1],false);return gs!=null&&alt+(na-alt)*s[2]<gs-25})){why='Abstieg trifft Gelände (Grat oder Hang zwischen zwei Rechenpunkten)';lat=q[0];lon=q[1];break}
     const hit=zoneHit(o.idx,q[0],q[1],na,alt,g,o.margin);
     if(hit.hard){why='Abstieg durch '+hit.hard.n;lat=q[0];lon=q[1];break}
     hit.warn.forEach(z=>warn.add(z.n));
@@ -592,6 +634,11 @@ function simulate(o){
   const g00=elev(o.lat,o.lon,false),gS=g00==null?o.elev:g00,rise=g=>g-gS,needStart=g=>o.elev+Math.max(0,rise(g))+o.clr*clamp(rise(g)/150,0,1),
     startOk=(n,a,lat,lon,g)=>{if(g!=null&&a<needStart(g))return false;
       for(const s of segSamples(n.lat,n.lon,lat,lon)){const gs=elev(s[0],s[1],false);if(gs!=null&&n.alt+(a-n.alt)*s[2]<needStart(gs))return false}return true};
+  /* R-05: ab Schritt 4 auch zwischen den Rechenpunkten Gelände-Hülle + Überhöhung prüfen (Höhe linear zwischen alter und neuer Höhe).
+     Die Überhöhung rq (Wind auf Gipfelhöhe) wird nur gerechnet, wo der Abstand zwischen clr und 1500 m liegt. */
+  const wkF=o.wk==null?15:o.wk,fullOk=(n,a,lat,lon)=>{const ub=envBound(n.lat,n.lon,lat,lon);if(ub!=null&&Math.min(a,n.alt)>=ub+1500)return true;for(const s of segSamples(n.lat,n.lon,lat,lon,1)){const la=s[0],lo=s[1],al=n.alt+(a-n.alt)*s[2],g=elev(la,lo,false);if(g==null)continue;
+    const flat=pl.isFlat(la,lo),tm=flat?g:(terrMax(la,lo)||g);if(al<tm+o.clr)return false;if(flat||al>=tm+1500)continue;
+    const ws=windF(F,la,lo,tm,n.t+dt*500);if(al<tm+Math.min(1500,Math.max(o.clr,Math.hypot(ws[0],ws[1])*3.6*wkF)))return false}return true};
   for(let k=1;k<=N;k++){
     const nx=new Map();
     for(const n of beam){
@@ -608,6 +655,7 @@ function simulate(o){
         let rq=o.clr,tw=0;if(!flat){const ws=windF(F,lat,lon,tm,n.t+dt*500);tw=Math.hypot(ws[0],ws[1])*3.6;rq=Math.min(1500,Math.max(o.clr,tw*(o.wk==null?15:o.wk)))}
         if(k>=3&&a<tm+rq){pruneT++;continue}
         if(k<=3&&!startOk(n,a,lat,lon,k<3?g:null)){pruneT++;continue}
+        if(k>3&&!fullOk(n,a,lat,lon)){pruneT++;continue}
         const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin);
         if(hit.hard){pruneZ++;continue}
         const exc=a-(tm+rq);let pen=n.pen+(hit.warn.length?3:0)+(a>4500?(a-4500)/1000*0.3:0)+(k>=3&&exc>300?(exc-300)/1000*0.25:0);
@@ -703,7 +751,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={DC,terrStepKm,segSamples,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={DC,terrStepKm,segSamples,envBound,segCells4,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

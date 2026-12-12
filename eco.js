@@ -69,10 +69,17 @@ function ecoSim(F,o){
         const d=B.dist(o.lat,o.lon,p[0],p[1]),hEl=(t+dt*1000-o.t0)/36e5;
         const kg=(o.fuelL-fuel)*LPK+(o.launchKg||0);
         const pv=o.pot?o.pot.at(p[0],p[1],t+dt*1000):NaN,dE=pv===pv?d+0.5*Math.max(0,pv-d):d;
-        next.push({lat:p[0],lon:p[1],alt:a,t:t+dt*1000,par:n,d,wn,fuel,kg,m:n.m-burn*LPK,T:Tc,lh:r.lh,Te:r.Te,v:o.lam!=null?dE-o.lam*kg:dE+o.kmh*(hEl+(fuel-o.resL)/r.lh)})}}
+        next.push({lat:p[0],lon:p[1],alt:a,t:t+dt*1000,par:n,d,wn,fuel,kg,m:n.m-burn*LPK,T:Tc,lh:r.lh,Te:r.Te,v:o.lam!=null?dE-o.lam*kg:dE+o.kmh*(hEl+(fuel-o.resL)/r.lh),i})}}
     if(!next.length)break;
-    const buck=new Map();for(const c of next){const key=Math.round(c.lat*12)+'|'+Math.round(c.lon*8)+'|'+c.alt+'|'+Math.round(c.fuel/15),q=buck.get(key);if(!q||c.v>q.v)buck.set(key,c)}
-    beam=B.diversePick([...buck.values()],K,c=>c.v-(c.wn?c.wn.length:0)*3,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(o.lat,o.lon,c.lat,c.lon)/45));
+    /* R-05: Gelände auch zwischen den Rechenpunkten (Höhe beim Steigen linear von alt nach neu, beim Sinken die neue Höhe; beim Start gilt in 2 km um den
+       Startplatz dieselbe Ausnahme wie am Startpunkt). Geprüft werden nur die Fahrten, die in den Strahl kommen (FAR.pickOk). */
+    const segOk=c=>{const n=c.par,a=c.alt,i0=c.i===0;if(!B.segSamples)return true;
+      const bad=(h,f,la,lo)=>{const al=i0?a:Math.min(a,n.alt+(a-n.alt)*f);return al<h+o.clr&&!(i0&&a<=o.elev+o.clr+150&&B.dist(o.lat,o.lon,la,lo)<=2)};
+      const r=B.segCells4?B.segCells4(n.lat,n.lon,c.lat,c.lon,(h,f,la,lo)=>!bad(h,f,la,lo)):null;if(r!=null)return r;
+      return !B.segSamples(n.lat,n.lon,c.lat,c.lon).some(s=>bad(terr(s[0],s[1]),s[2],s[0],s[1]))};
+    const buck=new Map(),K2=next.map(c=>Math.round(c.lat*12)+'|'+Math.round(c.lon*8)+'|'+c.alt+'|'+Math.round(c.fuel/15));next.forEach((c,j)=>{const q=buck.get(K2[j]);if(!q||c.v>q.v)buck.set(K2[j],c)});
+    beam=FAR.pickOk(buck,next,K2,segOk,(x,y)=>y.v-x.v,()=>{},()=>B.diversePick([...buck.values()],K,c=>c.v-(c.wn?c.wn.length:0)*3,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(o.lat,o.lon,c.lat,c.lon)/45)));
+    if(!beam.length)break;
     for(const c of beam){const dur=c.t-o.t0;if(dur<1800000)continue;const el=B.elev(c.lat,c.lon),sc=o.lam!=null?c.d-o.lam*c.kg:c.d+o.kmh*dur/36e5;
       if(FAR.isLand(c.lat,c.lon)!==false&&(el==null||el<1300)&&(!best||sc>best.sc)&&(o.night||o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000)){best=c;best.sc=sc}}
   }

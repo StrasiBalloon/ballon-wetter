@@ -1,7 +1,8 @@
 // Fahrt anpassen (edit.js): Höhe je 15-min-Abschnitt, Regler für Höhe und Dauer, Bereich, Warnung bei zu geringer Überhöhung, Neuberechnung, Übernehmen.
 const path=require('path'),fs=require('fs'),vm=require('vm'),{boot}=require(path.join(__dirname,'..','tools','headless.js')),mock=require('./mock.js');
 const drag0=st=>!!st.res&&st.res.pts.length>5;
-const wx=(la,lo,z)=>({sp:z<1500?10:z<3000?35:65,dir:350});let m=null;
+/* Wind aus 340° (wie t_sim.js): mit 350° führt die Spur über die Ostflanke des Monte Rosa, seit R-05 dort zu Recht keine zulässige Route */
+const wx=(la,lo,z)=>({sp:z<1500?10:z<3000?35:65,dir:340});let m=null;
 globalThis.__fetchText=async url=>{if(!/open-meteo\.com/.test(url))throw new Error('im Test nicht verfügbar');
   if(!m)m=mock.make(wx,{elev:(x,y)=>globalThis.B.elev(x,y,false)||500});const j=m(url),now=Date.now();
   const sh=o=>{if(o&&o.hourly){const d=Math.floor((now-Date.UTC(2026,10,30))/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.time.map(s=>s+'T07:52');o.daily.sunset=o.daily.time.map(s=>s+'T16:43')}}};
@@ -46,7 +47,7 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   fire('change',{target:tgt({edz:'0',v:'1200'})});ok(st.plan.alts[0]===1200,'Tabelle: einzelner Abschnitt änderbar');
   fire('input',{target:tgt({edd:'',v:'3'})});console.log('  Abschnitte nach Dauerregler:',st.plan.alts.length);ok(st.plan.alts.length===12,'Dauerregler 3 h → 12 Abschnitte');
   st.base=st.plan.alts.slice();fire('input',{target:tgt({edh:'',v:'4500'})});ok(Math.max(...st.plan.alts)===4500,'Höhenregler 4500 m: höchste Abschnitte auf 4500 m');
-  await new Promise(r=>setTimeout(r,400));ok(/Angepasste Fahrt/.test($(id+'-res').innerHTML)&&st.res.pts.length>5,'Regler rechnen die Bahn neu');
+  await new Promise(r=>setTimeout(r,400));ok(/Angepasste Fahrt/.test($(id+'-res').innerHTML)&&st.res.pts.length>5,'Regler rechnen die Bahn neu ('+st.res.pts.length+' Punkte, '+(st.res.why||'')+')');
   // Ziehen im Profil: Abschnitt 6 wird per Zeigerbewegung auf eine Höhe gesetzt
   // Ziehen im Profil. Das SVG wird nach dem Aufsetzen neu gezeichnet; das alte Element hat dann Grösse 0 (Absturz auf 100 m, gemeldeter Fehler)
   const G=st.geo;let alive=true;const svg={getBoundingClientRect:()=>alive?({left:0,top:0,width:G.Wd,height:G.Hh}):({left:0,top:0,width:0,height:0}),setPointerCapture(){}};st.from=st.to=0;
