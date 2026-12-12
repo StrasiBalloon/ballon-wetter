@@ -3,3 +3,6 @@ node_modules/
 __pycache__/
 *.pyc
 landing/foto-src/
+testlauf.json
+echtlauf.json
+echtlauf/

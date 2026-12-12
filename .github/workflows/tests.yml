@@ -1,32 +1,64 @@
-# Automatische Tests bei jeder Änderung: Rechenkern, Weitfahrt/Gas, Simulation, Wolken, Seite (mit Testwetter, ohne Netz).
-# Schlägt ein Test fehl, schickt GitHub eine Mail an den Besitzer des Repositorys.
+# Automatische Tests: alle test/t_* einzeln über test/alle.js (Testwetter, ohne Netz), Ergebnis als Job-Zusammenfassung und Artefakt testlauf.json.
+# Dazu der «Echtlauf» (test/echt.mjs): die App einmal mit echten Wetter- und Kartendaten, Artefakte echtlauf.json und Bilder.
+# Läuft bei Push auf dev, main, pro und von Hand. Kein Zeitplan (sparsam mit fremden Diensten). Keine Schlüssel nötig.
+# Protokolle sind öffentlich: Tests geben nur Zahlen und technische Meldungen aus (Testkonten @example.org, öffentlicher Ort als Startplatz).
 name: Tests
 on:
   push:
-    branches: [main, pro]
-    paths-ignore: ['airspace*.json', 'dabs*.json']
+    branches: [dev, main, pro]
+    paths-ignore: ['airspace*.json', 'dabs*.json', 'changelog.json']
   workflow_dispatch:
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Tests
-        working-directory: test
+      - name: Playwright
         run: |
-          set -eo pipefail
-          for t in t_core t_far t_sim t_cloud t_std t_strasi t_mtn t_page; do
-            if [ -f "$t.js" ]; then echo "== $t"; node "$t.js" | tail -3; fi
-          done
-          echo "== t_track"; node t_track.mjs | tail -3
-          echo "== t_wx"; node t_wx.js | tail -3
-          echo "== t_landing"; node t_landing.js | tail -3
-          echo "== t_security"; node t_security.mjs | tail -3
-          echo "== t_wxarch"; node t_wxarch.mjs | tail -3
-          echo "== t_units"; node t_units.js | tail -3
-          echo "== t_maker"; node t_maker.js | tail -3
-          echo "== t_fleet"; node t_fleet.js | tail -3
+          npm i -g playwright@1
+          node "$(npm root -g)/playwright/cli.js" install --with-deps chromium
+      - name: Tests
+        run: |
+          export NODE_PATH=$(npm root -g)
+          node test/alle.js
+      - name: Ergebnis sichern
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testlauf
+          path: testlauf.json
+          if-no-files-found: ignore
+  echtlauf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Playwright
+        run: |
+          npm i -g playwright@1
+          node "$(npm root -g)/playwright/cli.js" install --with-deps chromium
+      - name: Echtlauf
+        env:
+          ECHT: '1'
+        run: |
+          export NODE_PATH=$(npm root -g)
+          node test/echt.mjs
+      - name: Ergebnis sichern
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: echtlauf
+          path: |
+            echtlauf.json
+            echtlauf/
+          if-no-files-found: ignore

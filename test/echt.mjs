@@ -1,0 +1,117 @@
+/* Echtlauf: die App mit ECHTEN Wetter- und Kartendaten, ein Durchlauf, wenige Abrufe. Läuft nur mit ECHT=1 (GitHub-Job «Echtlauf»),
+   weil die Arbeitsumgebung das Netz sperrt. Lokaler Testserver (test/track_srv.mjs, Testkonto, KV im Speicher); /api/get wird hier
+   nachgebildet: der Testlauf holt die Adresse selbst aus dem Netz (wie der Cloudflare-Zwischenserver), Karten lädt der Browser direkt.
+   Je Schritt: Konsolenfehler, Abrufe je Host mit Status, Dauer, Plausibilität, Tempo-Messwerte, Bild.
+   Ampel: ROT = Fehler in unserer Auswertung (Skriptfehler, NaN, Werte ausserhalb, Zeiten nicht aufsteigend, Trajektorie nicht am Startplatz);
+          GELB = äussere Quelle ausgefallen oder nicht prüfbar; GRÜN = alles gut. Exit ≠ 0 nur bei ROT.
+   Öffentliche Protokolle: nur Zahlen, Hosts und technische Meldungen – keine Konten, Namen, Kennungen; Startplatz ist ein öffentlicher Ort.
+   Aufruf: ECHT=1 NODE_PATH=$(npm root -g) node test/echt.mjs   Ausgabe: echtlauf.json, echtlauf/*.png, $GITHUB_STEP_SUMMARY */
+import { spawn } from 'node:child_process'; import { createRequire } from 'node:module'; import fs from 'node:fs';
+if (process.env.ECHT !== '1') { console.log('Echtlauf übersprungen (nur mit ECHT=1, braucht Netz)'); process.exit(0) }
+const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
+const PORT = 8830, H = 'http://localhost:' + PORT, OUT = R + 'echtlauf/'; fs.mkdirSync(OUT, { recursive: true });
+/* öffentlicher Ort, kein Startplatz eines Nutzers */
+const SITE = { n: 'Testplatz Bern Allmend', lat: 46.9585, lon: 7.4650, elev: 560 };
+const srv = spawn('node', [R + 'test/track_srv.mjs', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => { try { srv.kill() } catch (e) {} });
+await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))) r() }));
+const STEPS = [], NET = []; let cur = null;
+const hostOf = u => { try { return new URL(u).host } catch (e) { return '?' } };
+const own = h => /^localhost/.test(h);
+const br = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH', viewport: { width: 1280, height: 900 } });
+await ctx.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}') } catch (e) {}
+  window.__lt = 0; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__lt = Math.max(window.__lt, e.duration) }).observe({ type: 'longtask', buffered: true }) } catch (e) {} });
+/* Zwischenserver nachgebildet: echter Abruf aus dem Netz, gemessen */
+await ctx.route(/\/api\/get\?/, async r => { const u = new URL(r.request().url()).searchParams.get('url') || '', t0 = Date.now(), rec = { step: cur && cur.name, host: hostOf(u), path: (() => { try { return new URL(u).pathname } catch (e) { return '' } })(), via: 'proxy' };
+  try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 30000); const x = await fetch(u, { signal: ac.signal, headers: { 'user-agent': 'balloon-manager-echtlauf' } }); clearTimeout(tm); const b = Buffer.from(await x.arrayBuffer());
+    Object.assign(rec, { status: x.status, bytes: b.length, ms: Date.now() - t0 }); NET.push(rec); return r.fulfill({ status: x.status, body: b, headers: { 'content-type': x.headers.get('content-type') || 'application/json' } }) }
+  catch (e) { Object.assign(rec, { status: 0, err: String(e.name || e.message).slice(0, 60), ms: Date.now() - t0 }); NET.push(rec); return r.fulfill({ status: 502, body: '{}' }) } });
+const p = await ctx.newPage();
+p.on('console', m => { if (m.type() === 'error' && cur) cur.console.push(m.text().replace(/https?:\/\/[^\s]+/g, u => hostOf(u)).slice(0, 160)) });
+p.on('pageerror', e => { if (cur) cur.jsErr.push(String(e.message).slice(0, 160)) });
+p.on('requestfinished', async q => { const h = hostOf(q.url()); if (own(h) && !/\/api\//.test(q.url())) return; if (/\/api\/get\?/.test(q.url())) return; let s = 0, st = 0; try { const rs = await q.response(); st = rs ? rs.status() : 0; s = (await q.sizes()).responseBodySize } catch (e) {} NET.push({ step: cur && cur.name, host: h, path: own(h) ? new URL(q.url()).pathname : '', status: st, bytes: s, via: 'browser' }) });
+p.on('requestfailed', q => { const h = hostOf(q.url()); NET.push({ step: cur && cur.name, host: h, status: 0, err: (q.failure() || {}).errorText || 'failed', via: 'browser' }) });
+const begin = name => { cur = { name, t0: Date.now(), console: [], jsErr: [], checks: [], warn: [] }; STEPS.push(cur); console.log('== ' + name); p.evaluate(() => { window.__lt = 0 }).catch(() => {}) };
+const chk = (c, t) => { cur.checks.push({ ok: !!c, t }); console.log((c ? 'ok  ' : 'ROT ') + t) };
+const warn = t => { cur.warn.push(t); console.log('GELB ' + t) };
+const textOf = sel => p.evaluate(s => { const e = document.querySelector(s); return e ? e.innerText : '' }, sel);
+const noJunk = async (sel, label) => { const t = await textOf(sel); chk(t.length > 20 && !/\bNaN\b|\bundefined\b|Infinity/.test(t), label + ': Text ohne NaN/undefined (' + t.length + ' Zeichen)');
+  const kmh = [...t.matchAll(/(\d+(?:[.,]\d+)?)\s*km\/h/g)].map(m => +m[1].replace(',', '.')); if (kmh.length) chk(kmh.every(v => v >= 0 && v <= 200), label + ': Wind ' + Math.min(...kmh) + '–' + Math.max(...kmh) + ' km/h im Bereich 0–200') };
+const end = async shot => { cur.ms = Date.now() - cur.t0; if (shot) { try { await p.screenshot({ path: OUT + shot + '.png' }) } catch (e) {} } cur.lt = await p.evaluate(() => window.__lt || 0).catch(() => 0);
+  const n = NET.filter(x => x.step === cur.name), bad = n.filter(x => !own(x.host) && (x.status === 0 || x.status >= 400));
+  const byHost = {}; for (const x of bad) { const k = x.host + ' ' + (x.status || x.err); byHost[k] = (byHost[k] || 0) + 1 } for (const k in byHost) warn('Quelle: ' + k + ' ×' + byHost[k]);
+  for (const e of cur.jsErr) chk(false, 'Skriptfehler: ' + e);
+  cur.calls = n.length; cur.bytes = n.reduce((a, x) => a + (x.bytes || 0), 0);
+  cur.state = cur.checks.some(c => !c.ok) ? 'ROT' : cur.warn.length || cur.console.length ? 'GELB' : 'GRÜN';
+  console.log('   ' + cur.state + ' · ' + (cur.ms / 1000).toFixed(1) + ' s · ' + cur.calls + ' Abrufe · ' + Math.round(cur.bytes / 1024) + ' KB · längste Blockade ' + Math.round(cur.lt) + ' ms') };
+const tab = async t => { await p.evaluate(t => { const b = document.querySelector('#tabs button[data-tab="' + t + '"]'); if (b) { b.hidden = false; b.click() } }, t); await p.waitForTimeout(800) };
+const waitRun = async (btn, ms) => { const t0 = Date.now(); await p.waitForTimeout(1500); while (Date.now() - t0 < ms) { const busy = await p.evaluate(s => { const b = document.querySelector(s); return !b || b.disabled || /Rechne|…/.test(b.textContent) }, btn); if (!busy) break; await p.waitForTimeout(1000) } return Date.now() - t0 };
+try {
+  /* 1 Start: Anmeldung (Testkonto), Startplatz (öffentlicher Ort) über den CSV-Import im Profil */
+  begin('Start'); const t0 = Date.now(); await p.goto(H + '/__login?u=thomas'); await p.waitForLoadState('domcontentloaded');
+  await p.evaluate(() => { const b = document.querySelector('#ein-ask [data-einx="later"]'); if (b) b.click() });
+  await p.goto(H + '/profil.html#startplaetze'); await p.waitForTimeout(1500);
+  await p.setInputFiles('#ps-imp', { name: 'platz.csv', mimeType: 'text/csv', buffer: Buffer.from('name;lat;lon;elev_m\n' + SITE.n + ';' + SITE.lat + ';' + SITE.lon + ';' + SITE.elev + '\n') }); await p.waitForTimeout(1500);
+  chk(await p.evaluate(n => JSON.stringify(JSON.parse(localStorage.getItem('bw2set') || '{}').sites || []).includes(n), SITE.n), 'Startplatz angelegt (öffentlicher Ort)');
+  await end();
+  /* 2 Region: Fenster und Trajektorien */
+  begin('Region'); const tr0 = Date.now(); await p.goto(H + '/#region');
+  let ready = 0; for (let i = 0; i < 90; i++) { if (await p.evaluate(() => !!(window.BW && window.BW.ST && window.BW.ST.surf && window.BW.ST.surf.length))) { ready = Date.now() - tr0; break } await p.waitForTimeout(1000) }
+  cur.readyMs = ready; if (ready) chk(true, 'Region: Daten geladen, bedienbar nach ' + (ready / 1000).toFixed(1) + ' s');
+  else if (NET.some(x => x.step === 'Region' && !own(x.host) && (!x.status || x.status >= 400))) warn('Region: keine Wetterdaten – Quelle ausgefallen'); else chk(false, 'Region: keine Wetterdaten, obwohl die Quellen antworten');
+  await p.waitForTimeout(4000);
+  if (ready) {
+    const d = await p.evaluate(() => { const W = window.BW, S = W.ST.surf[0], h = S.h || {}, t = S.t || [], ws = h.wind_speed_10m || [], wg = h.wind_gusts_10m || [];
+      const asc = t.every((x, i) => !i || x > t[i - 1]), num = a => a.filter(v => v != null), bad = a => a.some(v => v != null && !isFinite(v));
+      const c = W.trajCtx && W.trajCtx(), out = { n: t.length, asc, wsMin: Math.min(...num(ws)), wsMax: Math.max(...num(ws)), wgMax: Math.max(...num(wg).concat([0])), nan: bad(ws) || bad(wg) || bad(h.temperature_2m || []), elev: S.elev, models: [], fieldErr: [] };
+      for (const g in W.ST.fields || {}) { const fd = W.ST.fields[g]; for (const k in (fd && fd.m) || {}) if (fd.m[k] && fd.m[k].err) out.fieldErr.push(k) }
+      if (c && c.avail.length) { out.models = c.avail.map(m => m.n); const m = c.avail[0], wind = (a, b, z, tt) => window.B.windF(m.F, a, b, z, tt), path = window.B.traj(wind, c.S.lat, c.S.lon, c.S.elev + 510, c.t0, 60, 5);
+        const km = (a, b) => { const R = 6371, d = x => x * Math.PI / 180, dl = d(b.lat - a.lat), dn = d(b.lon - a.lon), q = Math.sin(dl / 2) ** 2 + Math.cos(d(a.lat)) * Math.cos(d(b.lat)) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(q)) };
+        out.trStart = km(path[0], { lat: c.S.lat, lon: c.S.lon }); out.trMaxKmh = Math.max(...path.slice(1).map((p2, i) => km(path[i], p2) / ((p2.min - path[i].min) / 60))); out.trAsc = path.every((x, i) => !i || x.min > path[i - 1].min); out.trN = path.length; out.trNaN = path.some(x => !isFinite(x.lat) || !isFinite(x.lon)) }
+      out.run = /Lauf|UTC/.test((document.querySelector('#r-traj') || {}).innerText || '') || /Lauf|UTC/.test((document.querySelector('#r-meteo') || {}).innerText || '');
+      return out });
+    chk(d.n >= 24 && d.asc, 'Region: ' + d.n + ' Stunden, Zeiten aufsteigend');
+    chk(!d.nan && d.wsMin >= 0 && d.wsMax <= 200 && d.wgMax <= 250, 'Region: Wind ' + Math.round(d.wsMin) + '–' + Math.round(d.wsMax) + ' km/h, Böen bis ' + Math.round(d.wgMax) + ' km/h, keine NaN');
+    chk(d.elev > 0 && d.elev < 5000, 'Region: Höhe Startplatz ' + Math.round(d.elev) + ' m');
+    if (d.models.length) { chk(d.trStart < 0.05 && d.trAsc && !d.trNaN && d.trN > 5, 'Trajektorie beginnt am Startplatz (' + Math.round(d.trStart * 1000) + ' m), ' + d.trN + ' Punkte, Zeiten aufsteigend');
+      chk(d.trMaxKmh <= 250, 'Trajektorie: Tempo höchstens ' + Math.round(d.trMaxKmh) + ' km/h'); console.log('   Modelle: ' + d.models.join(', ')) }
+    else warn('Trajektorien: kein Modellfeld im gewählten Fenster');
+    for (const k of d.fieldErr) warn('Modellquelle antwortet nicht: ' + k);
+    if (!d.run) warn('Laufzeit des Modells im Reiter nicht gefunden');
+    await noJunk('#t-region', 'Region') }
+  await end('region');
+  /* 3 Wetterkarte: Modellwechsel */
+  begin('Wetterkarte'); await tab('wetter'); await p.waitForTimeout(6000);
+  const opts = await p.$$eval('#x-model option', o => o.map(x => x.value)).catch(() => []); chk(opts.length >= 1, 'Wetterkarte: ' + opts.length + ' Modelle wählbar');
+  if (opts.length > 1) { await p.selectOption('#x-model', opts[1]).catch(() => {}); await p.waitForTimeout(6000) }
+  await noJunk('#t-wetter', 'Wetterkarte'); await end('wetter');
+  /* 4–6 Alpen, Weit, Eco: je eine Rechnung */
+  for (const [t, btn, det, name] of [['alpen', '#a-run', '#a-detail', 'Alpen'], ['weit', '#w-run', '#w-detail', 'Weit'], ['eco', '#e-run', '#e-detail', 'Eco']]) {
+    begin(name); await tab(t); await p.evaluate(b => { const x = document.querySelector(b); if (x) { const w = x.closest('[data-wz]'); x.click() } }, btn);
+    const ms = await waitRun(btn, 240000); chk(ms < 240000, name + ': Rechnung fertig nach ' + (ms / 1000).toFixed(1) + ' s');
+    const txt = await textOf('#t-' + t); if (/Keine Startzeit|keine Fahrt|Fehler/i.test(txt)) warn(name + ': Hinweis im Ergebnis – ' + (txt.match(/[^\n]*(Keine Startzeit|keine Fahrt|Fehler)[^\n]*/i) || [''])[0].slice(0, 100));
+    await noJunk('#t-' + t, name); await end(t) }
+  /* 7 Nachrechnen (eingebaute Spuren) */
+  begin('Nachrechnen'); await tab('nach'); await p.evaluate(() => { const b = document.querySelector('[data-nrun]'); if (b) b.click() }); const nm = await waitRun('[data-nrun]', 180000);
+  chk(nm < 180000, 'Nachrechnen fertig nach ' + (nm / 1000).toFixed(1) + ' s'); await noJunk('#t-nach', 'Nachrechnen'); await end('nach');
+  /* 8 Tragkraft */
+  begin('Tragkraft'); await tab('lift'); await p.waitForTimeout(1500); await noJunk('#t-lift', 'Tragkraft');
+  chk(await p.evaluate(() => { const r = window.BW.liftFor().R; return isFinite(r.total) && isFinite(r.surplus) && r.total > 100 }), 'Tragkraft: Startgewicht und Überschuss gerechnet'); await end('lift');
+  /* 9 Gas: nur öffnen (Entscheid David: Gasballon bleibt wie auf main) */
+  begin('Gas'); await tab('gas'); await p.waitForTimeout(1500); await noJunk('#t-gas', 'Gas'); await end('gas');
+} catch (e) { if (cur) { cur.jsErr.push('Testlauf abgebrochen: ' + String(e.message).slice(0, 160)); await end() } }
+await br.close(); srv.kill();
+/* Bericht */
+const hosts = {}; for (const x of NET) { if (own(x.host)) continue; const h = hosts[x.host] = hosts[x.host] || { calls: 0, bad: 0, bytes: 0, status: {} }; h.calls++; h.bytes += x.bytes || 0; if (!x.status || x.status >= 400) h.bad++; const k = x.status || x.err || 0; h.status[k] = (h.status[k] || 0) + 1 }
+const J = { when: new Date().toISOString(), commit: process.env.GITHUB_SHA || null, site: { lat: SITE.lat, lon: SITE.lon }, steps: STEPS.map(s => ({ name: s.name, state: s.state, ms: s.ms, readyMs: s.readyMs, calls: s.calls, bytes: s.bytes, longTaskMs: Math.round(s.lt || 0), checks: s.checks, warn: s.warn, console: s.console.slice(0, 20), jsErr: s.jsErr })), hosts,
+  total: { calls: NET.length, bytes: NET.reduce((a, x) => a + (x.bytes || 0), 0) } };
+fs.writeFileSync(R + 'echtlauf.json', JSON.stringify(J, null, 1));
+const red = STEPS.filter(s => s.state === 'ROT'), yel = STEPS.filter(s => s.state === 'GELB'), ico = { 'GRÜN': '🟢', 'GELB': '🟡', 'ROT': '🔴' };
+console.log('\nSchritt        Ampel  Dauer    Abrufe  KB      Blockade'); for (const s of STEPS) console.log(s.name.padEnd(15) + String(s.state).padEnd(7) + ((s.ms / 1000).toFixed(1) + ' s').padEnd(9) + String(s.calls).padEnd(8) + String(Math.round(s.bytes / 1024)).padEnd(8) + Math.round(s.lt || 0) + ' ms');
+console.log('\nHosts: ' + Object.entries(hosts).map(([h, x]) => h + ' ' + x.calls + (x.bad ? ' (' + x.bad + ' fehlgeschlagen)' : '')).join(' · '));
+if (process.env.GITHUB_STEP_SUMMARY) { const md = ['## Echtlauf – ' + (red.length ? red.length + ' ROT' : yel.length ? 'GELB (Quellen)' : 'alles GRÜN'), '', '| Schritt | Ampel | Dauer | Abrufe | Daten | längste Blockade |', '|---|---|---|---|---|---|']
+  .concat(STEPS.map(s => '| ' + s.name + ' | ' + ico[s.state] + ' ' + s.state + ' | ' + (s.ms / 1000).toFixed(1) + ' s | ' + s.calls + ' | ' + Math.round(s.bytes / 1024) + ' KB | ' + Math.round(s.lt || 0) + ' ms |'), ['', '### Quellen', '| Host | Abrufe | fehlgeschlagen | Status |', '|---|---|---|---|'],
+    Object.entries(hosts).map(([h, x]) => '| ' + h + ' | ' + x.calls + ' | ' + x.bad + ' | ' + Object.entries(x.status).map(([k, v]) => k + '×' + v).join(', ') + ' |'));
+  for (const s of STEPS) { const L = s.checks.filter(c => !c.ok).map(c => '🔴 ' + c.t).concat(s.warn.map(w => '🟡 ' + w), s.console.slice(0, 5).map(c => '🟡 Konsole: ' + c)); if (L.length) md.push('', '**' + s.name + '**', ...L.map(x => '- ' + x.replace(/\|/g, '/'))) }
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.join('\n') + '\n') }
+console.log(red.length ? red.length + ' Schritte ROT' : 'Echtlauf ohne ROT (' + yel.length + ' GELB)'); process.exit(red.length ? 1 : 0);
