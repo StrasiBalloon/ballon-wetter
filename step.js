@@ -26,7 +26,8 @@ function gas(){const G=SET.gas,F=window.FAR,mb=F&&F.maxBallast?F.maxBallast(G):8
     sel('gball','Ballon',(G.balloons||[]).map(x=>opt(x.id,G.ball,x.id+' · '+x.volume+' m³')).join(''))+
     sel('crew','Personen an Bord',rng(1,4).map(x=>opt(x,G.crew)).join(''))+
     sel('ballast','Ballast beim Start (kg)',steps.map(x=>opt(x,cur,x+(x===mb?' (max.)':x>mb?' (zu viel)':''))).join(''))+
-    sel('res','Landereserve (kg)',rng(10,80,5).map(x=>opt(x,G.reserveKg)).join(''))+'</div>';
+    sel('res','Landereserve (kg)',rng(10,80,5).map(x=>opt(x,G.reserveKg,x+(F&&F.minBallast&&x<F.minBallast(G)?' (unter Mindestballast)':''))).join(''))+'</div>';
+  const minB=F&&F.minBallast?F.minBallast(G):null;if(minB&&(+G.reserveKg||0)<minB)h+='<div class="box l2 stepsum"><b>Landereserve '+(+G.reserveKg||0)+' kg unter Mindestballast '+minB+' kg</b> <span class="note">Flughandbuch NL-STU, Ausgabe 2.0 Rev. 4, 2.6</span></div>';
   if(F&&F.mass0)h+='<div class="box l'+(cur>mb?2:0)+' stepsum">Startmasse <b>'+Math.round(F.mass0(G))+' kg</b> · Ballast max. '+mb+' kg · Verbrauch tief ≈ '+(F.mass0(G)*F.rateK(G)).toFixed(1)+' kg/h · <a href="#lift">Ballone verwalten</a></div>';
   return h}
 function rerender(){for(const f of[()=>W.renderRegion&&W.ST.surf&&W.renderRegion(),()=>window.BWA&&window.BWA.render(),()=>window.BWF&&window.BWF.renderWeit&&window.BWF.renderWeit(),()=>window.BWE&&window.BWE.render&&window.BWE.render(),()=>window.BWF&&window.BWF.renderGas&&window.BWF.renderGas(),()=>window.BWS&&window.BWS.render()])try{f()}catch(e){}}

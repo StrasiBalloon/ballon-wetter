@@ -30,16 +30,16 @@ for (const h of M.hull) {
     if (k.pvVon != null && !(k.pvVon < k.pvBis)) hb.push(h.id + '/' + k.k + ' Bereich') } }
 ok(!hb.length, 'Hüllen plausibel (MTOM je m³ 0,22–0,46 kg, MLM/MinTOM/reduziert < MTOM, Lmax ≤ MTOM)' + (hb.length ? ': ' + hb.slice(0, 8).join(' | ') : ''));
 /* Doppelt angegebene Werte (kg und lb, m³ und cu ft) müssen zueinander passen – Ausnahmen nur, wo das Dokument selbst abweicht */
-const DOCDIFF = { 'cam-500 rmtomLb': 'Cameron Table 2: 2699 kg / 5921 lb (alle Nachbarzeilen 5951 lb) – so gedruckt, kg übernommen' };
+const DOCDIFF = { 'cam-500 rmtomLb': 'Cameron Table 2: 2699 kg / 5921 lb (alle Nachbarzeilen 5951 lb) – so gedruckt, kg übernommen', 'lduk-A210 mtomLb': 'Lindstrand UK Table 1: 1890 kg / 4180 lb – so gedruckt, kg übernommen', 'lduk-S210 mtomLb': 'wie A-210' };
 const CYLDIFF = { 'kb-Cameron-CB2990': 'Kubicek 8.4: 13 kg / 26 lb leer, 34 kg / 71 lb voll – so gedruckt, kg übernommen' };
 const ub = [];
 for (const h of M.hull) { const o = h.orig || {};
-  for (const [k, kl] of [['mtom', 'mtomLb'], ['rmtom', 'rmtomLb'], ['mlm', 'mlmLb']]) if (o[kl] != null && h.mk !== 'Lindstrand USA') { const d = Math.abs(o[kl] * LB - h[k]); if (d > Math.max(1.5, 0.0015 * h[k]) && !DOCDIFF[h.id + ' ' + kl]) ub.push(h.id + ' ' + k + ' ' + h[k] + ' kg vs ' + o[kl] + ' lb') }
+  for (const [k, kl] of [['mtom', 'mtomLb'], ['rmtom', 'rmtomLb'], ['mlm', 'mlmLb']]) if (o[kl] != null && h.mk !== 'Lindstrand USA') { const d = Math.min(Math.abs(o[kl] * LB - h[k]), o.lbFaktor ? Math.abs(o[kl] / o.lbFaktor - h[k]) : Infinity); /* Lindstrand UK rechnet teils mit 2,2 lb/kg, teils exakt */ if (d > Math.max(1.5, 0.0015 * h[k]) && !DOCDIFF[h.id + ' ' + kl]) ub.push(h.id + ' ' + k + ' ' + h[k] + ' kg vs ' + o[kl] + ' lb') }
   if (o.ft3 != null && h.vol != null) { const d = Math.abs(o.ft3 * FT3 - h.vol) / h.vol; if (d > 0.012) ub.push(h.id + ' Volumen ' + h.vol + ' m³ vs ' + o.ft3 + ' cu ft') }
   if (h.mk === 'Lindstrand USA') { if (Math.abs(h.mtom - Math.round(o.mtomLb * LB * 10) / 10) > 0.01) ub.push(h.id + ' lb→kg'); if (h.vol != null && h.vol !== Math.round(o.ft3 * FT3)) ub.push(h.id + ' cu ft→m³') } }
 ok(!ub.length, 'kg/lb und m³/cu ft passen zueinander (dokumentierte Ausnahmen: ' + Object.keys(DOCDIFF).length + ')' + (ub.length ? ': ' + ub.slice(0, 8).join(' | ') : ''));
 /* Monoton steigende MTOM über das Volumen je Baureihe (gleiche Buchstaben-Familie) */
-const fam = h => h.mk === 'Cameron' ? (/^\d+$/.test(h.typ) ? 'cam' : null) : h.mk === 'Ultramagic' ? 'um-' + h.typ[0] : h.mk === 'Kubicek' ? 'kb-' + (h.typ.replace(/^BB\d+|^ORIGO \d+/, '') || '-') : h.mk === 'Schroeder' ? 'sch' : 'ld-' + h.typ.replace(/^\d+/, '');
+const fam = h => h.mk === 'Cameron' ? (/^\d+$/.test(h.typ) ? 'cam' : null) : h.mk === 'Ultramagic' ? 'um-' + h.typ[0] : h.mk === 'Kubicek' ? 'kb-' + (h.typ.replace(/^BB\d+|^ORIGO \d+/, '') || '-') : h.mk === 'Schroeder' ? 'sch' : h.mk === 'Lindstrand UK' ? 'lduk-' + h.typ[0] : 'ld-' + h.typ.replace(/^\d+/, '');
 const F = {}; for (const h of M.hull) { const f = fam(h), v = h.vol != null ? h.vol : h.volVon; if (f && v != null && h.mtom) (F[f] = F[f] || []).push([v, h.mtom, h.id]) }
 const mb = []; for (const f in F) { const L = F[f].sort((a, b) => a[0] - b[0] || a[1] - b[1]); for (let i = 1; i < L.length; i++) if (L[i][1] < L[i - 1][1]) mb.push(L[i - 1][2] + ' ' + L[i - 1][1] + ' > ' + L[i][2] + ' ' + L[i][1]) }
 ok(!mb.length, 'MTOM steigt je Baureihe mit dem Volumen (' + Object.keys(F).length + ' Baureihen)' + (mb.length ? ': ' + mb.join(' | ') : ''));
@@ -51,8 +51,8 @@ const cb = [];
 for (const c of M.cyl) { const o = c.orig || {};
   if (c.empty != null && c.full != null && !(c.full > c.empty)) cb.push(c.id + ' voll ≤ leer');
   if (c.fuel != null && Math.abs(c.empty + c.fuel - c.full) > 0.051) cb.push(c.id + ' voll ≠ leer + Füllung');
-  if (o.emptyLb != null && !CYLDIFF[c.id] && Math.abs(o.emptyLb * LB - c.empty) > 1) cb.push(c.id + ' leer kg/lb');
-  if (o.fullLb != null && !CYLDIFF[c.id] && Math.abs(o.fullLb * LB - c.full) > 1.2) cb.push(c.id + ' voll kg/lb');
+  if (o.emptyLb != null && !CYLDIFF[c.id] && Math.abs(o.lbFaktor ? o.emptyLb / o.lbFaktor - c.empty : o.emptyLb * LB - c.empty) > 1) cb.push(c.id + ' leer kg/lb');
+  if (o.fullLb != null && !CYLDIFF[c.id] && Math.abs(o.lbFaktor ? o.fullLb / o.lbFaktor - c.full : o.fullLb * LB - c.full) > 1.2) cb.push(c.id + ' voll kg/lb');
   if (o.gal80 != null && (c.empty != null || c.full != null || Math.abs(c.lFill80 - Math.round(o.gal80 * GAL * 10) / 10) > 0.01)) cb.push(c.id + ' Gallonen: nur Liter, keine erfundene Masse');
   if (c.lUse != null && !(c.lUse < c.lTotal)) cb.push(c.id + ' Liter') }
 ok(!cb.length, 'Flaschen plausibel (voll = leer + Füllung, kg/lb, Gallonen nur als Liter)' + (cb.length ? ': ' + cb.join(' | ') : ''));
@@ -73,4 +73,18 @@ const H2 = id => M.hull.find(h => h.id === id), K2 = (id, k) => H2(id).korb.find
 ok(K2('um-M-120', 'CT-02').lmax === 794 && K2('um-M-120', 'CT-03').lmax === 619 && K2('um-M-130', 'CT-02').lmax === 807 && K2('um-M-130', 'CT-03').lmax === 632 && !K2('um-M-120', 'CT-01'), 'Stichprobe Supplement 39: M-120/M-130 mit CT-02/CT-03, CT-01 nicht zulässig');
 ok(K2('um-B-70', 'CT-03').lmax === 550 && K2('um-B-70', 'CT-02').lmax === 600 && K2('um-B-70', 'CT-01').lmax === 498 && K2('um-B-55', 'CT-03').lmax === 500 && K2('um-B-55', 'CT-01').lmax === 491 && H2('um-B-70').rmtom === 575 && H2('um-B-70').huelle === 50, 'Stichprobe Supplement 46: B-70/B-55');
 ok(H2('um-S-50').rmtom === 483 && H2('um-S-70').huelle === 60 && H2('um-M-130').brennerOk.indexOf('BMK-008 Single') < 0 && H2('um-M-120').brennerOk.includes('BMK-008 Single'), 'Supplement 38 und Brenner-Kompatibilität 5.4 (BMK-008 Single nur M-120)');
+/* Lindstrand UK */
+ok(M.hull.filter(h => h.mk === 'Lindstrand UK').length === 34 && /nicht Lindstrand USA/.test(M.docs.lduk.hinweis) && H2('lduk-A90').mtom === 900 && H2('lduk-A90').vol === 2550 && H2('lduk-A90').rmtom === 499 && H2('lduk-A90').mlm === 378 && H2('lduk-C600').mtom === 5100, 'Lindstrand UK getrennt von USA; Stichprobe A-90 (900 kg, 2550 m³, reduziert 499, MLM 378 empfohlen), C-600');
+ok(M.korb.filter(k => k.mk === 'Lindstrand UK').length === 42 && M.korb.find(k => k.id === 'lduk-korb-11').leer === 101 && M.brenner.find(b => b.id === 'lduk-br-8').leer === 23 && M.korb.filter(k => k.mk === 'Lindstrand UK').every(k => k.indikativ), 'Lindstrand UK: 42 Körbe, Brenner, als indikativ markiert (Korb 11: 101 kg, Series 2 Double: 23 kg)');
+/* Gasballon NL-STU */
+const G = M.gas, FC = (() => { const t = require('fs').readFileSync(R + 'farcore.js', 'utf8'), g = n => new Function('return ' + t.match(new RegExp(n + '=(\\{[^}]*\\})'))[1])(); return { MAXM: g('MAXM'), TOT: g('TOT'), MINB: g('MINB') } })();
+ok(G.hull.length === 6 && G.hull.every(h => Math.abs(h.mtomH2 / h.volBis - 1.16) < (h.volBis === 640 ? 0.011 : 0.005) /* 640 m³: 749 kg gedruckt (1,170 kg/m³) */ && Math.abs(h.mtomIsa / h.volBis - 1.14) < 0.005 && h.minBallastKg === h.minBallastSack * 15), 'NL-STU: Höchstabflugmasse H2 = 1,16 kg/m³ (Kennblatt), ISA = 1,14 kg/m³, Mindestballast = Sandsäcke × 15 kg');
+ok(G.matrix.filter(m => !m.fussnote).every(m => m.gesamt + m.minBallast + m.zuladung === G.hull.find(h => h.volBis === m.vol).mtomIsa), '5.3.3: Gesamtgewicht + Mindestballast + Zuladung = Max. Abflugmasse nach ISA (ohne Fussnoten-Zeilen)');
+ok(G.korb.find(k => k.typ === 'Korb I').kombi.join() === '280' && G.korb.find(k => k.typ === 'Korb V').kombi.join() === '510,640,840,1000' && G.korb.find(k => k.typ === 'Race Competition Basket').kombi.length === 6 && G.korb.find(k => k.typ === 'Korb VI').personen === 6, '2.5/2.7.2 (am Bild gelesen): Kombinationen und Insassen');
+ok(G.hull.every(h => FC.MAXM[h.volBis] === h.mtomIsa && FC.MINB[h.volBis] === h.minBallastKg), 'farcore.js MAXM = ISA-Spalte 5.3.3, MINB = Mindestballast 2.6');
+ok([280, 380, 510, 640, 840].every(v => FC.TOT[v] === G.matrix.find(m => m.vol === v && m.korb !== 'Race Competition Basket').gesamt) && FC.TOT[1000] === 140 && G.matrix.find(m => m.vol === 1000 && m.korb === 'Race Competition Basket').gesamt === 140, 'farcore.js TOT = Gesamtgewicht Standardkorb 5.3.3; bei 1000 m³ = Race Competition Basket (140 kg), nicht Korb VI (208 kg)');
+ok(G.grenzen.wind.startKt === 15 && G.grenzen.steigen.maxMs === 10 && G.grenzen.hoehe.ohneO2Ft === 10000 && G.grenzen.fuellgas.zugelassen.length === 3 && ['wind', 'fuellgas', 'besatzung', 'steigen', 'hoehe', 'nacht'].every(k => qOk(G.grenzen[k].q)), 'NL-STU Grenzen (Wind, Füllgas, Steigen, Höhe) mit Quelle');
+ok([...G.hull, ...G.korb, ...G.matrix].every(e => qOk(e.q)), 'NL-STU: jeder Wert mit Quelle');
+{ globalThis.window = globalThis; try { require(R + 'core.js'); require(R + 'farcore.js') } catch (e) {} const FAR = globalThis.FAR;
+  ok(FAR && FAR.minBallast({ volume: 1000 }) === 75 && FAR.minBallast({ volume: 640 }) === 60 && FAR.minBallast({ volume: 280 }) === 30 && FAR.GAS0.reserveKg === 25, 'Mindestballast-Prüfung: 1000 m³ → 75 kg (Standard-Landereserve 25 kg bleibt, Warnung im Gas-Reiter)') }
 console.log(bad ? bad + ' von ' + n + ' Herstellervorlagen-Tests fehlgeschlagen' : 'alle ' + n + ' Herstellervorlagen-Tests bestanden'); process.exit(bad ? 1 : 0);

@@ -12,6 +12,8 @@ Die Unterlagen selbst liegen **nicht** im Repository (Urheberrecht der Herstelle
 | Cameron | Hot Air Balloon Flight Manual Issue 10, Amendment 18, 05.07.2022 – Section 2 Table 2 (S. 2-6/2-7); Appendix 3 Table 9/10 (S. A3-1, Amendment 16) | 52 Grössen (Volumen, Standard- und reduzierte MTOM, MLM ab Grösse 105), 8 Flaschen (Master/Standard), 4 Brenner |
 | Kubicek | Flight Manual B.3102, Edition 3, revision 24, 19.10.2026 – 2.9 (S. 2-5/2-6), 8.1 (S. 8-1 bis 8-3), 8.4 (S. 8-6) | 89 Hüllen (Volumen, MTOW, MLW), 32 Flaschen (auch Fremdfabrikate laut Kubicek; KB-Flaschen für Propan und LPG) |
 | Schroeder fire balloons | Flight manual Ed. 2016, Revision 12 (11/2023) – Datenmatrizen 1.2 (S. 1-2 bis 1-6, Rev. 10/11), Tab. 2-1 (S. 2-14), 2.10 (S. 2-31) | 20 Volumenbereiche (Höchstmasse, Mindestlandemasse, Leermasse je Korb), 9 Flaschen |
+| Lindstrand **UK** (EASA/UK) | Flight Manual LB HABFM Issue 1, Amendment 46 (7/6/17) – 1.5.1 Table 1 (S. 3), 1.5.1.1/1.5.1.2 (S. 3a), Table 2 (S. 3b), Table 3/4 (S. 4) | 34 Hüllen (Volumen, Maximum Mass, Hüllengewicht, reduzierte MTOM, Mindestlandemasse als Empfehlung), 42 Körbe und 11 Brenner (indikativ), 8 Flaschen |
+| Gasballon NL-STU (Ballonbau Wörner) | Flughandbuch Ausgabe 2.0 Revision 4, 23.07.2026 – 2.2.2, 2.4–2.7, 2.10, 2.12, 5.3.1–5.3.3 | 6 Hüllengrössen (Höchstabflugmasse H2 laut Kennblatt und ISA, Hüllengewicht ca., Mindestballast), 9 Körbe (ca.-Gewichte, Kombinationen, Insassen), Zuladungsmatrix, Grenzen (Wind, Füllgas, Steigen, Höhe) |
 | Lindstrand **USA** (FAA) | Type Certificate Data Sheet B00010CH, Revision 12, 04.03.2019 | 37 Modelle (Volumen cu ft → m³, Maximum Weight lb → kg), 4 Flaschen (nur Liter, s. u.) |
 
 Umrechnung: 1 lb = 0.45359237 kg, 1 cu ft = 0.028316846592 m³, 1 US-Gallone = 3.785411784 l (exakte Definitionen). Bei Gallonen-Angaben wird nur das Volumen in Litern gespeichert, keine Masse.
@@ -56,13 +58,29 @@ Leermassen (Ultramagic Pv, Schroeder «Empty weight», Körbe, Brenner, Flaschen
 
 | Was | Wofür |
 |---|---|
-| Lindstrand UK/EASA (Flughandbuch) | Lindstrand-Hüllen nach EASA; heute nur Lindstrand USA (FAA) |
 | Leermassen der Hüllen (Cameron, Kubicek, Lindstrand) | stehen laut Handbüchern auf dem Typenschild bzw. im Wägebericht – keine Vorlage möglich |
 | Einzelgewichte Körbe/Brenner (Kubicek, Schroeder, Lindstrand; Ultramagic-Brenner) | Aufteilung der Leermasse |
 | Flaschen-Liter (Ultramagic, Kubicek, Schroeder) | Füllstand in Litern; heute nur Masse belegt |
 | Massen der Lindstrand-USA-Flaschen | TCDS nennt nur Gallonen |
 | Gasverbrauch (Liter je Stunde nach Temperatur und Masse) | Reichweite; `GASV` in `app.js` stammt aus der Blaser-Tabelle (M-120/B-70) |
-| Gasballon-Grössen (`farcore.js`, `TOT`/`MAXM` 280–1000 m³) | Herkunft bitte belegen |
+| Anhang 4 NL-STU «Verwendung des Race Competition Basket» | zwei Korb-Konfigurationen, Insassen |
 | «M-120+» (Blaser): Typbezeichnung laut Lufttüchtigkeitsdokumenten, Volumen, MTOM, Lmax mit CT-02 | Teamvorlage rechnet bis dahin vorsichtig mit M-120 (3400 m³, 794 kg) |
 | Gewicht BMK-008 doppelt | Brennerwahl M-120/M-130 |
 | Halterung für Aussenflaschen an den Tekno-Körben | zulässige Insassenzahl (39.D) |
+
+## Gasballon: Abgleich `farcore.js` mit dem Flughandbuch NL-STU (unverändert, Vorschlag)
+
+| Wert in `farcore.js` | Herkunft laut Handbuch | Befund |
+|---|---|---|
+| `MAXM` 319/433/581/729/957/1140 kg | 5.3.3 «Max. Abflugmasse nach ISA» (1,14 kg/m³, 15 °C, 1013,25 hPa, Meereshöhe) | stimmt; die Grenze laut Kennblatt (5.3.1, H2 1,16 kg/m³) ist höher: 325/441/592/749/974/1160 kg |
+| `TOT` 102/119/143/165/186 kg | 5.3.3 «Gesamtgewicht» des Standardkorbs (Korb I–V) | stimmt |
+| `TOT` 1000 m³ = 140 kg | 5.3.3 Race Competition Basket (140 kg, auch «137 kg»), **nicht** Korb VI (208 kg) | darum ist 1000 m³ «leichter» als 840 m³ |
+| `MINB` 30/45/45/60/60/75 kg | 2.6 Mindestballast (2/3/3/4/4/5 Sandsäcke à 15 kg) | stimmt, wurde aber nirgends verwendet; Landereserve-Standard 25 kg liegt bei 640–1000 m³ unter dem Mindestballast |
+
+**Umgesetzt (nur Prüfung):** Gas-Reiter warnt rot «Landereserve … unter Mindestballast … kg» mit Quelle (2.6); die Auswahl markiert zu kleine Werte. Rechenwerte unverändert.
+
+**Vorschlag (Entscheid David):**
+1. Grenze = Höchstabflugmasse laut Kennblatt (5.3.1, H2) für die Ampel; Tragkraft/Ballastrechnung mit den tatsächlichen Bedingungen (Startplatzhöhe, Temperatur, Gasart: Wasserstoff, Helium, Leuchtgas) statt fest ISA 1,14 kg/m³.
+2. Korb je Gasballon wählbar (5.3.2/5.3.3); `TOT` aus der Matrix des gewählten Korbs statt fest je Grösse.
+3. Landereserve-Standard = Mindestballast der Grösse.
+4. Insassen gegen 2.7.2 und Wind beim Start (15 kt) gegen 2.2.2 als Hinweis.
