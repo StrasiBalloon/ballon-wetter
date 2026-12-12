@@ -3,6 +3,12 @@
 (function(){
 'use strict';
 const W=window.BW,$=s=>document.querySelector(s),SET=W.SET,esc=W.esc;
+/* Grenzen laut Handbuch: je Überschreitung eine kurze rote Zeile mit Grund und Quelle; Migrationshinweis der alten Teamvorlage */
+const TPLT={over:x=>'Über der Höchstmasse laut Handbuch ('+Math.round(x.kg)+' kg)',mintom:x=>'Unter der Mindest-Abflugmasse laut Handbuch ('+Math.round(x.kg)+' kg)',mlm:x=>'Unter der Mindestlandemasse laut Handbuch ('+Math.round(x.kg)+' kg)',
+  korb:x=>'Korb-Zuladung '+Math.round(x.ist)+' kg über '+x.kg+' kg',occ:x=>x.ist+' Personen – höchstens '+x.n+' bei dieser Flaschenzahl',occAussen:x=>x.ist+' Personen nur mit Flaschen aussen (Halterung) zulässig',burn:x=>'Brenner für diese Hülle nicht zulässig'};
+function tplBox(R){const L=R.tplW||[],b=R.b,lg=b.legacy;let h='';
+  if(lg)h+='<div class="box l2" id="leg-box"><b>Höchstmasse laut Handbuch für eure Korb-Kombination ('+esc(lg.korb||'')+'): '+lg.neu+' kg</b> – gespeichert: '+lg.alt+' kg. Die Ampel rechnet mit '+lg.neu+' kg. <button type="button" data-legok="'+esc(b.id)+'">'+lg.neu+' kg übernehmen</button><div class="note">'+esc(lg.src)+'</div></div>';
+  if(L.length)h+='<div class="box l2 tplw">'+L.map(x=>'<div><b>'+esc((TPLT[x.k]||(()=>x.k))(x))+'</b> <span class="note">'+esc(x.src||'')+'</span></div>').join('')+'</div>';return h}
 const get=p=>p.split('.').reduce((o,k)=>o==null?o:o[k],SET);
 const put=(p,v)=>{const ks=p.split('.');let o=SET;for(let i=0;i<ks.length-1;i++)o=o[ks[i]]=o[ks[i]]||{};o[ks[ks.length-1]]=v};
 const UNIT={'far.maxAlt':'m','A.ceil':'m','gas.maxFt':'ft'};
@@ -63,8 +69,8 @@ function renderLift(){
   const route=WX&&WX.route&&SET.lift.route!==false;
   const lnum=(k,l,st,dis)=>'<label>'+l+'<input type="number" step="'+st+'" data-lv="'+k+'"'+(/^h(max|Low|High)$/.test(k)?' data-u="m"':'')+' value="'+(L[k]==null?'':esc(String(L[k])))+'"'+(dis?' disabled title="aus der gewählten Fahrt"':'')+'></label>';
   const src=W.LSRC.map(o=>{const ok=o[0]==='auto'||o[0]==='region'||W.LIFT.src[o[0]]||o[0]==='eco';return'<option value="'+o[0]+'"'+((SET.lift.src||'auto')===o[0]?' selected':'')+(ok?'':' disabled')+'>'+esc(o[1])+(ok||o[0]==='auto'?'':' (noch nicht gerechnet)')+'</option>'}).join('');
-  const tOver=(R.tplW||[]).some(x=>x.k==='over'),lvC=R.surplus>=50&&R.mtowOk&&!tOver?0:R.surplus>=0&&R.mtowOk&&!tOver?1:2,reach=R.hMaxOk!=null&&R.hMaxOk>=L.hmax;
-  let h='<div class="hero l'+lvC+'"><div class="big">'+(R.surplus>=0?'Überschüssige Tragkraft '+f0(R.surplus)+' kg':'Tragkraft fehlt '+f0(-R.surplus)+' kg')+' auf '+L.hmax+' m · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+'</div><div class="note">'+esc(R.b.id)+' · '+(1+R.pax.length)+' Personen · Startgewicht '+f0(R.total)+' / '+R.b.mtow+' kg · '+(WX?'Wetter: '+esc(WX.wx.n)+', '+W.fDH(WX.wx.t):'Wetter: Handwerte')+' · '+(reach?'die Fahrthöhe ist erreichbar.':'die Fahrthöhe ist <b>nicht</b> erreichbar – Gewicht reduzieren oder tiefer fahren.')+(R.mtowOk?'':' <b>Startgewicht über dem max. Abfluggewicht!</b>')+(R.tplW||[]).map(x=>' <b>'+(x.k==='over'?'Startgewicht über der Höchstmasse laut Hersteller':x.k==='mintom'?'Startgewicht unter der Mindest-Abflugmasse laut Hersteller':'Startgewicht unter der Mindestlandemasse laut Hersteller')+' ('+f0(x.kg)+' kg)</b> <span class="note">'+esc(x.src||'')+'</span>').join('')+'</div></div>';
+  const tOver=(R.tplW||[]).some(x=>x.k!=='occAussen'&&x.k!=='mintom'&&x.k!=='mlm'),lvC=R.surplus>=50&&R.mtowOk&&!tOver?0:R.surplus>=0&&R.mtowOk&&!tOver?1:2,reach=R.hMaxOk!=null&&R.hMaxOk>=L.hmax;
+  let h='<div class="hero l'+lvC+'"><div class="big">'+(R.surplus>=0?'Überschüssige Tragkraft '+f0(R.surplus)+' kg':'Tragkraft fehlt '+f0(-R.surplus)+' kg')+' auf '+L.hmax+' m · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+'</div><div class="note">'+esc(R.b.id)+' · '+(1+R.pax.length)+' Personen · Startgewicht '+f0(R.total)+' / '+R.b.mtow+' kg · '+(WX?'Wetter: '+esc(WX.wx.n)+', '+W.fDH(WX.wx.t):'Wetter: Handwerte')+' · '+(reach?'die Fahrthöhe ist erreichbar.':'die Fahrthöhe ist <b>nicht</b> erreichbar – Gewicht reduzieren oder tiefer fahren.')+(R.mtowOk?'':' <b>Startgewicht über dem max. Abfluggewicht!</b>')+'</div></div>'+tplBox(R);
 
   /* 1 Wetter für die Tragkraft */
   h+='<div class="card"><h2><span class="stn">1</span>Wetter aus dem Modell – automatisch</h2><div class="grid2"><label>Wetter von<select data-lsrc="1">'+src+'</select></label></div>'+
@@ -83,7 +89,7 @@ function renderLift(){
   }else{
     h+='<div class="card"><h2><span class="stn">2</span>Ballon und Flaschen</h2><div class="tw"><table><tr><th>aktiv</th><th>Typ</th><th>Volumen (m³)</th><th>max. Abfluggewicht (kg)</th><th>Hülle (kg)</th><th>Korb (kg)</th><th>Brenner</th><th>Kleinmaterial (kg)</th><th>Worthington</th><th>V70</th><th>Sauerstoff</th><th>Rüstmasse mit vollen Flaschen (kg)</th><th></th></tr>'+
       FL.map(b=>{const fm=Object.keys(b.cyl).reduce((a,k)=>{const c=W.cylOf(k);return a+(+b.cyl[k]||0)*(c.kg+c.empty)},0);
-        return'<tr'+(SET.lift.ball===b.id?' class="sel"':'')+'><td><input type="radio" name="hotball" data-hball="'+b.id+'"'+(SET.lift.ball===b.id?' checked':'')+'></td><td>'+'<b>'+esc(b.id)+'</b>'+'</td><td>'+fv(b,'vol',10,72)+'</td><td>'+fv(b,'mtow',1,70)+'</td><td>'+fv(b,'env',1)+'</td><td>'+fv(b,'bask',1)+'</td><td>'+burnSel(b)+'</td><td>'+fv(b,'misc',1,60)+'</td><td>'+cv(b,'WK')+'</td><td>'+cv(b,'VA70')+'</td><td>'+(b.o2?'ja':'–')+'</td><td>'+f0(b.env+b.bask+b.burn+b.misc+fm)+(b.o2?' + O₂':'')+'</td><td class="note">'+(b.src?esc(b.src):'')+(b.tpl?' · Vorlage':'')+'</td></tr>'}).join('')+
+        return'<tr'+(SET.lift.ball===b.id?' class="sel"':'')+'><td><input type="radio" name="hotball" data-hball="'+b.id+'"'+(SET.lift.ball===b.id?' checked':'')+'></td><td>'+'<b>'+esc(b.lbl||b.id)+'</b>'+(b.korb?'<div class="note">Korb '+esc(b.korb)+'</div>':'')+(b.chk?'<div class="note">bitte prüfen</div>':'')+'</td><td>'+fv(b,'vol',10,72)+'</td><td>'+fv(b,'mtow',1,70)+'</td><td>'+fv(b,'env',1)+'</td><td>'+fv(b,'bask',1)+'</td><td>'+burnSel(b)+'</td><td>'+fv(b,'misc',1,60)+'</td><td>'+cv(b,'WK')+'</td><td>'+cv(b,'VA70')+'</td><td>'+(b.o2?'ja':'–')+'</td><td>'+f0(b.env+b.bask+b.burn+b.misc+fm)+(b.o2?' + O₂':'')+'</td><td class="note">'+(b.src?esc(b.src):'')+(b.tpl&&b.tpl.src?'<br>'+esc(b.tpl.src):'')+Object.values(b.hinw||{}).map(t=>'<br>'+esc(t)).join('')+'</td></tr>'}).join('')+
       '</table></div><div class="row" style="margin-top:6px">'+(FL.length?'':'<div class="box l1">Noch kein eigener Ballon – gerechnet wird mit Beispielwerten (Vorlage M-120). Lege deinen Ballon im Profil an.</div>')+'<a class="btn" data-liftprof="1" href="profil.html#ballone">Ballone im Profil bearbeiten</a></div><div class="row" style="margin-top:8px"><b>An Bord'+(SET.lift.mix||SET.lift.o2!=null?' <span class="note">(abweichend vom Typ)</span>':'')+':</b>'+
       '<label>Worthington<input type="number" min="0" step="1" data-mix="WK" value="'+(+R.mix.WK||0)+'" style="width:52px"></label><label>V70<input type="number" min="0" step="1" data-mix="VA70" value="'+(+R.mix.VA70||0)+'" style="width:52px"></label>'+
       '<label><input type="checkbox" data-lo2="1"'+(R.o2?' checked':'')+'> Sauerstoff ('+W.o2Kg(1+R.pax.length)+' kg)</label>'+lnum('fill','Füllstand (%)',5)+
@@ -142,6 +148,8 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
 function gasUpd(){window.BWF&&window.BWF.gasApply&&window.BWF.gasApply();W.saveSet();render();rest()}
 function rest(){const F=window.BWF;try{F&&F.renderWeit&&F.renderWeit();F&&F.renderGas&&F.renderGas()}catch(e){}}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
+  /* Migration: Höchstmasse laut Handbuch übernehmen (eigene Kopie: Wert und Vorlage setzen; Teamvorlage: eigene Änderung der Höchstmasse entfernen) */
+  const lk=t.closest('[data-legok]');if(lk){const id=lk.dataset.legok,b=W.ballOf(id),lg=b.legacy;if(lg){if(lg.own){const c=(SET.hot.custom||[]).find(x=>x.id===id);if(c){c.mtow=lg.neu;c.tpl=b.tpl;c.korb=lg.korb}}else{const o=(SET.hot.fleet||{})[id];if(o)delete o.mtow}W.saveSet();render();try{W.legacyHint()}catch(_){}}return}
   if(t.closest('[data-useload]')){W.ST.useData=null;renderSet();return}
   if(t.closest('#frei-add')){const m=($('#frei-mail').value||'').trim();if(m)frei({add:m});return}
   const fd=t.closest('[data-freidel]');if(fd){frei({del:fd.dataset.freidel});return}

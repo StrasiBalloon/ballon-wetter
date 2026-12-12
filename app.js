@@ -46,12 +46,26 @@ const o2Kg=n=>Math.ceil(Math.max(1,n)/2)*8;/* Sauerstoff: 8 kg für bis 2 Person
 /* eigene Heissluftballone (Einstellungen → Tragkraft): gleiche Felder wie die Flotte; Gasverbrauch nach Grösse */
 /* Flotte des Kontos: eigene Ballone (SET.hot.custom, verwaltet unter «Mein Profil») und – für Team/Admin und bestehende Geräte – die Vorlage Blaser */
 const fleetTpl=()=>SET.fleetTpl==='blaser'||(SET.fleetTpl==null&&!(window.__bwPre&&window.__bwPre.s==null));
-const fleet=()=>(fleetTpl()?FLEET0.map(b=>Object.assign({},b,{tpl:1})):[]).concat(((SET.hot&&SET.hot.custom)||[]).map(b=>Object.assign({vol:3000,mtow:1200,bask:40,burn:24,env:90,misc:10,cyl:{WK:2},o2:false,src:'eigener Ballon'},b,{gas:(+b.vol||3000)>2500?'M120':'B70',typ:b.id,own:1})));
+const fleet=()=>(fleetTpl()?FLEET0.map(b=>Object.assign({},b,{isTpl:1})):[]).concat(((SET.hot&&SET.hot.custom)||[]).map(b=>Object.assign({vol:3000,mtow:1200,bask:40,burn:24,env:90,misc:10,cyl:{WK:2},o2:false,src:'eigener Ballon'},b,{gas:(+b.vol||3000)>2500?'M120':'B70',typ:b.id,own:1})));
 const fixBall=id=>{const F=fleet();if(F.some(b=>b.id===id))return id;if(!F.length)return id;if(fleetTpl())return/B-70/.test(id)?'B-70':/B-55/.test(id)?'B-55':/M-14/.test(id)?'M-145':'M-120';return F[0].id};
 SET.hot=Object.assign({ball:'M-120',res:20,useFuel:false,fleet:{},cyl:{}},SET.hot);SET.hot.ball=fixBall(SET.hot.ball);if(SET.hot.fleet&&SET.hot.fleet['M-140']){SET.hot.fleet['M-145']=SET.hot.fleet['M-140'];delete SET.hot.fleet['M-140']}
 SET.lift=Object.assign({ball:'M-120',mix:null,fill:100,pilot:100,pax:'',bag:7,qnh:1013,hLow:1000,tLow:8.5,hHigh:2000,tHigh:2,hmax:2000,tenv:80,dur:2,auto:true},SET.lift);SET.lift.ball=fixBall(SET.lift.ball);
 /* ohne eigenen Ballon: Beispielwerte M-120 der Vorlage, deutlich als Beispiel gekennzeichnet (b.demo) */
-const ballOf=id=>{const F=fleet(),b=F.find(x=>x.id===id)||F[0]||Object.assign({},FLEET0[2],{id:'Beispielballon (Vorlage M-120)',demo:1}),o=(SET.hot.fleet||{})[b.id]||{};return Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)})};
+const ballOf=id=>{const F=fleet(),b=F.find(x=>x.id===id)||F[0]||Object.assign({},FLEET0[2],{id:'Beispielballon (Vorlage M-120)',demo:1}),o=(SET.hot.fleet||{})[b.id]||{};const r=Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)});legacyOf(r,b,o);return r};
+/* Migration der alten Teamvorlage (Höchstmasse 686/1365 kg ohne Korb-Kombination): nicht still überschreiben – Hinweis «übernehmen?»,
+   aber die Ampel rechnet bis zur Bestätigung mit der tieferen Grenze laut Handbuch (r.tpl der neuen Vorlage) */
+function legacyOf(r,b,o){const ALT=window.FLEET_TPL_BLASER_ALT||{},N=(window.FLEET_TPL_BLASER||[]);if(r.tpl&&!o.mtow)return;
+  for(const id in ALT){const a=ALT[id],n=N.find(x=>x.id===id);if(!n||!n.tpl)continue;
+    const fromTpl=b.id===id&&o.mtow!=null&&o.mtow>n.mtow,copy=!b.isTpl&&!b.tpl&&Math.abs((+r.vol||0)-a.vol)<1&&+r.mtow===a.mtow;
+    if(fromTpl||copy){r.legacy={id,alt:+r.mtow,neu:n.mtow,korb:n.korb,src:n.tpl.src,own:copy};r.tpl=n.tpl;return}}}
+/* Belegte Grenzen einer Ballon-Kombination: Höchstmasse (Minimum aus Hüllen-MTOM und Lmax Hülle/Korb), Korb-Zuladung und Insassen (Tekno 39.D),
+   Mindestlandemasse/Mindest-Abflugmasse, zulässige Brenner. Jede Warnung mit Quelle. */
+function occMax(occ,n){let any=0,ins=0;for(const [i,out,m] of occ){if(out.includes(0)&&n<=i)ins=Math.max(ins,m);if(out.some(o=>n-o>=0&&n-o<=i))any=Math.max(any,m)}return{any,ins}}
+function tplChecks(b,total,nCyl,occN,burn){const T=b.tpl,W=[];if(!T)return W;const lim=Math.min(T.lim||Infinity,T.mtom||Infinity);
+  if(isFinite(lim)&&total>lim)W.push({k:'over',kg:lim,src:T.lmaxSrc||T.src});const lo=T.mintom||T.mlm;if(lo&&total<lo)W.push({k:T.mintom?'mintom':'mlm',kg:lo,src:T.src});
+  const K=T.korb;if(K){const load=total-(+b.env||0)-(+b.bask||0)-(+b.burn||0);if(K.maxLoad&&load>K.maxLoad)W.push({k:'korb',kg:K.maxLoad,ist:load,src:K.src});
+    if(K.occ){const m=occMax(K.occ,nCyl);if(occN>m.any)W.push({k:'occ',n:m.any,ist:occN,src:K.src});else if(occN>m.ins)W.push({k:'occAussen',n:m.ins,ist:occN,src:K.src})}}
+  if(b.burnOk&&burn&&!b.burnOk.includes(+burn))W.push({k:'burn',src:(b.hinw||{}).burn||''});return W}
 const cylOf=k=>Object.assign({},CYL0[k]||CYL0.WK,(SET.hot.cyl||{})[k]||{});
 const isaP=h=>101325*Math.pow(1-2.25577e-5*h,5.25588);
 /* Rechenweg wie Blatt „Tragkraft“: Temperaturgradient aus zwei Höhen, Luftdruck aus QNH, Dichte 0,3485·p/T,
@@ -72,7 +86,7 @@ function liftCalc(o){
   let hMaxOk=-1;for(let h=0;h<=10000;h+=100){if(lpm(h)>=need)hMaxOk=h;else break}
   const tGas=tAt(2000),G=GASV[b.gas]||GASV.M120,ti=Math.max(0,Math.min(7,Math.round((tGas+10)/5))),lh=G.lh[ti]*total/G.ref,use=lh*(o.dur||0);
   /* Grenzen laut Herstellervorlage (nur wo das Handbuch sie nennt): MTOM bzw. Lmax der Korb-Kombination, Mindestlandemasse / Mindest-Abflugmasse */
-  const T=b.tpl,tplW=[];if(T){const lim=T.lim||T.mtom;if(lim&&total>lim)tplW.push({k:'over',kg:lim,src:T.src});const lo=T.mintom||T.mlm;if(lo&&total<lo)tplW.push({k:T.mintom?'mintom':'mlm',kg:lo,src:T.src})}
+  const tplW=tplChecks(b,total,nCyl,1+pax.length,o.burn);
   return{tplW,o2,prof:P,b,mix,parts,nCyl,cylM,fuelKg,fuelL,pax,paxKg,bag,rmass,people,total,grad:grad*100,T0,tTop:tAt(o.hmax),liftH,lpmTop:lpm(o.hmax),need,
     surplus:liftH-total,tGas,tGasStep:ti*5-10,hMaxOk:hMaxOk<0?null:hMaxOk,mtowOk:total<=b.mtow,lh,use,resL:fuelL-use,resH:lh>0?(fuelL-use)/lh:null,endH:lh>0?fuelL*(1-SET.hot.res/100)/lh:null,landMass:total-fuelKg};
 }
@@ -125,9 +139,14 @@ function initSites(me){let fl=false;if(SET.fleetTpl==null){const pre0=window.__b
   SET.sites=(had||(me&&(me.team||me.admin)))?SITE_TPL().concat(legacySites()):[];saveSet();return true}
 initSites(null);
 /* sobald das Konto bekannt ist: neues Gerät → Vorlage (Team/Admin) oder leer; danach Region neu */
-(function waitMe(n){const K=window.BWK,me=K&&K.me&&K.me();if(me&&me.login){if(initSites(me)&&ST){ST.surf=null;try{loadRegion()}catch(e){}}setTimeout(()=>setupOffer(me),2500);return}if((n||0)<60)setTimeout(()=>waitMe((n||0)+1),250)})();
+(function waitMe(n){const K=window.BWK,me=K&&K.me&&K.me();if(me&&me.login){if(initSites(me)&&ST){ST.surf=null;try{loadRegion()}catch(e){}}setTimeout(()=>setupOffer(me),2500);setTimeout(legacyHint,3000);return}if((n||0)<60)setTimeout(()=>waitMe((n||0)+1),250)})();
 /* Einrichtung anbieten: neues Konto (noch kein Startplatz, kein Ballon) → kurzer Dialog, höchstens einmal am Tag; bestehendes Konto → einmal ein Hinweis. Nie Zwang. */
 window.IB=h=>'<details class="ib"><summary aria-label="Info" title="Info">i</summary><div class="note">'+h+'</div></details>';
+/* Hinweis beim Öffnen, solange ein Ballon noch die alte Höchstmasse der Teamvorlage trägt (bis «übernehmen» im Reiter Tragkraft) */
+function legacyHint(){const L=fleet().map(b=>ballOf(b.id)).filter(b=>b.legacy);const old=document.getElementById('leg-hint');if(old)old.remove();if(!L.length)return;
+  const d=document.createElement('div');d.id='leg-hint';d.className='box l2';d.style.cssText='margin:8px 12px';
+  d.innerHTML='<b>Höchstmasse laut Handbuch für eure Korb-Kombination:</b> '+L.map(b=>esc(b.lbl||b.id)+' '+b.legacy.neu+' kg (gespeichert '+b.legacy.alt+')').join(', ')+'. <a href="#lift" data-tab-go="lift">Im Reiter Tragkraft übernehmen</a>';
+  const m=document.querySelector('main');if(m)m.prepend(d);d.querySelector('a').onclick=e=>{e.preventDefault();const t=document.querySelector('#tabs button[data-tab="lift"]');if(t)t.click()}}
 function setupOffer(me){if(!me||me.verify||SET.setup&&(SET.setup.done||SET.setup.skipped||SET.setup.hinted))return;if(document.querySelector('#ein-ask,#ein-hint'))return;if(document.querySelector('#upask,.tour-ov')){setupOffer.n=(setupOffer.n||0)+1;if(setupOffer.n<60)setTimeout(()=>setupOffer(me),5000);return}
   const neu=Array.isArray(SET.sites)&&!SET.sites.length&&!((SET.hot&&SET.hot.custom)||[]).length&&SET.fleetTpl==='none',today=new Date().toISOString().slice(0,10);
   if(neu){if(SET.setup&&SET.setup.later===today)return;const ov=document.createElement('div');ov.id='ein-ask';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(10,20,30,.45);display:flex;align-items:center;justify-content:center;padding:14px';
@@ -1063,7 +1082,7 @@ document.addEventListener('click',e=>{const a=e.target&&e.target.closest&&e.targ
 function startFix(P,d,now){if(!P||P.when!=='day'||!/^\d\d:\d\d$/.test(P.tStart||'')||d!==(+P.dayOff||0))return null;const x=new Date((now||Date.now())+d*864e5);x.setHours(+P.tStart.slice(0,2),+P.tStart.slice(3,5),0,0);return x.getTime()}
 /* E-Mail bestätigt (Hinweis verschwindet ohne Neuladen): Zwischenserver neu prüfen und die Region nachladen */
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('bm-verified',()=>{ST.proxyP=null;ST.proxy=null;ST.verifyWait=false;ST.stnTry=0;proxyOK().then(()=>{try{loadRegion()}catch(e){}try{loadStations(true)}catch(e){}})});
-window.BW={initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d)=>P.when!=='day'||d===(+P.dayOff||0),omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d)=>P.when!=='day'||d===(+P.dayOff||0),omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});

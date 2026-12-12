@@ -8,6 +8,7 @@ Die Unterlagen selbst liegen **nicht** im Repository (Urheberrecht der Herstelle
 | Hersteller | Dokument | Einträge |
 |---|---|---|
 | Ultramagic | Hot Air Balloon Flight Manual FM04 (MV04a), Rev. 30, 21.07.2025 – 5.2 (S. 5.1/5.2), 5.5/5.6 (S. 5.7/5.8), 6.25 | 48 Hüllen (MTOM, Volumen, reduzierte MTOM, Mindest-Abflugmasse wo angegeben), 220 Hülle/Korb-Kombinationen (Pv, Lmax), 15 Körbe, 5 Flaschen |
+| Ultramagic Supplements | 46 Issue 3 (B-Serie), 39 Issue 12 («Tekno»-Körbe CT-01/02/03), 38 Issue 5 (S-50/S-70) – ohne Datum im Dokument | 6 B-Hüllen und 2 S-Hüllen (Pv/Lmax je Korb, reduzierte MTOM, Hüllengewicht, Kompatibilität), Tekno-Kombinationen für 31 FM04-Hüllen, 3 Tekno-Körbe (Masse, Max Load, Insassen) |
 | Cameron | Hot Air Balloon Flight Manual Issue 10, Amendment 18, 05.07.2022 – Section 2 Table 2 (S. 2-6/2-7); Appendix 3 Table 9/10 (S. A3-1, Amendment 16) | 52 Grössen (Volumen, Standard- und reduzierte MTOM, MLM ab Grösse 105), 8 Flaschen (Master/Standard), 4 Brenner |
 | Kubicek | Flight Manual B.3102, Edition 3, revision 24, 19.10.2026 – 2.9 (S. 2-5/2-6), 8.1 (S. 8-1 bis 8-3), 8.4 (S. 8-6) | 89 Hüllen (Volumen, MTOW, MLW), 32 Flaschen (auch Fremdfabrikate laut Kubicek; KB-Flaschen für Propan und LPG) |
 | Schroeder fire balloons | Flight manual Ed. 2016, Revision 12 (11/2023) – Datenmatrizen 1.2 (S. 1-2 bis 1-6, Rev. 10/11), Tab. 2-1 (S. 2-14), 2.10 (S. 2-31) | 20 Volumenbereiche (Höchstmasse, Mindestlandemasse, Leermasse je Korb), 9 Flaschen |
@@ -21,6 +22,8 @@ Leermassen (Ultramagic Pv, Schroeder «Empty weight», Körbe, Brenner, Flaschen
 
 - **Schroeder, Datenmatrizen 4000 und 4250 m³:** Leermassen stehen in zwei unbeschrifteten Zeilen je Korb (vermutlich Doppel-/Dreifachbrenner). Zuordnung unklar → weggelassen. Höchstmasse und Mindestlandemasse sind übernommen.
 - **Lindstrand USA 330A:** Das TCDS nennt das Volumen 317,000 cu.ft. – gleich wie 317A, obwohl Modell und Zeichnung «330» heissen. Volumen weggelassen; Maximum Weight (6600 lb) übernommen.
+- **Ultramagic Supplement 39:** M-60Z mit CT-03 Lmax 599 kg liegt über der Hüllen-MTOM 588 kg (FM04 5.5). Die App nimmt das Minimum. V-56: Supplement 39 nennt 1590 m³, FM04 5.5 1650 m³ (vermerkt im Eintrag).
+- **Ultramagic Supplement 38:** Körbe heissen dort «Tekno» und «Tekno L»; die Werte entsprechen CT-01/CT-02 in Supplement 39, die Gleichsetzung steht aber nicht im Dokument – Namen wie gedruckt.
 - **Ultramagic Mindest-Abflugmasse:** 5.5 sagt «gilt für Volumen über 90,000 ft³», nennt aber auch Werte für 56Z/60/65Z/70/74. Übernommen wie gedruckt, nur für die genannten Modelle.
 
 ## Auffälligkeiten im Dokument (wie gedruckt übernommen)
@@ -47,12 +50,7 @@ Leermassen (Ultramagic Pv, Schroeder «Empty weight», Körbe, Brenner, Flaschen
 | Kubicek Prince | 22 / 36 kg / 72 l | KB85L: 22 kg, voll 58 kg Propan (36 kg) bzw. 62 kg LPG | Liter nicht belegt |
 | Kubicek Queen | 20 / **31** kg / 61 l | KB72L: 20 kg, voll 50 kg Propan (**30 kg**) bzw. 54 kg LPG | 1 kg mehr Gas als das Handbuch; Liter nicht belegt |
 
-**Flotte Blaser (`FLEET_TPL_BLASER`)** gegen Ultramagic 5.5 (S. 5.8):
-
-- **M-120: Blaser 1365 kg max. Abflugmasse – Handbuch 1173 kg** (1365 kg ist der Wert für 130 000 ft³). Sicherheitsrelevant, bitte prüfen.
-- M-130 (1365 kg), M-145 (1436 kg): stimmen.
-- B-70 (1982 m³ / 686 kg): stimmt mit M-70Z überein.
-- B-55 (1549 m³ / 500 kg, «Ultramagic Suppl. 46»): Supplement liegt nicht vor.
+**Flotte Blaser:** korrigiert auf die Lmax der bestätigten Korb-Kombinationen (B-55/B-70 mit CT-03, M-120/M-130 mit CT-02). Gegenüberstellung und offene Fragen: `docs/blaser-flotte-abgleich.md`.
 
 ## Weiterhin fehlend
 
@@ -65,4 +63,6 @@ Leermassen (Ultramagic Pv, Schroeder «Empty weight», Körbe, Brenner, Flaschen
 | Massen der Lindstrand-USA-Flaschen | TCDS nennt nur Gallonen |
 | Gasverbrauch (Liter je Stunde nach Temperatur und Masse) | Reichweite; `GASV` in `app.js` stammt aus der Blaser-Tabelle (M-120/B-70) |
 | Gasballon-Grössen (`farcore.js`, `TOT`/`MAXM` 280–1000 m³) | Herkunft bitte belegen |
-| Ultramagic Supplement 46 (B-55) | Blaser-Flotte |
+| «M-120+» (Blaser): Typbezeichnung laut Lufttüchtigkeitsdokumenten, Volumen, MTOM, Lmax mit CT-02 | Teamvorlage rechnet bis dahin vorsichtig mit M-120 (3400 m³, 794 kg) |
+| Gewicht BMK-008 doppelt | Brennerwahl M-120/M-130 |
+| Halterung für Aussenflaschen an den Tekno-Körben | zulässige Insassenzahl (39.D) |

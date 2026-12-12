@@ -42,7 +42,7 @@ ok(W.under.length === 1 && W.under[0].k === 'mintom' && W.under[0].kg === 544 &&
 ok(W.mid.length === 0, 'dazwischen: keine Warnung');
 /* sichtbar im Reiter */
 await p.evaluate(() => { const B = window.BW; B.SET.lift.ball = 'HB-UM'; B.SET.lift.pax = '100 100 100 100 100 100 100 100 100'; const b = document.querySelector('#tabs button[data-tab="lift"]'); if (b) b.click() }); await p.waitForTimeout(1200);
-const hero = await p.evaluate(() => { const h = document.querySelector('#t-lift .hero'); return h ? h.className + ' | ' + h.textContent : '' });
-ok(/l2/.test(hero) && /über der Höchstmasse laut Hersteller \(1.?173\skg\)/.test(hero) && /Rev\. 29/.test(hero), 'Reiter Tragkraft: rote Ampel mit Hersteller-Warnung und Quelle');
+const hero = await p.evaluate(() => { const h = document.querySelector('#t-lift .hero'), w = document.querySelector('#t-lift .tplw'); return (h ? h.className : '') + ' | ' + (w ? w.textContent : '') });
+ok(/l2/.test(hero) && /Über der Höchstmasse laut Handbuch \(1173 kg\)/.test(hero) && /Rev\. 29/.test(hero), 'Reiter Tragkraft: rote Ampel mit Hersteller-Warnung und Quelle');
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Vorlagen-Editor-Tests fehlgeschlagen' : 'alle ' + n + ' Vorlagen-Editor-Tests bestanden'); process.exit(bad ? 1 : 0);
