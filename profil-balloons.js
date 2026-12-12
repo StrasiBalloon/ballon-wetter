@@ -10,7 +10,11 @@ const getS=()=>{try{return JSON.parse(LSG('bw2set')||'{}')||{}}catch(e){return{}
 const CYL=window.CYL_TPL||{},TPL=window.FLEET_TPL_BLASER||[],MAX=40;
 const kg=v=>v==null||!isFinite(+v)?'–':U?U.fmt('mass',+v):Math.round(v)+' kg',m3=v=>v==null||!isFinite(+v)?'–':U?U.fmt('vol',+v):Math.round(v)+' m³';
 const inU=(k,v)=>v==null||!isFinite(+v)?'':U?String(Math.round(U.to(k,+v)*10)/10):String(v),fromU=(k,t)=>{const v=U?U.parse(k,t):+t;return v==null||!isFinite(v)?null:v};
-const NOTE='Werte laut Hersteller bzw. Vorlage – bitte mit dem eigenen Flughandbuch prüfen.';
+const NOTE='Werte laut Hersteller, bitte mit dem eigenen Flughandbuch und Wägebericht prüfen.';
+/* Herstellervorlagen (maker-tpl.js): nur abgelesene Werte mit Quelle; MK = Reihenfolge der Auswahl */
+const MT=window.MAKER_TPL||{hull:[],docs:{}},MK=['Ultramagic','Cameron','Kubicek','Schroeder','Lindstrand USA'];
+const qTxt=q=>{const D=MT.docs[q.d]||{};return D.hersteller+', '+D.dok+(D.hinweis?' ('+D.hinweis+')':'')+' – '+q.rev+', '+q.datum+', S. '+q.seite+', '+q.tab};
+const T=s=>window.BWT?BWT(s):s;
 function tplOn(S){return S.fleetTpl==='blaser'}
 function draw(){const el=$('#pb-list');if(!el)return;const S=getS(),H=(S.hot&&S.hot.custom)||[],G=(S.gas&&S.gas.balloons)||[],def=S.lift&&S.lift.ball,gdef=S.gas&&S.gas.ball,me=window.__ME||{};
   const row=(b,own,i)=>{const cyl=Object.keys(b.cyl||{}).filter(k=>+b.cyl[k]).map(k=>b.cyl[k]+'× '+((CYL[k]||{}).n||k)).join(', ');
@@ -28,18 +32,38 @@ function form(kind,b,idx){ED={kind,idx,orig:b?b.id:null};const f=$('#pb-form');f
   if(kind==='gas'){f.innerHTML='<h3>'+(ED.orig?'Gasballon ändern':'Neuer Gasballon')+'</h3><div class="pf"><label>Name / Kennzeichen<input type="text" id="pb-n" maxlength="60" value="'+esc(b.id||'')+'"></label>'+
     '<label>Volumen ('+(U?U.unit('vol'):'m³')+')<input type="text" inputmode="decimal" id="pb-vol" value="'+inU('vol',b.volume)+'"></label><label>Leermasse Ballon-System ('+(U?U.unit('mass'):'kg')+')<input type="text" inputmode="decimal" id="pb-tot" value="'+inU('mass',b.tot)+'"></label><label>max. Abflugmasse ('+(U?U.unit('mass'):'kg')+')<input type="text" inputmode="decimal" id="pb-mtow" value="'+inU('mass',b.mtow)+'"></label></div>'+
     '<p><button type="button" id="pb-ok">Speichern</button> <button type="button" class="sec" id="pb-x">Abbrechen</button> <span class="note" id="pb-m"></span></p><p class="note">'+NOTE+'</p>'}
-  else{const cy=b.cyl||{};f.innerHTML='<h3>'+(ED.orig?'Heissluftballon ändern':'Neuer Heissluftballon')+'</h3><label>Vorlage<select id="pb-tplsel"><option value="">eigene Werte</option>'+(tplOn(getS())?TPL.map(t=>'<option value="'+esc(t.id)+'">Blaser Ballooning Team: '+esc(t.id)+'</option>').join(''):'')+'</select></label>'+
+  else{const cy=b.cyl||{};ED.tpl=b.tpl||null;f.innerHTML='<h3>'+(ED.orig?'Heissluftballon ändern':'Neuer Heissluftballon')+'</h3><div class="pf"><label>Vorlage<select id="pb-tplsel"><option value="">eigene Werte</option>'+(tplOn(getS())?'<option value="blaser">Blaser Ballooning Team</option>':'')+MK.filter(m=>MT.hull.some(h=>h.mk===m)).map(m=>'<option value="mk:'+esc(m)+'">'+esc(m==='Lindstrand USA'?'Lindstrand USA (FAA)':m)+'</option>').join('')+'</select></label>'+
+    '<label id="pb-typl" hidden>Typ<select id="pb-typ"></select></label><label id="pb-korbl" hidden>Korb<select id="pb-korb"></select></label></div><div id="pb-src" class="note"'+(b.tpl?'':' hidden')+'>'+(b.tpl?srcHtml(b.tpl):'')+'</div>'+
     '<div class="pf"><label>Name / Kennzeichen<input type="text" id="pb-n" maxlength="60" value="'+esc(b.id||'')+'"></label><label>Hüllenvolumen ('+(U?U.unit('vol'):'m³')+')<input type="text" inputmode="decimal" id="pb-vol" value="'+inU('vol',b.vol)+'"></label>'+
-    '<label>max. Abflugmasse ('+(U?U.unit('mass'):'kg')+')<input type="text" inputmode="decimal" id="pb-mtow" value="'+inU('mass',b.mtow)+'"></label><label>Hülle ('+(U?U.unit('mass'):'kg')+')<input type="text" inputmode="decimal" id="pb-env" value="'+inU('mass',b.env)+'"></label>'+
+    '<label>max. Abflugmasse ('+(U?U.unit('mass'):'kg')+')<input type="text" inputmode="decimal" id="pb-mtow" value="'+inU('mass',b.mtow)+'"><span class="note un-bad" id="pb-limw"></span></label><label>Hülle ('+(U?U.unit('mass'):'kg')+')<input type="text" inputmode="decimal" id="pb-env" value="'+inU('mass',b.env)+'"></label>'+
     '<label>Korb ('+(U?U.unit('mass'):'kg')+')<input type="text" inputmode="decimal" id="pb-bask" value="'+inU('mass',b.bask)+'"></label><label>Brenner ('+(U?U.unit('mass'):'kg')+')<input type="text" inputmode="decimal" id="pb-burn" value="'+inU('mass',b.burn)+'"></label>'+
     '<label>Kleinmaterial ('+(U?U.unit('mass'):'kg')+')<input type="text" inputmode="decimal" id="pb-misc" value="'+inU('mass',b.misc!=null?b.misc:10)+'"></label></div>'+
     '<h4>Flaschen an Bord (Standard)</h4><div class="pf">'+Object.keys(CYL).map(k=>'<label>'+esc(CYL[k].n)+'<input type="number" min="0" max="12" step="1" data-pbcyl="'+k+'" value="'+(+cy[k]||0)+'"></label>').join('')+'</div>'+
     '<label class="sw"><input type="checkbox" id="pb-o2"'+(b.o2?' checked':'')+'><span>Sauerstoff an Bord (Standard)</span></label><label class="sw"><input type="checkbox" id="pb-def"><span><b>Standardballon</b></span></label>'+
     '<p><button type="button" id="pb-ok">Speichern</button> <button type="button" class="sec" id="pb-x">Abbrechen</button> <span class="note" id="pb-m"></span></p><p class="note">'+NOTE+'</p>'}
   f.scrollIntoView({behavior:'smooth',block:'start'})}
+/* Herstellervorlage anwenden: Volumen und Höchstmasse füllen (überschreibbar); Leermasse nur als Richtwert anzeigen */
+function srcHtml(t){return '<p><b>'+esc(T('Quelle'))+':</b> '+esc(t.src)+(t.lmaxSrc?'<br>'+esc(t.lmaxSrc):'')+'</p>'+(t.leer?'<p>'+esc(T('Leermasse laut Handbuch (Richtwert, ohne Flaschen)'))+': <b>'+esc(t.leer)+'</b> – '+esc(T('massgebend sind eigene Wägung bzw. Wägebericht'))+'</p>':'')+(t.vhint?'<p>'+esc(t.vhint)+'</p>':'')+((t.mintom||t.mlm)?'<p>'+esc(t.mintom?T('Mindest-Abflugmasse'):T('Mindestlandemasse'))+': '+kg(t.mintom||t.mlm)+'</p>':'')+'<p><b>'+esc(T(NOTE))+'</b></p>'}
+function useMaker(){const h=MT.hull.find(x=>x.id===($('#pb-typ')||{}).value);if(!h)return;const kS=$('#pb-korb'),k=(h.korb||[]).find(x=>x.k===(kS&&kS.value));
+  const lim=k&&k.lmax!=null?Math.min(k.lmax,h.mtom):h.mtom,v=(id,u,x)=>{const e=$(id);if(e&&x!=null)e.value=inU(u,x)};
+  const ve=$('#pb-vol');if(h.vol!=null){v('#pb-vol','vol',h.vol);ED.fv=ve.value}else if(ve&&ED.fv!=null&&ve.value===ED.fv){ve.value='';ED.fv=null}v('#pb-mtow','mass',lim);const n=$('#pb-n');if(n&&!n.value.trim())n.value=h.typ;
+  const t={id:h.id,n:h.n,mtom:h.mtom,src:qTxt(h.q)};if(lim<h.mtom){t.lim=lim;t.lmaxSrc=T('Korb')+' '+k.k+': '+qTxt(k.q)}if(h.mlm)t.mlm=h.mlm;if(h.mintom){t.mintom=h.mintom}
+  if(k)t.leer=k.pv!=null?kg(k.pv)+' ('+T('Korb')+' '+k.k+')':k.pvVon!=null?kg(k.pvVon)+' – '+kg(k.pvBis)+' ('+T('Korb')+' '+k.k+')':null;
+  if(h.vol==null)t.vhint=h.volVon!=null?T('Volumen laut Datenmatrix')+' '+m3(h.volVon)+' – '+m3(h.volBis)+': '+T('eigenes Volumen eintragen'):T('Volumen im Dokument nicht belegt')+(h.fehlt?' ('+h.fehlt+')':'');
+  ED.tpl=t;const s=$('#pb-src');s.hidden=false;s.innerHTML=srcHtml(t);chkLim()}
+/* Warnung direkt am Feld: Höchstmasse über der Herstellerangabe */
+function chkLim(){const m=$('#pb-limw'),t=ED&&ED.tpl;if(!m)return;const v=fromU('mass',($('#pb-mtow')||{}).value),lim=t&&(t.lim||t.mtom);m.textContent=t&&v>lim+0.5?T('Höher als die Höchstmasse laut Hersteller')+' ('+kg(lim)+').':''}
 function fill(t){const v=(id,k,x)=>{const e=$(id);if(e)e.value=inU(k,x)};v('#pb-vol','vol',t.vol);v('#pb-mtow','mass',t.mtow);v('#pb-env','mass',t.env);v('#pb-bask','mass',t.bask);v('#pb-burn','mass',t.burn);v('#pb-misc','mass',t.misc);
   document.querySelectorAll('[data-pbcyl]').forEach(i=>{i.value=+(t.cyl||{})[i.dataset.pbcyl]||0});const o=$('#pb-o2');if(o)o.checked=!!t.o2;const n=$('#pb-n');if(n&&!n.value)n.value=t.id+' (eigen)'}
-document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='pb-tplsel'&&t.value){const x=TPL.find(b=>b.id===t.value);if(x)fill(x)}});
+document.addEventListener('change',e=>{const t=e.target;if(!t)return;
+  if(t.id==='pb-tplsel'){const v=t.value,tl=$('#pb-typl'),kl=$('#pb-korbl');kl.hidden=true;
+    if(v.startsWith('mk:')){const L=MT.hull.filter(h=>h.mk===v.slice(3));$('#pb-typ').innerHTML='<option value="">–</option>'+L.map(h=>'<option value="'+esc(h.id)+'">'+esc(h.typ)+'</option>').join('');tl.hidden=false}
+    else if(v==='blaser'){$('#pb-typ').innerHTML='<option value="">–</option>'+TPL.map(b=>'<option value="bl:'+esc(b.id)+'">'+esc(b.id)+'</option>').join('');tl.hidden=false}
+    else{tl.hidden=true;ED.tpl=null;$('#pb-src').hidden=true;chkLim()}return}
+  if(t.id==='pb-typ'){const v=t.value;if(v.startsWith('bl:')){const x=TPL.find(b=>b.id===v.slice(3));if(x)fill(x);ED.tpl=null;$('#pb-src').hidden=true;return}
+    const h=MT.hull.find(x=>x.id===v),kl=$('#pb-korbl');if(h&&h.korb&&h.korb.length){$('#pb-korb').innerHTML='<option value="">–</option>'+h.korb.map(k=>'<option>'+esc(k.k)+'</option>').join('');kl.hidden=false}else kl.hidden=true;useMaker();return}
+  if(t.id==='pb-korb'){useMaker();return}});
+document.addEventListener('input',e=>{if(e.target&&e.target.id==='pb-mtow')chkLim()});
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;let b;const S=getS();S.hot=S.hot||{};S.lift=S.lift||{};S.gas=S.gas||{};
   if((b=t.closest('[data-pbadd]'))){form(b.dataset.pbadd,null);return}
   if((b=t.closest('[data-pbed]'))){form('hot',(S.hot.custom||[])[+b.dataset.pbed],+b.dataset.pbed);return}
@@ -54,7 +78,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if((b=t.closest('#pb-ok'))&&ED){const n=$('#pb-n').value.trim(),m=$('#pb-m');if(!n){m.textContent='Bitte einen Namen angeben.';return}
     if(ED.kind==='gas'){const vol=fromU('vol',$('#pb-vol').value),tot=fromU('mass',$('#pb-tot').value),mtow=fromU('mass',$('#pb-mtow').value);if(!(vol>50)||!(tot>0)||!(mtow>tot)){m.textContent='Bitte Volumen, Leermasse und max. Abflugmasse (grösser als die Leermasse) angeben.';return}
       const L=S.gas.balloons||[];if(L.some((x,i)=>x.id===n&&i!==ED.idx)){m.textContent='Diesen Namen gibt es schon.';return}const o={id:n,volume:Math.round(vol),tot:Math.round(tot),mtow:Math.round(mtow)};if(ED.idx!=null)L[ED.idx]=o;else L.push(o);S.gas.balloons=L.slice(0,MAX);if(!S.gas.ball||/^Gasballon \d+ m³$/.test(S.gas.ball)||!L.some(x=>x.id===S.gas.ball))S.gas.ball=n;put(S)}
-    else{const g=k=>fromU(k==='vol'?'vol':'mass',$('#pb-'+k).value),o={id:n,vol:g('vol'),mtow:g('mtow'),env:g('env'),bask:g('bask'),burn:g('burn'),misc:g('misc'),cyl:{},o2:$('#pb-o2').checked,src:'eigene Werte'};
+    else{const g=k=>fromU(k==='vol'?'vol':'mass',$('#pb-'+k).value),o={id:n,vol:g('vol'),mtow:g('mtow'),env:g('env'),bask:g('bask'),burn:g('burn'),misc:g('misc'),cyl:{},o2:$('#pb-o2').checked,src:ED.tpl?ED.tpl.n:'eigene Werte'};if(ED.tpl){const t=ED.tpl;o.tpl={id:t.id,n:t.n,mtom:t.mtom,src:t.src};for(const k of['lim','mlm','mintom','lmaxSrc'])if(t[k]!=null)o.tpl[k]=t[k]}
       if(!(o.vol>200)||!(o.mtow>0)||[o.env,o.bask,o.burn].some(x=>!(x>=0))){m.textContent='Bitte Volumen, max. Abflugmasse, Hülle, Korb und Brenner angeben.';return}
       for(const k of['vol','mtow','env','bask','burn','misc'])o[k]=o[k]==null?null:Math.round(o[k]*10)/10;document.querySelectorAll('[data-pbcyl]').forEach(i=>{const c=Math.max(0,Math.min(12,+i.value||0));if(c)o.cyl[i.dataset.pbcyl]=c});
       if(!Object.keys(o.cyl).length)o.cyl={WK:2};const L=S.hot.custom||[];if(L.some((x,i)=>x.id===n&&i!==ED.idx)||TPL.some(x=>x.id===n&&tplOn(S))){m.textContent='Diesen Namen gibt es schon.';return}

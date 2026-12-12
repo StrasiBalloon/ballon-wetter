@@ -71,7 +71,9 @@ function liftCalc(o){
   const need=total/b.vol,liftH=lpm(o.hmax)*b.vol;
   let hMaxOk=-1;for(let h=0;h<=10000;h+=100){if(lpm(h)>=need)hMaxOk=h;else break}
   const tGas=tAt(2000),G=GASV[b.gas]||GASV.M120,ti=Math.max(0,Math.min(7,Math.round((tGas+10)/5))),lh=G.lh[ti]*total/G.ref,use=lh*(o.dur||0);
-  return{o2,prof:P,b,mix,parts,nCyl,cylM,fuelKg,fuelL,pax,paxKg,bag,rmass,people,total,grad:grad*100,T0,tTop:tAt(o.hmax),liftH,lpmTop:lpm(o.hmax),need,
+  /* Grenzen laut Herstellervorlage (nur wo das Handbuch sie nennt): MTOM bzw. Lmax der Korb-Kombination, Mindestlandemasse / Mindest-Abflugmasse */
+  const T=b.tpl,tplW=[];if(T){const lim=T.lim||T.mtom;if(lim&&total>lim)tplW.push({k:'over',kg:lim,src:T.src});const lo=T.mintom||T.mlm;if(lo&&total<lo)tplW.push({k:T.mintom?'mintom':'mlm',kg:lo,src:T.src})}
+  return{tplW,o2,prof:P,b,mix,parts,nCyl,cylM,fuelKg,fuelL,pax,paxKg,bag,rmass,people,total,grad:grad*100,T0,tTop:tAt(o.hmax),liftH,lpmTop:lpm(o.hmax),need,
     surplus:liftH-total,tGas,tGasStep:ti*5-10,hMaxOk:hMaxOk<0?null:hMaxOk,mtowOk:total<=b.mtow,lh,use,resL:fuelL-use,resH:lh>0?(fuelL-use)/lh:null,endH:lh>0?fuelL*(1-SET.hot.res/100)/lh:null,landMass:total-fuelKg};
 }
 /* Temperaturen und QNH für die Tragkraft aus dem Wettermodell: gewählter Startplatz und Fenster im Reiter Region, erste Stunde des Fensters */

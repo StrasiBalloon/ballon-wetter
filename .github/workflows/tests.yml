@@ -28,3 +28,4 @@ jobs:
           echo "== t_security"; node t_security.mjs | tail -3
           echo "== t_wxarch"; node t_wxarch.mjs | tail -3
           echo "== t_units"; node t_units.js | tail -3
+          echo "== t_maker"; node t_maker.js | tail -3
