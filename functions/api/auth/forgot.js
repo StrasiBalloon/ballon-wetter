@@ -4,7 +4,8 @@ import { J, norm, okMail, getUser, body, enabled, DB, rnd, sha, sendMail, mailRe
    Ist der E-Mail-Versand noch nicht eingerichtet, sieht der Admin die Anfrage in der Verwaltung und kann den Link weitergeben. */
 export async function onRequestPost({ request, env }) {
   if (!enabled(env, request.url)) return J({ error: true, reason: 'Anmeldung ist hier nicht eingeschaltet' }, 404);
-  const email = norm((await body(request)).email);
+  const b0 = await body(request), email = norm(b0.email);
+  if (b0.website) return J({ ok: true, mail: mailReady(env) }); /* Honigtopf */
   if (!okMail(email)) return J({ error: true, reason: 'Bitte eine gültige E-Mail-Adresse angeben' }, 400);
   if (await tooMany(env, 'fg:' + email, 4)) return J({ ok: true, mail: mailReady(env) });
   const u = await getUser(env, email);

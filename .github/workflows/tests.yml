@@ -24,3 +24,6 @@ jobs:
           done
           echo "== t_track"; node t_track.mjs | tail -3
           echo "== t_wx"; node t_wx.js | tail -3
+          echo "== t_landing"; node t_landing.js | tail -3
+          echo "== t_security"; node t_security.mjs | tail -3
+          echo "== t_wxarch"; node t_wxarch.mjs | tail -3

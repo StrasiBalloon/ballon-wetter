@@ -22,7 +22,7 @@ const T={
     {t:'Geschafft!',x:'Das war deine erste Fahrt. Für längere Fahrten gibt es die Reiter Weitfahrt, Alpenüberquerung, Eco Flight und Gasballon – dort kannst du eine Fahrt auch «beobachten» lassen. Jeder Reiter hat oben ein «?» mit seiner eigenen Tour.'}],
   app:[
     {t:'Willkommen bei Balloon Manager',x:'Diese kurze Tour zeigt dir, wo du was findest. Du kannst sie jederzeit über das «?» oben in jedem Reiter oder über «Tutorial» im Benutzer-Menü wieder starten.'},
-    {s:'#tabs',t:'Reiter',x:'Jeder Reiter ist ein Werkzeug: Region (Fahrt am Startplatz), Wetterkarte, Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon, Nachrechnen, Tragkraft und Einstellungen (mit «Annahmen & Grenzen»). Ein Schloss heisst: im Tarif nicht enthalten.'},
+    {s:'#tabs',t:'Reiter',x:'Jeder Reiter ist ein Werkzeug: Region (Fahrt am Startplatz), Wetterkarte, Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon, Nachrechnen, Tragkraft und Einstellungen (mit «Annahmen & Grenzen»). Ein Schloss heisst: im Paket nicht enthalten.'},
     {s:'section:not([hidden]) .psteps',t:'Schritte im Kopf',x:'Jeder Reiter zeigt oben seine Schritte. Ein Tipp auf einen Schritt springt direkt zum Abschnitt.'},
     {s:'#net',t:'Ladebalken',x:'Hier fährt ein Ballon, solange Daten geladen oder Fahrten gerechnet werden. Ist er am Ziel, ist alles da.'},
     {s:'#acct',t:'Dein Konto',x:'Über dein Icon erreichst du Profil, Meine Fahrten, Problem melden und Abmelden. Im Profil schaltest du auch die E-Mail-Benachrichtigungen ein oder aus.'},
@@ -77,7 +77,7 @@ const T={
     {s:'#g-replan [data-cockpit]',t:'Cockpit',x:'Vollbild mit dem GPS des Telefons: Höhe, Steigen, Fahrt, Kurs, Soll/Ist gegen den Plan und der gemessene Wind gegen das Modell – daraus eine Windkorrektur für «Rest der Fahrt neu rechnen».'}],
   nach:[
     {t:'Nachrechnen',x:'Vergleicht deine echte Spur (GPX) mit der damaligen Prognose. Daraus lernt das Strasi-Modell und korrigiert künftig den Wind.'},
-    {s:'#n-main',t:'Spur laden und vergleichen',x:'GPX-Datei wählen oder eine gespeicherte Fahrt nehmen. Die Tabelle zeigt je Höhe, wie stark und aus welcher Richtung der Wind wirklich war.'},
+    {s:'#n-main',t:'Spur laden und vergleichen',x:'GPX-, KML- oder IGC-Datei wählen oder eine gespeicherte Fahrt nehmen. Die Tabelle zeigt je Höhe, wie stark und aus welcher Richtung der Wind wirklich war. Bei Fahrten der letzten 30 Tage folgt «Alle Modelle im Vergleich»: ICON-D2, ICON-EU, ECMWF, GFS, meteoblue und Strasi gegen deine Spur, der beste mit ★.'},
     {s:'#n-map',t:'Karte',x:'Echte Spur und Prognose übereinander.'}],
   lift:[
     {t:'Tragkraft',x:'Rechnet, wie viel dein Ballon bei Temperatur, Höhe und Hüllentemperatur tragen kann – mit Personen, Flaschen und Ausrüstung.'},
@@ -85,7 +85,7 @@ const T={
   live:[
     {t:'Live-Cockpit – Fahrt starten, senden, verfolgen',x:'Diesen Reiter sehen nur Konten, die der Betreiber für «Fahrt verfolgen» freigeschaltet hat. Der rote Punkt blinkt, solange jemand live ist.'},
     {s:'.lv-start',t:'1 · Live starten',x:'Ein Tipp: sobald das Handy eine GPS-Position hat, wird die Fahrt angelegt, das Cockpit öffnet sich und sendet. Mit Plan geht es im Fahrtdetail oder in «Meine Fahrten» mit «Fahrt starten». Aufzeichnung stoppen oder «Fahrt beenden» beendet beides.'},
-    {s:'#lv-frame',t:'2 · Verfolgen',x:'Je Fahrt eine Karte: grosser Status (LIVE, beendet, geplant), Pilot, Ballonsymbol und die vier wichtigsten Zahlen – in «Live jetzt», «Beendet» und «Geplant». Ein Tipp öffnet das Fenster: oben Karte mit Spur und Trajektorien, darunter Kernzahlen, Plan, Modellvergleich mit Strasi, Profile und Bordwerte.'},
+    {s:'#lv-frame',t:'2 · Verfolgen',x:'Je Fahrt eine Karte: grosser Status (LIVE, beendet, geplant), Pilot, Ballonsymbol und die vier wichtigsten Zahlen – in «Live jetzt», «Beendet» und «Geplant». Oben «Meine Piloten»: Live-Piloten links, «＋» fügt Piloten hinzu. Ein Tipp öffnet das Fenster: oben Karte mit Spur und Trajektorien, darunter Kernzahlen, Plan, Modellvergleich mit Strasi, Profile und Bordwerte.'},
     {t:'3 · Favoriten',x:'Tippe beim Piloten auf ☆ oder suche ihn in «Favoriten». Geht er live, kommt einmal je Fahrt eine Nachricht; ein Tipp darauf öffnet seine Fahrt.'},
     {t:'4 · Nach der Fahrt',x:'Die Fahrt liegt in deinem Fahrtenbuch (GPX/KML), wird mit der echten Spur nachgerechnet, und du bekommst eine Zusammenfassung per E-Mail. Das Strasi-Modell lernt daraus mit.'}],
   setup:[

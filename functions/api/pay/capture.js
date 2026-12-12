@@ -14,7 +14,7 @@ export async function onRequestPost({ request, env }) {
     if (j.status !== 'COMPLETED' || !cap || cap.status !== 'COMPLETED') return J({ error: true, reason: 'Zahlung nicht abgeschlossen (' + (cap && cap.status || j.status || j.name || 'unbekannt') + ')' }, 402);
     if (cap.amount.currency_code !== ord.cur || Math.abs(+cap.amount.value - ord.amt) > 0.001) return J({ error: true, reason: 'Betrag stimmt nicht' }, 402);
     const u = await getUser(env, s.email), now = Date.now();
-    grant(u, ord.plan, DAYS_OF[ord.per], { id, cap: cap.id, amt: ord.amt, cur: ord.cur });
+    grant(u, ord.plan, DAYS_OF[ord.per], { id, cap: cap.id, amt: ord.amt, cur: ord.cur, per: ord.per });
     await putUser(env, u);
     await DB(env).put('pay:' + id, JSON.stringify({ email: s.email, at: now, cap: cap.id, plan: ord.plan, per: ord.per, amt: ord.amt, cur: ord.cur }));
     await DB(env).delete('ord:' + id);

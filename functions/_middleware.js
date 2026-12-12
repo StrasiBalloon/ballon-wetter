@@ -7,7 +7,7 @@ import { session, J, isAdmin, enabled, DB, accessEmail } from '../lib/auth.js';
    track/view: Ansichts-Link einer einzelnen Fahrt ohne Konto – nur mit gültigem Schlüssel, liefert nur Spur und Bordwerte dieser Fahrt.
    Die Ansichtsseite track.html und ihre Skripte, Stile und Kartendaten sind statische Dateien und laufen laut _routes.json gar nicht durch diesen Türsteher. */
 const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/remind|track\/ingest|track\/view)$/;
-export async function onRequest({ request, env, next }) {
+async function inner({ request, env, next }) {
   if (!enabled(env, request.url)) {
     /* Hauptseite (Cloudflare Access): liegt ein geprüfter Access-Nachweis vor, gilt dessen E-Mail – auch wenn Access den E-Mail-Kopf nicht mitschickt. */
     const hasTok = request.headers.get('cf-access-jwt-assertion') || /(^|;\s*)CF_Authorization=/.test(request.headers.get('cookie') || '');
@@ -27,9 +27,49 @@ export async function onRequest({ request, env, next }) {
   if (s) h.set('cf-access-authenticated-user-email', s.email);
   const req = new Request(request, { headers: h });
   if (OPEN.test(p)) return next(req);
-  if (!s) return p.startsWith('/api/') ? J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401) : Response.redirect(url.origin + '/login.html', 302);
+  /* ohne Sitzung: Schnittstellen 401; die Startseite zeigt die Einstiegsseite in der Sprache des Browsers (/de/, /en/, /fr/), alles andere die Anmeldung */
+  /* Programmteile der App nur mit Sitzung – ohne Sitzung wie ein unbekannter Pfad */
+  if (APP.test(p) && !s) return notFound(env, url);
+  if ((p === '/track-admin.js' || p === '/wxarch-admin.js') && !(s && isAdmin(env, s.email))) return notFound(env, url);
+  if (!s) { if (p.startsWith('/api/')) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+    if (p === '/' || p === '/index.html') { const al = String(request.headers.get('accept-language') || '').toLowerCase(), m = /(?:^|,)\s*(de|en|fr)\b/.exec(al), lang = m ? m[1] : 'de'; return new Response(null, { status: 302, headers: { location: url.origin + '/' + lang + '/', 'cache-control': 'no-store', vary: 'Cookie, Accept-Language' } }) }
+    return Response.redirect(url.origin + '/login.html', 302) }
   /* Konto angelegt, E-Mail aber noch nicht bestätigt: die Seite lädt (dort steht der Hinweis), die Schnittstellen bleiben zu */
-  if (s.u.ver === false && !isAdmin(env, s.email) && p.startsWith('/api/')) return J({ error: true, code: 'verify', reason: 'Bitte zuerst die E-Mail-Adresse bestätigen' }, 403);
+  if (s.u.ver === false && !isAdmin(env, s.email) && p.startsWith('/api/')) return J({ error: true, code: 'verify', reason: 'Bitte zuerst die E-Mail-Adresse bestätigen' }, 403, { 'x-bm-code': 'verify' });
   if (p.startsWith('/api/admin/') && !isAdmin(env, s.email)) return J({ error: true, reason: 'nur Admin' }, 403);
   return next(req);
+}
+
+/* ---------- Schutz für alle Antworten (auch auf der Hauptseite mit Cloudflare Access) ----------
+   DENY: Quellen, Tests, Doku, Werkzeuge und Konfiguration werden nie ausgeliefert (Antwort wie ein unbekannter Pfad).
+   APP:  Programmteile der App nur mit Sitzung (wirkt, sobald die eigene Anmeldung eingeschaltet ist).
+   Bremse: je IP und Instanz höchstens BURST Anfragen an /api/ in 10 s (ohne Sprache/Browserkennung weniger) – drosselt statt sperrt.
+   Sicherheitsköpfe: nosniff, Referrer, Rahmen, Berechtigungen, HSTS, noindex für alles ausser der Einstiegsseite, CSP zuerst nur meldend. */
+const DENY = /^\/(docs|test|tools|lib|functions|server-php|\.github|\.git)(\/|$)|^\/(README\.md|CLAUDE\.md|EINRICHTUNG-BALLOONMANAGER\.md|LIESMICH\.txt|package\.json|package-lock\.json|schluessel\.js|dem-build\.html|wrangler\.toml)$/;
+export const APP = /^\/(app|far|farcore|alps|strasi|setup|eco|nach|fog|praxis|cockpit|edit|land|step|site|synop|meteo|wxmap|fahrten|live|scenes|metar|oa|net|tour|ulog|log|konto|i18n|sonde|sondeui)\.js$|^\/i18n\.json$/;
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://www.sandbox.paypal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://*.open-meteo.com https://api.rainviewer.com https://ballonfrieden.ch https://my.meteoblue.com https://www.paypal.com https://www.sandbox.paypal.com; media-src 'self'; worker-src 'self'; frame-src 'self' https://www.paypal.com https://www.sandbox.paypal.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://www.paypal.com https://www.sandbox.paypal.com";
+export async function notFound(env, url) {
+  let body = 'Not Found'; try { if (env && env.ASSETS) { const r = await env.ASSETS.fetch(new Request(new URL('/404.html', url))); if (r.ok) body = await r.text() } } catch (e) {}
+  return new Response(body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
+const HITS = new Map(); export const BURST = 120;
+export function burst(request, now) {
+  now = now || Date.now(); const ip = request.headers.get('cf-connecting-ip') || 'x', bot = !request.headers.get('accept-language') || /curl|wget|python|scrapy|httpclient|go-http|java\//i.test(request.headers.get('user-agent') || '');
+  let e = HITS.get(ip); if (!e || now - e.t > 10000) { e = { t: now, n: 0 }; HITS.set(ip, e) } e.n++;
+  if (HITS.size > 5000) for (const [k, v] of HITS) if (now - v.t > 10000) HITS.delete(k);
+  return e.n > (bot ? 40 : BURST);
+}
+export function secure(r, p) {
+  const h = new Headers(r.headers);
+  h.set('x-content-type-options', 'nosniff'); h.set('referrer-policy', 'strict-origin-when-cross-origin'); h.set('x-frame-options', 'SAMEORIGIN');
+  h.set('permissions-policy', 'geolocation=(self), camera=(), microphone=(), usb=(), payment=(self)'); h.set('strict-transport-security', 'max-age=31536000; includeSubDomains');
+  if (!/^\/(de|en|fr)\//.test(p)) h.set('x-robots-tag', 'noindex, nofollow');
+  if (!h.has('content-security-policy-report-only')) h.set('content-security-policy-report-only', CSP);
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
+export async function onRequest(ctx) {
+  const url = new URL(ctx.request.url), p = url.pathname;
+  if (DENY.test(p)) return secure(await notFound(ctx.env, url), p);
+  if (p.startsWith('/api/') && burst(ctx.request)) return secure(J({ error: true, code: 'limit', reason: 'Zu viele Anfragen in kurzer Zeit – bitte einen Moment warten.' }, 429, { 'retry-after': '10' }), p);
+  return secure(await inner(ctx), p);
 }

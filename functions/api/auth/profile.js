@@ -1,5 +1,6 @@
 import { J, makeCookie, session, body, checkPw, hashPw, putUser, pub, pwOk, enabled, tooMany, logEv, trackOf, sha, DB } from '../../../lib/auth.js';
 import { pidxPut } from '../../../lib/track.js';
+import { applyPlace, unameSet, PWHY } from '../../../lib/profile.js';
 /* Eigenes Profil ändern: Vorname, Name, Telefon, Ort, E-Mail-Benachrichtigungen; neues Passwort nur mit dem bisherigen. Die E-Mail-Adresse bleibt (Benutzername). */
 export async function onRequestPost({ request, env }) {
   if (!enabled(env, request.url)) return J({ error: true, reason: 'Anmeldung ist hier nicht eingeschaltet' }, 404);
@@ -13,7 +14,11 @@ export async function onRequestPost({ request, env }) {
     if (!pwOk(b.neu)) return J({ error: true, reason: 'Neues Passwort mindestens 8 Zeichen' }, 400);
     u.pw = await hashPw(String(b.neu)); u.pv = (u.pv || 0) + 1
   }
-  u.vorname = vorname; u.name = name; u.tel = t(b.tel, 40); u.ort = t(b.ort, 80);
+  /* Wohnort, Land, Adresse und Anzeige; ohne die neuen Felder (ältere Seite) bleibt alles, wie es war */
+  if (b.ort !== undefined || b.land !== undefined || b.plz !== undefined || b.strasse !== undefined || b.show !== undefined) {
+    const x = Object.assign({}, { ort: u.ort, plz: u.plz, strasse: u.strasse, land: u.land }, b), pe = applyPlace(u, x, false); if (pe) return J({ error: true, code: pe, reason: PWHY[pe] }, 400) }
+  if (b.uname !== undefined) { const r = await unameSet(DB(env), u, b.uname); if (r.code) return J({ error: true, code: r.code, reason: PWHY[r.code], until: r.until || null }, r.code === 'uname_taken' ? 409 : 400) }
+  u.vorname = vorname; u.name = name; u.tel = t(b.tel, 40);
   if (typeof b.mails === 'boolean' && b.mails !== (u.mails !== false)) { u.mails = b.mails; u.mailsAt = Date.now() }
   await putUser(env, u); await logEv(env, s.email, 'Profil geändert', b.neu ? 'mit neuem Passwort' : '');
   if (trackOf(env, u.email, u)) await pidxPut(DB(env), sha, u, true); /* Name im Pilotenindex nachführen */

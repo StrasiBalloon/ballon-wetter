@@ -3,6 +3,7 @@
    beziehen sie in jede Rechnung ein. Wenig Daten = kleine Korrektur: der gemessene Wert wird mit n/(n+150) gewichtet und begrenzt.
    Live-Fahrten («Fahrt verfolgen») bringen zusätzlich je Modell (ICON, ECMWF, GFS) den mittleren Windfehler mit: daraus lernt das Strasi-Modell,
    wie stark es die Modelle mischt (mw – Faktor auf die Gewichte aus den Messstationen; wenig Daten = Faktor nahe 1).
+   Dazu kommen die anonymen Modellvergleiche aus dem Wetterarchiv (lrn:…, «Nachrechnen» mit eigener Spur): je Modell inkl. ICON-D2, ICON-EU, meteoblue und Strasi.
    Öffentliches Protokoll: nur Zahlen, keine Nutzer oder Fahrten. */
 const { make } = require('./kv.js');
 const BANDS = [[0, 500], [500, 1000], [1000, 2000], [2000, 3000], [3000, 9000]], N0 = 150;
@@ -13,7 +14,7 @@ function stats(seg) { const s = seg.filter(x => x[3] >= 5 && x[2] >= 3), k = med
 const N0W = 150, FMODS = ['icon_seamless', 'ecmwf_ifs025', 'gfs_seamless'];
 /* Modellgewichte: gepoolter Vektorfehler ve je Modell → Rohgewicht 1/(ve+2)², auf Mittel 1 normiert, mit n/(n+150) zur 1 hin gezogen, begrenzt 0.5…2 */
 function modelWeights(recs) {
-  const acc = {}; for (const r of recs) { const m = r && r.mods; if (!m) continue; for (const id of FMODS.concat(['strasi'])) { const x = m[id]; if (!x || !(x.n > 0) || x.ve == null || !isFinite(x.ve)) continue; const a = acc[id] = acc[id] || { n: 0, s: 0, f: 0 }; a.n += x.n; a.s += x.n * x.ve; a.f++ } }
+  const acc = {}; for (const r of recs) { const m = r && r.mods; if (!m) continue; for (const id of FMODS.concat(['strasi', 'icon_d2', 'icon_eu', 'mb'])) { const x = m[id]; if (!x || !(x.n > 0) || x.ve == null || !isFinite(x.ve)) continue; const a = acc[id] = acc[id] || { n: 0, s: 0, f: 0 }; a.n += x.n; a.s += x.n * x.ve; a.f++ } }
   const ids = FMODS.filter(id => acc[id]), raw = {}; for (const id of ids) raw[id] = 1 / Math.pow(acc[id].s / acc[id].n + 2, 2);
   const mean = ids.length ? ids.reduce((s, id) => s + raw[id], 0) / ids.length : 1, mods = {};
   for (const id of Object.keys(acc)) { const a = acc[id], ve = r1(a.s / a.n), o = { n: a.n, flights: a.f, ve }; if (raw[id] != null) { const w = a.n / (a.n + N0W); o.f = r3(cl(1 + (raw[id] / mean - 1) * w, 0.5, 2)) } mods[id] = o }
@@ -35,6 +36,8 @@ if (require.main === module) (async () => {
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt – übersprungen.'); return }
   const keys = await kv.list('nach:'), recs = [];
   for (const k of keys) { const r = await kv.get(k); if (r) recs.push(r) }
+  /* anonyme Modellvergleiche aus dem Wetterarchiv (Nachrechnen mit eigener Spur): nur Werte je Modell, ohne Konto */
+  for (const k of await kv.list('lrn:')) { const r = await kv.get(k); if (r && r.mods) recs.push(r) }
   const out = summarize(recs, await kv.get('cfg:learn')), tot = out;
   await kv.put('cfg:learn', out);
   const mw = Object.entries(out.mw.mods).map(([id, x]) => id + ' ' + x.ve + ' km/h' + (x.f != null ? ' ×' + x.f : '')).join(', ');

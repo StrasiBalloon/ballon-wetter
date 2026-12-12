@@ -12,7 +12,7 @@ export async function onRequestPost({ request, env }) {
   const ord = await DB(env).get('ord:' + tok, { type: 'json' }); if (!ord) return ok;
   if (p.get('mc_currency') !== ord.cur || Math.abs(+p.get('mc_gross') - ord.amt) > 0.001) { await DB(env).put('ord:' + tok, JSON.stringify(Object.assign(ord, { note: 'Betrag stimmt nicht: ' + p.get('mc_gross') + ' ' + p.get('mc_currency') })), { expirationTtl: 14 * 86400 }); return ok }
   const u = await getUser(env, ord.email); if (!u) return ok;
-  grant(u, ord.plan, DAYS_OF[ord.per], { id: txn, amt: ord.amt, cur: ord.cur });
+  grant(u, ord.plan, DAYS_OF[ord.per], { id: txn, amt: ord.amt, cur: ord.cur, per: ord.per });
   await putUser(env, u);
   await DB(env).put('pay:' + txn, JSON.stringify({ email: ord.email, at: Date.now(), plan: ord.plan, per: ord.per, amt: ord.amt, cur: ord.cur }));
   await DB(env).delete('ord:' + tok);

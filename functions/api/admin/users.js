@@ -1,11 +1,13 @@
 import { pidxPut } from '../../../lib/track.js';
-import { sha, J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv } from '../../../lib/auth.js';
+import { sha, J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv, DAYS_OF } from '../../../lib/auth.js';
 /* Nur Admin (der Türsteher prüft). Hinweis Skalierung: die Kontenliste lädt bewusst alle Konten (nur Admin, selten) – bei vielen Tausend Konten wird sie langsam.
     Konten mit Tarif, offene Bestellungen (Zahlung an die PayPal-Adresse), offene Passwort-Anfragen;
    Tarif von Hand setzen (auch: Bestellung nach Zahlungseingang freischalten), Passwort setzen */
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ env, request }) {
+  /* Adresse nur im Detail eines Kontos (nicht in der Liste) */
+  const one = request ? new URL(request.url).searchParams.get('u') : null; if (one) { const u = await getUser(env, norm(one)); return J(u ? { strasse: u.strasse || '', plz: u.plz || '', ort: u.ort || '', land: u.land || '' } : { error: true, reason: 'Konto nicht gefunden' }, u ? 200 : 404) }
   const users = [], resets = [], orders = []; let cur;
-  do { const l = await DB(env).list({ prefix: 'u:', cursor: cur }); for (const k of l.keys) { const u = await DB(env).get(k.name, { type: 'json' }); if (u) users.push({ email: u.email, vorname: u.vorname, name: u.name, created: u.created, plan: planOf(env, u, u.email), verify: u.ver === false, team: !!u.team, teamWait: !!u.teamWait && !u.team, trial: !u.team && !!u.trial && u.until > Date.now(), until: u.until || 0, pays: (u.pays || []).filter(p => p.amt).length, track: trackOf(env, u.email, u), trackSet: u.track === true || u.track === false ? u.track : null, trackList: trackUsers(env).includes(u.email) }) } cur = l.list_complete ? null : l.cursor } while (cur);
+  do { const l = await DB(env).list({ prefix: 'u:', cursor: cur }); for (const k of l.keys) { const u = await DB(env).get(k.name, { type: 'json' }); if (u) users.push({ email: u.email, vorname: u.vorname, name: u.name, uname: u.unameDisp || u.uname || '', show: u.uname && u.show !== 'name' ? 'user' : 'name', ort: u.ort || '', land: u.land || '', created: u.created, plan: planOf(env, u, u.email), verify: u.ver === false, team: !!u.team, teamWait: !!u.teamWait && !u.team, trial: !u.team && !!u.trial && u.until > Date.now(), until: u.until || 0, pays: (u.pays || []).filter(p => p.amt).length, track: trackOf(env, u.email, u), trackSet: u.track === true || u.track === false ? u.track : null, trackList: trackUsers(env).includes(u.email) }) } cur = l.list_complete ? null : l.cursor } while (cur);
   for (const pre of ['rstq:', 'ord:']) { const l = await DB(env).list({ prefix: pre }); for (const k of l.keys) { const r = await DB(env).get(k.name, { type: 'json' }); if (r) (pre === 'ord:' ? orders : resets).push(r) } }
   users.sort((a, b) => b.created - a.created); orders.sort((a, b) => b.t - a.t); return J({ users, resets, orders: orders.filter(o => o.via === 'link' || o.via === 'twint') });
 }
@@ -13,7 +15,7 @@ export async function onRequestPost({ request, env }) {
   const b = await body(request);
   if (b.order) { /* offene Bestellung freischalten oder verwerfen */
     const tok = String(b.order).replace(/[^a-f0-9]/g, ''), ord = await DB(env).get('ord:' + tok, { type: 'json' }); if (!ord) return J({ error: true, reason: 'Bestellung nicht gefunden' }, 404);
-    if (!b.drop) { const u = await getUser(env, ord.email); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404); grant(u, ord.plan, 365, { id: 'manuell-' + tok, amt: ord.amt, cur: ord.cur }); await putUser(env, u) }
+    if (!b.drop) { const u = await getUser(env, ord.email); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404); grant(u, ord.plan, DAYS_OF[ord.per] || 365, { per: ord.per, id: 'manuell-' + tok, amt: ord.amt, cur: ord.cur }); await putUser(env, u) }
     await DB(env).delete('ord:' + tok); return J({ ok: true });
   }
   const u = await getUser(env, norm(b.email)); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404);

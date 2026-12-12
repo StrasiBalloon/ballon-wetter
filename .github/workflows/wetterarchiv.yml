@@ -1,0 +1,35 @@
+# Wetterarchiv: legt alle 6 Stunden die Prognosen aller Modelle (ICON-D2, ICON-EU, ECMWF, GFS, meteoblue) verdichtet im Cloudflare-Speicher ab,
+# 30 Tage rollierend (tools/wxarch.js, docs/wetterarchiv.md). «Nachrechnen» vergleicht damit eigene Spuren gegen jedes Modell.
+# ZEITPLAN NOCH AUS – wird erst nach «freigeben» eingeschaltet (Zeilen unter «schedule» entkommentieren). Bis dahin nur von Hand startbar.
+# Braucht die Secrets CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID; OM_KEY (Open-Meteo-Kundenschlüssel) und MB_KEY (meteoblue) sind freiwillig –
+# ohne MB_KEY fehlt meteoblue im Archiv. Kosten-Deckel siehe env unten. Das Protokoll enthält nur Zähler und Dauer.
+name: Wetterarchiv
+on:
+  # schedule:
+  #   - cron: '17 1,7,13,19 * * *'   # alle 6 Stunden, kurz nach den Hauptläufen der Modelle
+  workflow_dispatch:
+concurrency:
+  group: wetterarchiv
+  cancel-in-progress: false
+jobs:
+  archiv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prognosen archivieren
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          OM_KEY: ${{ secrets.OM_KEY }}
+          MB_KEY: ${{ secrets.MB_KEY }}
+          WXA_OM_CAP: '9000'
+          WXA_MB_CAP: '80'
+          WXA_MB_RUNS: '1'
+        run: node tools/wxarch.js

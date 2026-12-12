@@ -8,7 +8,7 @@ const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.typ
 const env={CACHE,TRACK_USERS:'david@strasmann.eu,thomas@example.org'};let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 const H='https://dev.balloonmanager.com';
 async function user(email,extra){const u=Object.assign({email,vorname:'V',name:email.split('@')[0],pv:0,ver:true},extra||{});await CACHE.put('u:'+email,JSON.stringify(u));return(await A.makeCookie(env,u)).split(';')[0]}
-const cT=await user('thomas@example.org'),cD=await user('david@strasmann.eu'),cX=await user('fremd@example.org',{team:true}),cA=await user('admin2@example.org');
+const cT=await user('thomas@example.org'),cD=await user('david@strasmann.eu'),cX=await user('fremd@example.org'),cA=await user('admin2@example.org');
 const env2={CACHE,ADMIN:'david@strasmann.eu,admin2@example.org'};
 const rq=(path,o={})=>new Request(H+path,{method:o.body!==undefined||o.raw!==undefined?'POST':'GET',headers:Object.assign({'content-type':o.ct||'application/json'},o.cookie?{cookie:o.cookie}:{},o.h||{}),body:o.raw!==undefined?o.raw:o.body!==undefined?JSON.stringify(o.body):undefined});
 const get=async(q,c,e)=>{const r=await api.onRequestGet({request:rq('/api/track'+q,{cookie:c}),env:e||env});return{st:r.status,j:await r.json()}};
@@ -19,10 +19,10 @@ const send=async(o,e)=>{const r=await ing.onRequestPost({request:rq('/api/track/
 ok(await A.trackOk(env,'david@strasmann.eu')&&await A.trackOk(env,'Thomas@Example.ORG ')&&!(await A.trackOk(env,'fremd@example.org'))&&!(await A.trackOk(env,'')),'trackOk: Startliste (Gross-/Kleinschreibung egal), dritte Adresse nicht');
 ok(A.trackOf({TRACK_USERS:'a@example.org, C@example.org'},'c@example.org',null)&&A.trackOf({TRACK_USERS:'a@example.org'},'david@strasmann.eu',null)&&!A.trackOf({TRACK_USERS:'a@example.org'},'thomas@example.org',null),'TRACK_USERS ergänzt die Startliste – der Betreiber bleibt drin, auch wenn die Cloudflare-Variable nur eine andere Adresse nennt (Ursache «403» bei David)');
 ok(A.trackOf({},'david@strasmann.eu',null)&&!A.trackOf({},'thomas@example.org',null),'ohne TRACK_USERS gilt nur der Betreiber');
-ok(A.trackOf({},'x@example.org',{track:true})&&!A.trackOf(env,'thomas@example.org',{track:false})&&A.trackOf({},'david@strasmann.eu',{track:false})&&!A.trackOf(env,'fremd@example.org',{team:true}),'Haken u.track=true gibt Zugang, u.track=false schlägt die Startliste (Betreiber sperrt sich nie selbst aus), Team allein nicht');
+ok(A.trackOf({},'x@example.org',{track:true})&&!A.trackOf(env,'thomas@example.org',{track:false})&&A.trackOf({},'david@strasmann.eu',{track:false})&&A.trackOf(env,'fremd@example.org',{team:true})&&!A.trackOf(env,'fremd@example.org',{})&&A.trackOf(env,'p@example.org',{plan:'full',until:Date.now()+864e5})&&!A.trackOf(env,'p@example.org',{plan:'pro',until:Date.now()+864e5}),'Haken u.track=true gibt Zugang, u.track=false schlägt die Startliste (Betreiber sperrt sich nie selbst aus); Live gehört zu Höhenflug (und Team), nicht zu Aufwind');
 let x=await get('',cT);ok(x.st===200&&Array.isArray(x.j.rides),'Thomas darf die Übersicht sehen');
 x=await get('',cD);ok(x.st===200,'David darf die Übersicht sehen');
-x=await get('',cX);ok(x.st===403&&x.j.code==='track'&&/nicht freigeschaltet – bitte beim Betreiber melden/.test(x.j.reason),'Team-Konto: 403 mit Code «track» und klarem Grund («'+x.j.reason+'»)');
+x=await get('',cX);ok(x.st===403&&x.j.code==='track'&&/nicht freigeschaltet – bitte beim Betreiber melden/.test(x.j.reason),'Konto ohne Höhenflug: 403 mit Code «track» und klarem Grund («'+x.j.reason+'»)');
 x=await get('',cA,env2);ok(x.st===200,'zweites Admin-Konto (ADMIN) hat als Betreiber Zugang');
 x=await get('',cD,{CACHE,TRACK_USERS:'thomas@example.org'});ok(x.st===200,'David mit TRACK_USERS=nur Thomas: trotzdem Zugang (kein 403)');
 x=await get('',null);ok(x.st===401,'nicht angemeldet: 401');
@@ -84,7 +84,7 @@ x=await send({cookie:cD,raw:'x'.repeat(100*1024)});ok(x.st===413,'zu grosse Send
  const r4={status:'live',seq:0};T.ingest(r4,[{seq:1,t:now,lat:47,lon:7,drop_kg:10,remaining_kg:150}],now);ok(r4.drops.length===1&&r4.drops[0].kg===10&&r4.rb===150,'Ballastabwurf und Restballast')}
 
 /* 6 Geräte-Token */
-x=await post({action:'create',title:'Gasballon',plan:[{lat:51.9,lon:7.6},{lat:52,lon:8}]},cT);const id2=x.j.id;ok(x.j.ok&&x.j.ride.plan.length===2&&x.j.ride.ownerName,'Thomas legt eigene Fahrt an (Plan aus dem Cockpit)');
+x=await post({action:'create',title:'Gasballon',plan:[{lat:51.9,lon:7.6},{lat:52,lon:8}]},cT);const id2=x.j.id;ok(x.j.ok&&x.j.ride.plan.length===2&&!('ownerName' in x.j.ride)&&x.j.ride.pilot==='V T.','Thomas legt eigene Fahrt an (Plan aus dem Cockpit), nach aussen nur der Anzeigename');
 x=await post({action:'token',id:id2},cT);const tok=x.j.token;ok(/^[a-f0-9]{16}\.[a-f0-9]{40}$/.test(tok)&&!store.get('trk:'+id2).includes(tok.split('.')[1]),'Token einmal angezeigt, gespeichert nur der Fingerabdruck');
 x=await send({h:{authorization:'Bearer '+tok},body:{points:[{latitude:51.91,longitude:7.61,altitude:300,timestamp:Math.floor(now/1000)-5,satellites:9,temperature:12.5,pressure:980,humidity:70,lidar_distance_m:4,vario_ms:0.4,remaining_kg:200,event:'fix'}]}});
 ok(x.st===200&&x.j.acc===1,'Gerät mit Bearer-Token (Felder wie Eimers, Zeit in s)');
@@ -235,7 +235,7 @@ x=await get('?ride='+id+'&plan=1',cX);ok(x.st===403,'Dritte: keine Planung');
  let z=await P2({action:'create',title:'Fahrtenbuch',type:'gas'},cD);const fid=z.j.id;
  const pts=[];for(let i=0;i<400;i++){const t=Date.now()-3600e3+i*8000;pts.push({seq:i+1,t,lat:47+i*0.0004,lon:7.6+i*0.0007,alt:600+Math.min(i,200)*4,speed_kmh:14,course:60,vario_ms:i<200?0.5:0,accuracy:6,satellites:12,battery:80,temperature:5,pressure:900,humidity:70,remaining_kg:300-(i>150?20:0),drop_kg:i===150?20:undefined,event:i===150?'drop':undefined})}
  for(let i=0;i<pts.length;i+=200){const r=JSON.parse(store.get('trk:'+fid));r.inAt=0;await CACHE.put('trk:'+fid,JSON.stringify(r));await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:fid,points:pts.slice(i,i+200)}}),env:envM})}
- for(const a of ['end','land','arch','token','view','unview','del','update','ana','post','learn']){const t=await P2({action:a,id:fid,on:true},cT),ad=await P2({action:a,id:fid,on:true},cA);ok(t.st===403&&ad.st===403,'«'+a+'»: anderes Konto und Admin → 403')}
+ for(const a of ['end','land','arch','token','view','unview','del','update','ana','post','learn']){const t=await P2({action:a,id:fid,on:true},cT),ad=await P2({action:a,id:fid,on:true},cA);ok(t.st===403&&(a==='del'?ad.st===400&&ad.j.code==='why':ad.st===403),'«'+a+'»: anderes Konto → 403, Admin → 403'+(a==='del'?' (Löschen nur mit Grund: 400)':''))}
  x=await get('?ride='+fid,cT);ok(x.j.ride.mine===false&&!('dev' in x.j.ride&&x.j.ride.dev===undefined)&&x.j.ride.mine===false,'Zuschauer bekommt mine=false (keine Bedienelemente)');
  const tj=(await import('node:fs')).readFileSync(R+'track.js','utf8');ok(/const own=r\.mine\?'<div class="tk-own">/.test(tj)&&/Ansichts-Link: diese Fahrt ohne Konto ansehen/.test(tj),'Bedienelemente nur für den Eigentümer gerendert (schmale Leiste, Link klein)');
  z=await P2({action:'post',id:fid,post:{ver:1,mods:{}}},cD);ok(z.st===409,'Nachrechnen erst nach dem Ende');
@@ -289,4 +289,61 @@ x=await post({action:'arch',id,on:false},cD);ok(ttl.has('trk:'+id)&&ttl.has('trk
 x=await post({action:'del',id:id2},cT);ok(x.j.ok&&!store.has('trk:'+id2),'Eigentümer löscht seine Fahrt');
 {const dIds=[...store.keys()].filter(k=>k.startsWith('trk:')&&JSON.parse(store.get(k)).owner==='david@strasmann.eu').map(k=>k.slice(4));await A.wipeUser(env,'david@strasmann.eu');
  ok(dIds.length>0&&!dIds.some(i=>store.has('trk:'+i)||store.has('trka:'+i)||[...store.keys()].some(k=>k.startsWith('trkb:'+i)))&&![...store.keys()].some(k=>k.startsWith('push:david')||k.startsWith('nach:david')),'Konto löschen entfernt eigene Fahrten, Punkt-Blöcke, Analysen, Lerneinträge und Abos')}
+
+/* 8 Fahrtenbuch dauerhaft und Archiv aller beendeten Fahrten (nur Betreiber, für alle anderen unsichtbar) */
+{const AR=await import(R+'functions/api/track/archive.js'),envA={CACHE,TRACK_USERS:'thomas@example.org,anna@example.org',ADMIN:'david@strasmann.eu'};
+ const cD2=await user('david@strasmann.eu'),cT2=await user('thomas@example.org'),cN=await user('anna@example.org');
+ const NF=async()=>new Response('<!doctype html>nicht gefunden',{status:404,headers:{'content-type':'text/html'}});
+ const ag=async(q,c)=>{const r=await AR.onRequestGet({request:rq('/api/track/archive'+q,{cookie:c}),env:envA,next:NF});return{st:r.status,t:await r.text(),ct:r.headers.get('content-type')}};
+ const pT=async(b,c)=>{const r=await api.onRequestPost({request:rq('/api/track',{cookie:c,body:b}),env:envA});return{st:r.status,j:await r.json()}};
+ const mk=async(c,title,t0,type)=>{const z=await pT({action:'create',title,type:type||'hot'},c);const id=z.j.id;const r=JSON.parse(store.get('trk:'+id));r.t0=t0;r.tStart=t0;r.n=300;r.dist=12.3;r.last={t:t0+3600e3,la:47,lo:7.6};await CACHE.put('trk:'+id,JSON.stringify(r));await pT({action:'end',id},c);return id};
+ const a1=await mk(cT2,'Archiv A',Date.UTC(2026,10,3,7)),a2=await mk(cT2,'Archiv B',Date.UTC(2026,11,1,7),'gas'),a3=await mk(cN,'Archiv C',Date.UTC(2026,11,9,6)),a4=await mk(cN,'Archiv D',Date.UTC(2025,5,20,5));
+ {const r=JSON.parse(store.get('trk:'+a1));ok(r.arch&&!ttl.has('trk:'+a1)&&JSON.parse(store.get('tidx:day:2026-11-03')).some(x=>x.id===a1)&&!/@/.test(store.get('tidx:day:2026-11-03')),'beendete Fahrt: dauerhaft (ohne Ablauf), im Tagesindex, ohne Mailadressen')}
+ /* für alle ausser dem Betreiber: genau wie ein unbekannter Pfad */
+ const nf=await NF(),nft=await nf.text();
+ for(const[c,w]of[[cT2,'freigeschaltetes Konto'],[cN,'zweites Konto'],[null,'ohne Anmeldung / Link-Besucher']]){const x=await ag('?days=1',c),y=await ag('?month=2026-12',c);ok(x.st===404&&x.t===nft&&x.ct===nf.headers.get('content-type')&&y.st===404&&y.t===nft,'Archiv für '+w+': dieselbe 404 wie ein unbekannter Pfad (kein Hinweis)')}
+ {const L1=await get('',cT2,envA),L2=await get('',cD2,envA);ok(!('admin' in L1.j)&&L2.j.admin===true,'Übersicht: Feld «admin» nur beim Betreiber, sonst gar nicht vorhanden')}
+ const tj=(await import('node:fs')).readFileSync(R+'track.js','utf8');ok(!/archive|Archiv aller|tk-arch|Jahr → Monat/.test(tj)&&/track-admin\.js/.test(tj)&&/if\(j\.admin&&/.test(tj),'track.js enthält nichts vom Archiv; track-admin.js wird nur nach Bestätigung durch den Server geladen');
+ /* Betreiber: Tage, Monat neueste zuerst, Typ-Filter, Pilot-Filter */
+ let x=await ag('?days=1',cD2),D=JSON.parse(x.t).days;ok(x.st===200&&D['2026-11-03']>=1&&D['2026-12-09']>=1&&D['2025-06-20']>=1,'Betreiber: Tage mit Anzahl ('+Object.keys(D).length+' Tage)');
+ x=await ag('?month=2026-12',cD2);let M=JSON.parse(x.t);M.rides=M.rides.filter(r=>r.id===a2||r.id===a3);ok(M.rides.length===2&&M.rides[0].id===a3&&M.rides[1].id===a2&&M.rides.every(r=>r.p&&!/@/.test(JSON.stringify(r))),'Monat Dezember: neueste zuerst (9. vor 1.), Pilot als Anzeigename, keine Adressen');
+ x=await ag('?month=2026-12&ty=gas',cD2);ok(JSON.parse(x.t).rides.map(r=>r.id).join()===a2,'Filter Ballonart: nur Gas');
+ const h=JSON.parse((await ag('?q=v',cD2)).t);ok(Array.isArray(h.hits),'Pilotsuche über den Namensindex');
+ {const pid=await T.pidOf(A.sha,'anna@example.org');await T.pidxPut(CACHE,A.sha,JSON.parse(store.get('u:anna@example.org')),true);x=JSON.parse((await ag('?pid='+pid,cD2)).t);ok(x.total===2&&x.rides[0].id===a3&&x.rides[1].id===a4,'Filter Pilot: Fahrtenbuch neueste zuerst ('+x.total+')')}
+ /* Seiten zu je 100: 230 Fahrten in einem Monat */
+ {for(let i=0;i<230;i++)await T.archAdd(CACHE,{id:'b'+i.toString(16).padStart(15,'0'),owner:'x@example.org',pilot:'P '+i,type:'hot',tStart:Date.UTC(2024,2,1+(i%28),6,i%60)},'p');
+  const p1=JSON.parse((await ag('?month=2024-03',cD2)).t),p2=JSON.parse((await ag('?month=2024-03&cursor='+p1.next,cD2)).t),p3=JSON.parse((await ag('?month=2024-03&cursor='+p2.next,cD2)).t),all=p1.rides.concat(p2.rides,p3.rides);
+  ok(p1.rides.length===100&&p2.rides.length===100&&p3.rides.length===30&&p3.next===null&&p1.total===230&&new Set(all.map(r=>r.id)).size===230&&all.every((r,i)=>!i||all[i-1].t>=r.t),'Seiten: 100 + 100 + 30, lückenlos, absteigend sortiert')}
+ /* Index nach Wieder-Öffnen, Löschen, Konto-Löschen */
+ await pT({action:'reopen',id:a2},cT2);ok(!JSON.parse(store.get('tidx:day:2026-12-01')||'[]').some(x=>x.id===a2),'wieder geöffnet: aus dem Archiv-Index');await pT({action:'end',id:a2},cT2);ok(JSON.parse(store.get('tidx:day:2026-12-01')).some(x=>x.id===a2),'wieder beendet: wieder im Index (einmal)');
+ await pT({action:'del',id:a1},cT2);ok(!store.has('tidx:day:2026-11-03')||!JSON.parse(store.get('tidx:day:2026-11-03')).some(x=>x.id===a1),'gelöscht: aus dem Index');
+ {const z=await pT({action:'del',id:a2,why:'Datenschutz-Anfrage'},cD2),lg=[...store.keys()].filter(k=>k.startsWith('log:david@strasmann.eu')).map(k=>store.get(k)).join();ok(z.j.ok&&!store.has('trk:'+a2)&&/Admin: fremde Fahrt gelöscht/.test(lg)&&/Datenschutz-Anfrage/.test(lg),'Betreiber löscht fremde Fahrt nur mit Grund, protokolliert')}
+ await A.wipeUser(envA,'anna@example.org');ok(!store.has('trk:'+a3)&&!JSON.parse(store.get('tidx:day:2026-12-09')||'[]').some(x=>x.id===a3)&&!JSON.parse(store.get('tidx:days')||'{}')['2025-06-20'],'Konto gelöscht: Fahrten und Archiv-Einträge weg, Tageszähler bereinigt');
+ /* Fahrtenbuch voll (500): älteste läuft nach 30 Tagen ab, Hinweis */
+ {const ids=[];for(let i=0;i<500;i++)ids.push('c'+i.toString(16).padStart(15,'0'));const old={id:ids[0],owner:'thomas@example.org',status:'ended',arch:true,title:'Älteste',t0:Date.UTC(2020,0,1),tStart:Date.UTC(2020,0,1),created:Date.UTC(2020,0,1),landed:{t:Date.UTC(2020,0,1,2)}};
+  await CACHE.put('trk:'+ids[0],JSON.stringify(old));await T.archAdd(CACHE,old,'p');await CACHE.put('tidx:book:thomas@example.org',JSON.stringify(ids));
+  const n5=await mk(cT2,'Nummer 501',Date.UTC(2026,11,10,7)),o=JSON.parse(store.get('trk:'+ids[0])),nr=JSON.parse(store.get('trk:'+n5)),bk=JSON.parse(store.get('tidx:book:thomas@example.org'));
+  ok(!o.arch&&ttl.get('trk:'+ids[0])<=31*86400&&/Fahrtenbuch voll \(500/.test(o.note)&&/läuft in 30 Tagen ab/.test(nr.note)&&bk.length===500&&!bk.includes(ids[0])&&bk.includes(n5)&&!JSON.parse(store.get('tidx:day:2020-01-01')||'[]').length,'Fahrtenbuch voll (500): die älteste läuft in 30 Tagen ab, mit Hinweis an beiden Fahrten')}
+}
+
+/* 9 «Meine Piloten»: Push je Pilot, Migration alter Favoriten, letzte Fahrt, Suche */
+{const envF={CACHE,TRACK_USERS:'thomas@example.org,lea@example.org,mia@example.org'};const cL=await user('lea@example.org',{vorname:'Lea',name:'Zahn'}),cM=await user('mia@example.org',{vorname:'Mia',name:'Alb'}),cT3=await user('thomas@example.org',{follow:['lea@example.org']});
+ for(const e of['lea@example.org','mia@example.org','thomas@example.org'])await T.pidxPut(CACHE,A.sha,JSON.parse(store.get('u:'+e)),true);
+ const pq=(c,b)=>pushApi.onRequestPost({request:rq('/api/track/push',{cookie:c,body:b}),env:envF}).then(async r=>({st:r.status,j:await r.json()})),pg=c=>pushApi.onRequestGet({request:rq('/api/track/push',{cookie:c}),env:envF}).then(async r=>r.json());
+ let g=await pg(cT3);const lea=g.favs.find(f=>f.name==='Lea Z.');ok(lea&&lea.push===true&&/^#[0-9a-f]{6}$/.test(lea.col)&&!/@/.test(JSON.stringify(g.favs)),'Migration: alter Favorit (u.follow ohne Einstellung) → Push an; Farbe, keine Adressen');
+ const mia=(await pq(cT3,{action:'search',q:'mi'})).j.hits.find(h=>h.name==='Mia A.');await pq(cT3,{action:'follow',id:mia.id,on:true});
+ let y=await pq(cT3,{action:'fpush',id:lea.id,on:false});const fl=JSON.parse(store.get('fol:lea@example.org')||'[]'),tu=JSON.parse(store.get('u:thomas@example.org'));
+ ok(y.j.ok&&y.j.push===false&&!fl.includes('thomas@example.org')&&tu.follow.includes('lea@example.org')&&tu.fpush['lea@example.org']===false,'Push je Pilot aus: Favorit bleibt, keine Nachricht mehr (Index fol: ohne Thomas)');
+ g=await pg(cT3);ok(g.favs.find(f=>f.name==='Lea Z.').push===false&&g.favs.find(f=>f.name==='Mia A.').push===true,'Leiste meldet Push je Pilot');
+ /* Lea startet: Thomas bekommt nichts (Push aus) */
+ {const calls=[];const deps={trackOf:A.trackOf,pushUser:async(e,kv,em)=>{calls.push(em);return 1},mailReady:()=>false,sendMail:async()=>0,origin:H};const r=await T.notifyLive(envF,CACHE,{id:'z'.repeat(16),owner:'lea@example.org',pilot:'Lea Z.',type:'hot'},deps);
+  await CACHE.put('fol:lea@example.org',JSON.stringify(['thomas@example.org']));const r2=await T.notifyLive(envF,CACHE,{id:'y'.repeat(16),owner:'lea@example.org',pilot:'Lea Z.',type:'hot'},deps);ok(calls.length===0,'Live-Start: Push-Schalter aus wird auch bei altem Index beachtet')}
+ y=await pq(cT3,{action:'fpush',id:lea.id,on:true});ok(y.j.push===true&&JSON.parse(store.get('fol:lea@example.org')).includes('thomas@example.org'),'Push wieder an');
+ /* letzte beendete Fahrt für das Blatt */
+ {const z=await api.onRequestPost({request:rq('/api/track',{cookie:cL,body:{action:'create',title:'Abend über dem Tal',type:'hot'}}),env:envF}),id=(await z.json()).id;const r=JSON.parse(store.get('trk:'+id));r.n=200;r.tStart=Date.now()-5e6;r.dist=14.2;r.maxA=1600;r.last={t:Date.now()-1e6,la:47,lo:7.6};await CACHE.put('trk:'+id,JSON.stringify(r));
+  await api.onRequestPost({request:rq('/api/track',{cookie:cL,body:{action:'end',id}}),env:envF});y=await pq(cT3,{action:'pilot',id:lea.id});
+  ok(y.j.ok&&y.j.last&&y.j.last.id===id&&y.j.last.dist===14.2&&y.j.fav===true&&!/@|47\.0|7\.6/.test(JSON.stringify(y.j)),'Blatt: letzte beendete Fahrt mit Kernzahlen, ohne Adresse und ohne Position')}
+ y=await pq(cT3,{action:'fpush',id:'0'.repeat(16),on:false});ok(y.st===404&&y.j.code==='pilot','Push-Schalter nur für eigene Favoriten');
+ const hits=(await pq(cT3,{action:'search',q:'an'})).j.hits;ok(hits.length<=8&&!/@/.test(JSON.stringify(hits)),'Suche höchstens 8 Treffer, nie Adressen');
+ y=await pq(cT3,{action:'follow',id:lea.id,on:false});y=await pq(cT3,{action:'follow',id:lea.id,on:true});ok(!JSON.parse(store.get('u:thomas@example.org')).fpush['lea@example.org'],'neu hinzugefügt: Push wieder Standard an')}
 console.log(bad?bad+' FEHLER':'alle '+n+' Tracking-Tests bestanden');process.exit(bad?1:0);

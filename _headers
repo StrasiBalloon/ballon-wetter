@@ -1,0 +1,24 @@
+# Sicherheitsköpfe für statische Dateien (Antworten der Functions setzt functions/_middleware.js)
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: geolocation=(self), camera=(), microphone=(), usb=(), payment=(self)
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Robots-Tag: noindex, nofollow
+  Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://www.sandbox.paypal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://*.open-meteo.com https://api.rainviewer.com https://ballonfrieden.ch https://my.meteoblue.com https://www.paypal.com https://www.sandbox.paypal.com; media-src 'self'; worker-src 'self'; frame-src 'self' https://www.paypal.com https://www.sandbox.paypal.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://www.paypal.com https://www.sandbox.paypal.com
+
+/de/*
+  ! X-Robots-Tag
+/en/*
+  ! X-Robots-Tag
+/fr/*
+  ! X-Robots-Tag
+/landing/*
+  ! X-Robots-Tag
+/impressum.html
+  ! X-Robots-Tag
+/datenschutz.html
+  ! X-Robots-Tag
+/agb.html
+  ! X-Robots-Tag

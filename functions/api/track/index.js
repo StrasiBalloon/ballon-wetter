@@ -1,6 +1,6 @@
-import { J, DB, session, body, rnd, sha, trackOk, logEv, getUser, sendMail, mailReady, payEmail, tooMany } from '../../../lib/auth.js';
+import { J, DB, session, body, rnd, sha, trackOk, logEv, getUser, sendMail, mailReady, payEmail, tooMany, isAdmin } from '../../../lib/auth.js';
 import { finishRide } from '../../../lib/trackdone.js';
-import { no, TK, rkey, bkey, okId, pointsSince, putRide, putBlock, decPath, cleanPlan, pubRide, nachRec, ownerCheck, typeOf, akey, putAna, withAna, pilotOf, actList, actSet, actDrop, bookList, bookAdd, bookDrop, pidOf } from '../../../lib/track.js';
+import { no, TK, rkey, bkey, okId, pointsSince, putRide, putBlock, decPath, cleanPlan, pubRide, nachRec, ownerCheck, typeOf, akey, putAna, withAna, pilotOf, actList, actSet, actDrop, bookList, bookAdd, bookDrop, pidOf, archAdd, archDrop } from '../../../lib/track.js';
 /* Live-Tracking «Fahrt verfolgen» – für alle Konten, die der Betreiber in der Verwaltung freigeschaltet hat (trackOk). Sie sehen alle Fahrten;
    ändern darf nur, wer sie angelegt hat. Ohne Konto sieht man eine einzelne Fahrt nur über ihren Ansichts-Link (view.js).
    GET               → { rides } (Übersicht) · GET ?live=1 → { live: Anzahl gerade sendender Fahrten }
@@ -36,14 +36,14 @@ export async function onRequestGet({ request, env }) {
     const pc = {}, L = [];
     for (const r of await all(env, s.email)) { const p = pubRide(r, s.email); delete p.plan; delete p.drops; p.pid = pc[r.owner] || (pc[r.owner] = await pidOf(sha, r.owner)); L.push(p) }
     L.sort((a, b) => (b.t0 || b.created) - (a.t0 || a.created));
-    return J({ rides: L, me: s.email });
+    return J(Object.assign({ rides: L, me: s.email }, isAdmin(env, s.email) ? { admin: true } : {}));
   }
   if (!okId(id)) return no('gone', 404);
   const r = await DB(env).get(rkey(id), { type: 'json' });
-  if (!r || !(await trackOk(env, r.owner))) return no('gone', 404);
+  if (!r || !(isAdmin(env, s.email) || await trackOk(env, r.owner))) return no('gone', 404);
   if (u.searchParams.get('plan') === '1') {
     const t = r.trip ? await DB(env).get('trip:' + r.owner + ':' + r.trip, { type: 'json' }) : null;
-    return J({ trip: t ? { id: t.id, title: t.title, kind: t.kind, created: t.created, last: t.last || null, t0: t.t0, t1: t.t1, site: t.site, set: t.set, sum: t.sum, path: t.path, vers: t.vers || [] } : null, owner: r.ownerName || '' });
+    return J({ trip: t ? { id: t.id, title: t.title, kind: t.kind, created: t.created, last: t.last || null, t0: t.t0, t1: t.t1, site: t.site, set: t.set, sum: t.sum, path: t.path, vers: t.vers || [] } : null });
   }
   const since = Math.max(0, Math.floor(+u.searchParams.get('since') || 0));
   const pts = await pointsSince(DB(env), r, since), p = pubRide(r, s.email); p.pid = await pidOf(sha, r.owner);
@@ -65,7 +65,7 @@ export async function onRequestPost({ request, env }) {
       plan = cleanPlan(decPath(t.path)); if (t0 == null) t0 = t.t0; if (!title) title = t.title; kind = t.kind || kind;
     } else if (Array.isArray(b.plan)) plan = cleanPlan(b.plan);
     if (t0 == null) t0 = plan.length && plan[0].t ? plan[0].t : now;
-    const r = { id: rnd(8), owner: s.email, ownerName: ((s.u.vorname || '') + ' ' + (s.u.name || '')).trim().slice(0, 80), pilot: pilotOf(s.u), title: title || 'Fahrt ' + new Date(t0).toISOString().slice(0, 10), kind, created: now, t0,
+    const r = { id: rnd(8), owner: s.email, pilot: pilotOf(s.u), title: title || 'Fahrt ' + new Date(t0).toISOString().slice(0, 10), kind, created: now, t0,
       type: null, status: 'plan', site: String(b.site || '').trim().slice(0, 80), plan, trip: b.trip ? String(b.trip).replace(/[^a-f0-9]/g, '').slice(0, 16) : null, seq: 0, n: 0, tail: [], blk: [], rec: [], drops: [], arch: false };
     r.type = typeOf(b.type, kind);
     if (JSON.stringify(r).length > 80000) return no('plan', 413);
@@ -75,7 +75,10 @@ export async function onRequestPost({ request, env }) {
   const id = String(b.id || ''); if (!okId(id)) return no('gone', 404);
   const r = await kv.get(rkey(id), { type: 'json' });
   if (!r || !(await trackOk(env, r.owner))) return no('gone', 404);
-  if (r.owner !== s.email) return no('owner', 403);
+  /* Der Betreiber darf eine fremde Fahrt nur löschen (Datenschutz, auf Anfrage) – mit Grund, protokolliert */
+  const adminDel = r.owner !== s.email && b.action === 'del' && isAdmin(env, s.email);
+  if (r.owner !== s.email && !adminDel) return no('owner', 403);
+  if (adminDel) { const why = String(b.why || '').trim().slice(0, 200); if (why.length < 3) return no('why', 400); await logEv(env, s.email, 'Admin: fremde Fahrt gelöscht', (r.pilot || '') + ' · ' + id + ' · ' + why) }
   if (b.action === 'ana') {
     const a = b.ana && typeof b.ana === 'object' ? b.ana : null, txt = a ? JSON.stringify(a) : '';
     if (!a || txt.length > TK.MAXANA) return no('ana', 413);
@@ -100,7 +103,7 @@ export async function onRequestPost({ request, env }) {
   if (b.action === 'del') {
     for (const [n] of r.blk || []) await kv.delete(bkey(id, n));
     { const k = 'nach:' + r.owner + ':live' + id, x = await kv.get(k, { type: 'json' }); if (x) { x.name = 'Live-Fahrt'; x.ride = null; await kv.put(k, JSON.stringify(x)) } } /* Lerneintrag bleibt nur als Vergleichswerte */
-    await kv.delete(akey(id)); await kv.delete(rkey(id)); await actDrop(kv, id); await bookDrop(kv, r.owner, id); return J({ ok: true, deleted: true });
+    await kv.delete(akey(id)); await kv.delete(rkey(id)); await actDrop(kv, id); await bookDrop(kv, r.owner, id); await archDrop(kv, r); return J({ ok: true, deleted: true });
   }
   if (b.action === 'update') {
     if (b.title != null) r.title = String(b.title).trim().slice(0, 120) || r.title;
@@ -120,14 +123,23 @@ export async function onRequestPost({ request, env }) {
     if (!r.last) return no('nopos', 409);
     r.status = 'landed'; r.landed = { t: r.last.t, la: r.last.la, lo: r.last.lo, a: r.last.a, how: 'manuell' };
   } else if (b.action === 'end') { r.status = 'ended'; r.ended = now; r.dev = null; if (!r.landed && r.last) r.landed = { t: r.last.t, la: r.last.la, lo: r.last.lo, a: r.last.a, how: 'beendet' }
-    /* Fahrtenbuch: die beendete Fahrt bleibt beim Sender ohne Ablauf (höchstens 200 je Konto) – alle Punkte in voller Auflösung, Analyse und Nachrechnung */
+    /* Fahrtenbuch: jede beendete Fahrt bleibt dauerhaft – alle Punkte in voller Auflösung mit allen Feldern, Analyse und Nachrechnung.
+       Höchstens TK.MAXBOOK je Konto; ist es voll, läuft die älteste Fahrt nach 30 Tagen ab (Hinweis an ihr und in der Antwort). */
     await actSet(kv, id, r.owner, now);
-    if (r.n && !r.arch) { const n = (await bookList(kv, s.email)).length;
-      if (n < TK.MAXBOOK) { r.arch = true; await bookAdd(kv, s.email, id); for (const [k] of r.blk || []) { const pts = await kv.get(bkey(id, k), { type: 'json' }); if (pts) await putBlock(kv, r, { n: k, pts }, now) } const A = await kv.get(akey(id), { type: 'json' }); if (A) await putAna(kv, r, A, now) }
-      else r.note = 'Fahrtenbuch voll (' + TK.MAXBOOK + ' Fahrten) – diese Fahrt wird 30 Tage nach der Landung gelöscht, ausser du löschst ältere.' } }
-  else if (b.action === 'reopen') { if (r.status === 'ended') { r.status = r.last ? 'landed' : 'plan'; r.ended = null; await actSet(kv, id, r.owner, 0) } }
+    if (r.n) { const book = await bookList(kv, s.email);
+      if (!r.arch && !book.includes(id) && book.length >= TK.MAXBOOK) { const oid = book[0], o = await kv.get(rkey(oid), { type: 'json' });
+        await bookDrop(kv, s.email, oid);
+        if (o) { o.arch = false; o.note = 'Fahrtenbuch voll (' + TK.MAXBOOK + ' Fahrten) – diese älteste Fahrt wird am ' + new Date(now + TK.KEEP).toISOString().slice(0, 10) + ' gelöscht. Vorher als GPX/KML sichern, wenn du sie brauchst.';
+          for (const [k] of o.blk || []) { const pts = await kv.get(bkey(oid, k), { type: 'json' }); if (pts) await putBlock(kv, o, { n: k, pts }, now) } { const A = await kv.get(akey(oid), { type: 'json' }); if (A) await putAna(kv, o, A, now) }
+          o.landed = o.landed || (o.last ? { t: now } : null); await putRide(kv, o, now); await archDrop(kv, o); r.note = 'Fahrtenbuch voll: die älteste Fahrt «' + String(o.title || '').slice(0, 60) + '» läuft in 30 Tagen ab.' } }
+      r.arch = true; await bookAdd(kv, s.email, id);
+      for (const [k] of r.blk || []) { const pts = await kv.get(bkey(id, k), { type: 'json' }); if (pts) await putBlock(kv, r, { n: k, pts }, now) }
+      { const A = await kv.get(akey(id), { type: 'json' }); if (A) await putAna(kv, r, A, now) }
+      await archAdd(kv, r, await pidOf(sha, r.owner)) } }
+  else if (b.action === 'reopen') { if (r.status === 'ended') { r.status = r.last ? 'landed' : 'plan'; r.ended = null; await actSet(kv, id, r.owner, 0); await archDrop(kv, r) } }
   else if (b.action === 'arch') {
-    r.arch = !!b.on;
+    /* beendete Fahrten bleiben immer im Fahrtenbuch (ohne Ablauf) */
+    r.arch = r.status === 'ended' ? true : !!b.on;
     /* Blöcke mit neuer Aufbewahrung (archiviert: ohne Ablauf) neu schreiben */
     for (const [n] of r.blk || []) { const pts = await kv.get(bkey(id, n), { type: 'json' }); if (pts) await putBlock(kv, r, { n, pts }, now) }
     { const A = await kv.get(akey(id), { type: 'json' }); if (A) await putAna(kv, r, A, now) }
