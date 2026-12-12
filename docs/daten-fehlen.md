@@ -77,10 +77,10 @@ Leermassen (Ultramagic Pv, Schroeder «Empty weight», Körbe, Brenner, Flaschen
 | `TOT` 1000 m³ = 140 kg | 5.3.3 Race Competition Basket (140 kg, auch «137 kg»), **nicht** Korb VI (208 kg) | darum ist 1000 m³ «leichter» als 840 m³ |
 | `MINB` 30/45/45/60/60/75 kg | 2.6 Mindestballast (2/3/3/4/4/5 Sandsäcke à 15 kg) | stimmt, wurde aber nirgends verwendet; Landereserve-Standard 25 kg liegt bei 640–1000 m³ unter dem Mindestballast |
 
-**Umgesetzt (nur Prüfung):** Gas-Reiter warnt rot «Landereserve … unter Mindestballast … kg» mit Quelle (2.6); die Auswahl markiert zu kleine Werte. Rechenwerte unverändert.
+**Entscheid David (12.12.2026):** Der Gasballon bleibt exakt wie auf www («kein roter Reiter»). Keiner der folgenden Vorschläge wird umgesetzt, weder auf dev noch auf www; die zwischenzeitlich eingebaute rote Zeile «Landereserve unter Mindestballast» ist wieder entfernt (farcore.js und Gas-Rechnung identisch zu main). Die Herstellervorlage NL-STU in `maker-tpl.js` mit Quellen bleibt.
 
-**Vorschlag (Entscheid David):**
-1. Grenze = Höchstabflugmasse laut Kennblatt (5.3.1, H2) für die Ampel; Tragkraft/Ballastrechnung mit den tatsächlichen Bedingungen (Startplatzhöhe, Temperatur, Gasart: Wasserstoff, Helium, Leuchtgas) statt fest ISA 1,14 kg/m³.
-2. Korb je Gasballon wählbar (5.3.2/5.3.3); `TOT` aus der Matrix des gewählten Korbs statt fest je Grösse.
+Vorschläge (nicht umgesetzt, nur zur Dokumentation):
+1. Grenze = Höchstabflugmasse laut Kennblatt (5.3.1, H2); Tragkraft/Ballast mit tatsächlichen Bedingungen und Gasart statt fest ISA.
+2. Korb je Gasballon wählbar; `TOT` aus der Matrix des gewählten Korbs.
 3. Landereserve-Standard = Mindestballast der Grösse.
-4. Insassen gegen 2.7.2 und Wind beim Start (15 kt) gegen 2.2.2 als Hinweis.
+4. Insassen (2.7.2) und Startwind (2.2.2) als Hinweis.
