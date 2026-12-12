@@ -44,8 +44,8 @@ const NAMES={alt:'Höhe',wind:'Wind',temp:'Temperatur',mass:'Gewicht',dist:'Dist
    Die Reiter schreiben weiterhin SI-Texte («1'500 m», «26 km/h», «-3°C», «95 kg», «12 km», «1013 hPa», «3'400 m³»).
    Ist eine andere Einheit gewählt, schreibt U.text sie um; U.watch hält das für die ganze Seite aktuell (Textknoten und Hinweise title/data-tip).
    Ausnahmen: Eingabefelder, Skripte und alles mit data-nounit. Bereits umgerechnete Texte enthalten keine metrischen Einheiten mehr – zweimal anwenden ändert nichts. */
-const NUM="(-?\\d{1,3}(?:['’\\u202f]\\d{3})+(?:\\.\\d+)?|-?\\d+(?:\\.\\d+)?)",SP="(\\s?|\\u202f)";
-const num=s=>+String(s).replace(/['’ ]/g,'');
+const NUM="(?<![\\d.,'’])(-?\\d{1,3}(?:['’\\u202f]\\d{3})+(?:[.,]\\d+)?|-?\\d+(?:[.,]\\d+)?)",SP="(\\s?|\\u202f)";
+const num=s=>+String(s).replace(/['’\u202f]/g,'').replace(',','.');
 const RX=[['wind',new RegExp(NUM+SP+'km\\/h','g')],['press',new RegExp(NUM+SP+'hPa\\b','g')],['temp',new RegExp(NUM+SP+'°C\\b','g')],['vol',new RegExp(NUM+SP+'m³','g')],
   ['mass',new RegExp(NUM+SP+'kg\\b','g')],['dist',new RegExp(NUM+SP+'km\\b(?!\\/)','g')],['altR',new RegExp(NUM+'(\\s?[–-]\\s?)'+NUM+SP+'m\\b(?![\\/³²a-zA-Zäöü])','g')],['alt',new RegExp(NUM+SP+'m\\b(?![\\/³²a-zA-Zäöü])','g')]];
 const dec=(k,v)=>{const d=typeof DEC[k]==='object'?DEC[k][unit(k)]:DEC[k];const a=Math.abs(v);return k==='dist'&&a>=100?0:k==='mass'&&a<10?1:d};
@@ -62,6 +62,9 @@ let mo=null,q=new Set(),qt=false;
 function watch(rootEl){if(typeof document==='undefined'||typeof MutationObserver!=='function')return;rootEl=rootEl||document.body;if(!rootEl)return;if(mo){mo.disconnect();mo=null}if(!active())return;
   walk(rootEl);mo=new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')q.add(m.target);else if(m.type==='attributes')q.add(m.target);else m.addedNodes.forEach(x=>q.add(x))}
     if(!qt){qt=true;Promise.resolve().then(()=>{qt=false;const L=[...q];q.clear();mo.disconnect();L.forEach(walk);mo.observe(rootEl,OPT)})}});const OPT={subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','data-tip','aria-label']};mo.observe(rootEl,OPT)}
+/* Canvas (Karten, Diagramme): Beschriftungen laufen über dieselbe Umrechnung – eine Stelle für DOM, SVG und Canvas */
+if(typeof CanvasRenderingContext2D!=='undefined'&&CanvasRenderingContext2D.prototype&&!CanvasRenderingContext2D.prototype.__u){const P=CanvasRenderingContext2D.prototype,F=P.fillText,S=P.strokeText;P.__u=1;
+  P.fillText=function(t,...a){return F.call(this,active()&&typeof t==='string'?text(t):t,...a)};P.strokeText=function(t,...a){return S.call(this,active()&&typeof t==='string'?text(t):t,...a)}}
 const U={K,DEF,NAMES,set,get:()=>Object.assign({},cur),unit,to,from,fmt,parse,suggest,list:k=>Object.keys(K[k].u),text,watch,active};
 root.U=U;if(typeof module!=='undefined'&&module.exports)module.exports=U;
 /* in der App: gewählte Einheiten aus den Einstellungen übernehmen */

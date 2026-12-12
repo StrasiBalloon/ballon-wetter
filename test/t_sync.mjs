@@ -37,8 +37,8 @@ ok(D.p.asked === 1 && f['set.th'].v.wind === 22 && (await set(D.p)).th.wind === 
 /* Einheiten in der App: Anzeige umgerechnet, Eingabefelder und gespeicherte Grenzwerte unverändert */
 { const E = await dev({ bw2set: JSON.stringify({ units: { alt: 'ft', wind: 'kt' }, th: { wind: 15 } }), bwSync: JSON.stringify({ since: Date.now() + 864e5, t: {}, snap: {}, first: false }) }); await E.p.waitForTimeout(7000);
   await E.p.evaluate(() => { const d = document.createElement('div'); d.id = 'utest'; d.innerHTML = '<span>Fahrt auf 1500 m mit 26 km/h</span><input value="15">'; document.body.appendChild(d) }); await E.p.waitForTimeout(200);
-  const r = await E.p.evaluate(() => { const t = document.body.innerText; return { s: document.getElementById('utest').textContent, iv: document.querySelector('#utest input').value, ft: /\d ft\b/.test(t), kmh: /\d\s?km\/h/.test(t), th: JSON.parse(localStorage.getItem('bw2set')).th.wind, act: window.U && window.U.active() } });
-  ok(r.act && /4'921 ft/.test(r.s) && /14 kt/.test(r.s) && r.iv === '15' && !r.kmh && r.th === 15, 'App mit ft/kt: Anzeigen in ft und kt, keine km/h-Werte mehr; Grenzwert bleibt 15 (SI) gespeichert'); await E.ctx.close() }
+  const r = await E.p.evaluate(() => { const t = document.body.innerText; return { cv: !!CanvasRenderingContext2D.prototype.__u, s: document.getElementById('utest').textContent, iv: document.querySelector('#utest input').value, ft: /\d ft\b/.test(t), kmh: /\d\s?km\/h/.test(t), th: JSON.parse(localStorage.getItem('bw2set')).th.wind, act: window.U && window.U.active() } });
+  ok(r.act && r.cv && /4'921 ft/.test(r.s) && /14 kt/.test(r.s) && r.iv === '15' && !r.kmh && r.th === 15, 'App mit ft/kt: Anzeigen (DOM, SVG, Canvas-Beschriftungen) in ft und kt, keine km/h-Werte mehr; Grenzwert bleibt 15 (SI) gespeichert'); await E.ctx.close() }
 /* Neu laden wird aufgeschoben, solange live gesendet wird */
 { const G = await dev({}); await G.p.waitForTimeout(5000); await waitSync(G.p);
   await G.p.evaluate(() => { window.BWC = window.BWC || {}; window.BWC.LV = Object.assign(window.BWC.LV || {}, { on: true }); window.__mark = 1; sessionStorage.removeItem('bwSyncRl') });
