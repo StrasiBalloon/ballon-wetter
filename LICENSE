@@ -1,0 +1,14 @@
+Balloon Manager
+Copyright (c) 2025–2026 David Strasmann. Alle Rechte vorbehalten. All rights reserved.
+
+Der Quellcode, die Texte, Bilder, Lernmodelle (Strasi) und Daten dieses Repositorys sind urheberrechtlich geschützt.
+Ohne schriftliche Erlaubnis des Rechteinhabers ist es nicht gestattet, sie ganz oder teilweise zu kopieren, zu verändern,
+weiterzugeben, zu veröffentlichen, zu verkaufen oder für eigene Dienste oder das Training von KI-Modellen zu verwenden.
+Dass das Repository öffentlich einsehbar ist, räumt keine Nutzungsrechte ein.
+
+Ausgenommen sind eingebundene Daten Dritter unter ihren eigenen Lizenzen, unter anderem:
+- Kartendaten © OpenStreetMap-Mitwirkende (ODbL 1.0)
+- Natural Earth (gemeinfrei)
+- Luftraumdaten © openAIP (CC BY-NC 4.0)
+- Geländedaten: Copernicus DEM / Open-Meteo
+Diese gelten weiterhin nach ihren Lizenzbedingungen; die Quellen nennt die App unter «Quellen».
