@@ -13,7 +13,7 @@ await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))
 const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
 const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH', colorScheme: 'dark', viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
 await ctx.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}'); localStorage.setItem('bwBase', 'vec') } catch (e) {} });
-await ctx.route(/api\.open-meteo\.com|historical-forecast/, r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(r.request().url())) }));
+await ctx.route(/api\.open-meteo\.com|historical-forecast/, r => { const u = r.request().url(); if (/meta\.json/.test(u)) return r.fulfill({ json: { last_run_initialisation_time: Math.floor(Date.now() / 864e5) * 86400 } }); try { return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }) } catch (e) { return r.fulfill({ status: 404, body: '{}' }) } });
 await ctx.route(/\/api\/get\?/, r => { const u = new URL(r.request().url()).searchParams.get('url') || ''; if (/open-meteo/.test(u) && !/ensemble|geocoding/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }); return r.fulfill({ status: 404, body: '{}' }) });
 await ctx.route(/tile\.|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|google|gstatic/, r => r.abort());
 const p = await ctx.newPage(); p.on('dialog', d => d.dismiss());
@@ -40,6 +40,11 @@ const report = (name, L) => { ok(!L.length, name + ': ' + (L.length ? L.length +
   if (LIST && L.length) L.forEach(x => console.log('   ', x.r, x.fg, 'auf', x.bg, '«' + x.t + '»', x.path)) };
 await p.goto(H + '/__login?u=thomas'); await p.waitForTimeout(9000);
 await p.evaluate(() => { const b = document.querySelector('#ein-ask [data-einx="later"]'); if (b) b.click() });
+/* Startplatz (öffentlicher Ort) per Import, damit Region mit Fenster, Trajektorien und Schichten-Baustein geprüft wird */
+await p.goto(H + '/profil.html#startplaetze'); await p.waitForTimeout(1200);
+await p.setInputFiles('#ps-imp', { name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('name;lat;lon;elev_m\nTestwiese;46.9585;7.4650;560\n') }); await p.waitForTimeout(1200);
+await p.goto(H + '/#region'); for (let i = 0; i < 240 && !(await p.evaluate(() => { const c = window.BW && window.BW.trajCtx && window.BW.trajCtx(); return !!(c && c.avail.length && document.querySelector('#r-lay svg')) })); i++) await p.waitForTimeout(500);
+ok(!!(await p.$('#r-lay svg')), 'Region mit Schichten-Baustein geladen');
 ok(await p.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), 'dunkles Design aktiv');
 const TABS = ['region', 'wetter', 'alpen', 'weit', 'eco', 'gas', 'nach', 'lift', 'live', 'setup'];
 for (const t of TABS) {

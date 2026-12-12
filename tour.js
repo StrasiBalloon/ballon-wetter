@@ -33,6 +33,7 @@ const T={
     {s:'#r-head',t:'1 · Startplatz und Fenster',x:'Wähle Startplatz, Tag und Morgen/Abend. Die Ampel zeigt sofort, ob das Fenster nach deinen Grenzwerten fahrbar ist. Fährst du mit der Maus über ein Symbol, steht es in Klartext da.'},
     {s:'#r-fog',t:'Nebel',x:'Bei Nebelgefahr zeigt die Karte im Umkreis von 50 km, wo Nebel liegt (grau), wo es knapp ist (gelb) und welche Hügel darüber herausragen. Dazu die Regeln für einen Nebelstart.'},
     {s:'#r-traj',t:'2 · Trajektorien',x:'Mehrere Wettermodelle rechnen den Weg des Ballons für verschiedene Fahrhöhen. Liegen die Linien nah beieinander, ist die Prognose sicherer.'},
+    {s:'#r-lay',t:'Schichten',x:'Zieh den Ballon im Höhenprofil auf eine Höhe (oder Pfeiltasten). Die Karte zeigt diese Fahrt kräftig, die übrigen Höhen blass. Schraffiert heisst gesperrt nach deinen Regeln.'},
     {s:'#r-map .vm-layb',t:'Ebenen der Karte',x:'Mit diesem Knopf blendest du ein, was du sehen willst: Lufträume, Fahrwege, Stationen, Strassen, Stromleitungen und mehr. Die Auswahl gilt für alle Karten.'},
     {s:'#r-map',t:'3 · Karte',x:'Ziehen verschiebt, + / − zoomt. Fährst du über einen Fahrweg, siehst du Zeit und Höhe; ein Klick hält den Punkt fest und zeigt Lufträume und Gelände.'},
     {s:'#r-atm',t:'Thermik & Gewitter',x:'Wann beginnt die Thermik? Bis dann muss eine Morgenfahrt fertig sein. Dazu Gewitterwahrscheinlichkeit, Quellwolken und Nullgradgrenze (meteoblue).'}],

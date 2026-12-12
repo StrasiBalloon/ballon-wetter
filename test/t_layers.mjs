@@ -1,0 +1,73 @@
+/* Schichten-Baustein im Reiter Region (layers.js): echte Rechnung der App mit erfundenem Wetter (test/mock.js: Wind dreht und nimmt mit der Höhe zu,
+   Wolken 2000–3000 m). Prüft: Höhenprofil als Regler (Tastatur, Ziehen), Fahrtlinie wechselt mit der Höhe, gleiche Zahlen wie die bisherige
+   Höhenauswahl (Fächer: «+500 m → … km»), gesperrte Schichten nur nach den Regeln der App (Wolken, Scherung), Einheiten des Nutzers, Karte.
+   Mit --shots: Bilder Handy 390 px, iPad quer, Desktop, je hell und dunkel unter /tmp/schichten-*.png (Kacheln gesperrt → Vektorkarte).
+   Aufruf: NODE_PATH=$(npm root -g) node test/t_layers.mjs [--shots] */
+import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
+const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
+globalThis.window = globalThis; require(R + 'core.js'); const mock = require(R + 'test/mock.js'), M = mock.make((la, lo, z) => ({ sp: 6 + Math.max(0, z - 500) / 60, dir: (200 + Math.max(0, z - 500) / 25) % 360 }), { elev: () => 560 });
+const om = u => { const j = M(u); (Array.isArray(j) ? j : [j]).forEach(o => { if (o.hourly && o.hourly.cloud_cover_800hPa) o.hourly.cloud_cover_800hPa = o.hourly.cloud_cover_800hPa.map(() => 90) }); const d0 = 0, d = Math.floor((Date.now() - Date.UTC(2026, 10, 30)) / 864e5) * 864e5; (Array.isArray(j) ? j : [j]).forEach(o => { if (o.hourly) o.hourly.time = o.hourly.time.map(s => new Date(Date.parse(s + ':00Z') + d).toISOString().slice(0, 16)); if (o.daily) o.daily.time = o.daily.time.map(s => new Date(Date.parse(s + 'T00:00Z') + d).toISOString().slice(0, 10)) }); return j };
+const PORT = 8821, H = 'http://localhost:' + PORT, SHOTS = process.argv.includes('--shots'); let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FAIL', t) } else console.log('ok  ', t) };
+const srv = spawn('node', [R + 'test/track_srv.mjs', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => { try { srv.kill() } catch (e) {} });
+await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))) r() }));
+const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+async function open(vp, scheme) {
+  const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH', colorScheme: scheme, viewport: vp, deviceScaleFactor: 1 });
+  await ctx.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}'); localStorage.setItem('bwBase', 'vec') } catch (e) {} });
+  const META = () => ({ last_run_initialisation_time: Math.floor(Date.now() / 864e5) * 86400, last_run_availability_time: Math.floor(Date.now() / 1000) - 3600, update_interval_seconds: 10800 });
+  await ctx.route(/api\.open-meteo\.com|historical-forecast/, r => { const u = r.request().url(); if (/meta\.json/.test(u)) return r.fulfill({ json: META() }); try { return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }) } catch (e) { console.log('   (Mock ohne Antwort: ' + u.split('?')[0] + ')'); return r.fulfill({ status: 404, body: '{}' }) } });
+  await ctx.route(/\/api\/get\?/, r => { const u = new URL(r.request().url()).searchParams.get('url') || ''; if (/open-meteo/.test(u) && !/ensemble|geocoding|meta\.json/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }); if (/meta\.json/.test(u)) return r.fulfill({ json: { last_run_initialisation_time: Math.floor(Date.now() / 864e5) * 86400, last_run_availability_time: Math.floor(Date.now() / 1000) - 3600, update_interval_seconds: 10800 } }); return r.fulfill({ status: 404, body: '{}' }) });
+  await ctx.route(/tile\.|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|google|gstatic/, r => r.abort());
+  const p = await ctx.newPage(); p.on('dialog', d => d.dismiss()); const errs = []; p.on('pageerror', e => errs.push(e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 4).join(' ').replace(/https?:\/\/localhost:\d+\//g, '')));
+  await p.goto(H + '/__login?u=thomas'); await p.waitForTimeout(3000);
+  await p.goto(H + '/profil.html#startplaetze'); await p.waitForTimeout(1200);
+  await p.setInputFiles('#ps-imp', { name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('name;lat;lon;elev_m\nTestwiese;46.9585;7.4650;560\n') }); await p.waitForTimeout(1200);
+  await p.goto(H + '/#region'); await p.evaluate(() => { const b = document.querySelector('#ein-ask [data-einx="later"]'); if (b) b.click() });
+  for (let i = 0; i < 40 && !(await p.$('#r-lay svg')); i++) await p.waitForTimeout(500);
+  for (let i = 0; i < 240 && !(await p.evaluate(() => { const c = window.BW.trajCtx && window.BW.trajCtx(); return !!(c && c.avail.length && document.querySelector('#r-lay svg')) })); i++) await p.waitForTimeout(500);
+  await p.waitForTimeout(1500); return { ctx, p, errs };
+}
+{ const { ctx, p, errs } = await open({ width: 390, height: 844 }, 'light');
+  ok(!!(await p.$('#r-lay svg[role="slider"][tabindex="0"]')), 'Region: Schichten-Baustein mit Höhenprofil als Regler (bedienbar per Tastatur)');
+  const st = () => p.evaluate(() => { const s = window.BWLAY.state('region'), e = s.path[s.path.length - 1], ov = window.BW.mapR && window.BW.mapR.ov; return { z: s.z, e: [e.lat, e.lon], txt: s.root.innerText, now: +s.svg.getAttribute('aria-valuenow'), sel: ov && ov.lines.find(l => l.width > 4), pale: ov ? ov.lines.filter(l => l.dash).length : 0 } });
+  const a = await st();
+  ok(a.sel && Math.abs(a.sel.z - a.z) < 1 && a.pale === 8 && a.sel.ticks.length >= 2 && /\d\d:\d\d/.test(a.sel.ticks[0].label), 'Karte: gewählte Höhe kräftig mit Zeitmarken (' + a.sel.ticks.map(t => t.label).join(', ') + '), 8 Höhen als blasser Fächer');
+  ok(/ICON-D2|ICON-EU|ECMWF|GFS/.test(a.txt) && /Lauf \d\d\.\d\d\. \d\dZ/.test(a.txt), 'Modellname und Laufzeit klein dabei');
+  /* gleiche Zahlen wie der Fächer: Höhe +500 m über Grund */
+  const cmpTxt = await p.evaluate(() => { const S = window.BWLAY.state('region'), c = S.c; window.BWLAY.setZ('region', c.elev + 10 + 500); return null });
+  await p.waitForTimeout(300); const b = await st(), foot = await p.$eval('#r-foot', e => e.innerText), m = foot.match(/\+500 m → ([\d.]+)\s*km/), mine = b.txt.match(/min → ([\d.]+)\s*km/);
+  console.log('   ', JSON.stringify(b.txt.slice(-160)));ok(m && mine && m[1] === mine[1], 'eine Wahrheit: auf +500 m dieselbe Distanz wie die bisherige Höhenauswahl (' + (m && m[1]) + ' km = ' + (mine && mine[1]) + ' km)');
+  const tr = await p.evaluate(() => { const c = window.BW.trajCtx(), s = window.BWLAY.state('region'), m = c.avail[0], w = (a, b, z, t) => window.B.windF(m.F, a, b, z, t), q = window.B.traj(w, c.S.lat, c.S.lon, s.z, c.t0, window.BW.Q.dur), e = q[q.length - 1], f = s.path[s.path.length - 1]; return Math.abs(e.lat - f.lat) + Math.abs(e.lon - f.lon) });
+  ok(tr < 1e-9, 'Fahrtlinie = B.traj mit Modellwind und Dauer des Reiters (Abweichung ' + tr + ')');
+  /* Tastatur */
+  await p.focus('#r-lay svg'); for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowUp'); await p.keyboard.press('Shift+ArrowUp'); await p.waitForTimeout(300);
+  const c = await st(); ok(c.z === b.z + 450 && c.now === Math.round(c.z) && (c.e[0] !== b.e[0] || c.e[1] !== b.e[1]) && Math.abs(c.sel.z - c.z) < 1, 'Tastatur: 4× ↑ und Umschalt+↑ = +450 m, Linie und Karte wechseln');
+  await p.keyboard.press('Home'); await p.waitForTimeout(200); const h = await st(); ok(Math.abs(h.z - (560 + 10)) < 1, 'Pos1: tiefste Höhe');
+  /* Ziehen */
+  const box = await (await p.$('#r-lay svg')).boundingBox(); await p.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.9); await p.mouse.down(); await p.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.3, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(300);
+  const d = await st(); ok(d.z > h.z + 1200, 'Ziehen nach oben: ' + Math.round(h.z) + ' → ' + Math.round(d.z) + ' m');
+  /* Wind passt zur Höhe: Anzeige = Modellwind auf dieser Höhe */
+  const wk = await p.evaluate(() => { const s = window.BWLAY.state('region'), c = s.c, w = c.wind(c.lat, c.lon, s.z, c.t0); return { kmh: Math.round(Math.hypot(w[0], w[1]) * 3.6), txt: s.root.querySelector('[data-ly="w"]').textContent } });
+  ok(new RegExp('· ' + wk.kmh + '\\s*km/h').test(wk.txt), 'Wind in der Anzeige = Modellwind auf der Höhe (' + wk.txt + ')');
+  /* gesperrte Schichten nach den Regeln der App: Wolken (Mock 2000–3000 m) und Scherung */
+  await p.evaluate(() => { const S = window.BW.SET; S.cloud = Object.assign({}, S.cloud, { on: true, cov: 50, thru: 0 }); window.BW.ST.surf && window.BW.renderRegion && window.BW.renderRegion() }); await p.waitForTimeout(800);
+  const bl = await p.evaluate(() => { const s = window.BWLAY.state('region'); return s.bands.map(b => Math.round(b.z) + ':' + b.why.join('+')) });
+  ok(bl.some(x => /cloud/.test(x)) && bl.filter(x => /cloud/.test(x)).every(x => +x.split(':')[0] >= 1200 && +x.split(':')[0] <= 3000), 'Wolkenregel an: gesperrte Schichten nur um die Wolkenschicht (800 hPa) (' + bl.filter(x => /cloud/.test(x)).length + ' Schichten, ' + bl.find(x => /cloud/.test(x)) + ' …)');
+  await p.evaluate(() => window.BWLAY.setZ('region', 1950)); await p.waitForTimeout(300);
+  ok(/Gesperrt: Wolken/.test((await st()).txt), 'auf 1950 m (800 hPa): «Gesperrt: Wolken»');
+  await p.evaluate(() => { const S = window.BW.SET; S.cloud.on = false; S.std = Object.assign({}, S.std, { shear: 3 }); window.BW.renderRegion && window.BW.renderRegion() }); await p.waitForTimeout(800);
+  const sh = await p.evaluate(() => window.BWLAY.state('region').bands.map(b => b.why.join('+')));
+  ok(sh.length && sh.every(x => x === 'shear'), 'Wolkenregel aus, Scherungsgrenze 3 km/h: nur Scherung markiert (' + sh.length + ')');
+  await p.evaluate(() => { const S = window.BW.SET; S.std.shear = 0; window.BW.renderRegion && window.BW.renderRegion() }); await p.waitForTimeout(800);
+  ok((await p.evaluate(() => window.BWLAY.state('region').bands.length)) === 0, 'ohne Regeln: nichts gesperrt (keine eigene Bewertung)');
+  /* Einheiten */
+  await p.evaluate(() => { window.U.set({ alt: 'ft', wind: 'kt', dist: 'NM' }); window.BW.renderRegion && window.BW.renderRegion() }); await p.waitForTimeout(800);
+  const u = await st(); const ro = u.txt.split('\n').filter(l => /→|°|Grund/.test(l)).join(' | '); ok(/\sft/.test(ro) && /\skt/.test(ro) && /\sNM/.test(ro), 'Einheiten des Nutzers: ft, kt, NM (' + ro + ')');
+  await p.evaluate(() => { window.U.set({}); window.BW.renderRegion && window.BW.renderRegion() });
+  ok(!errs.length, 'keine Skriptfehler' + (errs.length ? ': ' + errs[0] : ''));
+  await ctx.close() }
+if (SHOTS) for (const [nm, vp] of [['handy', { width: 390, height: 844 }], ['ipad', { width: 1180, height: 820 }], ['desktop', { width: 1440, height: 900 }]]) for (const sc of ['light', 'dark']) {
+  const { ctx, p } = await open(vp, sc); await p.evaluate(() => { const c = window.BWLAY.state('region').c; window.BWLAY.setZ('region', c.elev + 10 + 1200); const e = document.querySelector('#r-traj .lycard'); if (e) e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -10) }); await p.waitForTimeout(800);
+  await p.screenshot({ path: '/tmp/schichten-' + nm + '-' + (sc === 'light' ? 'hell' : 'dunkel') + '.png' }); await ctx.close() }
+await br.close(); srv.kill();
+console.log(bad ? bad + ' von ' + n + ' Schichten-Tests fehlgeschlagen' : 'alle ' + n + ' Schichten-Tests bestanden'); process.exit(bad ? 1 : 0);

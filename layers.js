@@ -1,0 +1,70 @@
+/* Schichten-Baustein «Schieb den Ballon durch die Schichten» – mit den echten Daten der App, wiederverwendbar je Reiter.
+   Höhenprofil: Windschichten am Startplatz zur Startzeit aus dem gewählten Modell (Pfeil = wohin der Wind weht, Farbe nach deinen
+   Grenzwerten «Höhenwind»), gesperrte Schichten dezent markiert. Gesperrt nach denselben Regeln wie die Rechnungen der App:
+   Wolken (B.cloudBlock mit deinen Wolkenregeln), Scherung (B.shearFn gegen deine Scherungsgrenze), Luftraum (B.zoneHit, harte Zonen
+   deiner Kategorien) – keine eigene Bewertung. Den Ballon zieht man mit Finger/Maus auf die Höhe, Tastatur: Pfeile (±50 m, mit Umschalt ±250 m), Pos1/Ende.
+   Die Fahrtlinie rechnet B.traj mit demselben Wind wie die Trajektorien des Reiters (eine Wahrheit); die Karte zeichnet der Reiter (ctx.onPick).
+   Höhe, Wind und Distanz in den Einheiten des Nutzers (units.js).
+   Aufruf: BWLAY.render(el, ctx) mit ctx = {id, lat, lon, elev, t0, dur, wind(lat,lon,z,t)→[u,v] m/s, F (Windfeld, für Wolken/Scherung), model:{n}, run,
+   zMin, zMax, z, th:{go,no} km/h, cloud, shear, idx, fHM, onPick(z,path)}. */
+(function(){
+'use strict';
+const B=window.B,NS='http://www.w3.org/2000/svg',T=s=>window.BWT?window.BWT(s):s;
+const U=()=>window.U,fA=z=>U()?U().fmt('alt',z):Math.round(z)+' m',fW=ms=>U()?U().fmt('wind',ms):Math.round(ms*3.6)+' km/h',fD=km=>U()?U().fmt('dist',km):km.toFixed(1)+' km';
+const ST={};/* je Baustein: Zustand (Höhe, Pfade) */
+const VW=240,VH=360,X0=46,X1=232,Y0=18,Y1=342;
+function el(n,at,p,txt){const e=document.createElementNS(NS,n);for(const k in at)e.setAttribute(k,at[k]);if(txt!=null)e.textContent=txt;if(p)p.appendChild(e);return e}
+const fromDeg=(u,v)=>(Math.atan2(-u,-v)*180/Math.PI+360)%360;
+/* Bewertung einer Schicht – nur bestehende Regeln der App */
+function judge(c,z,path){const why=[];
+  if(c.F&&c.cloud&&path.some(p=>B.cloudBlock(c.F,p.lat,p.lon,null,z,c.t0+p.min*60000,c.cloud)))why.push('cloud');
+  if(c.F&&c.shear&&!c.F.single){const sf=B.shearFn(c.F,c.lat,c.lon,c.t0,Math.max(0,z-300),z+300);if(sf(z-150,z+150)>c.shear)why.push('shear')}
+  if(c.idx&&path.some(p=>{const g=B.elev(p.lat,p.lon,false)||c.elev;return B.zoneHit(c.idx,p.lat,p.lon,z-100,z+100,g,2).hard}))why.push('air');
+  return why}
+const WHY={cloud:'Wolken',shear:'Scherung',air:'Luftraum'};
+function lvOf(kmh,th){return kmh<=th.go?0:kmh<=th.no?1:2}
+function compute(c){const s=ST[c.id];const rows=[],bands=[];
+  for(let z=c.zMin;z<=c.zMax+1;z+=250){const w=c.wind(c.lat,c.lon,z,c.t0);if(!w)continue;const ms=Math.hypot(w[0],w[1]);rows.push({z,u:w[0],v:w[1],ms,lv:lvOf(ms*3.6,c.th)})}
+  for(let z=c.zMin;z<=c.zMax+1;z+=100){const p=B.traj(c.wind,c.lat,c.lon,z,c.t0,c.dur);const why=judge(c,z,p);if(why.length)bands.push({z,why})}
+  s.rows=rows;s.bands=bands}
+const Y=(c,z)=>Y1-(z-c.zMin)/Math.max(1,c.zMax-c.zMin)*(Y1-Y0),Zy=(c,y)=>c.zMin+(Y1-y)/(Y1-Y0)*(c.zMax-c.zMin);
+function snap(c,z){return Math.max(c.zMin,Math.min(c.zMax,c.zMin+Math.round((z-c.zMin)/50)*50))}
+function drawProf(c){const s=ST[c.id],svg=s.svg;while(svg.firstChild)svg.removeChild(svg.firstChild);
+  const defs=el('defs',{},svg),pt=el('pattern',{id:'lyh-'+c.id,width:6,height:6,patternUnits:'userSpaceOnUse',patternTransform:'rotate(45)'},defs);el('line',{x1:0,y1:0,x2:0,y2:6,class:'lyhl'},pt);
+  for(const b of s.bands)el('rect',{x:X0,y:Y(c,b.z+50),width:X1-X0,height:Math.max(2,Y(c,b.z-50)-Y(c,b.z+50)),fill:'url(#lyh-'+c.id+')',class:'lyband'},svg);
+  const step=(c.zMax-c.zMin)>2500?500:250;for(let z=Math.ceil(c.zMin/step)*step;z<=c.zMax;z+=step){const y=Y(c,z);el('line',{x1:X0,x2:X1,y1:y,y2:y,class:'lygrid'},svg);el('text',{x:X0-4,y:y+4,'text-anchor':'end',class:'lytx'},svg,U()?U().fmt('alt',z,{bare:true}):Math.round(z))}
+  el('text',{x:X0-4,y:Y0-6,'text-anchor':'end',class:'lytx'},svg,U()?U().unit('alt'):'m');
+  for(const r of s.rows){const y=Y(c,r.z),len=8+Math.min(36,r.ms*3.6*0.6),a=Math.atan2(r.u,r.v),dx=Math.sin(a)*len/2,dy=-Math.cos(a)*len/2,cx=104,g=el('g',{class:'lyar l'+r.lv},svg);
+    el('line',{x1:cx-dx,y1:y-dy,x2:cx+dx,y2:y+dy},g);const ux=dx/(len/2),uy=dy/(len/2),hx=cx+dx,hy=y+dy;el('path',{d:'M'+hx+' '+hy+'l'+(-ux*7-uy*4)+' '+(-uy*7+ux*4)+'M'+hx+' '+hy+'l'+(-ux*7+uy*4)+' '+(-uy*7-ux*4)},g);
+    el('text',{x:150,y:y+4,class:'lytx'},svg,U()?U().fmt('wind',r.ms,{bare:true}):Math.round(r.ms*3.6))}
+  const y=Y(c,s.z);s.mk=el('g',{class:'lymk',transform:'translate(0 '+y.toFixed(1)+')'},svg);el('line',{x1:X0,x2:X1,y1:0,y2:0,class:'lyline'},s.mk);
+  const bg=el('g',{transform:'translate(206 0)'},s.mk);el('path',{d:'M0 -20c-8 0 -13 6 -13 13c0 8 7 13 10 18h6c3 -5 10 -10 10 -18c0 -7 -5 -13 -13 -13z',class:'lybal'},bg);el('rect',{x:-3,y:12,width:6,height:5,rx:1,class:'lybk'},bg);
+  svg.setAttribute('aria-valuemin',Math.round(c.zMin));svg.setAttribute('aria-valuemax',Math.round(c.zMax))}
+function bandAt(c,z){const s=ST[c.id];return s.bands.find(b=>Math.abs(b.z-z)<=50)}
+function update(c,fire){const s=ST[c.id];const y=Y(c,s.z);if(s.mk)s.mk.setAttribute('transform','translate(0 '+y.toFixed(1)+')');
+  const p=B.traj(c.wind,c.lat,c.lon,s.z,c.t0,c.dur),e=p[p.length-1],d=B.dist(c.lat,c.lon,e.lat,e.lon),w=c.wind(c.lat,c.lon,s.z,c.t0)||[0,0],ms=Math.hypot(w[0],w[1]),bd=bandAt(c,s.z);s.path=p;
+  s.svg.setAttribute('aria-valuenow',Math.round(s.z));s.svg.setAttribute('aria-valuetext',fA(s.z)+', '+T('Wind')+' '+fW(ms));
+  const lv=lvOf(ms*3.6,c.th),q=k=>s.root.querySelector('[data-ly="'+k+'"]');
+  q('z').textContent=fA(s.z)+' ('+fA(s.z-c.elev).replace(/^/,'+')+' '+T('ü. Grund')+')';
+  q('w').innerHTML='<span class="lyw l'+lv+'">'+(ms<0.5?T('Windstille'):B.rose(fromDeg(w[0],w[1]))+' '+Math.round(fromDeg(w[0],w[1]))+'° · '+fW(ms))+'</span>';
+  q('d').textContent=c.dur+' min → '+fD(d)+(d>=1?' '+T('nach')+' '+B.rose(B.bearing(c.lat,c.lon,e.lat,e.lon)):'');
+  const why=q('why');why.hidden=!bd;if(bd)why.textContent=T('Gesperrt')+': '+bd.why.map(k=>T(WHY[k])).join(', ');
+  if(fire&&c.onPick){if(s.raf)cancelAnimationFrame(s.raf);s.raf=requestAnimationFrame(()=>{s.raf=0;c.onPick(s.z,p)})}}
+function setZ(c,z){const s=ST[c.id];z=snap(c,z);if(z===s.z)return;s.z=z;update(c,true)}
+function render(root,c){if(!root||!B||!c||!c.wind)return null;const s=ST[c.id]=Object.assign(ST[c.id]||{},{root});s.z=snap(c,c.z!=null?c.z:(s.z!=null?s.z:c.zMin+500));
+  root.innerHTML='<div class="lywrap"><svg class="lyprof" viewBox="0 0 '+VW+' '+VH+'" role="slider" tabindex="0" aria-label="'+T('Höhenprofil: Ballon nach oben oder unten ziehen')+'"></svg>'+
+    '<div class="lyinfo"><div class="lyz" data-ly="z"></div><div data-ly="w"></div><div data-ly="d"></div><div class="lywhy" data-ly="why" hidden></div>'+
+    '<div class="note lymodel">'+(c.model&&c.model.n?c.model.n:T('Punktwind am Startplatz'))+(c.run?' · '+T('Lauf')+' '+c.run:'')+' · '+T('Start')+' '+(c.fHM?c.fHM(c.t0):'')+'</div>'+
+    (c.cloud||c.shear||c.idx?'<div class="note lyleg"><i class="lysw"></i>'+T('gesperrt nach deinen Regeln')+' ('+[c.cloud?T('Wolken'):null,c.shear?T('Scherung'):null,c.idx?T('Luftraum'):null].filter(Boolean).join(', ')+')</div>':'')+'</div></div>';
+  s.svg=root.querySelector('svg');compute(c);drawProf(c);update(c,false);
+  const yOf=ev=>{const b=s.svg.getBoundingClientRect();return (ev.clientY-b.top)/b.height*VH};let drag=false;
+  s.svg.addEventListener('pointerdown',ev=>{drag=true;try{s.svg.setPointerCapture(ev.pointerId)}catch(e){}setZ(c,Zy(c,yOf(ev)));ev.preventDefault()});
+  s.svg.addEventListener('pointermove',ev=>{if(drag)setZ(c,Zy(c,yOf(ev)))});
+  const up=()=>{drag=false};s.svg.addEventListener('pointerup',up);s.svg.addEventListener('pointercancel',up);
+  s.svg.addEventListener('keydown',ev=>{const k=ev.key,st=ev.shiftKey?250:50;let z=null;if(k==='ArrowUp'||k==='ArrowRight'||k==='PageUp')z=s.z+(k==='PageUp'?250:st);else if(k==='ArrowDown'||k==='ArrowLeft'||k==='PageDown')z=s.z-(k==='PageDown'?250:st);else if(k==='Home')z=c.zMin;else if(k==='End')z=c.zMax;
+    if(z!=null){setZ(c,z);ev.preventDefault()}});
+  return{z:s.z,path:s.path}}
+window.BWLAY={render,setZ:(id,z)=>{const s=ST[id];if(s&&s.c)setZ(s.c,z)},state:id=>ST[id]};
+/* setZ von aussen (Tests, Echtlauf) braucht den Kontext */
+const r0=render;window.BWLAY.render=(root,c)=>{const o=r0(root,c);if(ST[c&&c.id])ST[c.id].c=c;return o};
+})();
