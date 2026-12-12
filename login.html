@@ -16,9 +16,11 @@ const show=m=>{$('#f-in').hidden=m!=='in';$('#f-reg').hidden=m!=='reg';$('#f-fg'
 $('#t-in').onclick=()=>show('in');$('#t-reg').onclick=()=>show('reg');$('#t-fg').onclick=()=>show('fg');$('#t-back').onclick=()=>show('in');if(location.hash==='#registrieren')show('reg');
 async function post(url,f){const d=Object.fromEntries(new FormData(f));if(f.agb)d.agb=f.agb.checked;if(f.mails)d.mails=f.mails.checked;msg('Bitte warten …','note');const b=f.querySelector('button[type=submit]');b.disabled=true;
   try{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});return await r.json()}catch(e){return{reason:'Server nicht erreichbar'}}finally{b.disabled=false}}
-$('#f-in').onsubmit=async e=>{e.preventDefault();const j=await post('/api/auth/login',e.target);if(!j.ok)return msg(j.reason||'Fehler');location.href='/'};
-$('#f-reg').onsubmit=async e=>{e.preventDefault();const j=await post('/api/auth/register',e.target);if(!j.ok)return msg(j.reason||'Fehler');location.href='/'};
+/* Rücksprung nach der Anmeldung (z. B. /track#ride=…): nur eigene Seiten */
+const back=()=>{const r=new URLSearchParams(location.search).get('r')||'';return/^\/(?!\/)[\w.-]*(#[\w=&.-]*)?$/.test(r)?r:'/'};
+$('#f-in').onsubmit=async e=>{e.preventDefault();const j=await post('/api/auth/login',e.target);if(!j.ok)return msg(j.reason||'Fehler');location.href=back()};
+$('#f-reg').onsubmit=async e=>{e.preventDefault();const j=await post('/api/auth/register',e.target);if(!j.ok)return msg(j.reason||'Fehler');location.href=back()};
 $('#f-fg').onsubmit=async e=>{e.preventDefault();const j=await post('/api/auth/forgot',e.target);if(!j.ok)return msg(j.reason||'Fehler');
   msg(j.mail?'Wenn es ein Konto mit dieser Adresse gibt, ist der Link jetzt unterwegs. Schau auch im Spam-Ordner nach.':'Anfrage gespeichert. Der E-Mail-Versand ist noch nicht eingerichtet – der Betreiber sieht deine Anfrage und schickt dir den Link.','ok')};
-fetch('/api/me').then(r=>r.json()).then(j=>{if(j.auth===false)msg('Auf dieser Adresse läuft die Anmeldung über Cloudflare – hier gibt es nichts zu tun.','note');else if(j.login)location.href='/'}).catch(()=>{});
+fetch('/api/me').then(r=>r.json()).then(j=>{if(j.auth===false)msg('Auf dieser Adresse läuft die Anmeldung über Cloudflare – hier gibt es nichts zu tun.','note');else if(j.login)location.href=back()}).catch(()=>{});
 </script></body></html>

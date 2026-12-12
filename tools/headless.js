@@ -18,7 +18,7 @@ async function boot(opts) {
     set innerHTML(v) { e._html = v }, get innerHTML() { return e._html }, setAttribute() {}, getAttribute() { return null }, appendChild() {}, remove() {}, insertAdjacentHTML() {}, focus() {},
     addEventListener(t, f) { (e._h[t] = e._h[t] || []).push(f) }, querySelector(s) { return s === 'canvas' ? (e._cv = e._cv || Object.assign(El('canvas'), { getContext: () => e._ctx || (e._ctx = ctx()), width: 0, height: 0, setPointerCapture() {} })) : (e._sub = e._sub || {})[s] || (e._sub[s] = El(s)) },
     querySelectorAll() { return [] }, getBoundingClientRect: () => ({ width: 900, height: 560, left: 0, top: 0 }), after() {}, scrollIntoView() {}, closest() { return null }, offsetParent: {} }; return e }
-  const els = {}, tabs = ['region', 'wetter', 'alpen', 'annahmen'].map(t => Object.assign(El('tab'), { dataset: { tab: t } }));
+  const els = {}, tabs = ['region', 'wetter', 'alpen', 'setup'].map(t => Object.assign(El('tab'), { dataset: { tab: t } }));
   globalThis.window = globalThis;
   globalThis.document = { readyState: 'complete', body: El('body'), head: El('head'), querySelector: s => els[s] || (els[s] = El(s)), querySelectorAll: s => s === '#tabs button' ? tabs : [], createElement: t => t === 'canvas' ? Object.assign(El('c'), { getContext: () => ctx(), width: 0, height: 0 }) : El(t), addEventListener() {} };
   globalThis.requestAnimationFrame = f => setTimeout(f, 0); globalThis.matchMedia = () => ({ matches: false, addEventListener() {} }); globalThis.devicePixelRatio = 1;

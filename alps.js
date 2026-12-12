@@ -1,4 +1,4 @@
-/* Ballon-Wetter v2 – Tab Alpenüberquerung, Tab Annahmen, Start der Seite. */
+/* Ballon-Wetter v2 – Tab Alpenüberquerung, «Annahmen & Grenzen» (Abschnitt unter Einstellungen), Start der Seite. */
 (function(){
 'use strict';
 const B=window.B,MD=window.MapData,W=window.BW,clamp=B.clamp,$=s=>document.querySelector(s);
@@ -74,7 +74,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
     const step=P.step*60000,now=Date.now(),starts=[];
     for(const S of SS)for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const t=now+d*864e5,sr=B.sunTimes(t,S.lat,S.lon).rise,ss=B.sunTimes(t,45.4,S.lon>10?S.lon:8.4).set;
-      for(let s=Math.ceil(Math.max(sr,now+15*60000)/step)*step;s<=ss-P.sunBuf*60000-90*60000;s+=step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000)starts.push({t:s,ss,S})}
+      const FX=W.startFix&&W.startFix(P,d,now);for(let s=FX||Math.ceil(Math.max(sr,now+15*60000)/step)*step;FX?s===FX:s<=ss-P.sunBuf*60000-90*60000;s=FX?s+1:s+step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000&&(!FX||s>now))starts.push({t:s,ss,S})}
     starts.sort((x,y)=>x.t-y.t);
     if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');
     const res=[],POTA={};
@@ -232,10 +232,14 @@ function render(){
   const F=A.grid[A.gk],HP=ST.prof.hasle;
   if(F&&F.tv0!==Infinity){
     const t1=Math.ceil(Math.max(Date.now(),F.tv0)/3600000/3)*3*3600000,cols=[];for(let t=t1;t<=F.tv1&&cols.length<18;t+=3*3600000)cols.push({l:W.fT(t,{weekday:'short'})+' '+W.fT(t,{hour:'2-digit'}),t,sel:r&&Math.abs(t-r.t0)<5400000});
-    const ok=HP&&HP.t,ix=t=>clamp(Math.round((t-HP.t[0])/3600000),0,HP.t.length-1),g=k=>t=>ok&&HP.h[k]&&t<=HP.t[HP.t.length-1]?HP.h[k][ix(t)]:null;
-    rest+='<details class="card" data-open="airA"'+(ST.open.airA?' open':'')+'><summary>Wind &amp; Wolken über Hasle bis 6000 m</summary>'+W.airTable({cols,rows:[6000,5500,5000,4500,4000,3500,3000,2500,2000,1500,1000].map(z=>({l:z+' m',z})).concat([{l:'Boden 569 m',z:580}]),
-      wind:(z,t)=>B.windF(F,HASLE.lat,HASLE.lon,z,t),cloud:ok?(z,t)=>t<=HP.t[HP.t.length-1]?B.cloudS(HP,t,z):0:null,frz:g('freezing_level_height'),
-      top:[{l:'Nullgradgrenze',fn:g('freezing_level_height'),fmt:v=>Math.round(v/10)*10+' m'},{l:'Wolken hoch',fn:g('cloud_cover_high')},{l:'Wolken mittel',fn:g('cloud_cover_mid')},{l:'Wolken tief',fn:g('cloud_cover_low')}]})+'</details>';
+    /* gilt für den Startplatz der gewählten Fahrt (sonst den ersten gewählten Startplatz); nur über Hasle gibt es zusätzlich das Punktprofil */
+    const S=(r&&r.site)||allS().find(x=>(P.sites||[]).includes(x.id))||{n:'Hasle',lat:HASLE.lat,lon:HASLE.lon,elev0:569},isH=B.dist(S.lat,S.lon,HASLE.lat,HASLE.lon)<3;
+    const el=Math.round(isH?569:(S.elev0!=null?S.elev0:(B.elev(S.lat,S.lon,false)||500))),ok=isH&&HP&&HP.t,ix=t=>clamp(Math.round((t-HP.t[0])/3600000),0,HP.t.length-1),g=k=>t=>ok&&HP.h[k]&&t<=HP.t[HP.t.length-1]?HP.h[k][ix(t)]:null;
+    const frzF=F.tt?t=>{let p=null;for(let z=el;z<=6500;z+=100){const T=B.tempF(F,S.lat,S.lon,z,t);if(T==null||T!==T)continue;if(T<=0)return p==null?z:Math.round(p.z+(z-p.z)*p.T/(p.T-T));p={z,T}}return null}:null;
+    const frz=ok?g('freezing_level_height'):frzF,nm=String(S.n||'Startplatz').split(' (')[0];
+    rest+='<details class="card" data-open="airA"'+(ST.open.airA?' open':'')+'><summary>Wind &amp; Wolken über '+esc(nm)+' bis 6000 m</summary>'+W.airTable({cols,rows:[6000,5500,5000,4500,4000,3500,3000,2500,2000,1500,1000].filter(z=>z>=el+150).map(z=>({l:z+' m',z})).concat([{l:'Boden '+el+' m',z:el+10}]),
+      wind:(z,t)=>B.windF(F,S.lat,S.lon,z,t),cloud:ok?(z,t)=>t<=HP.t[HP.t.length-1]?B.cloudS(HP,t,z):0:F.cl?(z,t)=>B.cloudF(F,S.lat,S.lon,z,t):null,frz,
+      top:ok?[{l:'Nullgradgrenze',fn:g('freezing_level_height'),fmt:v=>Math.round(v/10)*10+' m'},{l:'Wolken hoch',fn:g('cloud_cover_high')},{l:'Wolken mittel',fn:g('cloud_cover_mid')},{l:'Wolken tief',fn:g('cloud_cover_low')}]:frz?[{l:'Nullgradgrenze',fn:frz,fmt:v=>Math.round(v/10)*10+' m'}]:[]})+'</details>';
   }
   const air=ST.air,cnt={};if(air)air.zones.forEach(z=>cnt[z.k]=(cnt[z.k]||0)+1);
   rest+='<details class="card" data-open="cat"'+(ST.open.cat?' open':'')+'><summary>Lufträume in der Berechnung</summary>'+(air?'<div class="note">openAIP, Stand '+esc(air.stand)+'.</div><div class="tw"><table><tr><th>Kategorie</th><th>Zonen</th><th>Wirkung</th></tr>'+
@@ -292,12 +296,14 @@ function renderInfo(){
 
 /* ---------- Start ---------- */
 let BOOTED=false,CUR='region';
-function showTab(id){
-  if(!['region','wetter','alpen','weit','eco','gas','nach','lift','setup','annahmen','log'].includes(id))id='region';CUR=id;
+/* «Annahmen & Grenzen» und «Log» stehen als aufklappbare Abschnitte unter Einstellungen: alte Sprünge (#annahmen, #log) öffnen dort */
+function openSet(id){const d=$('#'+(id==='log'?'set-log':'annahmen'));if(!d||d.hidden)return;d.open=true;if(id==='log'&&window.BWLOG)window.BWLOG.render();setTimeout(()=>{try{d.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}},80)}
+function showTab(id){let sub=null;if(id==='annahmen'||id==='log'){sub=id;id='setup'}
+  if(!['region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'].includes(id))id='region';CUR=id;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
-  ['region','wetter','alpen','weit','eco','gas','nach','lift','setup','annahmen','log'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
+  ['region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
   if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA){W.mapA.resize();if(window.BWSYN)window.BWSYN.render()}if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='nach'&&W.mapN){W.mapN.resize();window.BWN&&window.BWN.render()}if(id==='eco'&&W.mapE){W.mapE.resize();window.BWE&&window.BWE.render()}if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
-  if(id==='log'&&window.BWLOG)window.BWLOG.render();if(id==='wetter'&&window.BWX)window.BWX.render();
+  if(sub)openSet(sub);if(id==='live'&&window.BWLV)window.BWLV.show();if(id==='wetter'&&window.BWX)window.BWX.render();
   if(BOOTED)tabLoad(id);
 }
 async function getJSON(f){const r=await fetch(f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()}

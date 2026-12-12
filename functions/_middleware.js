@@ -3,7 +3,10 @@
    Aktiv: Seite und Schnittstellen brauchen eine gültige Sitzung. Die E-Mail aus der Sitzung wird als cf-access-authenticated-user-email
    an die übrigen Funktionen weitergegeben; ein vom Browser oder von Access mitgeschickter Kopf gleichen Namens wird vorher entfernt. */
 import { session, J, isAdmin, enabled, DB, accessEmail } from '../lib/auth.js';
-const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/remind)$/;
+/* track/ingest: Geräte senden mit Geräte-Token ohne Sitzung – der Endpunkt prüft selbst (Token oder Sitzung).
+   track/view: Ansichts-Link einer einzelnen Fahrt ohne Konto – nur mit gültigem Schlüssel, liefert nur Spur und Bordwerte dieser Fahrt.
+   Die Ansichtsseite track.html und ihre Skripte, Stile und Kartendaten sind statische Dateien und laufen laut _routes.json gar nicht durch diesen Türsteher. */
+const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/remind|track\/ingest|track\/view)$/;
 export async function onRequest({ request, env, next }) {
   if (!enabled(env, request.url)) {
     /* Hauptseite (Cloudflare Access): liegt ein geprüfter Access-Nachweis vor, gilt dessen E-Mail – auch wenn Access den E-Mail-Kopf nicht mitschickt. */

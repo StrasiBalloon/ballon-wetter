@@ -3,10 +3,10 @@
 (function(){
 'use strict';
 if(typeof fetch!=='function'||typeof document==='undefined'||!document.querySelector||location.protocol==='file:')return;
-const $=s=>document.querySelector(s),NAMES={std:'Standard',pro:'Pro',full:'Vollversion'},TABS={std:['region','lift','setup','annahmen'],pro:['region','lift','setup','annahmen','wetter','weit','nach'],full:null};
+const $=s=>document.querySelector(s),NAMES={std:'Standard',pro:'Pro',full:'Vollversion'},TABS={std:['region','lift','setup'],pro:['region','lift','setup','wetter','weit','nach'],full:null};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let ME=null,view=null;
-const plan=()=>ME.admin&&view?view:ME.plan,allowed=t=>{const a=TABS[plan()];return !a||a.includes(t)||(ME.admin&&t==='log')};
+const plan=()=>ME.admin&&view?view:ME.plan,allowed=t=>{if(t==='live')return!!ME.track;const a=TABS[plan()];return !a||a.includes(t)};
 function need(t){return TABS.pro.includes(t)?'pro':'full'}
 function gate(){const nav=$('#tabs');if(!nav)return;let on=null;
   nav.querySelectorAll('button[data-tab]').forEach(b=>{const ok=allowed(b.dataset.tab);b.classList.toggle('locked',!ok);b.setAttribute('aria-disabled',ok?'false':'true');if(b.classList.contains('on'))on=b});
@@ -28,7 +28,7 @@ function hdr(){const el=$('#acct');if(!el)return;const soon=!ME.admin&&!ME.team&
   /* Benutzer-Icon: ein Klick öffnet das Menü mit allen Konto-Punkten */
   el.innerHTML='<button type="button" class="acct-ic" id="acct-ic" aria-haspopup="true" aria-expanded="false" title="Konto"><span class="acct-av">'+ini+'</span><svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button><div class="acct-menu" id="acct-menu" hidden><div class="acct-hd"><span class="acct-av">'+ini+'</span><div><b data-noi18n>'+esc(nm)+'</b><span class="pl">'+(ME.admin?'Admin':ME.team?'Team':ME.trial?'Testphase: noch '+left+(left===1?' Tag':' Tage'):NAMES[ME.plan])+'</span></div></div>'+
     (ME.admin?'<select id="acct-view" title="Ansicht testen"><option value="">Ansicht: alles</option><option value="pro">Ansicht: Pro</option><option value="std">Ansicht: Standard</option></select><a href="admin.html">Verwaltung</a>':ME.team?'':(ME.teamWait?'<button type="button" id="acct-tc" title="Deine Adresse gehört zu einer Team-Domain. Öffne den Link aus der E-Mail – oder lass sie dir nochmals schicken.">Team: E-Mail bestätigen</button>':'')+'<a href="abo.html">'+(ME.trial?'Tarif wählen':soon?'Verlängern':'Tarif')+'</a>')+
-    '<a href="profil.html">Mein Profil</a><button type="button" data-tour="start">Erste Fahrt (Einführung)</button><button type="button" data-tour="">Tutorial zu diesem Reiter</button><a href="hilfe.html">Anleitung</a>'+(ME.feat?'<a href="fahrten.html">Meine Fahrten</a><button type="button" data-bug="1">Problem melden</button>':'')+'<button type="button" id="acct-out">Abmelden</button></div>';el.hidden=false;
+    '<a href="profil.html">Mein Profil</a><button type="button" data-tour="start">Erste Fahrt (Einführung)</button><button type="button" data-tour="">Tutorial zu diesem Reiter</button><a href="hilfe.html">Anleitung</a>'+(ME.feat?(ME.track?'<a href="track.html">Fahrt verfolgen</a>':'')+'<a href="fahrten.html">Meine Fahrten</a><button type="button" data-bug="1">Problem melden</button>':'')+'<button type="button" id="acct-out">Abmelden</button></div>';el.hidden=false;
   const ic=$('#acct-ic'),mn=$('#acct-menu'),tg=o=>{mn.hidden=!o;ic.setAttribute('aria-expanded',o?'true':'false');if(o)placeMenu(ic,mn)};ic.onclick=e=>{e.stopPropagation();tg(mn.hidden)};
   mn.addEventListener('click',e=>{const t=e.target;if(t&&t.closest&&t.closest('a,button'))setTimeout(()=>tg(false),0)});
   if(!hdr.doc){hdr.doc=1;document.addEventListener('click',e=>{const m=$('#acct-menu');if(m&&!m.hidden&&!(e.target.closest&&e.target.closest('#acct')))m.hidden=true;const i=$('#acct-ic');if(i&&m&&m.hidden)i.setAttribute('aria-expanded','false')});document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('#acct-menu');if(m)m.hidden=true}});const shut=()=>{const m=$('#acct-menu');if(m&&!m.hidden){m.hidden=true;const i=$('#acct-ic');if(i)i.setAttribute('aria-expanded','false')}};window.addEventListener('resize',shut);window.addEventListener('scroll',shut,{passive:true})}

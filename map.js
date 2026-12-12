@@ -82,7 +82,7 @@ function tileImg(url){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:fals
   t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;tOk++;MD.redraw()};
   t.img.onerror=()=>{t.bad=true;tFail++;if(tFail>=8&&tOk===0&&MD.base!=='vec'){MD.base='vec';MD.tileErr='Kartenkacheln sind hier nicht erreichbar (z. B. in der Claude-Vorschau gesperrt) – Vektorkarte aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}};
   t.img.src=url;return t}
-MD.setBase=b=>{if(!TILE[b])return;MD.base=b;MD.tileErr='';tFail=0;try{localStorage.setItem('bwBase',b)}catch(e){}MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()};
+MD.setTiles=b=>{if(!TILE[b])return;MD.base=b;MD.tileErr='';tFail=0;try{localStorage.setItem('bwBase',b)}catch(e){}MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()};
 MD.TILE=TILE;
 const LAYERS=[
  ['range',0,'fill','rgba(140,120,70,.09)','rgba(200,170,120,.08)'],['urban',0,'fill','rgba(200,125,115,.30)'],['resid',1500,'fill','rgba(205,170,160,.45)'],['forest',1500,'fill','rgba(96,150,84,.38)'],['glacier',0,'fill','rgba(235,245,255,.75)'],
@@ -113,7 +113,7 @@ class VMap{
     this.opt=opt||{};this.host=host;host.classList.add('vmap');
     host.innerHTML='<canvas></canvas><div class="vm-ctl"><button data-lay="1" class="vm-layb" title="Ebenen ein- und ausblenden" aria-label="Ebenen" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z" fill="currentColor" opacity=".85"/><path d="m2 12 10 5 10-5M2 16l10 5 10-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button data-z="i" title="Hineinzoomen" aria-label="Hineinzoomen">+</button><button data-z="o" title="Herauszoomen" aria-label="Herauszoomen">−</button><button data-z="r" title="Auf Inhalt zurücksetzen" aria-label="Zurücksetzen">⟲</button></div><div class="vm-stat"></div><div class="vm-hint" hidden></div><div class="vm-tip" hidden></div><select class="vm-base" title="Grundkarte" aria-label="Grundkarte">'+Object.keys(TILE).map(k=>'<option value="'+k+'">'+TILE[k].n+'</option>').join('')+'</select><div class="vm-terr" hidden></div><div class="vm-att"><span class="vm-tatt"></span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · <a href="#" class="vm-srcl">Quellen</a><span class="vm-srcx" hidden><br>© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)</span></div>';
     {const a=host.querySelector('.vm-srcl');if(a)a.onclick=e=>{e.preventDefault();e.stopPropagation();const x=host.querySelector('.vm-srcx');x.hidden=!x.hidden;a.textContent=x.hidden?'Quellen':'schliessen'}}
-    {const sb=host.querySelector('.vm-base');if(sb){sb.value=MD.base;sb.onchange=()=>MD.setBase(sb.value);for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])sb.addEventListener(ev,e=>e.stopPropagation())}}
+    {const sb=host.querySelector('.vm-base');if(sb){sb.value=MD.base;sb.onchange=()=>MD.setTiles(sb.value);for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])sb.addEventListener(ev,e=>e.stopPropagation())}}
     this._extra=[];if(typeof host.appendChild==='function'&&host.querySelector('.vm-layb')){const pn=document.createElement('div');pn.className='vm-lay';pn.hidden=true;host.appendChild(pn);this._lay=pn;const lb=host.querySelector('.vm-layb');
       for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])pn.addEventListener(ev,e=>e.stopPropagation());
       lb.addEventListener('pointerdown',e=>e.stopPropagation());lb.onclick=e=>{e.preventDefault();e.stopPropagation();pn.hidden=!pn.hidden;lb.setAttribute('aria-expanded',pn.hidden?'false':'true');if(!pn.hidden)this._layUi()};
@@ -192,7 +192,7 @@ class VMap{
     cv.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')return;this.active=true;this.host.classList.add('vm-active');pts.set(e.pointerId,pos(e));try{cv.setPointerCapture(e.pointerId)}catch(_){}
       if(pts.size===1&&this.onRouteGrab&&!this._grab){const p0=pos(e),h0=this._hitAt(p0[0],p0[1]),g0=h0&&h0.k==='pt'?this._tryGrab(h0):null;if(g0){this._grab={g:g0,y0:e.clientY};drag=null;moved=99;return}}
       if(pts.size===1){drag={p:pos(e),c:Object.assign({},this.c)};moved=0}else if(pts.size===2){const a=[...pts.values()];pinch=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);drag=null;moved=99}});
-    cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)&&e.pointerType!=='touch'&&!this.pin){const p=pos(e);this._showTip(this._hitAt(p[0],p[1]),p,false)}});
+    cv.addEventListener('pointermove',e=>{if(!pts.has(e.pointerId)&&e.pointerType!=='touch'&&!this.pin&&!this._grab&&!this._tg){const p=pos(e);this._showTip(this._hitAt(p[0],p[1]),p,false)}});
     cv.addEventListener('pointerleave',()=>{if(!this.pin)this.tip.hidden=true});
     this.tip.addEventListener('click',e=>{if(e.target.closest('[data-x]')){this.pin=null;this.tip.hidden=true}});
     cv.addEventListener('pointermove',e=>{if(this._grab){this._grab.g.move(e.clientY-this._grab.y0);return}if(e.pointerType==='touch'||!pts.has(e.pointerId))return;const p=pos(e);pts.set(e.pointerId,p);
@@ -375,6 +375,7 @@ class VMap{
         if(s>=700)labs.push({t:Math.round(w)+(g!=null?'|'+Math.round(g):'')+(s>=2500?' '+st.name:''),x:x+9,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}}
     for(const m of this.ov.marks||[]){if(m.kind==='hl'?!WX:!LON('mark'))continue;const x=this.X(m.lon),y=this.Y(m.lat);
       if(m.kind==='hl'){const c=m.hl==='H'?'#1f5fbf':'#c0392b';cx.font='800 26px system-ui,sans-serif';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle=dk?'rgba(0,0,0,.75)':'rgba(255,255,255,.9)';cx.strokeText(m.hl,x,y+9);cx.fillStyle=c;cx.fillText(m.hl,x,y+9);cx.font='700 12px system-ui,sans-serif';cx.strokeText(m.label,x,y+24);cx.fillText(m.label,x,y+24);cx.textAlign='left';continue}
+      if((m.kind==='hot'||m.kind==='gas')&&balloonDraw(cx,x,y,m.kind,m.color)){labs.push({t:m.label,x:x+15,y:y-14,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true});continue}
       cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
       labs.push({t:m.label,x:x+11,y:y+4,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true})}
     if(this.mark){const x=this.X(this.mark.lon),y=this.Y(this.mark.lat);cx.strokeStyle=dk?'#fff':'#000';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-7,y);cx.lineTo(x+7,y);cx.moveTo(x,y-7);cx.lineTo(x,y+7);cx.stroke()}
@@ -403,11 +404,9 @@ class VMap{
     cx.fillStyle=dk?'#fff':'#111';cx.font='11px system-ui,sans-serif';cx.fillText(sb<1?(sb*1000)+' m':sb+' km',bx+3,by-4);
     cx.beginPath();cx.moveTo(W-22,54);cx.lineTo(W-16,72);cx.lineTo(W-28,72);cx.closePath();cx.fill();cx.fillText('N',W-26,84);
     /* Höhenanzeige beim Anfassen des Fahrwegs: grüner Korridor (Mindest- bis Höchsthöhe), gelber Punkt = gewählte Höhe, 12 m je Pixel */
-    if(this.gauge){const g=this.gauge,px=this.X(g.lon)+28,py=this.Y(g.lat),f=a=>py-(a-g.a0)/12,txt=(t,x,y)=>{cx.lineWidth=3;cx.strokeStyle='#fff';cx.strokeText(t,x,y);cx.fillStyle='#111';cx.fillText(t,x,y)};
-      cx.save();cx.fillStyle='rgba(24,134,75,.28)';cx.strokeStyle='#18864b';cx.lineWidth=2;cx.fillRect(px-8,f(g.hi),16,Math.max(2,f(g.lo)-f(g.hi)));cx.strokeRect(px-8,f(g.hi),16,Math.max(2,f(g.lo)-f(g.hi)));
-      cx.strokeStyle='#18864b';cx.setLineDash([4,3]);cx.beginPath();cx.moveTo(this.X(g.lon),py);cx.lineTo(px-8,py);cx.stroke();cx.setLineDash([]);
-      cx.font='bold 12px system-ui,sans-serif';txt(Math.round(g.hi)+' m',px+14,f(g.hi)+4);txt(Math.round(g.lo)+' m',px+14,f(g.lo)+4);
-      cx.fillStyle='#ffd23f';cx.strokeStyle='#1b2733';cx.lineWidth=2;cx.beginPath();cx.arc(px,f(g.cur),8,0,7);cx.fill();cx.stroke();txt('Korridor · jetzt '+Math.round(g.cur)+' m',px+14,f(g.cur)+4);cx.restore()}
+    /* Steuerbereich beim Ziehen: nur die Grenzen als Zahlen am Punkt, kein Balken und kein Mouseover */
+    if(this.gauge){const g=this.gauge,px=this.X(g.lon),py=this.Y(g.lat);cx.save();cx.font='bold 13px system-ui,sans-serif';cx.lineWidth=4;cx.strokeStyle='#fff';cx.fillStyle='#0e6b3a';
+      const lab=(t,y)=>{cx.strokeText(t,px+12,y);cx.fillText(t,px+12,y)};lab('max '+Math.round(g.hi)+' m',py-14);lab('min '+Math.round(g.lo)+' m',py+22);cx.restore()}
   }
   _grid(v,dk){
     const cx=this.cx,span=v.maxLon-v.minLon,st=[5,2,1,0.5,0.2,0.1,0.05,0.02,0.01,0.005].find(x=>span/x>=3)||0.005,dg=st<0.01?3:st<0.1?2:st<1?1:0;
@@ -423,5 +422,22 @@ function boundsOf(pts,minHalf,pad){let a=90,b=-90,c=180,d=-180;for(const p of pt
 MD.setLand=function(j){try{const ny=j.ny,nx=j.nx,y0=my(j.lat0),y1=my(j.lat0+ny*j.d),H=Math.round(ny*1.4),cv=document.createElement('canvas');cv.width=nx;cv.height=H;const c=cv.getContext('2d'),img=c.createImageData(nx,H),rows=window.FAR&&window.FAR.LAND.rows;if(!rows)return;
   for(let y=0;y<H;y++){const lat=imy(y1-(y+0.5)*(y1-y0)/H),r=Math.floor((lat-j.lat0)/j.d);if(r<0||r>=ny)continue;const row=rows[r];for(let x=0;x<nx;x++)if(!row[x]){const o=(y*nx+x)*4;img.data[o]=150;img.data[o+1]=190;img.data[o+2]=225;img.data[o+3]=255}}
   c.putImageData(img,0,0);MD.landImg={cv,lon0:j.lon0,lon1:j.lon0+nx*j.d,y0,y1};MD.redraw()}catch(e){}};
+/* Live-Position als kleines Ballonsymbol im Blaser-Look (eigene Zeichnung): Hülle mit blauen (#008bd2) und weissen Bahnen, Rand Marine (#003a75),
+   Korb/Gondel dunkel. Heissluft = Tropfenhülle mit Korb, Gas = Kugelhülle mit Netz und Gondel. Die Pilotenfarbe färbt NIE die Hülle, nur den Punkt
+   an der Spitze (Position) – so bleiben mehrere Piloten unterscheidbar. Box 36×41, die Spitze (18,40) liegt auf der Position. */
+const BALLOON={hot:{env:'M18 2C27 2 32 9 32 16C32 23 26 27 22 31H14C10 27 4 23 4 16C4 9 9 2 18 2Z',rope:'M14 31L15 34M22 31L21 34',bask:'M14.5 34H21.5V38H14.5Z'},
+  gas:{env:'M18 2A13 13 0 1 1 17.99 2Z',rope:'M8 24L15.5 33M28 24L20.5 33M18 28V33',bask:'M14.5 33H21.5V37H14.5Z'}};
+const BSTRIPE=[[7.5,4],[15,6],[24.5,4]],BCOL={blue:'#008bd2',navy:'#003a75',white:'#ffffff',bask:'#2b2f36'};
+function balloonSvg(type,px,col){const t=type==='gas'?'gas':'hot',b=BALLOON[t],h=px||34,id='bmc-'+t;return'<svg class="bm-balloon bm-'+t+'" viewBox="0 0 36 42" width="'+Math.round(h*36/42)+'" height="'+h+'" aria-label="'+(t==='gas'?'Gasballon':'Heissluftballon')+'"><defs><clipPath id="'+id+'"><path d="'+b.env+'"/></clipPath></defs>'+
+  '<g stroke="#fff" stroke-width="3.2" fill="none" stroke-linejoin="round"><path d="'+b.env+'"/><path d="'+b.bask+'"/></g><path d="'+b.env+'" fill="'+BCOL.blue+'"/><g clip-path="url(#'+id+')" fill="'+BCOL.white+'">'+BSTRIPE.map(q=>'<rect x="'+q[0]+'" y="0" width="'+q[1]+'" height="34"/>').join('')+'</g>'+
+  '<path d="'+b.env+'" fill="none" stroke="'+BCOL.navy+'" stroke-width="1.1"/><path d="'+b.rope+'" stroke="'+BCOL.navy+'" stroke-width="1"/><path d="'+b.bask+'" fill="'+BCOL.bask+'" stroke="#111" stroke-width=".6"/>'+
+  '<circle cx="18" cy="39.6" r="2.4" fill="'+(col||BCOL.navy)+'" stroke="#fff" stroke-width="1.2"/></svg>'}
+function balloonDraw(cx,x,y,type,col){if(typeof Path2D!=='function')return false;const t=type==='gas'?'gas':'hot',b=BALLOON[t],sc=0.85;MD.balloonN=(MD.balloonN||0)+1;MD.balloonLast=t;
+  cx.save();cx.translate(x-18*sc,y-39.6*sc);cx.scale(sc,sc);const E=new Path2D(b.env),K=new Path2D(b.bask);cx.lineJoin='round';
+  cx.strokeStyle='rgba(255,255,255,.95)';cx.lineWidth=3.2;cx.stroke(E);cx.stroke(K);cx.fillStyle=BCOL.blue;cx.fill(E);
+  cx.save();cx.clip(E);cx.fillStyle=BCOL.white;for(const q of BSTRIPE)cx.fillRect(q[0],0,q[1],34);cx.restore();
+  cx.strokeStyle=BCOL.navy;cx.lineWidth=1.1;cx.stroke(E);cx.lineWidth=1;cx.stroke(new Path2D(b.rope));cx.fillStyle=BCOL.bask;cx.fill(K);
+  cx.beginPath();cx.arc(18,39.6,2.4,0,7);cx.fillStyle=col||BCOL.navy;cx.fill();cx.strokeStyle='#fff';cx.lineWidth=1.2;cx.stroke();cx.restore();MD.balloonCol=col||null;return true}
+MD.balloonSvg=balloonSvg;MD.balloonDraw=balloonDraw;MD.BALLOON=BALLOON;MD.BCOL=BCOL;
 window.VMap=VMap;window.MapData=MD;window.boundsOf=boundsOf;window.inCH=inCH;
 })();

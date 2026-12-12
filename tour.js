@@ -22,7 +22,8 @@ const T={
     {t:'Geschafft!',x:'Das war deine erste Fahrt. Für längere Fahrten gibt es die Reiter Weitfahrt, Alpenüberquerung, Eco Flight und Gasballon – dort kannst du eine Fahrt auch «beobachten» lassen. Jeder Reiter hat oben ein «?» mit seiner eigenen Tour.'}],
   app:[
     {t:'Willkommen bei Balloon Manager',x:'Diese kurze Tour zeigt dir, wo du was findest. Du kannst sie jederzeit über das «?» oben in jedem Reiter oder über «Tutorial» im Benutzer-Menü wieder starten.'},
-    {s:'#tabs',t:'Reiter',x:'Jeder Reiter ist ein Werkzeug: Region (Fahrt am Startplatz), Wetterkarte, Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon, Nachrechnen, Tragkraft und Einstellungen. Ein Schloss heisst: im Tarif nicht enthalten.'},
+    {s:'#tabs',t:'Reiter',x:'Jeder Reiter ist ein Werkzeug: Region (Fahrt am Startplatz), Wetterkarte, Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon, Nachrechnen, Tragkraft und Einstellungen (mit «Annahmen & Grenzen»). Ein Schloss heisst: im Tarif nicht enthalten.'},
+    {s:'section:not([hidden]) .psteps',t:'Schritte im Kopf',x:'Jeder Reiter zeigt oben seine Schritte. Ein Tipp auf einen Schritt springt direkt zum Abschnitt.'},
     {s:'#net',t:'Ladebalken',x:'Hier fährt ein Ballon, solange Daten geladen oder Fahrten gerechnet werden. Ist er am Ziel, ist alles da.'},
     {s:'#acct',t:'Dein Konto',x:'Über dein Icon erreichst du Profil, Meine Fahrten, Problem melden und Abmelden. Im Profil schaltest du auch die E-Mail-Benachrichtigungen ein oder aus.'},
     {s:'#lang',t:'Sprache',x:'Die App spricht Deutsch, Englisch und weitere Sprachen. «Auto» nimmt die Sprache deines Geräts.'},
@@ -36,24 +37,26 @@ const T={
     {s:'#r-map',t:'3 · Karte',x:'Ziehen verschiebt, + / − zoomt. Fährst du über einen Fahrweg, siehst du Zeit und Höhe; ein Klick hält den Punkt fest und zeigt Lufträume und Gelände.'},
     {s:'#r-atm',t:'Thermik & Gewitter',x:'Wann beginnt die Thermik? Bis dann muss eine Morgenfahrt fertig sein. Dazu Gewitterwahrscheinlichkeit, Quellwolken und Nullgradgrenze (meteoblue).'}],
   wetter:[
-    {t:'Wetterkarte',x:'Grosswetterlage und Wind in vier Höhen, 72 Stunden zum Abspielen. Startet mit rund 200 km um deinen Startplatz.'},
+    {t:'Wetterkarte',x:'Wind in Bewegung vom Boden bis FL200, Isobaren, Wolken und Regen – 72 Stunden zum Abspielen, mit mehreren Wettermodellen. Startet mit rund 200 km um deinen Startplatz.'},
+    {s:'#x-model',t:'Modell',x:'Auto nimmt je Ort das beste Modell. Gelistet sind nur Modelle, die den ganzen Ausschnitt abdecken (ICON-D2, AROME, ICON-EU, ECMWF, GFS …). Unten links auf der Karte steht, welches Modell und welcher Lauf gerade gilt.'},
+    {s:'#x-lev',t:'Höhe',x:'GND bis FL200 in 1000-ft-Schritten: mit − und + oder direkt wählen. Bis 6000 ft Höhe über Meer, ab 7000 ft Flugfläche. «＋ vergleichen» behält bis zu drei Höhen für die Werte am Punkt. Mit einer eingeblendeten Fahrt folgt die Höhe der Fahrhöhe.'},
+    {s:'#x-route',t:'Fahrt einblenden',x:'Eine gerechnete Fahrt oder eine aus «Meine Fahrten» (Archiv, beobachtet, eigene Live-Spur). Der Ballon läuft mit der Zeit mit. Liegt die Fahrt ausserhalb der 72 h, siehst du nur die Linie.'},
+    {s:'.wxlay2',t:'Ebenen',x:'Strömung, Windpfeile, Böen, Isobaren, Wolken nach Stockwerk, Regen, Radar, Nebel, Gewitter, Temperatur. Kombinierbar: eine Farbfläche (gestrichelter Rand) plus beliebig Linien und Symbole; die Deckkraft stellst du mit dem Regler ein.'},
     {s:'#x-play',t:'Abspielen',x:'Lässt die Stunden laufen. Mit «◀ 1 h» und «1 h ▶» gehst du schrittweise, der Schieber darunter springt direkt zu einer Stunde.'},
-    {s:'#x-lev',t:'Höhe',x:'Boden, 1500 m, 3000 m oder 5500 m. Mit einer eingeblendeten Fahrt folgt die Höhe automatisch der Fahrhöhe.'},
-    {s:'#x-map .vm-layb',t:'Ebenen',x:'Windpfeile, Böen, Isobaren, Wolken nach Stockwerk, Regen, Radar – alles einzeln ein- und ausschaltbar. Jede Ebene ist kurz erklärt.'},
-    {s:'#x-map',t:'Punkt antippen',x:'Ein Klick in die Karte zeigt die Werte an diesem Ort für die gewählte Stunde. Die Fähnchen sind Messstationen mit dem Wind von jetzt.'},
+    {s:'#x-map',t:'Werte am Punkt',x:'Maus über die Karte, am Handy antippen: Wind in den gewählten Höhen in km/h und kt, Richtung in Grad und Himmelsrichtung, Böen am Boden, dazu Stunde und Modell.'},
     {s:'#r-stn',t:'Messwerte jetzt',x:'Gemessener Wind der Stationen um deinen Startplatz – der Abgleich zwischen Prognose und Wirklichkeit vor dem Start. Ampel nach deinen Grenzwerten.'}],
   alpen:[
     {t:'Alpenüberquerung',x:'Sucht Tage und Startzeiten, an denen ein Heissluftballon über die Alpen kommt – mit Fahrhöhe, Sauerstoff, Lufträumen und Landung im Süden.'},
     {s:'#a-head',t:'1 · Einstellungen',x:'Startplätze, Zeitraum, maximale Höhe und Ballon. Mailänder Lufträume und Sperrgebiete werden automatisch gemieden.'},
     {s:'#a-run',t:'2 · Rechnen',x:'Startet die Suche. Der Ladebalken oben zeigt den Fortschritt.'},
     {s:'#a-mapcard',t:'3 · Ergebnis auf der Karte',x:'Die beste Fahrt ist hervorgehoben. Tippe eine Zeile in der Liste an, um eine andere Fahrt zu sehen. Geht es knapp über die Berge oder gar nicht, zeigt die App eine Alternative mit grösserer Maximalhöhe (violett gestrichelt).'},
-    {s:'#a-detail',t:'4 · Details und Beobachten',x:'ein Vertikalprofil zum Ansehen und Anpassen der Fahrt (Höhe und Dauer mit Reglern, Fahrthöhen je 15 min im Profil ziehen, mehrere Abschnitte waagrecht markieren und gemeinsam verschieben, den Fahrweg anfassen (im Profil oder direkt auf der Karte, dort als grüner Bahnenfächer vom tiefsten bis zum höchsten fahrbaren Fall mit Höhenanzeige): ab dort erscheint ein Korridor und die Höhe des Rests wird beim Ziehen gemeinsam verschoben, die Bahn wird neu gerechnet), Steuerplan, Wetter unterwegs, METAR/TAF der Flugplätze, Fahrtbriefing als PDF – und «Fahrt beobachten»: alle 12 Stunden neu gerechnet, E-Mail bei Änderungen.'}],
+    {s:'#a-detail',t:'4 · Details und Beobachten',x:'ein Vertikalprofil zum Ansehen und Anpassen der Fahrt (Höhe und Dauer mit Reglern, Fahrthöhen je 15 min im Profil ziehen, mehrere Abschnitte waagrecht markieren und gemeinsam verschieben, den Fahrweg anfassen (im Profil oder direkt auf der Karte, dort als grüner Bahnenfächer vom tiefsten bis zum höchsten fahrbaren Fall, daran die Grenzen «max» und «min»): ab dort erscheint ein Korridor und die Höhe des Rests wird beim Ziehen gemeinsam verschoben, die Bahn wird neu gerechnet), Steuerplan, Wetter unterwegs, METAR/TAF der Flugplätze, Fahrtbriefing als PDF – und «Fahrt beobachten»: alle 12 Stunden neu gerechnet, E-Mail bei Änderungen. Reihenfolge: zuerst Wetter und Rechnung, am Schluss die Lufträume. Das Strasi-Modell rechnet immer mit: derselbe Steuerplan im Mischfeld aus ICON, ECMWF und GFS, gewichtet nach den Messstationen am Startort, dazu der Vergleich mit den einzelnen Modellen (gestrichelt auf der Karte).'}],
   weit:[
     {t:'Weitfahrt',x:'Weit- und Nachtfahrten mit dem Heissluftballon: so weit wie möglich mit dem Gas an Bord, Landung vor Sonnenuntergang oder an der Küste mit Abstand.'},
     {s:'#w-head',t:'1 · Einstellungen',x:'Startplatz, Tag, Ballon und Flaschen, maximale Höhe.'},
     {s:'#w-run',t:'2 · Rechnen',x:'Rechnet viele Startzeiten und Höhenstrategien durch und sortiert nach Strecke.'},
     {s:'#w-map',t:'3 · Karte',x:'Die gewählte Fahrt mit Steuerplan: wann auf welche Höhe, um die Richtung zu treffen.'},
-    {s:'#w-detail',t:'4 · Details',x:'Vertikalprofil mit Anpassen (Höhe und Dauer ändern, Bahn neu rechnen), Gasverbrauch, Lufträume, METAR/TAF und «Fahrt beobachten».'},
+    {s:'#w-detail',t:'4 · Details',x:'Vertikalprofil mit Anpassen (Höhe und Dauer ändern, Bahn neu rechnen), Gasverbrauch, Lufträume, METAR/TAF und «Fahrt beobachten». Reihenfolge: zuerst Wetter und Rechnung, am Schluss die Lufträume. Das Strasi-Modell rechnet immer mit: derselbe Steuerplan im Mischfeld aus ICON, ECMWF und GFS, gewichtet nach den Messstationen am Startort, dazu der Vergleich mit den einzelnen Modellen (gestrichelt auf der Karte).'},
     {s:'#w-replan',t:'In der Luft neu planen',x:'Unterwegs Position, Höhe und Restgas eingeben – die Fahrt wird mit dem neusten Modelllauf ab dort weitergerechnet.'},
     {s:'#w-replan [data-cockpit]',t:'Cockpit',x:'Vollbild für die Fahrt mit dem GPS des Telefons: Höhe, Steigen, Fahrt, Kurs, Abstand zur geplanten Bahn, Aufzeichnung als GPX und der gemessene Wind gegen das Modell. «Rest der Fahrt neu rechnen» übernimmt Position, Höhe und Windkorrektur. Auch im Fahrtdetail über «Cockpit».'}],
   eco:[
@@ -61,7 +64,7 @@ const T={
     {s:'#e-head',t:'1 · Einstellungen',x:'Startort, Tage, Ballon und Brenner.'},
     {s:'#e-run',t:'2 · Rechnen',x:'Startet die Suche über die gewählten Tage.'},
     {s:'#e-map',t:'3 · Karte',x:'Die gewählte Fahrt auf der Karte.'},
-    {s:'#e-detail',t:'4 · Details',x:'Wertung, Gas, Vertikalprofil mit Anpassen (Höhe und Dauer ändern, Bahn neu rechnen) und «Fahrt beobachten».'},
+    {s:'#e-detail',t:'4 · Details',x:'Wertung, Gas, Vertikalprofil mit Anpassen (Höhe und Dauer ändern, Bahn neu rechnen) und «Fahrt beobachten». Reihenfolge: zuerst Wetter und Rechnung, am Schluss die Lufträume. Das Strasi-Modell rechnet immer mit: derselbe Steuerplan im Mischfeld aus ICON, ECMWF und GFS, gewichtet nach den Messstationen am Startort, dazu der Vergleich mit den einzelnen Modellen (gestrichelt auf der Karte).'},
     {s:'#e-replan',t:'In der Luft neu planen',x:'Unterwegs Position, Höhe und Restgas eingeben – die Eco-Fahrt wird mit dem neusten Modelllauf ab dort weitergerechnet, wieder mit möglichst wenig Gas pro Kilometer.'},
     {s:'#e-replan [data-cockpit]',t:'Cockpit',x:'Vollbild mit dem GPS des Telefons: Instrumente, Soll/Ist gegen die geplante Eco-Fahrt, Spur aufzeichnen und den gemessenen Wind je Höhenband mit dem Modell vergleichen.'}],
   gas:[
@@ -69,7 +72,7 @@ const T={
     {s:'#g-head',t:'1 · Einstellungen',x:'Startorte, Startzeiten (Sonnenuntergang, Nacht, Sonnenaufgang), Ballast und Ziel (Strecke oder Dauer).'},
     {s:'#g-run',t:'2 · Rechnen',x:'Rechnet alle Startorte und -zeiten. Beim Gasballon fährt im Ladebalken der Blaser-Gasballon.'},
     {s:'#g-map',t:'3 · Karte',x:'Gewählte Fahrt mit Steuerplan. Das Sperrgebiet Red PZ ist immer komplett zu sehen; im Ebenen-Menü der Karte kannst du es ein- und ausblenden. Unter der Karte folgt das Vertikalprofil, in dem du die Fahrt anpassen kannst.'},
-    {s:'#g-detail',t:'4 · Details und Beobachten',x:'Vertikalprofil mit Anpassen (Höhen je Abschnitt ändern, mehrere Abschnitte waagrecht markieren und gemeinsam verschieben, den Fahrweg anfassen (im Profil oder direkt auf der Karte, dort als grüner Bahnenfächer vom tiefsten bis zum höchsten fahrbaren Fall mit Höhenanzeige): ab dort erscheint ein Korridor und die Höhe des Rests wird beim Ziehen gemeinsam verschoben, Bahn neu rechnen; die Red PZ erscheint als rotes Sperrgebiet «Ground – Unlimited»), Ballast, Wetter unterwegs, METAR/TAF, Briefing und «Fahrt beobachten».'},
+    {s:'#g-detail',t:'4 · Details und Beobachten',x:'Vertikalprofil mit Anpassen (Höhen je Abschnitt ändern, mehrere Abschnitte waagrecht markieren und gemeinsam verschieben, den Fahrweg anfassen (im Profil oder direkt auf der Karte, dort als grüner Bahnenfächer vom tiefsten bis zum höchsten fahrbaren Fall, daran die Grenzen «max» und «min»): ab dort erscheint ein Korridor und die Höhe des Rests wird beim Ziehen gemeinsam verschoben, Bahn neu rechnen; die Red PZ erscheint als rotes Sperrgebiet «Ground – Unlimited»), Ballast, Wetter unterwegs, METAR/TAF, Briefing und «Fahrt beobachten». Reihenfolge: zuerst Wetter und Rechnung, am Schluss die Lufträume. Das Strasi-Modell rechnet immer mit: derselbe Steuerplan im Mischfeld aus ICON, ECMWF und GFS, gewichtet nach den Messstationen am Startort, dazu der Vergleich mit den einzelnen Modellen (gestrichelt auf der Karte).'},
     {s:'#g-replan',t:'In der Luft neu planen',x:'Position, Höhe und restlichen Ballast eingeben – Fortsetzung mit dem neusten Modelllauf.'},
     {s:'#g-replan [data-cockpit]',t:'Cockpit',x:'Vollbild mit dem GPS des Telefons: Höhe, Steigen, Fahrt, Kurs, Soll/Ist gegen den Plan und der gemessene Wind gegen das Modell – daraus eine Windkorrektur für «Rest der Fahrt neu rechnen».'}],
   nach:[
@@ -79,12 +82,20 @@ const T={
   lift:[
     {t:'Tragkraft',x:'Rechnet, wie viel dein Ballon bei Temperatur, Höhe und Hüllentemperatur tragen kann – mit Personen, Flaschen und Ausrüstung.'},
     {s:'#l-main',t:'Werte eingeben',x:'Ballon wählen, Gewichte eintragen. Die Ampel zeigt, ob das Abfluggewicht passt.'}],
+  live:[
+    {t:'Live-Cockpit – Fahrt starten, senden, verfolgen',x:'Diesen Reiter sehen nur Konten, die der Betreiber für «Fahrt verfolgen» freigeschaltet hat. Der rote Punkt blinkt, solange jemand live ist.'},
+    {s:'.lv-start',t:'1 · Live starten',x:'Ein Tipp: sobald das Handy eine GPS-Position hat, wird die Fahrt angelegt, das Cockpit öffnet sich und sendet. Mit Plan geht es im Fahrtdetail oder in «Meine Fahrten» mit «Fahrt starten». Aufzeichnung stoppen oder «Fahrt beenden» beendet beides.'},
+    {s:'#lv-frame',t:'2 · Verfolgen',x:'Je Fahrt eine Karte: grosser Status (LIVE, beendet, geplant), Pilot, Ballonsymbol und die vier wichtigsten Zahlen – in «Live jetzt», «Beendet» und «Geplant». Ein Tipp öffnet das Fenster: oben Karte mit Spur und Trajektorien, darunter Kernzahlen, Plan, Modellvergleich mit Strasi, Profile und Bordwerte.'},
+    {t:'3 · Favoriten',x:'Tippe beim Piloten auf ☆ oder suche ihn in «Favoriten». Geht er live, kommt einmal je Fahrt eine Nachricht; ein Tipp darauf öffnet seine Fahrt.'},
+    {t:'4 · Nach der Fahrt',x:'Die Fahrt liegt in deinem Fahrtenbuch (GPX/KML), wird mit der echten Spur nachgerechnet, und du bekommst eine Zusammenfassung per E-Mail. Das Strasi-Modell lernt daraus mit.'}],
   setup:[
     {t:'Einstellungen',x:'Hier legst du fest, was für dich fahrbar ist. Alle Ampeln der App richten sich danach.'},
     {s:'#s-main .card',t:'Grenzwerte',x:'Wind, Böen, Sicht, Spread und Wolken – mit Symbolen. Grün = gut, gelb = mit Vorbehalt, rot = nicht fahren.'},
-    {s:'#s-main',t:'Ballone und Quellen',x:'Deine Ballone mit Gewichten, Wettermodelle und Datenquellen.'}]
+    {s:'#s-main',t:'Ballone und Quellen',x:'Deine Ballone mit Gewichten, Wettermodelle und Datenquellen.'},
+    {s:'#annahmen',t:'Annahmen & Grenzen',x:'Aufklappen: was das Tool annimmt (Modelle, Gelände, Lufträume, Fahrphysik) und wo seine Grenzen liegen. Es ist eine Planungshilfe – die Entscheidung liegt beim Piloten.'},
+    {s:'#set-log',t:'Log (nur Admin)',x:'Aufklappen: Änderungsprotokoll der App, durchsuchbar. Nur für den Admin sichtbar.'}]
 };
-const NAME={start:'Erste Fahrt',app:'Überblick',region:'Region',wetter:'Wetterkarte',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',setup:'Einstellungen'};
+const NAME={start:'Erste Fahrt',app:'Überblick',region:'Region',wetter:'Wetterkarte',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',live:'Live-Cockpit',setup:'Einstellungen'};
 const LS={get(){try{return JSON.parse(localStorage.getItem('bwTour')||'{}')||{}}catch(e){return{}}},set(o){try{localStorage.setItem('bwTour',JSON.stringify(o))}catch(e){}}};
 const cur=()=>{const s=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);return s?s.id.slice(2):'region'};
 const vis=el=>{if(!el)return false;const r=el.getBoundingClientRect();return r.width>2&&r.height>2};

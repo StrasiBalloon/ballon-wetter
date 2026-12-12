@@ -31,6 +31,8 @@ async function nachSave(R,model){try{if(!me()||!me().feat||!R||!R.out||!R.out.le
 /* Strasi-Lernmodell: gilt für alle Rechnungen, solange keine eigene Korrektur aus dem Reiter «Nachrechnen» aktiv ist */
 const L={learn:null,on:false};
 function apply(){const x=L.learn,S=W&&W.SET;if(!x||!B||!B.CORR||!S)return;const own=S.corr&&S.corr.on;L.on=false;
+  /* gelernte Modellgewichte (aus Live-Fahrten) für das Strasi-Mischfeld */
+  if(window.Strasi){const mw=x.mw,fac=m=>m&&m.use&&S.learnOff!==true?Object.fromEntries(Object.entries(m.mods||{}).filter(e=>e[1].f!=null).map(e=>[e[0],e[1].f])):null;window.Strasi.PRIOR=fac(mw);window.Strasi.PRIOR_T=mw&&mw.byType?{hot:fac(mw.byType.hot),gas:fac(mw.byType.gas)}:null}
   if(!own&&S.learnOff!==true&&x.use&&isFinite(x.kEff)&&isFinite(x.ddEff)){B.CORR.k=x.kEff;B.CORR.dd=x.ddEff;B.CORR.on=true;L.on=true}
   const el=$('#learn-note');if(el){el.hidden=false;const pc=Math.round((x.kEff-1)*100);
     el.innerHTML='Strasi-Lernmodell: '+(x.flights||0)+' nachgerechnete Fahrten, '+(x.n||0)+' Abschnitte'+(x.use?' · Windkorrektur '+(pc>=0?'+':'')+pc+' %, '+(x.ddEff>=0?'+':'')+(+x.ddEff).toFixed(1)+'°'+(L.on?' (aktiv in allen Rechnungen)':own?' (nicht aktiv: eigene Korrektur aus «Nachrechnen» gilt)':' (ausgeschaltet)'):' · noch zu wenig Daten für eine Korrektur')+
@@ -121,7 +123,7 @@ async function tvRun(){const t=TV.t;if(!t||TV.busy)return;const A=window.BWA,S=W
   const keep={};SKEYS.forEach(k=>{keep[k]=S[k]===undefined?undefined:JSON.stringify(S[k])});
   const inPlace=(k,v)=>{if(S[k]&&typeof S[k]==='object'&&v&&typeof v==='object'){for(const q of Object.keys(S[k]))delete S[k][q];Object.assign(S[k],v)}else S[k]=v};
   TV.busy=true;TV.msg='Lade neustes Wetter und rechne neu … das dauert bis zu einer Minute.';tvDraw();let err='';
-  try{const ts=t.set||{},day={when:'day',dayOff:d,days:d+1};let res,step;
+  try{const ts=t.set||{},st=new Date(t.t0),day={when:'day',dayOff:d,days:d+1,tStart:String(st.getHours()).padStart(2,'0')+':'+String(Math.floor(st.getMinutes()/15)*15).padStart(2,'0')};let res,step;/* gleiche Startzeit wie gespeichert */
     ['th','hot','std','cloud','lift'].forEach(k=>{if(ts[k])S[k]=JSON.parse(JSON.stringify(ts[k]))});
     if(t.kind==='weit'){const F=S.far;if(ts.A&&ts.A.cat!=null)S.A.cat=ts.A.cat;Object.assign(F,JSON.parse(JSON.stringify(ts.far||{})),day,{mode:'weit'});
       if(t.site.id==='cust')F.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};else delete F.cust;

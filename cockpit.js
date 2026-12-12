@@ -5,6 +5,8 @@
 (function(){
 'use strict';
 const root=typeof window!=='undefined'?window:globalThis;
+/* Live-Meldungen: Code vom Server → verständlicher Grund (track.js BWTK.why), sonst der Text des Servers */
+const whyL=(j,f)=>{try{if(root.BWTK&&root.BWTK.why&&j&&(j.code||j.reason))return root.BWTK.why(j)}catch(e){}return(j&&j.reason)||f};
 const RAD=Math.PI/180,M_DEG=111320,FT=0.3048;
 
 /* ---------- reine Rechenfunktionen ---------- */
@@ -96,13 +98,20 @@ function trackStats(pts){let d=0,mx=null;for(let i=0;i<pts.length;i++){if(i)d+=d
 function thin(pts,max){if(pts.length<=max)return pts.slice();const out=[],st=(pts.length-1)/(max-1);for(let i=0;i<max;i++)out.push(pts[Math.round(i*st)]);return out}
 /* Vorausblick mit dem aktuellen Kurs: Punkte nach mins Minuten */
 function ahead(lat,lon,u,v,mins){return mins.map(m=>{const la=lat+v*m*60/M_DEG;return{lat:la,lon:lon+u*m*60/(M_DEG*Math.cos((lat+la)/2*RAD)),min:m}})}
-root.BWC={vsFactor,sampleQ,wMedian,angN,hdg,enu,median,windSamples,bandAdd,devLevel,compare,corrFrom,corrText,crossTrack,vario,motion,recKeep,trackStats,thin,ahead};
+/* Live senden: Punkt für die Warteschlange (höchstens alle 2 s) und Quittung des Servers (alles bis Laufnummer seq ist angekommen) */
+function livePt(f,mo,vz,seq){const p={seq,t:Math.round(f.t),lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6)};if(f.alt!=null)p.alt=Math.round(f.alt*10)/10;if(mo&&mo.kmh!=null)p.speed_kmh=Math.round(mo.kmh*10)/10;
+  if(mo&&mo.hd!=null)p.course=Math.round(mo.hd);if(vz!=null)p.vario_ms=Math.round(vz*100)/100;if(f.acc!=null)p.accuracy=Math.round(f.acc);if(f.bat!=null)p.battery=f.bat;return p}
+const liveKeep=(q,f)=>{const l=q[q.length-1];return!l||f.t-l.t>=2000};
+function liveAck(q,seq){return q.filter(p=>p.seq>seq)}
+/* Warteschlange begrenzen: bei sehr langer Funkstille zuerst jeden zweiten alten Punkt weglassen, Anfang und Ende bleiben */
+function liveCap(q,max){if(q.length<=max)return q;const h=q.length-Math.floor(max/2),old=q.slice(0,h).filter((p,i)=>i%2===0);return liveCap(old.concat(q.slice(h)),max)}
+root.BWC={livePt,liveKeep,liveAck,liveCap,vsFactor,sampleQ,wMedian,angN,hdg,enu,median,windSamples,bandAdd,devLevel,compare,corrFrom,corrText,crossTrack,vario,motion,recKeep,trackStats,thin,ahead};
 
 /* ---------- Oberfläche ---------- */
 if(typeof document==='undefined'||typeof document.createElement!=='function'||typeof document.addEventListener!=='function')return;
 const $=s=>document.querySelector(s),B=()=>root.B,W=()=>root.BW||{};
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LSK='bwCockpit',LTR='bwTracks',LOFF='bwCockpitOff',PL=[1000,950,925,900,850,800,700,600,500];
+const LLV='bwLive',LSK='bwCockpit',LTR='bwTracks',LOFF='bwCockpitOff',PL=[1000,950,925,900,850,800,700,600,500];
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
 const nf=(v,n)=>v==null||!isFinite(v)?'–':(+v).toLocaleString('de-CH',{minimumFractionDigits:n||0,maximumFractionDigits:n||0});
 const sg=(v,n)=>{if(v==null||!isFinite(v))return'–';const r=+Math.abs(v).toFixed(n||0);return(r===0?'±':v>0?'+':'−')+nf(r,n)};
@@ -127,7 +136,7 @@ function build(){let ov=$('#cockpit');if(ov)return ov;ov=document.createElement(
     '<div class="ck-tiles" id="ck-tiles"></div>'+
     '<div class="ck-plan" id="ck-plan"></div>'+
     '<div class="ck-btns" id="ck-btns"></div>'+
-    '<div class="ck-msg" id="ck-msg" aria-live="polite"></div>'+
+    '<div class="ck-msg" id="ck-msg" aria-live="polite"></div><div class="ck-live" id="ck-live" hidden></div>'+
     '<div class="ck-mapw"><div id="ck-map"></div></div>'+
     '<div class="ck-sec" id="ck-wind"></div>'+
     '<div class="ck-sec" id="ck-trk"></div>'+
@@ -151,6 +160,8 @@ function onPos(p){const c=p.coords,t=p.timestamp||Date.now(),raw=c.altitude!=nul
   if(!(f.acc>100)){S.fx.push(f);while(S.fx.length&&S.fx[0].t<t-300000)S.fx.shift();
     S.wbuf.push(f);const ss=windSamples(S.wbuf);for(const s of ss)bandAdd(S.bands,s);if(ss.length){const tl=ss[ss.length-1].t;S.wbuf=S.wbuf.filter(x=>x.t>=tl)}if(S.wbuf.length>400)S.wbuf=S.wbuf.slice(-200);
     if(S.rec&&S.rec.on){const P=S.rec.pts,l=P[P.length-1];if(recKeep(l,f)){const q={lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),t,alt:f.alt!=null?Math.round(f.alt*10)/10:null};if(l)S.rec.dist+=distM(l,q)/1000;P.push(q)}}}
+  if(LV.bat!=null)f.bat=LV.bat;
+  if(LV.on&&!(f.acc>100)&&liveKeep(LV.q,f)){LV.seq++;LV.q.push(livePt(f,motion(S.fx),vario(S.fx),LV.seq));LV.q=liveCap(LV.q,6000);if(Date.now()-LV.saveT>20000)lvSave()}
   if(needField(f))loadField(f);
   if(Date.now()-S.saveT>30000)save();
   render()}
@@ -192,11 +203,13 @@ function render(){if(!S.open)return;const f=S.fix,now=Date.now(),mo=motion(S.fx)
   {const el=$('#ck-btns');if(el){const rec=S.rec&&S.rec.on;
     el.innerHTML='<button type="button" class="'+(rec?'ck-stop':'pri')+'" data-ck="rec">'+(rec?'■ Aufzeichnung stoppen':'● Aufzeichnung starten')+'</button>'+
       (S.last&&!rec?'<button type="button" data-ck="gpx">GPX speichern</button>':'')+
+      (trackOn()?(LV.on?'<button type="button" data-ck="link">Link kopieren</button><button type="button" data-ck="end" class="ck-stop">■ Fahrt beenden</button>':'<button type="button" data-ck="start" class="pri">▶ Fahrt starten</button>'):'')+
       '<button type="button" data-ck="replan">Rest der Fahrt neu rechnen</button>'+
       '<button type="button" data-ck="cal" title="Nur am Boden drücken: setzt die angezeigte Höhe gleich der Geländehöhe an dieser Stelle">Höhe am Boden abgleichen</button>'+
       (S.off?'<button type="button" data-ck="calx" class="ck-sm">Abgleich '+sg(S.off)+' m zurücksetzen</button>':'')+
       '<label class="ck-fol"><input type="checkbox" data-ck="follow"'+(S.follow?' checked':'')+'> Karte folgt</label>'}}
   {const el=$('#ck-msg');if(el)el.textContent=S.msg||''}
+  {const el=$('#ck-live');if(el){el.hidden=!LV.on&&!LV.txt;el.innerHTML=LV.on||LV.txt?lvText():''}}
   renderWind();renderTracks();drawMap(false)}
 function renderWind(){const el=$('#ck-wind');if(!el)return;const R=rows(),c=corrFrom(R),f=S.fix,cur=f&&f.alt!=null?Math.floor(f.alt/100)*100:null;
   const cl=lv=>lv==null?'':' class="l'+lv+'"';
@@ -218,7 +231,7 @@ function drawMap(force){if(!S.open)return;const host=$('#ck-map');if(!host||!roo
     if(S.plan){lines.push({pts:S.plan.path,color:'#5b6b82',width:2.6,dash:[8,6],label:'Plan'});const e=S.plan.path[S.plan.path.length-1];marks.push({lat:e.lat,lon:e.lon,label:'Plan: Landung',color:'#c0392b',kind:'land'})}
     const trk=S.rec&&S.rec.on&&S.rec.pts.length>1?S.rec.pts:S.fx;if(trk.length>1)lines.push({pts:trk,colorFn:p=>altCol(p.alt),width:4});
     const mo=motion(S.fx);if(f&&mo&&mo.kmh>=1){const A=ahead(f.lat,f.lon,mo.u,mo.v,[10,20,30]);lines.push({pts:[{lat:f.lat,lon:f.lon}].concat(A),color:'#d9641a',width:2.2,dash:[4,4],ticks:A.map(a=>({lat:a.lat,lon:a.lon,label:a.min+' min'}))})}
-    if(f)marks.push({lat:f.lat,lon:f.lon,label:f.alt!=null?nf(f.alt)+' m':'Position',color:'#008bd2'});
+    if(f)marks.push({lat:f.lat,lon:f.lon,label:f.alt!=null?nf(f.alt)+' m':'Position',color:'#008bd2',kind:S.kind==='gas'?'gas':'hot'});
     let bnd=null;const pts=(S.plan?S.plan.path:[]).concat(f?[f]:[]);
     if(!S.fitted&&pts.length&&root.boundsOf){bnd=root.boundsOf(S.follow&&f?[f]:pts,0.08,0.2);S.fitted=true}
     S.map.setOverlay({lines,marks},bnd,bnd?'ck'+now:undefined);
@@ -231,7 +244,8 @@ function say(t){S.msg=t;const m=$('#ck-msg');if(m)m.textContent=t}
 function finish(){const r=S.rec;if(!r)return null;r.on=false;r.t1=r.pts.length?r.pts[r.pts.length-1].t:Date.now();S.rec=null;if(r.pts.length<2){save();return null}const st=trackStats(r.pts);
   const tr={id:'t'+r.t0,title:r.title,t0:r.t0,t1:r.t1,dist:+st.dist.toFixed(2),maxAlt:st.maxAlt!=null?Math.round(st.maxAlt):null,pts:thin(r.pts,1500)};
   let L=ls.get(LTR,[]);if(!Array.isArray(L))L=[];L=[tr].concat(L.filter(x=>x&&x.id!==tr.id)).slice(0,20);while(L.length&&!ls.set(LTR,L))L.pop();S.last=tr;save();return tr}
-function recToggle(){if(S.rec&&S.rec.on){const tr=finish();
+/* Aufzeichnung und Live-Fahrt laufen gemeinsam: Stoppen der Aufzeichnung beendet auch die Live-Fahrt (Rest senden, Fahrt beenden) */
+function recToggle(){if(S.rec&&S.rec.on){if(LV.on&&!LV.ending){liveEnd().then(r=>say(r.ok?'Aufzeichnung gestoppt und Live-Fahrt beendet.':r.error));return}const tr=finish();
     say(tr?'Spur gespeichert: '+nf(tr.dist,1)+' km, '+tr.pts.length+' Punkte. «GPX speichern» legt sie als Datei ab.':'Zu wenige Punkte – keine Spur gespeichert.');render();return}
   const t0=Date.now();S.rec={on:true,t0,title:S.plan?S.plan.title.split(' · ')[0]+' – Spur':'Fahrt '+new Date(t0).toLocaleDateString('de-CH'),pts:[],dist:0};
   const f=S.fix;if(f&&f.t>t0-10000)S.rec.pts.push({lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),t:f.t,alt:f.alt!=null?Math.round(f.alt*10)/10:null});
@@ -254,7 +268,7 @@ async function replan(){const f=S.fix,kind=S.kind,P=root.BWP,Bc=B();if(!f){say('
 function onClick(e){const t=e.target;if(!t||!t.closest)return;const g=t.closest('[data-ckgpx]');if(g){const L=ls.get(LTR,[]),tr=Array.isArray(L)&&L.find(x=>x.id===g.dataset.ckgpx);if(tr)gpxOf(tr);return}
   const b=t.closest('[data-ck]');if(!b)return;const k=b.dataset.ck;
   if(k==='close')close();else if(k==='rec')recToggle();else if(k==='gpx'){if(S.last)gpxOf(S.last)}else if(k==='cal')calibrate(false);else if(k==='calx')calibrate(true);
-  else if(k==='replan')replan();else if(k==='wxre'){S.Ferr='';S.FerrT=0;if(S.fix)loadField(S.fix)}}
+  else if(k==='replan')replan();else if(k==='start')liveStart({plan:S.plan?S.plan.path:null,title:S.plan?S.plan.title.split(' · ')[0]:'',type:S.kind==='gas'?'gas':'hot',kind:S.kind==='gas'?'gas':S.kind==='eco'?'eco':'hot'}).then(r=>say(r.ok?'Fahrt «'+r.title+'» läuft – das Cockpit sendet.':r.error));else if(k==='end'){if(confirm('Fahrt beenden? Danach nimmt sie keine Punkte mehr an.'))liveEnd().then(r=>say(r.ok?'Fahrt beendet.':r.error))}else if(k==='link')liveLink().then(r=>say(r.ok?(r.shared?'Link geteilt.':'Link kopiert.'):r.error));else if(k==='wxre'){S.Ferr='';S.FerrT=0;if(S.fix)loadField(S.fix)}}
 
 /* ---------- Bildschirm wach halten ---------- */
 async function wake(){if(!S.open)return;const wl=navigator.wakeLock;if(!wl||typeof wl.request!=='function'){S.wakeTxt='Bildschirm selbst anlassen (Sperre nicht steuerbar)';return}
@@ -264,15 +278,78 @@ function unwake(){if(S.wake)try{S.wake.release()}catch(e){}S.wake=null}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(S.open){wake();render()}}else save()});
 if(typeof root.addEventListener==='function')root.addEventListener('pagehide',()=>save());
 
+/* ---------- Senden der Live-Fahrt («Fahrt starten» → das Cockpit ist der Sender) ----------
+   Nur für Konten, die der Betreiber für «Fahrt verfolgen» freigeschaltet hat (/api/me → track). Jeder GPS-Punkt (höchstens alle 2 s) kommt in eine Warteschlange im Browser (localStorage);
+   alle 15 s geht sie gebündelt an /api/track/ingest. Ohne Netz bleibt sie liegen und wird später nachgereicht – der Server überspringt Doppeltes (Laufnummer). */
+const LV=Object.assign({on:false,ride:null,title:'',q:[],seq:0,sent:0,err:'',txt:'',saveT:0,busy:false,timer:null},(()=>{const o=ls.get(LLV,null);return o&&typeof o==='object'?{on:!!o.on,ride:o.ride||null,title:o.title||'',q:Array.isArray(o.q)?o.q:[],seq:+o.seq||0,sent:+o.sent||0,vkey:o.vkey||'',endLater:o.endLater||null}:{}})());
+function lvSave(){LV.saveT=Date.now();if(!ls.set(LLV,{on:LV.on,ride:LV.ride,title:LV.title,q:LV.q,seq:LV.seq,sent:LV.sent,vkey:LV.vkey,endLater:LV.endLater||null})){LV.q=LV.q.slice(-2000);ls.set(LLV,{on:LV.on,ride:LV.ride,title:LV.title,q:LV.q,seq:LV.seq,sent:LV.sent,vkey:LV.vkey,endLater:LV.endLater||null})}}
+const trackOn=()=>{const K=root.BWK,m=K&&K.me&&K.me();return!!(m&&m.track)};
+function lvText(){const n=LV.q.length;return'<b>'+(LV.on?'● Live':'Live aus')+'</b>'+(LV.title?' · '+esc(LV.title):'')+(LV.sent?' · zuletzt angekommen '+clk(LV.sent):'')+(n?' · '+n+(n===1?' Punkt wartet':' Punkte warten'):'')+(LV.err?' · <span class="bad">'+esc(LV.err)+'</span>':'')+
+  (LV.ride?' · <a href="track.html#ride='+esc(LV.ride)+'" target="_blank" rel="noopener">Ansicht</a>':'')+(LV.txt&&!LV.on?' · '+esc(LV.txt):'')+'<div class="note">Mitsehen können alle für «Fahrt verfolgen» freigeschalteten Konten und wer von dir einen Ansichts-Link bekommt. GPS sendet nur, solange diese Seite offen und der Bildschirm an ist.</div>'}
+async function lvPost(b){const r=await fetch(b.ride!==undefined&&b.points?'/api/track/ingest':'/api/track',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});let j={};try{j=await r.json()}catch(e){}j.status_=r.status;return j}
+async function lvFlush(){if(!LV.on||LV.busy||!LV.ride)return;if(!LV.q.length){render();return}LV.busy=true;
+  try{const pts=LV.q.slice(0,500),j=await lvPost({ride:LV.ride,points:pts});
+    if(j.ok){LV.q=liveAck(LV.q,Math.max(j.seq||0,pts[pts.length-1].seq));LV.sent=Date.now();LV.err=j.rej?j.rej+' Punkt(e) abgelehnt: '+(j.why||[]).join(', '):''}
+    else if(j.status_===409){LV.on=false;LV.err='';LV.txt='Die Fahrt ist beendet – Senden ausgeschaltet.';LV.q=[];lvStop()}
+    else if(j.status_===429)LV.err='';
+    else if(j.status_===401||j.status_===403){LV.err=whyL(j,'Bitte zuerst anmelden.');}
+    else LV.err=j.status_?whyL(j,'Der Server hat die Punkte nicht angenommen – sie werden später nachgereicht.'):'Keine Verbindung – die Punkte werden gesammelt und später nachgereicht.'}
+  catch(e){LV.err='kein Netz – wird nachgereicht'}
+  finally{LV.busy=false;lvSave();render()}}
+function lvStart(){if(LV.timer)clearInterval(LV.timer);LV.timer=setInterval(lvFlush,15000);startGps()}
+function lvStop(){if(LV.timer)clearInterval(LV.timer);LV.timer=null}
+/* «Fahrt starten» aus dem Reiter Live-Cockpit: ohne Plan, nur Name/Fahrtart/Startplatz. GPS ist Pflicht – erst mit einer Position wird die Fahrt angelegt;
+   dann sendet das Handy sofort (erster Punkt gleich, danach alle 15 s), hält den Bildschirm wach und reicht ohne Netz später nach. */
+let lvWake=null;
+async function lvWakeOn(){try{const wl=navigator.wakeLock;if(wl&&typeof wl.request==='function'&&!(lvWake&&!lvWake.released))lvWake=await wl.request('screen')}catch(e){}}
+function lvWakeOff(){if(lvWake)try{lvWake.release()}catch(e){}lvWake=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&LV.on)lvWakeOn()});
+const waitFix=ms=>new Promise(res=>{const t0=Date.now(),k=setInterval(()=>{const f=S.fix;if(f&&f.t>t0-15000&&!(f.acc>100)){clearInterval(k);res(f)}else if(Date.now()-t0>ms||(S.watch==null&&S.err&&S.err!=='Warte auf GPS …')){clearInterval(k);res(null)}},300)});
+async function liveStart(o){o=o||{};if(!trackOn())return{error:'Für dieses Konto ist «Fahrt verfolgen» nicht freigeschaltet.'};if(LV.on)return{error:'Dieses Handy sendet schon: «'+LV.title+'».'};
+  startGps();const f=await waitFix(o.wait||30000);if(!f){if(!(S.open||(S.rec&&S.rec.on)))stopGps();return{error:'Kein GPS: '+(S.err&&S.err!=='Warte auf GPS …'?S.err:'keine Position innert 30 s')+' – Fahrt nicht gestartet.'}}
+  const now=Date.now(),c=await lvPost({action:'create',title:String(o.title||'').trim()||'Fahrt '+new Date(now).toLocaleDateString('de-CH')+' '+clk(now),kind:o.kind||(o.type==='gas'?'gas':'hot'),type:o.type||(o.kind==='gas'?'gas':'hot'),site:o.site||'',t0:now,trip:o.trip||undefined,plan:o.plan&&o.plan.length>1?thin(o.plan,600).map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:altOf(p)})):undefined});
+  if(!c.ok){if(!(S.open||(S.rec&&S.rec.on)))stopGps();return{error:whyL(c,'Die Fahrt konnte nicht angelegt werden – bitte nochmals versuchen.')}}
+  LV.q=[];LV.seq=0;LV.ride=c.id;LV.title=c.ride.title;LV.vkey='';LV.on=true;
+  if(!(S.rec&&S.rec.on)){S.rec={on:true,t0:Date.now(),title:LV.title||'Live-Fahrt',pts:[],dist:0};save()}LV.err='';LV.txt='';LV.seq++;LV.q.push(livePt(f,motion(S.fx),vario(S.fx),LV.seq));lvSave();lvStart();lvWakeOn();updBadge();
+  await lvFlush();if(o.open!==false&&!S.open)open(o.sel||'');render();return{ok:true,id:c.id,title:LV.title}}
+async function liveEnd(){if(!LV.ride)return{error:'Keine Fahrt aktiv.'};const id=LV.ride;LV.ending=true;if(LV.on)await lvFlush();
+  /* «Fahrt beenden» beendet auch die Aufzeichnung (gleicher Weg) */
+  if(S.rec&&S.rec.on){try{finish()}catch(e){}}
+  let j={};try{j=await lvPost({action:'end',id})}catch(e){j={reason:'Server nicht erreichbar'}}
+  const net=!j.ok&&!j.status_;LV.on=false;if(!net&&!LV.q.length)LV.q=[];LV.txt='Fahrt beendet';lvStop();lvWakeOff();lvSave();if(!S.open&&!(S.rec&&S.rec.on))stopGps();updBadge();render();
+  /* Strasi: letzter Stand der Analyse und des Lerneintrags von diesem (sendenden) Gerät */
+  try{if(root.BWLV&&root.BWLV.finish)root.BWLV.finish(id)}catch(e){}
+  LV.ending=false;try{if(root.BWLV&&root.BWLV.beacon)root.BWLV.beacon()}catch(e){}
+  /* ohne Netz: Rest bleibt in der Warteschlange und Beenden wird beim nächsten Netz nachgeholt */
+  if(net||LV.q.length){LV.endLater=id;lvSave()}
+  return j.ok?{ok:true,id}:{error:whyL(j,'Beenden ist gerade nicht möglich – wird automatisch nachgeholt.')}}
+/* Ansichts-Link der laufenden Fahrt: einmal erzeugen und auf diesem Gerät merken (der Server kennt nur den Fingerabdruck); teilen oder kopieren */
+async function liveLink(){if(!LV.ride)return{error:'Keine Fahrt aktiv.'};if(!LV.vkey){const j=await lvPost({action:'view',id:LV.ride});if(!j.ok)return{error:whyL(j,'Der Link konnte nicht erzeugt werden – bitte nochmals versuchen.')};LV.vkey=j.key;lvSave()}
+  const url=location.origin+'/track.html#v='+LV.vkey;try{if(navigator.share){await navigator.share({title:LV.title,text:'Fahrt live verfolgen: '+LV.title,url});return{ok:true,url,shared:true}}}catch(e){}
+  try{await navigator.clipboard.writeText(url);return{ok:true,url}}catch(e){try{prompt('Ansichts-Link',url)}catch(_){}return{ok:true,url}}}
+/* Nachreichen nach «Fahrt beenden» ohne Netz: Restpunkte senden, dann die Fahrt beenden */
+async function lvLater(){const id=LV.endLater;if(!id||LV.on||LV.busy)return;try{if(LV.q.length){const pts=LV.q.slice(0,500),j=await lvPost({ride:id,points:pts});if(j.ok||j.status_===409)LV.q=liveAck(LV.q,Math.max(j.seq||0,pts[pts.length-1].seq));if(j.status_===409)LV.q=[]}
+  if(!LV.q.length){const e=await lvPost({action:'end',id});if(e.ok||e.status_===404||e.status_===403){LV.endLater=null;try{root.BWLV&&root.BWLV.finish&&root.BWLV.finish(id)}catch(_){}}}lvSave()}catch(e){}}
+if(typeof root.addEventListener==='function')root.addEventListener('online',lvLater);setInterval(lvLater,60000);setTimeout(lvLater,5000);
+root.BWC.lvLater=lvLater;
+root.BWC.recToggle=()=>recToggle();
+root.BWC.liveStart=liveStart;root.BWC.liveEnd=liveEnd;root.BWC.liveLink=liveLink;root.BWC.LV=LV;
+/* Akkustand (Battery-API, nicht in jedem Browser) – geht als Bordwert mit */
+try{if(navigator.getBattery)navigator.getBattery().then(b=>{const u=()=>{LV.bat=Math.round(b.level*100)};u();b.addEventListener&&b.addEventListener('levelchange',u)}).catch(()=>{})}catch(e){}
+/* «Fahrt starten» im Fahrtdetail: Cockpit mit diesem Plan öffnen und senden */
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-livestart]');if(!b)return;e.preventDefault();const sel=b.getAttribute('data-livestart');open(sel);
+  const k=kindOf(sel);liveStart({sel,plan:S.plan?S.plan.path:null,title:S.plan?S.plan.title.split(' · ')[0]:'',type:k==='gas'?'gas':'hot',kind:k==='gas'?'gas':k==='eco'?'eco':'weit'}).then(r=>say(r.ok?'Fahrt «'+r.title+'» läuft – das Cockpit sendet.':r.error))});
+if(LV.on)setTimeout(()=>{if(trackOn()){lvStart();updBadge()}else setTimeout(()=>{if(trackOn()){lvStart();updBadge()}},4000)},2500);
+
 /* ---------- öffnen / schliessen ---------- */
 function open(sel){const ov=build();if(sel){const p=planOf(sel);S.sel=sel;S.kind=kindOf(sel);if(p)S.plan=p;else if(!(S.rec&&S.rec.on))S.plan=null}
   S.open=true;S.fitted=false;S.msg=S.rec&&S.rec.on?'Aufzeichnung läuft weiter (seit '+clk(S.rec.t0)+').':'';ov.hidden=false;document.documentElement.classList.add('ck-on');
   startGps();wake();if(S.tick)clearInterval(S.tick);S.tick=setInterval(render,1000);updBadge();render();setTimeout(()=>drawMap(true),60)}
 function close(){const ov=$('#cockpit');S.open=false;if(ov)ov.hidden=true;document.documentElement.classList.remove('ck-on');if(S.tick)clearInterval(S.tick);S.tick=null;unwake();
-  if(!(S.rec&&S.rec.on))stopGps();save();updBadge()}
+  if(!(S.rec&&S.rec.on)&&!LV.on)stopGps();save();updBadge()}
 /* läuft die Aufzeichnung bei geschlossenem Cockpit weiter: kleiner Knopf zurück */
-function updBadge(){let b=$('#ck-badge');const on=!S.open&&S.rec&&S.rec.on;if(!on){if(b)b.remove();return}
-  if(!b){b=document.createElement('button');b.type='button';b.id='ck-badge';b.setAttribute('data-cockpit','');b.textContent='● Aufzeichnung läuft – Cockpit';document.body.appendChild(b)}}
+function updBadge(){let b=$('#ck-badge');const on=!S.open&&((S.rec&&S.rec.on)||LV.on);if(!on){if(b)b.remove();return}
+  if(!b){b=document.createElement('button');b.type='button';b.id='ck-badge';b.setAttribute('data-cockpit','');b.textContent=LV.on&&!(S.rec&&S.rec.on)?'● Live – Cockpit':'● Aufzeichnung läuft – Cockpit';document.body.appendChild(b)}}
 document.addEventListener('click',e=>{const t=e.target;const b=t&&t.closest&&t.closest('[data-cockpit]');if(!b)return;e.preventDefault();open(b.getAttribute('data-cockpit')||'')});
 /* nach dem Neuladen: laufende Aufzeichnung (letzter Punkt jünger als 30 min) gleich wieder öffnen */
 {const r=S.rec;if(r&&r.on){const l=r.pts[r.pts.length-1],tl=l?l.t:r.t0;if(Date.now()-tl<30*60000)setTimeout(()=>open(''),1500);else finish()}}

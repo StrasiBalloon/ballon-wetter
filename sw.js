@@ -7,7 +7,15 @@ self.addEventListener('activate',e=>{e.waitUntil(self.clients.claim())});
 const sw=(why,st)=>new Response('{"error":true,"reason":"'+why+'"}',{status:st,headers:{'content-type':'application/json','x-bw-sw':why}});
 const mark=async r=>{const h=new Headers(r.headers);h.set('x-bw-sw','cache');return new Response(await r.blob(),{status:r.status,headers:h})};
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
+  /* Live-Tracking: Positionen nie im Gerätespeicher ablegen – nur übers Netz */
+  if(u.pathname.startsWith('/api/track'))return;
   if(u.pathname.startsWith('/api/')){e.respondWith(fetch(new Request(e.request,{redirect:'manual'})).then(r=>{if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))return sw('login',401);if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r})
     .catch(()=>caches.match(e.request).then(r=>r?mark(r):sw('offline',503))));return}
   /* immer beim Server nachfragen (ETag) – sonst hält der Browser-Cache von Cloudflare (4 h) alte Programmteile fest */
   e.respondWith((e.request.mode==='navigate'?fetch(e.request,{cache:'no-cache'}):fetch(e.request.url,{cache:'no-cache',credentials:'same-origin'})).then(r=>{if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request).then(r=>r||Response.error())))});
+
+/* Benachrichtigung «… ist live»: anzeigen und beim Antippen direkt die Live-Ansicht öffnen (nur eigene Seiten) */
+self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(_){d={title:'Balloon Manager',body:e.data?e.data.text():''}}
+  e.waitUntil(self.registration.showNotification(d.title||'Balloon Manager',{body:d.body||'',tag:d.tag||'bm',icon:'/icon-192.png',badge:'/favicon.png',data:{url:d.url||'/'}}))});
+self.addEventListener('notificationclick',e=>{e.notification.close();const u=new URL((e.notification.data&&e.notification.data.url)||'/',self.location.origin);const url=u.origin===self.location.origin?u.href:self.location.origin+'/';
+  e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>{for(const c of L)if(c.url===url&&'focus' in c)return c.focus();return self.clients.openWindow(url)}))});

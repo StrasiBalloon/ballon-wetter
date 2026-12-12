@@ -48,16 +48,29 @@ function wizard(id,parts,run){const n=parts.length,c=Math.min(WZ[id]||0,n-1);
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-wzgo]');if(!b)return;if(b.dataset.rshow){const r=document.querySelector('#r-wins');if(r)try{r.scrollIntoView({behavior:'smooth',block:'start'})}catch(_){}return}const w=b.closest('[data-wz]');if(!w)return;const id=w.dataset.wz,i=+b.dataset.wzgo;WZ[id]=i;
   const S=w.querySelectorAll('[data-wzi]'),n=S.length;S.forEach(x=>{x.hidden=+x.dataset.wzi!==i});w.querySelectorAll('.wzst').forEach((x,k)=>{x.className='wzst'+(k===i?' on':k<i?' done':'')});
   const f=w.querySelector('.wzfill');if(f)f.style.width=Math.round((i+1)/n*100)+'%';try{w.scrollIntoView({block:'nearest'})}catch(_){}});
-/* Zeitraum: bestimmter Tag oder die nächsten 3, 5 oder 7 Tage */
+/* Zeitraum: bestimmter Tag (mit wählbarer Startzeit) oder die nächsten 3, 5 oder 7 Tage */
 const WO=()=>({A:SET.A,far:SET.far,gas:SET.gas,eco:SET.eco,reg:SET.reg});
 function when(k){const o=WO()[k]||{},day=o.when==='day',dn=+o.daysN||(day?3:([3,5,7].includes(+o.days)?+o.days:3)),now=Date.now(),wd=['So','Mo','Di','Mi','Do','Fr','Sa'];
   const days=[0,1,2,3,4,5,6].map(d=>{const t=new Date(now+d*864e5);return[d,(d===0?'Heute ':d===1?'Morgen ':'')+wd[t.getDay()]+' '+String(t.getDate()).padStart(2,'0')+'.'+String(t.getMonth()+1).padStart(2,'0')+'.']});
   return'<div class="whbox"><label class="slot"><input type="radio" name="wh-'+k+'" data-wh="'+k+'|mode|days"'+(day?'':' checked')+'> Die nächsten</label><select data-wh="'+k+'|days">'+[3,5,7].map(x=>opt(x,dn,x+' Tage')).join('')+'</select>'+
-    '<span class="note" style="margin:0 6px">oder</span><label class="slot"><input type="radio" name="wh-'+k+'" data-wh="'+k+'|mode|day"'+(day?' checked':'')+'> Bestimmter Tag</label><select data-wh="'+k+'|day">'+days.map(x=>opt(x[0],+o.dayOff||0,x[1])).join('')+'</select></div>'}
+    '<span class="note" style="margin:0 6px">oder</span><label class="slot"><input type="radio" name="wh-'+k+'" data-wh="'+k+'|mode|day"'+(day?' checked':'')+'> Bestimmter Tag</label><select data-wh="'+k+'|day">'+days.map(x=>opt(x[0],+o.dayOff||0,x[1])).join('')+'</select>'+
+    (day&&k!=='reg'?'<label class="slot whst">Start <select data-wh="'+k+'|tstart" aria-label="Startzeit"><option value="">automatisch</option>'+TIMES.map(x=>'<option value="'+x+'"'+(o.tStart===x?' selected':'')+'>'+x+'</option>').join('')+'</select></label>':'')+'</div>'}
+/* Startzeiten für einen bestimmten Tag: 24 h, Ortszeit, 15-min-Schritte; «automatisch» = wie bisher (alle sinnvollen Startzeiten) */
+const TIMES=[];for(let m=0;m<1440;m+=15)TIMES.push(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.wh)return;const a=t.dataset.wh.split('|'),o=WO()[a[0]];if(!o)return;
-  if(a[1]==='mode')o.when=a[2];else if(a[1]==='days'){o.when='days';o.daysN=+t.value}else if(a[1]==='day'){o.when='day';o.dayOff=+t.value}
+  if(a[1]==='mode')o.when=a[2];else if(a[1]==='days'){o.when='days';o.daysN=+t.value}else if(a[1]==='day'){o.when='day';o.dayOff=+t.value}else if(a[1]==='tstart'){o.tStart=/^\d\d:\d\d$/.test(t.value)?t.value:''}
   if(o.when==='day')o.days=(+o.dayOff||0)+1;else o.days=+o.daysN||3;if(a[0]==='eco')o.mode='days';
   W.saveSet();rerender()});
 setTimeout(rerender,0);
-window.BWSTEP={load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
+/* Schrittleisten im Kopf jedes Reiters: ein Tipp springt zum Abschnitt (data-go: Selektor oder text:Überschrift, Ausweichziele mit |).
+   Ist ein Ziel (noch) nicht sichtbar, z. B. das Ergebnis vor dem Rechnen, gilt das nächste Ausweichziel; sonst der Kopf des Reiters. */
+function stepTarget(sec,go){const vis=el=>el&&!el.hidden&&el.getClientRects&&el.getClientRects().length>0&&!(el.innerHTML!==undefined&&el.children&&el.children.length===0&&!el.textContent.trim()&&el.tagName!=='BUTTON');
+  for(const g of String(go||'').split('|')){let el=null;if(g.startsWith('text:')){const q=g.slice(5).toLowerCase();el=[...sec.querySelectorAll('h2,h3,summary,legend')].find(h=>vis(h)&&h.textContent.toLowerCase().includes(q));if(el)el=el.closest('.card,details')||el}
+    else try{el=sec.querySelector(g)||document.querySelector(g)}catch(e){el=null}if(vis(el))return el}
+  return sec.querySelector('.phead')}
+function stepGo(b){const sec=b.closest('section')||document;const el=stepTarget(sec,b.dataset.go);if(!el)return;try{el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})}catch(e){}
+  const f=el.matches&&el.matches('button,a,input,select,summary')?el:el.querySelector&&el.querySelector('button,a,input,select,summary');if(!el.hasAttribute('tabindex')&&!f)el.setAttribute('tabindex','-1');setTimeout(()=>{try{(f||el).focus({preventScroll:true})}catch(e){}},350);
+  const ol=b.closest('.psteps');if(ol)ol.querySelectorAll('li').forEach(li=>li.classList.toggle('on',li.contains(b)))}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('.pstep');if(b){e.preventDefault();stepGo(b)}});
+window.BWSTEP={stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
 })();
