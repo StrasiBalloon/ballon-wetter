@@ -1,0 +1,129 @@
+# Balloon Manager weltweit (Version 3.0) – Plan
+
+Stand: 12.12.2026. Das ist ein Plan, noch kein Umbau. Version 3.0 geht erst live, wenn alle Etappen fertig sind. Die Arbeit läuft nur auf `dev`.
+
+## Heutiger Stand (Bestandsaufnahme)
+
+- **Startplätze fest im Code:**
+  - `app.js`: `HASLE`, `SITES0` (Tal/Berg, Waldhaus über `SET.wald`), ein «eigener Startplatz» (`SET.cust`)
+  - `far.js`: `GSITES` (Gladbeck, Burgkirchen, Augsburg), Programme `FPROG`/`FMODES` (Schweiz, Frankreich …)
+  - `alps.js`: Startorte der Alpenüberquerung
+  - `site.js` sucht Orte bereits weltweit (Open-Meteo-Ortssuche, Koordinatenformate), Favoriten liegen nur im Browser.
+- **Einstellungen:** Alle Einstellungen (`SET`) liegen nur im Browser (`localStorage bw2set`). Es gibt keinen Abgleich zwischen Geräten. Gespeicherte Fahrten liegen auf dem Server (`trip:`).
+- **Ballone:** `FLEET0` in `app.js` ist die Blaser-Tabelle; eigene Ballone gehen über `SET.hot.custom`.
+- **Daten nur CH/EU:**
+
+| Datei | Grösse |
+|---|---|
+| `airspace.json` | 389 KB |
+| `airspace_eu.json` | 1.2 MB |
+| `dem.json` / `dem_eu.json` | 144 / 120 KB |
+| `basemap.json` | 107 KB |
+| `basemap_eu.json` | 2 MB |
+| `osm_ch.json` | 1.3 MB |
+| `land.json`, `nofly.json`, `grenzen.json` | – |
+
+- **Wettermodelle:** Eine Abdeckungslogik gibt es nur in `wxmap.js` (`covers`, `modelsFor`). Die anderen Reiter nehmen ICON-D2/ICON-EU fest an.
+- **Einheiten:** Die Anzeige ist an vielen Stellen fest m, km/h, °C, kg. Fuss erscheint nur vereinzelt als Zusatz (Cockpit, Profil).
+
+## Etappen (je mit eigenen Commits und grünen Tests)
+
+**E0 – Grundlagen: Konto-Einstellungen auf dem Server, Einheiten**
+- `/api/prefs`: ein KV-Eintrag je Nutzer (`prefs:<email>`), höchstens 64 KB, Versionsnummer gegen Überschreiben, keine Voll-Scans. Der Browser bleibt Zwischenspeicher, sodass die App ohne Netz weiterläuft.
+- **Einheiten an einer Stelle** (`units.js`): je Grösse frei wählbar, Vorschlag nach Land. Intern bleibt alles SI.
+  - Höhe m/ft, Wind km/h/kt/m/s/mph, Temperatur °C/°F, Gewicht kg/lb, Distanz km/NM/mi, Druck hPa/inHg, Volumen m³/ft³
+  - Anzeige und Eingabe laufen über diese Stelle (`U.fmt`, `U.parse`). Danach Reiter für Reiter umstellen.
+  - Tests mit Hin- und Rückrechnung, Rundung, z. B. 105'000 cu ft = 2973 m³.
+- **Migration:** Davids `bw2set` wird beim ersten Login nach 3.0 auf den Server übernommen, nichts geht verloren. Test mit einem Abzug von Davids Einstellungen (ohne Schlüssel).
+
+**E1 – Startplatzverwaltung je Nutzer**
+- Beliebig viele Plätze: Name, Koordinaten (Karte/Suche/GPS), Höhe automatisch, Gruppe/Favorit, Notiz. Gespeichert in `prefs` mit Obergrenze (z. B. 300 Plätze). Import und Export als JSON/GPX/CSV.
+- **Vorlage «Blaser Ballooning Team»:** die heutigen Plätze (Hasle/Waldhaus/Grünenmatt/Affoltern/Weyer, Berg-Plätze, Gas-Plätze). Team-Konten bekommen sie vorbelegt, Davids Konto übernimmt sie bei der Migration.
+- Alle Reiter nehmen die Plätze des Nutzers: Region, Weit/Nacht, Gas, Eco, Gebirge.
+  - `FPROG`/`FMODES` werden Vorlagen für Zielgebiet und Richtung.
+
+**E2 – Ballone und Tragkraft je Nutzer**
+- **Mehrere Ballone:** Hülle (Volumen, Leergewicht), Korb, Brenner, Flaschen (Typ, Anzahl, Füllung), Heissluft oder Gas, ein Standardballon.
+- **Vorlagen:** Blaser-Tabelle; Flaschentypen (Worthington, V70 …) als eigene Liste.
+- Der Tragkraft-Reiter und alle Rechnungen nehmen den gewählten Ballon.
+
+**E3 – Einrichtung beim ersten Login**
+- **Ablauf:** Sprache/Land → Einheiten → erster Startplatz (Karte) → Ballon → Grenzwerte/Ampel → fertig.
+- **Bedienung:** Der Fortschritt wird in `prefs` gespeichert. Die Einrichtung ist überspringbar und unter Einstellungen wiederholbar, mobil zuerst.
+- **Bestehende Konten:** bekommen nur einen Hinweis, keinen Zwang.
+- **Tutorial:** `tour.js`, `hilfe.html` und die Bilder werden angepasst.
+
+**E4 – Weltweite Daten, nachgeladen nach Region**
+- **Modelle:** Die Abdeckungslogik aus `wxmap.js` wird als gemeinsame Tabelle (`models.js`) in allen Reitern genutzt.
+  - Weltweit: ECMWF IFS/AIFS, GFS, ICON global, GEM global, ARPEGE world, UKMO global, JMA GSM, CMA GRAPES.
+  - Regional: was die Open-Meteo-Doku heute führt (gelesen am 12.12.2026):
+    - ICON-EU, ICON-D2, MeteoSwiss ICON CH1/CH2, AROME France (HD), UKMO UK 2 km
+    - KNMI/DMI HARMONIE, MET Norway Nordic, ARPAE ICON 2I, GeoSphere C-LAEF, CHMI Aladin
+    - GEM Regional/HRDPS, HRRR/RRFS/NBM (USA), JMA MSM
+  - Abgeschaltet und damit nicht anzubieten:
+    - NAM (seit 1.11.2026), BOM ACCESS (seit 26.6.2025), KMA (seit 31.3.2026), AROME Austria (seit 4.11.2026)
+  - Welche Modelle Druckflächen-Wind liefern, gibt die Doku nicht je Modell an. Prüfen beim ersten echten Abruf; fehlt er, wird das Modell für Trajektorien ausgeblendet.
+- **Gelände:** Open-Meteo Elevation (90 m, Copernicus), gekachelt und über den Server zwischengespeichert (KV/Edge). Die bisherigen `dem*.json` bleiben als schnelle Grundlage in CH/EU.
+- **Luftraum:**
+  - openAIP-Export je Land, auf dem Server gekachelt und zwischengespeichert.
+  - Fehlt ein Land, erscheint die klare Meldung «Kein Luftraum für dieses Land vorhanden».
+  - DABS, Schweizer Sperrflächen, Jagdbann und Landeverbote erscheinen nur in der Schweiz.
+- **Grundkarte:** Kachelkarte weltweit; die Vektor-Grundkarte (`basemap*`, `osm_ch`) bleibt nur für CH/EU.
+- **Messwerte:** METAR weltweit über aviationweather.gov. SYNOP und Stationen nur, soweit die Quelle reicht, sonst ausblenden.
+- **Zeit und Ort:**
+  - Zeitzone und Sonnenauf-/untergang am Startplatz; Datumsformat nach Sprache.
+  - Tests für Südhalbkugel und Datumsgrenze (±180°) in Rechnung und Karte.
+- **Strasi-Modell regional:** Korrekturen nur im Gebiet, in dem sie gelernt wurden (Raster, z. B. 2°). Anderswo startet es neutral und zeigt «noch zu wenig Daten in dieser Region». Lernen je Region und optional je Nutzer.
+- **Texte:** keine Schweiz-Annahmen (Reglement, Frequenzen). de/en/fr vollständig; weitere Sprachen nur vorbereiten.
+
+**E5 – Gebirgsüberquerung (Präzisierung von David)**
+- **Reiter:** Der Reiter bleibt wie das heutige Alpen-Tool und wird in «Gebirgsüberquerung» umbenannt. Oben steht eine Gebirgsauswahl, Standard «Alpen» (West und Ost, wie heute).
+  - Am Alpen-Verhalten ändert sich nichts. Die bestehenden Alpen-Tests (`t_page`, `t_alt` …) bestehen unverändert.
+- **Gebirge:**
+  - Runde 1: Pyrenäen, Tatra, Karpaten, Skandinavisches Gebirge.
+  - Runde 2 (nur vorsehen): Anden, Rocky Mountains, Neuseeländische Alpen.
+- **Ein Gebirge = ein Datensatz:** `gebirge/<id>.json` plus nachgeladene Pakete, kein eigener Code je Gebirge. Inhalt:
+  - Name de/en/fr, Ausdehnung, Hauptkamm-Linie, Pässe und Gipfel mit Höhen
+  - typische Querungsrichtungen, Startgebiete (nur als Vorschlag), Landegebiete im Lee
+  - Gebiete ohne Landemöglichkeit, Mindesthöhe über Kamm, Sauerstoffhinweis
+  - Föhn-/Lee-Regeln mit Bezugspunkten (Stationspaare) oder «nicht verfügbar»
+  - Monate, abdeckende Modelle, Länder für Luftraum und Grenzübertritt
+- **Laden:** Erst bei Auswahl werden Gelände, Luftraum, Karte, Kamm/Pässe/Gipfel und Zonen geladen, mit Ladeanzeige und Zwischenspeicher (Service Worker). Die Auswahl wird je Nutzer gemerkt.
+- **Fehlende Regeln:** Solange Regeln fehlen, erscheint «Regeln für dieses Gebirge noch nicht hinterlegt». Es werden nie Alpenwerte übernommen.
+- **Geometrie:** aus freien, prüfbaren Quellen (OpenStreetMap: `natural=peak`, `mountain_pass`, `ridge`; ODbL, Namensnennung) oder Copernicus-DEM. Die Lizenz wird je Datensatz notiert.
+- **Tests:**
+  - Eine Auswahl lädt nur das gewählte Gebirge (Netzaufrufe zählen).
+  - Standard bleibt Alpen.
+  - Die Alpen-Ergebnisse bleiben unverändert.
+  - Fehlende Daten werden sauber gemeldet.
+
+**E6 – Wetterarchiv weltweit** (nur Vorschlag, siehe Fragen)
+
+**E7 – Einstiegsseite und Abdeckungstabelle:** Die Seite behauptet nur, was nach dem Umbau wirklich geht. Eine Tabelle zeigt ehrlich, wo Luftraum oder hochauflösende Modelle fehlen.
+
+**E8 – Recht und Datenquellen:** eine Liste für David (keine Rechtsberatung) mit Lizenzen je Quelle:
+- openAIP (CC BY-NC – kommerziell prüfen!), OpenStreetMap (ODbL), Copernicus DEM, Open-Meteo (kommerziell nur mit Abo)
+- meteoblue (Vertrag), aviationweather.gov
+- Datenschutz in mehreren Rechtsräumen
+
+**Tests je Etappe:** Einheiten, Startplätze je Nutzer, Einrichtung, Abdeckungslogik, Südhalbkugel/Datumsgrenze, Migration von Davids Bestandsdaten. Alles ohne echtes Netz (die Sandbox sperrt Open-Meteo und openAIP), deshalb sind alle Datenquellen gemockt. Das steht in jedem Bericht.
+
+## Offene Fragen an David (vor dem Umbau)
+
+1. **Kosten/Anbieter:**
+   - **Open-Meteo:** Weltweite Nutzer bedeuten mehr Abrufe, und kommerzielle Nutzung braucht ein Abo. Welcher Plan?
+   - **Gelände:** Open-Meteo Elevation (zählt aufs Kontingent) oder Höhenkacheln selbst hosten (R2, einmalig ca. 10–30 GB für 90 m weltweit)?
+2. **openAIP:** Die Daten stehen unter CC BY-NC (nicht kommerziell). Für ein bezahltes Produkt braucht es die Erlaubnis von openAIP oder eine andere Quelle. Soll ich nur die Anfrage vorbereiten?
+3. **Wetterarchiv weltweit:** Vorschlag: nur Kacheln mit aktiven Nutzern (Startplätze der letzten 30 Tage) oder hochgeladenen Tracks archivieren, mit festen Obergrenzen (z. B. 50 Kacheln à 2°, meteoblue nur CH). Welche Obergrenze und welches Monatsbudget?
+4. **Gebirge Runde 1:** Fachliches für Pyrenäen, Tatra, Karpaten und Skandinavisches Gebirge kann ich nicht belegen und erfinde es nicht:
+   - Föhnregeln und Stationspaare
+   - übliche Querungsrichtungen und Saison
+   - Mindesthöhen
+   - Landegebiete im Lee
+   - Sperrgebiete und Grenzregeln (z. B. Ukraine/Belarus nahe den Karpaten)
+
+   Wer liefert diese Werte (David, Piloten vor Ort)? Bis dahin zeigt das Tool «Regeln noch nicht hinterlegt».
+5. **Tragkraft-Vorlagen:** Nur die Blaser-Tabelle, oder auch allgemeine Herstellerangaben (Ultramagic, Cameron, Lindstrand, Kubicek)? Diese wären zu belegen.
+6. **Einheiten-Vorschlag je Land:** z. B. USA ft/kt/°F/lb/mi/inHg, UK ft/kt/°C/kg/mi. Passt das, oder soll Luftfahrt-typisch überall ft und kt gelten?
+7. **Davids Konto:** Gibt es neben dem Browser-Speicher weitere Geräte mit wichtigen Einstellungen? Die Migration übernimmt das zuerst angemeldete Gerät. Danach führt der Server.
+8. **Sprachen:** Welche Sprachen sollen nach de/en/fr vorbereitet werden (it, es, cs, pl …)?
