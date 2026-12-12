@@ -1,6 +1,6 @@
 /* Balloon Manager – Tutorial: geführte Tour je Reiter direkt in der App.
    Hebt das echte Bedienelement hervor und erklärt es in zwei, drei Sätzen. Start über «?» im Kopf jedes Reiters,
-   über «Tutorial» im Benutzer-Menü oder beim ersten Besuch eines Reiters (einmal angeboten, im Browser gemerkt). */
+   über «Hilfe & Tutorial» im Benutzer-Menü oder beim ersten Besuch eines Reiters (einmal angeboten, im Browser gemerkt). */
 (function(){
 'use strict';
 if(typeof document==='undefined'||typeof document.createElementNS!=='function')return;
@@ -21,11 +21,11 @@ const T={
     {tab:'region',s:'#r-map',t:'Auf der Karte',x:'Fahre über einen Fahrweg für Zeit und Höhe. Mit dem Ebenen-Knopf blendest du Lufträume, Stationen und mehr ein oder aus.'},
     {t:'Geschafft!',x:'Das war deine erste Fahrt. Für längere Fahrten gibt es die Reiter Weitfahrt, Alpenüberquerung, Eco Flight und Gasballon – dort kannst du eine Fahrt auch «beobachten» lassen. Jeder Reiter hat oben ein «?» mit seiner eigenen Tour.'}],
   app:[
-    {t:'Willkommen bei Balloon Manager',x:'Diese kurze Tour zeigt dir, wo du was findest. Du kannst sie jederzeit über das «?» oben in jedem Reiter oder über «Tutorial» im Benutzer-Menü wieder starten.'},
+    {t:'Willkommen bei Balloon Manager',x:'Diese kurze Tour zeigt dir, wo du was findest. Du kannst sie jederzeit über das «?» oben in jedem Reiter oder über «Hilfe & Tutorial» im Benutzer-Menü wieder starten.'},
     {s:'#tabs',t:'Reiter',x:'Jeder Reiter ist ein Werkzeug: Region (Fahrt am Startplatz), Wetterkarte, Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon, Nachrechnen, Tragkraft und Einstellungen (mit «Annahmen & Grenzen»). Ein Schloss heisst: im Paket nicht enthalten.'},
     {s:'section:not([hidden]) .psteps',t:'Schritte im Kopf',x:'Jeder Reiter zeigt oben seine Schritte. Ein Tipp auf einen Schritt springt direkt zum Abschnitt.'},
     {s:'#net',t:'Ladebalken',x:'Hier fährt ein Ballon, solange Daten geladen oder Fahrten gerechnet werden. Ist er am Ziel, ist alles da.'},
-    {s:'#acct',t:'Dein Konto',x:'Über dein Icon erreichst du Profil, Meine Fahrten, Problem melden und Abmelden. Im Profil schaltest du auch die E-Mail-Benachrichtigungen ein oder aus.'},
+    {s:'#acct',t:'Dein Konto',x:'Über dein Icon erreichst du dein Profil (Sprache, Einheiten, Währung, Benachrichtigungen), «Hilfe & Tutorial», Meine Fahrten, Problem melden und Abmelden. «Fahrt verfolgen» findest du im Reiter Live-Cockpit.'},
     {s:'#lang',t:'Sprache',x:'Die App spricht Deutsch, Englisch und weitere Sprachen. «Auto» nimmt die Sprache deines Geräts.'},
     {s:'[data-tab=setup]',t:'Zuerst: Einstellungen',x:'Lege einmal deine Grenzwerte fest (Wind, Böen, Sicht, Wolken) und deinen Ballon. Alle Ampeln in der App rechnen damit.'}],
   region:[

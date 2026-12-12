@@ -14,13 +14,20 @@ const WD={en:{Mo:'Mon',Di:'Tue',Mi:'Wed',Do:'Thu',Fr:'Fri',Sa:'Sat',So:'Sun'},fr
 const comp=t=>I.lang==='fr'?t.replace(/[OW]/g,c=>c==='O'?'E':'O'):t.replace(/O/g,'E');
 const CT='(NNO|ONO|OSO|SSO|SSW|WSW|WNW|NNW|NO|SO|SW|NW|N|O|S|W)';
 const reComp=new RegExp('((?:^|[\\s(])(?:from|towards|to|de|vers|aus|nach|km|kt\\)|°)\\s)'+CT+'(?![A-Za-zÄÖÜäöüß])','g'),reCompOnly=new RegExp('^'+CT+'$');
+/* typische deutsche Wörter (und Umlaute): Erkennen eines halb übersetzten Satzes */
+const DEW=new Set('ab mein meine meinen meiner meines meinem der die das dem den des ein eine einer eines einem einen und oder mit ohne mir mich dir dich dein deine deinem deinen deiner dich ich du wir ihr sie er es ist sind war wird werden wurde hat haben hast kann können muss nicht noch nur auch schon bei beim vom von zum zur zu im in ins am an auf aus nach über unter vor hinter neben zwischen für gegen um bis seit wie als wenn dann dass weil hier dort jetzt heute morgen gestern alle alles jede jeder jedes erste ersten erster zweite neue neuen neuer eigene eigenen eigener mehr weniger sehr gut schon wieder einfach bitte danke'.split(' '));
+/* Rest eines Satzes nach dem Ersetzen: deutsch, wenn ein Umlaut, ein typisches deutsches Wort oder ein kleingeschriebenes Wort (Verb/Adjektiv) übrig ist; Einheiten und Namen (gross) zählen nicht */
+const UNITS=new Set('km kt ft min h m s hpa kg lb mi nm mph inhg ms'.split(' '));
+function mixed(t){const w=t.match(/[A-Za-zÄÖÜäöüß]{2,}/g)||[];return w.some(x=>/[äöüÄÖÜß]/.test(x)||DEW.has(x.toLowerCase())||(/^[a-zäöü]/.test(x)&&x.length>=3&&!UNITS.has(x.toLowerCase())))}
 function setDict(D,lang){if(lang)I.lang=lang;I.D=D;I.cache.clear();const keys=Object.keys(D||{}).sort((a,b)=>b.length-a.length);
   I.RX=keys.length?new RegExp('(^|[^A-Za-zÄÖÜäöüß0-9])('+keys.map(esc).join('|')+')(?![A-Za-zÄÖÜäöüß])','g'):null}
 function T(s){if(I.lang==='de'||!I.D||s==null)return s;s=String(s);if(s.length<2||!/[A-Za-zÄÖÜäöü]{2}/.test(s))return s;const c=I.cache.get(s);if(c!==undefined)return c;
   const k=I.lang==='fr'?1:0;let out;const lead=s.match(reLead)[0],rest=s.slice(lead.length),trail=rest.match(reTrail)[0],core=rest.slice(0,rest.length-trail.length),hit=I.D[core];
   if(hit)out=lead+hit[k]+trail;
   else if(reCompOnly.test(core))out=lead+comp(core)+trail;
-  else{out=s;if(I.RX){for(let pass=0;pass<2;pass++)out=out.replace(I.RX,(m,a,b)=>a+(I.D[b]?I.D[b][k]:b))}
+  else{out=s;if(I.RX){const mk=s.replace(I.RX,(m,a,b)=>a+(I.D[b]?'\u0001'+I.D[b][k]+'\u0002':b));
+      /* Nie ein Gemisch: bleiben neben übersetzten Satzteilen deutsche Wörter übrig, gilt der ganze deutsche Text (fehlende Übersetzung, wird gemerkt) */
+      if(mk!==s&&mixed(mk.replace(/\u0001[^\u0002]*\u0002/g,' '))){I.miss.add(core);out=s}else out=mk.replace(/[\u0001\u0002]/g,'')}
     out=out.replace(/(^|[^A-Za-zÄÖÜäöü])(Mo|Di|Mi|Do|Fr|Sa|So)\.(?=,? \d{2}\.\d{2}\.)/g,(m,a,b)=>a+WD[I.lang][b]).replace(reComp,(m,a,b)=>a+comp(b));
     if(I.lang==='fr')out=out.replace(/ ([:;!?»])/g,' $1')}
   if(I.cache.size>20000)I.cache.clear();I.cache.set(s,out);return out}
@@ -44,6 +51,6 @@ function ui(){if(typeof document==='undefined'||!document.querySelector)return;c
   s.onchange=()=>{try{localStorage.setItem(LS,s.value)}catch(e){}try{location.reload()}catch(e){}};h.appendChild(s)}
 async function start(){try{document.documentElement.lang=I.lang}catch(e){}ui();if(I.lang==='de')return;
   try{const r=await fetch('i18n.json');if(!r.ok)throw new Error('HTTP '+r.status);setDict(await r.json());try{document.title=T(document.title)}catch(e){}apply(document.body);watch()}catch(e){try{console.warn('i18n',e)}catch(_){}}}
-window.BWI=I;I.T=T;I.Th=Th;I.apply=apply;I.setDict=setDict;I.start=start;window.BWT=T;
+window.BWI=I;I.T=T;I.Th=Th;I.mixed=mixed;I.apply=apply;I.setDict=setDict;I.start=start;window.BWT=T;
 if(typeof document!=='undefined'){if(document.readyState==='loading'&&document.addEventListener)document.addEventListener('DOMContentLoaded',start);else start()}
 })();
