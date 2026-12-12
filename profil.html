@@ -2,19 +2,19 @@
 <style>.pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 14px}.ro{background:#f1f5f9;border-radius:8px;padding:9px 11px;margin:4px 0 12px;color:#334155}.sw{display:flex;gap:10px;align-items:flex-start;margin:8px 0}.sw input{width:20px;height:20px;margin-top:2px;flex:none}.einbar{position:sticky;top:0;z-index:5;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}.einbar .einb{margin-left:auto;display:flex;gap:8px}.einbar button,.einbar .btn{margin:0}.einp{display:flex;gap:4px;width:100%}.einp i{flex:1;height:5px;border-radius:3px;background:#dbe5ef}.einp i.d{background:#7cc4ea}.einp i.c{background:#008bd2}.einst{float:right;margin:0;font-size:14px;padding:8px 12px;min-height:0}body.ein h1 .einst{display:none}</style></head>
 <body><header><img src="bm_mark.svg" alt=""><div><b>Balloon Manager</b><span>Wetter · Trajektorien · Flugplanung</span></div><a href="/">Zur App</a></header>
 <main class="wide"><div id="ein-bar" class="einbar" hidden></div><h1>Mein Profil <button type="button" class="sec einst" data-ein="start">Einrichtung starten</button></h1>
-<div id="p-inc" class="card note" hidden>Profil vervollständigen: Wohnort und Land fehlen noch – freiwillig, nichts ist gesperrt.</div>
+<div id="p-inc" class="card note" hidden>Wohnort und Land fehlen noch (freiwillig).</div>
 <form id="pf">
 <div class="card" id="pf-main"><h2>Meine Angaben</h2>
 <div class="pf"><label>Vorname<input type="text" name="vorname" autocomplete="given-name" required maxlength="80"></label><label>Name<input type="text" name="name" autocomplete="family-name" required maxlength="80"></label>
 <label>Telefon (freiwillig)<input type="tel" name="tel" autocomplete="tel" maxlength="40"></label><label>Wohnort<input type="text" name="ort" autocomplete="address-level2" maxlength="80"></label>
 <label>PLZ (freiwillig)<input type="text" name="plz" autocomplete="postal-code" maxlength="10"></label><label>Land<select name="land" autocomplete="country"></select></label>
 <label>Adresse (freiwillig)<input type="text" name="strasse" autocomplete="street-address" maxlength="120" placeholder="Strasse und Nr."></label></div>
-<p class="note">Wohnort, Land und Adresse sieht nur der Betreiber – nie andere Nutzer und keine öffentliche Seite. Die Adresse brauchen wir nur für Rechnungen und falls wir dich erreichen müssen.</p></div>
+<p class="note">Wohnort, Land und Adresse sieht nur der Betreiber, nie andere Nutzer. Die Adresse brauchen wir nur für Rechnungen.</p></div>
 <div class="card"><h2>Name nach aussen</h2>
 <div class="pf"><label>Username (freiwillig)<input type="text" name="uname" id="p-un" maxlength="20" autocapitalize="off" spellcheck="false" placeholder="z. B. strasi.pilot"><span class="note" id="p-uno"></span></label></div>
-<p class="note" id="p-unw">3–20 Zeichen: a–z, 0–9, Punkt, Unterstrich, Bindestrich. Ändern höchstens alle 30 Tage; der alte Name wird frei.</p>
+<p class="note" id="p-unw">3–20 Zeichen: a–z, 0–9, . _ - · änderbar alle 30 Tage</p>
 <label class="sw"><input type="radio" name="show" value="user"><span><b>Username</b> zeigen</span></label><label class="sw"><input type="radio" name="show" value="name"><span><b>Vorname + Initial</b> zeigen <span class="note" id="p-real"></span></span></label>
-<p class="note">So erscheinst du bei «Fahrt verfolgen», in der Pilotensuche und in Benachrichtigungen an andere. Gesucht werden kannst du nur unter diesem Namen.</p>
+<p class="note">So sehen dich andere (Fahrt verfolgen, Pilotensuche, Benachrichtigungen).</p>
 <div class="note">E-Mail (Benutzername)</div><div class="ro" id="em">–</div>
 <div class="note">Tarif</div><div class="ro" id="pl">–</div></div>
 <div class="card" id="p-reg"><h2>Sprache, Währung und Einheiten</h2>
@@ -22,39 +22,39 @@
 <label>Währung für Pakete<select name="cur"><option>CHF</option><option>EUR</option><option>USD</option></select></label></div>
 <div class="pf" id="p-units"></div>
 <p><button type="button" class="sec" id="p-usug">Vorschlag für mein Land</button> <span class="note" id="p-uok"></span></p>
-<p class="note">Sprache und Einheiten gelten sofort und auf jedem Gerät, auf dem du angemeldet bist (sie liegen in deinem Konto). Die Währung wird mit «Speichern» übernommen; bezahlt wird in der Währung, die du beim Bezahlen wählst.</p></div>
-<div class="card" id="startplaetze"><h2>Startplätze</h2><p class="note">Deine Startplätze gelten in allen Reitern und auf jedem Gerät. In den Reitern wählst du nur noch aus.</p>
+<p class="note">Sprache und Einheiten gelten sofort auf allen Geräten, die Währung nach «Speichern».</p></div>
+<div class="card" id="startplaetze"><h2>Startplätze</h2><p class="note">Gelten in allen Reitern und auf allen Geräten.</p>
 <div id="ps-list"></div><p><button type="button" id="ps-add">+ Startplatz hinzufügen</button></p><div id="ps-form" hidden></div>
 <details><summary>Import und Export</summary><p><button type="button" class="sec" id="ps-exj">Export JSON</button> <button type="button" class="sec" id="ps-exg">Export GPX</button> <button type="button" class="sec" id="ps-exc">Export CSV</button></p>
 <label>Import (JSON, GPX-Wegpunkte oder CSV «name;lat;lon;elev_m»)<input type="file" id="ps-imp" accept=".json,.gpx,.csv,.txt,application/json,application/gpx+xml,text/csv"></label><p class="note" id="ps-im"></p></details></div>
-<div class="card" id="ballone"><h2>Ballone</h2><p class="note">Deine Ballone mit Tragkraft-Daten. Der Reiter Tragkraft und alle Rechnungen nehmen sie; dort wählst du nur noch aus.</p>
+<div class="card" id="ballone"><h2>Ballone</h2><p class="note">Gelten für Tragkraft und alle Rechnungen.</p>
 <div id="pb-list"></div><div id="pb-form" hidden></div></div>
 <div class="card" id="grenzen"><h2>Grenzen</h2><div class="pf" id="gr-f"></div><p><button type="button" id="gr-ok">Speichern</button> <span class="note" id="gr-m"></span> <a class="note" href="/#setup">alle Grenzen in der App</a></p></div>
-<div class="card" id="ein-done" hidden><h2>Fertig</h2><p>Alles gilt auf jedem Gerät. Ändern jederzeit hier.</p></div>
+<div class="card" id="ein-done" hidden><h2>Fertig</h2><p>Gilt auf allen Geräten. Ändern jederzeit hier.</p></div>
 <div class="card"><h2>E-Mails vom System</h2>
-<label class="sw"><input type="checkbox" name="mails"><span><b>Benachrichtigungen per E-Mail</b><br><span class="note">Änderungen an beobachteten Fahrten und Erinnerung vor Ablauf des Tarifs. E-Mails zur Bestätigung der Adresse und zum Zurücksetzen des Passworts kommen immer.</span></span></label></div>
-<div class="card"><h2>Passwort ändern</h2><p class="note">Leer lassen, wenn du es nicht ändern willst.</p>
-<div class="pf"><label>Bisheriges Passwort<input type="password" name="alt" autocomplete="current-password"></label><label>Neues Passwort (mindestens 8 Zeichen)<input type="password" name="neu" autocomplete="new-password" minlength="8"></label></div></div>
+<label class="sw"><input type="checkbox" name="mails"><span><b>Benachrichtigungen per E-Mail</b><br><span class="note">Beobachtete Fahrten, Erinnerung vor Tarifende. Bestätigungs- und Passwort-Mails kommen immer.</span></span></label></div>
+<div class="card"><h2>Passwort ändern</h2>
+<div class="pf"><label>Bisheriges Passwort<input type="password" name="alt" autocomplete="current-password"></label><label>Neues Passwort (min. 8 Zeichen)<input type="password" name="neu" autocomplete="new-password" minlength="8"></label></div></div>
 <button type="submit">Speichern</button>
 </form>
 <div id="msg" class="msg" role="status"></div>
-<div class="card"><h2>Meine Daten und Sicherheit</h2><p class="note">Alles, was wir zu deinem Konto gespeichert haben, als Datei (JSON; Fahrten mit allen Punkten). Einzelne Fahrten gibt es als GPX/KML im Fenster der Fahrt.</p>
+<div class="card"><h2>Meine Daten und Sicherheit</h2><p class="note">Alles zu deinem Konto als JSON-Datei. Einzelne Fahrten als GPX/KML im Fenster der Fahrt.</p>
 <p><a class="btn" href="/api/auth/export" download>Meine Daten herunterladen</a> <button type="button" class="sec" id="p-outall">Auf allen Geräten abmelden</button></p>
-<p class="note">Konto löschen: unter <a href="fahrten.html">Meine Fahrten</a> ganz unten. Mehr dazu im <a href="datenschutz.html">Datenschutz</a>.</p></div></main>
-<script src="konto-form.js"></script><script src="units.js"></script><script src="sites-tpl.js"></script><script src="fleet-tpl.js"></script><script src="sync.js"></script><script src="profil-sites.js"></script><script src="profil-balloons.js"></script><script src="profil-setup.js"></script>
+<p class="note">Konto löschen: <a href="fahrten.html">Meine Fahrten</a>, ganz unten · <a href="datenschutz.html">Datenschutz</a></p></div></main>
+<script src="i18n.js"></script><script src="konto-form.js"></script><script src="units.js"></script><script src="sites-tpl.js"></script><script src="fleet-tpl.js"></script><script src="sync.js"></script><script src="profil-sites.js"></script><script src="profil-balloons.js"></script><script src="profil-setup.js"></script>
 <script>
-const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},f=$('#pf');
+const TT=s=>window.BWT?BWT(s):s,LOC=()=>({en:'en-GB',fr:'fr-CH'})[window.BWI&&BWI.lang]||'de-CH',$=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},f=$('#pf');
 let OWN='',ME=null;function fill(me){f.vorname.value=me.vorname||'';f.name.value=me.name||'';f.tel.value=me.tel||'';f.ort.value=me.ort||'';f.plz.value=me.plz||'';BMForm.fillLand(f.land,me.land||'',true);f.strasse.value=me.strasse||'';f.uname.value=me.uname||'';OWN=(me.uname||'').toLowerCase();
   for(const r of f.show)r.checked=r.value===(me.show||'name');$('#p-real').textContent='('+((me.vorname||'Pilot')+(me.name?' '+me.name[0].toUpperCase()+'.':''))+')';$('#p-inc').hidden=!me.incomplete;
-  if(me.uname&&me.unameAt&&Date.now()-me.unameAt<30*864e5)$('#p-unw').textContent='Username wieder änderbar ab '+new Date(me.unameAt+30*864e5).toLocaleDateString('de-CH')+'.';f.mails.checked=me.mails!==false;f.cur.value=me.cur||'CHF';ME=me;window.__ME=me;window.__TPL=(window.SITES_TPL_BLASER||[]).map(x=>({id:x.id,n:x.n,lat:x.lat,lon:x.lon,elev:x.elev0!=null?x.elev0:null,berg:x.g==='Berg'||undefined,grp:x.g==='Berg'?'Berge / Voralpen':'Tal (Vorlage Blaser Ballooning Team)',fav:x.id==='hasle'||undefined,tpl:'blaser'}));if(window.BWPS)window.BWPS.draw();if(window.BWPB)window.BWPB.draw();{const h=location.hash.slice(1);if(h&&document.getElementById(h))setTimeout(()=>document.getElementById(h).scrollIntoView(),200)}$('#em').textContent=me.email||'–';
-  $('#pl').textContent=me.admin?'Admin':me.team?'Blaser Ballooning Team':(me.planName||me.plan||'–')+(me.until?' · bis '+new Date(me.until).toLocaleDateString('de-CH'):'')}
+  if(me.uname&&me.unameAt&&Date.now()-me.unameAt<30*864e5)$('#p-unw').textContent='Username wieder änderbar ab '+new Date(me.unameAt+30*864e5).toLocaleDateString(LOC());f.mails.checked=me.mails!==false;f.cur.value=me.cur||'CHF';ME=me;window.__ME=me;window.__TPL=(window.SITES_TPL_BLASER||[]).map(x=>({id:x.id,n:x.n,lat:x.lat,lon:x.lon,elev:x.elev0!=null?x.elev0:null,berg:x.g==='Berg'||undefined,grp:x.g==='Berg'?'Berge / Voralpen':'Tal (Vorlage Blaser Ballooning Team)',fav:x.id==='hasle'||undefined,tpl:'blaser'}));if(window.BWPS)window.BWPS.draw();if(window.BWPB)window.BWPB.draw();{const h=location.hash.slice(1);if(h&&document.getElementById(h))setTimeout(()=>document.getElementById(h).scrollIntoView(),200)}$('#em').textContent=me.email||'–';
+  $('#pl').textContent=me.admin?'Admin':me.team?'Blaser Ballooning Team':(me.planName||me.plan||'–')+(me.until?' · bis '+new Date(me.until).toLocaleDateString(LOC()):'')}
 BMForm.unameWatch($('#p-un'),$('#p-uno'),'');$('#p-un').addEventListener('focus',()=>{},{once:true});
 fetch('/api/me',{cache:'no-store'}).then(r=>r.json()).then(me=>{if(!me||!me.login){location.href='/login.html';return}fill(me)}).catch(()=>msg('Server nicht erreichbar'));
 f.onsubmit=async e=>{e.preventDefault();const d={vorname:f.vorname.value,name:f.name.value,tel:f.tel.value,ort:f.ort.value,plz:f.plz.value,land:f.land.value,strasse:f.strasse.value,uname:f.uname.value,show:(f.querySelector('[name=show]:checked')||{}).value,mails:f.mails.checked,cur:f.cur.value};
   if(f.neu.value||f.alt.value){d.alt=f.alt.value;d.neu=f.neu.value}msg('Speichere …','note');
   try{const r=await fetch('/api/auth/profile',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)}),j=await r.json();
-    if(!j.ok)return msg(j.reason||'Speichern nicht möglich – bitte nochmals versuchen.');f.alt.value='';f.neu.value='';fill(j.me);msg('Gespeichert.','ok')}catch(err){msg('Server nicht erreichbar')}};
-$('#p-outall').onclick=async()=>{if(!confirm('Auf allen Geräten abmelden? Danach musst du dich überall neu anmelden.'))return;try{await fetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({all:true})})}catch(e){}location.href='/login.html'};
+    if(!j.ok)return msg(j.reason||'Speichern nicht möglich – bitte nochmals versuchen.');f.alt.value='';f.neu.value='';fill(j.me);DIRTY=false;msg('Gespeichert.','ok');if(window.__LANGRELOAD)sy().then(()=>location.reload())}catch(err){msg('Server nicht erreichbar')}};
+$('#p-outall').onclick=async()=>{if(!confirm(TT('Auf allen Geräten abmelden?')))return;try{await fetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({all:true})})}catch(e){}location.href='/login.html'};
 
 /* Einheiten und Sprache: direkt in den Einstellungen des Kontos (bw2set.units, bwLang) – sync.js gleicht sie mit dem Konto ab */
 const LSG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
@@ -63,5 +63,8 @@ function drawU(){let S={};try{S=JSON.parse(LSG('bw2set')||'{}')||{}}catch(e){}U.
   $('#p-units').innerHTML=Object.keys(U.K).map(k=>'<label>'+U.NAMES[k]+'<select data-u="'+k+'">'+U.list(k).map(u=>'<option'+(g[k]===u?' selected':'')+'>'+u+'</option>').join('')+'</select></label>').join('')}
 drawU();window.BWPU=drawU;$('#p-units').addEventListener('change',e=>{const k=e.target.dataset.u;if(k)setU({[k]:e.target.value})});
 $('#p-usug').onclick=()=>setU(U.suggest(f.land.value||(ME&&ME.land)||''));
-$('#p-lang').value=LSG('bwLang')||'auto';$('#p-lang').onchange=()=>{LSS('bwLang',$('#p-lang').value);$('#p-uok').textContent='Sprache gespeichert – gilt beim nächsten Öffnen der App.'};
+/* Sprache: sofort neu laden, ausser es ist eine Eingabe offen (dann nach «Speichern») */
+let DIRTY=false;f.addEventListener('input',e=>{if(e.target.id!=='p-lang'&&!e.target.closest('#p-units'))DIRTY=true});
+$('#p-lang').value=LSG('bwLang')||'auto';$('#p-lang').onchange=()=>{LSS('bwLang',$('#p-lang').value);const sy=()=>{try{if(window.BWSYNC){BWSYNC.mark();return Promise.race([BWSYNC.push(),new Promise(r=>setTimeout(r,2500))])}}catch(e){}return Promise.resolve()};
+  if(DIRTY||document.querySelector('#ps-form:not([hidden]),#pb-form:not([hidden])')){window.__LANGRELOAD=1;$('#p-uok').textContent=TT('Sprache gespeichert – gilt nach «Speichern».')}else sy().then(()=>location.reload())};
 </script></body></html>

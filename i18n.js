@@ -17,7 +17,7 @@ const reComp=new RegExp('((?:^|[\\s(])(?:from|towards|to|de|vers|aus|nach|km|kt\
 /* typische deutsche Wörter (und Umlaute): Erkennen eines halb übersetzten Satzes */
 const DEW=new Set('ab mein meine meinen meiner meines meinem der die das dem den des ein eine einer eines einem einen und oder mit ohne mir mich dir dich dein deine deinem deinen deiner dich ich du wir ihr sie er es ist sind war wird werden wurde hat haben hast kann können muss nicht noch nur auch schon bei beim vom von zum zur zu im in ins am an auf aus nach über unter vor hinter neben zwischen für gegen um bis seit wie als wenn dann dass weil hier dort jetzt heute morgen gestern alle alles jede jeder jedes erste ersten erster zweite neue neuen neuer eigene eigenen eigener mehr weniger sehr gut schon wieder einfach bitte danke'.split(' '));
 /* Rest eines Satzes nach dem Ersetzen: deutsch, wenn ein Umlaut, ein typisches deutsches Wort oder ein kleingeschriebenes Wort (Verb/Adjektiv) übrig ist; Einheiten und Namen (gross) zählen nicht */
-const UNITS=new Set('km kt ft min h m s hpa kg lb mi nm mph inhg ms'.split(' '));
+const UNITS=new Set('km kt ft min max h m s hpa kg lb mi nm mph inhg ms'.split(' '));
 function mixed(t){const w=t.match(/[A-Za-zÄÖÜäöüß]{2,}/g)||[];return w.some(x=>/[äöüÄÖÜß]/.test(x)||DEW.has(x.toLowerCase())||(/^[a-zäöü]/.test(x)&&x.length>=3&&!UNITS.has(x.toLowerCase())))}
 function setDict(D,lang){if(lang)I.lang=lang;I.D=D;I.cache.clear();const keys=Object.keys(D||{}).sort((a,b)=>b.length-a.length);
   I.RX=keys.length?new RegExp('(^|[^A-Za-zÄÖÜäöüß0-9])('+keys.map(esc).join('|')+')(?![A-Za-zÄÖÜäöüß])','g'):null}
@@ -45,7 +45,7 @@ function watch(){if(typeof MutationObserver==='undefined'||!document.body)return
   const run=()=>{busy=false;const L=q;q=[];for(const n of L){if(n.isConnected===false)continue;apply(n)}};
   new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')q.push(m.target);else if(m.type==='attributes')q.push(m.target);else for(const n of m.addedNodes)q.push(n)}
     if(!busy&&q.length){busy=true;Promise.resolve().then(run)}}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTR.concat(['data-tip'])})}
-function ui(){if(typeof document==='undefined'||!document.querySelector)return;const h=document.querySelector('header');if(!h||!h.appendChild||document.querySelector('#lang'))return;
+function ui(){if(typeof document==='undefined'||!document.querySelector||document.querySelector('#p-lang'))return;const h=document.querySelector('header');if(!h||!h.appendChild||document.querySelector('#lang'))return;
   const s=document.createElement('select');s.id='lang';s.setAttribute('aria-label','Sprache / Language / Langue');s.setAttribute('data-noi18n','1');
   s.innerHTML='<option value="auto">🌐 Auto</option><option value="de">Deutsch</option><option value="en">English</option><option value="fr">Français</option>';s.value=I.pref;
   s.onchange=()=>{try{localStorage.setItem(LS,s.value)}catch(e){}try{location.reload()}catch(e){}};h.appendChild(s)}

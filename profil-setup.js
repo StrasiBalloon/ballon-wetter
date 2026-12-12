@@ -24,14 +24,14 @@ function show(i){cur=Math.max(0,Math.min(STEPS.length-1,i));const st=STEPS[cur],
   const sv=$('#pf button[type=submit]');if(sv)sv.hidden=true;
   if(st.id==='units'&&!S.units){const land=($('#pf [name=land]')||{}).value||'';const g=U.suggest(land);S.units=g;putS(S);U.set(g);if(window.BWPU)window.BWPU();const m=$('#p-uok');if(m)m.textContent='Vorschlag für dein Land – bitte prüfen.'}
   if(st.id==='limits')drawLimits();
-  const b=$('#ein-bar');b.hidden=false;b.innerHTML='<div class="einp" aria-label="Schritt '+(cur+1)+' von '+STEPS.length+'">'+STEPS.map((x,k)=>'<i class="'+(k<cur?'d':k===cur?'c':'')+'"></i>').join('')+'</div><b>'+(cur+1)+'/'+STEPS.length+' · '+st.t+'</b>'+
+  const b=$('#ein-bar');b.hidden=false;b.innerHTML='<div class="einp" aria-label="'+(cur+1)+'/'+STEPS.length+'">'+STEPS.map((x,k)=>'<i class="'+(k<cur?'d':k===cur?'c':'')+'"></i>').join('')+'</div><b>'+(cur+1)+'/'+STEPS.length+' · '+st.t+'</b>'+
     '<div class="einb">'+(cur>0&&st.id!=='done'?'<button type="button" class="sec" data-ein="back">Zurück</button>':'')+(st.id==='done'?'<a class="btn" href="/">Zur App</a>':'<button type="button" class="sec" data-ein="skip">Überspringen</button><button type="button" data-ein="next">Weiter</button>')+'</div>';
   window.scrollTo(0,0)}
 function end(done){const S=getS();S.setup=Object.assign({},S.setup,done?{done:Date.now()}:{skipped:Date.now()});putS(S);document.body.classList.remove('ein');allCards().forEach(c=>{c.hidden=c.id==='ein-done'});document.querySelectorAll('#p-units,#p-usug').forEach(x=>{const c=x.closest('.pf,p');if(c)c.hidden=false});const sv=$('#pf button[type=submit]');if(sv)sv.hidden=false;$('#ein-bar').hidden=true;const d=$('#ein-done');if(d)d.hidden=true;cur=-1}
 document.addEventListener('click',async e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-ein]');if(!b)return;const a=b.dataset.ein,st=STEPS[cur];
   if(a==='start'){show(0);return}
   if(a==='back'){show(cur-1);return}
-  if(a==='skip'){if(cur===0||confirm('Einrichtung beenden? Du kannst sie unter «Mein Profil» jederzeit wieder starten.')){end(false);return}}
+  if(a==='skip'){if(cur===0||confirm(window.BWT?BWT('Einrichtung beenden?'):'Einrichtung beenden?')){end(false);return}}
   if(a==='next'){if(st.id==='land'){const f=$('#pf');if(f&&f.requestSubmit)f.requestSubmit()}if(st.id==='limits')saveLimits();if(STEPS[cur+1]&&STEPS[cur+1].id==='done')end(true),show(STEPS.length-1);else show(cur+1)}});
 window.BWEIN={show,end,STEPS,drawLimits,saveLimits};
 drawLimits();

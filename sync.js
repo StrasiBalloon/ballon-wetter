@@ -53,7 +53,7 @@ async function start(){let j;try{const r=await fetch('/api/prefs',{cache:'no-sto
     const diff=Object.keys(L).filter(f=>srv[f]&&!same(srv[f].v,L[f])).concat(Object.keys(L).filter(f=>!srv[f]));
     M.first=false;M.snap={};M.t={};
     if(empty){const now=Date.now();for(const f in L){M.snap[f]=L[f];M.t[f]=now}saveM();await push(true);return}
-    const takeLocal=diff.length&&root.confirm(api.ASK);
+    const takeLocal=diff.length&&root.confirm(root.BWT?root.BWT(api.ASK):api.ASK);
     if(takeLocal){const now=Date.now();apply(srv);for(const f of diff){M.snap[f]=L[f];M.t[f]=now}/* lokale Werte zurück auf das Gerät */const set=J(raw.get('bw2set'))||{};for(const f of diff)if(f.startsWith('set.'))set[f.slice(4)]=L[f];raw.set('bw2set',JSON.stringify(set));M.since=j.at||0;saveM();await push();return}
     const n=apply(srv);M.since=j.at||0;saveM();if(n)changed();return}
   /* später: neuere Serverfelder übernehmen, eigene Änderungen nachreichen */

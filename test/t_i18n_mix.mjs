@@ -41,6 +41,14 @@ for (const lang of ['en', 'fr']) {
   const miss = await p.evaluate(() => [...window.BWI.miss]); all[lang] = { miss, mixedPieces };
   ok(!mixedPieces.length, lang + ': Hauptansicht ohne Gemisch in einem Textstück (' + main.length + ' Texte geprüft)' + (mixedPieces.length ? ' – GEMISCHT: ' + mixedPieces.slice(0, 6).join(' | ') : ''));
   if (LIST) console.log(lang + ' fehlende Übersetzungen (' + miss.length + '):\n' + miss.join('\n'));
+  /* Mein Profil und Einrichtung: ein neuer Nutzer im Ausland landet hier */
+  p.on('dialog', d => d.dismiss()); await p.goto(H + '/profil.html'); await p.waitForTimeout(1500); let pf = [];
+  const step = async s => { const e = await p.$(s); if (e) { await e.click().catch(() => {}); await p.waitForTimeout(400) } pf = pf.concat(await grab('main'), await grab('header')) };
+  await step('#ps-add'); await step('#ps-x'); await step('[data-pbadd="hot"]'); await step('#pb-x'); await step('[data-ein="start"]'); for (let i = 0; i < 6; i++) await step('[data-ein="next"]');
+  const ctry = new Set(await p.evaluate(() => BMForm.names('de').map(x => x[1]))), DI = JSON.parse(fs.readFileSync(R + 'i18n.json', 'utf8')), KEYS = new Set(Object.keys(DI).filter(k => DI[k][lang === 'fr' ? 1 : 0] !== k)), core = x => x.replace(/^[\s·:;,–\-()\d/.]+|[\s·:;,–\-()\d/.…!?]+$/g, ''),
+    dp = [...new Set(pf)].filter(x => (isGerman(x) || KEYS.has(core(x))) && !ctry.has(x) && !/@/.test(x));
+  ok(pf.length > 40 && !dp.length, lang + ': Mein Profil und Einrichtung übersetzt (' + new Set(pf).size + ' Texte)' + (dp.length ? ' – DEUTSCH: ' + dp.slice(0, 10).join(' | ') : ''));
+  ok(!(await p.$('header #lang')) && (await p.$eval('#p-lang', e => e.value)) === lang, lang + ': im Profil nur eine Sprachauswahl (die des Kontos)');
   await ctx.close() }
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Sprach-Tests fehlgeschlagen' : 'alle ' + n + ' Sprach-Tests bestanden'); process.exit(bad ? 1 : 0);

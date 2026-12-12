@@ -20,8 +20,8 @@ async function search(q){const lang=(document.documentElement.lang||'de').slice(
 let ED=null;/* Formular: neuer oder bearbeiteter Platz */
 function draw(){const L=list(),el=$('#ps-list');if(!el)return;const me=window.__ME||{};
   const tpl=(me.team||me.admin)&&!L.some(s=>s.tpl==='blaser');
-  el.innerHTML=(L.length?'<div class="pstab">'+L.map((s,i)=>'<div class="psrow'+(s.fav?' fav':'')+'"><button type="button" class="psfav" data-psfav="'+i+'" aria-pressed="'+!!s.fav+'" title="Favorit">'+(s.fav?'★':'☆')+'</button><div class="psn"><b>'+esc(s.n)+'</b>'+(s.berg?' <span class="pstag">Berg</span>':'')+'<br><span class="note">'+(+s.lat).toFixed(5)+', '+(+s.lon).toFixed(5)+' · '+alt(s.elev)+(s.grp?' · '+esc(s.grp):'')+(s.note?' · '+esc(s.note):'')+'</span></div><button type="button" class="sec" data-psed="'+i+'">ändern</button><button type="button" class="sec" data-psdel="'+i+'" aria-label="löschen">×</button></div>').join('')+'</div>':'<p class="note">Noch keine Startplätze. Lege deinen ersten an – mit Suche, Koordinaten, GPS oder auf der Karte.</p>')+
-    '<p class="note">'+L.length+' von '+MAX+' Startplätzen · Favoriten (★) stehen in den Reitern zuerst; in der Region werden höchstens 16 Plätze gleichzeitig gerechnet.</p>'+
+  el.innerHTML=(L.length?'<div class="pstab">'+L.map((s,i)=>'<div class="psrow'+(s.fav?' fav':'')+'"><button type="button" class="psfav" data-psfav="'+i+'" aria-pressed="'+!!s.fav+'" title="Favorit">'+(s.fav?'★':'☆')+'</button><div class="psn"><b>'+esc(s.n)+'</b>'+(s.berg?' <span class="pstag">Berg</span>':'')+'<br><span class="note">'+(+s.lat).toFixed(5)+', '+(+s.lon).toFixed(5)+' · '+alt(s.elev)+(s.grp?' · '+esc(s.grp):'')+(s.note?' · '+esc(s.note):'')+'</span></div><button type="button" class="sec" data-psed="'+i+'">ändern</button><button type="button" class="sec" data-psdel="'+i+'" aria-label="löschen">×</button></div>').join('')+'</div>':'<p class="note">Noch keine Startplätze.</p>')+
+    '<p class="note">'+L.length+' / '+MAX+' · ★ = in den Reitern zuerst</p>'+
     (tpl?'<p><button type="button" class="sec" id="ps-tpl">Vorlage «Blaser Ballooning Team» übernehmen</button></p>':'')}
 function form(s){ED=s?Object.assign({},s):{id:nid(),n:'',lat:null,lon:null,elev:null};const f=$('#ps-form');f.hidden=false;
   f.innerHTML='<h3>'+(s?'Startplatz ändern':'Neuer Startplatz')+'</h3><div class="pf"><label>Suche (Ort, Flugplatz)<input type="search" id="ps-q" autocomplete="off" placeholder="z. B. Ortsname"></label><label>Koordinaten<input type="text" id="ps-c" placeholder="47.019, 7.656" value="'+(ED.lat!=null?(+ED.lat).toFixed(5)+', '+(+ED.lon).toFixed(5):'')+'"></label></div>'+
@@ -44,7 +44,7 @@ function mapClick(e){const el=$('#ps-map'),v=el.__v;if(!v||e.target.closest('.ps
 document.addEventListener('click',async e=>{const t=e.target;if(!t||!t.closest)return;let b;
   if((b=t.closest('#ps-add'))){form(null);return}
   if((b=t.closest('[data-psed]'))){form(list()[+b.dataset.psed]);return}
-  if((b=t.closest('[data-psdel]'))){const L=list(),s=L[+b.dataset.psdel];if(s&&confirm('«'+s.n+'» löschen?')){L.splice(+b.dataset.psdel,1);save(L)}return}
+  if((b=t.closest('[data-psdel]'))){const L=list(),s=L[+b.dataset.psdel];if(s&&confirm((window.BWT?BWT('Löschen'):'Löschen')+': «'+s.n+'»?')){L.splice(+b.dataset.psdel,1);save(L)}return}
   if((b=t.closest('[data-psfav]'))){const L=list(),s=L[+b.dataset.psfav];if(s){s.fav=!s.fav;save(L)}return}
   if((b=t.closest('#ps-tpl'))){const T=(window.__TPL||[]);if(T.length){const L=list();save(L.concat(T.filter(x=>!L.some(y=>y.id===x.id))))}return}
   if((b=t.closest('#ps-x'))){$('#ps-form').hidden=true;ED=null;return}
@@ -55,7 +55,7 @@ document.addEventListener('click',async e=>{const t=e.target;if(!t||!t.closest)r
   if((b=t.closest('[data-psr]'))){const r=(window.__PSR||[])[+b.dataset.psr];if(r){$('#ps-res').innerHTML='';if(!$('#ps-n').value)$('#ps-n').value=r.n;setPos(r.lat,r.lon,r.n)}return}
   if((b=t.closest('#ps-ok'))){const n=$('#ps-n').value.trim(),c=coord($('#ps-c').value);if(!n||!c){$('#ps-m').textContent='Bitte Name und Koordinaten angeben.';return}
     const ev=$('#ps-e').value.trim(),e2=ev===''?null:U?U.parse('alt',ev):+ev;const s=Object.assign(ED,{n,lat:+c.lat.toFixed(6),lon:+c.lon.toFixed(6),elev:e2!=null&&isFinite(e2)?Math.round(e2):null,grp:$('#ps-g').value.trim()||undefined,note:$('#ps-no').value.trim()||undefined,fav:$('#ps-fv').checked||undefined,berg:$('#ps-bg').checked||undefined});
-    const L=list(),i=L.findIndex(x=>x.id===s.id);if(i>=0)L[i]=s;else{if(L.length>=MAX){$('#ps-m').textContent='Höchstens '+MAX+' Startplätze.';return}L.push(s)}save(L);$('#ps-form').hidden=true;ED=null;return}
+    const L=list(),i=L.findIndex(x=>x.id===s.id);if(i>=0)L[i]=s;else{if(L.length>=MAX){$('#ps-m').textContent=(window.BWT?BWT('Obergrenze erreicht'):'Obergrenze erreicht')+' ('+MAX+').';return}L.push(s)}save(L);$('#ps-form').hidden=true;ED=null;return}
   if((b=t.closest('#ps-exj'))){dl('startplaetze.json','application/json',JSON.stringify(list(),null,1));return}
   if((b=t.closest('#ps-exg'))){dl('startplaetze.gpx','application/gpx+xml','<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Balloon Manager" xmlns="http://www.topografix.com/GPX/1/1">\n'+list().map(s=>'<wpt lat="'+s.lat+'" lon="'+s.lon+'">'+(s.elev!=null?'<ele>'+s.elev+'</ele>':'')+'<name>'+esc(s.n)+'</name>'+(s.note?'<desc>'+esc(s.note)+'</desc>':'')+'</wpt>').join('\n')+'\n</gpx>\n');return}
   if((b=t.closest('#ps-exc'))){dl('startplaetze.csv','text/csv','name;lat;lon;elev_m;gruppe;favorit;berg;notiz\n'+list().map(s=>[s.n,s.lat,s.lon,s.elev==null?'':s.elev,s.grp||'',s.fav?1:0,s.berg?1:0,s.note||''].map(x=>String(x).replace(/[;\n]/g,' ')).join(';')).join('\n')+'\n');return}});

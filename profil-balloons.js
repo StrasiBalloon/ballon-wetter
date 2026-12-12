@@ -17,12 +17,12 @@ function draw(){const el=$('#pb-list');if(!el)return;const S=getS(),H=(S.hot&&S.
     return'<div class="psrow'+(def===b.id?' fav':'')+'"><button type="button" class="psfav" data-pbdef="'+esc(b.id)+'" title="Standardballon" aria-pressed="'+(def===b.id)+'">'+(def===b.id?'★':'☆')+'</button><div class="psn"><b>'+esc(b.id)+'</b>'+(own?'':' <span class="pstag">Vorlage</span>')+'<br><span class="note">'+m3(b.vol)+' · max. '+kg(b.mtow)+' · Hülle '+kg(b.env)+' · Korb '+kg(b.bask)+' · Brenner '+kg(b.burn)+(cyl?' · '+esc(cyl):'')+(b.o2?' · O₂':'')+'</span></div>'+
       (own?'<button type="button" class="sec" data-pbed="'+i+'">ändern</button><button type="button" class="sec" data-pbdel="'+i+'" aria-label="löschen">×</button>':'<button type="button" class="sec" data-pbcopy="'+esc(b.id)+'">als eigenen kopieren</button>')+'</div>'};
   el.innerHTML='<h3>Heissluft</h3><div class="pstab">'+(tplOn(S)?TPL.map(b=>row(Object.assign({},b,(S.hot&&S.hot.fleet||{})[b.id]||{}),false)).join(''):'')+H.map((b,i)=>row(b,true,i)).join('')+'</div>'+
-    (!H.length&&!tplOn(S)?'<p class="note">Noch kein Ballon. Lege deinen Heissluftballon an – bis dahin rechnet die App mit Beispielwerten.</p>':'')+
+    (!H.length&&!tplOn(S)?'<p class="note">Noch kein Ballon – bis dahin rechnet die App mit Beispielwerten.</p>':'')+
     '<p><button type="button" data-pbadd="hot">+ Heissluftballon</button></p>'+
     '<h3>Gasballon</h3><div class="pstab">'+G.map((b,i)=>'<div class="psrow'+(gdef===b.id?' fav':'')+'"><button type="button" class="psfav" data-pbgdef="'+esc(b.id)+'" title="Standard-Gasballon">'+(gdef===b.id?'★':'☆')+'</button><div class="psn"><b>'+esc(b.id)+'</b><br><span class="note">'+m3(b.volume)+' · Leermasse '+kg(b.tot)+' · max. '+kg(b.mtow)+'</span></div><button type="button" class="sec" data-pbged="'+i+'">ändern</button><button type="button" class="sec" data-pbgdel="'+i+'" aria-label="löschen">×</button></div>').join('')+'</div>'+
     '<p><button type="button" data-pbadd="gas">+ Gasballon</button></p>'+
     ((me.team||me.admin)&&!tplOn(S)?'<p><button type="button" class="sec" id="pb-tpl">Vorlage «Blaser Ballooning Team» einblenden</button></p>':'')+
-    '<p class="note">'+NOTE+' Herstellervorlagen (Ultramagic, Cameron, Lindstrand, Kubicek) folgen, sobald die Werte belegt sind.</p>'}
+    '<p class="note">'+NOTE+'</p>'}
 let ED=null;
 function form(kind,b,idx){ED={kind,idx,orig:b?b.id:null};const f=$('#pb-form');f.hidden=false;b=b||{};
   if(kind==='gas'){f.innerHTML='<h3>'+(ED.orig?'Gasballon ändern':'Neuer Gasballon')+'</h3><div class="pf"><label>Name / Kennzeichen<input type="text" id="pb-n" maxlength="60" value="'+esc(b.id||'')+'"></label>'+
@@ -45,8 +45,8 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if((b=t.closest('[data-pbed]'))){form('hot',(S.hot.custom||[])[+b.dataset.pbed],+b.dataset.pbed);return}
   if((b=t.closest('[data-pbged]'))){form('gas',(S.gas.balloons||[])[+b.dataset.pbged],+b.dataset.pbged);return}
   if((b=t.closest('[data-pbcopy]'))){const x=TPL.find(y=>y.id===b.dataset.pbcopy);form('hot',null);if(x)fill(Object.assign({},x,(S.hot.fleet||{})[x.id]||{}));return}
-  if((b=t.closest('[data-pbdel]'))){const L=S.hot.custom||[],x=L[+b.dataset.pbdel];if(x&&confirm('«'+x.id+'» löschen?')){L.splice(+b.dataset.pbdel,1);S.hot.custom=L;if(S.lift.ball===x.id)delete S.lift.ball;put(S)}return}
-  if((b=t.closest('[data-pbgdel]'))){const L=S.gas.balloons||[],x=L[+b.dataset.pbgdel];if(x&&confirm('«'+x.id+'» löschen?')){L.splice(+b.dataset.pbgdel,1);S.gas.balloons=L;put(S)}return}
+  if((b=t.closest('[data-pbdel]'))){const L=S.hot.custom||[],x=L[+b.dataset.pbdel];if(x&&confirm((window.BWT?BWT('Löschen'):'Löschen')+': «'+x.id+'»?')){L.splice(+b.dataset.pbdel,1);S.hot.custom=L;if(S.lift.ball===x.id)delete S.lift.ball;put(S)}return}
+  if((b=t.closest('[data-pbgdel]'))){const L=S.gas.balloons||[],x=L[+b.dataset.pbgdel];if(x&&confirm((window.BWT?BWT('Löschen'):'Löschen')+': «'+x.id+'»?')){L.splice(+b.dataset.pbgdel,1);S.gas.balloons=L;put(S)}return}
   if((b=t.closest('[data-pbdef]'))){S.lift.ball=b.dataset.pbdef;S.hot.ball=b.dataset.pbdef;put(S);return}
   if((b=t.closest('[data-pbgdef]'))){S.gas.ball=b.dataset.pbgdef;put(S);return}
   if((b=t.closest('#pb-tpl'))){S.fleetTpl='blaser';put(S);return}
