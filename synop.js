@@ -8,6 +8,15 @@ const ALP=[46.5,9.0];
 const S={F:null,busy:false,err:'',ti:null,at:0,map:null};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 
+/* Kartenausschnitt: Bereich der gerechneten Fahrt (gewählte Route, sonst alle gültigen), zwei Zoomstufen weiter aussen (Kantenlänge ×4),
+   begrenzt auf das geladene Druckfeld. Ohne Fahrt: Europa. Neu gesetzt wird nur, wenn sich der Bereich ändert – eigenes Zoomen bleibt erhalten. */
+const EU={minLat:37,maxLat:60,minLon:-12,maxLon:26};
+function rideBox(res,sel){
+  const A=window.BWA&&window.BWA.A;if(res===undefined){res=A&&A.res;sel=A&&A.sel}
+  if(!res||!res.length)return null;let L=res.filter(r=>r&&r.path&&r.path.length>1);const one=L.filter(r=>r.i===sel);if(one.length)L=one;else{const ok=L.filter(r=>r.ok);if(ok.length)L=ok}
+  let a=90,b=-90,c=180,d=-180;for(const r of L)for(const p of r.path){if(!isFinite(p.lat)||!isFinite(p.lon))continue;a=Math.min(a,p.lat);b=Math.max(b,p.lat);c=Math.min(c,p.lon);d=Math.max(d,p.lon)}
+  if(a>b||c>d)return null;const cl=(a+b)/2,co=(c+d)/2,h=Math.max(b-a,0.5)*2,w=Math.max(d-c,0.7)*2;
+  const La=G.lats,Lo=G.lons;return{minLat:Math.max(cl-h,La[0]),maxLat:Math.min(cl+h,La[La.length-1]),minLon:Math.max(co-w,Lo[0]),maxLon:Math.min(co+w,Lo[Lo.length-1])}}
 async function load(force){
   if(S.busy)return;if(S.F&&!force&&Date.now()-S.at<3*36e5)return;S.busy=true;S.err='';render();
   try{
@@ -94,7 +103,8 @@ function render(){const el=$('#a-syn');if(!el)return;const F=S.F;
   if(!F){el.innerHTML='<div class="card"><h2>Grosswetterlage</h2>'+(S.err?'<div class="box l1">Druckfeld nicht geladen: '+esc(S.err)+' <button data-syload="1">nochmal</button></div>':'<div class="note">'+(S.busy?'Lade Bodendruck über Europa …':'Wird beim Öffnen geladen.')+'</div>')+'</div>';return}
   const k=S.ti,L=lage(k),days=[];for(let i=0;i<F.t.length;i++){const D=new Date(F.t[i]);if(D.getHours()===12)days.push(i)}
   if(!$('#a-synmap')){el.innerHTML='<div class="card"><h2>Grosswetterlage <span id="a-synt" class="note"></span></h2><div id="a-synsum"></div><div id="a-synbtn" class="row" style="margin:6px 0"></div><div id="a-synmap" class="vmap synmap"></div><div class="note">Blau = hoher Druck, rot = tiefer Druck, Linien alle 4 hPa. Enge Linien = viel Wind.</div><h3>Föhn: Druckunterschied Süd − Nord</h3><div id="a-synf"></div><div class="note">Grün = ruhig, gelb = Föhn ab 4 hPa, rot = starker Föhn ab 8 hPa. Antippen = Zeitpunkt für die Karte.</div></div>';
-    try{S.map=new window.VMap($('#a-synmap'),{eu:true});S.map.fit({minLat:37,maxLat:60,minLon:-12,maxLon:26})}catch(e){S.map=null}}
+    try{S.map=new window.VMap($('#a-synmap'),{eu:true});S.fitKey='';}catch(e){S.map=null}}
+  if(S.map){const b=rideBox(),key=b?[b.minLat,b.maxLat,b.minLon,b.maxLon].map(x=>x.toFixed(2)).join(','):'eu';if(key!==S.fitKey){S.fitKey=key;try{S.map.fit(b||EU)}catch(e){}}}
   $('#a-synt').textContent='· '+W.fDH(L.t);
   $('#a-synsum').innerHTML='<div class="box l'+L.lv+'"><b>'+esc(L.name)+'</b> · Druck über den Alpen '+Math.round(L.pA)+' hPa'+(L.H?' · Hoch '+Math.round(L.H.p)+' hPa '+esc(area(L.H)):'')+(L.T?' · Tief '+Math.round(L.T.p)+' hPa '+esc(area(L.T)):'')+'<br>'+esc(L.why.join(' · '))+'</div>';
   $('#a-synbtn').innerHTML=days.map(i=>'<button data-syt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(F.t[i]))+'</button>').join('')+'<span class="note">Uhrzeit:</span>'+[6,9,12,15,18].map(h=>{const base=k-((new Date(F.t[k]).getHours()));const i=clamp(base+h,0,F.t.length-1);return'<button data-syt="'+i+'"'+(i===k?' class="pri"':'')+'>'+h+' h</button>'}).join('');
@@ -104,5 +114,5 @@ function render(){const el=$('#a-syn');if(!el)return;const F=S.F;
 function setTime(t){if(!S.F)return;S.ti=idxAt(t);render()}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-syt],[data-syload]');if(!b)return;if(b.dataset.syload){load(true);return}S.ti=+b.dataset.syt;render();
   if(window.BWA&&window.BWA.render&&window.BWA.A&&window.BWA.A.res)try{window.BWA.render()}catch(_){}});
-window.BWSYN={fine,area,S,G,load,render,lage,overlay,contours,centers,pAt,setTime,foehnSvg,idxAt};
+window.BWSYN={fine,area,S,G,load,render,rideBox,lage,overlay,contours,centers,pAt,setTime,foehnSvg,idxAt};
 })();
