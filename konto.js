@@ -5,7 +5,7 @@
 if(typeof fetch!=='function'||typeof document==='undefined'||!document.querySelector||location.protocol==='file:')return;
 const $=s=>document.querySelector(s);
 /* Paketnamen und Reiter kommen vom Server (lib/plans.js – eine Stelle); Rückfall nur, falls eine ältere Antwort sie nicht enthält */
-const NAMES0={std:'Startwiese',pro:'Aufwind',full:'Höhenflug'},TABS0={std:['region','lift','setup','nach'],pro:['region','lift','setup','nach','wetter','alpen','weit','gas','eco'],full:null};
+const NAMES0={std:'Startwiese',pro:'Aufwind',full:'Höhenflug'},TABS0={std:['region','lift','setup','nach'],pro:['region','lift','setup','nach','wetter','weit'],full:null};
 const NAMES=new Proxy({},{get:(o,k)=>(ME&&ME.plans&&ME.plans[k]&&ME.plans[k].name)||NAMES0[k]}),TABS=new Proxy({},{get:(o,k)=>ME&&ME.plans&&ME.plans[k]?ME.plans[k].tabs:TABS0[k]});
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let ME=null,view=null;
@@ -75,7 +75,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   else if(b){const u=$('#upsell');if(u)u.hidden=true}},true);
 fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(me=>{if(!me||me.auth!==true)return;
   if(!me.login){location.href='/login.html';return}
-  ME=me;if(ME.verify)verBox();renewBar();trialHint();setTimeout(()=>{if(!document.querySelector('.tour-ov,#tour,[data-tour-open]'))upAsk()},2500);try{view=sessionStorage.getItem('bmView')||null}catch(e){}hdr();gate();
+  ME=me;try{document.dispatchEvent(new CustomEvent('bm:me'))}catch(e){}if(ME.verify)verBox();renewBar();trialHint();setTimeout(()=>{if(!document.querySelector('.tour-ov,#tour,[data-tour-open]'))upAsk()},2500);try{view=sessionStorage.getItem('bmView')||null}catch(e){}hdr();gate();
   /* die App stellt nach dem Start evtl. den zuletzt offenen Reiter wieder her – danach nochmals prüfen */
   setTimeout(gate,800);setTimeout(gate,3000);
   /* auch wenn die App selbst den Reiter wechselt (Verweise zwischen den Reitern) */

@@ -20,4 +20,16 @@ for (const [nm, mode] of [['ask', 'std'], ['hint', 'trial']]) {
     ok(await p.evaluate(() => [...document.querySelectorAll('#acct-menu a')].some(a => /Upgrade: Aufwind \/ Höhenflug/.test(a.textContent))), 'dauerhaft ein kleiner Link im Konto-Menü') }
   else ok(!st.ask && /^Noch 4 Tage alles frei/.test(st.bar) && /20 % Willkommensrabatt/.test(st.bar), 'letzte Tage der Testphase: kleiner Hinweis, kein Dialog');
   await ctx.close() }
+/* Aufwind: Gebirgsquerung nicht freigegeben (Weit ohne Toblach, Linie übers Hochgebirge erkannt), Alpen/Gas/Eco gesperrt */
+{ const ctx = await br.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block', locale: 'de-CH' }); const p = await ctx.newPage();
+  await ctx.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}') } catch (e) {} });
+  await ctx.route(/\/api\/me$/, async r => { const res = await r.fetch(), j = await res.json(); Object.assign(j, { admin: false, team: false, plan: 'pro', trial: false, until: Date.now() + 20 * 864e5, tabs: ['region', 'lift', 'setup', 'nach', 'wetter', 'weit'] }); r.fulfill({ response: res, json: j }) });
+  await p.goto('http://localhost:8799/__login?u=thomas'); await p.waitForTimeout(6000);
+  const A = await p.evaluate(() => { const F = window.BWF, K = window.BWK, alps = [[46.95, 7.45], [46.6, 7.9], [46.45, 8.1], [46.3, 8.3], [46.0, 8.6], [45.6, 8.9]], flat = [[47.0, 7.6], [47.3, 7.9], [47.6, 8.2], [47.9, 8.5]];
+    const html = (document.querySelector('[data-fprog]') || { innerHTML: '' }).innerHTML;
+    return { al: K.allowed('alpen'), gas: K.allowed('gas'), weit: K.allowed('weit'), lock: F.alpLock(), x: F.mtnCross(alps.map(([lat, lon]) => ({ lat, lon }))), f: F.mtnCross(flat.map(([lat, lon]) => ({ lat, lon }))), tob: /toblach/.test(html) } });
+  ok(!A.al && !A.gas && A.weit && A.lock, 'Aufwind: Alpen und Gas nicht frei, Weitfahrt frei');
+  ok(A.x && !A.f, 'Linie Bern → Lago Maggiore als Gebirgsquerung erkannt, Linie im Mittelland nicht');
+  ok(!A.tob, 'Weitfahrt-Programme ohne «Toblach»');
+  await ctx.close() }
 await br.close(); srv.kill(); console.log(bad ? bad + ' von ' + n + ' Upgrade-Tests fehlgeschlagen' : 'alle ' + n + ' Upgrade-Tests bestanden'); process.exit(bad ? 1 : 0);

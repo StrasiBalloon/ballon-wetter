@@ -67,7 +67,7 @@ x=await mw.onRequest({request:new Request('https://www.balloonmanager.com/api/pi
 r=await regA(good,'cookie');globalThis.fetch=FA;
 if(0)r=await mw.onRequest({request:rq('/api/auth/register',{h:{'cf-access-authenticated-user-email':'david@strasmann.eu'},body:{ort:'Testdorf',land:'CH',vorname:'David',name:'S',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true,mails:true}}),env,next:q=>reg.onRequestPost({request:q,env})});const ca=ck(r);j=await r.json();ok(j.me.admin&&j.me.plan==='full'&&j.me.tabs===null,'Admin hat alles frei');
 x=await route('/api/admin/users',{cookie:ca,body:{email:'pilot@example.org',plan:'pro',days:30}});ok((await x.r.json()).ok,'Admin setzt Tarif Pro');
-x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&!j.trial&&['wetter','weit','nach','alpen','gas','eco'].every(t=>j.tabs.includes(t))&&!j.track&&Math.round((j.until-Date.now())/864e5)===30,'Aufwind: Wetterkarte, Alpen, Weit-/Nachtfahrt, Gas, Eco, Nachrechnen; kein Live; 30 Tage ab heute');
+x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&!j.trial&&['wetter','weit','nach'].every(t=>j.tabs.includes(t))&&!['alpen','gas','eco'].some(t=>j.tabs.includes(t))&&!j.track&&Math.round((j.until-Date.now())/864e5)===30,'Aufwind: Wetterkarte, Weit-/Nachtfahrt, Nachrechnen; ohne Alpen, Gas, Eco; kein Live; 30 Tage ab heute');
 const u=JSON.parse(store.get('u:pilot@example.org'));u.until=Date.now()-1000;store.set('u:pilot@example.org',JSON.stringify(u));
 x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&j.renew&&j.renew.grace===true,'kurz nach Ablauf: noch 3 Tage kulant, Hinweis «Verlängern»');
 {const u=JSON.parse(store.get('u:pilot@example.org'));u.until=Date.now()-4*864e5;store.set('u:pilot@example.org',JSON.stringify(u))}
@@ -194,11 +194,23 @@ const tp={kind:'alpen',title:'Alpen ab Hasle',t0:Date.now()+2*864e5,t1:Date.now(
 let t=await trips.onRequestPost({request:rq('/api/trips',{body:{action:'save',trip:tp}}),env});ok(t.status===401,'Fahrt speichern nur angemeldet');
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'save',trip:tp}}),env});ok(t.status===200,'Fahrt speichern in der Testphase (Vollversion) möglich');
 setU('gast@example.org',u=>{u.until=0;u.trial=false;u.plan='std'});t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'save',trip:Object.assign({},tp,{t0:tp.t0+36e5})}}),env});ok(t.status===403,'Fahrt speichern ohne Vollversion abgelehnt');
+/* Aufwind: Alpen/Gas/Eco serverseitig gesperrt, gesicherte Fahrten bleiben lesbar */
+setU('gast@example.org',u=>{u.until=Date.now()+30*864e5;u.trial=false;u.plan='pro'});
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'save',trip:Object.assign({},tp,{t0:tp.t0+72e5})}}),env});ok(t.status===403&&(await t.json()).code==='plan','Aufwind: Alpen-Fahrt speichern abgelehnt (Höhenflug)');
+for(const k of['gas','eco']){t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'save',trip:Object.assign({},tp,{kind:k,t0:tp.t0+108e5})}}),env});ok(t.status===403,'Aufwind: '+k+'-Fahrt speichern abgelehnt')}
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'save',trip:Object.assign({},tp,{kind:'weit',t0:tp.t0+144e5})}}),env});ok(t.status===200,'Aufwind: Weitfahrt speichern möglich');
+{const L=(await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cg}),env})).json()).trips,al=L.find(q=>q.kind==='alpen'),we=L.find(q=>q.kind==='weit');
+ok(al&&al.locked&&we&&!we.locked,'Aufwind: frühere Alpen-Fahrt bleibt lesbar (gesperrt), Weitfahrt offen');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'watch',id:al.id,on:true}}),env});ok(t.status===403,'gesperrte Fahrt: Beobachten abgelehnt');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'update',id:al.id,sum:{ok:true}}}),env});ok(t.status===403,'gesperrte Fahrt: Neurechnen abgelehnt');
+t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'archive',id:al.id,on:true}}),env});ok(t.status===200,'gesperrte Fahrt: archivieren möglich (Daten bleiben)')}
+for(const [f,c,want] of [['/alps.js',cg,404],['/eco.js',cg,404],['/far.js',cg,200],['/alps.js',cu,200]]){const y=await route(f,{cookie:c});ok(y.r.status===want,f+(c===cu?' Team':' Aufwind')+' → '+want)}
+setU('gast@example.org',u=>{u.until=0;u.trial=false;u.plan='std'});
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:tp}}),env});let tj=await t.json();const tid=tj.id;ok(tj.ok&&tid,'Team speichert Fahrt');
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:tp}}),env});tj=await t.json();ok(tj.ok&&tj.updated&&tj.id===tid,'gleiche Fahrt nochmals → aktualisiert statt doppelt');
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:Object.assign({},tp,{kind:'x'})}}),env});ok(t.status===400,'unvollständige Fahrt abgelehnt');
 tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cu}),env})).json();ok(tj.trips.length===1&&tj.trips[0].watch&&!tj.trips[0].arch,'eigene Fahrten: 1, überwacht');
-tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cg}),env})).json();ok(tj.trips.length===1&&tj.trips[0].email==='gast@example.org','jeder sieht nur die eigenen Fahrten');
+tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cg}),env})).json();ok(tj.trips.length===2&&tj.trips.every(q=>q.email==='gast@example.org'),'jeder sieht nur die eigenen Fahrten');
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'del',id:tid}}),env});ok(t.status===404,'fremde Fahrt kann nicht gelöscht werden');
 await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'archive',id:tid,on:true}}),env});await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'watch',id:tid,on:false}}),env});
 tj=await (await trips.onRequestGet({request:rq('/api/trips',{cookie:cu}),env})).json();ok(tj.trips[0].arch&&!tj.trips[0].watch,'Archiv und Überwachung umschaltbar');

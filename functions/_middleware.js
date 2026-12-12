@@ -2,7 +2,10 @@
    sonst läuft jede Anfrage unverändert durch (Hauptseite: Cloudflare Access wie bisher).
    Aktiv: Seite und Schnittstellen brauchen eine gültige Sitzung. Die E-Mail aus der Sitzung wird als cf-access-authenticated-user-email
    an die übrigen Funktionen weitergegeben; ein vom Browser oder von Access mitgeschickter Kopf gleichen Namens wird vorher entfernt. */
-import { session, J, isAdmin, enabled, DB, accessEmail } from '../lib/auth.js';
+import { session, J, isAdmin, enabled, DB, accessEmail, planOf } from '../lib/auth.js';
+import { tabOk } from '../lib/plans.js';
+/* Programmteile einzelner Reiter nur für Pakete mit diesem Reiter (Planungshilfe gesperrt, nicht nur ausgeblendet) */
+const TABJS = { '/alps.js': 'alpen', '/eco.js': 'eco' };
 /* track/ingest: Geräte senden mit Geräte-Token ohne Sitzung – der Endpunkt prüft selbst (Token oder Sitzung).
    track/view: Ansichts-Link einer einzelnen Fahrt ohne Konto – nur mit gültigem Schlüssel, liefert nur Spur und Bordwerte dieser Fahrt.
    Die Ansichtsseite track.html und ihre Skripte, Stile und Kartendaten sind statische Dateien und laufen laut _routes.json gar nicht durch diesen Türsteher. */
@@ -31,6 +34,7 @@ async function inner({ request, env, next }) {
   /* Programmteile der App nur mit Sitzung – ohne Sitzung wie ein unbekannter Pfad */
   if (APP.test(p) && !s) return notFound(env, url);
   if ((p === '/track-admin.js' || p === '/wxarch-admin.js') && !(s && isAdmin(env, s.email))) return notFound(env, url);
+  if (TABJS[p] && s && !tabOk(planOf(env, s.u, s.email), TABJS[p])) return notFound(env, url);
   if (!s) { if (p.startsWith('/api/')) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
     if (p === '/' || p === '/index.html') { const al = String(request.headers.get('accept-language') || '').toLowerCase(), m = /(?:^|,)\s*(de|en|fr)\b/.exec(al), lang = m ? m[1] : 'de'; return new Response(null, { status: 302, headers: { location: url.origin + '/' + lang + '/', 'cache-control': 'no-store', vary: 'Cookie, Accept-Language' } }) }
     return Response.redirect(url.origin + '/login.html', 302) }

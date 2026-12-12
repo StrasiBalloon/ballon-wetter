@@ -95,7 +95,7 @@ function whyHtml(v0,v1,one){const a=one?null:(v0.sum||{}).wx,b=(v1.sum||{}).wx,n
 function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.vers&&t.vers.length?t.vers:[{at:t.created,sum:t.sum,path:t.path,by:'save'}]),v0=vs[0],v1=vs[vs.length-1],C=compare(v0.sum,v1.sum),one=vs.length<2;
   const past=t.t0<Date.now(),who=b=>b==='auto'?'automatisch':b==='user'?'von dir':'gespeichert';
   ov.innerHTML='<div class="card"><div class="row" style="margin-bottom:8px"><a class="btnlink" href="fahrten.html">← Meine Fahrten</a><button id="tv-close">zur App</button></div><h2>'+esc(t.title)+'</h2><div class="note">Start '+fDT(t.t0)+' ab '+esc(t.site.n)+' · gespeichert '+fDT(t.created)+(t.last?' · zuletzt neu gerechnet '+fDT(t.last):'')+'</div>'+
-    '<div class="row" style="margin:10px 0"><button class="pri" id="tv-run"'+(TV.busy||past?' disabled':'')+'>Jetzt mit dem neusten Wetter neu rechnen</button><span class="note" id="tv-msg">'+esc(TV.msg||(past?'Die Startzeit ist vorbei – neu rechnen ist nicht mehr möglich.':''))+'</span></div>'+
+    (t.locked?'<div class="box l1" style="margin:10px 0">Mit Höhenflug wieder bearbeitbar. <a href="abo.html">Pakete</a></div>':'')+'<div class="row" style="margin:10px 0"'+(t.locked?' hidden':'')+'><button class="pri" id="tv-run"'+(TV.busy||past||t.locked?' disabled':'')+'>Jetzt mit dem neusten Wetter neu rechnen</button><span class="note" id="tv-msg">'+esc(TV.msg||(past?'Die Startzeit ist vorbei – neu rechnen ist nicht mehr möglich.':''))+'</span></div>'+
     '<div class="box l'+C.all+'" style="margin:8px 0">'+dot(C.all)+'<b>Gesamtbewertung: '+(one?word(v1.sum):C.all===2?(good(v1.sum)?'fahrbar, aber deutlich verändert – Plan neu prüfen':'nicht fahrbar'):C.all===1?(C.ch===1?'fahrbar, spürbar verändert':'fahrbar mit Vorbehalt'):'fahrbar, Plan stabil')+'</b>'+
       (one?'<div class="note">Noch keine Neuberechnung. Nach dem ersten Lauf steht hier der Vergleich mit der gespeicherten Fassung.</div>':'<div class="note">Neuster Stand ('+fDT(v1.at)+', '+who(v1.by)+') gegenüber der gespeicherten Fassung ('+fDT(v0.at)+').</div>')+'</div>'+
     '<div id="trip-map" style="height:48vh;margin:0 14px 0 0"></div><div class="note">Kräftig blau = neuste Fassung · blasser = ältere Fassungen (je älter, desto blasser) · fehlt eine Linie, war die Fahrt in dieser Fassung nicht fahrbar.</div>'+
@@ -117,7 +117,7 @@ function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.v
       if(!all.length)return;const pn=lines[lines.length-1].pts,p0=lines[0].pts,e1=pn[pn.length-1],e0=p0[p0.length-1],marks=[{lat:pn[0].lat,lon:pn[0].lon,label:'Start',color:'#18864b'},{lat:e1.lat,lon:e1.lon,label:'Landung neu',color:'#c0392b',kind:'land'}];
       if(lines.length>1)marks.push({lat:e0.lat,lon:e0.lon,label:'Landung gespeichert',color:'#8fa3b5',kind:'land'});
       const M=new window.VMap($('#trip-map'),{eu:true});M.setOverlay({lines,marks},window.boundsOf(all,0.3,0.2),'trip')}catch(err){}},300)}
-async function tvRun(){const t=TV.t;if(!t||TV.busy)return;const A=window.BWA,S=W.SET,P=S.A,zd=x=>new Date(x).toLocaleDateString('sv',{timeZone:'Europe/Zurich'}),d=Math.round((Date.parse(zd(t.t0))-Date.parse(zd(Date.now())))/864e5);
+async function tvRun(){const t=TV.t;if(!t||TV.busy||t.locked)return;const A=window.BWA,S=W.SET,P=S.A,zd=x=>new Date(x).toLocaleDateString('sv',{timeZone:'Europe/Zurich'}),d=Math.round((Date.parse(zd(t.t0))-Date.parse(zd(Date.now())))/864e5);
   if(d<0||t.t0<Date.now()){TV.msg='Die Startzeit ist vorbei.';return tvDraw()}if(d>7){TV.msg='Der Start liegt noch ausserhalb der Prognose (über 7 Tage) – später nochmals.';return tvDraw()}
   /* mit den Einstellungen der gespeicherten Fahrt rechnen – deine aktuellen Einstellungen danach unverändert zurücklegen */
   const keep={};SKEYS.forEach(k=>{keep[k]=S[k]===undefined?undefined:JSON.stringify(S[k])});
@@ -148,7 +148,7 @@ async function tripView(n){const m=/#trip=([a-f0-9]+)/.exec(location.hash);if(!m
     TV.t=t;TV.msg='';tvDraw();
     /* neuer Wetterlauf seit der letzten Fassung (älter als 3 Stunden): beim Öffnen von selbst neu rechnen und neu bewerten */
     {const vs=t.vers||[],at=Math.max(t.last||0,vs.length?vs[vs.length-1].at:t.created||0);TV.auto=TV.auto||{};
-      if(!TV.auto[t.id]&&KIND[t.kind]&&t.t0>Date.now()&&Date.now()-at>3*36e5&&window.BWA){TV.auto[t.id]=1;setTimeout(tvRun,400)}}}catch(e){}}
+      if(!TV.auto[t.id]&&!t.locked&&KIND[t.kind]&&t.t0>Date.now()&&Date.now()-at>3*36e5&&window.BWA){TV.auto[t.id]=1;setTimeout(tvRun,400)}}}catch(e){}}
 setTimeout(()=>tripView(0),1200);window.addEventListener('hashchange',()=>tripView(0));
 window.BWSYM=SYM;window.BWTRIP={whyHtml,save,nachSave,sumOf,L,apply,compare,tripView,TV};
 })();

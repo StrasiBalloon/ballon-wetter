@@ -20,7 +20,14 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
   /* einmal täglich (Morgenlauf): Programmfehler der letzten 24 h zusammenfassen – Grundlage der automatischen Auswertung */
   if (new Date().getUTCHours() < 12 || process.env.ERR_DIGEST) try { await require('./errors.js').digest(kv, 24) } catch (e) { console.log('Fehlerübersicht nicht möglich') }
   const keys = await kv.list('trip:'), now = Date.now(), todo = [];
-  for (const k of keys) { const t = await kv.get(k); if (t && t.watch && !t.arch && ['alpen', 'weit', 'eco', 'gas'].includes(t.kind) && t.t0 > now + 30 * 60000) todo.push([k, t]) }
+  /* Paket des Kontos (gleiche Regel wie lib/auth.js planOf): Reiter ausserhalb des Pakets werden nicht neu gerechnet (Fahrt bleibt lesbar) */
+  const { tabOk, GRACE_DAYS } = await import('../lib/plans.js'), PU = {}, planOfU = u => u && u.team ? 'full' : u && u.plan && u.until > now - (u.trial ? 0 : GRACE_DAYS * DAY) ? u.plan : 'std';
+  const ADM = String(process.env.ADMIN || 'david@strasmann.eu').toLowerCase().split(/[,;\s]+/).filter(Boolean);
+  let locked = 0;
+  for (const k of keys) { const t = await kv.get(k); if (!(t && t.watch && !t.arch && ['alpen', 'weit', 'eco', 'gas'].includes(t.kind) && t.t0 > now + 30 * 60000)) continue;
+    if (!(t.email in PU)) { let u = null; try { u = await kv.get('u:' + t.email) } catch (e) {} PU[t.email] = ADM.includes(String(t.email).toLowerCase()) ? 'full' : u ? planOfU(u) : 'full' }
+    if (!tabOk(PU[t.email], t.kind)) { locked++; continue } todo.push([k, t]) }
+  if (locked) console.log('Ausserhalb des Pakets, nicht gerechnet: ' + locked);
   console.log('Gespeicherte Fahrten: ' + keys.length + ', davon zu rechnen: ' + todo.length); if (!todo.length) return;
   const H = await boot({ wait: 4000 }), { W, B, A, P } = H, PA = W.SET.A, DEF = JSON.parse(JSON.stringify(PA)), PF = W.SET.far, DEFF = JSON.parse(JSON.stringify(PF)), BWF = globalThis.BWF, BWE = globalThis.BWE, PE = W.SET.eco, DEFE = JSON.parse(JSON.stringify(PE)), PG = W.SET.gas, DEFG = JSON.parse(JSON.stringify(PG || {}));
   try { const L = await kv.get('cfg:learn'); if (L && L.use && isFinite(L.kEff) && isFinite(L.ddEff)) { B.CORR.k = L.kEff; B.CORR.dd = L.ddEff; B.CORR.on = true; console.log('Strasi-Lernmodell aktiv') } } catch (e) {}

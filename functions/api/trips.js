@@ -1,4 +1,7 @@
 import { J, DB, session, body, planOf, rnd, logEv } from '../../lib/auth.js';
+import { tabOk } from '../../lib/plans.js';
+/* Reiter, die nicht zum Paket gehören (z. B. Alpen/Gas/Eco in «Aufwind»): gesicherte Fahrten bleiben lesbar (locked), Speichern, Neurechnen und Beobachten nur mit dem Paket */
+const LOCKMSG = 'Gehört zu «Höhenflug» – mit Höhenflug wieder bearbeitbar.';
 /* Gespeicherte Fahrten je Nutzer (KV: trip:<email>:<id>).
    Überwachte Fahrt: wird alle 12 Stunden neu gerechnet (GitHub-Aktion «Überwachung»); bei wesentlicher Änderung kommt eine E-Mail.
    Nach dem Fahrtag verschwindet sie von selbst – ausser sie liegt im Archiv (dann bleibt sie zum Nachrechnen).
@@ -16,7 +19,8 @@ async function list(env, email) {
 const num = (v, a, b) => { v = +v; return isFinite(v) && v >= a && v <= b ? v : null };
 export async function onRequestGet({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
-  return J({ trips: await list(env, s.email), mail: !!(env.RESEND_KEY && env.MAIL_FROM) });
+  const plan = planOf(env, s.u, s.email);
+  return J({ trips: (await list(env, s.email)).map(t => tabOk(plan, t.kind) ? t : Object.assign(t, { locked: true })), mail: !!(env.RESEND_KEY && env.MAIL_FROM) });
 }
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
@@ -25,6 +29,7 @@ export async function onRequestPost({ request, env }) {
     if (planOf(env, s.u, s.email) === 'std') return J({ error: true, code: 'plan', reason: 'Fahrten speichern und beobachten gehört zu «Aufwind» und «Höhenflug».' }, 403);
     const x = b.trip || {}, t0 = num(x.t0, Date.now() - 864e5, Date.now() + 12 * 864e5), t1 = num(x.t1, t0 || 0, (t0 || 0) + 4 * 864e5);
     const site = x.site || {}, la = num(site.lat, -90, 90), lo = num(site.lon, -180, 180);
+    if (['alpen', 'weit', 'eco', 'gas'].includes(x.kind) && !tabOk(planOf(env, s.u, s.email), x.kind)) return J({ error: true, code: 'plan', reason: LOCKMSG }, 403);
     if (!['alpen', 'weit', 'eco', 'gas'].includes(x.kind) || t0 == null || t1 == null || la == null || lo == null || !x.sum || typeof x.set !== 'object') return J({ error: true, reason: 'Fahrt unvollständig' }, 400);
     const t = { id: rnd(8), email: s.email, kind: x.kind, title: String(x.title || 'Fahrt').slice(0, 140), created: Date.now(), t0, t1, site: { id: String(site.id || '').slice(0, 40), n: String(site.n || '').slice(0, 80), lat: la, lon: lo, elev0: num(site.elev0, -100, 5000) || 500 },
       set: x.set, sum: x.sum, path: String(x.path || '').slice(0, 20000), watch: b.watch !== false, arch: false, hist: [], runs: 0 };
@@ -40,6 +45,7 @@ export async function onRequestPost({ request, env }) {
   if (!t) return J({ error: true, reason: 'Fahrt nicht gefunden' }, 404);
   await logEv(env, s.email, 'Fahrt: ' + String(b.action).slice(0, 12) + (b.on != null ? (b.on ? ' ein' : ' aus') : ''), t.title);
   if (b.action === 'del') { await DB(env).delete(key(s.email, id)); return J({ ok: true }) }
+  if ((b.action === 'update' || (b.action === 'watch' && b.on)) && !tabOk(planOf(env, s.u, s.email), t.kind)) return J({ error: true, code: 'plan', reason: LOCKMSG }, 403);
   /* neu gerechnet (in der App, mit dem neusten Wetter): neuer Stand kommt als weitere Fassung dazu – die erste (gespeicherte) und die letzten fünf bleiben für den Vergleich */
   if (b.action === 'update') { if (!b.sum || typeof b.sum !== 'object') return J({ error: true, reason: 'Stand fehlt' }, 400);
     const v = { at: Date.now(), sum: b.sum, path: String(b.path || '').slice(0, 8000), by: 'user' }; if (JSON.stringify(v).length > 12000) return J({ error: true, reason: 'Stand zu gross' }, 413);
