@@ -92,6 +92,8 @@ function orderRides(L){const k=r=>(r.tStart||r.t0||r.created||0);return(L||[]).s
 function rowFacts(r,now){const l=r.last,F=[];if(!l)return F;F.push(['letzter Punkt','vor '+ago(now-l.t)]);if(r.tStart)F.push(['Fahrzeit',ago(((r.landed&&r.landed.t)||l.t)-r.tStart)]);
   if(l.a!=null)F.push(['Höhe',nf(l.a)+' m']);if(l.v!=null)F.push(['Fahrt',nf(l.v)+' km/h']);if(l.c!=null)F.push(['Kurs',String(Math.round(l.c)%360).padStart(3,'0')+'°']);if(l.vs!=null)F.push(['Vario',(l.vs>0?'+':'')+nf(l.vs,1)+' m/s']);
   if(r.p0)F.push(['vom Start',nf(distKm(r.p0,l),1)+' km']);return F}
+/* Reihenfolge der Leiste «Meine Piloten»: live links, danach alphabetisch (de-CH, ohne Gross/Klein) */
+const chipOrder=F=>(F||[]).slice().sort((a,b)=>(!!b.live-!!a.live)||String(a.name||'').localeCompare(String(b.name||''),'de-CH',{sensitivity:'base'}));
 /* Zeile: die 4 wichtigsten Zahlen je Zustand und Ballonart (ohne Klick sichtbar) */
 const crs=c=>c==null?'':' '+String(Math.round(c)%360).padStart(3,'0')+'°';
 function rowNums(r,now){const l=r.last,g=group(r,now),N=[];
@@ -148,7 +150,7 @@ async function pushEnsure(pub,o){o=o||{};const N=root.navigator||{},ios=/iPhone|
     const post=o.post||(async b=>{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json().catch(()=>({code:'other'}))});
     const j=await post({action:'sub',sub:sub.toJSON()});if(!j||!j.ok)return{code:(j&&j.code)||'subfail'};return{ok:true,renewed:renewed||!!j.was}}
   catch(e){return{code:e&&e.name==='TypeError'?'net':'subfail'}}}
-root.BWTK={MSG,why,pushEnsure,sameKey,rowNums,coreNums,orderRides,rowFacts,crossTrack,tilesOf,TYW,merge,dew,vario,varioWord,motion,ago,fixState,countdown,group,stats,gpx,kml,profSvg,altCol,distKm,STW};
+root.BWTK={chipOrder,MSG,why,pushEnsure,sameKey,rowNums,coreNums,orderRides,rowFacts,crossTrack,tilesOf,TYW,merge,dew,vario,varioWord,motion,ago,fixState,countdown,group,stats,gpx,kml,profSvg,altCol,distKm,STW};
 
 /* ---------- Seite track.html ---------- */
 if(typeof document==='undefined'||typeof document.getElementById!=='function'||!document.getElementById('tk-app'))return;
@@ -203,7 +205,7 @@ function drawList(){const now=Date.now(),R0=BWTK.orderRides(S.rides),G={plan:[],
     return'<section class="tk-sec s-'+k+'"><h2>'+(k==='live'&&L.length?'<i class="tk-dot"></i>':'')+t+' <span class="tk-n">'+L.length+'</span></h2>'+
       (L.length?L.slice(0,lim).map(row).join('')+(L.length>lim?'<button type="button" class="sec tk-more" data-more="'+k+'">Alle '+L.length+' zeigen</button>':''):
         '<div class="tk-empty"><span class="tk-esym">'+MapSym('hot','#8a94a3',44)+'</span><p><b>Gerade ist niemand in der Luft.</b><br>Wer startet, erscheint hier sofort.</p><a class="tk-go" href="/#live"'+(emb?' target="_top"':'')+'>Live starten</a></div>')+'</section>'};
-  app.innerHTML='<h1 class="tk-h1">Fahrt verfolgen</h1>'+SECT.map(x=>sec(x[0],x[1])).join('')+favHtml()+'<div id="tk-x1"></div>'+NOTE;if(S.ext&&S.ext.list)S.ext.list();
+  app.innerHTML='<h1 class="tk-h1">Fahrt verfolgen</h1>'+(S.vk?'':pbarHtml())+SECT.map(x=>sec(x[0],x[1])).join('')+'<div id="tk-x1"></div>'+NOTE;if(S.ext&&S.ext.list)S.ext.list();
   {const f=$('#tk-fq');if(f){f.value=fqv;if(foc){f.focus();try{f.setSelectionRange(fqv.length,fqv.length)}catch(e){}}if(S.hits)hitsDraw()}}}
 app.addEventListener('click',e=>{const m=e.target.closest&&e.target.closest('[data-more]');if(m){S.more=S.more||{};S.more[m.dataset.more]=true;drawList()}});
 function drawCount(){const now=Date.now();document.querySelectorAll('[data-cd]').forEach(el=>{el.textContent=BWTK.countdown(+el.dataset.cd,now)});document.querySelectorAll('[data-ago]').forEach(el=>{el.textContent=BWTK.ago(now-+el.dataset.ago)})}
@@ -213,10 +215,35 @@ async function favLoad(){S.favLoaded=true;try{const r=await fetch('/api/track/pu
 /* beim Öffnen: hat dieses Gerät schon die Erlaubnis, das Abo still mit dem Server abgleichen (alter Schlüssel / vom Pushdienst abgelehnt → neu abonnieren) */
 async function pushSync(){try{if(!S.pushPub||!(root.Notification&&Notification.permission==='granted'))return;const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(),sub=reg&&reg.pushManager?await reg.pushManager.getSubscription():null;if(!sub&&!S.pushStale)return;if(sub&&sameKey(sub,S.pushPub)&&!S.pushStale)return;const r=await pushEnsure(S.pushPub,{stale:S.pushStale});S.pushStale=false;if(r.renewed){S.favMsg=why('renewed');if(typeof drawList==='function'&&!S.ride)drawList()}}catch(e){}}
 const isFav=id=>(S.favs||[]).some(f=>f.id===id);
-function star(r){if(!r.pid||r.mine||S.vk)return'';const on=isFav(r.pid);return'<button type="button" class="tk-star'+(on?' on':'')+'" data-star="'+r.pid+'" data-name="'+esc(r.pilot||'')+'" aria-pressed="'+on+'" title="'+(on?'Favorit entfernen':'Als Favorit: Nachricht, wenn dieser Pilot live geht')+'">'+(on?'★':'☆')+'</button>'}
-function favHtml(){const F=S.favs||[];return'<section class="tk-fav"><h2>☆ Favoriten <span class="tk-n">'+F.length+'</span></h2><p class="tk-fhint">Stern bei einem Piloten = Nachricht, wenn er live geht.</p>'+
-  (F.length?'<div class="tk-fl">'+F.map(f=>'<span class="tk-fi">'+(f.live?'<i class="tk-dot"></i>':'')+esc(f.name)+'<button type="button" class="tk-star on" data-star="'+f.id+'" data-name="'+esc(f.name)+'" aria-pressed="true" title="Favorit entfernen">★</button></span>').join('')+'</div>':'')+
-  '<div class="tk-fs"><input type="search" id="tk-fq" placeholder="Pilot suchen …" autocomplete="off" aria-label="Pilot suchen"><div id="tk-fh" class="tk-fh" hidden></div></div>'+(S.favMsg?'<p class="note tk-fm">'+esc(S.favMsg)+'</p>':'')+'</section>'}
+function star(r){if(!r.pid||r.mine||S.vk)return'';const on=isFav(r.pid);return'<button type="button" class="tk-star'+(on?' on':'')+'" data-star="'+r.pid+'" data-name="'+esc(r.pilot||'')+'" aria-pressed="'+on+'" title="'+(on?'Aus «Meine Piloten» entfernen':'Zu «Meine Piloten» hinzufügen')+'">'+(on?'★':'☆')+'</button>'}
+/* «Meine Piloten»: Leiste oben – Live-Piloten links (roter Punkt), danach alphabetisch; «＋» öffnet die Suche */
+function pbarHtml(){const F=BWTK.chipOrder(S.favs||[]);
+  return'<nav class="tk-pbar" aria-label="Meine Piloten"><div class="tk-chips">'+F.map(f=>'<button type="button" class="tk-chip'+(f.live?' on':'')+'" data-pchip="'+f.id+'" data-ride="'+(f.ride||'')+'" style="--pc:'+(f.col||'#008bd2')+'">'+(f.live?'<i class="tk-dot"></i>':'')+'<span>'+esc(f.name)+'</span>'+(f.push?'':'<i class="tk-mute" title="Push aus">🔕</i>')+'</button>').join('')+
+    '<button type="button" class="tk-chip tk-add" data-padd="1" aria-expanded="'+(!!S.addOpen)+'" aria-label="Piloten hinzufügen">＋'+(F.length?'':' <span>Piloten hinzufügen</span>')+'</button></div>'+
+    (S.addOpen?'<div class="tk-fs"><input type="search" id="tk-fq" placeholder="Pilot suchen …" autocomplete="off" aria-label="Pilot suchen"><div id="tk-fh" class="tk-fh" hidden></div></div>':'')+(S.favMsg?'<p class="note tk-fm">'+esc(S.favMsg)+'</p>':'')+'</nav>'}
+/* kleines Blatt zu einem Piloten (offline): letzte Fahrt, Push je Pilot, Entfernen – Esc/Zurück schliesst (#p=<id>) */
+const pilotId=()=>{const m=/[#&]p=([a-f0-9]{16})/.exec(location.hash);return m?m[1]:null};
+let SH=null;
+async function sheetOpen(id){if(!SH){SH=document.createElement('div');SH.className='tk-shw';SH.innerHTML='<div class="tk-sheet" role="dialog" aria-modal="true" aria-label="Pilot"><button type="button" class="tk-x" data-shx="1" aria-label="Schliessen">✕</button><div class="tk-shc"></div></div>';document.body.appendChild(SH);
+    SH.addEventListener('click',e=>{if(e.target===SH||(e.target.closest&&e.target.closest('[data-shx]')))history.back()})}
+  SH.hidden=false;const c=SH.querySelector('.tk-shc');c.innerHTML='<p class="note">Lade …</p>';
+  let j;try{j=await api('/api/track/push',{action:'pilot',id})}catch(e){return}if(pilotId()!==id)return;if(!j.ok){c.innerHTML='<p class="note">'+esc(why(j))+'</p>';return}
+  const L=j.last,N=L?[['Datum',new Date(L.t).toLocaleDateString('de-CH',{day:'2-digit',month:'2-digit',year:'2-digit'})],['Fahrzeit',L.dur!=null?ago(L.dur):'–'],['Strecke',L.dist?nf(L.dist,1)+' km':'–'],['max. Höhe',L.maxA!=null?nf(L.maxA)+' m':'–']]:[];
+  c.innerHTML='<div class="tk-shh"><span class="tk-sym">'+MapSym(L?L.type:'hot',j.col,36)+'</span><b class="tk-pi" style="color:'+j.col+'">'+esc(j.name)+'</b></div>'+
+    (L?'<a class="tk-shl" href="#ride='+L.id+'" data-shride="'+L.id+'"><span class="tk-rt">Letzte Fahrt · '+esc(L.title)+'</span><span class="tk-nums">'+N.map(x=>'<span><b>'+esc(x[1])+'</b><small>'+x[0]+'</small></span>').join('')+'</span></a>':'<p class="note">Noch keine beendete Fahrt.</p>')+
+    '<label class="tk-tog"><input type="checkbox" data-fpush="'+j.id+'"'+(j.push?' checked':'')+'><span>🔔 Push bei Live-Start</span></label>'+
+    '<button type="button" class="sec tk-rm2" data-prm="'+j.id+'">Entfernen</button>'}
+function sheetHide(){if(SH){SH.hidden=true;SH.querySelector('.tk-shc').innerHTML=''}}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&SH&&!SH.hidden)history.back()});
+app.addEventListener('click',e=>{const c=e.target.closest&&e.target.closest('[data-pchip],[data-padd]');if(!c)return;
+  if(c.dataset.padd){S.addOpen=!S.addOpen;S.hits=null;drawList();const f=$('#tk-fq');if(f)f.focus();return}
+  if(c.dataset.ride){S.fromList=true;location.hash='ride='+c.dataset.ride;return}
+  S.fromList=true;location.hash='p='+c.dataset.pchip});
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('[data-shride]');if(!a)return;e.preventDefault();sheetHide();history.replaceState(null,'',location.pathname+location.search+'#ride='+a.dataset.shride);route()});
+document.addEventListener('change',async e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.fpush)return;const on=t.checked;
+  try{const j=await api('/api/track/push',{action:'fpush',id:t.dataset.fpush,on});if(!j.ok){t.checked=!on;return}if(on){const m=await pushOn();S.favMsg=m}await favLoad();drawList()}catch(_){t.checked=!on}});
+document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-prm]');if(!b)return;
+  try{const j=await api('/api/track/push',{action:'follow',id:b.dataset.prm,on:false});if(j.ok){await favLoad();history.back();drawList()}}catch(_){}});
 let FQT=0;
 app.addEventListener('input',e=>{if(e.target.id!=='tk-fq')return;clearTimeout(FQT);const q=e.target.value.trim();if(q.length<2){S.hits=null;hitsDraw();return}
   FQT=setTimeout(async()=>{try{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'search',q})});const j=await r.json().catch(()=>({code:'other'}));S.hits=j.hits||[];S.hitErr=j.hits?'':why(j);hitsDraw()}catch(err){S.hits=[];S.hitErr=why('net');hitsDraw()}},300)});
@@ -226,7 +253,7 @@ async function pushOn(){/* Erlaubnis und Abo auf diesem Gerät (beim ersten Ster
   if(!S.pushPub)await favLoad();const r=await pushEnsure(S.pushPub,{ask:true,stale:S.pushStale});S.pushStale=false;return r.ok?(r.renewed?why('renewed'):''):why(r.code)}
 document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-star]');if(!b)return;e.preventDefault();e.stopPropagation();const id=b.dataset.star,on=b.dataset.add?true:!isFav(id);
   try{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'follow',id,on})});const j=await r.json().catch(()=>({code:'other'}));if(!j.ok){S.favMsg=why(j);drawList();return}}catch(err){S.favMsg=why('net');drawList();return}
-  S.favMsg='';if(on){const m=await pushOn();S.favMsg=m}S.hits=null;await favLoad();drawList();if(S.ride&&$('#tk-live'))drawRide()},true);
+  S.favMsg='';if(on){const m=await pushOn();S.favMsg=m;S.addOpen=false}S.hits=null;await favLoad();drawList();if(S.ride&&$('#tk-live'))drawRide()},true);
 const MapSym=(t,c,px)=>root.MapData&&root.MapData.balloonSvg?root.MapData.balloonSvg(t,px||30,c):'';
 
 /* ----- Live-Ansicht ----- */
@@ -323,7 +350,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
       S.ride=Object.assign(j.ride,{plan:j.ride.plan||r.plan});drawRide();if(navigator.share){try{await navigator.share({title:r.title,text:'Fahrt live verfolgen: '+r.title,url:S.vl})}catch(_){}}else{try{await navigator.clipboard.writeText(S.vl);msg('Link erzeugt und kopiert.','ok')}catch(_){msg('Link erzeugt.','ok')}}return}
     S.tok='';S.vl='';S.ride=Object.assign(j.ride,{plan:j.ride.plan||r.plan});drawRide();msg('Gespeichert.','ok')}catch(_){}});
 /* Liste immer (auch bei genau einer Live-Fahrt); #ride=<id> öffnet zusätzlich das Fenster dieser Fahrt (Push-Tipp, Lesezeichen) */
-function route(){msg('');S.vk=viewKey();if(S.vk){open(S.vk.split('.')[0]);return}list();const id=rideId();if(id){if(id!==S.rid||!DLG||DLG.hidden)open(id)}else{dlgHide();S.rid=null;S.fromList=false}}
+function route(){msg('');S.vk=viewKey();if(S.vk){open(S.vk.split('.')[0]);return}list();const pid=pilotId();if(pid){sheetOpen(pid);return}else sheetHide();const id=rideId();if(id){if(id!==S.rid||!DLG||DLG.hidden)open(id)}else{dlgHide();S.rid=null;S.fromList=false}}
 const I={S,api,msg,why,esc,$,app,clk,ago,nf,p2,dlgClose,loadList,drawList,drawRide};
 window.addEventListener('hashchange',route);route();
 })();

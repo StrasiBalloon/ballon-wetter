@@ -1,6 +1,6 @@
 import { J, DB, session, body, sha, trackOk, trackOf, trackUsers, getUser, putUser, tooMany, mailReady, logEv } from '../../../lib/auth.js';
 import { pushKeys } from '../../../lib/push.js';
-import { no, pidxFind, pidxById, pidxPut, pidOf, folSet, actList } from '../../../lib/track.js';
+import { no, pidxFind, pidxById, pidxPut, pidOf, folSet, actList, bookList, colOf, typeOf, rkey } from '../../../lib/track.js';
 /* Favoriten und Benachrichtigung «… ist live» – nur für freigeschaltete Konten.
    GET → { ready, pub, subs, mail, mailReady, favs:[{ id, name, live }] }   (Namen nur Vorname + Initial, nie Adressen)
    POST { action: search (q) | follow (id, on) | sub | unsub | mail }
@@ -18,8 +18,10 @@ async function gate(request, env) { const s = await session(request, env); if (!
 export async function onRequestGet({ request, env }) {
   const g = await gate(request, env); if (g.res) return g.res; const s = g.s, kv = DB(env); await ensureIdx(env, s.u);
   const f = s.u.follow || [], ids = []; for (const e of f) ids.push(await pidOf(sha, e));
-  const now = Date.now(), liveO = new Set(); for (const x of await actList(kv)) if (!x.e) { const r = await kv.get('trk:' + x.id, { type: 'json' }); if (r && r.status !== 'ended' && r.last && now - r.last.t < 180000) liveO.add(r.owner) }
-  const favs = (await pidxById(kv, ids)).map(x => ({ id: x.id, name: x.n, live: liveO.has(x.e) })).sort((a, b) => (b.live - a.live) || a.name.localeCompare(b.name, 'de-CH', { sensitivity: 'base' }));
+  const now = Date.now(), liveO = new Map(); for (const x of await actList(kv)) if (!x.e) { const r = await kv.get('trk:' + x.id, { type: 'json' }); if (r && r.status !== 'ended' && r.last && now - r.last.t < 180000) liveO.set(r.owner, r.id) }
+  /* «Meine Piloten»: Anzeigename, Pilotenfarbe, live (mit Fahrt), Push je Pilot (Standard an – ältere Favoriten ohne Einstellung gelten als «an») */
+  const fp = s.u.fpush || {};
+  const favs = (await pidxById(kv, ids)).map(x => ({ id: x.id, name: x.n, col: colOf(x.e), live: liveO.has(x.e), ride: liveO.get(x.e) || null, push: fp[x.e] !== false })).sort((a, b) => (b.live - a.live) || a.name.localeCompare(b.name, 'de-CH', { sensitivity: 'base' }));
   const subs = (await kv.get('push:' + s.email, { type: 'json' })) || [];
   const K = await pushKeys(env, kv);
   /* stale: ein Abo wurde vom Pushdienst abgelehnt oder passt nicht mehr zum Schlüssel → das Gerät soll still neu abonnieren */
@@ -36,8 +38,20 @@ export async function onRequestPost({ request, env }) {
   }
   if (b.action === 'follow') {
     await ensureIdx(env, u); const p = (await pidxById(kv, [String(b.id || '')]))[0]; if (!p || p.e === s.email) return no('pilot', 404);
-    u.follow = (u.follow || []).filter(e => e !== p.e); if (b.on) u.follow.push(p.e); u.follow = u.follow.slice(-200); await putUser(env, u); await folSet(kv, p.e, s.email, !!b.on);
+    u.follow = (u.follow || []).filter(e => e !== p.e); if (b.on) u.follow.push(p.e); if (u.fpush) delete u.fpush[p.e]; u.follow = u.follow.slice(-200); await putUser(env, u); await folSet(kv, p.e, s.email, !!b.on);
     await logEv(env, s.email, 'Favorit ' + (b.on ? 'gesetzt' : 'entfernt'), p.n); return J({ ok: true, fav: !!b.on });
+  }
+  /* Push je Pilot an/aus: der Favorit bleibt, nur die Nachricht beim Live-Start (Index fol:<Pilot>) */
+  if (b.action === 'fpush') {
+    const p = (await pidxById(kv, [String(b.id || '')]))[0]; if (!p || !(u.follow || []).includes(p.e)) return no('pilot', 404);
+    u.fpush = u.fpush || {}; if (b.on) delete u.fpush[p.e]; else u.fpush[p.e] = false; await putUser(env, u); await folSet(kv, p.e, s.email, !!b.on); return J({ ok: true, push: !!b.on });
+  }
+  /* letzte beendete Fahrt eines Favoriten (für das kleine Blatt): nur Kernzahlen, nie Adressen */
+  if (b.action === 'pilot') {
+    const p = (await pidxById(kv, [String(b.id || '')]))[0]; if (!p) return no('pilot', 404);
+    const L = await bookList(kv, p.e); let last = null;
+    for (let i = L.length - 1; i >= 0 && i >= L.length - 5; i--) { const r = await kv.get(rkey(L[i]), { type: 'json' }); if (r && r.status === 'ended') { const t1 = r.landed ? r.landed.t : r.last ? r.last.t : null; last = { id: r.id, title: String(r.title || '').slice(0, 80), t: r.tStart || r.t0, dur: r.tStart && t1 ? t1 - r.tStart : null, dist: r.dist || null, maxA: r.maxA == null ? null : r.maxA, type: typeOf(r.type, r.kind) }; break } }
+    return J({ ok: true, id: p.id, name: p.n, col: colOf(p.e), fav: (u.follow || []).includes(p.e), push: !(u.fpush && u.fpush[p.e] === false), last });
   }
   if (b.action === 'sub') {
     const x = b.sub || {}, ep = String(x.endpoint || ''), k = x.keys || {};

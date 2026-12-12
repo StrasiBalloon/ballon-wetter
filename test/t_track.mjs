@@ -325,4 +325,25 @@ x=await post({action:'del',id:id2},cT);ok(x.j.ok&&!store.has('trk:'+id2),'Eigent
   const n5=await mk(cT2,'Nummer 501',Date.UTC(2026,11,10,7)),o=JSON.parse(store.get('trk:'+ids[0])),nr=JSON.parse(store.get('trk:'+n5)),bk=JSON.parse(store.get('tidx:book:thomas@example.org'));
   ok(!o.arch&&ttl.get('trk:'+ids[0])<=31*86400&&/Fahrtenbuch voll \(500/.test(o.note)&&/läuft in 30 Tagen ab/.test(nr.note)&&bk.length===500&&!bk.includes(ids[0])&&bk.includes(n5)&&!JSON.parse(store.get('tidx:day:2020-01-01')||'[]').length,'Fahrtenbuch voll (500): die älteste läuft in 30 Tagen ab, mit Hinweis an beiden Fahrten')}
 }
+
+/* 9 «Meine Piloten»: Push je Pilot, Migration alter Favoriten, letzte Fahrt, Suche */
+{const envF={CACHE,TRACK_USERS:'thomas@example.org,lea@example.org,mia@example.org'};const cL=await user('lea@example.org',{vorname:'Lea',name:'Zahn'}),cM=await user('mia@example.org',{vorname:'Mia',name:'Alb'}),cT3=await user('thomas@example.org',{follow:['lea@example.org']});
+ for(const e of['lea@example.org','mia@example.org','thomas@example.org'])await T.pidxPut(CACHE,A.sha,JSON.parse(store.get('u:'+e)),true);
+ const pq=(c,b)=>pushApi.onRequestPost({request:rq('/api/track/push',{cookie:c,body:b}),env:envF}).then(async r=>({st:r.status,j:await r.json()})),pg=c=>pushApi.onRequestGet({request:rq('/api/track/push',{cookie:c}),env:envF}).then(async r=>r.json());
+ let g=await pg(cT3);const lea=g.favs.find(f=>f.name==='Lea Z.');ok(lea&&lea.push===true&&/^#[0-9a-f]{6}$/.test(lea.col)&&!/@/.test(JSON.stringify(g.favs)),'Migration: alter Favorit (u.follow ohne Einstellung) → Push an; Farbe, keine Adressen');
+ const mia=(await pq(cT3,{action:'search',q:'mi'})).j.hits.find(h=>h.name==='Mia A.');await pq(cT3,{action:'follow',id:mia.id,on:true});
+ let y=await pq(cT3,{action:'fpush',id:lea.id,on:false});const fl=JSON.parse(store.get('fol:lea@example.org')||'[]'),tu=JSON.parse(store.get('u:thomas@example.org'));
+ ok(y.j.ok&&y.j.push===false&&!fl.includes('thomas@example.org')&&tu.follow.includes('lea@example.org')&&tu.fpush['lea@example.org']===false,'Push je Pilot aus: Favorit bleibt, keine Nachricht mehr (Index fol: ohne Thomas)');
+ g=await pg(cT3);ok(g.favs.find(f=>f.name==='Lea Z.').push===false&&g.favs.find(f=>f.name==='Mia A.').push===true,'Leiste meldet Push je Pilot');
+ /* Lea startet: Thomas bekommt nichts (Push aus) */
+ {const calls=[];const deps={trackOf:A.trackOf,pushUser:async(e,kv,em)=>{calls.push(em);return 1},mailReady:()=>false,sendMail:async()=>0,origin:H};const r=await T.notifyLive(envF,CACHE,{id:'z'.repeat(16),owner:'lea@example.org',pilot:'Lea Z.',type:'hot'},deps);
+  await CACHE.put('fol:lea@example.org',JSON.stringify(['thomas@example.org']));const r2=await T.notifyLive(envF,CACHE,{id:'y'.repeat(16),owner:'lea@example.org',pilot:'Lea Z.',type:'hot'},deps);ok(calls.length===0,'Live-Start: Push-Schalter aus wird auch bei altem Index beachtet')}
+ y=await pq(cT3,{action:'fpush',id:lea.id,on:true});ok(y.j.push===true&&JSON.parse(store.get('fol:lea@example.org')).includes('thomas@example.org'),'Push wieder an');
+ /* letzte beendete Fahrt für das Blatt */
+ {const z=await api.onRequestPost({request:rq('/api/track',{cookie:cL,body:{action:'create',title:'Abend über dem Tal',type:'hot'}}),env:envF}),id=(await z.json()).id;const r=JSON.parse(store.get('trk:'+id));r.n=200;r.tStart=Date.now()-5e6;r.dist=14.2;r.maxA=1600;r.last={t:Date.now()-1e6,la:47,lo:7.6};await CACHE.put('trk:'+id,JSON.stringify(r));
+  await api.onRequestPost({request:rq('/api/track',{cookie:cL,body:{action:'end',id}}),env:envF});y=await pq(cT3,{action:'pilot',id:lea.id});
+  ok(y.j.ok&&y.j.last&&y.j.last.id===id&&y.j.last.dist===14.2&&y.j.fav===true&&!/@|47\.0|7\.6/.test(JSON.stringify(y.j)),'Blatt: letzte beendete Fahrt mit Kernzahlen, ohne Adresse und ohne Position')}
+ y=await pq(cT3,{action:'fpush',id:'0'.repeat(16),on:false});ok(y.st===404&&y.j.code==='pilot','Push-Schalter nur für eigene Favoriten');
+ const hits=(await pq(cT3,{action:'search',q:'an'})).j.hits;ok(hits.length<=8&&!/@/.test(JSON.stringify(hits)),'Suche höchstens 8 Treffer, nie Adressen');
+ y=await pq(cT3,{action:'follow',id:lea.id,on:false});y=await pq(cT3,{action:'follow',id:lea.id,on:true});ok(!JSON.parse(store.get('u:thomas@example.org')).fpush['lea@example.org'],'neu hinzugefügt: Push wieder Standard an')}
 console.log(bad?bad+' FEHLER':'alle '+n+' Tracking-Tests bestanden');process.exit(bad?1:0);
