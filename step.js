@@ -8,22 +8,28 @@ const sel=(k,label,opts)=>'<label>'+label+'<select data-ls="'+k+'">'+opts+'</sel
 const rng=(a,b,s)=>{const r=[];for(let x=a;x<=b;x+=s||1)r.push(x);return r};
 const paxL=s=>String(s||'').split(/[;,\s]+/).map(Number).filter(x=>x>0);
 function head(n,t){return'<div class="stephd"><span class="stn">'+n+'</span>'+t+'</div>'}
-/* Ladung der Heissluft-Fahrt: kind 'std' (Alpen, Weitfahrt) oder 'eco' */
+/* Ladung der Heissluft-Fahrt: kind 'std' (Alpen, Weitfahrt), 'eco' oder 'reg' (Region: Standard-Bestückung des Ballons, nur Ballon und Personen) */
+const CYL=()=>(W.CYL0||window.CYL_TPL||{}),cylN=k=>(CYL()[k]||{}).n||k;
+const lsKey=k=>k==='WK'?'wk':k==='VA70'?'va':'c:'+k;
+function ecoMix(E,b){return Object.assign({WK:E.wk==null?(+b.cyl.WK||0):E.wk,VA70:E.v70==null?(+b.cyl.VA70||0):E.v70},E.xc||{})}
 function hot(kind){
-  const eco=kind==='eco',E=SET.eco,L=SET.lift,ball=eco?E.ball:L.ball,b=W.ballOf(ball),R0=W.liftCalc(Object.assign({},L,eco?{ball,mix:{WK:E.wk==null?(+b.cyl.WK||0):E.wk,VA70:E.v70==null?(+b.cyl.VA70||0):E.v70},o2:!!E.o2,pax:E.pax,pilot:E.pilot}:{}));
+  const eco=kind==='eco',reg=kind==='reg',E=SET.eco,L=SET.lift,ball=eco?E.ball:L.ball,b=W.ballOf(ball),R0=W.liftCalc(Object.assign({},L,eco?{ball,mix:ecoMix(E,b),o2:!!E.o2,pax:E.pax,pilot:E.pilot}:reg?{mix:null,o2:null}:{}));
   const mix=R0.mix||{},n=1+paxL(eco?E.pax:L.pax).length,o2=eco?!!E.o2:!!L.o2;
+  /* Flaschen: eine Zeile je Typ der Standard-Bestückung oder an Bord; «+ Flasche» fügt einen weiteren Typ hinzu */
+  const keys=[...new Set(Object.keys(b.cyl||{}).filter(k=>+b.cyl[k]).concat(Object.keys(mix).filter(k=>+mix[k])))],rest=Object.keys(CYL()).filter(k=>!keys.includes(k));
   let h='<div class="grid2 stepgrid">'+
-    sel('ball','Ballon',W.fleet().map(x=>opt(x.id,ball,x.id+' · '+x.vol+' m³')).join(''))+
-    sel('n','Personen an Bord',rng(1,eco?4:10).map(x=>opt(x,n,x===1?'1 (nur Pilot)':x+' (Pilot + '+(x-1)+')')).join(''))+
-    sel('wk','Worthington-Flaschen',rng(0,8).map(x=>opt(x,+mix.WK||0)).join(''))+
-    sel('va','V70-Flaschen',rng(0,8).map(x=>opt(x,+mix.VA70||0)).join(''))+
-    sel('o2','Sauerstoff',opt(0,o2?1:0,'nein')+opt(1,o2?1:0,'ja ('+W.o2Kg(n)+' kg)'))+'</div>';
-  try{const X=W.liftFor(eco?'eco':(W.liftKey&&['alpen','weit'].includes(W.liftKey())?W.liftKey():'weit')),R=X.R,c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
+    sel('ball','Ballon',W.fleet().map(x=>opt(x.id,ball,(W.ballLbl?W.ballLbl(x):x.id)+' · '+x.vol+' m³')).join(''))+
+    sel('n','Personen an Bord',rng(1,eco?4:10).map(x=>opt(x,n,x===1?'1 (nur Pilot)':x+' (Pilot + '+(x-1)+')')).join(''));
+  if(reg)h+='</div><div class="note stepstd">'+esc(R0.parts.join(', ')||'–')+(R0.o2?' · O₂':'')+' · <a href="profil.html#ballone">Standard</a></div>';
+  else h+=keys.map(k=>sel(lsKey(k),esc(cylN(k)),rng(0,Math.max(8,+mix[k]||0)).map(x=>opt(x,+mix[k]||0)).join(''))).join('')+
+    sel('o2','Sauerstoff',opt(0,o2?1:0,'nein')+opt(1,o2?1:0,'ja ('+W.o2Kg(n)+' kg)'))+
+    (rest.length?'<label class="stepadd">'+'<select data-ls="add" aria-label="Flasche hinzufügen"><option value="">+ Flasche</option>'+rest.map(k=>opt(k,'',cylN(k))).join('')+'</select></label>':'')+'</div>';
+  try{const X=reg?W.liftFor('region',1):W.liftFor(eco?'eco':(W.liftKey&&['alpen','weit'].includes(W.liftKey())?W.liftKey():'weit')),R=X.R,c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
     h+='<div class="box l'+c+' stepsum">Startgewicht <b>'+Math.round(R.total)+'</b> / '+R.b.mtow+' kg · '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m · Gas '+Math.round(R.fuelL||0)+' l · <a href="#lift">Gewichte im Detail</a></div>'}catch(e){}
   return h}
 function gas(){const G=SET.gas,F=window.FAR,mb=F&&F.maxBallast?F.maxBallast(G):800,cur=+G.ballastKg||0,steps=rng(0,Math.max(mb,cur),25);if(!steps.includes(cur))steps.push(cur);steps.sort((a,b)=>a-b);
   let h='<div class="grid2 stepgrid">'+
-    sel('gball','Ballon',(G.balloons||[]).map(x=>opt(x.id,G.ball,x.id+' · '+x.volume+' m³')).join(''))+
+    sel('gball','Ballon',(G.balloons||[]).map(x=>opt(x.id,G.ball,(x.reg?x.reg+' · ':'')+x.id+' · '+x.volume+' m³')).join(''))+
     sel('crew','Personen an Bord',rng(1,4).map(x=>opt(x,G.crew)).join(''))+
     sel('ballast','Ballast beim Start (kg)',steps.map(x=>opt(x,cur,x+(x===mb?' (max.)':x>mb?' (zu viel)':''))).join(''))+
     sel('res','Landereserve (kg)',rng(10,80,5).map(x=>opt(x,G.reserveKg)).join(''))+'</div>';
@@ -33,9 +39,10 @@ function rerender(){for(const f of[()=>W.renderRegion&&W.ST.surf&&W.renderRegion
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.ls)return;const k=t.dataset.ls,v=t.value,box=t.closest('[data-lskind]'),kind=box?box.dataset.lskind:'std';
   if(kind==='gas'){const G=SET.gas;if(k==='gball'){G.ball=v;window.BWF&&window.BWF.gasApply&&window.BWF.gasApply()}else if(k==='crew')G.crew=+v;else if(k==='ballast')G.ballastKg=+v;else if(k==='res')G.reserveKg=+v;
     if(window.BWF&&window.BWF.gasReset)window.BWF.gasReset()}
-  else if(kind==='eco'){const E=SET.eco,P=paxL(E.pax);if(k==='ball'){E.ball=v;E.wk=null;E.v70=null}else if(k==='n'){const n=+v-1;while(P.length<n)P.push(80);P.length=n;E.pax=P.join(',')}else if(k==='wk')E.wk=+v;else if(k==='va')E.v70=+v;else if(k==='o2')E.o2=v==='1'}
+  else if(kind==='eco'){const E=SET.eco,P=paxL(E.pax);if(k==='ball'){E.ball=v;E.wk=null;E.v70=null;E.xc={}}else if(k==='n'){const n=+v-1;while(P.length<n)P.push(80);P.length=n;E.pax=P.join(',')}else if(k==='wk')E.wk=+v;else if(k==='va')E.v70=+v;else if(k==='o2')E.o2=v==='1';
+    else if((k==='add'&&v)||k.startsWith('c:')){const c=k==='add'?v:k.slice(2);if(c==='WK')E.wk=k==='add'?1:+v;else if(c==='VA70')E.v70=k==='add'?1:+v;else{E.xc=Object.assign({},E.xc);if(k==='add'||+v)E.xc[c]=k==='add'?1:+v;else delete E.xc[c]}}}
   else{const L=SET.lift,P=paxL(L.pax);if(k==='ball'){L.ball=v;L.mix=null;L.o2=null;SET.hot.ball=v}else if(k==='n'){const n=+v-1;while(P.length<n)P.push(80);P.length=n;L.pax=P.join(',')}
-    else if(k==='wk'||k==='va'){const m=Object.assign({},W.liftCalc(L).mix);m[k==='wk'?'WK':'VA70']=+v;if(!m.WK)delete m.WK;if(!m.VA70)delete m.VA70;L.mix=m}else if(k==='o2')L.o2=v==='1'}
+    else if(k==='wk'||k==='va'||k.startsWith('c:')||(k==='add'&&v)){const m=Object.assign({},W.liftCalc(L).mix),c=k==='wk'?'WK':k==='va'?'VA70':k==='add'?v:k.slice(2);m[c]=k==='add'?(+m[c]||0)+1:+v;if(!m[c])delete m[c];L.mix=m}else if(k==='o2')L.o2=v==='1'}
   W.saveSet();rerender()});
 
 /* ---------- Eingabe-Assistent: ein Schritt nach dem anderen, Fortschrittsbalken oben ---------- */
@@ -72,5 +79,5 @@ function stepGo(b){const sec=b.closest('section')||document;const el=stepTarget(
   const f=el.matches&&el.matches('button,a,input,select,summary')?el:el.querySelector&&el.querySelector('button,a,input,select,summary');if(!el.hasAttribute('tabindex')&&!f)el.setAttribute('tabindex','-1');setTimeout(()=>{try{(f||el).focus({preventScroll:true})}catch(e){}},350);
   const ol=b.closest('.psteps');if(ol)ol.querySelectorAll('li').forEach(li=>li.classList.toggle('on',li.contains(b)))}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('.pstep');if(b){e.preventDefault();stepGo(b)}});
-window.BWSTEP={stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
+window.BWSTEP={stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',ecoMix,WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
 })();

@@ -40,8 +40,10 @@ const rateLh=(Tc,z,m,V)=>{const n=need(Tc,z,m,V);if(!n||n.Te>120)return null;ret
 
 function setup(){
   const E=SET.eco,b=W.ballOf(E.ball),wk=E.wk==null?(+b.cyl.WK||0):E.wk,v70=E.v70==null?(+b.cyl.VA70||0):E.v70,cW=W.cylOf('WK'),cV=W.cylOf('VA70');
-  const pax=String(E.pax||'').split(/[;,\s]+/).map(Number).filter(x=>x>0),fuelL=wk*cW.l+v70*cV.l,fuelKg=wk*cW.kg+v70*cV.kg;
-  const o2=E.o2?W.o2Kg(1+pax.length):0,dry=b.env+b.bask+(+E.burner||b.burn)+b.misc+wk*cW.empty+v70*cV.empty+o2,people=(+E.pilot||0)+pax.reduce((a,x)=>a+x,0);
+  /* weitere Flaschen («+ Flasche»): E.xc {Typ: Anzahl} */
+  let xL=0,xKg=0,xE=0;for(const k in (E.xc||{})){const n=+E.xc[k]||0,c=W.cylOf(k);xL+=n*c.l;xKg+=n*c.kg;xE+=n*c.empty}
+  const pax=String(E.pax||'').split(/[;,\s]+/).map(Number).filter(x=>x>0),fuelL=wk*cW.l+v70*cV.l+xL,fuelKg=wk*cW.kg+v70*cV.kg+xKg;
+  const o2=E.o2?W.o2Kg(1+pax.length):0,dry=b.env+b.bask+(+E.burner||b.burn)+b.misc+wk*cW.empty+v70*cV.empty+xE+o2,people=(+E.pilot||0)+pax.reduce((a,x)=>a+x,0);
   return{b,wk,v70,pax,fuelL,fuelKg,o2,dry,people,m0:dry+people+fuelKg,resL:fuelL*(+E.reserve||0)/100};
 }
 
@@ -167,7 +169,7 @@ function gasSvg(r){const P=r.path.filter(p=>p.fuel!=null);if(P.length<2)return''
   const dur=(t1-t0)/36e5,st=(dur>8?2:dur>4?1:0.5)*36e5;for(let t=Math.ceil(t0/st)*st;t<=t1;t+=st)s+='<text x="'+X(t)+'" y="'+(Hh-8)+'" font-size="10.5" text-anchor="middle" fill="var(--mut)">'+fHM(t)+'</text>';
   return s+'</svg></div><div class="note">Blau = Gasvorrat, orange = Verbrauch je Stunde. Balken antippen für Höhe und Temperatur.</div>'}
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;const E=SET.eco;
-  if(t.dataset.eco){const k=t.dataset.eco,v=t.dataset.str?t.value:+t.value;if(!t.dataset.str&&v!==v)return;E[k]=v;if(k==='ball'){E.wk=null;E.v70=null}W.saveSet();render()}
+  if(t.dataset.eco){const k=t.dataset.eco,v=t.dataset.str?t.value:+t.value;if(!t.dataset.str&&v!==v)return;E[k]=v;if(k==='ball'){E.wk=null;E.v70=null;E.xc={}}W.saveSet();render()}
   else if(t.dataset.ecopn||t.dataset.ecopi){const P=String(E.pax||'').split(/[;,\s]+/).map(Number).filter(x=>x>0);
     if(t.dataset.ecopn){const n=Math.max(0,Math.min(8,Math.round(+t.value||0)));while(P.length<n)P.push(80);P.length=n}else{const v=Math.round(+t.value);if(v>0)P[+t.dataset.ecopi]=v}E.pax=P.join(',');W.saveSet();render()}
   else if(t.dataset.ecor){const v=+t.value;if(v!==v||v<=0)return;E.ref[t.dataset.ecor]=v;E.ref.note='eigene Referenzfahrt';calib();W.saveSet();render()}
