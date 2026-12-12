@@ -71,7 +71,7 @@ const pax0 = await P1.p.evaluate(() => window.BW.SET.lift.pax);
 if (await P1.p.$('#ein-ask')) await P1.p.click('#ein-ask [data-einx="later"]'); await P1.p.click('#mina-btn'); await P1.p.fill('#mina input', 'Wir sind zu dritt'); await P1.p.click('#mina button[type=submit]'); await P1.p.waitForTimeout(800);
 const v = await P1.p.evaluate(() => ({ pax: window.BW.SET.lift.pax, chg: (document.querySelector('#mina .mchg') || {}).textContent || '', a: [...document.querySelectorAll('#mina .ma')].map(x => x.textContent).pop(), tag: document.querySelector('#mina .mtag').textContent }));
 ok(v.pax.split(',').length === 2 && /Mina hat geändert: Personen an Bord: 3/.test(v.chg) && /3 Personen/.test(v.a), 'Änderung über Werkzeug: 3 Personen, sichtbar als «Mina hat geändert», Antwort nach dem Neurechnen');
-ok(/KI-Assistentin · erfundene Person · Bild KI-erzeugt/.test(v.tag), 'Kennzeichnung sichtbar');
+ok(/Mina\s*KI/.test(v.tag) && !/erfundene Person/.test(v.tag), 'Kennzeichnung «KI» hinter dem Namen');
 const sentF = P1.calls[0].facts; ok(sentF && !JSON.stringify(sentF).match(/thomas|@example/) && sentF.tab, 'Browser schickt Fakten ohne E-Mail/Namen');
 await P1.p.click('#mina .mchg button'); await P1.p.waitForTimeout(200); ok((await P1.p.evaluate(() => window.BW.SET.lift.pax)) === pax0, '«zurück» stellt den vorherigen Stand wieder her');
 await br.close(); srv.kill();

@@ -75,7 +75,7 @@ Gemeinsam für alle: Abrufe bündeln (gleicher Ort und Lauf = ein Abruf, Server-
 
 ### Auftritt
 - Bilder aus `/home/claude/mina/` (Originale ausserhalb des Repos): `mina/` enthält Web-Fassungen ohne Metadaten (WebP + JPEG/PNG-Rückfall, 480/960 px), Ebenen Hintergrund + freigestellte Person mit Parallaxe (wenige Pixel, bei «Bewegung reduzieren» aus), dezentes Atmen, Schimmer beim Sprechen, rundes Symbol 128 px.
-- Kennzeichnung «KI-Assistentin · erfundene Person · Bild KI-erzeugt».
+- Kennzeichnung: «KI» hinter dem Namen (Entscheid David 12.12.2026; vorher «KI-Assistentin · erfundene Person · Bild KI-erzeugt»). Der ausführliche Hinweis steht im Datenschutz.
 
 ### Tests
 `test/t_mina.mjs` (26 Prüfungen) mit **nachgestelltem Modell**: fehlende Bindung, Paket/Reiter, Kontingent je Konto und gesamt, Werkzeugprüfung, erfundene Zahl, Einschleusung über Platznamen, keine persönlichen Daten ans Modell, Gespräch nicht gespeichert, Browser: Knopf, Änderung + Rückgängig, Kennzeichnung. **Das echte Modell war in der Arbeitsumgebung nicht erreichbar und ist nicht getestet.**
