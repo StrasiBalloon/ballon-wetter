@@ -5,19 +5,17 @@ Quellen: Ultramagic FM04 Rev. 30 (Hauptband), Supplement 46 Issue 3 (B-Serie), S
 
 ## Grenze je Ballon
 
-Die Grenze ist das Minimum aus Hüllen-MTOM, Lmax der Kombination Hülle/Korb und Leermasse + Korb-Zuladung (39.D). Dazu kommt die Insassenzahl laut 39.D.
+**Entscheid David vom 12.12.2026:** Die Grenzwerte bleiben wie eingegeben (Lmax der Kombination). Die Korb-Zuladung laut 39.D senkt die Grenze nicht und macht die Ampel nicht rot. Sie erscheint als gelber Hinweis mit Quelle, ebenso Insassenzahl und Aussenflaschen. Das gilt für alle Ballone gleich: rot nur bei Höchstmasse (MTOM/Lmax), Mindestlandemasse bzw. Mindest-Abflugmasse (wo belegt) und nicht zulässigem Brenner.
 
-| Ballon | Vorlage bisher | Korb | Lmax der Kombination | Korb-Zuladung (39.D) | wirksam mit Blaser-Leermassen | Teamvorlage neu |
-|---|---|---|---|---|---|---|
-| B-55 | 500 kg | CT-03 | **500 kg** (Supp 46, 46.5.2) | 450 kg → 98 + 450 = 548 kg | 500 kg (Lmax) | 500 kg |
-| B-70 | 686 kg | CT-03 | **550 kg** (Supp 46, 46.5.2) | 450 kg → 113 + 450 = 563 kg | 550 kg (Lmax) | 550 kg |
-| M-120 («M-120+») | 1365 kg | CT-02 | **794 kg** (Supp 39, 39.5.2) | 581 kg → 168 + 581 = **749 kg** | **749 kg** (Korb-Zuladung) | 794 kg; Ampel prüft zusätzlich die Zuladung |
-| M-130 | 1365 kg | CT-02 | **807 kg** (Supp 39, 39.5.2) | 581 kg → 173 + 581 = **754 kg** | **754 kg** (Korb-Zuladung) | 807 kg; Ampel prüft zusätzlich die Zuladung |
-| M-145 | 1436 kg | (kein Tekno) | – | – | 1436 kg (FM04 5.5) | unverändert, «bitte prüfen» |
+| Ballon | Vorlage bisher | Korb | Grenze (Ampel) = Lmax der Kombination | Hinweis Korb-Zuladung (39.D) |
+|---|---|---|---|---|
+| B-55 | 500 kg | CT-03 | **500 kg** (Supp 46, 46.5.2) | 450 kg; mit Blaser-Leermasse 98 kg erst über 548 kg erreicht |
+| B-70 | 686 kg | CT-03 | **550 kg** (Supp 46, 46.5.2) | 450 kg; erst über 563 kg erreicht |
+| M-120 («M-120+») | 1365 kg | CT-02 | **794 kg** (Supp 39, 39.5.2) | 581 kg; ab 749 kg (168 kg Leermasse + 581) gelber Hinweis |
+| M-130 | 1365 kg | CT-02 | **807 kg** (Supp 39, 39.5.2) | 581 kg; ab 754 kg gelber Hinweis |
+| M-145 | 1436 kg | (kein Tekno) | 1436 kg (FM04 5.5) | – |
 
-Leermasse Blaser = Hülle + Korb + Brenner: B-55 45 + 38 + 15 kg, B-70 60 + 38 + 15 kg, M-120 95 + 49 + 24 kg, M-130 100 + 49 + 24 kg. Kleinmaterial (10 kg), Flaschen, Insassen und Gepäck zählen zur Korb-Zuladung.
-
-**Bei M-120 und M-130 greift die Korb-Zuladung von CT-02 (581 kg) vor der Lmax.** Die App prüft beides und zeigt die tiefere Grenze als rote Zeile mit Quelle.
+Leermasse Blaser = Hülle + Korb + Brenner: B-55 45 + 38 + 15 kg, B-70 60 + 38 + 15 kg, M-120 95 + 49 + 24 kg, M-130 100 + 49 + 24 kg. Kleinmaterial, Flaschen, Insassen und Gepäck zählen zur Korb-Zuladung.
 
 ## Alle Tekno-Kombinationen laut Handbuch
 

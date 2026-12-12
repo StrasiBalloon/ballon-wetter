@@ -58,13 +58,15 @@ function legacyOf(r,b,o){const ALT=window.FLEET_TPL_BLASER_ALT||{},N=(window.FLE
   for(const id in ALT){const a=ALT[id],n=N.find(x=>x.id===id);if(!n||!n.tpl)continue;
     const fromTpl=b.id===id&&o.mtow!=null&&o.mtow>n.mtow,copy=!b.isTpl&&!b.tpl&&Math.abs((+r.vol||0)-a.vol)<1&&+r.mtow===a.mtow;
     if(fromTpl||copy){r.legacy={id,alt:+r.mtow,neu:n.mtow,korb:n.korb,src:n.tpl.src,own:copy};r.tpl=n.tpl;return}}}
-/* Belegte Grenzen einer Ballon-Kombination: Höchstmasse (Minimum aus Hüllen-MTOM und Lmax Hülle/Korb), Korb-Zuladung und Insassen (Tekno 39.D),
+/* Rot (Grenze): Höchstmasse = Minimum aus Hüllen-MTOM und Lmax der Kombination, Mindestlandemasse/Mindest-Abflugmasse, nicht zulässiger Brenner.
+   Gelb (Hinweis, hint:1): Korb-Zuladung und Insassenzahl laut Handbuch – Entscheid David 12.12.2026, gilt für alle Ballone.
+   Belegte Grenzen einer Ballon-Kombination: Höchstmasse (Minimum aus Hüllen-MTOM und Lmax Hülle/Korb), Korb-Zuladung und Insassen (Tekno 39.D),
    Mindestlandemasse/Mindest-Abflugmasse, zulässige Brenner. Jede Warnung mit Quelle. */
 function occMax(occ,n){let any=0,ins=0;for(const [i,out,m] of occ){if(out.includes(0)&&n<=i)ins=Math.max(ins,m);if(out.some(o=>n-o>=0&&n-o<=i))any=Math.max(any,m)}return{any,ins}}
 function tplChecks(b,total,nCyl,occN,burn){const T=b.tpl,W=[];if(!T)return W;const lim=Math.min(T.lim||Infinity,T.mtom||Infinity);
   if(isFinite(lim)&&total>lim)W.push({k:'over',kg:lim,src:T.lmaxSrc||T.src});const lo=T.mintom||T.mlm;if(lo&&total<lo)W.push({k:T.mintom?'mintom':'mlm',kg:lo,src:T.src});
-  const K=T.korb;if(K){const load=total-(+b.env||0)-(+b.bask||0)-(+b.burn||0);if(K.maxLoad&&load>K.maxLoad)W.push({k:'korb',kg:K.maxLoad,ist:load,src:K.src});
-    if(K.occ){const m=occMax(K.occ,nCyl);if(occN>m.any)W.push({k:'occ',n:m.any,ist:occN,src:K.src});else if(occN>m.ins)W.push({k:'occAussen',n:m.ins,ist:occN,src:K.src})}}
+  const K=T.korb;if(K){const load=total-(+b.env||0)-(+b.bask||0)-(+b.burn||0);if(K.maxLoad&&load>K.maxLoad)W.push({k:'korb',hint:1,korb:K.k,kg:K.maxLoad,ist:load,src:K.src});
+    if(K.occ){const m=occMax(K.occ,nCyl);if(occN>m.any)W.push({k:'occ',hint:1,n:m.any,ist:occN,src:K.src});else if(occN>m.ins)W.push({k:'occAussen',hint:1,n:m.ins,ist:occN,src:K.src})}}
   if(b.burnOk&&burn&&!b.burnOk.includes(+burn))W.push({k:'burn',src:(b.hinw||{}).burn||''});return W}
 const cylOf=k=>Object.assign({},CYL0[k]||CYL0.WK,(SET.hot.cyl||{})[k]||{});
 const isaP=h=>101325*Math.pow(1-2.25577e-5*h,5.25588);

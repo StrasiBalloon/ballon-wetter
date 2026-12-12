@@ -5,10 +5,11 @@
 const W=window.BW,$=s=>document.querySelector(s),SET=W.SET,esc=W.esc;
 /* Grenzen laut Handbuch: je Überschreitung eine kurze rote Zeile mit Grund und Quelle; Migrationshinweis der alten Teamvorlage */
 const TPLT={over:x=>'Über der Höchstmasse laut Handbuch ('+Math.round(x.kg)+' kg)',mintom:x=>'Unter der Mindest-Abflugmasse laut Handbuch ('+Math.round(x.kg)+' kg)',mlm:x=>'Unter der Mindestlandemasse laut Handbuch ('+Math.round(x.kg)+' kg)',
-  korb:x=>'Korb-Zuladung '+Math.round(x.ist)+' kg über '+x.kg+' kg',occ:x=>x.ist+' Personen – höchstens '+x.n+' bei dieser Flaschenzahl',occAussen:x=>x.ist+' Personen nur mit Flaschen aussen (Halterung) zulässig',burn:x=>'Brenner für diese Hülle nicht zulässig'};
+  korb:x=>'Zuladung Korb '+(x.korb||'')+' laut Handbuch '+x.kg+' kg – aktuell '+Math.round(x.ist)+' kg',occ:x=>x.ist+' Personen – höchstens '+x.n+' bei dieser Flaschenzahl',occAussen:x=>x.ist+' Personen nur mit Flaschen aussen (Halterung) zulässig',burn:x=>'Brenner für diese Hülle nicht zulässig'};
 function tplBox(R){const L=R.tplW||[],b=R.b,lg=b.legacy;let h='';
   if(lg)h+='<div class="box l2" id="leg-box"><b>Höchstmasse laut Handbuch für eure Korb-Kombination ('+esc(lg.korb||'')+'): '+lg.neu+' kg</b> – gespeichert: '+lg.alt+' kg. Die Ampel rechnet mit '+lg.neu+' kg. <button type="button" data-legok="'+esc(b.id)+'">'+lg.neu+' kg übernehmen</button><div class="note">'+esc(lg.src)+'</div></div>';
-  if(L.length)h+='<div class="box l2 tplw">'+L.map(x=>'<div><b>'+esc((TPLT[x.k]||(()=>x.k))(x))+'</b> <span class="note">'+esc(x.src||'')+'</span></div>').join('')+'</div>';return h}
+  const red=L.filter(x=>!x.hint),yel=L.filter(x=>x.hint),line=x=>'<div><b>'+esc((TPLT[x.k]||(()=>x.k))(x))+'</b> <span class="note">'+esc(x.src||'')+'</span></div>';
+  if(red.length)h+='<div class="box l2 tplw">'+red.map(line).join('')+'</div>';if(yel.length)h+='<div class="box l1 tplh">'+yel.map(line).join('')+'</div>';return h}
 const get=p=>p.split('.').reduce((o,k)=>o==null?o:o[k],SET);
 const put=(p,v)=>{const ks=p.split('.');let o=SET;for(let i=0;i<ks.length-1;i++)o=o[ks[i]]=o[ks[i]]||{};o[ks[ks.length-1]]=v};
 const UNIT={'far.maxAlt':'m','A.ceil':'m','gas.maxFt':'ft'};
@@ -69,7 +70,7 @@ function renderLift(){
   const route=WX&&WX.route&&SET.lift.route!==false;
   const lnum=(k,l,st,dis)=>'<label>'+l+'<input type="number" step="'+st+'" data-lv="'+k+'"'+(/^h(max|Low|High)$/.test(k)?' data-u="m"':'')+' value="'+(L[k]==null?'':esc(String(L[k])))+'"'+(dis?' disabled title="aus der gewählten Fahrt"':'')+'></label>';
   const src=W.LSRC.map(o=>{const ok=o[0]==='auto'||o[0]==='region'||W.LIFT.src[o[0]]||o[0]==='eco';return'<option value="'+o[0]+'"'+((SET.lift.src||'auto')===o[0]?' selected':'')+(ok?'':' disabled')+'>'+esc(o[1])+(ok||o[0]==='auto'?'':' (noch nicht gerechnet)')+'</option>'}).join('');
-  const tOver=(R.tplW||[]).some(x=>x.k!=='occAussen'&&x.k!=='mintom'&&x.k!=='mlm'),lvC=R.surplus>=50&&R.mtowOk&&!tOver?0:R.surplus>=0&&R.mtowOk&&!tOver?1:2,reach=R.hMaxOk!=null&&R.hMaxOk>=L.hmax;
+  const tOver=(R.tplW||[]).some(x=>!x.hint),lvC=R.surplus>=50&&R.mtowOk&&!tOver?0:R.surplus>=0&&R.mtowOk&&!tOver?1:2,reach=R.hMaxOk!=null&&R.hMaxOk>=L.hmax;
   let h='<div class="hero l'+lvC+'"><div class="big">'+(R.surplus>=0?'Überschüssige Tragkraft '+f0(R.surplus)+' kg':'Tragkraft fehlt '+f0(-R.surplus)+' kg')+' auf '+L.hmax+' m · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+'</div><div class="note">'+esc(R.b.id)+' · '+(1+R.pax.length)+' Personen · Startgewicht '+f0(R.total)+' / '+R.b.mtow+' kg · '+(WX?'Wetter: '+esc(WX.wx.n)+', '+W.fDH(WX.wx.t):'Wetter: Handwerte')+' · '+(reach?'die Fahrthöhe ist erreichbar.':'die Fahrthöhe ist <b>nicht</b> erreichbar – Gewicht reduzieren oder tiefer fahren.')+(R.mtowOk?'':' <b>Startgewicht über dem max. Abfluggewicht!</b>')+'</div></div>'+tplBox(R);
 
   /* 1 Wetter für die Tragkraft */
