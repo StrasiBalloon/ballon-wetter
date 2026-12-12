@@ -53,10 +53,10 @@ const GASV={M120:{ref:1365,lh:[87.2,94,100,107,118,119,128,134.8]},BWW:{ref:1365
 /* Flotte nach Typ. Hüllen nach Angabe Blaser (M-145: noch offen), Korb 40 kg, Kleinmaterial 10 kg (Tabelle), Brenner BMK-008 einfach 15 kg / MK-32 doppelt 24 kg.
    Volumen nach Ultramagic-Handbuch (die Tabelle rundet auf 2000/3600 m³ auf), max. Abfluggewicht B-70 und M-120 aus der Tabelle. Flaschen: Worthington (klein) und V70 (Schroeder VA 70). */
 const FLEET0=[
-  {id:'B-55',vol:1549,mtow:500,bask:40,burn:15,env:45,misc:10,cyl:{WK:2},o2:false,gas:'B70',src:'Volumen/Abfluggewicht Ultramagic Suppl. 46'},
-  {id:'B-70',vol:1982,mtow:686,bask:40,burn:15,env:60,misc:10,cyl:{WK:4},o2:false,gas:'B70',src:'Abfluggewicht und Gasverbrauch aus der Tabelle'},
-  {id:'M-120',vol:3400,mtow:1365,bask:40,burn:24,env:95,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Abfluggewicht und Gasverbrauch aus der Tabelle'},
-  {id:'M-130',vol:3680,mtow:1365,bask:40,burn:24,env:100,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Ultramagic FM04'},
+  {id:'B-55',vol:1549,mtow:500,bask:38,burn:15,env:45,misc:10,cyl:{WK:2},o2:false,gas:'B70',src:'Volumen/Abfluggewicht Ultramagic Suppl. 46'},
+  {id:'B-70',vol:1982,mtow:550,bask:38,burn:15,env:60,misc:10,cyl:{WK:4},o2:false,gas:'B70',src:'Abfluggewicht und Gasverbrauch aus der Tabelle'},
+  {id:'M-120',vol:3400,mtow:794,bask:49,burn:24,env:95,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Abfluggewicht und Gasverbrauch aus der Tabelle'},
+  {id:'M-130',vol:3680,mtow:807,bask:49,burn:24,env:100,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Ultramagic FM04'},
   {id:'M-145',vol:4105,mtow:1436,bask:40,burn:24,env:167,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Ultramagic FM04 – Hülle Standardgewicht, bitte euer Gewicht eintragen',chk:1}];
 FLEET0.forEach(b=>b.typ=b.id);
 const o2Kg=n=>Math.ceil(Math.max(1,n)/2)*8;/* Sauerstoff: 8 kg für bis 2 Personen, 16 kg für 3–4 Personen an Bord */
@@ -65,7 +65,7 @@ const fleet=()=>FLEET0.concat(((SET.hot&&SET.hot.custom)||[]).map(b=>Object.assi
 const fixBall=id=>fleet().some(b=>b.id===id)?id:(/B-70/.test(id)?'B-70':/B-55/.test(id)?'B-55':/M-14/.test(id)?'M-145':'M-120');
 SET.hot=Object.assign({ball:'M-120',res:20,useFuel:false,fleet:{},cyl:{}},SET.hot);SET.hot.ball=fixBall(SET.hot.ball);if(SET.hot.fleet&&SET.hot.fleet['M-140']){SET.hot.fleet['M-145']=SET.hot.fleet['M-140'];delete SET.hot.fleet['M-140']}
 SET.lift=Object.assign({ball:'M-120',mix:null,fill:100,pilot:100,pax:'',bag:7,qnh:1013,hLow:1000,tLow:8.5,hHigh:2000,tHigh:2,hmax:2000,tenv:80,dur:2,auto:true},SET.lift);SET.lift.ball=fixBall(SET.lift.ball);
-const ballOf=id=>{const F=fleet(),b=F.find(x=>x.id===id)||FLEET0[2],o=(SET.hot.fleet||{})[b.id]||{};return Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)})};
+const ballOf=id=>{const F=fleet(),b=F.find(x=>x.id===id)||FLEET0[2],o=(SET.hot.fleet||{})[b.id]||{};const r=Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)});/* Höchstmasse nie über der Vorlage (Lmax Hülle/Korb laut Ultramagic FM04 Suppl. 39 und 46) */if(isFinite(+b.mtow)&&!(+r.mtow<=+b.mtow))r.mtow=b.mtow;return r};
 const cylOf=k=>Object.assign({},CYL0[k]||CYL0.WK,(SET.hot.cyl||{})[k]||{});
 const isaP=h=>101325*Math.pow(1-2.25577e-5*h,5.25588);
 /* Rechenweg wie Blatt „Tragkraft“: Temperaturgradient aus zwei Höhen, Luftdruck aus QNH, Dichte 0,3485·p/T,
