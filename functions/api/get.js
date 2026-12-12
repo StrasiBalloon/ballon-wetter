@@ -24,6 +24,9 @@ async function sha(s) {
 }
 
 import { whoOf, isAdmin } from '../../lib/auth.js';
+import { pathOk, ovpBuild } from '../../lib/getlist.js';
+/* Abrufzähler je Konto im Speicher der Instanz (wird gebündelt ins KV geschrieben, siehe unten) */
+const RLM = new Map(); export const _rlReset = () => RLM.clear();
 export async function onRequest(ctx) {
   const { request, env } = ctx, waitUntil = typeof ctx.waitUntil === 'function' ? ctx.waitUntil : (p => p);
   const target = new URL(request.url).searchParams.get('url');
@@ -31,6 +34,10 @@ export async function onRequest(ctx) {
   let t; try { t = new URL(target) } catch (e) { return J({ error: true, reason: 'ungültige Adresse' }, 400) }
   if (!/^https?:$/.test(t.protocol) || !ALLOW.some(r => r.test(t.hostname))) return J({ error: true, reason: 'Quelle nicht erlaubt: ' + t.hostname }, 403);
   if (t.hostname === 'www.meteoblue.com' && !/^\/[a-z]{2}\/server\/search\/query3$/.test(t.pathname)) return J({ error: true, reason: 'nur die meteoblue-Ortssuche ist erlaubt' }, 403);
+  /* Pfad-Positivliste je Quelle (lib/getlist.js): nur, was die App wirklich abruft – damit hängen die Server-Schlüssel auch nur an diesen Pfaden */
+  if (t.protocol !== 'https:' || t.username || t.password || t.port || !pathOk(t)) return J({ error: true, reason: 'Abruf nicht erlaubt: ' + t.hostname + t.pathname.slice(0, 60) }, 403);
+  /* Overpass: nie eine fremde Abfrage weiterreichen – der Server baut sie aus Art und Ausschnitt selbst neu */
+  if (/overpass/.test(t.hostname)) { const q = ovpBuild(t.searchParams.get('data')); if (!q || [...t.searchParams.keys()].some(k => k !== 'data')) return J({ error: true, reason: 'Overpass-Abfrage nicht erlaubt' }, 403); t.search = ''; t.searchParams.set('data', q) }
 
   const ttl = ttlFor(t);
   /* Cache-Schlüssel ohne apikey, damit ein Schlüssel nie im Cache landet */
@@ -44,6 +51,8 @@ export async function onRequest(ctx) {
   const who = await whoOf(ctx);
   if (!who) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
   const admin = isAdmin(env, who);
+  /* nc=1 (nicht zwischenspeichern, Massenabrufe wie das Europa-Gelände) nur für den Admin – sonst liesse sich jeder Abruf beliebig oft beim Anbieter wiederholen */
+  const nc = admin && new URL(request.url).searchParams.get('nc') === '1';
   const keep = ttl >= 86400 ? ttl : Math.max(ttl, 26 * 3600);
   /* Zwischenspeicher in zwei Stufen. Stufe 1: der Cloudflare-Cache des Rechenzentrums (kostenlos, ohne Tagesgrenze) – dort liegt alles.
      Stufe 2: der gemeinsame Speicher KV (weltweit gleich, für alle Nutzer) – seit dem bezahlten Workers-Tarif (8.12.2026, 1 Mio. Schreibvorgänge
@@ -88,6 +97,26 @@ export async function onRequest(ctx) {
     }
   }
 
+  /* Kontingent je Konto nach echten Anbieter-Abrufen (nicht je Klick-Kennung, die der Browser frei wählt). Treffer aus dem Speicher zählen nie.
+     LIMIT_CALLS = Abrufe je 10 min (Standard 400), LIMIT_DAY = Abrufe je Tag (Standard 4000); 0 schaltet die jeweilige Grenze aus. Admin ohne Grenze.
+     Gezählt wird im Speicher der Instanz und gebündelt (alle 10 Abrufe) ins KV geschrieben – schont das Schreibkontingent (KV_WEATHER=off).
+     KV kennt keine atomaren Zähler: je Instanz und bei gleichzeitigen Anfragen gehen ein paar Abrufe mehr durch – die Grössenordnung der Grenze bleibt gewahrt. */
+  if (!admin && env.CACHE) {
+    const lim = (v, d) => v == null || v === '' ? d : Math.max(0, +v || 0), L10 = lim(env.LIMIT_CALLS, 400), LD = lim(env.LIMIT_DAY, 4000);
+    if (L10 || LD) {
+      const now = Date.now(), w = Math.floor(now / 600000), day = new Date(now).toISOString().slice(0, 10), ck2 = 'rlc:' + who;
+      let c = (await env.CACHE.get(ck2, { type: 'json' }).catch(() => null)) || {}; if (c.w !== w) { c.w = w; c.n = 0 } if (c.d !== day) { c.d = day; c.dn = 0 }
+      let m = RLM.get(who); if (!m || m.d !== day) m = { w, d: day, n: 0, dn: 0 }; if (m.w !== w) { m.w = w; m.n = 0 } RLM.set(who, m); if (RLM.size > 5000) RLM.clear();
+      const n10 = c.n + m.n, nd = c.dn + m.dn;
+      if ((L10 && n10 >= L10) || (LD && nd >= LD)) {
+        const hit10 = L10 && n10 >= L10, wait = hit10 ? Math.max(30, Math.ceil(((w + 1) * 600000 - now) / 1000)) : Math.ceil((Date.parse(day + 'T00:00:00Z') + 864e5 - now) / 1000);
+        return J({ error: true, code: 'limit', max: hit10 ? L10 : LD, wait, reason: 'Abrufgrenze für dieses Konto erreicht – bitte später nochmals' }, 429);
+      }
+      m.n++; m.dn++;
+      if (m.n + m.dn >= 20 || m.n >= 10) { c.n += m.n; c.dn += m.dn; m.n = 0; m.dn = 0; waitUntil(env.CACHE.put(ck2, JSON.stringify(c), { expirationTtl: 2 * 86400 }).catch(() => {})) }
+    }
+  }
+
   /* Schlüssel nur serverseitig anhängen */
   if (env.OM_KEY && t.hostname === 'api.open-meteo.com' && !t.pathname.startsWith('/data/')) { t.hostname = 'customer-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
   let freeGeo = null;
@@ -113,7 +142,7 @@ export async function onRequest(ctx) {
   /* nc=1: nicht zwischenspeichern (Massenabrufe wie das einmalige Europa-Gelände, schont das KV-Schreibkontingent) */
   /* Overpass meldet Zeitüberschreitung/Überlast mit Status 200 und «remark» – solche Antworten nie speichern (sonst 7 Tage lang «keine Daten») */
   const bad = /overpass/.test(new URL(target).hostname) && /"remark"\s*:\s*"[^"]*(error|timeout|timed out|rate|memory)/i.test(body.slice(-600) + body.slice(0, 600));
-  if (!bad && body.length < 24e6 && new URL(request.url).searchParams.get('nc') !== '1') {
+  if (!bad && body.length < 24e6 && !nc) {
     if (edge) waitUntil(edge.put(ereq, new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=' + Math.max(60, Math.round(keep)), 'x-bw-t': String(Date.now()) } })).catch(() => {}));
     if (env.CACHE && (kvStore || !edge)) waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, keep), metadata: { t: Date.now() } }).catch(() => {}));
   }
