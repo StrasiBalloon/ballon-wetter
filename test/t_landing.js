@@ -36,8 +36,13 @@ const KB=f=>fs.existsSync(f)?fs.statSync(f).size/1024:0;
  const have=F.filter(n=>fs.existsSync(path.join(R,'landing/foto',n+'-800.webp')));
  ok(have.every(n=>P.de.includes('/landing/foto/'+n+'-800.webp 800w, /landing/foto/'+n+'-1600.webp 1600w'))&&(P.de.match(/<img[^>]*fetchpriority="high"/g)||[]).length===(have.includes('dolomiten-blaser')?1:0)&&(P.de.match(/<picture>[\s\S]*?<\/picture>/g)||[]).every(x=>/width="\d+" height="\d+"/.test(x)&&(/fetchpriority/.test(x)||/loading="lazy"/.test(x))),'Fotoplätze: '+have.length+' Fotos mit WebP/JPG in 800/1600, width/height, alle ausser dem Hero lazy');
  ok(have.every(n=>KB(path.join(R,'landing/foto',n+'-1600.webp'))<=(n==='dolomiten-blaser'?200:150)&&KB(path.join(R,'landing/foto',n+'-800.webp'))<=100),'Fotogewichte: Hero ≤ 200 KB, übrige ≤ 150 KB ('+have.map(n=>n+' '+Math.round(KB(path.join(R,'landing/foto',n+'-1600.webp')))).join(', ')+')');
- {const out=cp.execFileSync('python3',['-c','import glob,sys\nfrom PIL import Image\nbad=[f for f in glob.glob(sys.argv[1]+"/*") if len(Image.open(f).getexif()) or "exif" in Image.open(f).info or "xmp" in Image.open(f).info]\nprint(len(glob.glob(sys.argv[1]+"/*")),len(bad))',path.join(R,'landing/foto')]).toString().trim().split(' ').map(Number);
-  ok(out[1]===0,'Fotos ohne Metadaten (EXIF/GPS/XMP): '+out[0]+' Dateien geprüft')}
+ /* Metadaten ohne Python/PIL: JPEG-Segmente (APP1 Exif/XMP), WebP-Chunks (EXIF, XMP), PNG-Chunks (eXIf, iTXt XMP) direkt lesen */
+ {const meta=f=>{const b=fs.readFileSync(f);if(b[0]===0xFF&&b[1]===0xD8){let i=2;while(i+4<b.length&&b[i]===0xFF){const m=b[i+1],L=b.readUInt16BE(i+2);if(m===0xDA)break;if(m===0xE1){const h=b.slice(i+4,i+4+40).toString('latin1');if(/^Exif\0|ns\.adobe\.com\/xap/.test(h))return true}i+=2+L}return false}
+    if(b.slice(0,4).toString()==='RIFF'&&b.slice(8,12).toString()==='WEBP'){let i=12;while(i+8<=b.length){const id=b.slice(i,i+4).toString(),L=b.readUInt32LE(i+4);if(id==='EXIF'||id==='XMP ')return true;i+=8+L+(L&1)}return false}
+    if(b.readUInt32BE(0)===0x89504E47){let i=8;while(i+8<=b.length){const L=b.readUInt32BE(i),id=b.slice(i+4,i+8).toString();if(id==='eXIf'||(id==='iTXt'&&/XML:com\.adobe\.xmp/.test(b.slice(i+8,i+8+30).toString('latin1'))))return true;i+=12+L}return false}
+    return false};
+  const dir=path.join(R,'landing/foto'),L=fs.existsSync(dir)?fs.readdirSync(dir).map(f=>path.join(dir,f)):[],bad=L.filter(meta);
+  ok(!bad.length,'Fotos ohne Metadaten (EXIF/GPS/XMP): '+L.length+' Dateien geprüft'+(bad.length?' – MIT METADATEN: '+bad.map(f=>path.basename(f)).join(', '):''))}
  ok(fs.readFileSync(path.join(R,'.gitignore'),'utf8').includes('landing/foto-src/')&&!cp.execSync('git ls-files landing/foto-src',{cwd:R}).toString().trim(),'Originalfotos nicht im Repository (landing/foto-src/ in .gitignore)');
  /* ohne Fotos: Szene statt kaputter Bilder */
  {const tmp=path.join(R,'landing/foto'),bak=tmp+'.test-bak';fs.renameSync(tmp,bak);let html='';
