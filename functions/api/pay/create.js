@@ -3,7 +3,7 @@ import { J, session, ppBase, ppToken, prices, body, DB, PLANS, DAYS_OF } from '.
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, reason: 'Bitte zuerst anmelden' }, 401);
   if (s.u.team) return J({ error: true, reason: 'Du gehörst zum Blaser Ballooning Team – für dich ist alles frei' }, 400);
-  const b = await body(request), plan = b.plan === 'full' ? 'full' : b.plan === 'pro' ? 'pro' : null, per = 'y', cur = b.cur === 'EUR' ? 'EUR' : 'CHF';
+  const b = await body(request), plan = b.plan === 'full' ? 'full' : b.plan === 'pro' ? 'pro' : null, per = b.per === 'm' ? 'm' : 'y', cur = b.cur === 'EUR' ? 'EUR' : 'CHF';
   if (!plan) return J({ error: true, reason: 'Tarif fehlt' }, 400);
   if (!b.verzicht) return J({ error: true, reason: 'Bitte bestätige die sofortige Freischaltung ohne Rückerstattung' }, 400);
   try {

@@ -12,7 +12,7 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.me
   if(u.pathname.startsWith('/api/')){e.respondWith(fetch(new Request(e.request,{redirect:'manual'})).then(r=>{if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))return sw('login',401);if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r})
     .catch(()=>caches.match(e.request).then(r=>r?mark(r):sw('offline',503))));return}
   /* immer beim Server nachfragen (ETag) – sonst hält der Browser-Cache von Cloudflare (4 h) alte Programmteile fest */
-  e.respondWith((e.request.mode==='navigate'?fetch(e.request,{cache:'no-cache'}):fetch(e.request.url,{cache:'no-cache',credentials:'same-origin'})).then(r=>{if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request).then(r=>r||Response.error())))});
+  e.respondWith((e.request.mode==='navigate'?fetch(e.request,{cache:'no-cache'}):fetch(e.request.url,{cache:'no-cache',credentials:'same-origin'})).then(r=>{/* Einstiegsseite (Weiterleitung ohne Sitzung) nie als App speichern */if(r.ok&&!r.redirected&&!/^\/(de|en|fr)\//.test(new URL(r.url||e.request.url).pathname)){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request).then(r=>r||Response.error())))});
 
 /* Benachrichtigung «… ist live»: anzeigen und beim Antippen direkt die Live-Ansicht öffnen (nur eigene Seiten) */
 self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(_){d={title:'Balloon Manager',body:e.data?e.data.text():''}}

@@ -22,7 +22,7 @@ export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
   const b = await body(request);
   if (b.action === 'save') {
-    if (planOf(env, s.u, s.email) !== 'full') return J({ error: true, reason: 'Fahrten speichern und überwachen gehört zur Vollversion' }, 403);
+    if (planOf(env, s.u, s.email) === 'std') return J({ error: true, code: 'plan', reason: 'Fahrten speichern und beobachten gehört zu «Aufwind» und «Höhenflug».' }, 403);
     const x = b.trip || {}, t0 = num(x.t0, Date.now() - 864e5, Date.now() + 12 * 864e5), t1 = num(x.t1, t0 || 0, (t0 || 0) + 4 * 864e5);
     const site = x.site || {}, la = num(site.lat, -90, 90), lo = num(site.lon, -180, 180);
     if (!['alpen', 'weit', 'eco', 'gas'].includes(x.kind) || t0 == null || t1 == null || la == null || lo == null || !x.sum || typeof x.set !== 'object') return J({ error: true, reason: 'Fahrt unvollständig' }, 400);

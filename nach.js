@@ -33,6 +33,17 @@ function parseGPX(txt,name){const pts=[];const re=/<(?:trkpt|rtept|wpt)\b[^>]*?l
   /* Variante mit lon vor lat */
   if(!pts.length){const re2=/<(?:trkpt|rtept|wpt)\b[^>]*?lon="([-\d.]+)"[^>]*?lat="([-\d.]+)"[^>]*>([\s\S]*?)<\/(?:trkpt|rtept|wpt)>/g;while((m=re2.exec(txt))){const e=/<ele>([-\d.]+)<\/ele>/.exec(m[3]),t=/<time>([^<]+)<\/time>/.exec(m[3]);if(!t)continue;pts.push({lat:+m[2],lon:+m[1],alt:e?+e[1]:null,t:Date.parse(t[1])})}}
   const p=clean(pts);if(p.length<3)return null;return mkTrack(name.replace(/\.gpx$/i,'').replace(/_Positions$/,''),p)}
+/* KML: gx:Track (when + gx:coord) oder Placemarks mit Zeit; IGC: B-Sätze mit Datum aus HFDTE. Ohne Zeit je Punkt kein Nachrechnen. */
+function parseKML(txt,name){const pts=[],W=[...txt.matchAll(/<when>([^<]+)<\/when>/g)].map(m=>Date.parse(m[1])),C=[...txt.matchAll(/<gx:coord>([^<]+)<\/gx:coord>/g)].map(m=>m[1].trim().split(/\s+/).map(Number));
+  if(W.length&&W.length===C.length)for(let i=0;i<W.length;i++){const c=C[i];if(c.length>=2&&isFinite(c[0])&&isFinite(c[1])&&W[i])pts.push({lat:c[1],lon:c[0],alt:c.length>2&&isFinite(c[2])?c[2]:null,t:W[i]})}
+  if(!pts.length)for(const m of txt.matchAll(/<Placemark>([\s\S]*?)<\/Placemark>/g)){const w=/<when>([^<]+)<\/when>/.exec(m[1]),c=/<coordinates>\s*([-\d.]+),([-\d.]+)(?:,([-\d.]+))?/.exec(m[1]);if(w&&c)pts.push({lat:+c[2],lon:+c[1],alt:c[3]!=null?+c[3]:null,t:Date.parse(w[1])})}
+  const p=clean(pts.sort((a,b)=>a.t-b.t));if(p.length<3)return null;return mkTrack(name.replace(/\.kml$/i,''),p)}
+function parseIGC(txt,name){const d=/HFDTE(?:DATE:)?(\d\d)(\d\d)(\d\d)/.exec(txt);if(!d)return null;const base=Date.UTC(2000+ +d[3],+d[2]-1,+d[1]),pts=[];let last=-1,add=0;
+  for(const l of txt.split(/\r?\n/)){const m=/^B(\d\d)(\d\d)(\d\d)(\d\d)(\d{5})([NS])(\d{3})(\d{5})([EW])[AV](\d{5}|-\d{4})(\d{5}|-\d{4})/.exec(l);if(!m)continue;
+    let sec=+m[1]*3600+ +m[2]*60+ +m[3];if(last>=0&&sec+add<last)add+=86400;sec+=add;last=sec;
+    const la=(+m[4]+ +m[5]/60000)*(m[6]==='S'?-1:1),lo=(+m[7]+ +m[8]/60000)*(m[9]==='W'?-1:1),ga=+m[11],pa=+m[10];pts.push({lat:la,lon:lo,alt:ga||pa||null,t:base+sec*1000})}
+  const p=clean(pts);if(p.length<3)return null;return mkTrack(name.replace(/\.igc$/i,''),p)}
+function parseTrack(txt,name){return/\.igc$/i.test(name)||/^A\w{3}/.test(txt)?parseIGC(txt,name):/\.kml$/i.test(name)||/<kml[\s>]/i.test(txt)?parseKML(txt,name):parseGPX(txt,name)}
 function mkTrack(id,p){const a=p[0],e=p[p.length-1],al=p.filter(q=>q.alt!=null).map(q=>q.alt);
   return{id,pts:p,t0:a.t,t1:e.t,dist:B.distG(a.lat,a.lon,e.lat,e.lon),maxAlt:al.length?Math.max(...al):null,avgAlt:al.length?al.reduce((s,x)=>s+x,0)/al.length:null}}
 async function loadGBR(){const j=await (await fetch('gbr2026.json')).json();
@@ -121,7 +132,7 @@ function showMap(){const R=N.res;if(!R||!W.mapN)return;const r=R.out[N.sel];if(!
 function render(){const el=$('#n-main');if(!el)return;
   let h='<div class="card"><h2><span class="stn">1</span>Fahrten wählen</h2><div class="grid2"><label>Spuren<select data-n="src"><option value="gbr"'+(N.src==='gbr'?' selected':'')+'>Gordon Bennett 2026 ab Gladbeck (23 Teams)</option><option value="gpx"'+(N.src==='gpx'?' selected':'')+'>Eigene GPX-Dateien</option></select></label>'+
     '<label>Modell der damaligen Prognose<select data-n="model">'+MODELS.map(m=>'<option value="'+m[0]+'"'+(N.model===m[0]?' selected':'')+'>'+esc(m[1])+'</option>').join('')+'</select></label></div>'+
-    (N.src==='gpx'?'<div class="row" style="margin-top:8px"><input type="file" id="n-file" accept=".gpx,application/gpx+xml" multiple> <span class="note">'+(N.gpx?N.gpx.length+' Spur(en) gelesen: '+N.gpx.map(t=>esc(t.id)+' '+Math.round(t.dist)+' km').join(', '):'Heissluft oder Gas, mit Zeit und Höhe je Punkt')+'</span></div>':'')+
+    (N.src==='gpx'?'<div class="row" style="margin-top:8px"><input type="file" id="n-file" accept=".gpx,.kml,.igc,application/gpx+xml,application/vnd.google-earth.kml+xml" multiple> <span class="note">'+(N.gpx?N.gpx.length+' Spur(en) gelesen: '+N.gpx.map(t=>esc(t.id)+' '+Math.round(t.dist)+' km').join(', '):'GPX, KML, IGC oder die Aufzeichnung des Cockpits (GPX) – Heissluft oder Gas, mit Zeit und Höhe je Punkt')+'</span></div><p class="note">Dein Track hilft dem Strasi-Modell: gespeichert werden nur anonyme Vergleichswerte (echter gegen vorhergesagten Wind je Höhe), nicht die Spur. Höchstens 5 Dateien zu je 5 MB.</p>':'')+
     '<div class="row" style="margin-top:10px"><button class="pri" data-nrun="1"'+(N.busy?' disabled':'')+'>Nachrechnen</button><span class="note">'+esc(N.msg||'')+'</span></div>'+(N.err?'<div class="box l2">'+esc(N.err)+'</div>':'')+
     '<div class="note">Vergleich mit der damaligen Prognose. GPS-Störungen werden gefiltert.</div></div>';
   const R=N.res;
@@ -142,7 +153,7 @@ function render(){const el=$('#n-main');if(!el)return;
   el.innerHTML=h;if(R)setTimeout(showMap,0)}
 document.addEventListener('change',async e=>{const t=e.target;if(!t)return;
   if(t.dataset&&t.dataset.n){N[t.dataset.n]=t.value;N.res=null;render();return}
-  if(t.id==='n-file'&&t.files){const out=[];for(const f of t.files){try{const tr=parseGPX(await f.text(),f.name);if(tr)out.push(tr)}catch(_){}}N.gpx=out;render()}});
+  if(t.id==='n-file'&&t.files){const out=[];for(const f of [...t.files].slice(0,5)){if(f.size>5*1024*1024)continue;try{const tr=parseTrack(await f.text(),f.name);if(tr&&!out.some(o=>o.t0===tr.t0&&o.t1===tr.t1))out.push(tr)}catch(_){}}N.gpx=out;render()}});
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if(t.closest('[data-nrun]')){run();return}
   const c=t.closest('[data-ncorr]');if(c){const R=N.res;if(c.dataset.ncorr==='on'&&R){SET.corr={on:true,k:+R.tot.k.toFixed(3),dd:+R.tot.dd.toFixed(1),src:R.set.name+', '+MODELS.find(m=>m[0]===N.model)[1]};B.CORR.k=SET.corr.k;B.CORR.dd=SET.corr.dd;B.CORR.on=true}else{SET.corr=null;B.CORR.on=false;B.CORR.k=1;B.CORR.dd=0}W.saveSet();render();return}
@@ -152,6 +163,6 @@ async function showTab(){const b=document.querySelector('[data-tab="nach"]');if(
   if(!ok)try{const P=await W.proxyOK();ok=!!(P&&P.admin&&P.user)}catch(e){}
   b.hidden=!ok;if(!ok){const s=$('#t-nach');if(s)s.hidden=true;if(location.hash==='#nach')location.hash='#region'}}
 function boot(){showTab();if(!$('#n-map'))return;W.mapN=new window.VMap($('#n-map'),{eu:true});W.mapN.fit({minLat:48,maxLat:62,minLon:2,maxLon:36});render()}
-window.BWN={N,run,render,boot,parseGPX,clean,drift,stats,replay,histField,loadGBR};
+window.BWN={parseKML,parseIGC,parseTrack,N,run,render,boot,parseGPX,clean,drift,stats,replay,histField,loadGBR};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
 })();

@@ -8,7 +8,7 @@ const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.typ
 const env={CACHE,TRACK_USERS:'david@strasmann.eu,thomas@example.org'};let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 const H='https://dev.balloonmanager.com';
 async function user(email,extra){const u=Object.assign({email,vorname:'V',name:email.split('@')[0],pv:0,ver:true},extra||{});await CACHE.put('u:'+email,JSON.stringify(u));return(await A.makeCookie(env,u)).split(';')[0]}
-const cT=await user('thomas@example.org'),cD=await user('david@strasmann.eu'),cX=await user('fremd@example.org',{team:true}),cA=await user('admin2@example.org');
+const cT=await user('thomas@example.org'),cD=await user('david@strasmann.eu'),cX=await user('fremd@example.org'),cA=await user('admin2@example.org');
 const env2={CACHE,ADMIN:'david@strasmann.eu,admin2@example.org'};
 const rq=(path,o={})=>new Request(H+path,{method:o.body!==undefined||o.raw!==undefined?'POST':'GET',headers:Object.assign({'content-type':o.ct||'application/json'},o.cookie?{cookie:o.cookie}:{},o.h||{}),body:o.raw!==undefined?o.raw:o.body!==undefined?JSON.stringify(o.body):undefined});
 const get=async(q,c,e)=>{const r=await api.onRequestGet({request:rq('/api/track'+q,{cookie:c}),env:e||env});return{st:r.status,j:await r.json()}};
@@ -19,10 +19,10 @@ const send=async(o,e)=>{const r=await ing.onRequestPost({request:rq('/api/track/
 ok(await A.trackOk(env,'david@strasmann.eu')&&await A.trackOk(env,'Thomas@Example.ORG ')&&!(await A.trackOk(env,'fremd@example.org'))&&!(await A.trackOk(env,'')),'trackOk: Startliste (Gross-/Kleinschreibung egal), dritte Adresse nicht');
 ok(A.trackOf({TRACK_USERS:'a@example.org, C@example.org'},'c@example.org',null)&&A.trackOf({TRACK_USERS:'a@example.org'},'david@strasmann.eu',null)&&!A.trackOf({TRACK_USERS:'a@example.org'},'thomas@example.org',null),'TRACK_USERS ergänzt die Startliste – der Betreiber bleibt drin, auch wenn die Cloudflare-Variable nur eine andere Adresse nennt (Ursache «403» bei David)');
 ok(A.trackOf({},'david@strasmann.eu',null)&&!A.trackOf({},'thomas@example.org',null),'ohne TRACK_USERS gilt nur der Betreiber');
-ok(A.trackOf({},'x@example.org',{track:true})&&!A.trackOf(env,'thomas@example.org',{track:false})&&A.trackOf({},'david@strasmann.eu',{track:false})&&!A.trackOf(env,'fremd@example.org',{team:true}),'Haken u.track=true gibt Zugang, u.track=false schlägt die Startliste (Betreiber sperrt sich nie selbst aus), Team allein nicht');
+ok(A.trackOf({},'x@example.org',{track:true})&&!A.trackOf(env,'thomas@example.org',{track:false})&&A.trackOf({},'david@strasmann.eu',{track:false})&&A.trackOf(env,'fremd@example.org',{team:true})&&!A.trackOf(env,'fremd@example.org',{})&&A.trackOf(env,'p@example.org',{plan:'full',until:Date.now()+864e5})&&!A.trackOf(env,'p@example.org',{plan:'pro',until:Date.now()+864e5}),'Haken u.track=true gibt Zugang, u.track=false schlägt die Startliste (Betreiber sperrt sich nie selbst aus); Live gehört zu Höhenflug (und Team), nicht zu Aufwind');
 let x=await get('',cT);ok(x.st===200&&Array.isArray(x.j.rides),'Thomas darf die Übersicht sehen');
 x=await get('',cD);ok(x.st===200,'David darf die Übersicht sehen');
-x=await get('',cX);ok(x.st===403&&x.j.code==='track'&&/nicht freigeschaltet – bitte beim Betreiber melden/.test(x.j.reason),'Team-Konto: 403 mit Code «track» und klarem Grund («'+x.j.reason+'»)');
+x=await get('',cX);ok(x.st===403&&x.j.code==='track'&&/nicht freigeschaltet – bitte beim Betreiber melden/.test(x.j.reason),'Konto ohne Höhenflug: 403 mit Code «track» und klarem Grund («'+x.j.reason+'»)');
 x=await get('',cA,env2);ok(x.st===200,'zweites Admin-Konto (ADMIN) hat als Betreiber Zugang');
 x=await get('',cD,{CACHE,TRACK_USERS:'thomas@example.org'});ok(x.st===200,'David mit TRACK_USERS=nur Thomas: trotzdem Zugang (kein 403)');
 x=await get('',null);ok(x.st===401,'nicht angemeldet: 401');

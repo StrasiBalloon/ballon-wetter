@@ -1,5 +1,5 @@
 import { pidxPut } from '../../../lib/track.js';
-import { sha, J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv } from '../../../lib/auth.js';
+import { sha, J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv, DAYS_OF } from '../../../lib/auth.js';
 /* Nur Admin (der Türsteher prüft). Hinweis Skalierung: die Kontenliste lädt bewusst alle Konten (nur Admin, selten) – bei vielen Tausend Konten wird sie langsam.
     Konten mit Tarif, offene Bestellungen (Zahlung an die PayPal-Adresse), offene Passwort-Anfragen;
    Tarif von Hand setzen (auch: Bestellung nach Zahlungseingang freischalten), Passwort setzen */
@@ -15,7 +15,7 @@ export async function onRequestPost({ request, env }) {
   const b = await body(request);
   if (b.order) { /* offene Bestellung freischalten oder verwerfen */
     const tok = String(b.order).replace(/[^a-f0-9]/g, ''), ord = await DB(env).get('ord:' + tok, { type: 'json' }); if (!ord) return J({ error: true, reason: 'Bestellung nicht gefunden' }, 404);
-    if (!b.drop) { const u = await getUser(env, ord.email); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404); grant(u, ord.plan, 365, { id: 'manuell-' + tok, amt: ord.amt, cur: ord.cur }); await putUser(env, u) }
+    if (!b.drop) { const u = await getUser(env, ord.email); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404); grant(u, ord.plan, DAYS_OF[ord.per] || 365, { per: ord.per, id: 'manuell-' + tok, amt: ord.amt, cur: ord.cur }); await putUser(env, u) }
     await DB(env).delete('ord:' + tok); return J({ ok: true });
   }
   const u = await getUser(env, norm(b.email)); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404);

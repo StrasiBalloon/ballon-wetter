@@ -27,7 +27,10 @@ export async function onRequest({ request, env, next }) {
   if (s) h.set('cf-access-authenticated-user-email', s.email);
   const req = new Request(request, { headers: h });
   if (OPEN.test(p)) return next(req);
-  if (!s) return p.startsWith('/api/') ? J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401) : Response.redirect(url.origin + '/login.html', 302);
+  /* ohne Sitzung: Schnittstellen 401; die Startseite zeigt die Einstiegsseite in der Sprache des Browsers (/de/, /en/, /fr/), alles andere die Anmeldung */
+  if (!s) { if (p.startsWith('/api/')) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+    if (p === '/' || p === '/index.html') { const al = String(request.headers.get('accept-language') || '').toLowerCase(), m = /(?:^|,)\s*(de|en|fr)\b/.exec(al), lang = m ? m[1] : 'de'; return new Response(null, { status: 302, headers: { location: url.origin + '/' + lang + '/', 'cache-control': 'no-store', vary: 'Cookie, Accept-Language' } }) }
+    return Response.redirect(url.origin + '/login.html', 302) }
   /* Konto angelegt, E-Mail aber noch nicht bestätigt: die Seite lädt (dort steht der Hinweis), die Schnittstellen bleiben zu */
   if (s.u.ver === false && !isAdmin(env, s.email) && p.startsWith('/api/')) return J({ error: true, code: 'verify', reason: 'Bitte zuerst die E-Mail-Adresse bestätigen' }, 403, { 'x-bm-code': 'verify' });
   if (p.startsWith('/api/admin/') && !isAdmin(env, s.email)) return J({ error: true, reason: 'nur Admin' }, 403);

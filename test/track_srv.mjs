@@ -45,7 +45,7 @@ await post('david',{action:'create',title:'Abendfahrt Emmental',t0:now+5*36e5+42
 if(process.env.TWO){const g=await post('thomas',{action:'create',title:'Gasfahrt Münster',type:'gas'});const pts=[];for(let i=0;i<40;i++)pts.push({seq:i+1,t:now-200000+i*5000,lat:51.96+i*0.0004,lon:7.62+i*0.0008,alt:600+i*5,remaining_kg:240});await call(ing.onRequestPost,'/api/track/ingest',{method:'POST',headers:{cookie:CK.thomas,'content-type':'application/json'},body:JSON.stringify({ride:g.id,points:pts})})}
 let VKEY='';{const v=await post('david',{action:'view',id:live.id});VKEY=v.key}
 export const LIVE=live.id;
-const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webmanifest':'application/json'};
+const MIME={'.webp':'image/webp','.webm':'video/webm','.mp4':'video/mp4','.jpg':'image/jpeg','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webmanifest':'application/json'};
 const port=+process.argv[2]||8787;
 http.createServer(async(q,s)=>{try{const u=new URL(q.url,'http://localhost:'+port);let p=u.pathname;
   if(p==='/__login'){s.writeHead(302,{'set-cookie':CK[u.searchParams.get('u')]+'; Path=/',location:'/'+(u.searchParams.get('to')||'')});return s.end()}
@@ -58,5 +58,5 @@ http.createServer(async(q,s)=>{try{const u=new URL(q.url,'http://localhost:'+por
     const map={'/api/track/archive':ar.onRequestGet,'/api/track/push':q.method==='POST'?pu.onRequestPost:pu.onRequestGet,'/api/track/view':vw.onRequestGet,'/api/admin/users':q.method==='POST'?ad.onRequestPost:ad.onRequestGet,'/api/track':q.method==='POST'?api.onRequestPost:api.onRequestGet,'/api/track/ingest':q.method==='POST'?ing.onRequestPost:ing.onRequestGet,'/api/me':me.onRequest,'/api/trips':q.method==='POST'?trips.onRequestPost:trips.onRequestGet};
     let r=map[p]?await map[p]({request:req,env}):new Response(JSON.stringify({error:true,reason:'offline (Test)'}),{status:503,headers:{'content-type':'application/json'}});
     s.writeHead(r.status,Object.fromEntries(r.headers));return s.end(Buffer.from(await r.arrayBuffer()))}
-  if(p==='/')p='/index.html';if(!path.extname(p)&&fs.existsSync(path.join(R,p+'.html')))p+='.html';const f=path.join(R,p);if(!f.startsWith(R)||!fs.existsSync(f)){s.writeHead(404);return s.end()}
+  if(p==='/')p='/index.html';if(p.endsWith('/'))p+='index.html';if(!path.extname(p)&&fs.existsSync(path.join(R,p+'.html')))p+='.html';const f=path.join(R,p);if(!f.startsWith(R)||!fs.existsSync(f)){s.writeHead(404);return s.end()}
   s.writeHead(200,{'content-type':MIME[path.extname(f)]||'application/octet-stream'});fs.createReadStream(f).pipe(s)}catch(e){s.writeHead(500);s.end(String(e&&e.stack||e))}}).listen(port,()=>console.log('bereit '+port+' live '+live.id));

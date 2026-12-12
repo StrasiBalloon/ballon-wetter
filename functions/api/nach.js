@@ -1,4 +1,4 @@
-import { J, DB, session, body, rnd, sendMail, logEv } from '../../lib/auth.js';
+import { J, DB, session, body, rnd, sendMail, logEv, tooMany } from '../../lib/auth.js';
 /* Nachgerechnete Fahrten (echte Spur gegen damalige Prognose) je Nutzer: nach:<email>:<id>.
    Gespeichert werden nur die Vergleichswerte je Abschnitt (Höhe, Zeit, echte und vorhergesagte Geschwindigkeit und Richtung) und die Zusammenfassung – nicht die Spur selbst.
    Aus allen gespeicherten Nachrechnungen lernt einmal pro Woche das Strasi-Modell (GitHub-Aktion «Lernen»). Der Nutzer bekommt sein Ergebnis per E-Mail.
@@ -13,6 +13,10 @@ export async function onRequestGet({ request, env }) {
 }
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+  /* Missbrauchsschutz: höchstens 512 KB je Sendung, 10 Sendungen in 15 min, 30 je Tag; gleiche Spur ersetzt den alten Eintrag (siehe unten) */
+  if (+(request.headers.get('content-length') || 0) > 512 * 1024) return J({ error: true, code: 'big', reason: 'Zu viele Daten auf einmal – bitte weniger Spuren je Nachrechnung.' }, 413);
+  if (await tooMany(env, 'nach:' + s.email, 10)) return J({ error: true, code: 'limit', reason: 'Zu viele Nachrechnungen in kurzer Zeit – bitte 15 Minuten warten.' }, 429);
+  { const dk = 'nachday:' + s.email + ':' + new Date().toISOString().slice(0, 10), dn = +(await DB(env).get(dk).catch(() => 0) || 0); if (dn >= 30) return J({ error: true, code: 'limit', reason: 'Heute sind schon 30 Nachrechnungen gespeichert – morgen geht es weiter.' }, 429); await DB(env).put(dk, String(dn + 1), { expirationTtl: 2 * 86400 }) }
   const b = await body(request), tracks = (Array.isArray(b.tracks) ? b.tracks : []).slice(0, 12).map(t => ({ id: String(t.id || '').slice(0, 80), t0: +t.t0 || 0, t1: +t.t1 || 0, dist: f1(t.dist),
     seg: (Array.isArray(t.seg) ? t.seg : []).slice(0, 400).map(x => [Math.round(+x[0]), Math.round(+x[1] / 60000), f1(x[2]), f1(x[3]), Math.round(+x[4]), Math.round(+x[5])]).filter(x => x.every(v => v != null && isFinite(v))) })).filter(t => t.seg.length && t.t0 > 0);
   if (!tracks.length) return J({ error: true, reason: 'Keine auswertbaren Abschnitte' }, 400);

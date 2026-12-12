@@ -16,7 +16,7 @@ export async function onRequestPost({ request, env }) {
   if (await getUser(env, email)) return J({ error: true, reason: 'Diese E-Mail ist schon registriert – bitte anmelden oder Passwort zurücksetzen' }, 409);
   /* Adresse steht auf der Team-Liste → Kreis «Team»: alles frei, keine Testphase, kein Ablauf */
   const tm = teamMatch(await teamList(env), email), team = tm === 'mail', td = team ? 0 : trialDays(env), u = { email, vorname, name, pw: await hashPw(pw), pv: 0, created: Date.now(), plan: td ? 'full' : 'std', until: td ? Date.now() + td * 864e5 : 0, trial: td > 0, pays: [], agb: Date.now(), mails: true, mailsAt: Date.now() };
-  Object.assign(u, tmp);
+  Object.assign(u, tmp); if (b.paket === 'pro' || b.paket === 'full') u.want = b.paket; /* gewünschtes Paket (für die Erinnerung am Ende der Testphase) */
   if (b.uname) { const x = await unameSet(DB(env), u, b.uname); if (x.code) return J({ error: true, code: x.code, reason: PWHY[x.code] }, x.code === 'uname_taken' ? 409 : 400); delete u.unameAt }
   if (team) { u.team = true; u.teamBy = 'list' }
   /* ganze Domain auf der Liste: Team erst nach Bestätigung der E-Mail; bis dahin läuft die normale Testphase */

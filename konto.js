@@ -3,7 +3,10 @@
 (function(){
 'use strict';
 if(typeof fetch!=='function'||typeof document==='undefined'||!document.querySelector||location.protocol==='file:')return;
-const $=s=>document.querySelector(s),NAMES={std:'Standard',pro:'Pro',full:'Vollversion'},TABS={std:['region','lift','setup'],pro:['region','lift','setup','wetter','weit','nach'],full:null};
+const $=s=>document.querySelector(s);
+/* Paketnamen und Reiter kommen vom Server (lib/plans.js – eine Stelle); Rückfall nur, falls eine ältere Antwort sie nicht enthält */
+const NAMES0={std:'Startwiese',pro:'Aufwind',full:'Höhenflug'},TABS0={std:['region','lift','setup','nach'],pro:['region','lift','setup','nach','wetter','alpen','weit','gas','eco'],full:null};
+const NAMES=new Proxy({},{get:(o,k)=>(ME&&ME.plans&&ME.plans[k]&&ME.plans[k].name)||NAMES0[k]}),TABS=new Proxy({},{get:(o,k)=>ME&&ME.plans&&ME.plans[k]?ME.plans[k].tabs:TABS0[k]});
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let ME=null,view=null;
 const plan=()=>ME.admin&&view?view:ME.plan,allowed=t=>{if(t==='live')return!!ME.track;const a=TABS[plan()];return !a||a.includes(t)};
@@ -23,6 +26,12 @@ function verBox(){if($('#verbox'))return;const ov=document.createElement('div');
   $('#ver-ok').onclick=async()=>{const m=$('#ver-msg');m.textContent='Prüfe …';if(!(await chk()))m.textContent='Noch nicht bestätigt – bitte den Link in der E-Mail öffnen (auch im Spam-Ordner nachsehen).'};
   $('#ver-out').onclick=async()=>{try{await fetch('/api/auth/logout',{method:'POST'})}catch(e){}location.href='/login.html'};
   $('#ver-again').onclick=async()=>{const m=$('#ver-msg');m.textContent='Sende …';try{const j=await(await fetch('/api/auth/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({resend:true})})).json();m.textContent=j.done?'Schon bestätigt – «weiter» antippen.':j.ok?'E-Mail ist unterwegs.':(j.reason||'Senden gerade nicht möglich – bitte in einer Minute nochmals.')}catch(e){m.textContent='Server nicht erreichbar'}}}
+/* Verlängerung fällig: dezenter Hinweis mit Knopf, kein Sperren */
+function renewBar(){const R=ME&&ME.renew;let b=$('#renewbar');if(!R){if(b)b.remove();return}try{if(sessionStorage.getItem('bmRenewX')===String(R.until)&&!R.grace)return}catch(e){}
+  if(!b){b=document.createElement('div');b.id='renewbar';b.setAttribute('role','status');b.style.cssText='margin:8px auto;max-width:1100px;padding:8px 12px;border-radius:10px;background:rgba(0,139,210,.10);border:1px solid rgba(0,139,210,.35);display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px';const m=document.querySelector('main')||document.body;m.insertBefore(b,m.firstChild)}
+  const d=new Date(R.until).toLocaleDateString('de-CH'),n=NAMES[ME.plan];
+  b.innerHTML='<span style="flex:1;min-width:200px">'+(R.grace?'Dein Paket «'+esc(n)+'» ist am '+d+' abgelaufen – noch '+Math.max(1,3+R.left)+(3+R.left===1?' Tag':' Tage')+' alles wie bisher, danach «'+esc(NAMES.std)+'». Deine Daten bleiben.':'Dein Paket «'+esc(n)+'» läuft am '+d+' ab (noch '+R.left+(R.left===1?' Tag':' Tage')+'). Es verlängert sich nicht von selbst.')+'</span><a class="btn pri" href="abo.html" style="padding:6px 14px;border-radius:8px;background:#008bd2;color:#fff;text-decoration:none;font-weight:700">Verlängern</a>'+(R.grace?'':'<button type="button" id="renewx" class="sec" style="margin:0">Später</button>');
+  const x=$('#renewx');if(x)x.onclick=()=>{try{sessionStorage.setItem('bmRenewX',String(R.until))}catch(e){}b.remove()}}
 /* Menü immer ganz im Bild: am Icon ausrichten, auf schmalen Bildschirmen (iPhone) fest am rechten oder linken Rand, scrollbar */
 function placeMenu(ic,mn){const r=ic.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight,w=Math.min(300,vw-16);mn.style.position='fixed';mn.style.width=w+'px';mn.style.top=Math.round(r.bottom+8)+'px';
   const left=Math.min(Math.max(8,r.right-w),vw-w-8);mn.style.left=Math.round(r.left+w<=vw-8?Math.max(8,r.left):left)+'px';mn.style.right='auto';mn.style.maxHeight=Math.max(200,vh-r.bottom-16)+'px';mn.style.overflowY='auto'}
@@ -45,7 +54,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   else if(b){const u=$('#upsell');if(u)u.hidden=true}},true);
 fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(me=>{if(!me||me.auth!==true)return;
   if(!me.login){location.href='/login.html';return}
-  ME=me;if(ME.verify)verBox();try{view=sessionStorage.getItem('bmView')||null}catch(e){}hdr();gate();
+  ME=me;if(ME.verify)verBox();renewBar();try{view=sessionStorage.getItem('bmView')||null}catch(e){}hdr();gate();
   /* die App stellt nach dem Start evtl. den zuletzt offenen Reiter wieder her – danach nochmals prüfen */
   setTimeout(gate,800);setTimeout(gate,3000);
   /* auch wenn die App selbst den Reiter wechselt (Verweise zwischen den Reitern) */

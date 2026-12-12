@@ -15,8 +15,8 @@
 <div id="msg" class="msg" role="status"></div></main>
 <script>
 const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),fD=t=>t?new Date(t).toLocaleDateString('de-CH'):'–',PN={std:'Standard',pro:'Pro',full:'Vollversion'};
-/* Konten als Karten: Bestätigung auf einen Blick, Version mit einem Klick (Standard / Pro / Vollversion / Team) */
-const VER=[['std','Standard'],['pro','Pro'],['full','Vollversion'],['team','Team']];
+/* Konten als Karten: Bestätigung auf einen Blick, Paket mit einem Klick (Startwiese / Aufwind / Höhenflug / Team) */
+const VER=[['std','Startwiese'],['pro','Aufwind'],['full','Höhenflug'],['team','Team']];
 function verOf(u){return u.team?'team':u.trial?'':(u.plan==='full'||u.plan==='pro')?u.plan:'std'}
 function drawUsers(){const q=($('#uq').value||'').trim().toLowerCase(),only=$('#uo').checked,L=US.filter(u=>(!q||(u.vorname+' '+u.name+' '+u.email).toLowerCase().includes(q))&&(!only||u.verify));
   const nv=US.filter(u=>u.verify).length;$('#un').textContent=US.length+' Konten · '+(US.length-nv)+' bestätigt · '+nv+' unbestätigt';

@@ -1,0 +1,27 @@
+/* Balloon Manager – Einstiegsseite: leicht, ohne Drittanbieter, Handy zuerst */
+:root{--b1:#008bd2;--b2:#003a75;--bg:#f2f6fa;--fg:#13263a;--mut:#5d6b7a;--line:#d6e1ec;--card:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1520;--fg:#e8eef4;--mut:#9fb0c2;--line:#263545;--card:#131f2c}}
+*{box-sizing:border-box}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:16px;line-height:1.55}
+a{color:var(--b1)}img,video{max-width:100%;height:auto;display:block}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:10px 16px;background:linear-gradient(110deg,#003a75,#00559b 45%,#008bd2);color:#fff}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-weight:800;font-size:18px}.brand img{border-radius:9px}
+.lang{margin-left:auto;display:flex;gap:2px}.lang a{color:#fff;text-decoration:none;font-weight:700;font-size:13px;padding:8px 8px;border-radius:7px;min-width:36px;text-align:center}.lang a[aria-current]{background:rgba(255,255,255,.2)}
+.in{color:#fff;text-decoration:none;font-weight:700;border:1px solid rgba(255,255,255,.55);border-radius:9px;padding:8px 12px;font-size:14px}
+main{max-width:1080px;margin:0 auto;padding:0 16px}section{padding:34px 0;border-bottom:1px solid var(--line)}section:last-child{border:0}
+h1{font-size:clamp(28px,6vw,46px);line-height:1.1;margin:0 0 14px;color:var(--b2)}@media(prefers-color-scheme:dark){h1{color:#cfe8f7}}
+h2{font-size:clamp(22px,4.4vw,30px);margin:0 0 16px}h3{font-size:17px;margin:0 0 6px}.lead{font-size:18px;color:var(--mut);margin:0 0 18px}.small{font-size:13.5px;color:var(--mut)}
+.hero{display:grid;gap:22px;padding-top:28px}@media(min-width:900px){.hero{grid-template-columns:1fr 1.15fr;align-items:center}}
+.hv{margin:0}.hv video{border-radius:14px;border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,58,117,.18);background:#dfe9f2;width:100%}figcaption{font-size:12.5px;color:var(--mut);margin-top:6px}
+.cta{display:inline-block;background:var(--b1);color:#fff;text-decoration:none;font-weight:800;border-radius:12px;padding:12px 18px;min-height:44px}.cta.big{font-size:18px;padding:14px 22px}.cta.ghost{background:none;color:var(--b1);border:2px solid var(--b1)}
+.cta:focus-visible,.in:focus-visible,.lang a:focus-visible,button:focus-visible{outline:3px solid #f5b400;outline-offset:2px}
+.fg{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}.fg article{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;border-top:4px solid var(--b1)}.fg p{margin:0;color:var(--mut);font-size:15px}
+.sl{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px;-webkit-overflow-scrolling:touch}.sl figure{flex:none;margin:0;scroll-snap-align:start;width:min(260px,72vw)}.sl figure:first-child{width:min(620px,88vw)}
+.sl img{border-radius:12px;border:1px solid var(--line);box-shadow:0 4px 16px rgba(0,58,117,.12);background:#e9eef4}
+@media(prefers-reduced-motion:no-preference){.sl figure{animation:fade .6s ease-out both}@keyframes fade{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}}
+.seg{display:inline-flex;border:2px solid var(--b1);border-radius:99px;overflow:hidden;margin:0 0 16px}.seg button{border:0;background:none;color:var(--b1);font:inherit;font-weight:800;padding:9px 20px;min-height:44px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--b1);color:#fff}
+.pg{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.pk{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column}.pk.hot{border:2px solid var(--b1)}
+.pk ul{padding-left:18px;margin:8px 0 16px;flex:1}.pk li{margin:3px 0}.pr{margin:4px 0}.pr b{font-size:34px;color:var(--b2)}@media(prefers-color-scheme:dark){.pr b{color:#cfe8f7}}.sv{margin:0;color:#18864b;font-weight:600;font-size:14px}.pk .cta{text-align:center}
+.faq details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 8px}.faq summary{font-weight:700;cursor:pointer;min-height:24px}.faq p{margin:8px 0 0;color:var(--mut)}
+.end{text-align:center}
+footer{background:#0b2440;color:#cfe0ef;padding:22px 16px;font-size:14px;text-align:center}footer nav{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;margin-bottom:8px}footer a{color:#fff}

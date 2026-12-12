@@ -9,7 +9,9 @@ const ck=r=>(r.headers.get('set-cookie')||'').split(';')[0];
 const route=async(path,o)=>{const map={'/api/me':me.onRequest,'/api/admin/users':o&&o.body?adm.onRequestPost:adm.onRequestGet};let seen=null;
   const r=await mw.onRequest({request:rq(path,o),env,next:async q=>{seen=q||rq(path,o);return map[path]?map[path]({request:seen,env}):new Response('APP')}});return{r,seen}};
 // Türsteher
-let x=await route('/');ok(x.r.status===302&&x.r.headers.get('location')===H+'/login.html','ohne Anmeldung → Anmeldeseite');
+let x=await route('/');ok(x.r.status===302&&x.r.headers.get('location')===H+'/de/','ohne Anmeldung: Startseite → Einstiegsseite (deutsch)');
+x=await route('/',{h:{'accept-language':'fr-CH,fr;q=0.9,en;q=0.5'}});ok(x.r.headers.get('location')===H+'/fr/','Einstiegsseite in der Sprache des Browsers (fr)');
+x=await route('/fahrten.html');ok(x.r.status===302&&x.r.headers.get('location')===H+'/login.html','andere App-Seite ohne Anmeldung → Anmeldung');
 x=await route('/api/get');ok(x.r.status===401,'Schnittstelle ohne Anmeldung → 401');
 x=await mw.onRequest({request:new Request('https://www.balloonmanager.com/'),env,next:async q=>new Response(q===undefined?'PASS':'CHANGED')});ok(await x.text()==='PASS','Hauptseite: Türsteher greift nicht ein');
 ok((await (await me.onRequest({request:new Request('https://www.balloonmanager.com/api/me'),env})).json()).auth===false,'Hauptseite: /api/me meldet auth:false');
@@ -65,13 +67,15 @@ x=await mw.onRequest({request:new Request('https://www.balloonmanager.com/api/pi
 r=await regA(good,'cookie');globalThis.fetch=FA;
 if(0)r=await mw.onRequest({request:rq('/api/auth/register',{h:{'cf-access-authenticated-user-email':'david@strasmann.eu'},body:{ort:'Testdorf',land:'CH',vorname:'David',name:'S',email:'david@strasmann.eu',passwort:'admin-test-pw',agb:true,mails:true}}),env,next:q=>reg.onRequestPost({request:q,env})});const ca=ck(r);j=await r.json();ok(j.me.admin&&j.me.plan==='full'&&j.me.tabs===null,'Admin hat alles frei');
 x=await route('/api/admin/users',{cookie:ca,body:{email:'pilot@example.org',plan:'pro',days:30}});ok((await x.r.json()).ok,'Admin setzt Tarif Pro');
-x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&!j.trial&&j.tabs.includes('wetter')&&j.tabs.includes('weit')&&j.tabs.includes('nach')&&!j.tabs.includes('alpen')&&!j.tabs.includes('gas')&&Math.round((j.until-Date.now())/864e5)===30,'Pro: Wetterkarte, Weit- und Nachtfahrt frei; Alpen und Gas nicht; 30 Tage ab heute');
+x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&!j.trial&&['wetter','weit','nach','alpen','gas','eco'].every(t=>j.tabs.includes(t))&&!j.track&&Math.round((j.until-Date.now())/864e5)===30,'Aufwind: Wetterkarte, Alpen, Weit-/Nachtfahrt, Gas, Eco, Nachrechnen; kein Live; 30 Tage ab heute');
 const u=JSON.parse(store.get('u:pilot@example.org'));u.until=Date.now()-1000;store.set('u:pilot@example.org',JSON.stringify(u));
-x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='std'&&j.tabs.join()==='region,lift,setup','nach Ablauf zurück auf Standard (Region, Tragkraft)');
+x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='pro'&&j.renew&&j.renew.grace===true,'kurz nach Ablauf: noch 3 Tage kulant, Hinweis «Verlängern»');
+{const u=JSON.parse(store.get('u:pilot@example.org'));u.until=Date.now()-4*864e5;store.set('u:pilot@example.org',JSON.stringify(u))}
+x=await route('/api/me',{cookie:c2});j=await x.r.json();ok(j.plan==='std'&&j.tabs.join()==='region,lift,setup,nach'&&!j.renew,'nach der Frist automatisch Startwiese (Region, Tragkraft, Nachrechnen) – Konto bleibt');
 x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.users.length===2&&j.resets.length===0,'Verwaltung listet Konten');
 // Zahlung an die PayPal-Adresse
 const link=await import(R+'functions/api/pay/link.js'),ipn=await import(R+'functions/api/pay/ipn.js'),cfg=await import(R+'functions/api/pay/config.js');
-j=await (await cfg.onRequest({env})).json();ok(j.mode==='link'&&j.payTo==='david@strasmann.eu'&&j.prices.pro.m===undefined&&j.prices.pro.y===79&&j.prices.full.y===169&&j.trialDays===30,'nur Jahresgebühr 79 und 169, Zahlung an die PayPal-Adresse');
+j=await (await cfg.onRequest({env})).json();ok(j.mode==='link'&&j.payTo==='david@strasmann.eu'&&j.prices.pro.m===9&&j.prices.pro.y===79&&j.prices.full.m===19&&j.prices.full.y===169&&j.plans.pro.name.de==='Aufwind'&&j.plans.full.name.fr&&j.trialDays===30,'Pakete aus einer Konfiguration: Aufwind 9/79, Höhenflug 19/169 (Monat/Jahr), Zahlung an die PayPal-Adresse');
 r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});j=await r.json();const pu=new URL(j.url),tk=pu.searchParams.get('custom');
 ok(pu.hostname==='www.paypal.com'&&pu.searchParams.get('business')==='david@strasmann.eu'&&pu.searchParams.get('amount')==='169.00'&&pu.searchParams.get('currency_code')==='EUR'&&pu.searchParams.get('notify_url')===H+'/api/pay/ipn','PayPal-Link: Empfänger, Betrag und Währung vom Server');
 r=await link.onRequestPost({request:rq('/api/pay/link',{body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===401,'Bestellen nur angemeldet');
@@ -87,7 +91,7 @@ x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.orders.len
 await ipn.onRequestPost({request:ipnReq(),env});j=await planNow();ok(j.plan==='full'&&Math.round((j.until-Date.now())/864e5)===365,'bestätigte Zahlung → Vollversion für 365 Tage');
 const un=j.until;await ipn.onRequestPost({request:ipnReq(),env});ok((await planNow()).until===un,'dieselbe Zahlung zählt nur einmal');
 r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'m',cur:'CHF'}}),env});const tk2=new URL((await r.json()).url).searchParams.get('custom');
-x=await route('/api/admin/users',{cookie:ca,body:{order:tk2}});j=await planNow();ok(Math.round((j.until-un)/864e5)===365,'Admin schaltet offene Bestellung frei: gleicher Tarif verlängert um ein Jahr (auch wenn «Monat» verlangt wurde)');
+x=await route('/api/admin/users',{cookie:ca,body:{order:tk2}});j=await planNow();ok(Math.round((j.until-un)/864e5)===30&&JSON.parse(store.get('u:pilot@example.org')).per==='m','Admin schaltet offene Monats-Bestellung frei: gleicher Tarif verlängert um 30 Tage');
 globalThis.fetch=F0;
 // Twint
 const apay=await import(R+'functions/api/admin/pay.js');
@@ -105,18 +109,22 @@ r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{ort:'Testdorf'
 const SA=()=>sent.filter(m=>m.to[0]==='david@strasmann.eu');
 ok(SA().length===1&&SA()[0].to[0]==='david@strasmann.eu'&&/Neue Registrierung/.test(SA()[0].subject)&&SA()[0].text.includes('neu@example.org')&&!SA()[0].text.includes('kunden-pw-1'),'Registrierung → Hinweis an den Betreiber (ohne Passwort)');
 r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:cn,body:{verzicht:true,plan:'pro',per:'m',cur:'CHF'}}),env:envM});const tk3=new URL((await r.json()).url).searchParams.get('custom');
-ok(SA().length===2&&/Bestellung ausgelöst \(PayPal\)/.test(SA()[1].subject)&&SA()[1].text.includes('79 CHF'),'Bestellung ausgelöst → Hinweis an den Betreiber');
-await ipn.onRequestPost({request:new Request(H+'/api/pay/ipn',{method:'POST',body:new URLSearchParams({payment_status:'Completed',txn_id:'TX9',custom:tk3,receiver_email:'david@strasmann.eu',mc_gross:'79.00',mc_currency:'CHF'}).toString()}),env:envM});
+ok(SA().length===2&&/Bestellung ausgelöst \(PayPal\)/.test(SA()[1].subject)&&SA()[1].text.includes('9 CHF')&&SA()[1].text.includes('30 Tage'),'Bestellung ausgelöst → Hinweis an den Betreiber');
+await ipn.onRequestPost({request:new Request(H+'/api/pay/ipn',{method:'POST',body:new URLSearchParams({payment_status:'Completed',txn_id:'TX9',custom:tk3,receiver_email:'david@strasmann.eu',mc_gross:'9.00',mc_currency:'CHF'}).toString()}),env:envM});
 ok(SA().length===3&&/Zahlung bestätigt/.test(SA()[2].subject),'Zahlung bestätigt → Hinweis an den Betreiber');
 // Erinnerung 30 Tage vor Ablauf
 const {remindDue}=await import(R+'lib/auth.js');const setU=(m,f)=>{const u=JSON.parse(store.get('u:'+m));f(u);store.set('u:'+m,JSON.stringify(u))};
-sent.length=0;ok(await remindDue(envM,H,true)===0&&sent.length===0,'Erinnerung: wer noch über 30 Tage hat, bekommt nichts');
-setU('neu@example.org',u=>{u.until=Date.now()+29*864e5});
-ok(await remindDue(envM,H,true)===1&&sent.length===1&&sent[0].to[0]==='neu@example.org'&&/läuft am/.test(sent[0].subject)&&sent[0].text.includes(H+'/abo.html'),'Erinnerung 30 Tage vor Ablauf an den Nutzer, mit Link zur Verlängerung');
-ok(await remindDue(envM,H,true)===0&&sent.length===1,'Erinnerung nur einmal je Laufzeit');
+sent.length=0;ok(await remindDue(envM,H,true)===0&&sent.length===0,'Zahlungsaufforderung: Monat mit noch 30 Tagen → nichts');
+setU('neu@example.org',u=>{u.until=Date.now()+4.5*864e5;u.mails=false});
+ok(await remindDue(envM,H,true)===1&&sent.length===1&&sent[0].to[0]==='neu@example.org'&&/verlängern/.test(sent[0].subject)&&sent[0].text.includes(H+'/abo.html')&&/9 CHF oder EUR für einen weiteren Monat/.test(sent[0].text)&&/nichts abgebucht/.test(sent[0].text),'Monat: Zahlungsaufforderung 5 Tage vorher (Servicemail, auch bei ausgeschalteten Benachrichtigungen), mit Link');
+setU('neu@example.org',u=>{u.until=Date.now()+0.5*864e5});ok(await remindDue(envM,H,true)===0&&sent.length===1,'höchstens eine Mail am gleichen Tag');
+setU('neu@example.org',u=>{u.remDay='2000-01-01'});ok(await remindDue(envM,H,true)===1&&sent.length===2,'Monat: zweite Aufforderung 1 Tag vorher');
+ok(await remindDue(envM,H,true)===0&&sent.length===2,'je Stufe nur einmal');
+setU('neu@example.org',u=>{u.per='y';u.until=Date.now()+29*864e5;u.remDay='2000-01-01'});ok(await remindDue(envM,H,true)===1&&/einen weiteren|ein weiteres Jahr/.test(sent[2].text),'Jahr: Aufforderung 30 Tage vorher');
+setU('neu@example.org',u=>{u.until=Date.now()+6*864e5;u.remDay='2000-01-01'});ok(await remindDue(envM,H,true)===1,'Jahr: zweite Aufforderung 7 Tage vorher');
 ok(await remindDue(envM,H)===0,'Erinnerungslauf höchstens einmal am Tag');
 setU('neu@example.org',u=>{u.until=Date.now()+20*864e5;u.trial=true;u.remFor=0});ok(await remindDue(envM,H,true)===0,'keine Erinnerung in der Testphase');
-const cron=await import(R+'functions/api/cron/remind.js');store.delete('cron:remind');setU('neu@example.org',u=>{u.trial=false;u.remFor=0});sent.length=0;
+const cron=await import(R+'functions/api/cron/remind.js');store.delete('cron:remind');setU('neu@example.org',u=>{u.trial=false;u.rem=null;u.remDay='2000-01-01';u.until=Date.now()+6*864e5});sent.length=0;
 r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===1&&sent.length===1,'Zeitplaner: Aufruf ohne Anmeldung verschickt die fällige Erinnerung');
 r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===0&&sent.length===1,'Zeitplaner: zweiter Aufruf am selben Tag verschickt nichts');
 globalThis.fetch=FM;
