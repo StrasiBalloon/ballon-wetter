@@ -12,7 +12,7 @@ export async function onRequestPost({ request, env }) {
     const r = await fetch(ppBase(env) + '/v2/checkout/orders/' + id + '/capture', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' } });
     const j = await r.json(), pu = j.purchase_units && j.purchase_units[0], cap = pu && pu.payments && pu.payments.captures && pu.payments.captures[0];
     if (j.status !== 'COMPLETED' || !cap || cap.status !== 'COMPLETED') return J({ error: true, reason: 'Zahlung nicht abgeschlossen (' + (cap && cap.status || j.status || j.name || 'unbekannt') + ')' }, 402);
-    if (cap.amount.currency_code !== ord.cur || !amtOk(env, ord, cap.amount.value)) return J({ error: true, reason: 'Betrag stimmt nicht' }, 402);
+    if (cap.amount.currency_code !== ord.cur || !amtOk(env, ord, cap.amount.value, cap.amount.currency_code)) return J({ error: true, reason: 'Betrag stimmt nicht' }, 402);
     const u = await getUser(env, s.email), now = Date.now();
     grant(u, ord.plan, DAYS_OF[ord.per], { id, cap: cap.id, amt: +cap.amount.value, cur: ord.cur, per: ord.per, intro: !!ord.intro && Math.abs(+cap.amount.value - ord.amt) < 0.001 });
     await putUser(env, u);

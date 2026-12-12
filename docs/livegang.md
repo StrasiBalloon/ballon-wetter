@@ -40,3 +40,14 @@ Heute schützt Cloudflare Access die Hauptseite. Der Türsteher (`functions/_mid
 
 - `AUTH` entfernen (oder auf `off` setzen), die Access-Anwendung wie vorher wiederherstellen und neu bereitstellen.
 - Konten und Fahrten im KV bleiben unberührt. Die eigene Anmeldung ist dann einfach aus, und Access schützt wieder alles.
+
+## Währungen (CHF, EUR, USD)
+
+- **Feste Preise je Währung:** Sie stehen in `lib/plans.js`. Es gibt keine Live-Umrechnung.
+- **Übersteuern:** `PRICE_PRO_Y` usw. gelten für CHF. Je Währung zusätzlich z. B. `PRICE_PRO_Y_EUR`, `PRICE_FULL_M_USD`.
+- **Was der Server prüft:** Er rechnet Betrag und Währung selbst. Eine Zahlung in einer anderen Währung oder mit einem anderen Betrag schaltet nichts frei.
+- **Fremdwährungen bei PayPal:** Das PayPal-Konto läuft in CHF. EUR- und USD-Zahlungen kommen dort an und werden je nach Einstellung von PayPal umgerechnet oder als Fremdwährungs-Guthaben geführt.
+  - PayPal verlangt dafür einen Umrechnungsaufschlag von etwa 3 %, dazu einen Zuschlag für Zahlungen aus dem Ausland.
+  - Einstellung: PayPal → Wallet → Währungen.
+- **Kurse prüfen:** Die Preise zweimal im Jahr gegen den Wechselkurs prüfen und bei Bedarf in `lib/plans.js` anpassen.
+- **Twint:** nur in CHF.

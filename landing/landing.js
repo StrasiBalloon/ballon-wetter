@@ -2,9 +2,14 @@
    Keine Tracker, keine Abrufe ausser den eigenen Filmen. Bei «weniger Bewegung»: keine Filme, keine Einblendungen. */
 (function(){
 var rm=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches),IO=window.IntersectionObserver;
-function per(k){document.querySelectorAll('[data-per]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.per===k?'true':'false')});
-  document.querySelectorAll('.pr b[data-m],.pr .was,.per,.sv[data-m]').forEach(function(e){e.textContent=e.getAttribute('data-'+k)})}
-document.querySelectorAll('[data-per]').forEach(function(b){b.addEventListener('click',function(){per(b.dataset.per)})});
+/* Laufzeit und Währung: alle Preise stehen in der Seite (data-v / data-vc), Umschalten ohne Netzabruf; Währung gemerkt (Vorgabe CHF) */
+var PER='y',CUR='CHF';try{var c0=localStorage.getItem('bmCur');if(/^(CHF|EUR|USD)$/.test(c0||''))CUR=c0}catch(e){}
+function show(){document.querySelectorAll('[data-per]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.per===PER?'true':'false')});document.querySelectorAll('[data-cur]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.cur===CUR?'true':'false')});
+  document.querySelectorAll('.per').forEach(function(e){e.textContent=e.getAttribute('data-'+PER)});document.querySelectorAll('.cu').forEach(function(e){e.textContent=CUR});
+  document.querySelectorAll('[data-v]').forEach(function(e){try{e.textContent=JSON.parse(e.getAttribute('data-v'))[CUR][PER]}catch(x){}});document.querySelectorAll('[data-vc]').forEach(function(e){try{e.textContent=JSON.parse(e.getAttribute('data-vc'))[CUR]}catch(x){}})}
+document.querySelectorAll('[data-per]').forEach(function(b){b.addEventListener('click',function(){PER=b.dataset.per;show()})});
+document.querySelectorAll('[data-cur]').forEach(function(b){b.addEventListener('click',function(){CUR=b.dataset.cur;try{localStorage.setItem('bmCur',CUR)}catch(e){}show()})});
+if(CUR!=='CHF')show();
 /* Einblendungen */
 var rv=document.querySelectorAll('.rv');
 if(rm||!IO)rv.forEach(function(e){e.classList.add('vis')});
