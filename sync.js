@@ -1,0 +1,65 @@
+/* Balloon Manager – Abgleich der Einstellungen mit dem Konto (Cloud je Nutzer, siehe lib/prefs.js und functions/api/prefs.js).
+   Das Gerät ist nur Zwischenspeicher: Änderungen werden gebündelt (3 s) hochgeladen, beim Anmelden und beim Zurückkehren ins Netz abgeglichen.
+   Offline geänderte Felder bleiben markiert und werden später nachgereicht. Je Feld gewinnt der jüngste Zeitstempel.
+   Erster Abgleich (Migration): Ist das Konto leer, lädt das Gerät seinen Stand einmalig hoch. Hat das Konto schon Daten und das Gerät weicht ab,
+   fragt die App, ob die Abweichungen dieses Geräts übernommen werden sollen.
+   Abgeglichen werden: alle App-Einstellungen (bw2set, je oberster Schlüssel ein Feld; ohne Schlüssel/Token), Sprache, Kartenebenen, Grundkarte,
+   Cockpit-Einstellungen, Tutorial-Stand. Nicht: Live-Sendezustand und Warteschlange (gehören zum Gerät), Zwischenspeicher der Wetterdaten. */
+(function(root){
+'use strict';
+const SK='bwSync',TRACK={bw2set:'set',bwLang:'lang',bwLay:'lay',bwBase:'base',bwCockpit:'cockpit',bwTour:'tour'};
+const SECRET=/(key|token|secret|passw|pwd)/i;
+const st=root.localStorage,raw={get:k=>{try{return st.getItem(k)}catch(e){return null}},set:null};
+const S0=Storage&&Storage.prototype&&Storage.prototype.setItem;raw.set=(k,v)=>{try{S0.call(st,k,v)}catch(e){}};
+const J=s=>{try{return JSON.parse(s)}catch(e){return undefined}};
+const meta=()=>J(raw.get(SK))||{since:0,t:{},snap:{},first:true};let M=meta();
+const saveM=()=>raw.set(SK,JSON.stringify(M));
+const isJ=k=>k==='bw2set'||k==='bwLay'||k==='bwCockpit'||k==='bwTour';
+/* lokaler Stand als Felder { feld: Wert } */
+function local(){const o={};for(const k in TRACK){const v=raw.get(k);if(v==null)continue;
+  if(k==='bw2set'){const s=J(v)||{};for(const x in s)if(!SECRET.test(x)&&s[x]!==undefined)o['set.'+x]=s[x]}else o[TRACK[k]]=isJ(k)?J(v):v}return o}
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+/* geänderte Felder seit dem letzten Abgleich markieren (Zeitstempel je Feld) */
+function mark(){const L=local(),now=Date.now();let n=0;for(const f in L)if(!same(M.snap[f],L[f])){M.t[f]=now;M.snap[f]=L[f];n++}for(const f in M.snap)if(!(f in L)){M.t[f]=now;M.snap[f]=null;n++}if(n)saveM();return n}
+/* Serverfelder auf das Gerät schreiben (ohne erneut zu markieren) */
+function apply(f){const set=J(raw.get('bw2set'))||{};let chSet=false,ch=0;
+  for(const k in f){const v=f[k].v;if(k.startsWith('set.')){const x=k.slice(4);if(!same(set[x],v)){if(v===null)delete set[x];else set[x]=v;chSet=true;ch++}}
+    else{const lk=Object.keys(TRACK).find(z=>TRACK[z]===k);if(!lk)continue;const cur=raw.get(lk),nv=v===null?null:isJ(lk)?JSON.stringify(v):String(v);if(cur!==nv){if(nv===null){try{st.removeItem(lk)}catch(e){}}else raw.set(lk,nv);ch++}}
+    M.snap[k]=v;M.t[k]=f[k].t}
+  if(chSet){/* Schlüssel des Geräts (nicht abgeglichen) behalten */const old=J(raw.get('bw2set'))||{};for(const x in old)if(SECRET.test(x))set[x]=old[x];raw.set('bw2set',JSON.stringify(set))}
+  saveM();return ch}
+let busy=false,timer=null,ready=false;
+async function push(all){if(busy||!ready)return;const ch={};for(const f in M.t)if(all||M.t[f]>M.since)ch[f]={v:M.snap[f]===undefined?null:M.snap[f],t:M.t[f]};if(!Object.keys(ch).length)return;busy=true;
+  try{const r=await fetch('/api/prefs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({since:M.since,ch})});const j=await r.json();
+    if(r.status===429){busy=false;setTimeout(()=>push(all),2500);return}
+    if(j&&j.f){const newer={};for(const k of j.kept||[])newer[k]=j.f[k];const n=apply(newer);M.since=j.at||M.since;saveM();if(n)changed()}
+    if(j&&j.error&&j.code==='size')note('Einstellungen zu gross für das Konto – auf diesem Gerät gespeichert.')}catch(e){}busy=false}
+function later(){clearTimeout(timer);timer=setTimeout(()=>{if(mark())push()},3000)}
+/* Änderungen am Gerätespeicher mitbekommen */
+if(S0)Storage.prototype.setItem=function(k,v){S0.call(this,k,v);if(this===st&&k in TRACK&&ready)later()};
+function note(t){const el=document.getElementById('stat');if(el&&t)el.textContent=t}
+let reloadAsked=false;function changed(){/* Module lesen die Einstellungen beim Start – einmal neu laden, damit überall der Kontostand gilt */
+  try{if(sessionStorage.getItem('bwSyncRl'))return;sessionStorage.setItem('bwSyncRl','1')}catch(e){}if(!reloadAsked){reloadAsked=true;setTimeout(()=>location.reload(),300)}}
+async function start(){let j;try{const r=await fetch('/api/prefs',{cache:'no-store'});if(!r.ok)return;j=await r.json()}catch(e){return}
+  ready=true;const L=local(),srv=j.f||{},empty=!Object.keys(srv).length;
+  /* War das Gerät vor dem Start der App leer, stammen seine Einstellungen nur aus den Vorgaben der App – nicht als Abweichung zählen */
+  const pre=root.__bwPre;if(M.first&&pre&&pre.s==null&&!empty)for(const f in L)if(f.startsWith('set.'))delete L[f];
+  if(M.first){/* erster Abgleich dieses Geräts */
+    const diff=Object.keys(L).filter(f=>srv[f]&&!same(srv[f].v,L[f])).concat(Object.keys(L).filter(f=>!srv[f]));
+    M.first=false;M.snap={};M.t={};
+    if(empty){const now=Date.now();for(const f in L){M.snap[f]=L[f];M.t[f]=now}saveM();await push(true);return}
+    const takeLocal=diff.length&&root.confirm(api.ASK);
+    if(takeLocal){const now=Date.now();apply(srv);for(const f of diff){M.snap[f]=L[f];M.t[f]=now}/* lokale Werte zurück auf das Gerät */const set=J(raw.get('bw2set'))||{};for(const f of diff)if(f.startsWith('set.'))set[f.slice(4)]=L[f];raw.set('bw2set',JSON.stringify(set));M.since=j.at||0;saveM();await push();return}
+    const n=apply(srv);M.since=j.at||0;saveM();if(n)changed();return}
+  /* später: neuere Serverfelder übernehmen, eigene Änderungen nachreichen */
+  mark();const newer={};for(const f in srv)if(!(f in M.t)||srv[f].t>M.t[f])newer[f]=srv[f];const n=apply(newer);M.since=Math.max(M.since,j.at||0);saveM();await push();if(n)changed()}
+root.addEventListener&&root.addEventListener('online',()=>{if(ready){mark();push()}});
+document.addEventListener&&document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&ready){if(mark())push()}else if(document.visibilityState==='visible'&&ready)start()});
+const api={start,push,mark,local,apply,ASK:'Auf diesem Gerät sind Einstellungen gespeichert, die von deinem Konto abweichen. Sollen die Einstellungen dieses Geräts ins Konto übernommen werden? (Abbrechen = die Einstellungen aus dem Konto gelten)',M:()=>M};
+root.BWSYNC=api;
+/* Start nach der Anmeldung (konto.js meldet das Konto) */
+let tries=0;(function wait(){const K=root.BWK,me=K&&K.me&&K.me();if(me&&me.login&&!me.verify){start();return}
+  /* Seiten ohne konto.js (z. B. Mein Profil): selbst nachsehen */
+  if(!K&&tries===4){fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(m=>{if(m&&m.login&&!m.verify)start()}).catch(()=>{});return}
+  if(++tries<40)setTimeout(wait,250)})();
+})(typeof window!=='undefined'?window:globalThis);

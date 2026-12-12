@@ -1,0 +1,38 @@
+/* Abgleich der Einstellungen über alle Geräte (sync.js + /api/prefs) im echten Browser gegen test/track_srv.mjs:
+   Gerät A lädt seinen Stand ins leere Konto (Migration), Gerät B übernimmt ihn, Änderung auf B kommt auf A an, offline geändert wird nachgereicht,
+   ein Gerät mit abweichendem Stand wird gefragt. Wetterdaten sind nicht beteiligt. Aufruf: NODE_PATH=$(npm root -g) node test/t_sync.mjs */
+import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
+const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
+const PORT = 8795, H = 'http://localhost:' + PORT; let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FAIL', t) } else console.log('ok  ', t) };
+const srv = spawn('node', [R + 'test/track_srv.mjs', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => { try { srv.kill() } catch (e) {} });
+await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))) r() }));
+const br = await chromium.launch();
+async function dev(init, dialog) { const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH' }); await ctx.route(/open-meteo|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|\/api\/get/, r => r.abort());
+  await ctx.addInitScript(o => { if (!sessionStorage.getItem('__i')) { sessionStorage.setItem('__i', 1); localStorage.setItem('bwTour', '{"off":1}'); for (const k in o) localStorage.setItem(k, o[k]) } }, init || {});
+  const p = await ctx.newPage(); p.on('dialog', d => { p.asked = (p.asked || 0) + 1; dialog ? d.accept() : d.dismiss() }); await p.goto(H + '/__login?u=thomas'); return { ctx, p } }
+const set = p => p.evaluate(() => JSON.parse(localStorage.getItem('bw2set') || '{}'));
+const srvP = p => p.evaluate(async () => (await (await fetch('/api/prefs')).json()).f);
+const waitSync = p => p.waitForFunction(() => window.BWSYNC && window.BWSYNC.M && !window.BWSYNC.M().first, null, { timeout: 20000 });
+/* Gerät A: lokaler Stand, Konto leer → Upload */
+const A = await dev({ bw2set: JSON.stringify({ units: { alt: 'ft' }, th: { wind: 14 }, mbKey: 'geheim-lokal' }), bwLang: 'fr' });
+await waitSync(A.p); await A.p.waitForTimeout(1500); let f = await srvP(A.p);
+ok(f['set.units'] && f['set.units'].v.alt === 'ft' && f['set.th'].v.wind === 14 && f.lang.v === 'fr' && !f['set.mbKey'], 'Gerät A: Stand ins leere Konto hochgeladen (ohne Schlüssel)');
+/* Gerät B: leer → übernimmt Kontostand (und lädt einmal neu) */
+const B = await dev({}); await B.p.waitForTimeout(6000); await waitSync(B.p);
+const sb = await set(B.p); ok(sb.units && sb.units.alt === 'ft' && sb.th && sb.th.wind === 14 && await B.p.evaluate(() => localStorage.getItem('bwLang')) === 'fr' && !B.p.asked, 'Gerät B: Einstellungen aus dem Konto übernommen, ohne Rückfrage');
+/* Änderung auf B → Konto → A */
+await B.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bw2set')); s.units.alt = 'm'; s.units.wind = 'kt'; localStorage.setItem('bw2set', JSON.stringify(s)) });
+await B.p.waitForTimeout(4500); f = await srvP(B.p); ok(f['set.units'].v.wind === 'kt', 'Änderung auf B nach dem Bündeln (3 s) im Konto');
+await A.p.evaluate(() => sessionStorage.removeItem('bwSyncRl')); await A.p.reload(); await A.p.waitForTimeout(5000); await waitSync(A.p);
+const sa = await set(A.p); ok(sa.units.wind === 'kt' && sa.units.alt === 'm' && sa.mbKey === 'geheim-lokal', 'Gerät A sieht die Änderung von B; sein lokaler Schlüssel bleibt auf dem Gerät');
+/* offline auf A ändern, später nachreichen */
+await A.ctx.setOffline(true); await A.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bw2set')); s.th.wind = 18; localStorage.setItem('bw2set', JSON.stringify(s)) }); await A.p.waitForTimeout(4000);
+await A.ctx.setOffline(false); await A.p.evaluate(() => window.dispatchEvent(new Event('online'))); await A.p.waitForTimeout(2500); f = await srvP(A.p);
+ok(f['set.th'].v.wind === 18, 'offline geändert, beim Zurückkehren ins Netz nachgereicht');
+/* Gerät C mit abweichendem Stand: Rückfrage; «ja» übernimmt die Abweichung ins Konto */
+const C = await dev({ bw2set: JSON.stringify({ th: { wind: 22 } }) }, true); await C.p.waitForTimeout(4000); await waitSync(C.p); await C.p.waitForTimeout(2500); f = await srvP(C.p);
+ok(C.p.asked === 1 && f['set.th'].v.wind === 22 && f['set.units'].v.wind === 'kt', 'Gerät mit abweichendem Stand: Rückfrage, «übernehmen» schreibt nur die Abweichung ins Konto');
+const D = await dev({ bw2set: JSON.stringify({ th: { wind: 30 } }) }, false); await D.p.waitForTimeout(6000); await waitSync(D.p); f = await srvP(D.p);
+ok(D.p.asked === 1 && f['set.th'].v.wind === 22 && (await set(D.p)).th.wind === 22, '«Abbrechen»: das Konto gilt, das Gerät übernimmt den Kontostand');
+await br.close(); srv.kill();
+console.log(bad ? bad + ' von ' + n + ' Abgleich-Tests fehlgeschlagen' : 'alle ' + n + ' Abgleich-Tests bestanden'); process.exit(bad ? 1 : 0);

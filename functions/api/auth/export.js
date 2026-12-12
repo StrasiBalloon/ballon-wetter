@@ -1,6 +1,6 @@
 import { J, DB, session, getUser } from '../../../lib/auth.js';
 import { bookList, actList, rkey, pointsSince, pubRide } from '../../../lib/track.js';
-/* Meine Daten herunterladen (Recht auf Herausgabe): Konto, gespeicherte Fahrten, Nachrechnungen, eigene Live-Fahrten mit allen Punkten,
+/* Meine Daten herunterladen (Recht auf Herausgabe): Konto, Einstellungen (Cloud je Konto, mit bewahrten älteren Fassungen), gespeicherte Fahrten, Nachrechnungen, eigene Live-Fahrten mit allen Punkten,
    Protokoll der letzten 30 Tage. Ohne Passwort-Hash, Sitzungs-Version und interne Kennungen anderer Konten. Nur das eigene Konto. */
 const DROP = ['pw', 'pv', 'rem', 'remDay', 'remFor'];
 export async function onRequestGet({ request, env }) {
@@ -10,6 +10,6 @@ export async function onRequestGet({ request, env }) {
   const ids = new Set(await bookList(kv, s.email)); for (const x of await actList(kv)) if (x.o === s.email) ids.add(x.id);
   const rides = []; for (const id of ids) { const r = await kv.get(rkey(id), { type: 'json' }); if (!r || r.owner !== s.email) continue; const p = pubRide(r, s.email); delete p.pid; p.points = await pointsSince(kv, r, 0); rides.push(p) }
   const out = { exportiert: new Date().toISOString(), konto: u, gespeicherteFahrten: await list('trip:' + s.email + ':'), nachrechnungen: await list('nach:' + s.email + ':'), liveFahrten: rides, protokoll: await list('log:' + s.email + ':'),
-    pushAbos: ((await kv.get('push:' + s.email, { type: 'json' }).catch(() => null)) || []).length, hinweis: 'Positionen der Live-Fahrten: s=Laufnummer, t=Zeit (ms), la/lo=Breite/Länge, a=Höhe m – alle Felder wie gesendet.' };
+    einstellungen: (await kv.get('pref:' + s.email, { type: 'json' }).catch(() => null)) || null, einstellungenFrueher: await list('prefold:' + s.email + ':'), pushAbos: ((await kv.get('push:' + s.email, { type: 'json' }).catch(() => null)) || []).length, hinweis: 'Positionen der Live-Fahrten: s=Laufnummer, t=Zeit (ms), la/lo=Breite/Länge, a=Höhe m – alle Felder wie gesendet.' };
   return new Response(JSON.stringify(out, null, 1), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'content-disposition': 'attachment; filename="balloon-manager-meine-daten.json"' } });
 }
