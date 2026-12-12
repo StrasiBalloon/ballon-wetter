@@ -30,7 +30,7 @@ ok(!store.get('u:pilot@example.org').includes('geheim-1234'),'Passwort steht nic
  ok(pj.ok&&c2.startsWith('bm_s=')&&c2!==c1,'Passwort geändert, neue Sitzung gesetzt');
  q=await prof.onRequestPost({request:rq('/api/auth/profile',{cookie:c1,body:{vorname:'X',name:'Y'}}),env});ok(q.status===401,'alte Sitzung gilt nach Passwortwechsel nicht mehr');
  q=await prof.onRequestPost({request:rq('/api/auth/profile',{cookie:c2,body:{vorname:'Test',name:'Pilot',alt:'neu-geheim-99',neu:'geheim-1234'}}),env});c1=ck(q);ok(q.status===200,'Passwort zurückgestellt')}
-r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{ort:'Testdorf',land:'CH',vorname:'A',name:'B',email:'pilot@example.org',passwort:'geheim-1234',agb:true,mails:true}}),env});ok(r.status===409,'doppelte Registrierung abgelehnt');
+r=await reg.onRequestPost({request:rq('/api/auth/register',{body:{ort:'Testdorf',land:'CH',vorname:'A',name:'B',email:'pilot@example.org',passwort:'geheim-1234',agb:true,mails:true}}),env});{const jj=await r.json();ok(r.status===200&&jj.check&&!jj.me&&!r.headers.get('set-cookie'),'doppelte Registrierung: kein neues Konto, keine Sitzung, Antwort verrät nichts')}
 x=await route('/',{cookie:c1});ok(x.r.status===200&&x.seen.headers.get('cf-access-authenticated-user-email')==='pilot@example.org','angemeldet → App, E-Mail wird weitergegeben');
 x=await route('/',{cookie:c1.slice(0,-3)+'abc'});ok(x.r.status===302,'gefälschte Sitzung abgelehnt');
 x=await route('/api/me',{h:{'cf-access-authenticated-user-email':'david@strasmann.eu'}});ok((await x.r.json()).login===false,'untergeschobener Access-Kopf macht niemanden zum Admin');
