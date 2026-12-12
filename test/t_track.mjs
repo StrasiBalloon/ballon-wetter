@@ -235,7 +235,7 @@ x=await get('?ride='+id+'&plan=1',cX);ok(x.st===403,'Dritte: keine Planung');
  let z=await P2({action:'create',title:'Fahrtenbuch',type:'gas'},cD);const fid=z.j.id;
  const pts=[];for(let i=0;i<400;i++){const t=Date.now()-3600e3+i*8000;pts.push({seq:i+1,t,lat:47+i*0.0004,lon:7.6+i*0.0007,alt:600+Math.min(i,200)*4,speed_kmh:14,course:60,vario_ms:i<200?0.5:0,accuracy:6,satellites:12,battery:80,temperature:5,pressure:900,humidity:70,remaining_kg:300-(i>150?20:0),drop_kg:i===150?20:undefined,event:i===150?'drop':undefined})}
  for(let i=0;i<pts.length;i+=200){const r=JSON.parse(store.get('trk:'+fid));r.inAt=0;await CACHE.put('trk:'+fid,JSON.stringify(r));await ing.onRequestPost({request:rq('/api/track/ingest',{cookie:cD,body:{ride:fid,points:pts.slice(i,i+200)}}),env:envM})}
- for(const a of ['end','land','arch','token','view','unview','del','update','ana','post','learn']){const t=await P2({action:a,id:fid,on:true},cT),ad=await P2({action:a,id:fid,on:true},cA);ok(t.st===403&&ad.st===403,'«'+a+'»: anderes Konto und Admin → 403')}
+ for(const a of ['end','land','arch','token','view','unview','del','update','ana','post','learn']){const t=await P2({action:a,id:fid,on:true},cT),ad=await P2({action:a,id:fid,on:true},cA);ok(t.st===403&&(a==='del'?ad.st===400&&ad.j.code==='why':ad.st===403),'«'+a+'»: anderes Konto → 403, Admin → 403'+(a==='del'?' (Löschen nur mit Grund: 400)':''))}
  x=await get('?ride='+fid,cT);ok(x.j.ride.mine===false&&!('dev' in x.j.ride&&x.j.ride.dev===undefined)&&x.j.ride.mine===false,'Zuschauer bekommt mine=false (keine Bedienelemente)');
  const tj=(await import('node:fs')).readFileSync(R+'track.js','utf8');ok(/const own=r\.mine\?'<div class="tk-own">/.test(tj)&&/Ansichts-Link: diese Fahrt ohne Konto ansehen/.test(tj),'Bedienelemente nur für den Eigentümer gerendert (schmale Leiste, Link klein)');
  z=await P2({action:'post',id:fid,post:{ver:1,mods:{}}},cD);ok(z.st===409,'Nachrechnen erst nach dem Ende');
@@ -289,4 +289,40 @@ x=await post({action:'arch',id,on:false},cD);ok(ttl.has('trk:'+id)&&ttl.has('trk
 x=await post({action:'del',id:id2},cT);ok(x.j.ok&&!store.has('trk:'+id2),'Eigentümer löscht seine Fahrt');
 {const dIds=[...store.keys()].filter(k=>k.startsWith('trk:')&&JSON.parse(store.get(k)).owner==='david@strasmann.eu').map(k=>k.slice(4));await A.wipeUser(env,'david@strasmann.eu');
  ok(dIds.length>0&&!dIds.some(i=>store.has('trk:'+i)||store.has('trka:'+i)||[...store.keys()].some(k=>k.startsWith('trkb:'+i)))&&![...store.keys()].some(k=>k.startsWith('push:david')||k.startsWith('nach:david')),'Konto löschen entfernt eigene Fahrten, Punkt-Blöcke, Analysen, Lerneinträge und Abos')}
+
+/* 8 Fahrtenbuch dauerhaft und Archiv aller beendeten Fahrten (nur Betreiber, für alle anderen unsichtbar) */
+{const AR=await import(R+'functions/api/track/archive.js'),envA={CACHE,TRACK_USERS:'thomas@example.org,anna@example.org',ADMIN:'david@strasmann.eu'};
+ const cD2=await user('david@strasmann.eu'),cT2=await user('thomas@example.org'),cN=await user('anna@example.org');
+ const NF=async()=>new Response('<!doctype html>nicht gefunden',{status:404,headers:{'content-type':'text/html'}});
+ const ag=async(q,c)=>{const r=await AR.onRequestGet({request:rq('/api/track/archive'+q,{cookie:c}),env:envA,next:NF});return{st:r.status,t:await r.text(),ct:r.headers.get('content-type')}};
+ const pT=async(b,c)=>{const r=await api.onRequestPost({request:rq('/api/track',{cookie:c,body:b}),env:envA});return{st:r.status,j:await r.json()}};
+ const mk=async(c,title,t0,type)=>{const z=await pT({action:'create',title,type:type||'hot'},c);const id=z.j.id;const r=JSON.parse(store.get('trk:'+id));r.t0=t0;r.tStart=t0;r.n=300;r.dist=12.3;r.last={t:t0+3600e3,la:47,lo:7.6};await CACHE.put('trk:'+id,JSON.stringify(r));await pT({action:'end',id},c);return id};
+ const a1=await mk(cT2,'Archiv A',Date.UTC(2026,10,3,7)),a2=await mk(cT2,'Archiv B',Date.UTC(2026,11,1,7),'gas'),a3=await mk(cN,'Archiv C',Date.UTC(2026,11,9,6)),a4=await mk(cN,'Archiv D',Date.UTC(2025,5,20,5));
+ {const r=JSON.parse(store.get('trk:'+a1));ok(r.arch&&!ttl.has('trk:'+a1)&&JSON.parse(store.get('tidx:day:2026-11-03')).some(x=>x.id===a1)&&!/@/.test(store.get('tidx:day:2026-11-03')),'beendete Fahrt: dauerhaft (ohne Ablauf), im Tagesindex, ohne Mailadressen')}
+ /* für alle ausser dem Betreiber: genau wie ein unbekannter Pfad */
+ const nf=await NF(),nft=await nf.text();
+ for(const[c,w]of[[cT2,'freigeschaltetes Konto'],[cN,'zweites Konto'],[null,'ohne Anmeldung / Link-Besucher']]){const x=await ag('?days=1',c),y=await ag('?month=2026-12',c);ok(x.st===404&&x.t===nft&&x.ct===nf.headers.get('content-type')&&y.st===404&&y.t===nft,'Archiv für '+w+': dieselbe 404 wie ein unbekannter Pfad (kein Hinweis)')}
+ {const L1=await get('',cT2,envA),L2=await get('',cD2,envA);ok(!('admin' in L1.j)&&L2.j.admin===true,'Übersicht: Feld «admin» nur beim Betreiber, sonst gar nicht vorhanden')}
+ const tj=(await import('node:fs')).readFileSync(R+'track.js','utf8');ok(!/archive|Archiv aller|tk-arch|Jahr → Monat/.test(tj)&&/track-admin\.js/.test(tj)&&/if\(j\.admin&&/.test(tj),'track.js enthält nichts vom Archiv; track-admin.js wird nur nach Bestätigung durch den Server geladen');
+ /* Betreiber: Tage, Monat neueste zuerst, Typ-Filter, Pilot-Filter */
+ let x=await ag('?days=1',cD2),D=JSON.parse(x.t).days;ok(x.st===200&&D['2026-11-03']>=1&&D['2026-12-09']>=1&&D['2025-06-20']>=1,'Betreiber: Tage mit Anzahl ('+Object.keys(D).length+' Tage)');
+ x=await ag('?month=2026-12',cD2);let M=JSON.parse(x.t);M.rides=M.rides.filter(r=>r.id===a2||r.id===a3);ok(M.rides.length===2&&M.rides[0].id===a3&&M.rides[1].id===a2&&M.rides.every(r=>r.p&&!/@/.test(JSON.stringify(r))),'Monat Dezember: neueste zuerst (9. vor 1.), Pilot als Anzeigename, keine Adressen');
+ x=await ag('?month=2026-12&ty=gas',cD2);ok(JSON.parse(x.t).rides.map(r=>r.id).join()===a2,'Filter Ballonart: nur Gas');
+ const h=JSON.parse((await ag('?q=v',cD2)).t);ok(Array.isArray(h.hits),'Pilotsuche über den Namensindex');
+ {const pid=await T.pidOf(A.sha,'anna@example.org');await T.pidxPut(CACHE,A.sha,JSON.parse(store.get('u:anna@example.org')),true);x=JSON.parse((await ag('?pid='+pid,cD2)).t);ok(x.total===2&&x.rides[0].id===a3&&x.rides[1].id===a4,'Filter Pilot: Fahrtenbuch neueste zuerst ('+x.total+')')}
+ /* Seiten zu je 100: 230 Fahrten in einem Monat */
+ {for(let i=0;i<230;i++)await T.archAdd(CACHE,{id:'b'+i.toString(16).padStart(15,'0'),owner:'x@example.org',pilot:'P '+i,type:'hot',tStart:Date.UTC(2024,2,1+(i%28),6,i%60)},'p');
+  const p1=JSON.parse((await ag('?month=2024-03',cD2)).t),p2=JSON.parse((await ag('?month=2024-03&cursor='+p1.next,cD2)).t),p3=JSON.parse((await ag('?month=2024-03&cursor='+p2.next,cD2)).t),all=p1.rides.concat(p2.rides,p3.rides);
+  ok(p1.rides.length===100&&p2.rides.length===100&&p3.rides.length===30&&p3.next===null&&p1.total===230&&new Set(all.map(r=>r.id)).size===230&&all.every((r,i)=>!i||all[i-1].t>=r.t),'Seiten: 100 + 100 + 30, lückenlos, absteigend sortiert')}
+ /* Index nach Wieder-Öffnen, Löschen, Konto-Löschen */
+ await pT({action:'reopen',id:a2},cT2);ok(!JSON.parse(store.get('tidx:day:2026-12-01')||'[]').some(x=>x.id===a2),'wieder geöffnet: aus dem Archiv-Index');await pT({action:'end',id:a2},cT2);ok(JSON.parse(store.get('tidx:day:2026-12-01')).some(x=>x.id===a2),'wieder beendet: wieder im Index (einmal)');
+ await pT({action:'del',id:a1},cT2);ok(!store.has('tidx:day:2026-11-03')||!JSON.parse(store.get('tidx:day:2026-11-03')).some(x=>x.id===a1),'gelöscht: aus dem Index');
+ {const z=await pT({action:'del',id:a2,why:'Datenschutz-Anfrage'},cD2),lg=[...store.keys()].filter(k=>k.startsWith('log:david@strasmann.eu')).map(k=>store.get(k)).join();ok(z.j.ok&&!store.has('trk:'+a2)&&/Admin: fremde Fahrt gelöscht/.test(lg)&&/Datenschutz-Anfrage/.test(lg),'Betreiber löscht fremde Fahrt nur mit Grund, protokolliert')}
+ await A.wipeUser(envA,'anna@example.org');ok(!store.has('trk:'+a3)&&!JSON.parse(store.get('tidx:day:2026-12-09')||'[]').some(x=>x.id===a3)&&!JSON.parse(store.get('tidx:days')||'{}')['2025-06-20'],'Konto gelöscht: Fahrten und Archiv-Einträge weg, Tageszähler bereinigt');
+ /* Fahrtenbuch voll (500): älteste läuft nach 30 Tagen ab, Hinweis */
+ {const ids=[];for(let i=0;i<500;i++)ids.push('c'+i.toString(16).padStart(15,'0'));const old={id:ids[0],owner:'thomas@example.org',status:'ended',arch:true,title:'Älteste',t0:Date.UTC(2020,0,1),tStart:Date.UTC(2020,0,1),created:Date.UTC(2020,0,1),landed:{t:Date.UTC(2020,0,1,2)}};
+  await CACHE.put('trk:'+ids[0],JSON.stringify(old));await T.archAdd(CACHE,old,'p');await CACHE.put('tidx:book:thomas@example.org',JSON.stringify(ids));
+  const n5=await mk(cT2,'Nummer 501',Date.UTC(2026,11,10,7)),o=JSON.parse(store.get('trk:'+ids[0])),nr=JSON.parse(store.get('trk:'+n5)),bk=JSON.parse(store.get('tidx:book:thomas@example.org'));
+  ok(!o.arch&&ttl.get('trk:'+ids[0])<=31*86400&&/Fahrtenbuch voll \(500/.test(o.note)&&/läuft in 30 Tagen ab/.test(nr.note)&&bk.length===500&&!bk.includes(ids[0])&&bk.includes(n5)&&!JSON.parse(store.get('tidx:day:2020-01-01')||'[]').length,'Fahrtenbuch voll (500): die älteste läuft in 30 Tagen ab, mit Hinweis an beiden Fahrten')}
+}
 console.log(bad?bad+' FEHLER':'alle '+n+' Tracking-Tests bestanden');process.exit(bad?1:0);

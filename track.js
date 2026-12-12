@@ -174,12 +174,17 @@ const rideId=()=>{const m=/[#&]ride=([a-f0-9]{16})/.exec(location.hash);return m
 /* Ansichts-Link: #v=<Fahrt>.<Schlüssel> – ohne Konto, nur diese Fahrt, nur lesend */
 const viewKey=()=>{const m=/[#&]v=([a-f0-9]{16}\.[a-f0-9]{40})/.exec(location.hash);return m?m[1]:null};
 const lamp=l=>'<span class="tk-l l'+l+'"></span>';
-const NOTE='<details class="tk-foot"><summary>Wer sieht meine Position?</summary><p>Alle Konten, die der Betreiber für «Fahrt verfolgen» freigeschaltet hat, und alle mit dem Ansichts-Link des Piloten (nur diese Fahrt, nur lesend). Beendete Fahrten liegen im Fahrtenbuch des Piloten; er kann sie löschen und den Link widerrufen. Nicht beendete Fahrten werden 30 Tage nach der Landung gelöscht. Beim Löschen der Fahrt oder des Kontos geht alles weg; der Lerneintrag bleibt nur als anonyme Vergleichswerte.</p></details>';
+const NOTE='<div class="tk-foot"><h2>Datenschutz</h2>'+[
+  ['Wer sieht mit?','Alle Konten, die der Betreiber für «Fahrt verfolgen» freigeschaltet hat, sehen laufende und beendete Fahrten mit allen Daten. Der Betreiber kann zur Betreuung des Dienstes Fahrten einsehen.'],
+  ['Ansichts-Link','Wer vom Piloten den Link bekommt, sieht nur diese eine Fahrt – ohne Konto, nur lesend. Der Pilot kann ihn jederzeit widerrufen (Fenster › Mehr).'],
+  ['Wie lange wird gespeichert?','Beendete Fahrten bleiben dauerhaft im Fahrtenbuch, mit allen Punkten in voller Auflösung (höchstens 500 je Konto; ist es voll, läuft die älteste nach 30 Tagen ab, mit Hinweis). Nicht beendete Fahrten werden 30 Tage nach der Landung gelöscht.'],
+  ['Löschen','Jede eigene Fahrt kannst du jederzeit löschen (Fenster › Mehr › Löschen); beim Löschen des Kontos gehen alle Fahrten mit. Der Lerneintrag für das Strasi-Modell bleibt nur als anonyme Vergleichswerte.']
+].map(x=>'<details><summary>'+x[0]+'</summary><p>'+x[1]+'</p></details>').join('')+'</div>';
 const MCOL={icon_seamless:'#e67e22',ecmwf_ifs025:'#8e44ad',gfs_seamless:'#2e8b57',strasi:'#c2185b'};
 
 /* ----- Übersicht: eine Zeile je Fahrt mit den ersten Fakten; Tipp öffnet das Fenster ----- */
 async function list(){if(S.lpoll)return;await loadList();S.lpoll=setInterval(loadList,15000);S.ltick=setInterval(drawCount,1000)}
-async function loadList(){let j;try{j=await api('/api/track')}catch(e){return}if(!S.favLoaded)await favLoad();if(!j.rides){msg(why(j));return}S.rides=j.rides;msg('');drawList()}
+async function loadList(){let j;try{j=await api('/api/track')}catch(e){return}if(!S.favLoaded)await favLoad();if(!j.rides){msg(why(j));return}S.rides=j.rides;if(j.admin&&!S.extLd){S.extLd=1;const sc=document.createElement('script');sc.src='track-admin.js';sc.onload=()=>{try{root.BWTKA&&root.BWTKA(I)}catch(e){}};document.head.appendChild(sc)}msg('');drawList()}
 /* Status einer Zeile: gross und sofort erkennbar – LIVE (rot, pulsierend), Signal alt (gelb), gelandet, beendet, geplant */
 function stPill(r,now){const g=BWTK.group(r,now),fx=BWTK.fixState(r.last,now);
   if(r.status==='live')return'<span class="tk-st st-live'+(fx.lv?' old':'')+'"><i class="tk-dot"></i>LIVE</span>';
@@ -198,7 +203,7 @@ function drawList(){const now=Date.now(),R0=BWTK.orderRides(S.rides),G={plan:[],
     return'<section class="tk-sec s-'+k+'"><h2>'+(k==='live'&&L.length?'<i class="tk-dot"></i>':'')+t+' <span class="tk-n">'+L.length+'</span></h2>'+
       (L.length?L.slice(0,lim).map(row).join('')+(L.length>lim?'<button type="button" class="sec tk-more" data-more="'+k+'">Alle '+L.length+' zeigen</button>':''):
         '<div class="tk-empty"><span class="tk-esym">'+MapSym('hot','#8a94a3',44)+'</span><p><b>Gerade ist niemand in der Luft.</b><br>Wer startet, erscheint hier sofort.</p><a class="tk-go" href="/#live"'+(emb?' target="_top"':'')+'>Live starten</a></div>')+'</section>'};
-  app.innerHTML='<h1 class="tk-h1">Fahrt verfolgen</h1>'+SECT.map(x=>sec(x[0],x[1])).join('')+favHtml()+NOTE;
+  app.innerHTML='<h1 class="tk-h1">Fahrt verfolgen</h1>'+SECT.map(x=>sec(x[0],x[1])).join('')+favHtml()+'<div id="tk-x1"></div>'+NOTE;if(S.ext&&S.ext.list)S.ext.list();
   {const f=$('#tk-fq');if(f){f.value=fqv;if(foc){f.focus();try{f.setSelectionRange(fqv.length,fqv.length)}catch(e){}}if(S.hits)hitsDraw()}}}
 app.addEventListener('click',e=>{const m=e.target.closest&&e.target.closest('[data-more]');if(m){S.more=S.more||{};S.more[m.dataset.more]=true;drawList()}});
 function drawCount(){const now=Date.now();document.querySelectorAll('[data-cd]').forEach(el=>{el.textContent=BWTK.countdown(+el.dataset.cd,now)});document.querySelectorAll('[data-ago]').forEach(el=>{el.textContent=BWTK.ago(now-+el.dataset.ago)})}
@@ -241,8 +246,8 @@ const planPath=()=>{const r=S.ride;return r.plan&&r.plan.length>1?r.plan:S.ana&&
 function drawRide(){const r=S.ride,V=!!r.view,gas=r.type==='gas';
   const own=r.mine?'<div class="tk-own"><div class="tk-ob">'+(r.status==='live'?'<button type="button" class="sec" data-x="land">Landung melden</button>':'')+(r.status!=='ended'?'<button type="button" class="sec" data-x="end">Fahrt beenden</button>':'<button type="button" class="sec" data-x="reopen">Wieder öffnen</button>')+
       (r.status!=='ended'?'<button type="button" class="tk-lk" data-x="share" title="Ansichts-Link: diese Fahrt ohne Konto ansehen, nur lesend">🔗 Link teilen</button>':'')+'</div>'+
-      '<details class="tk-adv"><summary>Mehr</summary><div class="tk-ob">'+(r.viewLink?'<button type="button" class="sec" data-x="unview" title="Link sofort sperren">Link widerrufen</button>':'')+'<button type="button" class="sec" data-x="arch" title="Archiv: ohne Ablauf aufbewahren">'+(r.arch?'Aus dem Archiv':'Ins Archiv')+'</button><button type="button" class="sec" data-x="del">Löschen</button>'+(r.status!=='ended'?'<button type="button" class="sec" data-x="token" title="Für ein anderes Gerät statt des Handys">Geräte-Token</button>':'')+'</div>'+
-      (r.status!=='ended'?'<p class="note">Fremdgerät: <code>'+esc(location.origin)+'/api/track/ingest</code> · <code>Authorization: Bearer &lt;Token&gt;</code></p>':'')+'<div id="tk-tok"></div></details><div id="tk-vl"></div></div>':'';
+      '<details class="tk-adv"><summary>Mehr</summary><div class="tk-ob">'+(r.viewLink?'<button type="button" class="sec" data-x="unview" title="Link sofort sperren">Link widerrufen</button>':'')+''+(r.status!=='ended'?'<button type="button" class="sec" data-x="arch" title="Archiv: ohne Ablauf aufbewahren">'+(r.arch?'Aus dem Archiv':'Ins Archiv')+'</button>':'')+'<button type="button" class="sec" data-x="del">Löschen</button>'+(r.status!=='ended'?'<button type="button" class="sec" data-x="token" title="Für ein anderes Gerät statt des Handys">Geräte-Token</button>':'')+'</div>'+
+      (r.status!=='ended'?'<p class="note">Fremdgerät: <code>'+esc(location.origin)+'/api/track/ingest</code> · <code>Authorization: Bearer &lt;Token&gt;</code></p>':'')+'<div id="tk-tok"></div></details><div id="tk-vl"></div></div>':!V&&S.ext&&S.ext.bar?S.ext.bar(r):'';
   box().innerHTML='<div id="tk-live" class="tk-'+(gas?'gas':'hot')+'"><div class="tk-hd"><span class="tk-sym">'+MapSym(r.type,r.col,40)+'</span><div class="tk-hm"><div class="tk-rh"><b class="tk-pi" style="color:'+(r.col||'#008bd2')+'">'+esc(r.pilot||'Pilot')+'</b><span id="tk-st">'+stPill(r,Date.now())+'</span>'+star(r)+'</div>'+
       '<div class="tk-sub">'+[r.title,r.site&&r.site!==r.title?r.site:'',TYW[r.type],r.tStart?'Start '+fDT(r.tStart):'geplant '+fDT(r.t0)].filter(Boolean).map(esc).join(' · ')+(V?' · <i>Ansicht über den Link des Piloten</i>':'')+'</div></div></div>'+
     own+'<div id="tk-fix" class="tk-fix"></div>'+
@@ -255,7 +260,7 @@ function drawRide(){const r=S.ride,V=!!r.view,gas=r.type==='gas';
 function drawStatus(extra){const el=$('#tk-fix');if(!el||!S.ride)return;const r=S.ride,l=S.pts[S.pts.length-1]||r.last,fx=BWTK.fixState(l,Date.now());
   const st=$('#tk-st');if(st)st.innerHTML=stPill(Object.assign({},r,{last:l}),Date.now());
   el.className='tk-fix l'+(r.status==='ended'||r.status==='landed'?0:fx.lv);
-  el.innerHTML=lamp(r.status==='ended'||r.status==='landed'?0:fx.lv)+(r.status==='plan'?'Noch keine Position'+(r.t0>Date.now()?' · Start '+BWTK.countdown(r.t0,Date.now()):''):r.status==='ended'?'Fahrt beendet'+(r.ended?' '+fDT(r.ended):''):fx.txt)+(r.landed?' · Landung '+(r.landed.how==='auto'?'erkannt':r.landed.how==='manuell'?'gemeldet':r.landed.how==='gerät'?'vom Gerät gemeldet':'')+' '+clk(r.landed.t):'')+(r.hops?' · '+r.hops+' Zwischenlandung(en)':'')+(extra?' · '+esc(extra):'')}
+  el.innerHTML=lamp(r.status==='ended'||r.status==='landed'?0:fx.lv)+(r.status==='plan'?'Noch keine Position'+(r.t0>Date.now()?' · Start '+BWTK.countdown(r.t0,Date.now()):''):r.status==='ended'?'Fahrt beendet'+(r.ended?' '+fDT(r.ended):''):fx.txt)+(r.landed?' · Landung '+(r.landed.how==='auto'?'erkannt':r.landed.how==='manuell'?'gemeldet':r.landed.how==='gerät'?'vom Gerät gemeldet':'')+' '+clk(r.landed.t):'')+(r.hops?' · '+r.hops+' Zwischenlandung(en)':'')+(r.mine&&r.note?'<br><small>'+esc(r.note)+'</small>':'')+(extra?' · '+esc(extra):'')}
 function drawTiles(){const el=$('#tk-tiles');if(!el)return;el.innerHTML=BWTK.tilesOf(S.ride.type,S.pts,S.ride).filter(t=>t.h!=='Fahrt').map(t=>'<div class="tk-t"><h3>'+t.h+'</h3>'+t.r.map(x=>'<div><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('')+'</div>').join('')}
 const tile=(h,rows)=>'<div class="tk-t"><h3>'+h+'</h3>'+rows.map(x=>'<div><small>'+x[0]+'</small><b>'+x[1]+'</b></div>').join('')+'</div>';
 function drawFacts(){const n=$('#tk-nums');if(n)n.innerHTML=BWTK.coreNums(S.ride.type,S.pts,S.ride).map(x=>'<span><small>'+x[0]+'</small><b>'+esc(x[1])+'</b>'+(x[2]?'<em>'+esc(x[2])+'</em>':'')+'</span>').join('');
@@ -319,5 +324,6 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
     S.tok='';S.vl='';S.ride=Object.assign(j.ride,{plan:j.ride.plan||r.plan});drawRide();msg('Gespeichert.','ok')}catch(_){}});
 /* Liste immer (auch bei genau einer Live-Fahrt); #ride=<id> öffnet zusätzlich das Fenster dieser Fahrt (Push-Tipp, Lesezeichen) */
 function route(){msg('');S.vk=viewKey();if(S.vk){open(S.vk.split('.')[0]);return}list();const id=rideId();if(id){if(id!==S.rid||!DLG||DLG.hidden)open(id)}else{dlgHide();S.rid=null;S.fromList=false}}
+const I={S,api,msg,why,esc,$,app,clk,ago,nf,p2,dlgClose,loadList,drawList,drawRide};
 window.addEventListener('hashchange',route);route();
 })();
