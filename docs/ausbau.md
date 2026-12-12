@@ -79,3 +79,6 @@ Gemeinsam für alle: Abrufe bündeln (gleicher Ort und Lauf = ein Abruf, Server-
 
 ### Tests
 `test/t_mina.mjs` (26 Prüfungen) mit **nachgestelltem Modell**: fehlende Bindung, Paket/Reiter, Kontingent je Konto und gesamt, Werkzeugprüfung, erfundene Zahl, Einschleusung über Platznamen, keine persönlichen Daten ans Modell, Gespräch nicht gespeichert, Browser: Knopf, Änderung + Rückgängig, Kennzeichnung. **Das echte Modell war in der Arbeitsumgebung nicht erreichbar und ist nicht getestet.**
+
+
+**Stand 12.12.2026, abends:** Mina ist abgeschaltet (Entscheid David: Sprachqualität des Gratis-Modells ungenügend). Hauptschalter: Umgebungsvariable `MINA=on` in Cloudflare; ohne sie antwortet `/api/mina` «nicht eingerichtet» und die App zeigt keinen Knopf. Code, Bilder und Bindung `AI` bleiben.

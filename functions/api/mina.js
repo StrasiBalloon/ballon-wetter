@@ -13,7 +13,8 @@ const minaOk = plan => !!(PLAN_CFG[plan] && PLAN_CFG[plan].mina);
 const PROVIDERS = {
   'workers-ai': { ready: env => !!(env.AI && typeof env.AI.run === 'function'), run: (env, msgs, tools) => env.AI.run(env.MINA_MODEL || MODEL_DEFAULT, { messages: msgs, tools: tools.length ? tools : undefined, max_tokens: LIM.maxTokens, temperature: 0.2 }) }
 };
-const prov = env => PROVIDERS[env.MINA_PROVIDER || 'workers-ai'];
+/* Hauptschalter: Mina ist AUS, solange die Variable MINA nicht «on» ist (Entscheid David 12.12.2026: vorerst abgeschaltet) */
+const prov = env => env.MINA === 'on' ? PROVIDERS[env.MINA_PROVIDER || 'workers-ai'] : null;
 export async function onRequestGet({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
   const p = prov(env), plan = planOf(env, s.u, s.email);
