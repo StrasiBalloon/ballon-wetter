@@ -53,8 +53,6 @@ const loop = (name, label, l, w, h) => `<figure class="loop"><img src="/landing/
     ['Tragkraft', 'Wie viel dein Ballon bei Temperatur und Höhe trägt – mit Personen, Flaschen und Ausrüstung.'],
     ['Nachrechnen', 'Deine echte Spur gegen die damalige Prognose aller Modelle – daraus lernt das Strasi-Modell.']];
   const VISION = [['done', 'M4 12l5 5 11-11', 'Fahrtplanung und Live', 'Wetter, Trajektorien, Tragkraft und Live-Verfolgung – heute verfügbar.'],
-    ['', 'M8 7a4 4 0 118 0 4 4 0 01-8 0M4 21c0-4 4-6 8-6s8 2 8 6', 'Passagierverwaltung', 'Passagiere, Gewichte und Kontaktangaben an einem Ort.'],
-    ['', 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4', 'Terminierung und Buchung', 'Fahrtermine planen und Plätze vergeben.'],
     ['', 'M14 7l3-3 3 3-3 3M4 20l9-9M15 13l-2 2', 'Wartung und Instandhaltung', 'Ballone, Hüllen, Körbe, Brenner und Flaschen mit ihren Prüffristen.'],
     ['', 'M7 10a3 3 0 110-6 3 3 0 010 6M17 10a3 3 0 110-6 3 3 0 010 6M2 20c0-3 2-5 5-5s5 2 5 5M12 20c0-3 2-5 5-5s5 2 5 5', 'Mit Crew und Pilotenfreunden planen', 'Die Fahrt gemeinsam mit der eigenen Crew und den Pilotenfreunden im Netzwerk planen.'],
     ['', 'M4 5h16v14H4zM8 15l3-3 2 2 3-4 3 5', 'Erinnerungsseite für Passagiere', 'Fahrtdokumentation mit Bildern und Videos – eine eigene Seite je Fahrt.'],
