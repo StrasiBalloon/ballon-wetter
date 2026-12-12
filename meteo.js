@@ -46,7 +46,7 @@ function gram(S,ev,th,selH){
   return s+'</svg></div>'}
 function region(){const el=$('#r-meteo');if(!el)return;const ST=W.ST,Q=W.Q;if(!ST.surf){el.innerHTML='';return}
   const S=W.S1(Q.site);if(!S){el.innerHTML='';return}const ev=B.evalWin(S,Q.day||0,Q.win,W.SET.th);if(!ev){el.innerHTML='';return}
-  const g=gram(S,ev,W.SET.th,Q.hour);el.innerHTML=g?'<div class="card"><h2>Tagesverlauf · '+esc(S.n)+' · '+esc(W.fDay(ev.start))+'</h2>'+g+'<div class="note">Grün/gelb/rot = deine Grenzwerte für den Bodenwind. Pfeil = wohin der Wind weht. Stunde antippen = Startzeit für die Trajektorien.</div></div>':''}
+  const g=gram(S,ev,W.SET.th,Q.hour);el.innerHTML=g?'<div class="card"><h2>Tagesverlauf · '+esc(S.n)+' · '+esc(W.fDay(ev.start))+'</h2>'+g+(window.IB?IB('Grün/gelb/rot = deine Grenzwerte für den Bodenwind. Pfeil = wohin der Wind weht. Stunde antippen = Startzeit für die Trajektorien.'):'')+'</div>':''}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-mgh]');if(!b)return;W.Q.hour=+b.dataset.mgh;W.renderRegion()});
 window.BWM={gram,region};
 })();

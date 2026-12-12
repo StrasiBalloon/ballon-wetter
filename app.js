@@ -127,6 +127,7 @@ initSites(null);
 /* sobald das Konto bekannt ist: neues Gerät → Vorlage (Team/Admin) oder leer; danach Region neu */
 (function waitMe(n){const K=window.BWK,me=K&&K.me&&K.me();if(me&&me.login){if(initSites(me)&&ST){ST.surf=null;try{loadRegion()}catch(e){}}setTimeout(()=>setupOffer(me),2500);return}if((n||0)<60)setTimeout(()=>waitMe((n||0)+1),250)})();
 /* Einrichtung anbieten: neues Konto (noch kein Startplatz, kein Ballon) → kurzer Dialog, höchstens einmal am Tag; bestehendes Konto → einmal ein Hinweis. Nie Zwang. */
+window.IB=h=>'<details class="ib"><summary aria-label="Info" title="Info">i</summary><div class="note">'+h+'</div></details>';
 function setupOffer(me){if(!me||me.verify||SET.setup&&(SET.setup.done||SET.setup.skipped||SET.setup.hinted))return;if(document.querySelector('#ein-ask,#ein-hint'))return;if(document.querySelector('#upask,.tour-ov')){setupOffer.n=(setupOffer.n||0)+1;if(setupOffer.n<60)setTimeout(()=>setupOffer(me),5000);return}
   const neu=Array.isArray(SET.sites)&&!SET.sites.length&&!((SET.hot&&SET.hot.custom)||[]).length&&SET.fleetTpl==='none',today=new Date().toISOString().slice(0,10);
   if(neu){if(SET.setup&&SET.setup.later===today)return;const ov=document.createElement('div');ov.id='ein-ask';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(10,20,30,.45);display:flex;align-items:center;justify-content:center;padding:14px';
@@ -556,7 +557,7 @@ async function loadMB(g,force){
 function mbPanel(c){
   const m=c.fd&&c.fd.m.mb,has=!!SET.mbKey;
   if(ST.proxy)return'';
-  return'<details '+(ST.open.mb?'open':'')+' data-open="mb" style="margin-top:8px"><summary>meteoblue als fünftes Modell'+(has?(m&&!m.err?' – aktiv':m?' – '+esc(m.err):''):' – API-Schlüssel eintragen')+'</summary>'+
+  return'<details '+(ST.open.mb?'open':'')+' data-open="mb" style="margin-top:8px"><summary>meteoblue'+(has?(m&&!m.err?' – aktiv':m?' – '+esc(m.err):''):' – Schlüssel eintragen')+'</summary>'+
     '<div class="row" style="margin:6px 0"><label>API-Schlüssel <input id="mbkey" type="password" autocomplete="off" style="width:170px" placeholder="'+(has?'gespeichert (••••)':'meteoblue API-Key')+'"></label>'+
     '<label>Modell <select id="mbdom">'+[['NEMS4','NEMS4 (wie Webseite)'],['','meteoblue-Standard'],['ICOND2','ICON-D2']].map(o=>'<option value="'+o[0]+'"'+((SET.mbDomain==null?'NEMS4':SET.mbDomain)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+
     '<label>Windfeld <select id="mbgrid"><option value="1"'+(SET.mbGrid===3?'':' selected')+'>1 Punkt (1 Abruf)</option><option value="3"'+(SET.mbGrid===3?' selected':'')+'>3×3 Punkte (9 Abrufe)</option></select></label>'+
@@ -724,7 +725,7 @@ async function runStrasi(){
 }
 function renderStrasi(){
   const el=$('#r-strasi');if(!el)return;const S0=siteOf(Q.site),X=S0&&ST.strasi[S0.id],f=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0);
-  let h='<details class="card" data-open="strasi"'+(ST.open.strasi?' open':'')+'><summary>Strasi-Modell · '+(S0?esc(S0.n.split(' (')[0]):'')+' – an Stationen korrigierte Bodenprognose</summary>';
+  let h='<details class="card" data-open="strasi"'+(ST.open.strasi?' open':'')+'><summary>Strasi-Modell · '+(S0?esc(S0.n.split(' (')[0]):'')+'</summary>';
   if(!X||X.err||X.msg){h+=(X&&X.err?'<div class="box l1">Nicht berechnet: '+esc(X.err)+'</div>':'')+(X&&X.msg?(window.BWNET&&window.BWNET.flight?window.BWNET.flight(X.msg,'std'):''):'<div class="note">Bodenprognose aus 4 Modellen, korrigiert an den Stationen der letzten 3 Tage.</div><div class="row" style="margin-top:6px"><button id="strasirun">Jetzt rechnen</button></div>');el.innerHTML=h+'</details>';return}
   const on=SET.useStrasi!==false,Sc=S1(S0.id),Sr=Sc&&(Sc._raw||Sc),th=SET.th;
   h+='<div class="row" style="margin-bottom:6px"><label><input type="checkbox" id="strasiuse"'+(on?' checked':'')+'> In Ampel, Fenstern und Tabellen für diesen Startplatz verwenden</label><button id="strasirun">Neu rechnen</button><span class="note">gerechnet '+fHM(X.at)+' · '+X.nSt+' Stationen</span></div>';
@@ -816,7 +817,7 @@ function renderHead(){
       h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"><span><b>'+(w==='am'?'Morgen':'Abend')+' '+p2(e.hrs[0])+'–'+p2(e.hrs[e.hrs.length-1]+1)+'</b><small>'+Math.round(e.wind)+' / '+Math.round(e.gust)+' km/h aus '+B.rose(e.dir)+' · '+e.precip.toFixed(1)+' mm'+(e.vis!=null?' · Sicht '+(e.vis/1000).toFixed(0)+' km':'')+' · tiefe Wolken '+Math.round(e.cl||0)+'%'+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd)+' '+Math.round(e.drift.sp)+' km/h':'')+'</small>'+(e.why.length?'<small>'+esc(e.why.join(', '))+'</small>':'')+'</span>'+lamp(e.lv,e.past)+'</button>'}
     h+='</div>';
   }
-  h+='</div><div class="note" style="margin-top:6px">Fenster antippen für Details'+(S.mtn?' · Bergstart: sicherer Sektor '+esc(S.mtn.ok||'')+(S.hzErr?' (Geländedaten fehlen)':''):'')+'.</div>'+(S.mtn&&S.mtn.risk?'<div class="note"><b>Gefahrenrichtungen '+esc(S.n)+':</b> '+esc(S.mtn.risk)+(S.mtn.chk&&!(SET.mtn&&SET.mtn[S.id])?' · Sektor ist ein Vorschlag – bitte unter „Grenzwerte & Einstellungen“ prüfen.':'')+'</div>':'')+'</div>';
+  h+='</div>'+(S.mtn?'<div class="note" style="margin-top:6px">Bergstart: sicherer Sektor '+esc(S.mtn.ok||'')+(S.hzErr?' (Geländedaten fehlen)':'')+'</div>':'')+(S.mtn&&S.mtn.risk?'<div class="note"><b>Gefahrenrichtungen '+esc(S.n)+':</b> '+esc(S.mtn.risk)+(S.mtn.chk&&!(SET.mtn&&SET.mtn[S.id])?' · Sektor ist ein Vorschlag – bitte unter „Grenzwerte & Einstellungen“ prüfen.':'')+'</div>':'')+'</div>';
   try{const X=liftFor('region'),R=X.R;if(X.WX){const c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
     h+='<div class="box l'+c+' liftline"><b>Tragkraft</b> ('+esc(R.b.id)+', '+(1+R.pax.length)+' Pers., Wetter '+esc(X.WX.wx.n)+' '+fDH(X.WX.wx.t)+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg · <a href="#lift">Tragkraft</a></div>'}}catch(e){}
   el.innerHTML=h;
@@ -845,7 +846,7 @@ function renderTraj(){
   /* Urteil zuerst */
   /* Urteil des Modellvergleichs steht im Knopf neben der Auswahl (Go / mit Einschränkungen) – kein eigener Hinweiskasten */
   if(cmpV){}
-  else if(c.fd&&c.fd.busy)h+='<div class="box">Lade Windfelder der vier Modelle (ICON-D2, ICON-EU, ECMWF, GFS) …</div>';
+  else if(c.fd&&c.fd.busy)h+='<div class="box">Lade Windfelder …</div>';
   else if(avail.length===1)h+='<div class="box l1">Für diesen Zeitpunkt liefert nur '+avail[0].n+' Höhenwinde – kein Modellvergleich möglich.</div>';
   else h+='<div class="box l1">Kein räumliches Windfeld für diesen Zeitpunkt (ICON-D2 reicht 48 h, ICON-EU ca. 5 Tage, ECMWF und GFS 7 Tage)'+(wind?' – Trajektorie nur mit dem Punktwind am Startplatz gerechnet.':'.')+(c.fd?' '+esc(Object.values(c.fd.m).filter(x=>x&&x.err).map(x=>x.err)[0]||''):'')+'</div>';
   h+='<div class="row" style="margin-bottom:8px"><label>Startzeit <select data-q="hour" data-num="1">'+c.hours.map(x=>'<option value="'+x+'"'+(x===Q.hour?' selected':'')+'>'+p2(x)+':00</option>').join('')+'</select></label>'+
@@ -924,8 +925,7 @@ function airTable(o){/* o: cols[{l,t,sel,night}], rows[{l,z}], wind(z,t)->[u,v],
       return'<td class="'+(c.sel?'selc ':'')+(c.night?'night ':'')+(fz!=null&&fz>=r.z&&fz<zUp?'frz':'')+'" style="background:rgba(var(--cloud),'+(cc/100*0.85).toFixed(2)+')" title="'+Math.round(sp)+' km/h aus '+B.rose(h+180)+' (zieht nach '+B.rose(h)+'), Wolken '+Math.round(cc)+'%">'+arrow(w[0],w[1],spCol(sp))+' '+Math.round(sp)+(cc>=10?'<div class="cc">'+Math.round(cc)+'%</div>':'')+'</td>'}).join('')+'</tr>'});
   let mw='';try{mw=mwCells(o)}catch(e){}
   s+=mw;
-  return s+'</table></div><div class="note">Pfeil = Fahrtrichtung, Zahl = km/h, grau = Wolken, blau = Nullgrad.'+
-    (mw?' Mittelwind nur bei gleichmässigem Wind über 500 m.':'')+'</div>';
+  return s+'</table></div>'+IB('Pfeil = Fahrtrichtung, Zahl = km/h, grau = Wolken, blau = Nullgrad.'+(mw?' Mittelwind nur bei gleichmässigem Wind über 500 m.':''));
 }
 function renderAir(){
   const c=ST.surf&&trajCtx();let h='';

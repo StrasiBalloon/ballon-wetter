@@ -80,7 +80,7 @@ const TC=new Map();let tOk=0,tFail=0;
 try{MD.base=localStorage.getItem('bwBase')||'topo';if(!TILE[MD.base])MD.base='topo'}catch(e){MD.base='topo'}if(typeof Image==='undefined')MD.base='vec';
 function tileImg(url){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:false,bad:false};TC.set(url,t);if(TC.size>(window.matchMedia&&matchMedia('(pointer:coarse)').matches?240:900)){const k0=TC.keys().next().value;TC.delete(k0)}
   t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;tOk++;MD.redraw()};
-  t.img.onerror=()=>{t.bad=true;tFail++;if(tFail>=8&&tOk===0&&MD.base!=='vec'){MD.base='vec';MD.tileErr='Kartenkacheln sind hier nicht erreichbar (z. B. in der Claude-Vorschau gesperrt) – Vektorkarte aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}};
+  t.img.onerror=()=>{t.bad=true;tFail++;if(tFail>=8&&tOk===0&&MD.base!=='vec'){MD.base='vec';MD.tileErr='Kartenkacheln nicht erreichbar – Vektorkarte aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}};
   t.img.src=url;return t}
 MD.setTiles=b=>{if(!TILE[b])return;MD.base=b;MD.tileErr='';tFail=0;try{localStorage.setItem('bwBase',b)}catch(e){}MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()};
 MD.TILE=TILE;
@@ -119,7 +119,7 @@ class VMap{
       lb.addEventListener('pointerdown',e=>e.stopPropagation());lb.onclick=e=>{e.preventDefault();e.stopPropagation();pn.hidden=!pn.hidden;lb.setAttribute('aria-expanded',pn.hidden?'false':'true');if(!pn.hidden)this._layUi()};
       pn.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;if(t.dataset.lk)MD.setLay(t.dataset.lk,t.checked);else if(t.dataset.lx!=null){const it=this._extra[+t.dataset.lx];if(it)try{it.set(t.checked)}catch(err){}}})}
     this.cv=host.querySelector('canvas');this.cx=this.cv.getContext('2d');this.stat=host.querySelector('.vm-stat');this.tip=host.querySelector('.vm-tip');this.pin=null;
-    this.bar=document.createElement('div');this.bar.className='vm-bar';this.bar.innerHTML='<button class="vm-more" hidden></button><span class="vm-info note">Karte: ziehen = verschieben · zoomen mit + / −, Doppelklick, Strg/⌘ + Mausrad (oder nach einem Klick in die Karte nur Mausrad) · Handy: zwei Finger · Maus über Station oder Fahrweg = Details · Klick = festhalten mit Link, sonst Höhe und Lufträume am Punkt</span>';
+    this.bar=document.createElement('div');this.bar.className='vm-bar';this.bar.innerHTML='<button class="vm-more" hidden></button><span class="vm-info note">Antippen: Gelände und Lufträume am Punkt</span>';
     host.after(this.bar);this.more=this.bar.querySelector('.vm-more');this.info=this.bar.querySelector('.vm-info');
     this.c={lat:46.6,lon:8.2};this.s=150;this.ov={lines:[],marks:[]};this.W=600;this.H=400;this._reliefKey='';this.fitB=null;
     MD.maps.add(this);this._bind();
