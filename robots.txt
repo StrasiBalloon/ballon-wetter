@@ -1,0 +1,27 @@
+# Balloon Manager: nur die Einstiegsseite darf indexiert werden; die App liegt hinter der Anmeldung.
+User-agent: *
+Allow: /$
+Allow: /de/
+Allow: /en/
+Allow: /fr/
+Allow: /landing/
+Allow: /impressum.html
+Allow: /datenschutz.html
+Allow: /agb.html
+Disallow: /
+
+# KI-Crawler: keine Inhalte zum Training
+User-agent: GPTBot
+Disallow: /
+User-agent: CCBot
+Disallow: /
+User-agent: Google-Extended
+Disallow: /
+User-agent: anthropic-ai
+Disallow: /
+User-agent: ClaudeBot
+Disallow: /
+User-agent: Bytespider
+Disallow: /
+
+Sitemap: https://www.balloonmanager.com/sitemap.xml
