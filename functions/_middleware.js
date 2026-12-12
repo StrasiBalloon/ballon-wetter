@@ -30,7 +30,7 @@ async function inner({ request, env, next }) {
   /* ohne Sitzung: Schnittstellen 401; die Startseite zeigt die Einstiegsseite in der Sprache des Browsers (/de/, /en/, /fr/), alles andere die Anmeldung */
   /* Programmteile der App nur mit Sitzung – ohne Sitzung wie ein unbekannter Pfad */
   if (APP.test(p) && !s) return notFound(env, url);
-  if (p === '/track-admin.js' && !(s && isAdmin(env, s.email))) return notFound(env, url);
+  if ((p === '/track-admin.js' || p === '/wxarch-admin.js') && !(s && isAdmin(env, s.email))) return notFound(env, url);
   if (!s) { if (p.startsWith('/api/')) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
     if (p === '/' || p === '/index.html') { const al = String(request.headers.get('accept-language') || '').toLowerCase(), m = /(?:^|,)\s*(de|en|fr)\b/.exec(al), lang = m ? m[1] : 'de'; return new Response(null, { status: 302, headers: { location: url.origin + '/' + lang + '/', 'cache-control': 'no-store', vary: 'Cookie, Accept-Language' } }) }
     return Response.redirect(url.origin + '/login.html', 302) }
