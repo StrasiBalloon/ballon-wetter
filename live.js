@@ -142,9 +142,9 @@ async function finish(id){ST.anaAt=0;ST.fin=1;await run(id,true)}
 /* ---------- Reiter «Live-Cockpit»: starten, steuern, eine Ansicht ---------- */
 function draw(){const el=$('#lv-main');if(!el)return;if(!ok()){el.innerHTML='<div class="card"><p>Kein Zugang.</p></div>';return}
   const L=C()&&C().LV,on=!!(L&&L.on);
-  const live=on?'<b>● Live: «'+esc(L.title)+'»</b>'+(L.sent?' · zuletzt angekommen '+clk(L.sent):'')+(L.q.length?' · '+L.q.length+' Punkt(e) warten':'')+(L.err?' · '+esc(L.err):''):'';
+  const st=on&&C().lvState?C().lvState():null,live=on?'<b>● Live: «'+esc(L.title)+'»</b>'+(st?' <span class="ck-lst '+st[0]+'">'+esc(st[1])+'</span>':''):'';
   let h='<div class="card lv-start">'+(on?'<div class="box l0">'+live+'</div><div class="row"><button type="button" id="lv-ck" class="pri">Cockpit öffnen</button><button type="button" id="lv-link">Link kopieren</button><button type="button" id="lv-end" class="sec">Fahrt beenden</button></div>'
-    :'<div class="row"><button type="button" id="lv-go" class="pri lv-go" title="Live-Fahrt starten: das Cockpit öffnet sich und sendet sofort"'+(ST.starting?' disabled':'')+'>'+(ST.starting?'Warte auf GPS …':'▶ Live starten')+'</button>'+
+    :'<div class="row"><button type="button" id="lv-go" class="pri lv-go" title="Live-Fahrt starten: das Cockpit öffnet sich und sendet sofort"'+(ST.starting?' disabled':'')+'>'+(ST.starting?'Warte auf GPS-Fix …':'▶ Live starten')+'</button>'+
       '<details class="lv-opt"><summary class="note">Name, Fahrtart, Startplatz</summary><div class="row"><label style="margin:0;flex:1;min-width:160px">Name<input type="text" id="lv-n" maxlength="120"></label><label style="margin:0">Fahrtart<select id="lv-k"><option value="hot">Heissluft</option><option value="weit">Weitfahrt</option><option value="alpen">Alpenüberquerung</option><option value="eco">Eco Flight</option><option value="gas">Gasballon</option></select></label><label style="margin:0;flex:1;min-width:160px">Startplatz<input type="text" id="lv-s" maxlength="80"></label></div></details></div>')+
     (ST.smsg?'<p class="note">'+esc(ST.smsg)+'</p>':'')+'</div>';
   const src='track.html?embed=1'+(on?'#ride='+L.ride:'');
@@ -152,9 +152,11 @@ function draw(){const el=$('#lv-main');if(!el)return;if(!ok()){el.innerHTML='<di
   const key=on+'|'+(L&&L.ride)+'|'+ST.starting+'|'+ST.smsg;if(el.dataset.k!==key){el.dataset.k=key;el.innerHTML=h;if(PU.j)pushDraw();else pushLoad()}
   else{const b=el.querySelector('.lv-start .box');if(b&&on)b.innerHTML=live}}
 function show(){draw()}
+/* Sendestatus im Reiter alle 5 s auffrischen («letzter Punkt vor … s»), nur solange der Reiter sichtbar ist und live gesendet wird */
+setInterval(()=>{const c=C(),L=c&&c.LV,sec=$('#t-live');if(L&&L.on&&sec&&!sec.hidden)draw()},5000);
 async function start(o){const c=C();if(!c||!c.liveStart||ST.starting)return{error:'Cockpit nicht geladen'};ST.starting=true;ST.smsg='';draw();const v=id=>{const e=$(id);return e?e.value:''};
   let j;try{j=await c.liveStart(Object.assign({title:v('#lv-n'),kind:v('#lv-k')||'hot',site:v('#lv-s'),open:true},o||{}))}catch(e){j={error:String(e&&e.message||e)}}
-  ST.starting=false;ST.smsg=j.ok?'«'+j.title+'» läuft – alle Freigeschalteten sehen die Fahrt jetzt.':j.error;draw();return j}
+  ST.starting=false;ST.smsg=j.ok?'«'+j.title+'» läuft. Für lückenlose Übertragung Seite offen und Bildschirm an lassen (iPhone: kein Hintergrund-GPS im Browser).':j.error;draw();return j}
 async function end(){const c=C();if(!c||!c.liveEnd||!confirm('Fahrt beenden? Danach nimmt sie keine Punkte mehr an.'))return;const j=await c.liveEnd();ST.smsg=j.ok?'Fahrt beendet.':j.error;draw()}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if(t.closest('#lv-go')){start();return}if(t.closest('#lv-end')){end();return}if(t.closest('#lv-ck')){const c=C();if(c&&c.open)c.open('');return}
