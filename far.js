@@ -644,7 +644,7 @@ function strasiBlend(X,flds,site,type,extra){const parts=[],mods=(X&&X.mods)||[]
   const ST0=window.Strasi,PR=(type&&ST0&&ST0.PRIOR_T&&ST0.PRIOR_T[type])||(ST0&&ST0.PRIOR);if(PR)parts.forEach(q=>{const f=+PR[q.id];if(f>0&&isFinite(f)){q.prior=f;q.share*=f}});
   if(extra)parts.forEach(q=>{const f=+extra[q.id];if(f>0&&isFinite(f)){q.live=f;q.share*=f}});
   const sw=parts.reduce((a,q)=>a+q.share,0);parts.forEach(q=>q.share/=sw);const F0=parts[0].F;
-  return{blend:parts,elev:site.elev,near:{lat:site.lat,lon:site.lon},bucket:window.Strasi&&window.Strasi.bucket,lats:F0.lats,lons:F0.lons,tv0:Math.min.apply(null,parts.map(q=>q.F.tv0)),tv1:Math.max.apply(null,parts.map(q=>q.F.tv1)),single:false}}
+  return{blend:parts,elev:site.elev,near:{lat:site.lat,lon:site.lon},bucket:window.Strasi&&window.Strasi.bucket,lats:F0.lats,lons:F0.lons,tv0:Math.min.apply(null,parts.map(q=>q.F.tv0)),tv1:Math.max.apply(null,parts.map(q=>q.F.tv1)),single:false,corrTwice:type==='gas'}}
 /* Strasi-Modell und Modellvergleich: läuft bei jeder Fahrt automatisch mit (Alpen, Weitfahrt, Eco Flight, Gasballon) */
 const ROBP={},SCOL='#c2185b';
 function robust(sel){const r=DET[sel];if(!r)return Promise.resolve();const k=sel+'|'+(r.key||'');if(ROBP[k]&&ROBP[k].r===r){const b=$('#rob-'+sel.slice(1));if(b&&r._rob&&!/robbars/.test(b.innerHTML))b.innerHTML=r._rob;return ROBP[k].p}const p=robust0(sel).catch(e=>{const b=$('#rob-'+sel.slice(1));if(b&&DET[sel]===r)b.innerHTML='<div class="box l1">Strasi-Modell und Modellvergleich nicht berechnet: '+esc(W.errText?W.errText(e):String(e))+' <button data-robust="'+sel+'">Nochmals</button></div>';delete ROBP[k]});ROBP[k]={r,p};return p}
