@@ -26,7 +26,7 @@ const T={
     {s:'#net',t:'Ladebalken',x:'Hier fährt ein Ballon, solange Daten geladen oder Fahrten gerechnet werden. Ist er am Ziel, ist alles da.'},
     {s:'#acct',t:'Dein Konto',x:'Über dein Icon erreichst du dein Profil (Sprache, Einheiten, Währung, Benachrichtigungen), «Hilfe & Tutorial», Meine Fahrten, Problem melden und Abmelden. «Fahrt verfolgen» findest du im Reiter Live-Cockpit.'},
     {s:'#lang',t:'Sprache',x:'Die App spricht Deutsch, Englisch und weitere Sprachen. «Auto» nimmt die Sprache deines Geräts.'},
-    {t:'Mina, KI-Co-Pilotin',x:'Ab «Aufwind» unten rechts: Mina beantwortet Fragen zur Rechnung des Reiters und ändert auf Wunsch Startzeit, Startplatz, Ballon, Personen oder Flaschen – jede Änderung mit «zurück». Sie rechnet nicht selbst; entscheiden tust du.'},
+    {mina:1,t:'Mina, KI-Co-Pilotin',x:'Ab «Aufwind» unten rechts: Mina beantwortet Fragen zur Rechnung des Reiters und ändert auf Wunsch Startzeit, Startplatz, Ballon, Personen oder Flaschen – jede Änderung mit «zurück». Sie rechnet nicht selbst; entscheiden tust du.'},
     {s:'[data-tab=setup]',t:'Zuerst: Einstellungen',x:'Lege einmal deine Grenzwerte fest (Wind, Böen, Sicht, Wolken) und deinen Ballon. Alle Ampeln in der App rechnen damit.'}],
   region:[
     {t:'Region – die Fahrt am Startplatz',x:'Hier planst du eine normale Fahrt: Startplatz wählen, Fenster am Morgen oder Abend prüfen, Trajektorien ansehen.'},
@@ -101,7 +101,7 @@ const cur=()=>{const s=[...document.querySelectorAll('main section[id^="t-"]')].
 const vis=el=>{if(!el)return false;const r=el.getBoundingClientRect();return r.width>2&&r.height>2};
 let st=null;
 function close(){if(!st)return;if(st.act){document.removeEventListener('click',st.act,true);document.removeEventListener('change',st.act,true)}st.ov.remove();st.box.remove();st.hl.remove();document.removeEventListener('keydown',st.key);window.removeEventListener('resize',st.pos);window.removeEventListener('scroll',st.pos,true);st=null}
-function start(name){close();const all=T[name]||T.app;const steps=name==='start'?all.slice():all.filter(x=>!x.s||vis($(x.s)));if(!steps.length)return;
+function start(name){close();const all=(T[name]||T.app).filter(x=>!x.mina||(window.BWMINA&&window.BWMINA.M&&window.BWMINA.M.on));/* Mina-Schritt nur, wenn Mina für dieses Konto an ist */const steps=name==='start'?all.slice():all.filter(x=>!x.s||vis($(x.s)));if(!steps.length)return;
   const o=LS.get();o[name]=1;LS.set(o);
   const ov=document.createElement('div');ov.className='tour-ov';const hl=document.createElement('div');hl.className='tour-hl';const box=document.createElement('div');box.className='tour-box';box.setAttribute('role','dialog');box.setAttribute('aria-live','polite');
   document.body.append(ov,hl,box);st={name,steps,i:0,ov,hl,box};

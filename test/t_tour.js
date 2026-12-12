@@ -12,7 +12,10 @@ for(const k in T)for(const st of T[k]){if(!st.s)continue;
 /* Reiter ohne Tour? */
 for(const m of fs.readFileSync(path.join(R,'index.html'),'utf8').matchAll(/<section id="t-([a-z]+)"/g))ok(!!T[m[1]],'Reiter «'+m[1]+'» hat keine Tour');
 /* Anleitung aktuell? */
-const h=fs.readFileSync(path.join(R,'hilfe.html'),'utf8');for(const k in T)for(const st of T[k])ok(h.includes(st.x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')),'Anleitung veraltet (node tools/hilfe.js): «'+st.t+'»');
+const h=fs.readFileSync(path.join(R,'hilfe.html'),'utf8'),MSHOW=/export const MINA_SHOW = true/.test(fs.readFileSync(path.join(R,'lib','plans.js'),'utf8'));
+for(const k in T)for(const st of T[k].filter(x=>!x.mina))ok(h.includes(st.x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')),'Anleitung veraltet (node tools/hilfe.js): «'+st.t+'»');
+for(const k in T)for(const st of T[k].filter(x=>x.mina))ok(h.includes(st.t)===MSHOW,'Mina in der Anleitung nur mit MINA_SHOW (lib/plans.js): '+(MSHOW?'gezeigt':'ausgeblendet'));
+ok(/x\.mina\|\|\(window\.BWMINA/.test(fs.readFileSync(path.join(R,'tour.js'),'utf8')),'Tour: Mina-Schritt nur, wenn Mina für das Konto an ist');
 /* «Annahmen & Grenzen» und «Log» sind keine Reiter mehr, sondern Abschnitte unter Einstellungen */
 {const ix=fs.readFileSync(path.join(R,'index.html'),'utf8');ok(!/data-tab="(annahmen|log)"/.test(ix)&&!/id="t-(annahmen|log)"/.test(ix)&&/<details class="card setx" id="annahmen">/.test(ix)&&/id="set-log" hidden/.test(ix),'Annahmen & Grenzen und Log stehen unter Einstellungen')}
 /* Schrittleisten: jedes Ziel (Selektor) gibt es in der App */

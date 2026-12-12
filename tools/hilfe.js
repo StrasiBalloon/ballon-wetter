@@ -9,7 +9,9 @@ const IMG={app:[['app','Kopfzeile mit Ladebalken, Reitern, Sprache und Benutzer-
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const order=['start','app','region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'];
 let toc='',body='';
-for(const k of order){const st=T[k];if(!st)continue;const intro=st.find(x=>!x.s)||{x:''},steps=st.filter(x=>x!==intro);
+/* Mina nur zeigen, wenn lib/plans.js sie bewirbt (MINA_SHOW) */
+const MINA_SHOW=/export const MINA_SHOW = true/.test(fs.readFileSync(path.join(R,'lib','plans.js'),'utf8'));
+for(const k of order){const st=(T[k]||[]).filter(x=>MINA_SHOW||!x.mina);if(!st.length)continue;const intro=st.find(x=>!x.s)||{x:''},steps=st.filter(x=>x!==intro);
   toc+='<a href="#'+k+'">'+NAME[k]+'</a>';
   body+='<section class="mod" id="'+k+'"><h2>'+esc(NAME[k])+'</h2><p class="lead">'+esc(intro.x)+'</p>'+(IMG[k]||[]).map(([f,c])=>'<figure><a href="hilfe/'+f+'.jpg" target="_blank" rel="noopener" title="Bild gross öffnen"><img src="hilfe/'+f+'.jpg" alt="'+esc(c)+'" loading="lazy"></a><figcaption>'+esc(c)+' · antippen für gross</figcaption></figure>').join('')+
     '<ol class="steps">'+steps.map(x=>'<li><b>'+esc(x.t.replace(/^\d+ · /,''))+'</b><span>'+esc(x.x)+'</span></li>').join('')+'</ol>'+
