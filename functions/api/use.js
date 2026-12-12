@@ -7,7 +7,7 @@ const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers:
 const num = (v, max) => { v = +v; return v > 0 && isFinite(v) ? Math.min(v, max) : 0 };
 const mon = d => d.toISOString().slice(0, 7);
 
-export async function onRequest({ request, env }) {
+export async function onRequest({ request, env, waitUntil }) {
   const who = (request.headers.get('cf-access-authenticated-user-email') || '').toLowerCase();
   if (!env.CACHE) return J({ error: true, reason: 'kein Speicher (KV CACHE) verbunden' }, 500);
   const now = new Date();
@@ -17,7 +17,8 @@ export async function onRequest({ request, env }) {
     const m = { om: num(b.om, 5000), w: Math.round(num(b.omw, 500000) * 10) / 10, mb: num(b.mb, 5000), x: num(b.x, 5000), h: num(b.hit, 50000), t: now.getTime() };
     if (!(m.om + m.mb + m.x + m.h)) return J({ ok: true });
     const key = 'use:' + mon(now) + ':' + who + ':' + now.getTime().toString(36) + Math.random().toString(36).slice(2, 6);
-    await env.CACHE.put(key, '1', { expirationTtl: 70 * 86400, metadata: m }).catch(() => {});
+    /* sofort antworten; das Schreiben läuft im Hintergrund (ein eigener kleiner Schlüssel je Meldung, keine Sperre) */
+    const w = env.CACHE.put(key, '1', { expirationTtl: 70 * 86400, metadata: m }).catch(() => {}); if (typeof waitUntil === 'function') waitUntil(w); else await w;
     return J({ ok: true });
   }
   const admins = String(env.ADMIN || 'david@strasmann.eu').toLowerCase().split(/[,;\s]+/).filter(Boolean);

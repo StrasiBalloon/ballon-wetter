@@ -20,7 +20,13 @@ window.addEventListener('error',e=>{lastErr=cut((e.message||'Fehler')+' @ '+Stri
 window.addEventListener('unhandledrejection',e=>{const r=e.reason;lastErr=cut((r&&(r.message||r.reason))||r,300);add('Fehler',lastErr)});
 /* fehlgeschlagene Abrufe: nur Server und Pfad, nie die Abfrage (dort können Schlüssel stehen) */
 const F0=window.fetch;window.fetch=function(u,o){const s=String(u&&u.url||u),m=(o&&o.method)||'GET';let nm=s;try{const x=new URL(s,location.href);nm=(x.origin===location.origin?'':x.hostname)+x.pathname;if(x.pathname==='/api/get'&&x.searchParams.get('url'))nm='/api/get → '+new URL(x.searchParams.get('url')).hostname}catch(_){}
-  const t0=Date.now();return F0.apply(this,arguments).then(r=>{if(!r.ok&&!/\/api\/(log|me|use)$/.test(nm))add('Abruf fehlgeschlagen',m+' '+nm+' → HTTP '+r.status+(r.headers&&r.headers.get('x-bw-sw')?' ('+r.headers.get('x-bw-sw')+')':''));else if(Date.now()-t0>15000)add('Abruf langsam',m+' '+nm+' '+Math.round((Date.now()-t0)/1000)+' s');return r},e=>{add('Abruf fehlgeschlagen',m+' '+nm+' → '+cut(e&&e.message,80));throw e})};
+  const t0=Date.now(),vis=document.visibilityState;return F0.apply(this,arguments).then(r=>{
+    /* erwartet, kein Fehler: E-Mail noch nicht bestätigt (die App wartet still) */
+    const exp=r.status===403&&r.headers&&r.headers.get('x-bm-code')==='verify';
+    if(!r.ok&&!exp&&!/\/api\/(log|me|use)$/.test(nm))add('Abruf fehlgeschlagen',m+' '+nm+' → HTTP '+r.status+(r.headers&&r.headers.get('x-bw-sw')?' ('+r.headers.get('x-bw-sw')+')':''));
+    /* «langsam» nur, wenn die Seite die ganze Zeit sichtbar war (im Hintergrund hält der Browser Antworten an) und nicht für Hintergrund-Meldungen */
+    else if(Date.now()-t0>15000&&vis==='visible'&&document.visibilityState==='visible'&&!/\/api\/(log|use)$/.test(nm))add('Abruf langsam',m+' '+nm+' '+Math.round((Date.now()-t0)/1000)+' s');return r},
+  e=>{const net=e&&(e.name==='TypeError'||e.name==='AbortError');add(net?'Netzfehler':'Abruf fehlgeschlagen',m+' '+nm+' → '+(navigator.onLine===false?'offline':net?'keine Verbindung oder vom Browser blockiert':cut(e&&e.message,80)));throw e})};
 /* Statuszeile der App (Meldungen an den Nutzer) mitschreiben */
 setTimeout(()=>{const st=$('#stat');if(st&&typeof MutationObserver==='function'){let last='';new MutationObserver(()=>{const t=cut(st.textContent,200);if(t&&t!==last){last=t;if(/fehl|nicht|Fehler|überlast|limit|error/i.test(t))add('Meldung',t)}}).observe(st,{childList:true,characterData:true,subtree:true})}},1500);
 function flush(bye){if(!me()||!me().feat||sent>=BUF.length)return;const ev=BUF.slice(sent,sent+120),body=JSON.stringify({ev});sent+=ev.length;

@@ -161,7 +161,7 @@ async function outSlot(fn){if(outAct>=3)await new Promise(r=>outQ.push(r));outAc
 async function proxyOK(){
   if(ST.proxyP)return ST.proxyP;
   return ST.proxyP=(async()=>{if(MCP||location.protocol==='file:')return null;
-    try{const r=await fetch('/api/ping',{cache:'no-store'});if(!r.ok)return null;const j=await r.json();ST.proxy=j&&j.ok?j:null}catch(e){ST.proxy=null}
+    try{const r=await fetch('/api/ping',{cache:'no-store'});if(r.status===403&&r.headers.get('x-bm-code')==='verify'){/* E-Mail noch nicht bestätigt: nach der Bestätigung neu prüfen */ST.proxyP=null;ST.verifyWait=true;return null}if(!r.ok)return null;const j=await r.json();ST.proxy=j&&j.ok?j:null}catch(e){ST.proxy=null}
     /* meteoblue läuft auf dem eigenen Server immer über den dort hinterlegten Schlüssel – kein Eingabefeld, immer abgefragt */
     if(ST.proxy&&ST.proxy.mb)SET.mbKey='@server';return ST.proxy})();
 }
@@ -187,7 +187,8 @@ const USE={om:0,omw:0,mb:0,x:0,hit:0};let useT=0;
 function useAdd(url,hit){try{let miss=0;if(hit)USE.hit++;else{miss=1;const h=new URL(url).hostname;if(/open-meteo\.com$/.test(h)){USE.om++;USE.omw+=omWeight(url)||1}else if(/meteoblue/.test(h))USE.mb++;else USE.x++}
   if(miss||!useT){clearTimeout(useT);useT=setTimeout(useSend,miss?90000:300000)}}catch(e){}}
 function useSend(){useT=0;const b=Object.assign({},USE);if(!(b.om+b.mb+b.x+b.hit))return;USE.om=USE.omw=USE.mb=USE.x=USE.hit=0;b.omw=Math.round(b.omw*10)/10;
-  try{fetch('/api/use',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),keepalive:true}).catch(()=>{})}catch(e){}}
+  /* nie auf die Antwort warten: abschicken und vergessen (5 s Obergrenze) */
+  try{const o={method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),keepalive:true};if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)o.signal=AbortSignal.timeout(5000);fetch('/api/use',o).catch(()=>{})}catch(e){}}
 if(typeof addEventListener==='function')addEventListener('pagehide',()=>{try{useSend()}catch(e){}});
 async function scrapeOutside(url,maxAge){
   ST.calls++;stat();
@@ -209,7 +210,7 @@ async function scrapeOutside(url,maxAge){
   const host=new URL(url).host,free=FREE.test(host);ST.noDirect=ST.noDirect||{};
   let dErr=null;
   if(!ST.noDirect[host]){
-    const waits=free?[5000,20000,45000]:[];
+    const waits=free?[5000,20000,45000]:[1500];
     for(let k=0;;k++){
       try{const r=await outSlot(()=>fetch(url));const t=await r.text();
         if(r.status===429&&/Daily API request limit/i.test(t)){dErr='Daily API request limit exceeded – Open-Meteo-Tageslimit für diese Adresse'+(ST.proxyErr&&/limit exceeded/i.test(ST.proxyErr)?' und für den Cloudflare-Zwischenserver':'')+' erreicht';ST.omDaily=1;break}
@@ -401,6 +402,7 @@ function errText(e){
   if(c==='server_not_connected'||c==='no_mcp'||c==='not_granted'||c==='capability_disabled')return'Firecrawl-Connector nicht verfügbar. In claude.ai unter Einstellungen → Connectors „Firecrawl“ verbinden und die Seite dort öffnen.';
   if(c==='needs_reauth')return'Firecrawl-Anmeldung abgelaufen – in claude.ai unter Connectors neu verbinden.';
   if(c==='approval_required'||c==='consent_required')return'Freigabe nötig: Seite neu laden und die Connector-Anfrage bestätigen.';
+  if(!MCP&&/^(TypeError: )?(failed to fetch|load failed|fetch failed|networkerror[^·]*)$/i.test(m.trim()))return navigator.onLine===false?'Keine Internetverbindung – sobald das Netz wieder da ist, nochmals versuchen.':'Wetterdaten gerade nicht erreichbar (Verbindung unterbrochen oder vom Browser bzw. einem Werbeblocker blockiert) – bitte nochmals versuchen.';
   if(/^(TypeError: )?(failed to fetch|load failed|fetch failed|networkerror[^·]*)$/i.test(m.trim()))return'Verbindung zum Connector kurz unterbrochen („'+m.trim()+'“, auch nach Wiederholungen). Netz/WLAN prüfen und „Neu rechnen“ bzw. Seite neu laden.';
   if(/overload|unavailable|\b(429|503|529)\b/i.test(String((e&&e.message)||e)))return'Der '+((SET.src||'parallel')==='parallel'?'Parallel-Search':'Firecrawl')+'-Connector ist überlastet (auch nach mehreren Wiederholungen). Das liegt nicht an der Seite und nicht an deinen Einstellungen – in ein paar Minuten Seite neu laden oder die Web-Version strasiballoon.github.io/ballon-wetter öffnen (ohne Connector).';
   return'Fehler beim Laden: '+(e&&e.message?e.message:String(e))+(c?' ['+c+(e.server?' · '+e.server:'')+']':'');
@@ -1044,6 +1046,8 @@ async function dataStatus(){let ov=$('#dstat');if(!ov){ov=document.createElement
 document.addEventListener('click',e=>{const a=e.target&&e.target.closest&&e.target.closest('#ds-open');if(a){e.preventDefault();dataStatus()}});
 /* feste Startzeit (Zeitraum «Bestimmter Tag» + Uhrzeit HH:MM, Ortszeit, 15-min-Schritte): ms oder null – ohne feste Zeit bleibt alles wie bisher */
 function startFix(P,d,now){if(!P||P.when!=='day'||!/^\d\d:\d\d$/.test(P.tStart||'')||d!==(+P.dayOff||0))return null;const x=new Date((now||Date.now())+d*864e5);x.setHours(+P.tStart.slice(0,2),+P.tStart.slice(3,5),0,0);return x.getTime()}
+/* E-Mail bestätigt (Hinweis verschwindet ohne Neuladen): Zwischenserver neu prüfen und die Region nachladen */
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('bm-verified',()=>{ST.proxyP=null;ST.proxy=null;ST.verifyWait=false;ST.stnTry=0;proxyOK().then(()=>{try{loadRegion()}catch(e){}try{loadStations(true)}catch(e){}})});
 window.BW={startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d)=>P.when!=='day'||d===(+P.dayOff||0),omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */

@@ -29,7 +29,7 @@ export async function onRequest({ request, env, next }) {
   if (OPEN.test(p)) return next(req);
   if (!s) return p.startsWith('/api/') ? J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401) : Response.redirect(url.origin + '/login.html', 302);
   /* Konto angelegt, E-Mail aber noch nicht bestätigt: die Seite lädt (dort steht der Hinweis), die Schnittstellen bleiben zu */
-  if (s.u.ver === false && !isAdmin(env, s.email) && p.startsWith('/api/')) return J({ error: true, code: 'verify', reason: 'Bitte zuerst die E-Mail-Adresse bestätigen' }, 403);
+  if (s.u.ver === false && !isAdmin(env, s.email) && p.startsWith('/api/')) return J({ error: true, code: 'verify', reason: 'Bitte zuerst die E-Mail-Adresse bestätigen' }, 403, { 'x-bm-code': 'verify' });
   if (p.startsWith('/api/admin/') && !isAdmin(env, s.email)) return J({ error: true, reason: 'nur Admin' }, 403);
   return next(req);
 }

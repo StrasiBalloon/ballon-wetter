@@ -254,6 +254,17 @@ globalThis.fetch=F0}
  ok(opts===PF.ISO.length&&F.ISO.join()===PF.ISO.join()&&sel.value==='CH'&&en==='Switzerland'&&fr==='Allemagne'&&/Vereinigtes Königreich/.test(de),'Länder-Auswahl: '+opts+' Länder wie auf dem Server, Standard Schweiz, Namen de/en/fr vom Browser');
  const de0=F.names('de').map(x=>x[1]);ok(de0.every((n,i)=>!i||de0[i-1].localeCompare(n,'de',{sensitivity:'base'})<=0),'Länder alphabetisch in der Sprache (Anfangsbuchstabe tippen springt)');
  const lh=fs.readFileSync(R+'login.html','utf8');ok(/name="ort"[^>]*required/.test(lh)&&/name="land"[^>]*required/.test(lh)&&/Adresse <small>\(freiwillig\)/.test(lh)&&/Username <small>\(freiwillig\)/.test(lh)&&/sieht nur der Betreiber/.test(lh),'Registrierung: Pflichtfelder markiert, Adresse und Username freiwillig, kurzer Datenschutzhinweis')}
+
+// Erster Start eines neuen Kontos: E-Mail unbestätigt → erwartete 403 mit Kennung (kein Fehler im Protokoll); /api/use wartet nie
+{await CACHE.put('u:neu1@example.org',JSON.stringify({email:'neu1@example.org',vorname:'N',name:'E',pv:0,ver:false}));const A2=await import(R+'lib/auth.js'),cn=(await A2.makeCookie(env,{email:'neu1@example.org',pv:0})).split(';')[0];
+ const x1=await mw.onRequest({request:rq('/api/ping',{cookie:cn}),env,next:async()=>new Response('X')}),j1=await x1.json();ok(x1.status===403&&x1.headers.get('x-bm-code')==='verify'&&j1.code==='verify','unbestätigt: /api/ping → 403 mit Kennung «verify» (die Seite wartet still, kein Eintrag «Abruf fehlgeschlagen»)');
+ const ul=(await import('node:fs')).readFileSync(R+'ulog.js','utf8'),ap=(await import('node:fs')).readFileSync(R+'app.js','utf8'),kj=(await import('node:fs')).readFileSync(R+'konto.js','utf8'),fj=(await import('node:fs')).readFileSync(R+'fahrten.js','utf8');
+ ok(/x-bm-code'\)==='verify'/.test(ul)&&/'x-bm-code'\)==='verify'\)\{/.test(ap)&&/bm-verified/.test(ap)&&/bm-verified/.test(kj)&&/setInterval\(chk,6000\)/.test(kj)&&/me\(\)\.verify\)\{window\.addEventListener\('bm-verified'/.test(fj),'Protokoll überspringt die erwartete 403; App prüft die Bestätigung im Hintergrund und läuft danach ohne Neuladen weiter (auch Link auf anderem Gerät)');
+ ok(/vis==='visible'&&document\.visibilityState==='visible'&&!\/\\\/api\\\/\(log\|use\)\$\//.test(ul)&&/Netzfehler/.test(ul),'«langsam» nur bei sichtbarer Seite und nicht für Hintergrund-Meldungen; Netzfehler des Nutzers getrennt von Serverfehlern')
+ const U=await import(R+'functions/api/use.js'),hang={get:CACHE.get,put:()=>new Promise(()=>{}),list:CACHE.list,delete:CACHE.delete};let waited=null;
+ const t0=Date.now(),r=await U.onRequest({request:new Request(H+'/api/use',{method:'POST',headers:{'content-type':'application/json','cf-access-authenticated-user-email':'neu1@example.org'},body:JSON.stringify({om:3,hit:2})}),env:{CACHE:hang},waitUntil:p=>{waited=p}});
+ ok(r.status===200&&Date.now()-t0<2000&&waited,'Nutzungszähler /api/use antwortet sofort ('+(Date.now()-t0)+' ms), Schreiben im Hintergrund – auch wenn der Speicher hängt');
+ ok(/AbortSignal\.timeout\(5000\)/.test(ap)&&/fetch\('\/api\/use',o\)\.catch/.test(ap),'App wartet nie auf /api/use (abschicken und vergessen, 5 s Obergrenze)')}
 // Bremse
 for(let i=0;i<9;i++)r=await login.onRequestPost({request:rq('/api/auth/login',{body:{email:'x@example.org',passwort:'falsch'}}),env});ok(r.status===429,'nach 8 Fehlversuchen gesperrt (15 min)');
 console.log(bad?bad+' FEHLER':'alle '+n+' Konto-Tests bestanden');process.exit(bad?1:0);
