@@ -9,8 +9,7 @@ const T={
   /* Einführung für neue Nutzer: mit ihren eigenen Eingaben eine erste Fahrt rechnen. act = der Schritt geht weiter, sobald der Nutzer das tut */
   start:[
     {t:'Deine erste Fahrt',x:'Wir rechnen zusammen eine Fahrt – mit deinem Ballon und deinem Startplatz. Du machst die Eingaben selbst, ich zeige dir jeweils wo. Dauert etwa 3 Minuten.'},
-    {tab:'lift',s:'[data-fadd]',t:'1 · Deinen Ballon anlegen',x:'Im Reiter Tragkraft stehen die Ballone. Ist deiner nicht in der Liste, tippe auf «+ Neuer Heissluftballon». Ist er schon da, einfach «Weiter».',act:'click'},
-    {tab:'lift',s:'[data-fname]',t:'Name und Gewichte',x:'Trage Kennzeichen oder Namen, Volumen, maximales Abfluggewicht, Hülle, Korb und Brenner ein. Die App rechnet damit Tragkraft und Gas. Danach «Weiter».'},
+    {tab:'lift',s:'[data-liftprof]',t:'1 · Dein Ballon',x:'Im Reiter Tragkraft stehen deine Ballone. Angelegt und geändert werden sie unter «Mein Profil» – mit Volumen, Gewichten, Brenner und Flaschen. Ist deiner schon da, einfach «Weiter».'},
     {tab:'setup',s:'#s-main .card',t:'2 · Deine Grenzwerte',x:'Bis wohin ist es für dich grün, ab wann rot? Wind, Böen, Sicht, Nebel. Passe die Zahlen an deine Erfahrung an – alle Ampeln richten sich danach.'},
     {tab:'region',wz:['region',0],s:'[data-wz=region] [data-ls=ball]',t:'3 · Ballon wählen',x:'Wähle hier deinen Ballon für diese Fahrt.',act:'change'},
     {tab:'region',wz:['region',0],s:'[data-wz=region] [data-ls=n]',t:'Personen an Bord',x:'Wie viele fahren mit (mit Pilot)? Flaschen und Sauerstoff stellst du gleich daneben ein. Unten siehst du sofort Startgewicht und Überschuss.'},

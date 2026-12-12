@@ -37,30 +37,21 @@ SET.cloud=Object.assign({on:true,cov:60,thru:300},SET.cloud);
    Ballone mit Kennzeichen: Volumen, max. Abfluggewicht, Korb, Brenner, Hülle, Kleinmaterial und Standard-Flaschen aus dem Blatt „Ballone“.
    Typen ohne Kennzeichen (B-55, M-130, M-145): Hüllen- und Korbgewicht nach Angabe Blaser, Volumen/MTOW Ultramagic-Handbuch,
    Brenner BMK-008 einfach 15 kg, MK-32 doppelt 24 kg. */
-const CYL0={
-  VA50:{n:'Schroeder VA 50',l:43,kg:21,empty:15},VA70:{n:'Schroeder VA 70',l:60,kg:30,empty:18},
-  WK:{n:'Worthington klein',l:40,kg:20,empty:14},WG:{n:'Worthington gross',l:60,kg:30,empty:19},
-  UM20:{n:'Ultramagic M20',l:40,kg:20,empty:15},UM30:{n:'Ultramagic M30',l:60,kg:30,empty:20},UM40:{n:'Ultramagic M40',l:80,kg:40,empty:24},
-  C57:{n:'Cameron 57 L',l:45,kg:23,empty:20},C75:{n:'Cameron 75 L',l:60,kg:30,empty:22},C90:{n:'Cameron 90 L',l:72,kg:36,empty:26},
-  KK:{n:'Kubicek King',l:82,kg:41,empty:24},KP:{n:'Kubicek Prince',l:72,kg:36,empty:22},KQ:{n:'Kubicek Queen',l:61,kg:31,empty:20}};
+const CYL0=window.CYL_TPL||{};
 /* Gasverbrauch (Liter/h) bei −10 … 25 °C (Temperatur auf 2000 m ü. M.) und Bezugsmasse; skaliert mit dem Startgewicht */
 const GASV={M120:{ref:1365,lh:[87.2,94,100,107,118,119,128,134.8]},BWW:{ref:1365,lh:[50,55,60,65,70,75,80,85]},B70:{ref:686,lh:[46,52,58,64,70,76,82,88]}};
-/* Flotte nach Typ. Hüllen nach Angabe Blaser (M-145: noch offen), Korb 40 kg, Kleinmaterial 10 kg (Tabelle), Brenner BMK-008 einfach 15 kg / MK-32 doppelt 24 kg.
-   Volumen nach Ultramagic-Handbuch (die Tabelle rundet auf 2000/3600 m³ auf), max. Abfluggewicht B-70 und M-120 aus der Tabelle. Flaschen: Worthington (klein) und V70 (Schroeder VA 70). */
-const FLEET0=[
-  {id:'B-55',vol:1549,mtow:500,bask:40,burn:15,env:45,misc:10,cyl:{WK:2},o2:false,gas:'B70',src:'Volumen/Abfluggewicht Ultramagic Suppl. 46'},
-  {id:'B-70',vol:1982,mtow:686,bask:40,burn:15,env:60,misc:10,cyl:{WK:4},o2:false,gas:'B70',src:'Abfluggewicht und Gasverbrauch aus der Tabelle'},
-  {id:'M-120',vol:3400,mtow:1365,bask:40,burn:24,env:95,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Abfluggewicht und Gasverbrauch aus der Tabelle'},
-  {id:'M-130',vol:3680,mtow:1365,bask:40,burn:24,env:100,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Ultramagic FM04'},
-  {id:'M-145',vol:4105,mtow:1436,bask:40,burn:24,env:167,misc:10,cyl:{VA70:4,WK:2},o2:false,gas:'M120',src:'Ultramagic FM04 – Hülle Standardgewicht, bitte euer Gewicht eintragen',chk:1}];
+const FLEET0=(window.FLEET_TPL_BLASER||[]).map(b=>Object.assign({},b,{cyl:Object.assign({},b.cyl)}));
 FLEET0.forEach(b=>b.typ=b.id);
 const o2Kg=n=>Math.ceil(Math.max(1,n)/2)*8;/* Sauerstoff: 8 kg für bis 2 Personen, 16 kg für 3–4 Personen an Bord */
 /* eigene Heissluftballone (Einstellungen → Tragkraft): gleiche Felder wie die Flotte; Gasverbrauch nach Grösse */
-const fleet=()=>FLEET0.concat(((SET.hot&&SET.hot.custom)||[]).map(b=>Object.assign({vol:3000,mtow:1200,bask:40,burn:24,env:90,misc:10,cyl:{WK:2},o2:false,src:'eigener Ballon'},b,{gas:(+b.vol||3000)>2500?'M120':'B70',typ:b.id,own:1})));
-const fixBall=id=>fleet().some(b=>b.id===id)?id:(/B-70/.test(id)?'B-70':/B-55/.test(id)?'B-55':/M-14/.test(id)?'M-145':'M-120');
+/* Flotte des Kontos: eigene Ballone (SET.hot.custom, verwaltet unter «Mein Profil») und – für Team/Admin und bestehende Geräte – die Vorlage Blaser */
+const fleetTpl=()=>SET.fleetTpl==='blaser'||(SET.fleetTpl==null&&!(window.__bwPre&&window.__bwPre.s==null));
+const fleet=()=>(fleetTpl()?FLEET0.map(b=>Object.assign({},b,{tpl:1})):[]).concat(((SET.hot&&SET.hot.custom)||[]).map(b=>Object.assign({vol:3000,mtow:1200,bask:40,burn:24,env:90,misc:10,cyl:{WK:2},o2:false,src:'eigener Ballon'},b,{gas:(+b.vol||3000)>2500?'M120':'B70',typ:b.id,own:1})));
+const fixBall=id=>{const F=fleet();if(F.some(b=>b.id===id))return id;if(!F.length)return id;if(fleetTpl())return/B-70/.test(id)?'B-70':/B-55/.test(id)?'B-55':/M-14/.test(id)?'M-145':'M-120';return F[0].id};
 SET.hot=Object.assign({ball:'M-120',res:20,useFuel:false,fleet:{},cyl:{}},SET.hot);SET.hot.ball=fixBall(SET.hot.ball);if(SET.hot.fleet&&SET.hot.fleet['M-140']){SET.hot.fleet['M-145']=SET.hot.fleet['M-140'];delete SET.hot.fleet['M-140']}
 SET.lift=Object.assign({ball:'M-120',mix:null,fill:100,pilot:100,pax:'',bag:7,qnh:1013,hLow:1000,tLow:8.5,hHigh:2000,tHigh:2,hmax:2000,tenv:80,dur:2,auto:true},SET.lift);SET.lift.ball=fixBall(SET.lift.ball);
-const ballOf=id=>{const F=fleet(),b=F.find(x=>x.id===id)||FLEET0[2],o=(SET.hot.fleet||{})[b.id]||{};return Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)})};
+/* ohne eigenen Ballon: Beispielwerte M-120 der Vorlage, deutlich als Beispiel gekennzeichnet (b.demo) */
+const ballOf=id=>{const F=fleet(),b=F.find(x=>x.id===id)||F[0]||Object.assign({},FLEET0[2],{id:'Beispielballon (Vorlage M-120)',demo:1}),o=(SET.hot.fleet||{})[b.id]||{};return Object.assign({},b,o,{cyl:Object.assign({},o.cyl||b.cyl)})};
 const cylOf=k=>Object.assign({},CYL0[k]||CYL0.WK,(SET.hot.cyl||{})[k]||{});
 const isaP=h=>101325*Math.pow(1-2.25577e-5*h,5.25588);
 /* Rechenweg wie Blatt „Tragkraft“: Temperaturgradient aus zwei Höhen, Luftdruck aus QNH, Dichte 0,3485·p/T,
@@ -126,7 +117,8 @@ const custOK=()=>SET.cust&&isFinite(+SET.cust.lat)&&isFinite(+SET.cust.lon)&&Mat
    bestehende Geräte übernehmen sie einmalig samt Favoriten und eigenem Startplatz (Migration, nichts geht verloren). Neue Konten starten leer. */
 const SITE_TPL=()=>SITES0.map(s=>({id:s.id,n:s.n,lat:s.id==='waldhaus'?+SET.wald[0]:s.lat,lon:s.id==='waldhaus'?+SET.wald[1]:s.lon,elev:s.elev0!=null?s.elev0:null,berg:s.g==='Berg',grp:s.g==='Berg'?'Berge / Voralpen':'Tal (Vorlage Blaser Ballooning Team)',fav:s.id==='hasle',tpl:'blaser'}));
 const legacySites=()=>(Array.isArray(SET.favs)?SET.favs:[]).map((f,i)=>({id:'fav'+i,n:f.n,lat:+f.lat,lon:+f.lon,elev:f.elev!=null?f.elev:null,fav:true})).concat(custOK()?[{id:'cust',n:SET.cust.n||'Eigener Startplatz',lat:+SET.cust.lat,lon:+SET.cust.lon,elev:null}]:[]);
-function initSites(me){if(Array.isArray(SET.sites))return false;const pre=window.__bwPre,had=!pre||pre.s!=null;
+function initSites(me){let fl=false;if(SET.fleetTpl==null){const pre0=window.__bwPre;if(!pre0||pre0.s!=null)SET.fleetTpl='blaser';else if(me)SET.fleetTpl=(me.team||me.admin)?'blaser':'none';if(SET.fleetTpl!=null){fl=true;saveSet()}}
+  if(Array.isArray(SET.sites))return fl;const pre=window.__bwPre,had=!pre||pre.s!=null;
   if(!me&&!had)return false;/* neues Gerät: erst mit dem Konto entscheiden */
   SET.sites=(had||(me&&(me.team||me.admin)))?SITE_TPL().concat(legacySites()):[];saveSet();return true}
 initSites(null);

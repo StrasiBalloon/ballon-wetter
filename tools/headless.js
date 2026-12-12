@@ -30,7 +30,7 @@ async function boot(opts) {
   /* Netzabrufe laufen über denselben Weg wie im Claude-Artefakt (Connector) – hier direkt ins Netz */
   globalThis.claude = { use: async n => n === 'mcp' ? { callTool: async (srv, tool, a) => { const url = a.url || (a.urls && a.urls[0]); calls.push(url); const t = await fetchText(url); return { payload: { rawHtml: t } } } } : { save: async () => {} } };
   globalThis.OA = require(path.join(ROOT, 'oa.js'));
-  for (const f of ['i18n.js', 'net.js', 'core.js', 'map.js', 'strasi.js', 'farcore.js', 'sites-tpl.js', 'app.js', 'far.js', 'alps.js', 'setup.js', 'eco.js', 'nach.js', 'fog.js', 'praxis.js', 'land.js', 'log.js', 'step.js', 'site.js', 'synop.js', 'meteo.js', 'wxmap.js']) vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
+  for (const f of ['i18n.js', 'net.js', 'core.js', 'map.js', 'strasi.js', 'farcore.js', 'sites-tpl.js', 'fleet-tpl.js', 'app.js', 'far.js', 'alps.js', 'setup.js', 'eco.js', 'nach.js', 'fog.js', 'praxis.js', 'land.js', 'log.js', 'step.js', 'site.js', 'synop.js', 'meteo.js', 'wxmap.js']) vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
   await new Promise(r => setTimeout(r, opts.wait || 2500));
   return { W: globalThis.BW, B: globalThis.B, A: globalThis.BWA, P: globalThis.BWP, calls };
 }
