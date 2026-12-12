@@ -1,10 +1,12 @@
 /* Cloudflare Pages Function: /api/frei – Liste der Nutzer ohne Abrufgrenze (z. B. nach einer PayPal-Spende). Nur der Admin darf lesen und ändern.
    GET → { list: [...] } · POST { add: "mail" } oder { del: "mail" } */
-export async function onRequest({ request, env }) {
+import { whoOf, isAdmin } from '../../lib/auth.js';
+/* Identität nur aus Sitzung oder geprüftem Access-Nachweis (lib/auth.js whoOf), nie aus einem mitgeschickten Kopf */
+export async function onRequest(ctx) {
+  const { request, env } = ctx;
   const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
-  const who = (request.headers.get('cf-access-authenticated-user-email') || '').toLowerCase();
-  const admins = String(env.ADMIN || 'david@strasmann.eu').toLowerCase().split(/[,;\s]+/).filter(Boolean);
-  if (!who || !admins.includes(who)) return J({ error: true, reason: 'nur für den Admin' }, 403);
+  const who = await whoOf(ctx);
+  if (!who || !isAdmin(env, who)) return J({ error: true, reason: 'nur für den Admin' }, 403);
   if (!env.CACHE) return J({ error: true, reason: 'kein Speicher (KV CACHE) verbunden' }, 500);
   let list = ((await env.CACHE.get('cfg:frei', { type: 'json' }).catch(() => null)) || []).map(x => String(x).toLowerCase());
   if (request.method === 'POST') {

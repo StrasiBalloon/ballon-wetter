@@ -4,7 +4,7 @@ const edge=new Map(),kv=new Map();let puts=0,calls=0;
 globalThis.caches={default:{match:async r=>{const x=edge.get(r.url);return x?new Response(x.b,{headers:x.h}):undefined},put:async(r,res)=>{edge.set(r.url,{b:await res.text(),h:Object.fromEntries(res.headers)})}}};
 const CACHE={getWithMetadata:async k=>({value:kv.has(k)?new Response(kv.get(k)).body:null,metadata:{t:Date.now()}}),get:async()=>null,put:async(k,v)=>{puts++;kv.set(k,v)}};
 globalThis.fetch=async()=>{calls++;return new Response('{"hourly":{"time":[]}}',{headers:{'content-type':'application/json'}})};
-const run=async(url,env)=>{const w=[];const r=await g.onRequest({request:new Request('https://dev.balloonmanager.com/api/get?url='+encodeURIComponent(url),{headers:{'cf-access-authenticated-user-email':'pilot@example.org'}}),env:Object.assign({CACHE},env||{}),waitUntil:p=>w.push(p)});await r.text();await Promise.all(w);return r};
+const run=async(url,env)=>{const w=[];const r=await g.onRequest({request:new Request('https://dev.balloonmanager.com/api/get?url='+encodeURIComponent(url),{}),data:{bmWho:{email:'pilot@example.org'}},env:Object.assign({CACHE},env||{}),waitUntil:p=>w.push(p)});await r.text();await Promise.all(w);return r};
 const wx='https://api.open-meteo.com/v1/forecast?latitude=47&longitude=7.6&hourly=temperature_2m';
 let r=await run(wx,{KV_WEATHER:'off'});ok(r.headers.get('x-bw-cache')==='MISS'&&calls===1&&puts===0&&edge.size===1,'KV_WEATHER=off (Gratis-Tarif): Wetter nur im Cloudflare-Cache, kein Schreibvorgang im KV');
 r=await run(wx,{KV_WEATHER:'off'});ok(r.headers.get('x-bw-cache')==='HIT'&&calls===1&&puts===0,'zweiter Abruf: Treffer aus dem Cloudflare-Cache, kein neuer Abruf');

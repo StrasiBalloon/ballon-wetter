@@ -1,9 +1,10 @@
 import { pidxPut } from '../../../lib/track.js';
-import { sha, J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv, DAYS_OF } from '../../../lib/auth.js';
-/* Nur Admin (der Türsteher prüft). Hinweis Skalierung: die Kontenliste lädt bewusst alle Konten (nur Admin, selten) – bei vielen Tausend Konten wird sie langsam.
+import { sha, J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv, DAYS_OF, adminOnly, whoOf } from '../../../lib/auth.js';
+/* Nur Admin (prüft jede Funktion selbst, zusätzlich der Türsteher). Hinweis Skalierung: die Kontenliste lädt bewusst alle Konten (nur Admin, selten) – bei vielen Tausend Konten wird sie langsam.
     Konten mit Tarif, offene Bestellungen (Zahlung an die PayPal-Adresse), offene Passwort-Anfragen;
    Tarif von Hand setzen (auch: Bestellung nach Zahlungseingang freischalten), Passwort setzen */
-export async function onRequestGet({ env, request }) {
+export async function onRequestGet(ctx) {
+  const no = await adminOnly(ctx); if (no) return no; const { env, request } = ctx;
   /* Adresse nur im Detail eines Kontos (nicht in der Liste) */
   const one = request ? new URL(request.url).searchParams.get('u') : null; if (one) { const u = await getUser(env, norm(one)); return J(u ? { strasse: u.strasse || '', plz: u.plz || '', ort: u.ort || '', land: u.land || '' } : { error: true, reason: 'Konto nicht gefunden' }, u ? 200 : 404) }
   const users = [], resets = [], orders = []; let cur;
@@ -11,7 +12,8 @@ export async function onRequestGet({ env, request }) {
   for (const pre of ['rstq:', 'ord:']) { const l = await DB(env).list({ prefix: pre }); for (const k of l.keys) { const r = await DB(env).get(k.name, { type: 'json' }); if (r) (pre === 'ord:' ? orders : resets).push(r) } }
   users.sort((a, b) => b.created - a.created); orders.sort((a, b) => b.t - a.t); return J({ users, resets, orders: orders.filter(o => o.via === 'link' || o.via === 'twint') });
 }
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost(ctx) {
+  const no = await adminOnly(ctx); if (no) return no; const { request, env } = ctx;
   const b = await body(request);
   if (b.order) { /* offene Bestellung freischalten oder verwerfen */
     const tok = String(b.order).replace(/[^a-f0-9]/g, ''), ord = await DB(env).get('ord:' + tok, { type: 'json' }); if (!ord) return J({ error: true, reason: 'Bestellung nicht gefunden' }, 404);
@@ -28,7 +30,7 @@ export async function onRequestPost({ request, env }) {
   if (b.verify) { u.ver = true }
   if (b.team != null) { u.team = !!b.team; u.teamBy = 'manual'; u.teamWait = false }
   /* Fahrt verfolgen (Live-Tracking) ein-/ausschalten – nur dieser Haken gibt Zugang */
-  if (b.track != null) { u.track = !!b.track; await pidxPut(DB(env), sha, u, trackOf(env, u.email, u)); await logEv(env, u.email, 'Fahrt verfolgen ' + (u.track ? 'freigegeben' : 'gesperrt'), 'durch Admin ' + String(request.headers.get('cf-access-authenticated-user-email') || '').slice(0, 80)) }
+  if (b.track != null) { u.track = !!b.track; await pidxPut(DB(env), sha, u, trackOf(env, u.email, u)); await logEv(env, u.email, 'Fahrt verfolgen ' + (u.track ? 'freigegeben' : 'gesperrt'), 'durch Admin ' + String(await whoOf(ctx)).slice(0, 80)) }
   if (b.passwort != null) { if (!pwOk(b.passwort)) return J({ error: true, reason: 'Passwort mindestens 8 Zeichen' }, 400); u.pw = await hashPw(b.passwort); u.pv = (u.pv || 0) + 1 }
   await putUser(env, u); return J({ ok: true });
 }

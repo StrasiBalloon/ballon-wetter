@@ -118,12 +118,12 @@ x=await get('?ride='+id+'&plan=1',cX);ok(x.st===403,'Dritte: keine Planung');
  const many=L.summarize([1,2,3].map(()=>JSON.parse(store.get(nk))),null,1);ok(many.mw.use===true&&many.mw.mods.icon_seamless.f>sum.mw.mods.icon_seamless.f,'mehr Fahrten → Gewichte angewandt und deutlicher (ICON ×'+many.mw.mods.icon_seamless.f+')')}
 
 /* 6c Verwaltung: Haken «Fahrt verfolgen» */
-{const ad=async b=>{const r=await adm.onRequestPost({request:rq('/api/admin/users',{body:b,h:{'cf-access-authenticated-user-email':'david@strasmann.eu'}}),env});return r.json()};
+{const ad=async b=>{const r=await adm.onRequestPost({data:{bmWho:{email:'david@strasmann.eu'}},request:rq('/api/admin/users',{body:b,h:{'cf-access-authenticated-user-email':'david@strasmann.eu'}}),env});return r.json()};
  let y=await ad({email:'fremd@example.org',track:true});x=await get('',cX);ok(y.ok&&x.st===200,'Haken gesetzt: Drittkonto sieht die Fahrten');
  const lg=[...store.keys()].filter(k=>k.startsWith('log:fremd@example.org:'));ok(lg.length>=1&&/Fahrt verfolgen freigegeben/.test(store.get(lg[lg.length-1])),'Protokoll: «Fahrt verfolgen freigegeben»');
  y=await ad({email:'fremd@example.org',track:false});x=await get('',cX);ok(x.st===403,'Haken entfernt: wieder 403');
  y=await ad({email:'thomas@example.org',track:false});x=await get('',cT);ok(x.st===403,'u.track=false schlägt die Startliste TRACK_USERS');
- const gl=await(await adm.onRequestGet({env})).json(),th=gl.users.find(u=>u.email==='thomas@example.org');ok(th&&th.track===false&&th.trackSet===false&&th.trackList===true,'Verwaltung liefert Zustand des Hakens');
+ const gl=await(await adm.onRequestGet({data:{bmWho:{email:'david@strasmann.eu'}},env})).json(),th=gl.users.find(u=>u.email==='thomas@example.org');ok(th&&th.track===false&&th.trackSet===false&&th.trackList===true,'Verwaltung liefert Zustand des Hakens');
  y=await ad({email:'thomas@example.org',track:true});x=await get('',cT);ok(x.st===200,'Haken wieder gesetzt');
  const ah=(await import('node:fs')).readFileSync(R+'admin.html','utf8');ok(/data-track="/.test(ah)&&/Fahrt verfolgen \(Live-Tracking\)/.test(ah)&&/track:t\.checked/.test(ah),'admin.html: Checkbox «Fahrt verfolgen (Live-Tracking)» je Konto')}
 

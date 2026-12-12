@@ -7,8 +7,9 @@ const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers:
 const num = (v, max) => { v = +v; return v > 0 && isFinite(v) ? Math.min(v, max) : 0 };
 const mon = d => d.toISOString().slice(0, 7);
 
-export async function onRequest({ request, env, waitUntil }) {
-  const who = (request.headers.get('cf-access-authenticated-user-email') || '').toLowerCase();
+import { whoOf, isAdmin } from '../../lib/auth.js';
+export async function onRequest(ctx) {
+  const { request, env, waitUntil } = ctx, who = await whoOf(ctx);
   if (!env.CACHE) return J({ error: true, reason: 'kein Speicher (KV CACHE) verbunden' }, 500);
   const now = new Date();
   if (request.method === 'POST') {
@@ -21,8 +22,7 @@ export async function onRequest({ request, env, waitUntil }) {
     const w = env.CACHE.put(key, '1', { expirationTtl: 70 * 86400, metadata: m }).catch(() => {}); if (typeof waitUntil === 'function') waitUntil(w); else await w;
     return J({ ok: true });
   }
-  const admins = String(env.ADMIN || 'david@strasmann.eu').toLowerCase().split(/[,;\s]+/).filter(Boolean);
-  if (!who || !admins.includes(who)) return J({ error: true, reason: 'nur für den Admin' }, 403);
+  if (!who || !isAdmin(env, who)) return J({ error: true, reason: 'nur für den Admin' }, 403);
   const prev = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
   const months = {};
   for (const mo of [mon(now), mon(prev)]) {

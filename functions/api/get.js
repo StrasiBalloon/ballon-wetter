@@ -23,7 +23,9 @@ async function sha(s) {
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-export async function onRequest({ request, env, waitUntil }) {
+import { whoOf, isAdmin } from '../../lib/auth.js';
+export async function onRequest(ctx) {
+  const { request, env } = ctx, waitUntil = typeof ctx.waitUntil === 'function' ? ctx.waitUntil : (p => p);
   const target = new URL(request.url).searchParams.get('url');
   if (!target) return J({ error: true, reason: 'Parameter url fehlt' }, 400);
   let t; try { t = new URL(target) } catch (e) { return J({ error: true, reason: 'ungültige Adresse' }, 400) }
@@ -38,9 +40,10 @@ export async function onRequest({ request, env, waitUntil }) {
   /* Wer darf neu abrufen? Nur der Admin (Standard david@strasmann.eu, änderbar über die Umgebungsvariable ADMIN) holt nach Ablauf
      der normalen Frist frische Daten. Alle anderen bekommen, was im gemeinsamen Speicher liegt (bis 26 h alt) – fehlt etwas, wird es
      einmal abgerufen und gespeichert. So kostet ein weiterer Nutzer keine weiteren Abrufe. */
-  const who = (request.headers.get('cf-access-authenticated-user-email') || '').toLowerCase();
-  const admins = String(env.ADMIN || 'david@strasmann.eu').toLowerCase().split(/[,;\s]+/).filter(Boolean);
-  const admin = !who || admins.includes(who);
+  /* Identität nur aus Sitzung oder geprüftem Access-Nachweis; ohne Konto kein Abruf (und nie Admin) */
+  const who = await whoOf(ctx);
+  if (!who) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+  const admin = isAdmin(env, who);
   const keep = ttl >= 86400 ? ttl : Math.max(ttl, 26 * 3600);
   /* Zwischenspeicher in zwei Stufen. Stufe 1: der Cloudflare-Cache des Rechenzentrums (kostenlos, ohne Tagesgrenze) – dort liegt alles.
      Stufe 2: der gemeinsame Speicher KV (weltweit gleich, für alle Nutzer) – seit dem bezahlten Workers-Tarif (8.12.2026, 1 Mio. Schreibvorgänge

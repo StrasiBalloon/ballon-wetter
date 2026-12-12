@@ -10,13 +10,18 @@ const TABJS = { '/alps.js': 'alpen', '/eco.js': 'eco' };
    track/view: Ansichts-Link einer einzelnen Fahrt ohne Konto – nur mit gültigem Schlüssel, liefert nur Spur und Bordwerte dieser Fahrt.
    Die Ansichtsseite track.html und ihre Skripte, Stile und Kartendaten sind statische Dateien und laufen laut _routes.json gar nicht durch diesen Türsteher. */
 const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/remind|track\/ingest|track\/view)$/;
-async function inner({ request, env, next }) {
+async function inner(ctx) {
+  const { request, env, next } = ctx, data = ctx.data && typeof ctx.data === 'object' ? ctx.data : null;
   if (!enabled(env, request.url)) {
-    /* Hauptseite (Cloudflare Access): liegt ein geprüfter Access-Nachweis vor, gilt dessen E-Mail – auch wenn Access den E-Mail-Kopf nicht mitschickt. */
+    /* Hauptseite (Cloudflare Access): Identität nur aus einem geprüften Access-Nachweis – auch wenn Access den E-Mail-Kopf nicht mitschickt.
+       Ein mitgeschickter Kopf cf-access-authenticated-user-email (oder x-bm-access) wird immer zuerst entfernt; Admin-Schnittstellen nur für den geprüften Betreiber. */
     const hasTok = request.headers.get('cf-access-jwt-assertion') || /(^|;\s*)CF_Authorization=/.test(request.headers.get('cookie') || '');
-    if (!hasTok) return next();
-    const em = await accessEmail(request, env), h0 = new Headers(request.headers);
-    if (em) h0.set('cf-access-authenticated-user-email', em); else h0.delete('cf-access-authenticated-user-email');
+    const em = hasTok ? await accessEmail(request, env) : '';
+    if (data) data.bmWho = { email: em };
+    if (new URL(request.url).pathname.startsWith('/api/admin/') && !(em && isAdmin(env, em))) return J({ error: true, reason: 'nur Admin' }, 403);
+    if (!hasTok && !request.headers.has('cf-access-authenticated-user-email') && !request.headers.has('x-bm-access')) return next();
+    const h0 = new Headers(request.headers); h0.delete('cf-access-authenticated-user-email'); h0.delete('x-bm-access');
+    if (em) h0.set('cf-access-authenticated-user-email', em);
     return next(new Request(request, { headers: h0 }));
   }
   const url = new URL(request.url), p = url.pathname;
@@ -28,6 +33,7 @@ async function inner({ request, env, next }) {
   h.delete('cf-access-authenticated-user-email');
   const s = await session(request, env);
   if (s) h.set('cf-access-authenticated-user-email', s.email);
+  if (data) data.bmWho = { email: s ? s.email : '' };
   const req = new Request(request, { headers: h });
   if (OPEN.test(p)) return next(req);
   /* ohne Sitzung: Schnittstellen 401; die Startseite zeigt die Einstiegsseite in der Sprache des Browsers (/de/, /en/, /fr/), alles andere die Anmeldung */
