@@ -6,6 +6,7 @@ const W=window.BW,$=s=>document.querySelector(s),SET=W.SET,esc=W.esc;
 /* Grenzen laut Handbuch: je Überschreitung eine kurze rote Zeile mit Grund und Quelle; Migrationshinweis der alten Teamvorlage */
 const TPLT={over:x=>'Über der Höchstmasse laut Handbuch ('+Math.round(x.kg)+' kg)',mintom:x=>'Unter der Mindest-Abflugmasse laut Handbuch ('+Math.round(x.kg)+' kg)',mlm:x=>'Unter der Mindestlandemasse laut Handbuch ('+Math.round(x.kg)+' kg)',
   korb:x=>'Zuladung Korb '+(x.korb||'')+' laut Handbuch '+x.kg+' kg – aktuell '+Math.round(x.ist)+' kg',occ:x=>x.ist+' Personen – höchstens '+x.n+' bei dieser Flaschenzahl',occAussen:x=>x.ist+' Personen nur mit Flaschen aussen (Halterung) zulässig',burn:x=>'Brenner für diese Hülle nicht zulässig'};
+window.BWTPLT=x=>(TPLT[x.k]||(()=>x.k))(x);
 function tplBox(R){const L=R.tplW||[],b=R.b,lg=b.legacy;let h='';
   if(lg)h+='<div class="box l2" id="leg-box"><b>Höchstmasse laut Handbuch für eure Korb-Kombination ('+esc(lg.korb||'')+'): '+lg.neu+' kg</b> – gespeichert: '+lg.alt+' kg. Die Ampel rechnet mit '+lg.neu+' kg. <button type="button" data-legok="'+esc(b.id)+'">'+lg.neu+' kg übernehmen</button><div class="note">'+esc(lg.src)+'</div></div>';
   const red=L.filter(x=>!x.hint),yel=L.filter(x=>x.hint),line=x=>'<div><b>'+esc((TPLT[x.k]||(()=>x.k))(x))+'</b> <span class="note">'+esc(x.src||'')+'</span></div>';

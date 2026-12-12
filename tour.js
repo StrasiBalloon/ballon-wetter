@@ -26,6 +26,7 @@ const T={
     {s:'#net',t:'Ladebalken',x:'Hier fährt ein Ballon, solange Daten geladen oder Fahrten gerechnet werden. Ist er am Ziel, ist alles da.'},
     {s:'#acct',t:'Dein Konto',x:'Über dein Icon erreichst du dein Profil (Sprache, Einheiten, Währung, Benachrichtigungen), «Hilfe & Tutorial», Meine Fahrten, Problem melden und Abmelden. «Fahrt verfolgen» findest du im Reiter Live-Cockpit.'},
     {s:'#lang',t:'Sprache',x:'Die App spricht Deutsch, Englisch und weitere Sprachen. «Auto» nimmt die Sprache deines Geräts.'},
+    {t:'Mina, KI-Co-Pilotin',x:'Ab «Aufwind» unten rechts: Mina beantwortet Fragen zur Rechnung des Reiters und ändert auf Wunsch Startzeit, Startplatz, Ballon, Personen oder Flaschen – jede Änderung mit «zurück». Sie rechnet nicht selbst; entscheiden tust du.'},
     {s:'[data-tab=setup]',t:'Zuerst: Einstellungen',x:'Lege einmal deine Grenzwerte fest (Wind, Böen, Sicht, Wolken) und deinen Ballon. Alle Ampeln in der App rechnen damit.'}],
   region:[
     {t:'Region – die Fahrt am Startplatz',x:'Hier planst du eine normale Fahrt: Startplatz wählen, Fenster am Morgen oder Abend prüfen, Trajektorien ansehen.'},

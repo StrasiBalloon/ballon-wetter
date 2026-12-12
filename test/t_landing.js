@@ -22,7 +22,7 @@ const KB=f=>fs.existsSync(f)?fs.statSync(f).size/1024:0;
  {const rows=(P.de.match(/<tr><th scope="row">[^<]*<\/th>(<td[^>]*>[\s\S]*?<\/td>){3}<\/tr>/g)||[]);let good=rows.length===MATRIX.length;
   MATRIX.forEach((r,i)=>{const tds=(rows[i]||'').match(/<td[^>]*>[\s\S]*?<\/td>/g)||[];ORDER.forEach((k,j)=>{if(/class="ck"/.test(tds[j]||'')!==hasFeat(k,r))good=false});if(!(rows[i]||'').includes(r.de))good=false});
   const tabsOk=MATRIX.filter(r=>['region','lift','nach','wetter','alpen','weit','gas','eco'].includes(r.k)).every(r=>['std','pro'].every(k=>PLAN_CFG[k].tabs.includes(r.k)===hasFeat(k,r)));
-  ok(good&&tabsOk&&MATRIX.length===13&&['en','fr'].every(l=>MATRIX.every(r=>P[l].includes(esc(r[l])))),'Paketmatrix: '+MATRIX.length+' Funktionen × 3 Pakete aus lib/plans.js, passt zu den Reitern der Pakete')}
+  ok(good&&tabsOk&&MATRIX.length===14&&['en','fr'].every(l=>MATRIX.every(r=>P[l].includes(esc(r[l])))),'Paketmatrix: '+MATRIX.length+' Funktionen × 3 Pakete aus lib/plans.js, passt zu den Reitern der Pakete')}
  function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
  ok(PLAN_CFG.std.name.de==='Startwiese'&&PLAN_CFG.pro.name.de==='Aufwind'&&PLAN_CFG.full.name.de==='Höhenflug'&&!PLAN_CFG.pro.live&&PLAN_CFG.full.live&&priceOf({PRICE_PRO_M:'12'},'pro','m')===12&&REMIND.m.join()==='5,1'&&REMIND.y.join()==='30,7'&&GRACE_DAYS===3,'Pakete: Namen, Live nur Höhenflug, Preise übersteuerbar, Erinnerungen, Frist');
  /* Knopf oben und unten, Satz zu Startwiese */
