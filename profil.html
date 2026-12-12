@@ -24,7 +24,9 @@
 <button type="submit">Speichern</button>
 </form>
 <div id="msg" class="msg" role="status"></div>
-<p class="note">Konto löschen: unter <a href="fahrten.html">Meine Fahrten</a> ganz unten.</p></main>
+<div class="card"><h2>Meine Daten und Sicherheit</h2><p class="note">Alles, was wir zu deinem Konto gespeichert haben, als Datei (JSON; Fahrten mit allen Punkten). Einzelne Fahrten gibt es als GPX/KML im Fenster der Fahrt.</p>
+<p><a class="btn" href="/api/auth/export" download>Meine Daten herunterladen</a> <button type="button" class="sec" id="p-outall">Auf allen Geräten abmelden</button></p>
+<p class="note">Konto löschen: unter <a href="fahrten.html">Meine Fahrten</a> ganz unten. Mehr dazu im <a href="datenschutz.html">Datenschutz</a>.</p></div></main>
 <script src="konto-form.js"></script>
 <script>
 const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},f=$('#pf');
@@ -38,4 +40,5 @@ f.onsubmit=async e=>{e.preventDefault();const d={vorname:f.vorname.value,name:f.
   if(f.neu.value||f.alt.value){d.alt=f.alt.value;d.neu=f.neu.value}msg('Speichere …','note');
   try{const r=await fetch('/api/auth/profile',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)}),j=await r.json();
     if(!j.ok)return msg(j.reason||'Speichern nicht möglich – bitte nochmals versuchen.');f.alt.value='';f.neu.value='';fill(j.me);msg('Gespeichert.','ok')}catch(err){msg('Server nicht erreichbar')}};
+$('#p-outall').onclick=async()=>{if(!confirm('Auf allen Geräten abmelden? Danach musst du dich überall neu anmelden.'))return;try{await fetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({all:true})})}catch(e){}location.href='/login.html'};
 </script></body></html>
