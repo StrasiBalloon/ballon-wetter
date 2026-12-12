@@ -458,6 +458,11 @@ function terrMax(lat,lon){
   return null;
 }
 
+/* Punkte ZWISCHEN zwei Rechenpunkten für die Geländeprüfung (ohne Anfang und Ende): [lat, lon, Anteil 0…1].
+   Abstand = halbe Rasterweite des Geländerasters am Ort, höchstens 1 km, mindestens 200 m – so fällt kein Rasterpunkt zwischen zwei Prüfungen durch. */
+function terrStepKm(lat,lon){for(const g of DEM.grids){const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;return clamp(Math.min(g.dlat*111.2,g.dlon*111.2*Math.cos(lat*R))/2,0.2,1)}return 1}
+function segSamples(la0,lo0,la1,lo1){const n=Math.ceil(dist(la0,lo0,la1,lo1)/terrStepKm(la0,lo0)),out=[];for(let i=1;i<n;i++){const f=i/n;out.push([la0+(la1-la0)*f,lo0+(lo1-lo0)*f,f])}return out}
+
 /* ---------- Italien / flaches Gelände ---------- */
 const CREST=[[6.62,45.12],[6.80,45.82],[7.17,45.87],[7.66,45.98],[7.87,45.94],[8.03,46.10],[8.15,46.25],[8.38,46.46],[8.47,46.30],[8.60,46.12],[8.85,46.07],[9.03,45.83],[9.12,46.04],[9.25,46.45],[9.33,46.50],[9.60,46.30],[9.90,46.38],[10.05,46.25],[10.13,46.42],[10.45,46.55],[10.47,46.86],[10.73,46.79],[11.10,46.91],[11.32,46.98],[11.51,47.00],[11.75,47.03],[12.04,47.09],[12.21,47.07],[12.30,46.90],[12.37,46.74],[12.72,46.63],[12.94,46.60],[13.28,46.56],[13.71,46.52]];
 const TICINO=[[8.38,46.46],[8.47,46.25],[8.60,46.12],[8.72,46.10],[8.85,46.07],[8.78,45.99],[8.90,45.83],[9.04,45.82],[9.09,45.90],[9.02,45.96],[9.12,46.04],[9.08,46.12],[9.25,46.23],[9.16,46.30],[9.25,46.45],[9.0,46.62],[8.5,46.55]];
@@ -579,6 +584,14 @@ function simulate(o){
   const F=o.F,dt=600,pl=o.plain,sunSet=o.sunSet,tLim=Math.min(o.t0+o.maxH*3600000,sunSet-o.sunBuf*60000),N=Math.floor((tLim-o.t0)/600000);
   const root={lat:o.lat,lon:o.lon,alt:o.elev+10,t:o.t0,par:null,pen:0,d:pl.d(o.lat,o.lon),mx:o.elev+10};root.s=root.d;
   let beam=[root];const cand=[];let best=root,pruneT=0,pruneZ=0,pruneC=0,pruneS=0;
+  /* R-04 Startphase (bis 30 min, Schritte 1–3): Gelände ab dem Start prüfen, auch zwischen den Rechenpunkten. Über Gelände auf Höhe des Startplatzes
+     genügt Bodenfreiheit (Steigflug über dem Startplatz ist kein Konflikt); je höher das Gelände über dem Startplatz, desto mehr Abstand –
+     ab 150 m darüber der volle Mindestabstand clr. Ab dem Ende von Schritt 3 gilt wie bisher Gelände-Hülle + Überhöhung (tm + rq). */
+  /* gemessen relativ zum Startplatz: Höhe über dem Start (a − elev) gegen den Geländeanstieg im Modellgelände (g − Modellgelände am Start) – das Modellgelände
+     liegt am Startplatz oft etwas höher oder tiefer als der Startplatz selbst */
+  const g00=elev(o.lat,o.lon,false),gS=g00==null?o.elev:g00,rise=g=>g-gS,needStart=g=>o.elev+Math.max(0,rise(g))+o.clr*clamp(rise(g)/150,0,1),
+    startOk=(n,a,lat,lon,g)=>{if(g!=null&&a<needStart(g))return false;
+      for(const s of segSamples(n.lat,n.lon,lat,lon)){const gs=elev(s[0],s[1],false);if(gs!=null&&n.alt+(a-n.alt)*s[2]<needStart(gs))return false}return true};
   for(let k=1;k<=N;k++){
     const nx=new Map();
     for(const n of beam){
@@ -594,6 +607,7 @@ function simulate(o){
         /* Überhöhung über Bergen wächst mit dem Wind auf Gipfelhöhe (Turbulenz, Lee): wk m je km/h (Standard 15), mind. clr, max. 1500 m */
         let rq=o.clr,tw=0;if(!flat){const ws=windF(F,lat,lon,tm,n.t+dt*500);tw=Math.hypot(ws[0],ws[1])*3.6;rq=Math.min(1500,Math.max(o.clr,tw*(o.wk==null?15:o.wk)))}
         if(k>=3&&a<tm+rq){pruneT++;continue}
+        if(k<=3&&!startOk(n,a,lat,lon,k<3?g:null)){pruneT++;continue}
         const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin);
         if(hit.hard){pruneZ++;continue}
         const exc=a-(tm+rq);let pen=n.pen+(hit.warn.length?3:0)+(a>4500?(a-4500)/1000*0.3:0)+(k>=3&&exc>300?(exc-300)/1000*0.25:0);
@@ -689,7 +703,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={DC,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={DC,terrStepKm,segSamples,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);
