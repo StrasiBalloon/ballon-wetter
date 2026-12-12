@@ -1,4 +1,4 @@
-const R=new URL('..',import.meta.url).pathname;
+import { createRequire as __cr } from 'node:module';const require=__cr(import.meta.url);const R=new URL('..',import.meta.url).pathname;
 const prof=await import(R+'functions/api/auth/profile.js'),mw=await import(R+'functions/_middleware.js'),reg=await import(R+'functions/api/auth/register.js'),login=await import(R+'functions/api/auth/login.js'),forgot=await import(R+'functions/api/auth/forgot.js'),reset=await import(R+'functions/api/auth/reset.js'),me=await import(R+'functions/api/me.js'),adm=await import(R+'functions/api/admin/users.js'),use=await import(R+'functions/api/use.js');
 const store=new Map();
 const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.type==='json'?JSON.parse(v):v)},put:async(k,v)=>{store.set(k,v)},delete:async k=>{store.delete(k)},list:async({prefix})=>({keys:[...store.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name})),list_complete:true})};
@@ -77,18 +77,22 @@ x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.users.leng
 const link=await import(R+'functions/api/pay/link.js'),ipn=await import(R+'functions/api/pay/ipn.js'),cfg=await import(R+'functions/api/pay/config.js');
 j=await (await cfg.onRequest({env})).json();ok(j.mode==='link'&&j.payTo==='david@strasmann.eu'&&j.prices.pro.m===9&&j.prices.pro.y===79&&j.prices.full.m===19&&j.prices.full.y===169&&j.plans.pro.name.de==='Aufwind'&&j.plans.full.name.fr&&j.trialDays===30,'Pakete aus einer Konfiguration: Aufwind 9/79, Höhenflug 19/169 (Monat/Jahr), Zahlung an die PayPal-Adresse');
 r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});j=await r.json();const pu=new URL(j.url),tk=pu.searchParams.get('custom');
-ok(pu.hostname==='www.paypal.com'&&pu.searchParams.get('business')==='david@strasmann.eu'&&pu.searchParams.get('amount')==='169.00'&&pu.searchParams.get('currency_code')==='EUR'&&pu.searchParams.get('notify_url')===H+'/api/pay/ipn','PayPal-Link: Empfänger, Betrag und Währung vom Server');
+ok(pu.hostname==='www.paypal.com'&&pu.searchParams.get('business')==='david@strasmann.eu'&&pu.searchParams.get('amount')==='135.20'&&j.full===169&&j.intro===true&&pu.searchParams.get('currency_code')==='EUR'&&pu.searchParams.get('notify_url')===H+'/api/pay/ipn','PayPal-Link: Empfänger, Betrag und Währung vom Server – erstes Jahr mit Willkommensrabatt 135.20 statt 169');
+{const rm=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'m',cur:'EUR',amt:1,intro:true}}),env}),jm=await rm.json();ok(new URL(jm.url).searchParams.get('amount')==='19.00'&&jm.intro===false,'Monatsabo ohne Rabatt; Betrag oder Rabatt aus dem Browser werden ignoriert');await CACHE.delete('ord:'+jm.tok)}
+{const me0=await (await route('/api/me',{cookie:c2})).r.json(),cf=await (await cfg.onRequest({env})).json();ok(me0.intro&&me0.intro.pct===20&&me0.intro.pro===63.2&&me0.intro.full===135.2&&cf.plans.pro.intro.y===63.2&&cf.plans.full.intro.pct===20&&!cf.plans.std.intro,'Rabatt aus einer Quelle: Konto und öffentliche Angaben zeigen 63.20 / 135.20 (20 %)')}
+{const P=await import(R+'lib/plans.js');ok(P.introPrice({INTRO_PCT:'25'},'pro')===59.25&&P.priceFor({INTRO_PCT:'0'},'pro','y',{}).amt===79&&!P.introOk({},{team:true})&&!P.introOk({},{pays:[{amt:9}]})&&P.introOk({},{pays:[{id:'manuell',days:30}]}),'INTRO_PCT übersteuert (25 % → 59.25, 0 → kein Rabatt); Team und frühere Zahlung ohne Rabatt, Admin-Freischaltung ohne Betrag zählt nicht als Zahlung');
+ ok(P.amtOk({},{plan:'full',per:'y',amt:135.2},'135.20')&&P.amtOk({},{plan:'full',per:'y',amt:135.2},'169')&&!P.amtOk({},{plan:'full',per:'y',amt:135.2},'135.19')&&!P.amtOk({},{plan:'full',per:'y',amt:169},'135.20'),'Betragsprüfung: rabattierter oder voller Preis gilt, weniger nie; Rabatt nur, wenn die Bestellung ihn hatte')}
 r=await link.onRequestPost({request:rq('/api/pay/link',{body:{verzicht:true,plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===401,'Bestellen nur angemeldet');
 r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{plan:'full',per:'y',cur:'EUR'}}),env});ok(r.status===400,'Bestellen nur mit Bestätigung «keine Rückerstattung»');
 const F0=globalThis.fetch;let verdict='INVALID';globalThis.fetch=async(u,o)=>{if(String(u).includes('ipnpb.paypal.com'))return new Response(o.body.startsWith('cmd=_notify-validate&')?verdict:'INVALID');return F0(u,o)};
-const ipnReq=o=>new Request(H+'/api/pay/ipn',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.assign({payment_status:'Completed',txn_id:'TX1',custom:tk,receiver_email:'david@strasmann.eu',mc_gross:'169.00',mc_currency:'EUR'},o||{})).toString()});
+const ipnReq=o=>new Request(H+'/api/pay/ipn',{method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(Object.assign({payment_status:'Completed',txn_id:'TX1',custom:tk,receiver_email:'david@strasmann.eu',mc_gross:'135.20',mc_currency:'EUR'},o||{})).toString()});
 const planNow=async()=>(await (await route('/api/me',{cookie:c2})).r.json());
 await ipn.onRequestPost({request:ipnReq(),env});ok((await planNow()).plan==='std','gefälschte Zahlungsmeldung (von PayPal nicht bestätigt) schaltet nichts frei');
 verdict='VERIFIED';
 await ipn.onRequestPost({request:ipnReq({receiver_email:'jemand@example.org'}),env});ok((await planNow()).plan==='std','Zahlung an fremden Empfänger schaltet nichts frei');
 await ipn.onRequestPost({request:ipnReq({mc_gross:'1.00'}),env});ok((await planNow()).plan==='std','zu kleiner Betrag schaltet nichts frei');
 x=await route('/api/admin/users',{cookie:ca});j=await x.r.json();ok(j.orders.length===1&&j.orders[0].tok===tk&&/Betrag stimmt nicht/.test(j.orders[0].note),'Admin sieht die offene Bestellung mit Hinweis');
-await ipn.onRequestPost({request:ipnReq(),env});j=await planNow();ok(j.plan==='full'&&Math.round((j.until-Date.now())/864e5)===365,'bestätigte Zahlung → Vollversion für 365 Tage');
+await ipn.onRequestPost({request:ipnReq(),env});j=await planNow();ok(j.plan==='full'&&Math.round((j.until-Date.now())/864e5)===365&&!j.intro&&j.paid&&JSON.parse(store.get('u:pilot@example.org')).pays.slice(-1)[0].intro===true,'bestätigte Zahlung (135.20 mit Rabatt) → Höhenflug für 365 Tage; danach kein Rabatt mehr');
 const un=j.until;await ipn.onRequestPost({request:ipnReq(),env});ok((await planNow()).until===un,'dieselbe Zahlung zählt nur einmal');
 r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'full',per:'m',cur:'CHF'}}),env});const tk2=new URL((await r.json()).url).searchParams.get('custom');
 x=await route('/api/admin/users',{cookie:ca,body:{order:tk2}});j=await planNow();ok(Math.round((j.until-un)/864e5)===30&&JSON.parse(store.get('u:pilot@example.org')).per==='m','Admin schaltet offene Monats-Bestellung frei: gleicher Tarif verlängert um 30 Tage');
@@ -99,7 +103,7 @@ r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht
 r=await mw.onRequest({request:rq('/api/admin/pay',{cookie:c2,body:{twint:'+41 79 000 00 00'}}),env,next:q=>apay.onRequestPost({request:q,env})});ok(r.status===403,'Zahlungsangaben ändert nur der Admin');
 r=await mw.onRequest({request:rq('/api/admin/pay',{cookie:ca,body:{twint:'+41 79 000 00 00',twintName:'Test Empfänger'}}),env,next:q=>apay.onRequestPost({request:q,env})});ok((await r.json()).ok,'Admin hinterlegt Twint-Nummer');
 j=await (await cfg.onRequest({env})).json();ok(j.twint===true&&!JSON.stringify(j).includes('079')&&!JSON.stringify(j).includes('+41'),'öffentliche Angaben verraten die Twint-Nummer nicht');
-r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'pro',per:'y',cur:'EUR',via:'twint'}}),env});j=await r.json();ok(j.twint==='+41 79 000 00 00'&&j.amt===79&&j.cur==='CHF'&&/^BM-[0-9A-F]{8}$/.test(j.code),'Twint-Bestellung: Nummer, 79 CHF und Code');
+r=await link.onRequestPost({request:rq('/api/pay/link',{cookie:c2,body:{verzicht:true,plan:'pro',per:'y',cur:'EUR',via:'twint'}}),env});j=await r.json();ok(j.twint==='+41 79 000 00 00'&&j.amt===79&&j.intro===false&&j.cur==='CHF'&&/^BM-[0-9A-F]{8}$/.test(j.code),'Twint-Bestellung: Nummer, 79 CHF (kein Rabatt nach früherer Zahlung) und Code');
 x=await route('/api/admin/users',{cookie:ca});const to=(await x.r.json()).orders.find(o=>o.via==='twint');ok(to&&to.code===j.code,'Admin sieht die Twint-Bestellung mit Code');
 x=await route('/api/admin/users',{cookie:ca,body:{order:to.tok}});j=await planNow();ok(j.plan==='pro'&&Math.round((j.until-Date.now())/864e5)===365,'Admin schaltet Twint-Bestellung frei: Pro für 365 Tage');
 // Hinweise an den Betreiber
@@ -127,6 +131,17 @@ setU('neu@example.org',u=>{u.until=Date.now()+20*864e5;u.trial=true;u.remFor=0})
 const cron=await import(R+'functions/api/cron/remind.js');store.delete('cron:remind');setU('neu@example.org',u=>{u.trial=false;u.rem=null;u.remDay='2000-01-01';u.until=Date.now()+6*864e5});sent.length=0;
 r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===1&&sent.length===1,'Zeitplaner: Aufruf ohne Anmeldung verschickt die fällige Erinnerung');
 r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===0&&sent.length===1,'Zeitplaner: zweiter Aufruf am selben Tag verschickt nichts');
+/* Ende der Testphase: je eine Mail 3 Tage vorher und am Tag danach, mit Paketen und Rabatt; nie doppelt, nie nach einer Zahlung */
+{store.set('u:probe@example.org',JSON.stringify({email:'probe@example.org',vorname:'Probe',name:'P',pv:0,ver:true,plan:'full',trial:true,until:Date.now()+2.5*864e5,pays:[],mails:true}));sent.length=0;
+ const T=()=>sent.filter(m=>m.to[0]==='probe@example.org');
+ await remindDue(envM,H,true);const m1=T()[0];ok(T().length===1&&/noch 3 Tage alles frei/.test(m1.subject)&&/63.2 statt 79/.test(m1.text)&&/135.2 statt 169/.test(m1.text)&&/vollen Preis/.test(m1.text)&&m1.text.includes(H+'/abo.html'),'Testphase: Mail 3 Tage vor Ende mit Paketen, Willkommensrabatt (63.20/135.20) und Link');
+ setU('probe@example.org',u=>{u.remDay='2000-01-01'});await remindDue(envM,H,true);ok(T().length===1,'Testphase: Mail «vorher» nur einmal (Merker im Konto)');
+ setU('probe@example.org',u=>{u.until=Date.now()-1.2*864e5;u.remDay='2000-01-01'});await remindDue(envM,H,true);ok(T().length===2&&/Testphase ist vorbei/.test(T()[1].subject)&&/Daten und Fahrten bleiben/.test(T()[1].text),'Testphase: Mail am Tag danach (Konto läuft mit Startwiese weiter)');
+ setU('probe@example.org',u=>{u.remDay='2000-01-01'});await remindDue(envM,H,true);ok(T().length===2,'Testphase: Mail «danach» nur einmal');
+ store.set('u:probe2@example.org',JSON.stringify({email:'probe2@example.org',vorname:'P2',name:'P',pv:0,ver:true,plan:'full',trial:true,until:Date.now()+2*864e5,pays:[],mails:false}));
+ store.set('u:probe3@example.org',JSON.stringify({email:'probe3@example.org',vorname:'P3',name:'P',pv:0,ver:true,plan:'full',trial:true,until:Date.now()+2*864e5,pays:[{amt:79,at:1}],mails:true}));
+ await remindDue(envM,H,true);ok(!sent.some(m=>/probe[23]@/.test(m.to[0])),'keine Testphasen-Mail bei ausgeschalteten Benachrichtigungen oder nach früherer Zahlung');
+ const src=require('fs').readFileSync(R+'functions/api/cron/remind.js','utf8');ok(!/console\.log/.test(src),'Zeitplaner protokolliert nichts (nur die Zahl im Ergebnis)')}
 globalThis.fetch=FM;
 // Zwei Kreise: Team und Registriert
 {const team=await import(R+'functions/api/admin/team.js'),link=await import(R+'functions/api/pay/link.js');

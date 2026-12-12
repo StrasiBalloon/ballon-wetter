@@ -11,6 +11,7 @@ Heute schützt Cloudflare Access die Hauptseite. Der Türsteher (`functions/_mid
   - `RESEND_KEY` und `MAIL_FROM` (Mailversand)
   - `TRACK_USERS` (optional)
   - Preise `PRICE_*` (optional)
+  - Willkommensrabatt `INTRO_PCT` (optional, Standard 20 %; erstes Jahr bei Jahresabschluss, nur ohne frühere Zahlung; 0 schaltet ihn aus). Testphasen-Mails (3 Tage vor Ende und am Tag danach) laufen über den bestehenden Erinnerungs-Zeitplaner.
   - KV-Bindung `CACHE`
 - **Betreiber-Konto:** einmal auf dev registrieren und prüfen, dass es Admin ist. Auf www muss das Admin-Konto über den Access-Nachweis angelegt werden – deshalb **zuerst** mit noch aktivem Access auf www registrieren, dann Access lösen.
 - **Inhalte prüfen:** Impressum (Postadresse ergänzen, falls nötig) und Datenschutzseite.

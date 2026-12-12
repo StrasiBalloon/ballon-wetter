@@ -32,6 +32,27 @@ function renewBar(){const R=ME&&ME.renew;let b=$('#renewbar');if(!R){if(b)b.remo
   const d=new Date(R.until).toLocaleDateString('de-CH'),n=NAMES[ME.plan];
   b.innerHTML='<span style="flex:1;min-width:200px">'+(R.grace?'Dein Paket «'+esc(n)+'» ist am '+d+' abgelaufen – noch '+Math.max(1,3+R.left)+(3+R.left===1?' Tag':' Tage')+' alles wie bisher, danach «'+esc(NAMES.std)+'». Deine Daten bleiben.':'Dein Paket «'+esc(n)+'» läuft am '+d+' ab (noch '+R.left+(R.left===1?' Tag':' Tage')+'). Es verlängert sich nicht von selbst.')+'</span><a class="btn pri" href="abo.html" style="padding:6px 14px;border-radius:8px;background:#008bd2;color:#fff;text-decoration:none;font-weight:700">Verlängern</a>'+(R.grace?'':'<button type="button" id="renewx" class="sec" style="margin:0">Später</button>');
   const x=$('#renewx');if(x)x.onclick=()=>{try{sessionStorage.setItem('bmRenewX',String(R.until))}catch(e){}b.remove()}}
+/* Ende der Testphase: in den letzten Tagen ein kleiner Hinweis, danach (Startwiese, nie bezahlt) höchstens einmal am Tag eine ruhige Frage – wegklickbar, kein Zwang, Daten bleiben */
+const today=()=>new Date().toISOString().slice(0,10),lsG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const TRIAL_HINT=5;
+function trialHint(){let b=$('#trialbar');const left=Math.ceil((ME.until-Date.now())/864e5);
+  if(!(ME.trial&&!ME.admin&&!ME.team&&left>0&&left<=TRIAL_HINT)||lsG('bmTrialX')===today()){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='trialbar';b.setAttribute('role','status');b.style.cssText='margin:8px auto;max-width:1100px;padding:7px 12px;border-radius:10px;background:rgba(24,134,75,.09);border:1px solid rgba(24,134,75,.3);display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px';const m=document.querySelector('main')||document.body;m.insertBefore(b,m.firstChild)}
+  b.innerHTML='<span style="flex:1;min-width:180px">Noch '+left+(left===1?' Tag':' Tage')+' alles frei. Danach bleibt «'+esc(NAMES.std)+'» kostenlos'+(ME.intro?' – oder du wählst ein Jahr mit '+ME.intro.pct+' % Willkommensrabatt.':'.')+'</span><a href="abo.html" style="font-weight:700">Pakete ansehen</a><button type="button" id="trialx" class="sec" style="margin:0">Später</button>';
+  $('#trialx').onclick=()=>{lsS('bmTrialX',today());b.remove()}}
+function lostTabs(){const L=[];document.querySelectorAll('#tabs button[data-tab]').forEach(b=>{const t=b.dataset.tab;if(!TABS.std.includes(t))L.push((b.textContent||'').trim())});return L.filter(Boolean)}
+function upAsk(force){if(!ME||ME.admin||ME.team||ME.verify||ME.plan!=='std'||ME.paid)return false;if(!force&&lsG('bmUpAsk')===today())return false;if($('#upask'))return true;
+  lsS('bmUpAsk',today());const I=ME.intro,P=ME.prices||{pro:{m:9,y:79},full:{m:19,y:169}},lost=lostTabs();
+  const ov=document.createElement('div');ov.id='upask';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-labelledby','upask-h');ov.style.cssText='position:fixed;inset:0;z-index:9000;background:rgba(10,20,30,.45);display:flex;align-items:center;justify-content:center;padding:14px';
+  const f2=v=>Number.isInteger(+v)?String(v):(+v).toFixed(2),pr=(k)=>I?'<s>'+P[k].y+'</s> <b>'+f2(I[k])+'</b> im ersten Jahr':'<b>'+P[k].y+'</b> im Jahr';
+  ov.innerHTML='<div class="card" style="max-width:440px;width:100%;margin:0;max-height:90vh;overflow:auto"><h2 id="upask-h" style="margin-top:0">'+(ME.trialUntil?'Deine Testphase ist vorbei':'Mehr aus dem Balloon Manager holen')+'</h2>'+
+    '<p>Du fährst jetzt kostenlos mit «'+esc(NAMES.std)+'»: Region, Tragkraft, Nachrechnen. Deine Daten und Fahrten bleiben.</p>'+
+    (lost.length?'<p class="note">Nicht mehr dabei: '+lost.map(esc).join(', ')+'.</p>':'')+
+    '<div style="display:grid;gap:8px;margin:10px 0"><div style="border:2px solid #008bd2;border-radius:10px;padding:8px 10px"><b>'+esc(NAMES.pro)+'</b> <span class="note">beliebt</span><br>'+pr('pro')+' oder '+P.pro.m+' im Monat (CHF/EUR)</div><div style="border:1px solid #ccd5de;border-radius:10px;padding:8px 10px"><b>'+esc(NAMES.full)+'</b><br>'+pr('full')+' oder '+P.full.m+' im Monat (CHF/EUR)</div></div>'+
+    (I?'<p class="note">'+I.pct+' % Willkommensrabatt auf das erste Jahr bei Jahresabschluss. Danach voller Preis; nichts wird automatisch abgebucht.</p>':'')+
+    '<div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><button type="button" class="sec" id="upask-stay">Bei Startwiese bleiben</button><a href="abo.html" class="btn pri" id="upask-go" style="padding:8px 14px;border-radius:8px;background:#008bd2;color:#fff;text-decoration:none;font-weight:700">Aufwind / Höhenflug wählen</a></div></div>';
+  document.body.appendChild(ov);const close=()=>{ov.remove();document.removeEventListener('keydown',esck)},esck=e=>{if(e.key==='Escape')close()};
+  $('#upask-stay').onclick=close;ov.addEventListener('click',e=>{if(e.target===ov)close()});document.addEventListener('keydown',esck);try{$('#upask-stay').focus()}catch(e){}return true}
 /* Menü immer ganz im Bild: am Icon ausrichten, auf schmalen Bildschirmen (iPhone) fest am rechten oder linken Rand, scrollbar */
 function placeMenu(ic,mn){const r=ic.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight,w=Math.min(300,vw-16);mn.style.position='fixed';mn.style.width=w+'px';mn.style.top=Math.round(r.bottom+8)+'px';
   const left=Math.min(Math.max(8,r.right-w),vw-w-8);mn.style.left=Math.round(r.left+w<=vw-8?Math.max(8,r.left):left)+'px';mn.style.right='auto';mn.style.maxHeight=Math.max(200,vh-r.bottom-16)+'px';mn.style.overflowY='auto'}
@@ -39,7 +60,7 @@ function hdr(){const el=$('#acct');if(!el)return;const soon=!ME.admin&&!ME.team&
   const nm=String(ME.vorname||ME.email||'?'),ini=esc(nm.trim().charAt(0).toUpperCase()||'?');
   /* Benutzer-Icon: ein Klick öffnet das Menü mit allen Konto-Punkten */
   el.innerHTML='<button type="button" class="acct-ic" id="acct-ic" aria-haspopup="true" aria-expanded="false" title="Konto"><span class="acct-av">'+ini+'</span><svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button><div class="acct-menu" id="acct-menu" hidden><div class="acct-hd"><span class="acct-av">'+ini+'</span><div><b data-noi18n>'+esc(nm)+'</b><span class="pl">'+(ME.admin?'Admin':ME.team?'Team':ME.trial?'Testphase: noch '+left+(left===1?' Tag':' Tage'):NAMES[ME.plan])+'</span></div></div>'+
-    (ME.admin?'<select id="acct-view" title="Ansicht testen"><option value="">Ansicht: alles</option><option value="pro">Ansicht: Pro</option><option value="std">Ansicht: Standard</option></select><a href="admin.html">Verwaltung</a>':ME.team?'':(ME.teamWait?'<button type="button" id="acct-tc" title="Deine Adresse gehört zu einer Team-Domain. Öffne den Link aus der E-Mail – oder lass sie dir nochmals schicken.">Team: E-Mail bestätigen</button>':'')+'<a href="abo.html">'+(ME.trial?'Tarif wählen':soon?'Verlängern':'Tarif')+'</a>')+
+    (ME.admin?'<select id="acct-view" title="Ansicht testen"><option value="">Ansicht: alles</option><option value="pro">Ansicht: Pro</option><option value="std">Ansicht: Standard</option></select><a href="admin.html">Verwaltung</a>':ME.team?'':(ME.teamWait?'<button type="button" id="acct-tc" title="Deine Adresse gehört zu einer Team-Domain. Öffne den Link aus der E-Mail – oder lass sie dir nochmals schicken.">Team: E-Mail bestätigen</button>':'')+'<a href="abo.html">'+(ME.trial?'Tarif wählen':soon?'Verlängern':ME.plan==='std'?'Upgrade: '+esc(NAMES.pro)+' / '+esc(NAMES.full):'Tarif')+'</a>')+
     '<a href="profil.html">Mein Profil</a><button type="button" data-tour="start">Erste Fahrt (Einführung)</button><button type="button" data-tour="">Tutorial zu diesem Reiter</button><a href="hilfe.html">Anleitung</a>'+(ME.feat?(ME.track?'<a href="track.html">Fahrt verfolgen</a>':'')+'<a href="fahrten.html">Meine Fahrten</a><button type="button" data-bug="1">Problem melden</button>':'')+'<button type="button" id="acct-out">Abmelden</button></div>';el.hidden=false;
   const ic=$('#acct-ic'),mn=$('#acct-menu'),tg=o=>{mn.hidden=!o;ic.setAttribute('aria-expanded',o?'true':'false');if(o)placeMenu(ic,mn)};ic.onclick=e=>{e.stopPropagation();tg(mn.hidden)};
   mn.addEventListener('click',e=>{const t=e.target;if(t&&t.closest&&t.closest('a,button'))setTimeout(()=>tg(false),0)});
@@ -54,10 +75,10 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   else if(b){const u=$('#upsell');if(u)u.hidden=true}},true);
 fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(me=>{if(!me||me.auth!==true)return;
   if(!me.login){location.href='/login.html';return}
-  ME=me;if(ME.verify)verBox();renewBar();try{view=sessionStorage.getItem('bmView')||null}catch(e){}hdr();gate();
+  ME=me;if(ME.verify)verBox();renewBar();trialHint();setTimeout(()=>{if(!document.querySelector('.tour-ov,#tour,[data-tour-open]'))upAsk()},2500);try{view=sessionStorage.getItem('bmView')||null}catch(e){}hdr();gate();
   /* die App stellt nach dem Start evtl. den zuletzt offenen Reiter wieder her – danach nochmals prüfen */
   setTimeout(gate,800);setTimeout(gate,3000);
   /* auch wenn die App selbst den Reiter wechselt (Verweise zwischen den Reitern) */
   const nav=$('#tabs');if(nav&&typeof MutationObserver==='function'){let busy=false;new MutationObserver(()=>{if(busy)return;busy=true;try{gate()}finally{setTimeout(()=>{busy=false},0)}}).observe(nav,{subtree:true,attributes:true,attributeFilter:['class']})}}).catch(()=>{});
-window.BWK={me:()=>ME,allowed:t=>!ME||allowed(t)};
+window.BWK={me:()=>ME,allowed:t=>!ME||allowed(t),upAsk,trialHint};
 })();
