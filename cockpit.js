@@ -357,7 +357,7 @@ async function lvLater(){const id=LV.endLater;if(!id||LV.on||LV.busy)return;try{
   if(!LV.q.length){const e=await lvPost({action:'end',id});if(e.ok||e.status_===404||e.status_===403){LV.endLater=null;try{root.BWLV&&root.BWLV.finish&&root.BWLV.finish(id)}catch(_){}}}lvSave()}catch(e){}}
 if(typeof root.addEventListener==='function')root.addEventListener('online',lvLater);setInterval(lvLater,60000);setTimeout(lvLater,5000);
 root.BWC.lvLater=lvLater;
-root.BWC.recToggle=()=>recToggle();
+root.BWC.recToggle=()=>recToggle();root.BWC.recOn=()=>!!(S.rec&&S.rec.on);
 root.BWC.liveStart=liveStart;root.BWC.liveEnd=liveEnd;root.BWC.liveLink=liveLink;root.BWC.LV=LV;root.BWC.lvState=lvState;root.BWC.lvFlush=lvFlush;root.BWC.lvVis=lvVis;
 /* Akkustand (Battery-API, nicht in jedem Browser) – geht als Bordwert mit */
 try{if(navigator.getBattery)navigator.getBattery().then(b=>{const u=()=>{LV.bat=Math.round(b.level*100)};u();b.addEventListener&&b.addEventListener('levelchange',u)}).catch(()=>{})}catch(e){}

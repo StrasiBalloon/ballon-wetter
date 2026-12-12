@@ -28,7 +28,7 @@ function apply(f){const set=J(raw.get('bw2set'))||{};let chSet=false,ch=0;
     M.snap[k]=v;M.t[k]=f[k].t}
   if(chSet){/* Schlüssel des Geräts (nicht abgeglichen) behalten */const old=J(raw.get('bw2set'))||{};for(const x in old)if(SECRET.test(x))set[x]=old[x];raw.set('bw2set',JSON.stringify(set))}
   saveM();return ch}
-let busy=false,timer=null,ready=false;
+let busy=false,timer=null,ready=false,api_safe=null;
 async function push(all){if(busy||!ready)return;const ch={};for(const f in M.t)if(all||M.t[f]>M.since)ch[f]={v:M.snap[f]===undefined?null:M.snap[f],t:M.t[f]};if(!Object.keys(ch).length)return;busy=true;
   try{const r=await fetch('/api/prefs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({since:M.since,ch})});const j=await r.json();
     if(r.status===429){busy=false;setTimeout(()=>push(all),2500);return}
@@ -38,8 +38,13 @@ function later(){clearTimeout(timer);timer=setTimeout(()=>{if(mark())push()},300
 /* Änderungen am Gerätespeicher mitbekommen */
 if(S0)Storage.prototype.setItem=function(k,v){S0.call(this,k,v);if(this===st&&k in TRACK&&ready)later()};
 function note(t){const el=document.getElementById('stat');if(el&&t)el.textContent=t}
+/* Neu laden nur, wenn nichts verloren geht: keine laufende Live-Fahrt oder Aufzeichnung im Cockpit, kein Eingabefeld in Bearbeitung.
+   Sonst aufschieben – die Werte liegen schon auf dem Gerät und gelten spätestens beim nächsten Öffnen. */
+function safe(){try{const C=root.BWC;if(C&&C.LV&&C.LV.on)return false;if(C&&C.recOn&&C.recOn())return false;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;if(root.BW_DIRTY)return false}catch(e){}return true}
 let reloadAsked=false;function changed(){/* Module lesen die Einstellungen beim Start – einmal neu laden, damit überall der Kontostand gilt */
-  try{if(sessionStorage.getItem('bwSyncRl'))return;sessionStorage.setItem('bwSyncRl','1')}catch(e){}if(!reloadAsked){reloadAsked=true;setTimeout(()=>location.reload(),300)}}
+  try{if(sessionStorage.getItem('bwSyncRl'))return}catch(e){}if(reloadAsked)return;reloadAsked=true;let n=0;
+  (function go(){if(safe()){try{sessionStorage.setItem('bwSyncRl','1')}catch(e){}setTimeout(()=>location.reload(),300);return}if(++n===1)note('Einstellungen aus dem Konto übernommen – sie gelten nach der laufenden Fahrt bzw. beim nächsten Öffnen.');setTimeout(go,15000)})()}
+api_safe=safe;
 async function start(){let j;try{const r=await fetch('/api/prefs',{cache:'no-store'});if(!r.ok)return;j=await r.json()}catch(e){return}
   ready=true;const L=local(),srv=j.f||{},empty=!Object.keys(srv).length;
   /* War das Gerät vor dem Start der App leer, stammen seine Einstellungen nur aus den Vorgaben der App – nicht als Abweichung zählen */
@@ -55,7 +60,7 @@ async function start(){let j;try{const r=await fetch('/api/prefs',{cache:'no-sto
   mark();const newer={};for(const f in srv)if(!(f in M.t)||srv[f].t>M.t[f])newer[f]=srv[f];const n=apply(newer);M.since=Math.max(M.since,j.at||0);saveM();await push();if(n)changed()}
 root.addEventListener&&root.addEventListener('online',()=>{if(ready){mark();push()}});
 document.addEventListener&&document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&ready){if(mark())push()}else if(document.visibilityState==='visible'&&ready)start()});
-const api={start,push,mark,local,apply,ASK:'Auf diesem Gerät sind Einstellungen gespeichert, die von deinem Konto abweichen. Sollen die Einstellungen dieses Geräts ins Konto übernommen werden? (Abbrechen = die Einstellungen aus dem Konto gelten)',M:()=>M};
+const api={start,push,mark,local,apply,safe:()=>api_safe(),ASK:'Auf diesem Gerät sind Einstellungen gespeichert, die von deinem Konto abweichen. Sollen die Einstellungen dieses Geräts ins Konto übernommen werden? (Abbrechen = die Einstellungen aus dem Konto gelten)',M:()=>M};
 root.BWSYNC=api;
 /* Start nach der Anmeldung (konto.js meldet das Konto) */
 let tries=0;(function wait(){const K=root.BWK,me=K&&K.me&&K.me();if(me&&me.login&&!me.verify){start();return}

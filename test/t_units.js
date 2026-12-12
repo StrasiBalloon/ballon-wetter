@@ -8,7 +8,12 @@ const U=require(R+'/units.js'),near=(a,b,e)=>Math.abs(a-b)<=(e||1e-9);
  let rt=true;for(const k in U.K)for(const u of U.list(k))for(const v of [-40,0,1,12.5,1013.25,3000,105000])if(!near(U.from(k,U.to(k,v,u),u),v,1e-9))rt=false;ok(rt,'hin und zurück ohne Verlust für alle Grössen und Einheiten');
  ok(near(U.parse('vol',"105'000 cu ft"),2973.27,0.01)&&near(U.parse('vol','105000 ft3'),2973.27,0.01)&&near(U.parse('alt','3000 ft'),914.4)&&near(U.parse('wind','12 kt'),6.17333,1e-4)&&near(U.parse('temp','68 °F'),20)&&near(U.parse('alt',"1'500"),1500)&&U.parse('alt','12 kt')===null&&U.parse('alt','abc')===null,'Eingaben: «105\'000 cu ft» = 2\'973 m³, «3000 ft», «12 kt», «68 °F», Tausendertrenner; falsche Einheit → null');
  U.set({alt:'ft',wind:'kt',vol:'ft³',mass:'lb',bogus:'x'});ok(U.fmt('alt',1500)==="4'921 ft"&&U.fmt('wind',10)==='19 kt'&&U.fmt('vol',2973.27)==="105'000 ft³"&&near(U.parse('alt','5000'),1524)&&U.unit('temp')==='°C'&&!('bogus' in U.get()),'gewählte Einheiten gelten für Anzeige und Eingabe ohne Einheit; Unbekanntes wird ignoriert');
- ok(U.suggest('US').alt==='ft'&&U.suggest('US').temp==='°F'&&U.suggest('US').press==='inHg'&&U.suggest('GB').wind==='mph'&&U.suggest('CH').alt==='m'&&U.suggest('').wind==='km/h'&&U.suggest('au').wind==='kt','Vorschlag nach Land: USA ft/mph/°F/lb/mi/inHg/ft³, GB ft/mph, CH metrisch');
+ ok(U.suggest('US').alt==='ft'&&U.suggest('US').temp==='°F'&&U.suggest('US').press==='inHg'&&U.suggest('GB').wind==='kt'&&U.suggest('US').wind==='kt'&&U.suggest('CH').alt==='m'&&U.suggest('').wind==='km/h'&&U.suggest('au').wind==='kt','Vorschlag nach Land: USA ft/kt/°F/lb/mi/inHg/ft³, GB ft/kt, CH metrisch');
+ U.set({alt:'ft',wind:'kt',temp:'°F',mass:'lb',dist:'NM',press:'inHg',vol:'ft³'});
+ const T=["Wind 26 km/h aus 275°, auf 1'500 m",'500–1000 m','-3°C, 95 kg, 12 km, 1013 hPa, 3400 m³','Vario 2.5 m/s · 12 km/h','Startplatz Talwiese · km/h','Grenze bis km/h'];
+ const O=T.map(U.text);ok(O[0]==="Wind 14 kt aus 275°, auf 4'921 ft"&&O[1]==="1'640–3'281 ft"&&O[2]==="27°F, 209 lb, 6.5 NM, 29.91 inHg, 120'070 ft³"&&O[3]==='Vario 2.5 m/s · 6 kt'&&O[4]===T[4]&&O[5]===T[5]&&O.every(o=>U.text(o)===o),'Anzeige: fertige Texte werden umgerechnet (auch Bereiche), Steigrate m/s bleibt, Einheit ohne Zahl bleibt; zweimal anwenden ändert nichts');
+ {const th={wind:15,gust:25,vis:5000,fog:200},before=JSON.stringify(th);for(const u of U.list('wind'))U.set({wind:u});U.set({alt:'ft'});
+  ok(JSON.stringify(th)===before&&!/U\.text|U\.parse/.test(require('fs').readFileSync(R+'/setup.js','utf8')),'Grenzwerte bleiben intern SI: Umschalten der Einheiten ändert keine gespeicherte Schwelle (Eingabefelder werden nicht umgeschrieben)')}
  U.set({});
  /* Einstellungen je Konto */
  const P=await import(R+'/lib/prefs.js'),E=P.empty();

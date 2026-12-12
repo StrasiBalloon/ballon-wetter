@@ -34,13 +34,36 @@ function parse(k,s){if(s==null)return null;if(typeof s==='number')return from(k,
   const m=/^(-?\d+(?:\.\d+)?)\s*(.*)$/.exec(t);if(!m)return null;const w=m[2].trim().toLowerCase().replace(/\s+/g,' ');let u=unit(k);
   if(w){const a=ALIAS[w]||ALIAS[w.replace(/\s/g,'')];if(!a||!(a in K[k].u))return null;u=a}return from(k,+m[1],u)}
 /* Vorschlag nach Land (ISO-Code). Luftfahrt üblich: Wind in Knoten nur als Vorschlag für Länder mit Fuss/Meilen; jeder Nutzer kann alles ändern. */
-const SUG={US:{alt:'ft',wind:'mph',temp:'°F',mass:'lb',dist:'mi',press:'inHg',vol:'ft³'},GB:{alt:'ft',wind:'mph',temp:'°C',mass:'kg',dist:'mi',press:'hPa',vol:'ft³'},
-  CA:{alt:'ft',wind:'km/h',temp:'°C',mass:'lb',dist:'km',press:'hPa',vol:'ft³'},AU:{alt:'ft',wind:'kt',temp:'°C',mass:'kg',dist:'km',press:'hPa',vol:'m³'},NZ:{alt:'ft',wind:'kt',temp:'°C',mass:'kg',dist:'km',press:'hPa',vol:'m³'}};
+/* Luftfahrt-Grössen (Höhe, Wind): wo Fuss üblich ist, Wind in Knoten; der Nutzer bestätigt den Vorschlag in der Einrichtung */
+const SUG={US:{alt:'ft',wind:'kt',temp:'°F',mass:'lb',dist:'mi',press:'inHg',vol:'ft³'},GB:{alt:'ft',wind:'kt',temp:'°C',mass:'kg',dist:'mi',press:'hPa',vol:'ft³'},
+  CA:{alt:'ft',wind:'kt',temp:'°C',mass:'lb',dist:'km',press:'hPa',vol:'ft³'},AU:{alt:'ft',wind:'kt',temp:'°C',mass:'kg',dist:'km',press:'hPa',vol:'m³'},NZ:{alt:'ft',wind:'kt',temp:'°C',mass:'kg',dist:'km',press:'hPa',vol:'m³'}};
 SUG.LR=SUG.US;SUG.MM=SUG.US;SUG.IE=Object.assign({},SUG.GB,{dist:'km'});
 const suggest=land=>Object.assign({},DEF,SUG[String(land||'').toUpperCase()]||{});
 const NAMES={alt:'Höhe',wind:'Wind',temp:'Temperatur',mass:'Gewicht',dist:'Distanz',press:'Druck',vol:'Volumen'};
-const U={K,DEF,NAMES,set,get:()=>Object.assign({},cur),unit,to,from,fmt,parse,suggest,list:k=>Object.keys(K[k].u)};
+/* ---------- Anzeige: metrische Angaben in fertigen Texten umrechnen (eine Stelle für alle Reiter) ----------
+   Die Reiter schreiben weiterhin SI-Texte («1'500 m», «26 km/h», «-3°C», «95 kg», «12 km», «1013 hPa», «3'400 m³»).
+   Ist eine andere Einheit gewählt, schreibt U.text sie um; U.watch hält das für die ganze Seite aktuell (Textknoten und Hinweise title/data-tip).
+   Ausnahmen: Eingabefelder, Skripte und alles mit data-nounit. Bereits umgerechnete Texte enthalten keine metrischen Einheiten mehr – zweimal anwenden ändert nichts. */
+const NUM="(-?\\d{1,3}(?:['’\\u202f]\\d{3})+(?:\\.\\d+)?|-?\\d+(?:\\.\\d+)?)",SP="(\\s?|\\u202f)";
+const num=s=>+String(s).replace(/['’ ]/g,'');
+const RX=[['wind',new RegExp(NUM+SP+'km\\/h','g')],['press',new RegExp(NUM+SP+'hPa\\b','g')],['temp',new RegExp(NUM+SP+'°C\\b','g')],['vol',new RegExp(NUM+SP+'m³','g')],
+  ['mass',new RegExp(NUM+SP+'kg\\b','g')],['dist',new RegExp(NUM+SP+'km\\b(?!\\/)','g')],['altR',new RegExp(NUM+'(\\s?[–-]\\s?)'+NUM+SP+'m\\b(?![\\/³²a-zA-Zäöü])','g')],['alt',new RegExp(NUM+SP+'m\\b(?![\\/³²a-zA-Zäöü])','g')]];
+const dec=(k,v)=>{const d=typeof DEC[k]==='object'?DEC[k][unit(k)]:DEC[k];const a=Math.abs(v);return k==='dist'&&a>=100?0:k==='mass'&&a<10?1:d};
+function conv(k,x){const v=num(x),y=to(k,from(k,v,DEF[k]));return grp(y,dec(k,y))}
+function text(t){if(!t||typeof t!=='string')return t;const g=cur;let o=t;
+  for(const [k,re] of RX){if(k==='altR'){if(g.alt===DEF.alt)continue;o=o.replace(re,(m,a,sep,b,sp)=>conv('alt',a)+sep+conv('alt',b)+(sp||' ')+g.alt);continue}
+    if(g[k]===DEF[k])continue;o=o.replace(re,(m,a,sp)=>conv(k,a)+(g[k].startsWith('°')?'':(sp||' '))+g[k])}return o}
+const active=()=>Object.keys(DEF).some(k=>cur[k]!==DEF[k]);
+const SKIP=/^(SCRIPT|STYLE|INPUT|TEXTAREA|SELECT|OPTION|CODE)$/;
+function walk(n){if(!n)return;if(n.nodeType===3){const p=n.parentNode;if(p&&(SKIP.test(p.nodeName)||(p.closest&&p.closest('[data-nounit]'))))return;const v=text(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;return}
+  if(n.nodeType!==1||SKIP.test(n.nodeName)||(n.hasAttribute&&n.hasAttribute('data-nounit')))return;for(const a of['title','data-tip','aria-label']){const v=n.getAttribute&&n.getAttribute(a);if(v){const w=text(v);if(w!==v)n.setAttribute(a,w)}}
+  for(let c=n.firstChild;c;c=c.nextSibling)walk(c)}
+let mo=null,q=new Set(),qt=false;
+function watch(rootEl){if(typeof document==='undefined'||typeof MutationObserver!=='function')return;rootEl=rootEl||document.body;if(!rootEl)return;if(mo){mo.disconnect();mo=null}if(!active())return;
+  walk(rootEl);mo=new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')q.add(m.target);else if(m.type==='attributes')q.add(m.target);else m.addedNodes.forEach(x=>q.add(x))}
+    if(!qt){qt=true;Promise.resolve().then(()=>{qt=false;const L=[...q];q.clear();mo.disconnect();L.forEach(walk);mo.observe(rootEl,OPT)})}});const OPT={subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','data-tip','aria-label']};mo.observe(rootEl,OPT)}
+const U={K,DEF,NAMES,set,get:()=>Object.assign({},cur),unit,to,from,fmt,parse,suggest,list:k=>Object.keys(K[k].u),text,watch,active};
 root.U=U;if(typeof module!=='undefined'&&module.exports)module.exports=U;
 /* in der App: gewählte Einheiten aus den Einstellungen übernehmen */
-try{if(root.BW&&root.BW.SET&&root.BW.SET.units)set(root.BW.SET.units)}catch(e){}
+try{if(root.BW&&root.BW.SET&&root.BW.SET.units){set(root.BW.SET.units);if(typeof document!=='undefined'){const go=()=>watch(document.body);if(document.body)go();else document.addEventListener('DOMContentLoaded',go)}}}catch(e){}
 })(typeof window!=='undefined'?window:globalThis);
