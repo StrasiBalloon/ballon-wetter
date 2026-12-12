@@ -77,7 +77,7 @@ const T={
     {s:'#g-replan [data-cockpit]',t:'Cockpit',x:'Vollbild mit dem GPS des Telefons: Höhe, Steigen, Fahrt, Kurs, Soll/Ist gegen den Plan und der gemessene Wind gegen das Modell – daraus eine Windkorrektur für «Rest der Fahrt neu rechnen».'}],
   nach:[
     {t:'Nachrechnen',x:'Vergleicht deine echte Spur (GPX) mit der damaligen Prognose. Daraus lernt das Strasi-Modell und korrigiert künftig den Wind.'},
-    {s:'#n-main',t:'Spur laden und vergleichen',x:'GPX-Datei wählen oder eine gespeicherte Fahrt nehmen. Die Tabelle zeigt je Höhe, wie stark und aus welcher Richtung der Wind wirklich war.'},
+    {s:'#n-main',t:'Spur laden und vergleichen',x:'GPX-, KML- oder IGC-Datei wählen oder eine gespeicherte Fahrt nehmen. Die Tabelle zeigt je Höhe, wie stark und aus welcher Richtung der Wind wirklich war. Bei Fahrten der letzten 30 Tage folgt «Alle Modelle im Vergleich»: ICON-D2, ICON-EU, ECMWF, GFS, meteoblue und Strasi gegen deine Spur, der beste mit ★.'},
     {s:'#n-map',t:'Karte',x:'Echte Spur und Prognose übereinander.'}],
   lift:[
     {t:'Tragkraft',x:'Rechnet, wie viel dein Ballon bei Temperatur, Höhe und Hüllentemperatur tragen kann – mit Personen, Flaschen und Ausrüstung.'},

@@ -309,6 +309,20 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    console.log('DBGN',R&&R.out.length,top&&top.tr.id,top&&top.tr.dist,R&&R.tot.n,R&&R.tot.ve,R&&R.out.every(r=>isFinite(r.rp.err.end)),nOpt,/Wie gut war die Prognose/.test(h),/Optimum der Rechnung/.test(h),(h.match(/.{60}(NaN|undefined).{40}/)||[''])[0]);
    ok(R&&R.out.length===23&&top.tr.id==='SUI-2'&&Math.abs(top.tr.dist-1555)<8&&R.tot.n>300&&isFinite(R.tot.ve)&&R.out.every(r=>isFinite(r.rp.err.end))&&nOpt>=10&&/Wie gut war die Prognose/.test(h)&&/Optimum der Rechnung/.test(h)&&!/NaN|undefined/.test(h),
      'Nachrechnen Gordon Bennett 2026: '+(R?R.out.length:0)+' Teams, Sieger '+(top&&top.tr.id+' '+Math.round(top.tr.dist)+' km')+', '+(R&&R.tot.n)+' Drift-Abschnitte, Optimum bei '+nOpt+' Teams, '+(calls.length-c0)+' Abrufe'+(N.N.err?' ERR '+N.N.err:''))}
+  /* Nachrechnen mit eigener Spur: alle Modelle aus dem Wetterarchiv (erfundenes Archiv: Westwind 36 km/h überall; ICON-EU fehlt → Open-Meteo-Rückblick) */
+  {const N=globalThis.BWN,A=await import('../lib/wxarch.js'),mem=new Map(),kv={get:async(k,o)=>{const v=mem.get(k);return v==null?null:o&&o.type==='json'?JSON.parse(v):v}};
+   const T0=Math.floor((Date.now()-2*864e5)/36e5)*36e5,day=A.dayOf(T0);
+   for(const[m,r]of[['icon_d2','alp'],['ecmwf_ifs025','alp'],['gfs_seamless','alp'],['mb','mb']])for(const d of[day,A.dayOf(T0+864e5)]){const Bk=A.blank(d,m,r),n=Bk.nla*Bk.nlo,d0=Date.parse(d+'T00:00:00Z'),t=[];for(let h=0;h<24;h++)t.push(d0+h*36e5);
+     const pts=[];for(let p=0;p<n;p++){const hh={};for(const pl of Bk.pl){hh['wind_speed_'+pl+'hPa']=t.map(()=>36);hh['wind_direction_'+pl+'hPa']=t.map(()=>270);hh['geopotential_height_'+pl+'hPa']=t.map(()=>Math.round(44330*(1-Math.pow(pl/1013.25,0.1903))))}pts.push({el:500,h:hh})}
+     A.merge(Bk,{t,pts},d0-864e5,0);mem.set(A.bkey(d,m,r),JSON.stringify(A.pack(Bk)))}
+   const pts=[];for(let i=0;i<=12;i++)pts.push({lat:47,lon:7.4+i*10*600/(111320*Math.cos(47*Math.PI/180)),alt:1000+i*10,t:T0+7*36e5+i*600000});
+   const tr={id:'Test',pts,t0:pts[0].t,t1:pts[12].t,dist:72},of=globalThis.fetch;let wxq=0;
+   globalThis.fetch=async(u,o)=>{if(String(u).startsWith('/api/wxarch')){wxq++;const q=new URL(u,'https://x').searchParams;return new Response(JSON.stringify({models:await A.readBox(kv,{la0:+q.get('la0'),la1:+q.get('la1'),lo0:+q.get('lo0'),lo1:+q.get('lo1'),t0:+q.get('t0'),t1:+q.get('t1')})}),{status:200})}return of(u,o)};
+   let C=null,err='';try{C=await N.archCmp([tr],false)}catch(e){err=String(e&&e.message||e)}globalThis.fetch=of;
+   const row=id=>C&&C.rows.find(r=>r.id===id),h=N.cmpHtml(C),M=N.cmpMods(C);
+   ok(C&&wxq===1&&['icon_d2','ecmwf_ifs025','gfs_seamless','mb'].every(id=>row(id).src==='archiv'&&row(id).st.n>=3&&row(id).st.ve<4)&&row('strasi').st&&row('strasi').st.ve<4&&row('icon_eu').src!=='archiv',
+     'Nachrechnen mit Archiv: ICON-D2, ECMWF, GFS, meteoblue aus dem Archiv (Windfehler '+(C?['icon_d2','mb','strasi'].map(id=>row(id)&&row(id).st?Math.round(row(id).st.ve*10)/10:'–').join('/'):'–')+' km/h), Strasi gemischt, ICON-EU: '+(row('icon_eu')?row('icon_eu').src||row('icon_eu').why:'–')+(err?' FEHLER '+err:''));
+   ok(/Alle Modelle im Vergleich/.test(h)&&/meteoblue/.test(h)&&/Strasi/.test(h)&&/★/.test(h)&&!/NaN|undefined/.test(h)&&M&&M.mb&&M.strasi&&M.icon_seamless,'Nachrechnen: Vergleichstabelle aller Modelle mit Bestem (★), Werte für den anonymen Lerneintrag inkl. meteoblue und Strasi')}
   {const F=globalThis.BWF,P=globalThis.BWP,B0=globalThis.B,FR=globalThis.FAR;await wait(100);
    /* Sicherheit: Vereisung, Sauerstoff, DABS */
    const r={path:[{lat:46.6,lon:8.0,t:Date.UTC(2026,11,4,8),alt:3000},{lat:46.5,lon:8.1,t:Date.UTC(2026,11,4,9),alt:4100},{lat:46.4,lon:8.2,t:Date.UTC(2026,11,4,10),alt:3500}]};

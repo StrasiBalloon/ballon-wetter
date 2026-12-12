@@ -25,7 +25,7 @@ document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.targ
 
 /* Nachrechnung eigener Spuren automatisch ablegen (nur Vergleichswerte je Abschnitt, nicht die Spur) */
 async function nachSave(R,model){try{if(!me()||!me().feat||!R||!R.out||!R.out.length)return null;
-    const j=await post('/api/nach',{name:R.set&&R.set.name,model,gas:!!R.gas,tot:R.tot,bands:R.bands,tracks:R.out.map(o=>({id:o.tr.id,t0:o.tr.t0,t1:o.tr.t1,dist:o.tr.dist,seg:o.seg.map(x=>[x.z,x.t,x.as,x.ms,x.ah,x.mh])}))});
+    const j=await post('/api/nach',{name:R.set&&R.set.name,model,gas:!!R.gas,tot:R.tot,bands:R.bands,mods:R.mods||undefined,tracks:R.out.map(o=>({id:o.tr.id,t0:o.tr.t0,t1:o.tr.t1,dist:o.tr.dist,seg:o.seg.map(x=>[x.z,x.t,x.as,x.ms,x.ah,x.mh])}))});
     const el=$('#nach-saved');if(el)el.textContent=j.ok?'Auf dem Server gespeichert'+(j.mail?' – das Ergebnis ist per E-Mail unterwegs':'')+'. Es fliesst beim nächsten wöchentlichen Lauf in das Strasi-Modell ein.':(j.reason||'');return j}catch(e){return null}}
 
 /* Strasi-Lernmodell: gilt für alle Rechnungen, solange keine eigene Korrektur aus dem Reiter «Nachrechnen» aktiv ist */
