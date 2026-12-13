@@ -715,6 +715,13 @@ function startPhase(S,n,a,lat,lon,dt,mode){
   else{const r=segEnv(n.lat,n.lon,lat,lon,piece);if(r!=null)return r}
   /* Rückfall (Abschnitt über zwei Raster): dicht abtasten */
   const tf=mode==='4'?terr4:terrMax;let prev=0;for(const q of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=tf(q[0],q[1]);if(T==null)return noDem(S,q);const g=elev(q[0],q[1],false);if(!piece(T,g==null?T:g,prev,q[2]))return false;prev=q[2]}return true}
+/* G2-04: ein Schritt der Startphase in START_NS Teilschritten – Wind der jeweils erreichten Höhe (Steigen höchstens S.climb, Sinken linear) und Startphasen-Prüfung
+   je Teilstück. Rückgabe {lat,lon,sx} (sx = knappste erleichterte Stelle im zweiten Lauf) oder null (verworfen). Windfeldrand prüft der Aufrufer wie bisher. */
+const START_NS=5;
+function startStep(F,S,n,a,dt,mode){const up=a>n.alt,h=dt/START_NS,al=f=>up?Math.min(a,n.alt+S.climb*dt*f):n.alt+(a-n.alt)*f;let la=n.lat,lo=n.lon,sx=null;
+  for(let j=0;j<START_NS;j++){const t=n.t+j*h*1000,w=windF(F,la,lo,al((j+0.5)/START_NS),t+h*500),p=advance(la,lo,w[0],w[1],h);
+    if(S&&!startPhase(S,{lat:la,lon:lo,alt:al(j/START_NS),t},up?a:al((j+1)/START_NS),p[0],p[1],h,mode))return null;if(S&&S.cur&&(!sx||S.cur.h-S.cur.al>sx.h-sx.al))sx=S.cur;la=p[0];lo=p[1]}
+  return{lat:la,lon:lo,sx}}
 /* E4: ohne Geländedaten wird nie gerechnet – der Abschnitt gilt als nicht fahrbar und die Stelle wird gemerkt (Meldung «Geländedaten fehlen»). */
 function noDem(S,q){if(S){S.nodem=(S.nodem||0)+1;if(!S.nodemAt)S.nodemAt=[+q[0].toFixed(3),+q[1].toFixed(3)]}return false}
 function demWhy(o){const p=o&&o.nodemAt;return'Geländedaten fehlen'+(p?' bei '+p[0]+', '+p[1]:'')+' – ohne Gelände wird nicht gerechnet'}
@@ -753,7 +760,9 @@ function simulate0(o,relax){
       for(let j=-3;j<=jUp;j++){
         const a=clamp(n.alt+j*300,o.elev+10,o.ceil);if(a===last)continue;last=a;
         if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=shearFn(F,n.lat,n.lon,n.t,o.elev,o.ceil));if(sf(n.alt,a)>o.shear){pruneS=(pruneS||0)+1;continue}}
-        const w=windF(F,n.lat,n.lon,(n.alt+a)/2,n.t+dt*500),p=advance(n.lat,n.lon,w[0],w[1],dt),lat=p[0],lon=p[1];
+        /* G2-04: Startphase (k ≤ 3) in Teilschritten mit dem Wind der erreichten Höhe und der Startphasen-Regel je Teilstück */
+        let p,sx=null;if(k<=3){const st=startStep(F,SP,n,a,dt,'max');if(!st){pruneT++;continue}if(st.out)continue;p=[st.lat,st.lon];sx=st.sx}
+        else{const w=windF(F,n.lat,n.lon,(n.alt+a)/2,n.t+dt*500);p=advance(n.lat,n.lon,w[0],w[1],dt)}const lat=p[0],lon=p[1];
         if(!pl.inside(lat,lon))continue;
         if(o.cloud&&(cloudBlock(F,n.lat,n.lon,n.alt,a,n.t,o.cloud)||cloudF(F,lat,lon,a,n.t+dt*1000)>=o.cloud.cov)){pruneC=(pruneC||0)+1;continue}
         const g=elev(lat,lon,false);if(g==null){noDem(o,[lat,lon]);continue}
@@ -761,7 +770,7 @@ function simulate0(o,relax){
         /* Überhöhung über Bergen wächst mit dem Wind auf Gipfelhöhe (Turbulenz, Lee): wk m je km/h (Standard 15), mind. clr, max. 1500 m */
         let rq=o.clr,tw=0;if(!flat){const ws=windF(F,lat,lon,tm,n.t+dt*500);tw=Math.hypot(ws[0],ws[1])*3.6;rq=Math.min(1500,Math.max(o.clr,tw*(o.wk==null?15:o.wk)))}
         if(k>=3&&a<tm+rq){pruneT++;continue}
-        let sx=null;if(k<=3){if(!startPhase(SP,n,a,lat,lon,dt,'max')){pruneT++;continue}sx=SP.cur}
+        
         if(k>3&&!fullOk(n,a,lat,lon)){pruneT++;continue}
         const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin);
         if(hit.hard){pruneZ++;continue}
@@ -860,7 +869,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,nbText,nbMark,nbWorst,relaxNo,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,nbText,nbMark,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

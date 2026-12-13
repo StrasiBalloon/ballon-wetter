@@ -149,13 +149,16 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
       for(const a0 of opts){const g0=terr(n.lat,n.lon),a=Math.max(a0,i===0?a0:0);if(g0==null||i>0&&a<g0+o.clr)continue;
         if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=B.shearFn(F,n.lat,n.lon,n.t,Math.min(elev0,600),o.maxAlt));if(sf(i===0?elev0+50:n.alt,i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a)>o.shear)continue}
-        const z=i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a,t=n.t,w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
+        const z=i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a,t=n.t;let p,sx=null;
+        /* G2-04: erster Schritt ab dem Boden in Teilschritten mit dem Wind der erreichten Höhe, Startphasen-Regel je Teilstück (B.startStep) */
+        if(i===0&&!o.air&&B.startStep){const st=B.startStep(F,SPw,n,a,dt,'max');if(!st||st.out)continue;p=[st.lat,st.lon];sx=st.sx}
+        else{const w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500);p=B.advance(n.lat,n.lon,w2[0],w2[1],dt)}
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.inside&&!o.inside(p[0],p[1]))continue;
         if(o.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?elev0:n.alt,a,t,o.cloud)||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
         const g=terr(p[0],p[1]);if(g==null||i>0&&a<g+o.clr)continue;
         /* G-R-06: erster Schritt ab dem Boden mit der Startphasen-Regel (B.startPhase, wie in der Alpenrechnung); o.air = Start in der Luft (Fortsetzung) */
-        let sx=null;if(i===0&&!o.air&&B.startPhase){if(!B.startPhase(SPw,n,a,p[0],p[1],dt,'max'))continue;sx=SPw.cur}
+        if(i===0&&!o.air&&B.startPhase&&!B.startStep){if(!B.startPhase(SPw,n,a,p[0],p[1],dt,'max'))continue;sx=SPw.cur}
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
         /* Höhe kostet Gas: Verbrauch je Schritt aus Lufttemperatur und Höhe (Eco-Physik, an eurer Referenzfahrt geeicht) plus 1 l je 100 m Steigen */
         let fuel=null;if(o.fuel){const T=o.fuel.T(z,p[0],p[1],t),lh=o.fuel.rate(T,z);if(lh==null)continue;fuel=n.fuel-lh*dt/3600-Math.max(0,z-(i===0?elev0:n.alt))/100;if(fuel<o.fuel.res)continue}

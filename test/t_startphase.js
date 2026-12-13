@@ -38,4 +38,15 @@ B.DEM.grids=DEM;B.DEM.ver++;
  ok(!r.ok||(tc!=null&&500+3*tc>=1500+300),'Weitfahrt: Rücken 1500 m im ersten Schritt nur, wenn mit 3 m/s rechtzeitig 1800 m erreichbar ('+(r.ok?'erreicht nach '+Math.round(tc)+' s, möglich '+Math.round(500+3*tc)+' m':r.why)+')');
  const e=E.ecoSim(field(30,270),{lat:46.8,lon:7.70,elev:500,t0,tLand:t0+8*36e5,maxAlt:2100,clr:150,kmh:15,sunBuf:null,fuelL:640,resL:64,m0:750,V:3680,K:40,lam:0.4,launchKg:6,climb:3}),te=cross(e);
  ok(!e.ok||(te!=null&&500+3*te>=1500+150),'Eco: dasselbe mit Eco-Abstand 150 m ('+(e.ok?'erreicht nach '+Math.round(te)+' s':e.why)+')')}
+/* G2-04: Wind in der Startphase – der Ballon fährt beim Steigen mit dem Wind der jeweils erreichten Höhe (Bodenwind bis 1000 m aus N, darüber aus W, je 30 km/h).
+   Vergleich des ersten 10-min-Punkts mit einer feinen Referenz (60 Teilschritte, gleiches Steigprofil). Flaches Gelände 600 m. */
+{const ny=200,nx=300,z=new Float32Array(ny*nx).fill(600);B.DEM.grids=[{lat0:46,lon0:6.5,dlat:0.01,dlon:0.01,ny,nx,z}];B.DEM.ver++;
+ const mk=()=>{const h={};const c=v=>Array(nh).fill(v);for(const a of B.AGL){h['wind_speed_'+a+'m']=c(30);h['wind_direction_'+a+'m']=c(0)}
+  for(const [p,g] of [[950,550],[900,1000],[850,1500],[800,2000],[700,3000],[600,4200],[500,5600],[400,7200]]){h['wind_speed_'+p+'hPa']=c(30);h['wind_direction_'+p+'hPa']=c(g<=1000?0:270);h['geopotential_height_'+p+'hPa']=c(g);h['temperature_'+p+'hPa']=c(15-6.5*g/1000)}
+  return{elev:500,h,t:Array.from({length:nh},(_,i)=>t0+i*36e5)}};const FW=B.buildField([[mk(),mk()],[mk(),mk()]],[45,48],[6,10],B.PL_ALP);FW.tv0=FW.t0;FW.tv1=FW.tEnd;
+ const ref=(la,lo,a0,a,climb)=>{const n=60,h=600/n;for(let j=0;j<n;j++){const zz=Math.min(a,a0+climb*h*(j+0.5)),w=B.windF(FW,la,lo,zz,t0+(j+0.5)*h*1000),p=B.advance(la,lo,w[0],w[1],h);la=p[0];lo=p[1]}return[la,lo]};
+ let worst=0,info='';const T0=Date.now();
+ for(const a of [900,1500,2100,2400]){const S=B.startCfg({lat:46.9,lon:7.6,elev:600,clr:300,t0},600,3),st=B.startStep(FW,S,{lat:46.9,lon:7.6,alt:600,t:t0},a,600,'max'),p=st&&!st.out?{lat:st.lat,lon:st.lon,alt:a}:null;if(!p){info+=' '+a+': verworfen';worst=1e9;continue}
+  const q=ref(46.9,7.6,600,p.alt,3),d=B.dist(p.lat,p.lon,q[0],q[1]);if(d>worst)worst=d;info+=' '+p.alt+' m: '+d.toFixed(2)+' km'}
+ ok(worst<0.25,'Startphase (B.startStep, von Weit-, Alpen- und Eco-Rechnung benutzt): Wind der erreichten Höhe, erster Punkt höchstens 250 m neben der feinen Referenz ('+info.trim()+', '+(Date.now()-T0)+' ms)')}
 console.log(bad?bad+' von '+n+' Startphasen-Tests (echtes Gelände) fehlgeschlagen':'alle '+n+' Startphasen-Tests (echtes Gelände) bestanden');process.exit(bad?1:0);
