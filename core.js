@@ -693,38 +693,58 @@ function replay(F,lat,lon,segs,tEnd){let t=segs[0].t0;const dt=600,pts=[{lat,lon
      minus Abstand, wird so sicher erkannt; Gelände auf Höhe des Startplatzes ist kein Hindernis (Steigflug nach dem Start).
    mode '4': Eco – statt terrMax der höchste der vier Eckpunkte (terr4), wie sonst im Eco. */
 const START_R0=1.5;
-function startCfg(o,alt0,climb){const g=elev(o.lat,o.lon,false);return{lat:o.lat,lon:o.lon,elev:o.elev,alt0,gS:g==null?o.elev:g,clr:o.clr,t0:o.t0,climb:climb||o.climb||TH0.mRateNo||3,fail:null}}
+function startCfg(o,alt0,climb){const g=elev(o.lat,o.lon,false);return{lat:o.lat,lon:o.lon,elev:o.elev,alt0,gS:g==null?o.elev:g,clr:o.clr,t0:o.t0,climb:climb||o.climb||TH0.mRateNo||3,fail:null,failA:null,cnt:{a:0,b:0,c:0},relax:false,cur:null}}
 function startPhase(S,n,a,lat,lon,dt,mode){
   const up=a>n.alt,altAt=f=>up?Math.min(a,n.alt+S.climb*dt*f):n.alt+(a-n.alt)*f,tAt=f=>(n.t-S.t0)/1000+dt*f,dL=(la,lo)=>dist(S.lat,S.lon,la,lo);
   const pt=f=>[n.lat+(lat-n.lat)*f,n.lon+(lon-n.lon)*f];
-  const fail=(h,f,T)=>{const q=pt(f),d=dL(q[0],q[1]),tt=Math.max(1,tAt(f)),rate=(h-S.alt0)/tt;if(!S.fail||rate>S.fail.rate)S.fail={h,d,rate,T:T==null?h:T};return false};
+  /* G2-01/03: jede Verwerfung bekommt eine Klasse – a «nicht fahrbar» (Bahn unter dem Modellgelände selbst bzw. am Hang in Startnähe),
+     b «unter der Gelände-Hülle» (über dem Modellgelände, aber unter möglichen Gipfeln der Umgebung), c «Abstand nicht nachweisbar» (über der Hülle, Abstand zu klein).
+     Die Regel selbst bleibt; S.relax (zweiter Lauf) lässt b und c durch und merkt sie (S.cur), damit die Fahrt als «nicht beurteilbar» gezeigt werden kann.
+     Für die Meldung zählt die knappste Verwerfung, bei der der Ballon schon mit voller Rate stieg (lim) – nicht die mit dem höchsten Bedarf. */
+  S.cur=null;
+  const fail=(cls,h,f,T,M,al)=>{const q=pt(f),d=dL(q[0],q[1]),tt=Math.max(1,tAt(f)),e={cls,h,d,rate:(h-S.alt0)/tt,T:T==null?h:T,M:M==null?h:M,al,lim:up&&al<a-1,min:tt/60};S.cnt[cls]++;
+    const bt=x=>!x||(e.lim&&!x.lim)||(e.lim===x.lim&&(e.lim?e.rate<x.rate:e.rate>x.rate));if(bt(S.fail))S.fail=e;if(cls==='a'&&bt(S.failA))S.failA=e;
+    if(S.relax&&cls!=='a'){if(!S.cur||h-al>S.cur.h-S.cur.al)S.cur=e;return true}return false};
   /* nahe am Start: Bodenfreiheit gegenüber dem Modellgelände (relativ zum Modellgelände am Start), alle halbe Rasterweite */
   const dn=dL(n.lat,n.lon),de=dL(lat,lon),near=Math.min(dn,de)>START_R0+dist(n.lat,n.lon,lat,lon)?[]:segSamples(n.lat,n.lon,lat,lon).concat([[n.lat,n.lon,0],[lat,lon,1]]);
-  for(const q of near){if(dL(q[0],q[1])>START_R0)continue;const g=elev(q[0],q[1],false);if(g==null)return noDem(S,q);if(altAt(q[2])-S.elev<g-S.gS)return fail(S.elev+g-S.gS,q[2])}
-  const piece=(T,f0,f1)=>{const p0=pt(f0),p1=pt(f1),d0=dL(p0[0],p0[1]),d1=dL(p1[0],p1[1]);if(Math.max(d0,d1)<=START_R0)return true;
+  for(const q of near){if(dL(q[0],q[1])>START_R0)continue;const g=elev(q[0],q[1],false);if(g==null)return noDem(S,q);if(altAt(q[2])-S.elev<g-S.gS)return fail('a',S.elev+g-S.gS,q[2],null,null,altAt(q[2]))}
+  const piece=(T,M,f0,f1)=>{const p0=pt(f0),p1=pt(f1),d0=dL(p0[0],p0[1]),d1=dL(p1[0],p1[1]);if(Math.max(d0,d1)<=START_R0)return true;
     let fa=f0,fb=f1;if(d0<START_R0)fa=f0+(f1-f0)*clamp((START_R0-d0)/((d1-d0)||1),0,1);else if(d1<START_R0)fb=f0+(f1-f0)*clamp((d0-START_R0)/((d0-d1)||1),0,1);
-    const need=T+S.clr*clamp((T-S.alt0)/150,0,1),al=Math.min(altAt(fa),altAt(fb));return al>=need?true:fail(need,fa,T)};
-  if(mode==='4'){const r=segCells4All(n.lat,n.lon,lat,lon,piece);if(r!=null)return r}
-  else{const r=segEnv(n.lat,n.lon,lat,lon,(T,M,f0,f1)=>piece(T,f0,f1));if(r!=null)return r}
+    const need=T+S.clr*clamp((T-S.alt0)/150,0,1),al=Math.min(altAt(fa),altAt(fb));if(al>=need)return true;/* Modellgelände auf der Bahn selbst (nicht das Fenster-Maximum der Zelle) */const ev=f=>{const q=pt(f),g=elev(q[0],q[1],false);return g==null?T:g},m=Math.min(T,Math.max(ev(fa),ev(fb),ev((fa+fb)/2)));return al<m?fail('a',m,fa,T,m,al):fail(al<T?'b':'c',need,fa,T,m,al)};
+  if(mode==='4'){const r=segCells4All(n.lat,n.lon,lat,lon,(T,f0,f1)=>piece(T,T,f0,f1));if(r!=null)return r}
+  else{const r=segEnv(n.lat,n.lon,lat,lon,piece);if(r!=null)return r}
   /* Rückfall (Abschnitt über zwei Raster): dicht abtasten */
-  const tf=mode==='4'?terr4:terrMax;let prev=0;for(const q of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=tf(q[0],q[1]);if(T==null)return noDem(S,q);if(!piece(T,prev,q[2]))return false;prev=q[2]}return true}
+  const tf=mode==='4'?terr4:terrMax;let prev=0;for(const q of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=tf(q[0],q[1]);if(T==null)return noDem(S,q);const g=elev(q[0],q[1],false);if(!piece(T,g==null?T:g,prev,q[2]))return false;prev=q[2]}return true}
 /* E4: ohne Geländedaten wird nie gerechnet – der Abschnitt gilt als nicht fahrbar und die Stelle wird gemerkt (Meldung «Geländedaten fehlen»). */
 function noDem(S,q){if(S){S.nodem=(S.nodem||0)+1;if(!S.nodemAt)S.nodemAt=[+q[0].toFixed(3),+q[1].toFixed(3)]}return false}
 function demWhy(o){const p=o&&o.nodemAt;return'Geländedaten fehlen'+(p?' bei '+p[0]+', '+p[1]:'')+' – ohne Gelände wird nicht gerechnet'}
-function startWhy(S){const f=S.fail;return'Gelände in Windrichtung steigt schneller als der Ballon: '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km – nötig '+Math.max(0,f.rate).toFixed(1)+' m/s Steigen, eingestellt höchstens '+S.climb.toFixed(1)+' m/s («Berg: nötiges Steigen»)'}
+function startWhy(S){const f=S.relax?S.failA:S.fail;if(!f)return'Startphase: kein zulässiger Weg in den ersten 30 min';const c=' – nötig '+Math.max(0,f.rate).toFixed(1)+' m/s Steigen, eingestellt höchstens '+S.climb.toFixed(1)+' m/s («Berg: nötiges Steigen»)';
+  if(f.cls==='a')return'Gelände in Windrichtung steigt schneller als der Ballon: Modellgelände '+Math.round(f.M)+' m nach '+f.d.toFixed(1)+' km, Bahn dort höchstens '+Math.round(f.al)+' m'+c;
+  return nbText(f)+c}
+/* G2-01/03: Text für «Startphase mit den vorhandenen Geländedaten nicht beurteilbar» (Klassen b und c) – nennt Hülle, Bahn und Abstand, keinen Geländeanstieg */
+function nbText(f){return'Startphase mit den vorhandenen Geländedaten nicht beurteilbar (Gelände nur grob bekannt): '+(f.cls==='b'?'mögliche Gipfel in der Umgebung (Gelände-Hülle) bis '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Bahn dort '+Math.round(f.al)+' m, Modellgelände '+Math.round(f.M)+' m':
+  'Bahn '+Math.round(f.al)+' m über der Gelände-Hülle '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Abstand '+Math.round(f.al-f.T)+' m statt verlangt '+Math.round(f.h-f.T)+' m nicht nachweisbar')}
+/* Ergebnis des zweiten Laufs (S.relax) als «nicht beurteilbar» kennzeichnen: nie ok, nie vorausgewählt; nb = knappste Stelle des Wegs (Klasse, Hülle, Bahn, Abstand, nötiges Steigen) */
+function nbMark(q,r,S){q.ok=false;q.nb=Object.assign({},q.nbx,{climb:S.climb});delete q.nbx;q.why=nbText(q.nb)+' – nötig '+Math.max(0,q.nb.rate).toFixed(1)+' m/s Steigen, eingestellt '+S.climb.toFixed(1)+' m/s';q.whyStrict=r.why;return q}
+function nbWorst(c){let w=null;for(let n=c;n;n=n.par)if(n.sx&&(!w||n.sx.h-n.sx.al>w.h-w.al))w=n.sx;return w}
 /* R-05/G-R-03: ab der Startphase Gelände-Hülle + Überhöhung in jeder berührten Rasterzelle (Höhe linear; über flachem Gelände der Rohwert statt der Hülle) */
 function segFull(o,F,pl,n,a,lat,lon,dt){const wk=o.wk==null?15:o.wk,lo=Math.min(a,n.alt);const ub=envBound(n.lat,n.lon,lat,lon);if(ub!=null&&lo>=ub+1500)return true;
   const chk=(T,M,f0,f1)=>{const al=Math.min(n.alt+(a-n.alt)*f0,n.alt+(a-n.alt)*f1),fm=(f0+f1)/2,la=n.lat+(lat-n.lat)*fm,lg=n.lon+(lon-n.lon)*fm;
     if(pl.isFlat(la,lg))return al>=M+o.clr;if(al<T+o.clr)return false;if(al>=T+1500)return true;const ws=windF(F,la,lg,T,n.t+dt*500);return al>=T+Math.min(1500,Math.max(o.clr,Math.hypot(ws[0],ws[1])*3.6*wk))};
   const r=segEnv(n.lat,n.lon,lat,lon,chk);if(r!=null)return r;
   let prev=0;for(const s of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=terrMax(s[0],s[1]),g=elev(s[0],s[1],false);if(T==null)return noDem(o,s);if(!chk(T,g==null?T:g,prev,s[2]))return false;prev=s[2]}return true}
-function simulate(o){
+/* G2-01: zweiter Lauf, wenn die Startphase Fahrten verworfen hat und keine zulässige Fahrt übrig ist – Klassen b/c gelten dann als befahrbar, die Fahrt
+   kommt aber nur als «nicht beurteilbar» (nb, ok=false) zurück. Ein Weg ganz ohne Erleichterung hat alle Regeln erfüllt und bleibt zulässig. */
+function simulate(o){const r=simulate0(o,false);if(r.ok||!r.spFail)return r;const q=simulate0(o,true);if(!q.ok)return relaxNo(r,q);return q.nbx?nbMark(q,r,q.SP):(delete q.nbx,q)}
+/* zweiter Lauf erfolglos: Ergebnis des ersten Laufs, die Meldung sagt dazu, dass es auch mit der Erleichterung nicht ginge */
+function relaxNo(r,q){if(q.why&&q.why!==r.why&&r.SP&&r.SP.fail&&r.SP.fail.cls!=='a')r.why+=' · auch mit Gelände-Hülle ausser Acht: '+q.why;return r}
+function simulate0(o,relax){
   o.nodem=0;o.nodemAt=null;
   const F=o.F,dt=600,pl=o.plain,sunSet=o.sunSet,tLim=Math.min(o.t0+o.maxH*3600000,sunSet-o.sunBuf*60000),N=Math.floor((tLim-o.t0)/600000);
   const root={lat:o.lat,lon:o.lon,alt:o.elev+10,t:o.t0,par:null,pen:0,d:pl.d(o.lat,o.lon),mx:o.elev+10};root.s=root.d;
   let beam=[root];const cand=[];let best=root,pruneT=0,pruneZ=0,pruneC=0,pruneS=0;let died=null;
   /* Gelände ab dem Start (R-04, G-R-01/02) und zwischen den Rechenpunkten (R-05, G-R-03): B.startPhase / B.segFull, strenge Schranke über alle Zellen */
-  const SP=startCfg(o,o.elev+10),fullOk=(n,a,lat,lon)=>segFull(o,F,pl,n,a,lat,lon,dt);
+  const SP=startCfg(o,o.elev+10);SP.relax=!!relax;const fullOk=(n,a,lat,lon)=>segFull(o,F,pl,n,a,lat,lon,dt);
   for(let k=1;k<=N;k++){
     const nx=new Map();
     for(const n of beam){
@@ -741,12 +761,12 @@ function simulate(o){
         /* Überhöhung über Bergen wächst mit dem Wind auf Gipfelhöhe (Turbulenz, Lee): wk m je km/h (Standard 15), mind. clr, max. 1500 m */
         let rq=o.clr,tw=0;if(!flat){const ws=windF(F,lat,lon,tm,n.t+dt*500);tw=Math.hypot(ws[0],ws[1])*3.6;rq=Math.min(1500,Math.max(o.clr,tw*(o.wk==null?15:o.wk)))}
         if(k>=3&&a<tm+rq){pruneT++;continue}
-        if(k<=3&&!startPhase(SP,n,a,lat,lon,dt,'max')){pruneT++;continue}
+        let sx=null;if(k<=3){if(!startPhase(SP,n,a,lat,lon,dt,'max')){pruneT++;continue}sx=SP.cur}
         if(k>3&&!fullOk(n,a,lat,lon)){pruneT++;continue}
         const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin);
         if(hit.hard){pruneZ++;continue}
         const exc=a-(tm+rq);let pen=n.pen+(hit.warn.length?3:0)+(a>4500?(a-4500)/1000*0.3:0)+(k>=3&&exc>300?(exc-300)/1000*0.25:0);
-        const d=pl.d(lat,lon),pv=o.pot?o.pot.at(lat,lon,n.t+dt*1000):NaN,nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,sp:(pv===pv?Math.min(d,Math.max(0,-pv)):d)+pen,mx:Math.max(n.mx,a),wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat};
+        const d=pl.d(lat,lon),pv=o.pot?o.pot.at(lat,lon,n.t+dt*1000):NaN,nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,sp:(pv===pv?Math.min(d,Math.max(0,-pv)):d)+pen,mx:Math.max(n.mx,a),sx,wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat};
         const key=Math.round(lat*30)+'|'+Math.round(lon*22)+'|'+Math.round(a/600),old=nx.get(key);
         if(!old||nd.sp+nd.s<old.sp+old.s)nx.set(key,nd);
       }
@@ -778,7 +798,7 @@ function simulate(o){
   for(let i=0;i<path.length;i++){const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],s=(b.t-a.t)/1000||1;path[i].u=(b.lon-a.lon)*111320*Math.cos(path[i].lat*R)/s;path[i].v=(b.lat-a.lat)*111320/s;path[i].it=isIt(path[i].lat,path[i].lon)}
   const e=path[path.length-1],itN=path.find(p=>p.it),mtP=path.filter(p=>p.mt);
   return{needMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm+p.rq)):0,twMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tw)):0,rqMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.rq)):0,topMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm)):0,t0:o.t0,ok,why,path,end:e,sunSet,tLim,warns:[...warns],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),dur:e.t-o.t0,itAfter:itN?itN.t-o.t0:null,dBest:best.d,depth:ok?land.depth:null,
-    dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ,pruneC,pruneS}};
+    dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ,pruneC,pruneS},spFail:!!SP.fail,spA:!!SP.failA,SP,nbx:ok?nbWorst(chosen):null};
 }
 /* mehrere Spuren in einer GPX-Datei (z. B. Trajektorien je Modell); Punkte {lat,lon,alt (m) oder ft,t} */
 function gpxMulti(name,tracks){
@@ -840,7 +860,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,nbText,nbMark,nbWorst,relaxNo,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

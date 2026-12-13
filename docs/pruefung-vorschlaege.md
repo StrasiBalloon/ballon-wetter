@@ -64,6 +64,34 @@ Behoben sind (je ein Commit, siehe Log): R-03 fehlende Daten, R-04 Startphase Al
   - Kein Start → Meldung «Gelände in Windrichtung steigt schneller als der Ballon: … m nach … km – nötig … m/s».
 - **Entscheid:** Steigrate (3 m/s wie Bergstart, oder 4,5 m/s wie Standardfahrt, oder eigener Wert) und ob die Startphase in Tälern feinere Höhendaten verwenden soll (90-m-Kacheln, heute nur teilweise geladen).
 
+## G2-01 Startphase mit grobem Gelände (Entscheid nötig)
+
+- **Lage:** Die Startphasen-Regel (G-R-01/02) prüft gegen die Gelände-Hülle `terrMax`: Modellgelände ICON-D2 (0,02°, geglättet) aus ±2 Zellen (≈ ±2 km) plus halbe Reliefspanne. In Tälern und über Hügelland liegt die Hülle weit über dem, was auf der Bahn wirklich steht (Hasle: Modellgelände auf der Bahn 600–850 m, Hülle 890–1054 m; Sion: Talboden 521 m, Hülle 2808 m). Mit diesen Daten lässt sich die Startphase oft **nicht beurteilen**.
+- **Umgesetzt (13.12.2026, nur Auswertung und Anzeige, Regel und Schwellen unverändert):** Jede in der Startphase verworfene Fahrt bekommt eine Klasse:
+  - **a – nicht fahrbar:** Bahn unter dem Modellgelände auf der Bahn selbst (in Startnähe: unter dem Anstieg des Modellgeländes). Bleibt ausgeschlossen.
+  - **b – unter der Gelände-Hülle:** über dem Modellgelände, aber unter möglichen Gipfeln der Umgebung.
+  - **c – Abstand nicht nachweisbar:** über der Hülle, aber weniger Abstand als verlangt.
+  - Fahrten der Klassen b und c erscheinen unter allen zulässigen Fahrten im grauen, zugeklappten Block «Startphase mit den vorhandenen Geländedaten nicht beurteilbar (n)», mit Hülle, Modellgelände, Bahnhöhe, Abstand/verlangt und nötigem gegenüber eingestelltem Steigen. Sie sind nie zulässig, nie antippbar und werden nie vorausgewählt.
+  - Die Meldung ohne zulässige Fahrt behauptet keinen Geländeanstieg mehr, wenn nur die Hülle im Weg ist («… nicht beurteilbar (Gelände nur grob bekannt): mögliche Gipfel in der Umgebung bis X m …, Bahn dort Y m»).
+- **Zahlen** (echtes dem.json + dem_eu.json, gleichförmiger Wind, Steigen höchstens 3 m/s, Abstand 300 m, Skripte /home/claude/g2w/nb_long.js, nb_hoh.js):
+
+| Fall | Stand 19735d8 | dev vorher | zulässig | nicht beurteilbar (b / c) | nicht fahrbar (a) |
+|---|---|---|---|---|---|
+| Weitfahrt Hasle, 4 Richtungen × 20/30/40 km/h | 12/12 | 4/12 | 4 | 8 (0 / 8) | 0 |
+| Weitfahrt Belp, dito | 12/12 | 5/12 | 5 | 7 (3 / 4) | 0 |
+| Weitfahrt Schangnau, dito | 12/12 | 0/12 | 0 | 12 (11 / 1) | 0 |
+| Weitfahrt Interlaken, 8 Richtungen × 10/20/30 km/h | – | 0/24 | 0 | 19 (16 / 3) | 5 |
+| Weitfahrt Sion, dito | – | 0/24 | 0 | 17 (17 / 0) | 7 |
+| Alpen Schangnau–Hohgant, 15–40 km/h aus 320/330° | Bahn bis 177 m unter dem Gipfel zugelassen | kein Weg | 0 | 5 (5 / 0) | 0 |
+
+  - Hohgant (Modell 1528 m, echt 2197 m), Start Schangnau 930 m, 15 km/h aus 320°: Klasse b, Hülle 2107 m, Bahn 1540 m, Modellgelände 1207 m, nötig 4,1 m/s statt 3,0 m/s. Die Bahn dieses zweiten Laufs führt 0,2 km neben dem Gipfel **417 m unter** ihm durch (bei 20–40 km/h 467–767 m darunter).
+  - «dev vorher» ist der Stand vor G2-01; die fehlenden Fahrten verschwanden still mit der Meldung «Gelände in Windrichtung steigt …».
+- **Drei Wege:**
+  1. **So lassen.** Klassen b und c bleiben ausgeschlossen und werden grau gezeigt. Sicher, aber ab Hasle bei ≥ 30 km/h fast keine zulässige Weitfahrt (4 bzw. 5 von 12), ab Schangnau/Tälern keine. Hohgant: ausgeschlossen (richtig).
+  2. **Klassen b+c als gelb zulässig.** Hasle/Belp/Schangnau 36/36 fahrbar (gelb). Hohgant: die Fahrten 15–40 km/h würden **gelb zulässig** – mit einer Bahn 417–767 m unter dem echten Gipfel. Darum nicht empfohlen. Abgeschwächt: **nur Klasse c gelb** (Bahn über der Hülle, nur der Abstand fehlt) – Hasle 12/12, Belp 9/12, Schangnau 1/12; Hohgant bleibt ausgeschlossen, weil Klasse b.
+  3. **Feineres Gelände für die Startphase** (nur die ersten 30 min, Umkreis ≈ 25 km um den Start). Für die Schweiz z. B. swisstopo DHM25 als 200-m-Raster (frei nutzbar, OGD): Schweiz ≈ 220 × 345 km → ≈ 1100 × 1725 ≈ 1,9 Mio. Punkte, als Int16 ≈ 3,8 MB roh, komprimiert grob 1,5–2,5 MB (als JSON-Text ≈ 8–10 MB, darum binär und kachelweise laden). Ausserhalb der Schweiz: Copernicus GLO-90 (90 m, schon teilweise in der App, siehe G-R-02) oder 30 m. Mit 200 m sieht man den Hohgant mit ≈ 2150–2197 m statt 1528 m; die ±2-km-Hülle wäre in der Startphase nicht mehr nötig (Fenster ±1 Zelle = ±200 m). Erwartung (nicht gerechnet, kein Gelände im Repo): Hasle/Belp über Emmentaler Hügeln (echt 200–300 m über dem Start) überwiegend zulässig, Talstarts talauswärts zulässig, Hohgant richtig ausgeschlossen bzw. erst über Gipfel + Abstand. Aufwand: Datenaufbereitung (Werkzeug wie `tools/gebirge.js`), Laden je Startplatz, Tests mit echten Gipfeln. Nichts heruntergeladen.
+- **Entscheid:** Weg 1, 2 (ganz oder nur Klasse c) oder 3 – und bei 3 die Datenquelle.
+
 ## G-18 Strasi darf Wind und Böen bis 70 % senken
 
 - **Heute:** `strasi.js` begrenzt die Faktoren für Bodenwind und Böen auf 0,3–2,5 (`clamp(so/sm,0.3,2.5)`), aus 3 Tagen Stationsdaten.

@@ -320,18 +320,26 @@ const goodR=r=>!!(r&&r.ok&&!r.alpLock&&r.path&&r.path.length>1&&isFinite(r.dist)
 /* Rangliste: höchstens 2 Fenster je Tag und Startplatz (B.pickTop), weitere aufklappbar; Länge 10 bei einem Tag, je weiterem Tag +5, höchstens 30.
    o.all = alle gerechneten Fahrten (für die Zahl der abgefragten Tage). o.perDay:false (Gasballon) = wie bisher die besten 10. */
 let T10=0;
-function top10(o){const V=o.rows.filter(o.valid||goodR),P=o.perDay===false?{list:V.slice(0,10).map(r=>({r,more:[]})),limit:10}:B.pickTop(V,{all:o.all});
+/* G2-01/03: Fahrten, deren Startphase mit den vorhandenen (groben) Geländedaten nicht beurteilbar ist (Klassen b/c, r.nb) – eigener zugeklappter Block unter allen
+   zulässigen Fahrten, nicht antippbar, nie vorausgewählt, grau statt grün. Zahlen: Gelände-Hülle, Bahnhöhe, Abstand, nötiges gegenüber eingestelltem Steigen. */
+function nbBlock(all){const L=(all||[]).filter(r=>r&&r.nb).sort((a,b)=>a.t0-b.t0);if(!L.length)return'';
+  const td=x=>'<td>'+x+'</td>',row=r=>{const f=r.nb,km=r.dist!=null?r.dist:r.dflown;return'<tr>'+td(r.site&&r.site.n?esc(r.site.n)+'<br>':'')+td(fDH(r.t0))+td(f.cls==='b'?'unter der Gelände-Hülle':'Abstand nicht nachweisbar')+td(Math.round(f.T)+' m')+td(Math.round(f.M)+' m')+td(Math.round(f.al)+' m')+
+    td(Math.round(f.al-f.T)+' m / '+Math.round(f.h-f.T)+' m')+td(f.d.toFixed(1)+' km')+td(Math.max(0,f.rate).toFixed(1)+' / '+f.climb.toFixed(1)+' m/s')+td(km!=null&&isFinite(km)?Math.round(km)+' km':'–')+'</tr>'};
+  return'<details class="card nbblk" style="border-left:4px solid #8a8a8a"><summary><b>Startphase mit den vorhandenen Geländedaten nicht beurteilbar ('+L.length+')</b></summary>'+
+    '<div class="note">Nicht zulässig und nicht geprüft: Das eingebaute Gelände ist grob (geglättetes Modellgelände, Hülle aus ±2 km). Diese Fahrten liegen in den ersten 30 min über dem Modellgelände, aber unter der Gelände-Hülle oder ohne den verlangten Abstand. Ob die Bahn frei ist, muss der Pilot selbst mit Karte und Gelände beurteilen.</div>'+
+    '<div class="tw"><table class="top10"><tr><th>Startplatz</th><th>Start</th><th>Grund</th><th>Gelände-Hülle</th><th>Modellgelände</th><th>Bahn</th><th>Abstand / verlangt</th><th>nach</th><th>nötiges / eingestelltes Steigen</th><th>Strecke</th></tr>'+L.map(row).join('')+'</table></div></details>'}
+function top10(o){const NB=nbBlock(o.all),V=o.rows.filter(o.valid||goodR),P=o.perDay===false?{list:V.slice(0,10).map(r=>({r,more:[]})),limit:10}:B.pickTop(V,{all:o.all});
   const hd='Top '+(o.perDay===false?10:Math.min(P.limit,Math.max(10,P.list.length)));
-  if(!P.list.length)return'<div class="card"><h2>'+hd+(o.title?' – '+o.title:'')+'</h2><div class="box l2">Keine Fahrt mit gültiger Trajektorie und Landung gefunden. Andere Tage, Startzeiten oder Grenzen versuchen.</div></div>';
+  if(!P.list.length)return'<div class="card"><h2>'+hd+(o.title?' – '+o.title:'')+'</h2><div class="box l2">Keine Fahrt mit gültiger Trajektorie und Landung gefunden. Andere Tage, Startzeiten oder Grenzen versuchen.'+(NB?' Ein Teil der Fahrten ist mit den vorhandenen Geländedaten nicht beurteilbar (unten).':'')+'</div></div>'+NB
   const row=(r,rk,x)=>'<tr class="clk"'+(x?' data-t10="'+x+'" hidden':'')+' '+o.attr(r)+'><td><span class="rk">'+rk+'</span></td>'+o.cols.map(c=>'<td>'+c[1](r)+'</td>').join('')+'</tr>';
   let body='';P.list.forEach((e,k)=>{body+=row(e.r,k+1);if(e.more.length){const g='g'+(++T10);
     body+='<tr class="t10more"><td colspan="'+(o.cols.length+1)+'"><button type="button" class="lnk" onclick="this.closest(\'table\').querySelectorAll(\'tr[data-t10=&quot;'+g+'&quot;]\').forEach(r=>r.hidden=!r.hidden)">+ '+e.more.length+' weitere Fenster an diesem Tag</button></td></tr>'+e.more.map(r=>row(r,'·',g)).join('')}});
   return'<div class="card top10c"><h2>'+hd+(o.title?' – '+o.title:'')+'</h2><div class="tw"><table class="top10"><tr><th>#</th>'+o.cols.map(c=>'<th>'+c[0]+'</th>').join('')+'</tr>'+body+'</table></div>'+
-    '<div class="note">Zeile antippen für Details'+(o.rankTxt?' · Rang nach '+o.rankTxt:'')+(o.perDay===false?'':' · höchstens 2 Fenster je Tag und Startplatz')+'.</div>'+(o.note?'<div class="note">'+o.note+'</div>':'')+'</div>'}
+    '<div class="note">Zeile antippen für Details'+(o.rankTxt?' · Rang nach '+o.rankTxt:'')+(o.perDay===false?'':' · höchstens 2 Fenster je Tag und Startplatz')+'.</div>'+(o.note?'<div class="note">'+o.note+'</div>':'')+'</div>'+NB}
 /* beste Fahrt nach dem Rechnen gleich auswählen (Karte, Profil, Details) */
 const autoSel=(attr,v)=>setTimeout(()=>{try{const el=document.querySelector('['+attr+'="'+v+'"]');if(el&&el.click)el.click()}catch(e){}},30);
 function autoHero(c){setTimeout(()=>{try{const el=document.querySelector(c+' .hero.clk');if(el&&el.click)el.click()}catch(e){}},30)}
-window.BWF.top10=top10;window.BWF.autoHero=autoHero;window.BWF.goodR=goodR;window.BWF.mtnCross=mtnCross;window.BWF.alpLock=alpLock;
+window.BWF.top10=top10;window.BWF.nbBlock=nbBlock;window.BWF.autoHero=autoHero;window.BWF.goodR=goodR;window.BWF.mtnCross=mtnCross;window.BWF.alpLock=alpLock;
 /* Paket bekannt: Weitfahrt neu zeichnen (ohne Gebirgsquerung-Programme, falls nicht im Paket) */
 document.addEventListener('bm:me',()=>{try{if(alpLock()&&SET.far&&SET.far.prog==='toblach'){SET.far.prog='weit';SET.far.cust=null}renderWeit()}catch(e){}});window.BWF.autoSel=autoSel;
 function matrix(rows,cols,cell){return'<div class="tw"><table class="mx"><tr><th></th>'+cols.map(c=>'<th>'+c.h+'</th>').join('')+'</tr>'+rows.map(r=>'<tr><th style="text-align:left">'+r.h+'</th>'+cols.map(c=>cell(r,c)).join('')+'</tr>').join('')+'</table></div>'}

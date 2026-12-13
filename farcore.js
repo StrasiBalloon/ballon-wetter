@@ -135,12 +135,15 @@ function segTerrOk(n,a,lat,lon,clr,terr){const lo=Math.min(a,n.alt),ub=B.envBoun
   return !B.segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]]).some(s=>{const h=terr(s[0],s[1]);return h==null||al(s[2])<h+clr})}
 
 /* ---------- Heissluft-Weitfahrt: Strahlsuche über Fahrhöhe (Entscheid alle 30 min), Landung bei Tag an Land ---------- */
-function longSim(F,lat0,lon0,elev0,t0,o){
+/* G2-01: zweiter Lauf mit Startphasen-Erleichterung (Klassen b/c), Ergebnis dann «nicht beurteilbar» (nb, ok=false) – siehe B.simulate */
+function longSim(F,lat0,lon0,elev0,t0,o){const r=longSim0(F,lat0,lon0,elev0,t0,o,false);if(r.ok||!r.SP||!r.SP.fail||!B.nbMark)return r;const q=longSim0(F,lat0,lon0,elev0,t0,o,true);
+  if(!q.ok)return B.relaxNo(r,q);return q.nbx?B.nbMark(q,r,q.SP):(delete q.nbx,q)}
+function longSim0(F,lat0,lon0,elev0,t0,o,relax){
   const dt=600,K=o.K||90,tEnd=Math.min(t0+o.maxH*3600000,o.tLand,F.tv1+1800000),alts=[];for(let a=600;a<=o.maxAlt;a+=300)alts.push(a);
   /* E4: ohne Gelände keine Annahme (früher 1300 m) – der Punkt gilt als nicht fahrbar, Meldung «Geländedaten fehlen» */
   let noD=0;const terr=(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;const v=g==null?(B.DEM&&B.DEM.grids.length?B.elev(a,b):null):g;if(v==null)noD++;return v};
   const root0={lat:lat0,lon:lon0,alt:elev0,t:t0,par:null,d:0,wn:null,fuel:o.fuel?o.fuel.L:null};let beam=[root0],best=null,d0=false;
-  const SPw=B.startCfg?B.startCfg({lat:lat0,lon:lon0,elev:elev0,clr:o.clr,t0},elev0,o.climb):null;
+  const SPw=B.startCfg?B.startCfg({lat:lat0,lon:lon0,elev:elev0,clr:o.clr,t0},elev0,o.climb):null;if(SPw)SPw.relax=!!relax;
   const N=Math.floor((tEnd-t0)/1000/dt);
   for(let i=0;i<N;i++){const next=[];
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
@@ -152,11 +155,11 @@ function longSim(F,lat0,lon0,elev0,t0,o){
         if(o.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?elev0:n.alt,a,t,o.cloud)||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
         const g=terr(p[0],p[1]);if(g==null||i>0&&a<g+o.clr)continue;
         /* G-R-06: erster Schritt ab dem Boden mit der Startphasen-Regel (B.startPhase, wie in der Alpenrechnung); o.air = Start in der Luft (Fortsetzung) */
-        if(i===0&&!o.air&&B.startPhase&&!B.startPhase(SPw,n,a,p[0],p[1],dt,'max'))continue;
+        let sx=null;if(i===0&&!o.air&&B.startPhase){if(!B.startPhase(SPw,n,a,p[0],p[1],dt,'max'))continue;sx=SPw.cur}
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
         /* Höhe kostet Gas: Verbrauch je Schritt aus Lufttemperatur und Höhe (Eco-Physik, an eurer Referenzfahrt geeicht) plus 1 l je 100 m Steigen */
         let fuel=null;if(o.fuel){const T=o.fuel.T(z,p[0],p[1],t),lh=o.fuel.rate(T,z);if(lh==null)continue;fuel=n.fuel-lh*dt/3600-Math.max(0,z-(i===0?elev0:n.alt))/100;if(fuel<o.fuel.res)continue}
-        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel,i})}}
+        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel,i,sx})}}
     if(!next.length){if(i===0)d0=true;break}
     /* R-05: Gelände zwischen den Rechenpunkten (Abstand eine Rasterweite, höchstens 2 km; grobe Vorprüfung mit Blockmaxima). Höhe dort: beim Steigen linear
        von der alten zur neuen Höhe (der Ballon braucht Zeit zum Steigen), beim Sinken die neue Höhe. Geprüft werden nur die Fahrten,
@@ -169,10 +172,10 @@ function longSim(F,lat0,lon0,elev0,t0,o){
     for(const c of beam){const dur=c.t-t0;if(dur<1800000)continue;
       if(isLand(c.lat,c.lon)!==false&&(o.sunBuf==null||(!nearSea(c.lat,c.lon)&&c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))){c.v=landVal(c.d,c.lat,c.lon);if(!best||c.v>best.v)best=c}}
   }
-  if(!best)return{ok:false,t0,why:SPw&&SPw.fail&&d0?B.startWhy(SPw):(noD||SPw&&SPw.nodem)&&B.demWhy?B.demWhy(SPw&&SPw.nodem?SPw:null):'keine Landung an Land gefunden'};
+  if(!best)return{ok:false,t0,SP:SPw,why:SPw&&SPw.fail&&d0?B.startWhy(SPw):(noD||SPw&&SPw.nodem)&&B.demWhy?B.demWhy(SPw&&SPw.nodem?SPw:null):'keine Landung an Land gefunden'};
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});path.reverse();
   const at=h=>{let q=null;for(const p of path)if(p.t-t0<=h*3600000)q=p;return q?B.dist(lat0,lon0,q.lat,q.lon):0};
-  return{ok:true,t0,path,end:path[path.length-1],fuelLeft:best.fuel,mtn:best.v<best.d,dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt))};
+  return{ok:true,t0,path,end:path[path.length-1],fuelLeft:best.fuel,mtn:best.v<best.d,dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),SP:SPw,nbx:B.nbWorst?B.nbWorst(best):null};
 }
 
 /* Vorausschau-Felder je Startort: Gasballon (Landung an Land, Sonne höher als −6°: von der bürgerlichen Morgen- bis zur bürgerlichen Abenddämmerung) und Heissluft-Weitfahrt (Landung an Land vor Sonnenuntergang) */

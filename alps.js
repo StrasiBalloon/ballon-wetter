@@ -330,7 +330,7 @@ function bindAlps(){
   const el=$('#t-alpen');
   el.addEventListener('change',e=>{const t=e.target;
     if(t.dataset.p){const k=t.dataset.p;if(t.dataset.str)P[k]=t.value;else{const v=parseFloat(t.value);if(v===v)P[k]=v}
-      P.maxH=clamp(P.maxH,2,12);P.wk=clamp(P.wk,0,50);P.ceil=clamp(P.ceil,2500,7000);P.desc=clamp(P.desc,1,5);P.sunBuf=clamp(P.sunBuf,0,180);W.saveSet();if(k==='fogBase'&&A.res){A.res.forEach(judge);A.sel=ranked()[0].i}
+      P.maxH=clamp(P.maxH,2,12);P.wk=clamp(P.wk,0,50);P.ceil=clamp(P.ceil,2500,7000);P.desc=clamp(P.desc,1,5);P.sunBuf=clamp(P.sunBuf,0,180);W.saveSet();if(k==='fogBase'&&A.res){A.res.forEach(judge);const v=ranked().filter(x=>x.ok&&x.lv<2&&x.path&&x.path.length>1);A.sel=v.length?v[0].i:null}
       if(k==='geb'){A.res=null;A.err='';A.tz=null;A.gebMiss=null;if(gebId()!=='alpen')gebLoad(gebId()).then(render).catch(e=>{A.err=e.message;render()})}render()}
     else if(t.dataset.anorth){P.north=t.checked;A.res=null;W.saveSet();render()}
     else if(t.dataset.site){const id=t.dataset.site;P.sites=allS().map(s=>s.id).filter(x=>x===id?t.checked:P.sites.includes(x));W.saveSet()}

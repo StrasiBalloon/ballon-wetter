@@ -16,7 +16,19 @@ B.DEM.grids=DEM;B.DEM.ver++;
  for(const [sp,dir] of [[10,320],[15,320],[20,320],[20,330],[30,320]]){const r=sim(46.827,7.862,930,sp,dir);const P=r.path.filter(p=>!p.desc);if(P.length<2){msg=r.why;continue}nOk++;
   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];for(let s=0;s<=60;s++){const f=s/60,la=a.lat+(b.lat-a.lat)*f,lo=a.lon+(b.lon-a.lon)*f,al=a.alt+(b.alt-a.alt)*f;if(B.dist(la,lo,H[0],H[1])<1.5){const x=al-H[2];if(!worst||x<worst.x)worst={x,sp,dir}}}}}
  ok(!worst||worst.x>=100,'Schangnau–Hohgant: in 1,5 km um den Gipfel mindestens 100 m darüber ('+(worst?Math.round(worst.x)+' m bei '+worst.sp+' km/h aus '+worst.dir+'°':'keine Bahn in der Nähe')+'; '+nOk+' von 5 Winden mit Weg)');
- ok(/^Gelände in Windrichtung steigt schneller als der Ballon: \d+ m nach [\d.]+ km – nötig [\d.]+ m\/s Steigen, eingestellt höchstens 3\.0 m\/s/.test(msg),'kein Start möglich: konkrete Meldung («'+msg+'»)')}
+ ok(/^(Gelände in Windrichtung steigt schneller als der Ballon: Modellgelände \d+ m nach [\d.]+ km, Bahn dort höchstens \d+ m|Startphase mit den vorhandenen Geländedaten nicht beurteilbar \(Gelände nur grob bekannt\): .*\d+ m nach [\d.]+ km.*) – nötig [\d.]+ m\/s Steigen, eingestellt höchstens 3\.0 m\/s/.test(msg),'kein Start möglich: konkrete Meldung mit Klasse («'+msg+'»)')}
+/* G2-01/03: Hohgant mit erreichbarem Ziel – Fahrt nur «nicht beurteilbar» (Klasse b: Bahn unter der Hülle), nie ok, Zahlen vorhanden */
+{const lat=46.827,lon=7.862,tg=[lat+0.25*Math.cos(140*Math.PI/180),lon+0.25*Math.sin(140*Math.PI/180)/Math.cos(lat*Math.PI/180)];
+ const r=B.simulate({F:field(15,320),lat,lon,elev:930,t0,maxH:2,ceil:6000,clr:300,margin:1,desc:2,sunSet:t0+9*36e5,sunBuf:30,K:120,climb:3,plain:{inside:()=>true,isFlat:(a,b)=>B.dist(a,b,tg[0],tg[1])<8,d:(a,b)=>B.dist(a,b,tg[0],tg[1])},idx:new Map(),wk:15});
+ ok(!r.ok&&r.nb&&r.nb.cls==='b'&&r.nb.al<r.nb.T&&r.nb.al>=r.nb.M&&/Gelände-Hülle\) bis \d+ m/.test(r.why)&&!/steigt schneller/.test(r.why),'Hohgant 15 km/h aus 320°: nicht beurteilbar, Klasse b, nicht zulässig ('+(r.nb?'Hülle '+Math.round(r.nb.T)+' m, Bahn '+Math.round(r.nb.al)+' m, Modell '+Math.round(r.nb.M)+' m':r.why)+')')}
+/* G2-01/03: Weitfahrt Hasle 30 km/h aus 90° – nicht still verworfen, sondern «nicht beurteilbar» (Klasse c), Meldung ohne erfundenen Geländeanstieg */
+{const r=FAR.longSim(field(30,90),47.02,7.65,602,t0,{maxH:3,maxAlt:4000,clr:300,tLand:t0+8*36e5,sunBuf:null,K:40,climb:3});
+ ok(!r.ok&&r.nb&&(r.nb.cls==='b'||r.nb.cls==='c')&&r.path&&r.path.length>2&&!/steigt schneller/.test(r.why)&&r.nb.climb===3,'Hasle 30 km/h aus 90°: nicht beurteilbar ('+(r.nb?r.nb.cls+', Hülle '+Math.round(r.nb.T)+' m, Bahn '+Math.round(r.nb.al)+' m, nötig '+r.nb.rate.toFixed(1)+' m/s':r.why)+')')}
+/* G2-01: Block in der Rangliste – zugeklappt, Zahl, Werte, ohne Grün und nicht antippbar */
+{const src=fs.readFileSync(R+'/far.js','utf8'),fn=src.slice(src.indexOf('function nbBlock('),src.indexOf('\nfunction top10('));const nb=new Function('esc','fDH',fn+';return nbBlock')(x=>String(x),t=>'T'+t);
+ const h=nb([{ok:true},{ok:false,t0:1,dist:90,site:{n:'Hasle'},nb:{cls:'c',T:999,M:850,al:1142,h:1299,d:1.5,rate:3.9,climb:3}}]);
+ ok(/^<details/.test(h)&&/nicht beurteilbar \(1\)/.test(h)&&/999 m/.test(h)&&/1142 m/.test(h)&&/143 m \/ 300 m/.test(h)&&/3\.9 \/ 3\.0 m\/s/.test(h)&&!/data-wi|data-i=|l0|clk/.test(h)&&nb([{ok:true}])==='','Rangliste: Block «nicht beurteilbar (n)» zugeklappt, mit Zahlen, ohne Grün/Auswahl')}
+B.DEM.grids=DEM;B.DEM.ver++;
 /* 2 Talstart Hasle mit 10 km/h aus allen 8 Richtungen bleibt möglich (Startphase überstanden) */
 {let k=0;for(const dir of [0,45,90,135,180,225,270,315]){const r=sim(47.0147,7.6503,570,10,dir,0.55,1);if(r.path.filter(p=>!p.desc).length>=4)k++}ok(k===8,'Hasle, 10 km/h: Start in allen 8 Richtungen möglich ('+k+'/8)')}
 /* 3 Weitfahrt und Eco: erster 10-min-Schritt mit der Startregel (synthetischer Rücken 1500 m bei lon 7.74–7.80, Start 7.70 auf 500 m, Westwind 30 km/h) */
