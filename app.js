@@ -957,9 +957,10 @@ const AT={};let atN=0;
 function meanWind(wind,lo,hi,t){if(hi<lo){const x=lo;lo=hi;hi=x}if(hi-lo<1)return wind(lo,t);const n=Math.max(2,Math.ceil((hi-lo)/25));let su=0,sv=0,pw=wind(lo,t);
   for(let k=1;k<=n;k++){const z=lo+(hi-lo)*k/n,w=wind(z,t);su+=(pw[0]+w[0])/2;sv+=(pw[1]+w[1])/2;pw=w}return[su/n,sv/n]}
 function uniLayer(wind,zLo,zHi,t){const st=50,Z=[],U=[];for(let z=zLo;z<=zHi+1;z+=st){Z.push(z);U.push(wind(z,t))}
-  const ang=(a,b)=>Math.abs(((a-b+540)%360)-180),hd=w=>B.heading(w[0],w[1]),sp=w=>Math.hypot(w[0],w[1])*3.6;let best=null;
-  for(let i=0;i<Z.length;i++){if(sp(U[i])<5)continue;let su=0,sv=0;
-    for(let j=i;j<Z.length;j++){if(sp(U[j])<5)break;su+=U[j][0];sv+=U[j][1];const mh=B.heading(su,sv);let okk=true;for(let k=i;k<=j;k++)if(ang(hd(U[k]),mh)>20){okk=false;break}if(!okk)break;
+  /* T-02: Richtung und Tempo je Höhe einmal rechnen statt in der dreifachen Schleife immer wieder (gleiche Werte, gleiches Ergebnis) */
+  const ang=(a,b)=>Math.abs(((a-b+540)%360)-180),HD=U.map(w=>B.heading(w[0],w[1])),SP=U.map(w=>Math.hypot(w[0],w[1])*3.6);let best=null;
+  for(let i=0;i<Z.length;i++){if(SP[i]<5)continue;let su=0,sv=0;
+    for(let j=i;j<Z.length;j++){if(SP[j]<5)break;su+=U[j][0];sv+=U[j][1];const mh=B.heading(su,sv);let okk=true;for(let k=i;k<=j;k++)if(ang(HD[k],mh)>20){okk=false;break}if(!okk)break;
       if(Z[j]-Z[i]>=500&&(!best||Z[j]-Z[i]>best.hi-best.lo))best={lo:Z[i],hi:Z[j]}}}
   if(!best)return null;const w=meanWind(wind,best.lo,best.hi,t);return Object.assign(best,{w})}
 function mwCells(o){let any=false;const td=o.cols.map(c=>{const L=uniLayer(o.wind,o.rows[o.rows.length-1].z,o.rows[0].z,c.t),cl=c.sel?'selc ':'';if(!L)return'<td class="'+cl+'mw">–</td>';any=true;

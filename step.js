@@ -68,7 +68,10 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.da
   if(a[1]==='mode')o.when=a[2];else if(a[1]==='days'){o.when='days';o.daysN=+t.value}else if(a[1]==='day'){o.when='day';o.dayOff=+t.value}else if(a[1]==='tstart'){o.tStart=/^\d\d:\d\d$/.test(t.value)?t.value:''}
   if(o.when==='day')o.days=(+o.dayOff||0)+1;else o.days=+o.daysN||3;if(a[0]==='eco')o.mode='days';
   W.saveSet();rerender()});
-setTimeout(rerender,0);
+/* T-02: beim Start nicht alle Reiter in einem Block zeichnen – zuerst der offene, die übrigen je einzeln in Leerlaufzeiten (Häppchen) */
+setTimeout(()=>{const cur=(location.hash||'#region').slice(1),F=[['region',()=>W.renderRegion&&W.ST.surf&&W.renderRegion()],['alpen',()=>window.BWA&&window.BWA.render()],['weit',()=>window.BWF&&window.BWF.renderWeit&&window.BWF.renderWeit()],['eco',()=>window.BWE&&window.BWE.render&&window.BWE.render()],['gas',()=>window.BWF&&window.BWF.renderGas&&window.BWF.renderGas()],['setup',()=>window.BWS&&window.BWS.render()]];
+  F.sort((a,b)=>(b[0]===cur)-(a[0]===cur));const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:1500}):f=>setTimeout(f,60);
+  const next=()=>{const x=F.shift();if(!x)return;try{x[1]()}catch(e){}if(F.length)idle(next)};next()},0);
 /* Schrittleisten im Kopf jedes Reiters: ein Tipp springt zum Abschnitt (data-go: Selektor oder text:Überschrift, Ausweichziele mit |).
    Ist ein Ziel (noch) nicht sichtbar, z. B. das Ergebnis vor dem Rechnen, gilt das nächste Ausweichziel; sonst der Kopf des Reiters. */
 function stepTarget(sec,go){const vis=el=>el&&!el.hidden&&el.getClientRects&&el.getClientRects().length>0&&!(el.innerHTML!==undefined&&el.children&&el.children.length===0&&!el.textContent.trim()&&el.tagName!=='BUTTON');
