@@ -9,21 +9,23 @@ const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
    uv() liefert die Driftkomponenten in m/s: u nach Osten, v nach Norden (also WOHIN die Luft strömt). */
 const uv=(kmh,d)=>{const m=kmh/3.6;return[-m*Math.sin(d*R),-m*Math.cos(d*R)]};
 const heading=(u,v)=>(Math.atan2(u,v)/R+360)%360;                 /* Kurs, wohin es geht */
-const dist=(a,b,c,d)=>Math.hypot((d-b)*Math.cos((a+c)/2*R)*111.32,(c-a)*111.32); /* km */
+/* Längendifferenz über die Datumsgrenze auf −180…180 (G-05); fern davon bleibt der Wert exakt gleich */
+const dLon=x=>x>180?x-360:x<-180?x+360:x;
+const dist=(a,b,c,d)=>Math.hypot(dLon(d-b)*Math.cos((a+c)/2*R)*111.32,(c-a)*111.32); /* km */
 /* Distanz auf dem WGS84-Ellipsoid (Vincenty) in km – so werten FAI und Gordon Bennett; Rückfall auf Grosskreis bei fehlender Konvergenz */
-function distG(lat1,lon1,lat2,lon2){const a=6378137,f=1/298.257223563,b=a*(1-f),L=(lon2-lon1)*R,U1=Math.atan((1-f)*Math.tan(lat1*R)),U2=Math.atan((1-f)*Math.tan(lat2*R));
+function distG(lat1,lon1,lat2,lon2){const a=6378137,f=1/298.257223563,b=a*(1-f),L=dLon(lon2-lon1)*R,U1=Math.atan((1-f)*Math.tan(lat1*R)),U2=Math.atan((1-f)*Math.tan(lat2*R));
   const sU1=Math.sin(U1),cU1=Math.cos(U1),sU2=Math.sin(U2),cU2=Math.cos(U2);let lam=L,it=0,sS,cS,sig,cA2,c2m;
   do{const sl=Math.sin(lam),cl=Math.cos(lam);sS=Math.sqrt((cU2*sl)**2+(cU1*sU2-sU1*cU2*cl)**2);if(sS===0)return 0;cS=sU1*sU2+cU1*cU2*cl;sig=Math.atan2(sS,cS);
     const sA=cU1*cU2*sl/sS;cA2=1-sA*sA;c2m=cA2?cS-2*sU1*sU2/cA2:0;const C=f/16*cA2*(4+f*(4-3*cA2)),lp=lam;lam=L+(1-C)*f*sA*(sig+C*sS*(c2m+C*cS*(-1+2*c2m*c2m)));if(Math.abs(lam-lp)<1e-12)break}while(++it<200);
   if(it>=200){const p1=lat1*R,p2=lat2*R,h=Math.sin((p2-p1)/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(L/2)**2;return 2*6371.0088*Math.asin(Math.sqrt(h))}
   const u2=cA2*(a*a-b*b)/(b*b),A=1+u2/16384*(4096+u2*(-768+u2*(320-175*u2))),Bq=u2/1024*(256+u2*(-128+u2*(74-47*u2)));
   const ds=Bq*sS*(c2m+Bq/4*(cS*(-1+2*c2m*c2m)-Bq/6*c2m*(-3+4*sS*sS)*(-3+4*c2m*c2m)));return b*A*(sig-ds)/1000}
-const bearing=(a,b,c,d)=>(Math.atan2((d-b)*Math.cos((a+c)/2*R),c-a)/R+360)%360;
+const bearing=(a,b,c,d)=>(Math.atan2(dLon(d-b)*Math.cos((a+c)/2*R),c-a)/R+360)%360;
 const ROSE=['N','NNO','NO','ONO','O','OSO','SO','SSO','S','SSW','SW','WSW','W','WNW','NW','NNW'];
 const rose=d=>ROSE[Math.round((((d%360)+360)%360)/22.5)%16];
 const angDiff=(a,b)=>{let d=Math.abs(a-b)%360;return d>180?360-d:d};
 /* Position um (u,v) m/s über dt Sekunden verschieben */
-function advance(lat,lon,u,v,dt){const la=lat+v*dt/111320;return[la,lon+u*dt/(111320*Math.cos((lat+la)/2*R))]}
+function advance(lat,lon,u,v,dt){const la=lat+v*dt/111320;let lo=lon+u*dt/(111320*Math.cos((lat+la)/2*R));if(lo>=180)lo-=360;else if(lo<-180)lo+=360;return[la,lo]}
 function pip(p,lat,lon){/* p: [[lon,lat],...] */let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const xi=p[i][0],yi=p[i][1],xj=p[j][0],yj=p[j][1];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)ins=!ins}return ins}
 
 /* ---------- Open-Meteo ---------- */
