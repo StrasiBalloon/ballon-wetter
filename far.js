@@ -82,7 +82,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
     st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
-    const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=Date.parse(S.daily.time[d]+'T12:00:00Z'),su=B.sunTimes(tt,S0.lat,S0.lon);
+    const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=B.dayNoon(S.daily.time[d],S0.lon,S.tz),su=B.sunTimes(tt,S0.lat,S0.lon);
       const FX=W.startFix&&W.startFix(P,d,now);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     const POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
@@ -105,7 +105,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
 function nightEval(){
   const S=W.S1('hasle'),F=FG.weit.F,P=SET.far;if(!S||!S.daily)return;const out=[];
   for(let d=0;d<S.daily.time.length-1;d++){
-    const tSS=B.sunTimes(Date.parse(S.daily.time[d]+'T12:00:00Z'),HASLE.lat,HASLE.lon).set,tSR=B.sunTimes(Date.parse(S.daily.time[d+1]+'T12:00:00Z'),HASLE.lat,HASLE.lon).rise;
+    const tSS=B.sunTimes(B.dayNoon(S.daily.time[d],HASLE.lon,S.tz),HASLE.lat,HASLE.lon).set,tSR=B.sunTimes(B.dayNoon(S.daily.time[d+1],HASLE.lon,S.tz),HASLE.lat,HASLE.lon).rise;
     let best=null;
     for(let t=Math.ceil((tSS+3600000)/3600000)*3600000;t+P.nightH*3600000<=tSR-1800000;t+=3600000){
       if(t<Date.now()-3600000)continue;
@@ -506,7 +506,7 @@ function wxSvg(r,wx){const P=wx.filter(Boolean);if(P.length<2)return'';const Wd=
       '<rect x="'+(xc+0.5)+'" y="'+(yC+hC)+'" width="'+(cw-1)+'" height="'+(hC-1)+'" fill="'+['rgba(24,134,75,.25)','rgba(224,165,44,.55)','rgba(207,46,34,.6)'][st]+'"><title>CAPE '+Math.round(w.cape||0)+(w.pr?', '+(+w.pr).toFixed(1)+' mm/h':'')+'</title></rect>'});
   s+='<text x="'+(L-5)+'" y="'+(yC+hC-4)+'" font-size="10.5" text-anchor="end" fill="var(--mut)">Wolken</text><text x="'+(L-5)+'" y="'+(yC+2*hC-4)+'" font-size="10.5" text-anchor="end" fill="var(--mut)">Gewitter</text>';
   const dur=(t1-t0)/36e5,st=(dur>30?6:dur>12?3:dur>5?1:0.5)*36e5;for(let t=Math.ceil(t0/st)*st;t<=t1;t+=st)s+='<line x1="'+X(t)+'" x2="'+X(t)+'" y1="'+y0+'" y2="'+(yC+2*hC)+'" stroke="var(--line)" stroke-width=".5"/><text x="'+X(t)+'" y="'+(Hh-8)+'" font-size="10.5" text-anchor="middle" fill="var(--mut)">'+(dur>20?fDH(t):fHM(t))+'</text>';
-  {const lg='Pfeil = wohin der Wind auf Fahrhöhe weht. Wolken: grau = Bedeckung auf Fahrhöhe, roter Rand = in Wolken. Gewitter: grün ruhig, gelb möglich, rot wahrscheinlich.';return s+'</svg>'+(window.IB&&r.kind!=='gas'?IB(lg):'<div class="note">'+lg+'</div>')}}
+  {const lg='Pfeil = wohin der Wind auf Fahrhöhe weht. Wolken: grau = Bedeckung auf Fahrhöhe.',sf='Gewitter: grün ruhig, gelb möglich, rot wahrscheinlich. Roter Rand = in Wolken.';/* G2-17: Sicherheitslegende immer sichtbar, nur die Pfeil-Erklärung hinter «i» */return s+'</svg><div class="note">'+sf+'</div>'+(window.IB&&r.kind!=='gas'?IB(lg):'<div class="note">'+lg+'</div>')}}
 /* Datenmenge: Wetter entlang der Fahrt (Heissluft) nur bis zum Tag des letzten Punkts. Die Zeitachse beginnt weiter heute 00 UTC (gleicher Index,
    omStale prüft weiter); gelesen wird je Punkt die nächste Stunde, mit 3 h Reserve liegt sie nie am Ende des kürzeren Felds. Gas bleibt bei 8 Tagen. */
 function wxFd(pts,now){const d0=Math.floor((now||Date.now())/864e5)*864e5,t=Math.max(...pts.map(p=>p.t));return Math.min(8,Math.max(1,Math.ceil((t+3*36e5-d0)/864e5)))}

@@ -728,6 +728,8 @@ function startStep(F,S,n,a,dt,mode){const up=a>n.alt,h=dt/START_NS,al=f=>up?Math
   for(let j=0;j<START_NS;j++){const t=n.t+j*h*1000,w=windF(F,la,lo,al((j+0.5)/START_NS),t+h*500),p=advance(la,lo,w[0],w[1],h);
     if(S&&!startPhase(S,{lat:la,lon:lo,alt:al(j/START_NS),t},up?a:al((j+1)/START_NS),p[0],p[1],h,mode))return null;if(S&&S.cur&&(!sx||S.cur.h-S.cur.al>sx.h-sx.al))sx=S.cur;la=p[0];lo=p[1]}
   return{lat:la,lon:lo,sx}}
+/* G2-10: Ortsmittag eines Kalendertags (YYYY-MM-DD) – für Sonnenzeiten des richtigen Tags auch nahe der Datumsgrenze (statt «Tag + 12:00 UTC») */
+function dayNoon(day,lon,tz){let t=Date.parse(day+'T12:00:00Z')-(+lon||0)/15*3600000;if(tz)try{const L=x=>new Date(x).toLocaleDateString('sv',{timeZone:tz});for(let k=0;k<2&&L(t)!==day;k++)t+=L(t)>day?-864e5:864e5}catch(e){}return t}/* tz: Zeitzone des Ortes (gedrehte Datumsgrenze, z. B. Samoa) */
 /* E4: ohne Geländedaten wird nie gerechnet – der Abschnitt gilt als nicht fahrbar und die Stelle wird gemerkt (Meldung «Geländedaten fehlen»). */
 function noDem(S,q){if(S){S.nodem=(S.nodem||0)+1;if(!S.nodemAt)S.nodemAt=[+q[0].toFixed(3),+q[1].toFixed(3)]}return false}
 function demWhy(o){const p=o&&o.nodemAt;return'Geländedaten fehlen'+(p?' bei '+p[0]+', '+p[1]:'')+' – ohne Gelände wird nicht gerechnet'}
@@ -875,7 +877,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

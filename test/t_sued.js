@@ -21,4 +21,11 @@ const near=(s,hm,tol)=>{const [h,m]=s.split(':').map(Number),[H,M]=hm.split(':')
 {const t=Date.UTC(2026,11,13,23,45),s=B.sunTimes(t,47.0,7.66);ok(new Date(s.set).getUTCDate()===13,'Hasle 23:45 UTC: Untergang vom 13. (wie bisher)')}
 /* Gasballon (Entscheid): alter Weg mit UTC-Tag bleibt wählbar und wird im Gas-Reiter genommen */
 {const t=Date.UTC(2026,11,13,22,30),a=B.sunTimes(t,50,40,true),b=B.sunTimes(t,50,40);ok(new Date(a.set).getUTCDate()===13&&new Date(b.set).getUTCDate()===14&&/sunTimes\(now\+d\*864e5,s\.lat,s\.lon,true\)/.test(require('fs').readFileSync(__dirname+'/../far.js','utf8')),'Gasballon: UTC-Tag wie bisher (utcDay), Gas-Reiter nutzt ihn')}
+/* G2-10/12/17: Tagesaufruf mit Ortsmittag (Auckland, Samoa) liefert den Sonnenaufgang des richtigen Ortstags; Texte Gebirge und Gewitterlegende */
+{const fs=require('fs'),far=fs.readFileSync(__dirname+'/../far.js','utf8'),alps=fs.readFileSync(__dirname+'/../alps.js','utf8');
+ const loc=(t,off)=>new Date(t+off*36e5).toISOString().slice(0,10);
+ const ak=B.sunTimes(B.dayNoon('2026-12-20',174.76),-36.85,174.76),sa=B.sunTimes(B.dayNoon('2026-12-20',-171.75,'Pacific/Apia'),-13.83,-171.75);
+ ok(loc(ak.rise,13)==='2026-12-20'&&loc(sa.rise,13)==='2026-12-20'&&!/T12:00:00Z/.test(far)&&/B\.dayNoon\(S\.daily\.time\[d\],S0\.lon,S\.tz\)/.test(far),'Sonnenzeiten am Ortstag: Auckland '+loc(ak.rise,13)+', Samoa '+loc(sa.rise,13)+' (far.js ohne «Tag + 12:00 UTC»)');
+ ok(/gebId\(\)==='alpen'\?' erreichen Italien\.':' erreichen das Zielgebiet\.'/.test(alps),'Gebirgsmodus: «erreichen das Zielgebiet» statt «Italien»');
+ ok(/sf='Gewitter: grün ruhig, gelb möglich, rot wahrscheinlich\. Roter Rand = in Wolken\.'[^;]*;[^]*?'<\/svg><div class="note">'\+sf\+'<\/div>'/.test(far),'Gewitter-Farbschlüssel der Weitfahrt sichtbar, nicht hinter «i»')}
 console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Sonnen-/Südhalbkugel-Tests bestanden');process.exit(bad?1:0);
