@@ -7,7 +7,7 @@
    Aufruf: node tools/alpen-gelaende.js [--nur N46E007,…] */
 const fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'dem_alpen');
 const LA = [43, 48], LO = [4, 16], D = 0.02, N = 50, p3 = n => String(n).padStart(3, '0');
-const RES = process.env.RES === '90' ? 90 : 30, SRC = 'Copernicus DEM GLO-' + RES + ' (© DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA), AWS Open Data; Gipfelhöhen © OpenStreetMap-Mitwirkende (ODbL)';
+const RES = process.env.RES === '90' ? 90 : 30, SRC = 'Copernicus DEM GLO-' + RES + ', AWS Open Data – produced using Copernicus WorldDEM-' + RES + ' © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-' + RES + '; Gipfelhöhen © OpenStreetMap-Mitwirkende (ODbL)';
 const nur = (process.argv.find(a => a.startsWith('--nur=')) || '').slice(6).split(',').filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function get(url) { for (let k = 0; k < 4; k++) { try { const r = await fetch(url); if (r.status === 404 || r.status === 403) return null; if (r.ok) return Buffer.from(await r.arrayBuffer()) } catch (e) {} await sleep(2000 * (k + 1)) } throw new Error('nicht erreichbar: ' + url) }
