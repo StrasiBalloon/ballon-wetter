@@ -13,7 +13,23 @@ const st=root.localStorage,raw={get:k=>{try{return st.getItem(k)}catch(e){return
 const S0=Storage&&Storage.prototype&&Storage.prototype.setItem;raw.set=(k,v)=>{try{S0.call(st,k,v)}catch(e){}};
 const J=s=>{try{return JSON.parse(s)}catch(e){return undefined}};
 const meta=()=>J(raw.get(SK))||{since:0,t:{},snap:{},first:true};let M=meta();
-const saveM=()=>raw.set(SK,JSON.stringify(M));
+let switching=false;const saveM=()=>{if(!switching)raw.set(SK,JSON.stringify(M))};
+/* Geteiltes Gerät (S-13): die Einstellungen, Spuren und der Abgleich-Stand gehören zu EINEM Konto (bwAcct). Meldet sich auf dem Gerät ein anderes Konto an,
+   legt die App den Stand des bisherigen Kontos beiseite (bwStash:<Kennung>, nur auf diesem Gerät, nichts geht verloren), holt den eigenen zurück,
+   leert den Offline-Speicher der Schnittstellen und lädt neu. Ältere Geräte ohne bwAcct werden dem ersten angemeldeten Konto zugeordnet. */
+const ACCT=['bw2set','bwLang','bwLay','bwBase','bwCockpit','bwTour','bwLive','bwTracks','bwCockpitOff',SK];
+const hk=e=>{let h=7;for(const c of String(e))h=(h*31+c.charCodeAt(0))|0;return(h>>>0).toString(36)};
+function clearCaches(){try{if(root.caches&&caches.keys)return caches.keys().then(L=>Promise.all(L.map(k=>caches.delete(k)))).catch(()=>{})}catch(e){}return Promise.resolve()}
+function acctSwitch(email){if(!email)return false;const cur=raw.get('bwAcct');if(!cur){raw.set('bwAcct',email);return false}if(cur===email)return false;
+  switching=true;const pack={};for(const k of ACCT){const v=raw.get(k);if(v!=null)pack[k]=v}
+  const sk='bwStash:'+hk(cur),txt=JSON.stringify(pack);raw.set(sk,txt);const kept=raw.get(sk)===txt;
+  /* passt der Stand nicht mehr in den Gerätespeicher, nur die Felder entfernen, die ohnehin im Konto liegen (Spuren und Live-Zustand bleiben dann stehen) */
+  for(const k of ACCT)if(kept||TRACK[k]||k===SK)try{st.removeItem(k)}catch(e){}
+  const mine=J(raw.get('bwStash:'+hk(email)));if(mine&&typeof mine==='object'){for(const k in mine)if(ACCT.includes(k))raw.set(k,mine[k]);try{st.removeItem('bwStash:'+hk(email))}catch(e){}}
+  raw.set('bwAcct',email);try{sessionStorage.removeItem('bwSyncRl')}catch(e){}
+  clearCaches().then(()=>{try{location.reload()}catch(e){}});return true}
+/* Abmelden: noch nicht hochgeladene Änderungen senden (höchstens 3 s) und den Offline-Speicher der Schnittstellen leeren */
+async function logout(){try{if(ready){mark();await Promise.race([push(),new Promise(r=>setTimeout(r,3000))])}}catch(e){}await clearCaches()}
 const isJ=k=>k==='bw2set'||k==='bwLay'||k==='bwCockpit'||k==='bwTour';
 /* lokaler Stand als Felder { feld: Wert } */
 function local(){const o={};for(const k in TRACK){const v=raw.get(k);if(v==null)continue;
@@ -60,11 +76,11 @@ async function start(){let j;try{const r=await fetch('/api/prefs',{cache:'no-sto
   mark();const newer={};for(const f in srv)if(!(f in M.t)||srv[f].t>M.t[f])newer[f]=srv[f];const n=apply(newer);M.since=Math.max(M.since,j.at||0);saveM();await push();if(n)changed()}
 root.addEventListener&&root.addEventListener('online',()=>{if(ready){mark();push()}});
 document.addEventListener&&document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&ready){if(mark())push()}else if(document.visibilityState==='visible'&&ready)start()});
-const api={start,push,mark,local,apply,safe:()=>api_safe(),ASK:'Auf diesem Gerät sind Einstellungen gespeichert, die von deinem Konto abweichen. Sollen die Einstellungen dieses Geräts ins Konto übernommen werden? (Abbrechen = die Einstellungen aus dem Konto gelten)',M:()=>M};
+const api={start,push,mark,local,apply,logout,acctSwitch,safe:()=>api_safe(),ASK:'Auf diesem Gerät sind Einstellungen gespeichert, die von deinem Konto abweichen. Sollen die Einstellungen dieses Geräts ins Konto übernommen werden? (Abbrechen = die Einstellungen aus dem Konto gelten)',M:()=>M};
 root.BWSYNC=api;
 /* Start nach der Anmeldung (konto.js meldet das Konto) */
-let tries=0;(function wait(){const K=root.BWK,me=K&&K.me&&K.me();if(me&&me.login&&!me.verify){start();return}
+let tries=0;(function wait(){const K=root.BWK,me=K&&K.me&&K.me();if(me&&me.login&&!me.verify){if(acctSwitch(me.email))return;start();return}
   /* Seiten ohne konto.js (z. B. Mein Profil): selbst nachsehen */
-  if(!K&&tries===4){fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(m=>{if(m&&m.login&&!m.verify)start()}).catch(()=>{});return}
+  if(!K&&tries===4){fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(m=>{if(m&&m.login&&!m.verify&&!acctSwitch(m.email))start()}).catch(()=>{});return}
   if(++tries<40)setTimeout(wait,250)})();
 })(typeof window!=='undefined'?window:globalThis);
