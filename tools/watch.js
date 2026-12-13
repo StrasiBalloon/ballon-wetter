@@ -5,15 +5,7 @@
 const { make, mail } = require('./kv.js'), { boot } = require('./headless.js');
 const SITE = process.env.SITE_URL || 'https://dev.balloonmanager.com', DAY = 864e5;
 const zday = t => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Zurich' });
-const good = s => !!(s && s.ok && s.lv < 2);
-const AIR = /Luftraum|CTR|TMA|CTA|Sperr|Gefahren|\bLS-?[RDP]|\bLI-?[RDP]|Zone/i;
-const sumOf = r => ({ ok: !!r.ok, lv: r.lv == null ? (r.ok ? 0 : 2) : r.lv, end: (r.end || r.land) ? { lat: +(r.end || r.land).lat.toFixed(4), lon: +(r.end || r.land).lon.toFixed(4) } : null, dist: Math.round(r.dflown || r.dist || 0), dur: Math.round((r.dur || 0) / 60000), maxAlt: Math.round(r.maxAlt || (r.maxFt ? r.maxFt * 0.3048 : 0)), warns: (r.warns || []).slice(0, 12).map(x => String(x).slice(0, 160)), notes: (r.notes || []).slice(0, 8).map(x => String(x).slice(0, 160)), wx: globalThis.B && globalThis.B.tripWx ? globalThis.B.tripWx(r) : null });
-function diff(a, b, B) { const ch = [];
-  if (good(a) && !good(b)) ch.push('Nicht mehr fahrbar' + (b.warns && b.warns[0] ? ' (' + b.warns[0] + ')' : ''));
-  if (!good(a) && good(b)) ch.push('Wieder fahrbar: ' + b.dist + ' km, bis ' + b.maxAlt + ' m');
-  if (good(a) && good(b) && a.end && b.end) { const d = B.dist(a.end.lat, a.end.lon, b.end.lat, b.end.lon); if (d > 30) ch.push('Landeort um ' + Math.round(d) + ' km verschoben (neu ' + b.end.lat.toFixed(2) + '°N ' + b.end.lon.toFixed(2) + '°E, ' + b.dist + ' km)') }
-  if (good(b)) { const nw = (b.warns || []).filter(w => AIR.test(w) && !(a.warns || []).includes(w)); if (nw.length) ch.push('Neue Luftraumwarnung: ' + nw.slice(0, 2).join('; ')) }
-  return ch }
+const { good, sumOf, diff, standTxt } = require('./watchsum.js');
 const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
 (async () => {
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – übersprungen.'); return }
@@ -61,7 +53,7 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
         let U = null; try { U = await kv.get('u:' + String(t.email || '').toLowerCase()) } catch (e) {}
         const off = !!(U && U.mails === false);
         const ok = off ? false : await mail(t.email, 'Balloon Manager – deine Fahrt hat sich geändert', ['Deine überwachte Fahrt «' + t.title + '» wurde mit dem neusten Wetter neu gerechnet.', '', 'Geändert:'].concat(ch.map(x => '· ' + x), ['',
-          'Neuer Stand: ' + (good(cur) ? 'fahrbar' + (cur.lv === 1 ? ' mit Vorbehalt' : '') + ' · ' + cur.dist + ' km · bis ' + cur.maxAlt + ' m' : 'nicht fahrbar'), '',
+          'Neuer Stand: ' + standTxt(cur), '',
           'Vergleich alt/neu auf der Karte: ' + SITE + '/#trip=' + t.id, 'Alle beobachteten Fahrten: ' + SITE + '/fahrten.html', '',
           'Planungshilfe – die Entscheidung über die Fahrt liegt bei dir als Pilot. Die Überwachung schaltest du unter «Meine Fahrten» aus.', '', 'Balloon Manager']).join('\n'));
         t.pend = ok || off ? null : ch.slice(0, 6);

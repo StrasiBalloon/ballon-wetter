@@ -10,7 +10,7 @@
 <script>
 const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fDT=t=>new Date(t).toLocaleString('de-CH',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),hm=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' h';
-const col=s=>!s.ok||s.lv>=2?'#cf2e22':s.lv===1?'#e0a800':'#18864b',word=s=>!s.ok||s.lv>=2?'nicht fahrbar':s.lv===1?'fahrbar mit Vorbehalt':'fahrbar';
+const col=s=>!s.ok||s.lv>=2?'#cf2e22':s.lv===1?'#e0a800':'#18864b',word=s=>!s.ok||s.lv>=2?'nicht fahrbar':s.nd&&s.nd.length?'Daten fehlen':s.lv===1?'fahrbar mit Vorbehalt':'fahrbar';
 const sumTxt=s=>'<span class="dot" style="background:'+col(s)+'"></span><b>'+word(s)+'</b>'+(s.ok?' · '+s.dist+' km · '+hm(s.dur)+' · bis '+s.maxAlt+' m'+(s.end?' · Landung '+s.end.lat.toFixed(2)+'°N '+s.end.lon.toFixed(2)+'°E':''):'');
 const card=t=>{const past=t.t1<Date.now();return'<div class="trip"><h3>'+esc(t.title)+'</h3><div>'+sumTxt(t.sum)+'</div><div class="note">Start '+fDT(t.t0)+' · gespeichert '+fDT(t.created)+(t.last?' · zuletzt neu gerechnet '+fDT(t.last):t.arch||past?'':' · noch nicht neu gerechnet')+(t.note?' · '+esc(t.note):'')+'</div>'+
   (t.hist&&t.hist.length?'<ul class="hist">'+t.hist.slice().reverse().map(h=>'<li>'+fDT(h.at)+': '+h.ch.map(esc).join(' · ')+'</li>').join('')+'</ul>':'')+

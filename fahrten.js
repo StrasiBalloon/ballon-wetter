@@ -46,7 +46,7 @@ setTimeout(()=>load(0),2500);
    (grün = gleich geblieben oder besser, gelb = spürbar anders, rot = deutlich schlechter/anders) und eine Gesamtbewertung. */
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LC=['#18864b','#e0a800','#cf2e22'],dot=l=>'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:'+LC[l]+';margin-right:6px;vertical-align:-1px"></span>';
-const good=s=>!!(s&&s.ok&&s.lv<2),lvOf=s=>!s||!s.ok?2:Math.min(2,s.lv||0),word=s=>lvOf(s)===2?'nicht fahrbar':lvOf(s)===1?'fahrbar mit Vorbehalt':'fahrbar';
+const good=s=>!!(s&&s.ok&&s.lv<2),lvOf=s=>!s||!s.ok?2:Math.min(2,s.lv||0),word=s=>lvOf(s)===2?'nicht fahrbar':s&&s.nd&&s.nd.length?'Daten fehlen ('+s.nd.join(', ')+')':lvOf(s)===1?'fahrbar mit Vorbehalt':'fahrbar';
 const hm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0')+' h',fDT=t=>new Date(t).toLocaleString('de-CH',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
 const AIR=/Luftraum|CTR|TMA|CTA|Sperr|Gefahren|\bLS-?[RDP]|\bLI-?[RDP]|Zone/i;
 /* Vergleich zweier Fassungen → Zeilen {n, a, b, d, l} und Gesamt-Ampel */
