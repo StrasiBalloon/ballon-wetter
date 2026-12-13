@@ -5,6 +5,7 @@
    3. Optimum: Welche Distanz hätte die Rechnung des Tools mit derselben Prognose als beste Fahrt vorgeschlagen?
    Die GPS-Spuren werden bereinigt (Störungen durch Jamming/Spoofing: Sprünge über 100 km/h, unmögliche Höhenwechsel). */
 (function(){
+const ib=h=>window.IB?IB(h):'<div class="note">'+h+'</div>';
 'use strict';
 const B=window.B,FAR=window.FAR,W=window.BW,$=s=>document.querySelector(s);
 const{SET,esc,fHM,fDH}=W;
@@ -144,7 +145,7 @@ async function run(){if(N.busy)return;N.busy=true;N.err='';N.res=null;N.sel=null
 function cmpHtml(C){if(!C||!C.rows)return'';const pc=k=>k==null||!isFinite(k)?'–':(k>=1?'+':'')+Math.round((k-1)*100)+' %',dg=d=>d==null||!isFinite(d)?'–':(d>=0?'+':'')+Math.round(d)+'°',src=r=>r.src==='archiv'?'Archiv':r.src==='om'?'Open-Meteo':'–';
   return'<h3 style="margin:14px 0 6px">Alle Modelle im Vergleich</h3><div class="tw"><table id="n-cmp"><tr><th>Modell</th><th>Daten</th><th>Abschnitte</th><th>Wind real gegenüber Modell</th><th>Richtung</th><th>Vektorfehler (RMS)</th></tr>'+
     C.rows.map(r=>'<tr'+(r.id===C.best?' style="font-weight:600"':'')+'><td>'+esc(r.name)+(r.id===C.best?' ★':'')+'</td><td>'+src(r)+'</td>'+(r.st?'<td>'+r.st.n+'</td><td>'+pc(r.st.k)+'</td><td>'+dg(r.st.dd)+'</td><td>'+(isFinite(r.st.ve)?Math.round(r.st.ve)+' km/h':'–')+'</td>':'<td colspan="4" class="note">'+esc(r.why||'keine Daten')+'</td>')+'</tr>').join('')+
-    '</table></div><div class="note">Jede Zeile: deine echte Spur gegen die Prognose dieses Modells, die vor dem Start vorlag (Wetterarchiv der letzten 30 Tage). ★ = kleinster Windfehler. Strasi = Mischung aus ICON, ECMWF und GFS mit den gelernten Gewichten.</div>'}
+    '</table></div>'+ib('Jede Zeile: deine echte Spur gegen die Prognose dieses Modells, die vor dem Start vorlag (Wetterarchiv der letzten 30 Tage). ★ = kleinster Windfehler. Strasi = Mischung aus ICON, ECMWF und GFS mit den gelernten Gewichten.')+''}
 const f0=x=>x==null||x!==x?'–':Math.round(x),pc=k=>k!==k?'–':(k>=1?'+':'−')+Math.abs(Math.round((k-1)*100))+' %',dg=d=>d!==d?'–':(d>=0?'+':'−')+Math.abs(Math.round(d))+'°';
 function profile(r){const tr=r.tr,p=tr.pts.filter(q=>q.alt!=null);if(p.length<2)return'';const Wd=900,Hh=200,L=48,t0=tr.t0,T=(tr.t1-t0)/36e5,mx=Math.max(1000,Math.ceil((tr.maxAlt||1000)/500)*500+300);
   const X=t=>L+(t-t0)/36e5/T*(Wd-L-10),Y=z=>Hh-22-B.clamp(z,0,mx)/mx*(Hh-30);let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" class="chart">';
@@ -163,19 +164,19 @@ function render(){const el=$('#n-main');if(!el)return;
     '<label>Modell der damaligen Prognose<select data-n="model">'+MODELS.map(m=>'<option value="'+m[0]+'"'+(N.model===m[0]?' selected':'')+'>'+esc(m[1])+'</option>').join('')+'</select></label></div>'+
     (N.src==='gpx'?'<div class="row" style="margin-top:8px"><input type="file" id="n-file" accept=".gpx,.kml,.igc,application/gpx+xml,application/vnd.google-earth.kml+xml" multiple> <span class="note">'+(N.gpx?N.gpx.length+' Spur(en) gelesen: '+N.gpx.map(t=>esc(t.id)+' '+Math.round(t.dist)+' km').join(', '):'GPX, KML, IGC oder die Aufzeichnung des Cockpits (GPX) – Heissluft oder Gas, mit Zeit und Höhe je Punkt')+'</span></div><p class="note">Dein Track hilft dem Strasi-Modell: gespeichert werden nur anonyme Vergleichswerte (echter gegen vorhergesagten Wind je Höhe), nicht die Spur. Höchstens 5 Dateien zu je 5 MB.</p>':'')+
     '<div class="row" style="margin-top:10px"><button class="pri" data-nrun="1"'+(N.busy?' disabled':'')+'>Nachrechnen</button><span class="note">'+esc(N.msg||'')+'</span></div>'+(N.err?'<div class="box l2">'+esc(N.err)+'</div>':'')+
-    '<div class="note">Vergleich mit der damaligen Prognose. GPS-Störungen werden gefiltert.</div></div>';
+    '<div class="note">GPS-Störungen werden gefiltert.</div></div>';
   const R=N.res;
   if(R){const T=R.tot,cor=SET.corr&&SET.corr.on;
     h+='<div class="card"><h2><span class="stn">2</span>Wie gut war die Prognose? · '+esc(R.set.name)+'</h2><div class="tw"><table><tr><th>Höhe</th><th>Abschnitte (30 min)</th><th>Wind real gegenüber Modell</th><th>Richtung real gegenüber Modell</th><th>typische Richtungsabweichung</th><th>Vektorfehler (RMS)</th></tr>'+
       R.bands.filter(b=>b.n).map(b=>'<tr><td>'+b.b[0]+'–'+(b.b[1]>8000?'…':b.b[1])+' m</td><td>'+b.n+'</td><td>'+pc(b.k)+'</td><td>'+dg(b.dd)+'</td><td>'+(b.mae===b.mae?Math.round(b.mae)+'°':'–')+'</td><td>'+f0(b.ve)+' km/h</td></tr>').join('')+
       '<tr><td><b>alle</b></td><td><b>'+T.n+'</b></td><td><b>'+pc(T.k)+'</b></td><td><b>'+dg(T.dd)+'</b></td><td><b>'+(T.mae===T.mae?Math.round(T.mae)+'°':'–')+'</b></td><td><b>'+f0(T.ve)+' km/h</b></td></tr></table></div>'+
-      '<div class="note">„+10 %“ = Ballon schneller als Modell, „+8°“ = weiter rechts.</div>'+cmpHtml(R.cmp)+
+      ''+ib('„+10 %“ = Ballon schneller als Modell, „+8°“ = weiter rechts.')+''+cmpHtml(R.cmp)+
       (isFinite(T.k)&&isFinite(T.dd)?'<div class="box '+(cor?'l0':'l1')+'" style="margin-top:8px"><b>Korrektur aus dieser Nachrechnung:</b> Wind ×'+T.k.toFixed(2)+', Richtung '+dg(T.dd)+'. Mit Korrektur landen die nachgefahrenen Spuren im Median '+f0(med(R.out.filter(r=>r.rpc).map(r=>r.rpc.err.end)))+' km statt '+f0(med(R.out.map(r=>r.rp.err.end)))+' km neben der echten Landung. '+
         (cor?'<b>Aktiv</b> für alle Rechnungen (seit '+esc(SET.corr.src||'')+'). <button data-ncorr="off">ausschalten</button>':'<button data-ncorr="on">für alle Rechnungen übernehmen</button>')+
         '<div class="note">Erst übernehmen, wenn mehrere Fahrten in dieselbe Richtung zeigen.</div></div>':'')+'<div class="note" id="nach-saved"></div></div>';
     h+='<div class="card"><h2><span class="stn">3</span>Fahrten: echt, nachgefahren und Optimum der Rechnung</h2><div class="tw"><table><tr><th>Rang</th><th>Team</th><th>Start</th><th>Dauer</th><th>Distanz (WGS84)</th><th>Ø / max. Höhe</th><th>Drift Modell (Stärke / Richtung)</th><th>nachgefahren: Abweichung nach 6 h / 12 h / Landung</th><th>Optimum der Rechnung</th></tr>'+
       R.out.map((r,i)=>{const tr=r.tr,o=r.opt;return'<tr class="clk'+(i===N.sel?' sel':'')+'" data-ni="'+i+'"><td>'+(i+1)+'</td><td><b>'+esc(tr.id)+'</b></td><td>'+fDH(tr.t0)+'</td><td>'+((tr.t1-tr.t0)/36e5).toFixed(1)+' h</td><td><b>'+Math.round(tr.dist)+' km</b></td><td>'+f0(tr.avgAlt)+' / '+f0(tr.maxAlt)+' m</td><td>'+pc(r.st.k)+' / '+dg(r.st.dd)+'</td><td>'+f0(r.rp.err[6])+' / '+f0(r.rp.err[12])+' / '+f0(r.rp.err.end)+' km'+(r.rp.out?' <span class="note">(Feldrand)</span>':'')+'</td><td>'+(o?o.ok?Math.round(o.dist)+' km'+(o.dist>tr.dist?' <span class="note">(+'+Math.round(o.dist-tr.dist)+')</span>':''):'<span class="note">'+esc(o.why||'–')+'</span>':'<span class="note">…</span>')+'</td></tr>'}).join('')+'</table></div>'+
-      '<div class="note">Nachgefahren = Modellwind entlang der Höhen, die der Pilot wirklich gefahren ist – zeigt, wie gut die Prognose seine Fahrt vorhergesagt hätte. Optimum = beste Fahrt, die das Tool mit derselben Prognose und deinen Gasballon-Einstellungen gerechnet hätte (Start zur selben Zeit am selben Ort). Liegt das Optimum deutlich unter dem Sieger, unterschätzt das Tool; liegt es weit darüber, ist es zu optimistisch.</div></div>';
+      ''+ib('Nachgefahren = Modellwind entlang der Höhen, die der Pilot wirklich gefahren ist – zeigt, wie gut die Prognose seine Fahrt vorhergesagt hätte. Optimum = beste Fahrt, die das Tool mit derselben Prognose und deinen Gasballon-Einstellungen gerechnet hätte (Start zur selben Zeit am selben Ort). Liegt das Optimum deutlich unter dem Sieger, unterschätzt das Tool; liegt es weit darüber, ist es zu optimistisch.')+'</div>';
     const r=R.out[N.sel];
     if(r)h+='<div class="card"><h2><span class="stn">4</span>'+esc(r.tr.id)+' auf der Karte</h2><div class="note">Farbig = echt, rot = Modell, grün = Optimum.</div>'+profile(r)+'</div>';
   }
