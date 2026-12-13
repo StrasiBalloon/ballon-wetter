@@ -26,7 +26,15 @@ async function sha(s) {
 import { whoOf, isAdmin, enabled, sha as shaH } from '../../lib/auth.js';
 import { pathOk, ovpBuild } from '../../lib/getlist.js';
 /* Abrufzähler je Konto im Speicher der Instanz (wird gebündelt ins KV geschrieben, siehe unten) */
-const RLM = new Map(); export const _rlReset = () => RLM.clear();
+const RLM = new Map(), INFLIGHT = new Map(); export const _rlReset = () => { RLM.clear(); INFLIGHT.clear() };
+/* Frist (ttl), sofort-ausliefern-und-neu-holen bis (swr), Notfall-Obergrenze bei Ausfall/Kontingent (sos) und Aufbewahrung (keep), alles in Sekunden.
+   Messwerte (METAR, Stationen): nie über die Frist, im Notfall höchstens 60 min. Prognosen: bis 2 × Frist, im Notfall höchstens 6 h.
+   Unveränderliches (Gelände, damalige Prognosen, Ortssuche, Landnutzung; Frist ≥ 1 Tag): die Frist selbst. */
+export function freshOf(u, ttl) {
+  if (ttl >= 86400) return { ttl, swr: ttl, sos: ttl, keep: ttl };
+  if (/(^|\.)ballonfrieden\.ch$|^aviationweather\.gov$/.test(u.hostname)) return { ttl, swr: ttl, sos: 3600, keep: 3600 };
+  return { ttl, swr: 2 * ttl, sos: 6 * 3600, keep: 6 * 3600 };
+}
 export async function onRequest(ctx) {
   const { request, env } = ctx, waitUntil = typeof ctx.waitUntil === 'function' ? ctx.waitUntil : (p => p);
   const target = new URL(request.url).searchParams.get('url');
@@ -44,9 +52,6 @@ export async function onRequest(ctx) {
   const ck = new URL(t.toString()); ck.searchParams.delete('apikey');
   const key = 'v1:' + await sha(ck.toString());
 
-  /* Wer darf neu abrufen? Nur der Admin (Standard david@strasmann.eu, änderbar über die Umgebungsvariable ADMIN) holt nach Ablauf
-     der normalen Frist frische Daten. Alle anderen bekommen, was im gemeinsamen Speicher liegt (bis 26 h alt) – fehlt etwas, wird es
-     einmal abgerufen und gespeichert. So kostet ein weiterer Nutzer keine weiteren Abrufe. */
   /* Identität nur aus Sitzung oder geprüftem Access-Nachweis; ohne Konto kein Abruf (und nie Admin) */
   /* Ohne geprüfte Identität: mit eigener Anmeldung 401. Im Access-Modus (www, AUTH aus) schützt Access selbst die Adresse – dort gehen Abrufe auch dann weiter,
      wenn die Prüfung des Nachweises scheitert (Fehlkonfiguration oder Störung darf die App nicht lahmlegen, G-S-01): nie Admin, gezählt je Adresse, Positivliste gilt. */
@@ -56,28 +61,63 @@ export async function onRequest(ctx) {
   const admin = !!who0 && isAdmin(env, who0);
   /* nc=1 (nicht zwischenspeichern, Massenabrufe wie das Europa-Gelände) nur für den Admin – sonst liesse sich jeder Abruf beliebig oft beim Anbieter wiederholen */
   const nc = admin && new URL(request.url).searchParams.get('nc') === '1';
-  const keep = ttl >= 86400 ? ttl : Math.max(ttl, 26 * 3600);
+  /* Frische – für ALLE gleich (früher holte nur der Admin nach der Frist neu, alle anderen bekamen bis 26 h alte Einträge; Kostenschutz aus der Zeit
+     ohne Kundenschlüssel). Heute: innerhalb der Frist aus dem Speicher; Prognosen bis 2 × Frist alt sofort ausgeliefert (gekennzeichnet «swr»), während
+     EIN Neuabruf im Hintergrund läuft; Messwerte (METAR, Stationen) nie über die Frist. Gleichzeitige Abrufe derselben Adresse teilen sich einen
+     Anbieter-Abruf (je Instanz). Nur wenn der Anbieter nicht antwortet oder das Kontingent erschöpft ist, kommt ein älterer Eintrag – gekennzeichnet
+     (x-bw-stale, x-bw-age, x-bw-t) und höchstens bis zur Obergrenze der Datenart (freshOf). Die App zeigt das an. */
+  const P = freshOf(t, ttl), keep = P.keep, now0 = Date.now();
   /* Zwischenspeicher in zwei Stufen. Stufe 1: der Cloudflare-Cache des Rechenzentrums (kostenlos, ohne Tagesgrenze) – dort liegt alles.
      Stufe 2: der gemeinsame Speicher KV (weltweit gleich, für alle Nutzer) – seit dem bezahlten Workers-Tarif (8.12.2026, 1 Mio. Schreibvorgänge
      pro Monat) landet dort wieder alles. Im Gratis-Tarif (1000 Schreibvorgänge pro Tag) sprengten die Wetterabrufe die Tagesgrenze:
      mit der Variable KV_WEATHER=off kommt nur noch ins KV, was mindestens einen Tag gilt (Gelände, Lufträume, Landnutzung). */
   const edge = typeof caches !== 'undefined' && caches.default ? caches.default : null, ereq = new Request(new URL('/__bwcache/' + key, request.url).toString());
   const kvAll = String(env.KV_WEATHER || '').toLowerCase() !== 'off', kvStore = kvAll || ttl >= 86400;
+  const fresh = (body, t0) => new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=' + Math.max(0, Math.min(ttl - Math.round((now0 - t0) / 1000), 600)), 'x-bw-cache': 'HIT', 'x-bw-age': String(Math.round((now0 - t0) / 1000)), 'x-bw-t': String(t0) } });
+  const staleR = (o, why) => new Response(o.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-bw-cache': 'STALE', 'x-bw-stale': why, 'x-bw-age': String(Math.round((now0 - o.t) / 1000)), 'x-bw-t': String(o.t) } });
+  let old = null;
   if (edge) {
     try { const h1 = await edge.match(ereq);
-      if (h1) { const age = (Date.now() - (+h1.headers.get('x-bw-t') || Date.now())) / 1000;
-        if (!admin || age <= ttl) return new Response(h1.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=' + Math.min(ttl, 600), 'x-bw-cache': 'HIT', 'x-bw-age': String(Math.round(age)) } }) } } catch (e) {}
+      if (h1) { const t0 = +h1.headers.get('x-bw-t') || now0; if (now0 - t0 <= ttl * 1000) return fresh(h1.body, t0); if (now0 - t0 <= P.sos * 1000) old = { body: await h1.text(), t: t0 } } } catch (e) {}
   }
   if (env.CACHE) {
     try {
       const { value: hit, metadata: md } = await env.CACHE.getWithMetadata(key, { type: 'stream', cacheTtl: 60 });
       if (hit) {
-        const age = md && md.t ? (Date.now() - md.t) / 1000 : 0;
-        if (!admin || age <= ttl) return new Response(hit, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=' + Math.min(ttl, 600), 'x-bw-cache': 'HIT', 'x-bw-age': String(Math.round(age)) } });
-        try { await hit.cancel() } catch (e) {}
+        const t0 = md && md.t ? md.t : now0;
+        if (now0 - t0 <= ttl * 1000) return fresh(hit, t0);
+        if (now0 - t0 <= P.sos * 1000 && (!old || t0 > old.t)) old = { body: await new Response(hit).text(), t: t0 }; else { try { await hit.cancel() } catch (e) {} }
       }
     } catch (e) {}
   }
+  /* Schlüssel der Server-Seite fehlt (meteoblue) */
+  if (/meteoblue/.test(t.hostname) && (t.searchParams.get('apikey') === '@server' || !t.searchParams.get('apikey')) && !env.MB_KEY) return J({ error: true, error_message: 'meteoblue-Schlüssel ist auf dem Server nicht hinterlegt' }, 400);
+  /* Abruf beim Anbieter (Schlüssel anhängen, Rückfälle, speichern) – je Instanz und Adresse nur einer gleichzeitig */
+  const fetchStore = async () => {
+    const u = new URL(t.toString());
+    if (env.OM_KEY && u.hostname === 'api.open-meteo.com' && !u.pathname.startsWith('/data/')) { u.hostname = 'customer-api.open-meteo.com'; u.searchParams.set('apikey', env.OM_KEY) }
+    let freeGeo = null;
+    if (env.OM_KEY && u.hostname === 'geocoding-api.open-meteo.com') { freeGeo = u.toString(); u.hostname = 'customer-geocoding-api.open-meteo.com'; u.searchParams.set('apikey', env.OM_KEY) }
+    if (/meteoblue/.test(u.hostname) && (u.searchParams.get('apikey') === '@server' || !u.searchParams.get('apikey'))) u.searchParams.set('apikey', env.MB_KEY);
+    let r = await fetch(u.toString(), { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0', 'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8' } });
+    if (freeGeo && !r.ok) { try { const r2 = await fetch(freeGeo, { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }); if (r2.ok) r = r2 } catch (e) {} }
+    const tF = Date.now(), body = await r.text(), ctype = r.headers.get('content-type') || 'application/json; charset=utf-8';
+    if (r.ok) {
+      /* Overpass meldet Zeitüberschreitung/Überlast mit Status 200 und «remark» – solche Antworten nie speichern (sonst 7 Tage lang «keine Daten») */
+      const bad = /overpass/.test(t.hostname) && /"remark"\s*:\s*"[^"]*(error|timeout|timed out|rate|memory)/i.test(body.slice(-600) + body.slice(0, 600));
+      /* nc=1: nicht zwischenspeichern (Massenabrufe wie das einmalige Europa-Gelände, schont das KV-Schreibkontingent) */
+      if (!bad && body.length < 24e6 && !nc) {
+        if (edge) waitUntil(edge.put(ereq, new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=' + Math.max(60, Math.round(keep)), 'x-bw-t': String(tF) } })).catch(() => {}));
+        if (env.CACHE && (kvStore || !edge)) waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, keep), metadata: { t: tF } }).catch(() => {}));
+      }
+    }
+    return { status: r.status, ok: r.ok, ctype, body, t: tF };
+  };
+  const shared = () => { let p = INFLIGHT.get(key); if (p) return { p, lead: false }; p = fetchStore().finally(() => INFLIGHT.delete(key)); INFLIGHT.set(key, p); return { p, lead: true } };
+  /* noch jung genug (Prognose bis 2 × Frist): sofort ausliefern, einmal im Hintergrund neu holen (zählt nicht ins Kontingent des Nutzers) */
+  if (old && now0 - old.t <= P.swr * 1000) { if (!INFLIGHT.has(key)) waitUntil(shared().p.catch(() => null)); return staleR(old, 'swr') }
+  /* läuft derselbe Abruf schon (anderer Nutzer): mitbenutzen, kein eigener Anbieter-Abruf, kein Kontingent */
+  if (INFLIGHT.has(key)) { try { const x = await INFLIGHT.get(key); if (x.ok || !old) return new Response(x.body, { status: x.status, headers: { 'content-type': x.ctype, 'x-bw-cache': 'SHARED', 'x-bw-t': String(x.t), 'cache-control': x.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' } }) } catch (e) {} if (old) return staleR(old, 'down') }
 
   /* Abrufgrenze: wer nicht Admin und nicht freigeschaltet ist (Spender, Liste in KV „cfg:frei“ bzw. Variable FREI), darf je 10 min
      höchstens LIMIT Aktionen (ausgeschaltet, solange die Variable LIMIT fehlt oder 0 ist) ausführen, die neue Daten holen müssen. Eine Aktion = ein Klick (Kennung im Kopf x-bw-act),
@@ -91,6 +131,7 @@ export async function onRequest(ctx) {
       if (!rl.some(e => e.a === act)) {
         if (rl.length >= LIM) {
           const wait = Math.max(30, Math.ceil((Math.min(...rl.map(e => e.t)) + 600000 - now) / 1000));
+          if (old) return staleR(old, 'limit');
           return J({ error: true, code: 'limit', max: LIM, wait, reason: LIM + ' Datenabrufe in 10 Minuten erreicht – bitte pausieren oder das Tool mit einer Spende unterstützen' }, 429);
         }
         rl.push({ a: act, t: now });
@@ -113,6 +154,7 @@ export async function onRequest(ctx) {
       const n10 = c.n + m.n, nd = c.dn + m.dn;
       if ((L10 && n10 >= L10) || (LD && nd >= LD)) {
         const hit10 = L10 && n10 >= L10, wait = hit10 ? Math.max(30, Math.ceil(((w + 1) * 600000 - now) / 1000)) : Math.ceil((Date.parse(day + 'T00:00:00Z') + 864e5 - now) / 1000);
+        if (old) return staleR(old, 'limit');
         return J({ error: true, code: 'limit', max: hit10 ? L10 : LD, wait, reason: 'Abrufgrenze für dieses Konto erreicht – bitte später nochmals' }, 429);
       }
       m.n++; m.dn++;
@@ -120,34 +162,11 @@ export async function onRequest(ctx) {
     }
   }
 
-  /* Schlüssel nur serverseitig anhängen */
-  if (env.OM_KEY && t.hostname === 'api.open-meteo.com' && !t.pathname.startsWith('/data/')) { t.hostname = 'customer-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
-  let freeGeo = null;
-  if (env.OM_KEY && t.hostname === 'geocoding-api.open-meteo.com') { freeGeo = t.toString(); t.hostname = 'customer-geocoding-api.open-meteo.com'; t.searchParams.set('apikey', env.OM_KEY) }
-  let freeHist = null;
-  /* Historische Prognosen: im Kunden-Abo erst ab Professional-Plan – darum immer über den freien Zugang (kein Schlüssel) */
-  if (/meteoblue/.test(t.hostname) && (t.searchParams.get('apikey') === '@server' || !t.searchParams.get('apikey'))) {
-    if (!env.MB_KEY) return J({ error: true, error_message: 'meteoblue-Schlüssel ist auf dem Server nicht hinterlegt' }, 400);
-    t.searchParams.set('apikey', env.MB_KEY);
-  }
-
-  let r;
-  try { r = await fetch(t.toString(), { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0', 'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8' } }) }
-  catch (e) { return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
-  /* Historical Forecast mit Kundenschlüssel nicht verfügbar? Dann über den freien Zugang */
-  if (freeGeo && !r.ok) { try { const r2 = await fetch(freeGeo, { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }); if (r2.ok) r = r2 } catch (e) {} }
-  if (freeHist && !r.ok) { try { const r2 = await fetch(freeHist, { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }); if (r2.ok) r = r2 } catch (e) {} }
-
-  const headers = { 'content-type': r.headers.get('content-type') || 'application/json; charset=utf-8', 'x-bw-cache': 'MISS', ...(rlN != null ? { 'x-bw-rl': String(rlN) } : {}), 'cache-control': r.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
-  if (!r.ok || (!env.CACHE && !edge)) return new Response(r.body, { status: r.status, headers });
-  /* KV braucht einen Text bzw. Stream mit bekannter Länge – darum einmal ganz lesen */
-  const body = await r.text();
-  /* nc=1: nicht zwischenspeichern (Massenabrufe wie das einmalige Europa-Gelände, schont das KV-Schreibkontingent) */
-  /* Overpass meldet Zeitüberschreitung/Überlast mit Status 200 und «remark» – solche Antworten nie speichern (sonst 7 Tage lang «keine Daten») */
-  const bad = /overpass/.test(new URL(target).hostname) && /"remark"\s*:\s*"[^"]*(error|timeout|timed out|rate|memory)/i.test(body.slice(-600) + body.slice(0, 600));
-  if (!bad && body.length < 24e6 && !nc) {
-    if (edge) waitUntil(edge.put(ereq, new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=' + Math.max(60, Math.round(keep)), 'x-bw-t': String(Date.now()) } })).catch(() => {}));
-    if (env.CACHE && (kvStore || !edge)) waitUntil(env.CACHE.put(key, body, { expirationTtl: Math.max(60, keep), metadata: { t: Date.now() } }).catch(() => {}));
-  }
-  return new Response(body, { status: r.status, headers });
+  let x;
+  try { x = await shared().p }
+  catch (e) { if (old) return staleR(old, 'down'); return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
+  /* Anbieter überlastet oder gestört: lieber der gekennzeichnete ältere Eintrag als nichts */
+  if (!x.ok && (x.status >= 500 || x.status === 429) && old) return staleR(old, 'down');
+  const headers = { 'content-type': x.ctype, 'x-bw-cache': 'MISS', 'x-bw-t': String(x.t), ...(rlN != null ? { 'x-bw-rl': String(rlN) } : {}), 'cache-control': x.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
+  return new Response(x.body, { status: x.status, headers });
 }
