@@ -491,10 +491,10 @@ function terrMax(lat,lon){
   return null;
 }
 
-/* G2-02: liegt der Punkt nur im groben Punktraster (Länder-Raster 0,25°, ohne Zuschlag) und ist das Gelände dort bewegt (Spanne der 4×4 umliegenden Punkte ≈ 0,75° über
+/* G2-02: liegt der Punkt nur in einem groben Raster (Länder-Raster 0,25° ohne Zuschlag, Europa eu2 0,1°×0,15°) und ist das Gelände dort bewegt (Spanne der 4×4 umliegenden Punkte ≈ 0,75° über
    COARSE_RELIEF), ist der Geländeabstand nicht beurteilbar – Gipfel zwischen den Punkten fehlen (in der Analogie bis 1679 m zu tief). Feine Raster gehen vor. */
 const COARSE_RELIEF=500;
-function coarseRough(lat,lon){for(const g of DEM.grids){const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;if(!g.coarse||g.mx)return false;
+function coarseRough(lat,lon){for(const g of DEM.grids){const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;if(!g.coarse)return false;/* auch eu2 (mx, 0,1°×0,15°): Gipfel dort 300–800 m zu tief (Grossglockner 3023 statt 3798 m) */
   const iy=Math.min(fy|0,g.ny-2),ix=Math.min(fx|0,g.nx-2);let hi=-1e9,lo=1e9;for(let y=iy-1;y<=iy+2;y++)for(let x=ix-1;x<=ix+2;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900)continue;if(v>hi)hi=v;if(v<lo)lo=v}return hi-lo>COARSE_RELIEF}
   return false}
 /* Punkte ZWISCHEN zwei Rechenpunkten für die Geländeprüfung (ohne Anfang und Ende): [lat, lon, Anteil 0…1].

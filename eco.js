@@ -110,6 +110,8 @@ function starts(){
   for(let d=0;d<E.days;d++){if(W.dayIn&&!W.dayIn(E,d))continue;const su=B.sunTimes(now+d*864e5,E.lat,E.lon);const FX=W.startFix&&W.startFix(E,d,now);if(FX){if(FX>now)out.push(FX);continue}for(let t=Math.ceil((su.rise+E.from*36e5)/(15*60000))*15*60000;t<=su.rise+E.to*36e5;t+=E.step*60000)if(t>now)out.push(t)}
   return out;
 }
+/* feines Gelände entlang grob gerechneter Wege nachladen und einmal neu rechnen (BWF.fineAlong) */
+async function runFine(){await run();const F=window.BWF;if(F&&F.fineAlong&&ST.res&&await F.fineAlong(ST.res,t=>{ST.msg=t;render()}))await run()}
 async function run(){W.newAct&&W.newAct('eco');
   if(ST.busy)return;ST.busy=true;ST.err='';ST.res=null;ST.sel=null;ST.rp=null;ST.msg='Lade Wind- und Temperaturfeld …';render();
   try{
@@ -117,7 +119,7 @@ async function run(){W.newAct&&W.newAct('eco');
     try{if(window.BWF&&window.BWF.ensureDemAround)await window.BWF.ensureDemAround(E.lat,E.lon,t=>{ST.msg=t;render()})}catch(e){}
     const fd=Math.min(16,Math.max(8,Math.ceil((Math.max(...T)-Date.now())/864e5)+2));const F=await field(fd);
     if(!F.tt)throw new Error('Temperaturfeld fehlt in der Antwort.');
-    let idx=null;try{const BF=window.BWF;ST.msg='Lade Lufträume …';render();await BF.loadAirEU();idx=BF.FG.gas.idx||null;if(BF.airIdxPlus)idx=await BF.airIdxPlus(E.lat,E.lon,idx)}catch(e){}
+    if(window.BWF&&window.BWF.demEast)await window.BWF.demEast();let idx=null;try{const BF=window.BWF;ST.msg='Lade Lufträume …';render();await BF.loadAirEU();idx=BF.FG.gas.idx||null;if(BF.airIdxPlus)idx=await BF.airIdxPlus(E.lat,E.lon,idx)}catch(e){}
     if(!FAR.LAND.j)throw new Error('Land/Meer-Daten (land.json) nicht geladen – Seite neu öffnen.');
     const res=[];for(let i=0;i<T.length;i++){if(i%2===0){ST.msg='Berechne Start '+(i+1)+' von '+T.length+' …';render();await new Promise(r=>setTimeout(r,0))}
       const t0=T[i],su=B.sunTimes(t0,E.lat,E.lon);if(t0<F.tv0||t0>=F.tv1){res.push({ok:false,t0,why:'ausserhalb der Prognose'});continue}
@@ -192,7 +194,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
   else if(t.dataset.ecom){E.mode=t.dataset.ecom;W.saveSet();render()}});
 /* Startzeit der gewählten Fahrt ändern: ganze Eco-Rechnung mit dieser Startzeit (BWF.retimeIn), Rangliste unverändert */
 setTimeout(()=>{const F=window.BWF;if(F&&F.RT)F.RT['#e-detail2']={go:async(x,t)=>{await F.retimeIn(ST,x,t,()=>run(),i=>{ST.sel=i},()=>ST.sel);render()},reset:x=>{F.retimeReset(ST,x,i=>{ST.sel=i});render()}}},0);
-document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;if(t.closest('#e-run'))run();
+document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;if(t.closest('#e-run'))runFine();
   const es=t.closest('[data-ecosite]');if(es){const s=SITES_E[+es.dataset.ecosite];Object.assign(SET.eco,{name:s.n,lat:s.lat,lon:s.lon,elev:s.elev,cust:null});W.saveSet();render();try{W.mapE.fit({minLat:s.lat-1.2,maxLat:s.lat+1.2,minLon:s.lon-1.9,maxLon:s.lon+1.9})}catch(_){}return}
   if(t.closest('[data-ecolift]')){W.SET.lift.src='eco';W.saveSet()}
   const r=t.closest('[data-ei]');if(r){ST.sel=+r.dataset.ei;ST.rp=null;render();const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}});

@@ -81,7 +81,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
   try{
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
-    st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
+    await demEast();st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=B.dayNoon(S.daily.time[d],S0.lon,S.tz),su=B.sunTimes(tt,S0.lat,S0.lon);
       const FX=W.startFix&&W.startFix(P,d,now);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     const POT={};
@@ -163,11 +163,21 @@ async function ensureDemRegion(k,st){
     idbSet(key,z);try{W.LS.set(key,z.join(','))}catch(e){}}
   G.z=z;B.DEM.grids.push(G);B.DEM.ver++;
 }
-function runMode(){const m=SET.far.mode||'weit';return m==='nacht'?runNacht():isReg(m)?runRegion(m):runWeit()}
+function runMode0(){const m=SET.far.mode||'weit';return m==='nacht'?runNacht():isReg(m)?runRegion(m):runWeit()}
+/* Entscheid David 13.12.: Wege, die nur durch grobes Gelände im Gebirge führen («nicht beurteilbar», nb.cls g), bekommen feines Gelände nachgeladen
+   (Copernicus-Punkte 0,02° über /api/get wie am Startplatz, je Kachel ±0,5°, 30 Tage gespeichert, höchstens FINE_MAX Kacheln je Rechnung), dann wird einmal neu gerechnet.
+   Was danach noch grob ist, bleibt «nicht beurteilbar». */
+const FINE_MAX=6;
+async function fineAlong(list,say){const ids=new Map();for(const r of list||[])if(r&&r.nb&&r.nb.cls==='g'&&r.path)for(const p of r.path){if(ids.size>=FINE_MAX)break;if(!B.coarseRough||!B.coarseRough(p.lat,p.lon)||fineCovers(p.lat,p.lon,0.05))continue;const G=demLocalSpec(p.lat,p.lon);if(!ids.has(G.id))ids.set(G.id,[p.lat,p.lon])}
+  let n=0;for(const q of ids.values()){try{await ensureDemLocal(q[0],q[1],say);n++}catch(e){}}return n}
+async function runMode(){await runMode0();const m=SET.far.mode||'weit',st=m==='weit'?FG.weit:m==='nacht'?FG.night:FG[m];if(!st||!st.res)return;
+  const n=await fineAlong(st.res,t=>{st.msg=t.replace('am Startplatz','entlang der Fahrten');renderWeit()});if(n)await runMode0()}
 /* G2-11: Weit- und Nachtfahrt prüfen den Luftraum aller Länder mit Daten: CH/IT/AT wie bisher aus airspace.json, die übrigen (DE, FR, NL, BE, PL, CZ, DK) aus
    airspace_eu.json, dazu weitere Länder (airIdxPlus). Fehlt ein Land, meldet es airGapHtml in den Details. */
 function weitZones(ch,eu){const own=new Set((ch||[]).map(z=>z.cc).filter(Boolean));const O=own.size?own:new Set(['CH','IT','AT']);return(ch||[]).concat((eu||[]).filter(z=>!O.has(z.cc)))}
 async function weitIdx(lat,lon){await loadAirEU();const z=weitZones(ST.air&&ST.air.zones,FG.gas.air);if(!z.length)return null;return airIdxPlus(lat,lon,B.buildIndex(B.prepZones(z,SET.A.cat,2,SET.far.maxAlt+500)))}
+/* Entscheid David 13.12.: eingebautes Osten-Raster (Copernicus 0,0625°, 12,0–13,9° O, alps.js) auch für Weit/Nacht/Regionen/Eco – kein Abruf */
+async function demEast(){try{if(window.BWA&&window.BWA.ensureDemEast)await window.BWA.ensureDemEast()}catch(e){}}
 function chIdx(){return ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,SET.far.maxAlt+500)):null}
 
 async function runNacht(){W.newAct&&W.newAct('runNacht');
@@ -176,7 +186,7 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     const F=await weitField();if(!ST.surf)await W.loadSurface();
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
     const P=SET.far,sites=nSites().filter(s=>P.prog==='toblach'||P.nSites.includes(s.id));if(!sites.length)throw new Error('Kein Startplatz gewählt.');
-    const idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
+    await demEast();const idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
     for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d))continue;const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
       const FX=W.startFix&&W.startFix(P,d,now);for(const off of(FX?[Math.round((ss-FX)/60000)]:P.nOff)){const t=FX||Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
@@ -211,7 +221,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
     const GZ=await grenzen(),rings=GZ[m];if(!rings||!rings.length)throw new Error('Landesgrenze fehlt');
     const inside=(la,lo)=>rings.some(r=>B.pip(r,la,lo));
     const F=await fineField(m);if(m!=='ch')await ensureDemRegion('de'===m||'bw'===m?'de':'fr',st);
-    let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null;const S1=wStart();if(S1)idx=await airIdxPlus(S1.lat,S1.lon,idx)}
+    await demEast();let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null;const S1=wStart();if(S1)idx=await airIdxPlus(S1.lat,S1.lon,idx)}
     const P=SET.far,R0=rings[0];let a=90,b=-90,c=180,d=-180;for(const q of R0){a=Math.min(a,q[1]);b=Math.max(b,q[1]);c=Math.min(c,q[0]);d=Math.max(d,q[0])}
     /* Kandidaten-Startplätze: Raster ~10 km innerhalb der Grenze, nicht höher als die Vorgabe */
     /* grosse Länder: Raster so vergröbern, dass höchstens ~700 Kandidaten bleiben */
@@ -358,7 +368,7 @@ const wSt=x=>[FG.weit,FG.night].concat(REG.map(m=>FG[m])).find(q=>q&&q.res&&q.re
   wSelOf=q=>{if(q===FG.weit)return FG.weit.sel;const a=FG.rsel&&String(FG.rsel).split('|');return a?+a[1]:null};
 RT['#w-detail']={go:async(x,t)=>{const q=wSt(x);if(!q)return;await retimeIn(q,x,t,()=>runMode(),i=>wSel(q,i),()=>wSelOf(q));renderWeit();autoHero('#w-head')},
   reset:x=>{const q=wSt(x);if(!q)return;retimeReset(q,x,i=>wSel(q,i));renderWeit();autoHero('#w-head')}};
-window.BWF.RT=RT;window.BWF.retimeIn=retimeIn;window.BWF.retimeReset=retimeReset;
+window.BWF.RT=RT;window.BWF.demEast=()=>demEast();window.BWF.fineAlong=(l,y)=>fineAlong(l,y);window.BWF.retimeIn=retimeIn;window.BWF.retimeReset=retimeReset;
 window.BWF.top10=top10;window.BWF.nbBlock=nbBlock;window.BWF.autoHero=autoHero;window.BWF.goodR=goodR;window.BWF.mtnCross=mtnCross;window.BWF.alpLock=alpLock;
 /* Paket bekannt: Weitfahrt neu zeichnen (ohne Gebirgsquerung-Programme, falls nicht im Paket) */
 document.addEventListener('bm:me',()=>{try{if(alpLock()&&SET.far&&SET.far.prog==='toblach'){SET.far.prog='weit';SET.far.cust=null}renderWeit()}catch(e){}});window.BWF.autoSel=autoSel;

@@ -1,0 +1,24 @@
+/* Feines Gelände im Osten (Entscheid David 13.12.): Weitfahrten ab Toblach und Filzmoos rechnen mit dem eingebauten Osten-Raster (Copernicus 0,0625°, Hülle)
+   statt mit dem groben Europa-Raster eu2 (Gipfel 300–800 m zu tief). Ohne feines Gelände im Gebirge: «nicht beurteilbar». Aufruf: node test/t_ost.js */
+const fs=require('fs'),vm=require('vm'),path=require('path'),R=path.join(__dirname,'..');globalThis.window=globalThis;
+for(const f of['core.js','farcore.js'])vm.runInThisContext(fs.readFileSync(R+'/'+f,'utf8'),{filename:f});const B=globalThis.B,FAR=globalThis.FAR;FAR.setLand(JSON.parse(fs.readFileSync(R+'/land.json','utf8')));
+let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
+const j=require(R+'/dem_eu.json'),s=Buffer.from(j.b64,'base64').toString('binary'),z=new Int16Array(s.length);for(let i=0;i<s.length;i++)z[i]=s.charCodeAt(i)*(j.unit||20);
+const eu2={id:'eu2',coarse:1,mx:1,lat0:j.lat0,lon0:j.lon0,dlat:j.dlat,dlon:j.dlon,ny:j.ny,nx:j.nx,z},D=JSON.parse(fs.readFileSync(R+'/dem.json','utf8')).grids;
+const alps=fs.readFileSync(R+'/alps.js','utf8'),far=fs.readFileSync(R+'/far.js','utf8'),eco=fs.readFileSync(R+'/eco.js','utf8');
+const east={id:'east',lat0:44.8,lon0:12.0,dlat:0.0625,dlon:0.0625,ny:49,nx:31,z:alps.match(/const DEM_E='([^']*)'/)[1].split(',').map(Number)};
+ok(/grids\.findIndex\(q=>q\.coarse\)/.test(alps.slice(alps.indexOf('async function ensureDemEast'),alps.indexOf('/* Startorte'))),'Osten-Raster steht vor den groben Rastern (sonst gewinnt eu2)');
+ok(/window\.BWA=\{[^}]*ensureDemEast/.test(alps)&&(far.match(/await demEast\(\)/g)||[]).length>=3&&/demEast\(\)/.test(eco),'Weit, Nacht, Regionen und Eco laden das Osten-Raster');
+ok(/async function runMode\(\)\{await runMode0\(\);[^]*?fineAlong\(st\.res/.test(far)&&/const FINE_MAX=6;/.test(far)&&/runFine\(\)/.test(eco),'grobe Wege: feines Gelände nachladen (höchstens 6 Kacheln) und einmal neu rechnen (Weit/Nacht/Regionen, Eco)');
+const nh=14,t0=Date.UTC(2026,11,13,8);
+const field=(sp,dir)=>{const mk=()=>{const h={};const c=v=>Array(nh).fill(v);for(const a of B.AGL){h['wind_speed_'+a+'m']=c(sp);h['wind_direction_'+a+'m']=c(dir)}
+  for(const [p,g] of [[950,550],[900,1000],[850,1500],[800,2000],[700,3000],[600,4200],[500,5600],[400,7200]]){h['wind_speed_'+p+'hPa']=c(sp);h['wind_direction_'+p+'hPa']=c(dir);h['geopotential_height_'+p+'hPa']=c(g)}
+  return{elev:500,h,t:Array.from({length:nh},(_,i)=>t0+i*36e5)}};const F=B.buildField([[mk(),mk()],[mk(),mk()]],[44,50],[9,17],B.PL_ALP);F.tv0=F.t0;F.tv1=F.tEnd;return F};
+const run=(grids,lat,lon,el,dir)=>{B.DEM.grids=grids;B.DEM.ver++;return FAR.longSim(field(25,dir),lat,lon,4200,t0,{air:true,maxH:4,maxAlt:5100,clr:300,tLand:t0+9*36e5,sunBuf:null,K:40,climb:3})};/* in der Luft auf 4200 m: es geht um das Gelände unterwegs, nicht um die Startphase */
+const lab=r=>r.ok?'geprüft, zulässig '+Math.round(r.dist)+' km, max '+Math.round(r.maxAlt)+' m':r.nb?'nicht beurteilbar ('+r.nb.cls+')':'nein: '+String(r.why).slice(0,60);
+for(const [nm,lat,lon,el,dir] of [['Toblach → Hohe Tauern (Wind aus S)',46.733,12.22,1220,180],['Filzmoos → Süden (Wind aus N)',47.43,13.52,1060,0]]){
+  const a=run(D.concat([eu2]),lat,lon,el,dir),b=run(D.concat([east,eu2]),lat,lon,el,dir);
+  ok(!a.ok&&a.nb&&a.nb.cls==='g','nur grobes eu2: '+nm+' «nicht beurteilbar» ('+lab(a)+')');
+  ok(!(b.nb&&b.nb.cls==='g'),'mit Osten-Raster: '+nm+' mit feinem Gelände geprüft ('+lab(b)+')');
+  if(b.ok){let low=0;for(const p of b.path){const T=B.terrMax(p.lat,p.lon);if(T!=null&&p.alt<T+300-1)low++}ok(low===0,nm+': alle Punkte über Hülle + 300 m')}}
+console.log(bad?bad+' von '+n+' Osten-Tests fehlgeschlagen':'alle '+n+' Osten-Tests bestanden');process.exit(bad?1:0);

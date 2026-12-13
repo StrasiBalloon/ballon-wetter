@@ -37,7 +37,7 @@ async function ensureDemEast(){
     for(let k=0;k<pts.length;k+=380){const ch=pts.slice(k,k+380);const jj=await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:ch.map(p=>p[0]).join(','),longitude:ch.map(p=>p[1]).join(','),daily:'temperature_2m_max',forecast_days:1,timezone:'GMT'}),MONTH_E),Pm=(Array.isArray(jj)?jj:[jj]).map(x=>({elev:x&&x.elevation}));
       if(Pm.length!==ch.length)throw new Error('Geländedaten Osten unvollständig');Pm.forEach(x=>z.push(Math.round(x.elev==null?-999:x.elev)))}
     W.LS.set('bw2dem_east',z.join(','))}
-  g.z=z;B.DEM.grids.push(g);B.DEM.ver++;MD.redraw(true);
+  /* vor die groben Raster (eu2), sonst gewinnt in terrMax das grobe Raster */g.z=z;const i=B.DEM.grids.findIndex(q=>q.coarse);if(i<0)B.DEM.grids.push(g);else B.DEM.grids.splice(i,0,g);B.DEM.ver++;try{MD.redraw(true)}catch(e){}
 }
 /* Startorte der Alpenüberquerung (Ortslage, nicht die genaue Startwiese) */
 const STARTS=[{id:'lausanne',n:'Lausanne',lat:46.545,lon:6.640,elev0:600},{id:'fribourg',n:'Fribourg',lat:46.806,lon:7.161,elev0:630},{id:'thun',n:'Thun',lat:46.758,lon:7.628,elev0:560},
@@ -417,6 +417,6 @@ const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegi
 async function tabLoad(id){const T=TABPRE[id];if(!T||TABDONE[T[0]])return;TABDONE[T[0]]=1;
   if(T[0]==='Region')return T[1]();
   try{if(!await W.proxyOK())return;W.stat('Lade Wetter: '+T[0]+' …');await T[1]();W.stat(T[0]+': Wetter geladen.')}catch(e){TABDONE[T[0]]=0}}
-window.BWA={southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad,altTxt,TIGHT};
+window.BWA={ensureDemEast,southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad,altTxt,TIGHT};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
