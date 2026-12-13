@@ -27,8 +27,9 @@ async function inner(ctx) {
   const url = new URL(request.url), p = url.pathname;
   if (!DB(env)) return new Response('Anmeldung noch nicht eingerichtet (Speicher fehlt).', { status: 503 });
   const h = new Headers(request.headers);
-  /* Nur auf den DEV-Adressen steht Cloudflare Access davor – nur dort gilt dessen E-Mail als Nachweis für das Anlegen des Admin-Kontos. */
-  const acc = /^dev\.(balloonmanager\.com|ballon-wetter\.pages\.dev)$/.test(url.hostname) ? await accessEmail(request, env) : '';
+  /* Nachweis für das Anlegen des Admin-Kontos (und den Hinweis auf der Anmeldeseite): E-Mail aus einem GEPRÜFTEN Access-Nachweis (Signatur, Team, ggf. ACCESS_AUD) –
+     auf jeder Adresse, vor der Access steht (dev und am Tag X www, siehe docs/livegang.md). Ohne gültigen Nachweis bleibt der Kopf leer. */
+  const acc = p === '/api/auth/register' || p === '/api/me' ? await accessEmail(request, env) : '';
   h.delete('x-bm-access'); if (acc) h.set('x-bm-access', acc);
   h.delete('cf-access-authenticated-user-email');
   const s = await session(request, env);

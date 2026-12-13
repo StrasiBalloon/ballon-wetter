@@ -13,7 +13,10 @@ Heute schützt Cloudflare Access die Hauptseite. Der Türsteher (`functions/_mid
   - Preise `PRICE_*` (optional)
   - Willkommensrabatt `INTRO_PCT` (optional, Standard 20 %; erstes Jahr bei Jahresabschluss, nur ohne frühere Zahlung; 0 schaltet ihn aus). Testphasen-Mails (3 Tage vor Ende und am Tag danach) laufen über den bestehenden Erinnerungs-Zeitplaner.
   - KV-Bindung `CACHE`
-- **Betreiber-Konto:** einmal auf dev registrieren und prüfen, dass es Admin ist. Auf www muss das Admin-Konto über den Access-Nachweis angelegt werden – deshalb **zuerst** mit noch aktivem Access auf www registrieren, dann Access lösen.
+  - `ACCESS_AUD` = «Application Audience (AUD) Tag» der Access-Anwendung für www (Zero Trust → Access → Applications → Anwendung → Overview). Ist die Variable gesetzt, zählt nur ein Access-Nachweis genau dieser Anwendung (empfohlen; ohne sie gilt jeder gültige Nachweis des eigenen Access-Teams).
+  - `ACCESS_TEAM` nur setzen, falls die Team-Domain nicht `square-surf-3457.cloudflareaccess.com` ist.
+  - Abrufgrenzen für `/api/get` (optional): `LIMIT_CALLS` (Anbieter-Abrufe je Konto und 10 min, Standard 400), `LIMIT_DAY` (je Tag, Standard 4000); 0 schaltet aus. Admin ohne Grenze.
+- **Betreiber-Konto:** einmal auf dev registrieren und prüfen, dass es Admin ist. Auf www wird das Admin-Konto über den geprüften Access-Nachweis angelegt: am Tag X **zuerst** `AUTH=on` setzen, solange Access noch die ganze Seite schützt, dann auf www registrieren (die Registrierung mit der Admin-Adresse gelingt nur mit gültigem Access-Nachweis dieser Adresse), erst danach Access einschränken. Teilen dev und www dasselbe KV, besteht das Konto schon.
 - **Inhalte prüfen:** Impressum (Postadresse ergänzen, falls nötig) und Datenschutzseite.
 - **Mails testen:** Registrierung, Bestätigung, Passwort vergessen und Zahlungsaufforderung je einmal auf dev durchspielen.
 
@@ -28,6 +31,11 @@ Heute schützt Cloudflare Access die Hauptseite. Der Türsteher (`functions/_mid
    - `track.html#ride=…` mit Anmeldung öffnet die Fahrt direkt.
    - Ein Ansichts-Link funktioniert ohne Konto.
 4. Bestehende Nutzer informieren: «Neu mit eigenem Konto – bitte einmal registrieren» (Team-Adressen werden automatisch dem Team zugeordnet).
+
+## Schutz der Verwaltung (seit S-01)
+
+- Jede Funktion unter `/api/admin/*` prüft selbst: mit eigener Anmeldung die Sitzung, sonst (Access-Modus, `AUTH` aus) einen geprüften Access-Nachweis der Admin-Adresse. Der Kopf `cf-access-authenticated-user-email` zählt nie ungeprüft.
+- Folge für www vor dem Livegang: Die Verwaltung funktioniert nur, wenn man sich bei Access mit der Admin-Adresse (`ADMIN`) anmeldet. Kommen die Access-Zertifikate nicht (Störung), ist niemand Admin – die übrige App läuft weiter, Wetterabrufe brauchen aber eine erkannte Person.
 
 ## Risiken
 

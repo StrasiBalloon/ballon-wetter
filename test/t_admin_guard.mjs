@@ -87,5 +87,11 @@ const W = 'https://www.balloonmanager.com';
   ok((await H.team.onRequestGet({ request: rq(D + '/api/admin/team', { h: { cookie: cu } }), env })).status === 403, 'dev: Nutzer-Sitzung → admin/team 403 (direkt)');
   ok((await H.log.onRequestGet({ request: rq(D + '/api/admin/log', { h: { cookie: cu, 'cf-access-authenticated-user-email': 'david@strasmann.eu' } }), env })).status === 403, 'dev: Nutzer-Sitzung + gefälschter Kopf → admin/log 403');
   const { r } = await via(D + '/api/admin/pay', H.pay.onRequestGet, { h: { cookie: ca } }); ok(r.status === 200, 'dev: Admin über den Türsteher → admin/pay 200') }
+/* 8 S-07 Livegang: Admin-Konto auf www mit AUTH=on anlegen, solange Access noch davor steht (docs/livegang.md) */
+{ const e = { CACHE, AUTH: 'on' }, body = { ort: 'Dorf', land: 'CH', vorname: 'D', name: 'S', email: 'david@strasmann.eu', passwort: 'admin-test-pw', agb: true, mails: true };
+  store.delete('u:david@strasmann.eu');
+  const r0 = await via(W + '/api/auth/register', reg.onRequestPost, { body }, e); ok(r0.r.status === 403 && !store.has('u:david@strasmann.eu'), 'www, AUTH=on, ohne Access-Nachweis: Admin-Konto nicht anlegbar');
+  const r1 = await via(W + '/api/auth/register', reg.onRequestPost, { body, h: { 'cf-access-jwt-assertion': tokOther } }, e); ok(r1.r.status === 403, 'www: Nachweis einer anderen Person reicht nicht');
+  const r2 = await via(W + '/api/auth/register', reg.onRequestPost, { body, h: { 'cf-access-jwt-assertion': tokAdmin } }, e); ok(r2.r.status === 200 && !!store.get('u:david@strasmann.eu'), 'www, AUTH=on, mit geprüftem Access-Nachweis des Betreibers: Admin-Konto angelegt') }
 ok(!netCalls.length, 'kein echter Netzabruf (' + netCalls.length + ')');
 console.log(bad ? bad + ' von ' + n + ' Admin-Schutz-Tests FEHLGESCHLAGEN' : 'alle ' + n + ' Admin-Schutz-Tests bestanden'); process.exit(bad ? 1 : 0);
