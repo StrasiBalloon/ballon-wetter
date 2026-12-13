@@ -12,7 +12,8 @@ jobs:
   tests:
     concurrency:
       group: tests-${{ github.ref }}
-      cancel-in-progress: true
+      # E-E: laufenden Lauf nie abbrechen (mehrere Pushes je Stunde) – GitHub ersetzt nur einen noch wartenden durch den neuesten
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
