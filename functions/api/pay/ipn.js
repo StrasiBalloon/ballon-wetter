@@ -1,4 +1,4 @@
-import { DB, getUser, putUser, grant, DAYS_OF, payEmail, notify, amtOk } from '../../../lib/auth.js';
+import { DB, getUser, credit, DAYS_OF, payEmail, notify, amtOk } from '../../../lib/auth.js';
 /* PayPal-Zahlungsmeldung (IPN). Jeder kann diese Adresse aufrufen – darum zählt nur, was PayPal selbst bestätigt:
    die Meldung wird unverändert an PayPal zurückgeschickt; nur bei "VERIFIED" und passendem Empfänger, Betrag, Währung und Bestellung wird freigeschaltet. Jede Zahlung nur einmal. */
 export async function onRequestPost({ request, env }) {
@@ -12,8 +12,7 @@ export async function onRequestPost({ request, env }) {
   const ord = await DB(env).get('ord:' + tok, { type: 'json' }); if (!ord) return ok;
   if (p.get('mc_currency') !== ord.cur || !amtOk(env, ord, p.get('mc_gross'), p.get('mc_currency'))) { await DB(env).put('ord:' + tok, JSON.stringify(Object.assign(ord, { note: 'Betrag stimmt nicht: ' + p.get('mc_gross') + ' ' + p.get('mc_currency') })), { expirationTtl: 14 * 86400 }); return ok }
   const u = await getUser(env, ord.email); if (!u) return ok;
-  grant(u, ord.plan, DAYS_OF[ord.per], { id: txn, amt: +p.get('mc_gross'), cur: ord.cur, per: ord.per, intro: !!ord.intro && Math.abs(+p.get('mc_gross') - ord.amt) < 0.001 });
-  await putUser(env, u);
+  await credit(env, ord.email, ord.plan, DAYS_OF[ord.per], { id: txn, amt: +p.get('mc_gross'), cur: ord.cur, per: ord.per, intro: !!ord.intro && Math.abs(+p.get('mc_gross') - ord.amt) < 0.001 });
   await DB(env).put('pay:' + txn, JSON.stringify({ email: ord.email, at: Date.now(), plan: ord.plan, per: ord.per, amt: ord.amt, cur: ord.cur }));
   await DB(env).delete('ord:' + tok);
   await notify(env, 'Zahlung bestätigt (PayPal)', [ord.email, ord.plan + ' · ' + DAYS_OF[ord.per] + ' Tage · ' + ord.amt + ' ' + ord.cur, 'Automatisch freigeschaltet. PayPal-Vorgang: ' + txn]);

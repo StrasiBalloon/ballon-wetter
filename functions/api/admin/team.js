@@ -1,4 +1,4 @@
-import { J, DB, body, norm, okMail, teamList, teamMatch, teamAsk, adminOnly } from '../../../lib/auth.js';
+import { J, DB, body, norm, okMail, teamList, teamMatch, teamAsk, adminOnly, getUser, putUser } from '../../../lib/auth.js';
 /* Nur Admin (prüft jede Funktion selbst, zusätzlich der Türsteher): Team-Liste des Blaser Ballooning Teams – je Zeile eine E-Mail-Adresse oder eine ganze Domain (@firma.ch).
    Einzelne Adresse: wer damit registriert, ist sofort im Team. Domain: Team erst, wenn die Person ihre E-Mail bestätigt hat (Link per Mail).
    Beim Speichern werden bestehende Konten angeglichen: Adresse auf der Liste → Team; Domain auf der Liste → Bestätigungs-Mail;
@@ -13,12 +13,12 @@ export async function onRequestPost(ctx) {
   await DB(env).put('cfg:team', JSON.stringify(list));
   let on = 0, off = 0, wait = 0, cur;
   do { const l = await DB(env).list({ prefix: 'u:', cursor: cur });
-    for (const k of l.keys) { const u = await DB(env).get(k.name, { type: 'json' }); if (!u) continue; const m = teamMatch(list, u.email); let ch = false;
+    for (const k of l.keys) { const u = await getUser(env, k.name.slice(2)); if (!u) continue; const m = teamMatch(list, u.email); let ch = false;
       if (m === 'mail' && !u.team) { u.team = true; u.teamBy = 'list'; u.teamWait = false; on++; ch = true }
       else if (m === 'dom' && !u.team && !u.teamWait) { u.teamWait = true; wait++; ch = true; if (wait <= 50) await teamAsk(env, u, origin) }
       else if (!m && u.team && u.teamBy === 'list') { u.team = false; off++; ch = true }
       else if (!m && u.teamWait) { u.teamWait = false; ch = true }
-      if (ch) await DB(env).put(k.name, JSON.stringify(u)) }
+      if (ch) await putUser(env, u) }
     cur = l.list_complete ? null : l.cursor } while (cur);
   return J({ ok: true, list, bad, on, off, wait });
 }
