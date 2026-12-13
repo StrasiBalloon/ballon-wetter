@@ -139,6 +139,15 @@ try {
       return { ok: !!g, n: g && g.z.length, bad: g ? g.z.filter(v => !isFinite(v)).length : -1, e, t, hi: g ? Math.max(...g.z) : null } } catch (e) { return { err: String(e && e.message || e) } } });
     if (wr.err) warn('Welt: Gelände Denver nicht geladen – ' + wr.err.slice(0, 100));
     else { chk(wr.ok && wr.bad === 0, 'Welt: Geländeraster Denver ' + wr.n + ' Punkte, alle Werte gültig'); chk(wr.e > 1450 && wr.e < 1850 && wr.t >= wr.e, 'Welt: Denver Gelände ' + Math.round(wr.e) + ' m, Hülle ' + Math.round(wr.t) + ' m, höchster Rasterpunkt ' + wr.hi + ' m') } }
+  /* E5: Gebirgsüberquerung Tatra mit echtem Datensatz, Start Nowy Targ (öffentlicher Ort) – nur Gelände, Wind, Luftraum */
+  { const gr = await p.evaluate(async () => { const W = window.BW, P = W.SET.A, keep = { geb: P.geb, cust: P.cust, sites: P.sites };
+      try { const r = await fetch('gebirge/tatra.json'); if (!r.ok) return { none: true }; P.geb = 'tatra'; P.cust = { n: 'Nowy Targ', lat: 49.477, lon: 20.032 }; const A = window.BWA || null;
+        const btn = document.querySelector('#a-run'); if (btn) btn.click(); for (let i = 0; i < 300; i++) { await new Promise(z => setTimeout(z, 1000)); const b = document.querySelector('#a-run'); if (b && !b.disabled && !/Rechne/.test(b.textContent)) break }
+        const h = (document.querySelector('#t-alpen') || {}).innerText || ''; return { rules: /keine Fachregeln hinterlegt/.test(h), err: (h.match(/Für dieses Gebirge[^\n]*|Geländedaten fehlen[^\n]*/) || [''])[0].slice(0, 120), hero: (h.match(/(Bestes Fenster|Kein Fenster)[^\n]*/) || [''])[0].slice(0, 160) } }
+      catch (e) { return { jsErr: String(e && e.message || e) } } finally { Object.assign(P, keep) } });
+    if (gr.none) warn('Gebirge: gebirge/tatra.json fehlt – Workflow «Welt-Daten» (Zeile gebirge:) noch nicht gelaufen');
+    else if (gr.jsErr) chk(false, 'Gebirge Tatra: ' + gr.jsErr);
+    else { chk(gr.rules, 'Gebirge Tatra: Hinweis «keine Fachregeln» sichtbar'); chk(!!gr.hero || !!gr.err, 'Gebirge Tatra gerechnet: ' + (gr.hero || gr.err)) } }
   /* E4: Luftraum je Land – Länderdaten vorhanden? Denver liegt in einem Land mit Daten oder bekommt den Hinweis */
   { const ar = await p.evaluate(async () => { const F = window.BWF; F.airWorldLoad(); for (let i = 0; i < 50; i++) { await new Promise(r => setTimeout(r, 200)) } const ix = await fetch('luftraum/index.json').then(r => r.ok ? r.json() : null).catch(() => null), L = await fetch('luftraum/laender.json').then(r => r.ok ? r.json() : null).catch(() => null);
       if (!ix || !L) return { none: true }; const c = F.ccAt(L.c.map(c => Object.assign({}, c, { bb: (() => { let a = 90, b = -90, x = 180, y = -180; for (const R of c.p) for (const q of R) { a = Math.min(a, q[1]); b = Math.max(b, q[1]); x = Math.min(x, q[0]); y = Math.max(y, q[0]) } return [a, b, x, y] })() })), 39.7475, -104.95);

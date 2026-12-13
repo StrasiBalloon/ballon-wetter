@@ -179,3 +179,26 @@ Stand: 12.12.2026. Das ist ein Plan, noch kein Umbau. Version 3.0 geht erst live
   - DABS greift nur über die Geometrie der Gebiete, also nur in der Schweiz.
   - Messstationen und Strasi brauchen eine Station im Umkreis von 45 km. Fehlt sie, zeigt die Region «Strasi neutral (keine Korrektur): …».
   - Offen: Die gelernte Windkorrektur `B.CORR` wirkt weiter überall (G-17), auch ausserhalb des Gebiets, in dem sie gelernt wurde. Eine Begrenzung würde den Gasballon ändern. Darum ist das eine Frage an David.
+
+## Umsetzung E5 (Gebirgsüberquerung)
+
+- **Auswahl:** Im Reiter Alpen steht oben die Gebirgswahl, Standard «Alpen (West und Ost)». Die Wahl wird in den Einstellungen gemerkt (`SET.A.geb`).
+  - «Alpen» rechnet unverändert über `run()`.
+  - Andere Gebirge rechnen über `runGeb()`. Ihr Datensatz `gebirge/<id>.json` wird erst bei der Wahl geladen.
+- **Datensatz** (`tools/gebirge.js`, Workflow «Welt-Daten», Zeile `gebirge:`):
+  - Gelände: Copernicus DEM 90 m über Open-Meteo mit `OM_KEY`. Raster: Pyrenäen 0,02°, Tatra 0,01°, Karpaten 0,03°, Skandinavien 0,05°.
+  - Hauptkamm aus dem Gelände abgeleitet, ungeprüft.
+  - Gipfel und Pässe aus OSM.
+  - Länder für den Luftraum.
+  - `regeln: null`
+- **Rechnung:** nur ab dem eigenen Startplatz (keine Startgebiete hinterlegt). Ziel ist flaches Gelände auf der anderen Seite des Kamms. Gelände, Startphase und Überhöhung laufen wie in den Alpen (`B.simulate`). Luftraum aus `luftraum/<cc>.json`, fehlende Länder werden genannt.
+  - Kein Föhn, keine Weiterfahrt nach Süden, keine Seen-Sperrkästen.
+- **Hinweis in der App:** «Für dieses Gebirge sind noch keine Fachregeln hinterlegt – nur Gelände, Wind und Luftraum.»
+- **Fragen:** `docs/gebirge-fragen.md`
+- **Tests:** `test/t_gebirge.js`
+  - Alpen ohne Wahl und mit «alpen» gleich
+  - `buildPlain` bitgleich zum Stand vor E5
+  - nur der gewählte Datensatz wird geladen
+  - Tatra (nachgestellt) landet südlich des Kamms
+- **Echtlauf:** Tatra ab Nowy Targ.
+- **Runde 2** (Anden, Rocky Mountains, Neuseeländische Alpen): nur eine neue Zeile in `tools/gebirge.js` und in `GEBS` (alps.js). Dazu kommen die Fragen wie oben.

@@ -571,14 +571,14 @@ const TICINO=[[8.38,46.46],[8.47,46.25],[8.60,46.12],[8.72,46.10],[8.85,46.07],[
 function crestLat(lon){const Bd=CREST;if(lon<Bd[0][0]||lon>Bd[Bd.length-1][0])return null;for(let i=1;i<Bd.length;i++)if(lon<=Bd[i][0]){const a=Bd[i-1],b=Bd[i],w=(lon-a[0])/(b[0]-a[0]);return a[1]+(b[1]-a[1])*w}return null}
 const isIt=(lat,lon)=>{const b=crestLat(lon);return b!=null&&lat<b&&!pip(TICINO,lat,lon)};
 /* Maske "flaches Gelände in Italien" + Abstandsfeld (km; innerhalb negativ = Tiefe in der Ebene) */
-function buildPlain(o){
+function buildPlain(o){const side=o.side||isIt;/* E5: o.side(lat,lon) = Zielseite des Gebirges; Standard Alpen (Italien südlich des Kamms) */
   const g={lat0:o.lat0,lon0:o.lon0,dlat:0.04,dlon:0.06};g.ny=Math.round((o.lat1-o.lat0)/g.dlat)+1;g.nx=Math.round((o.lon1-o.lon0)/g.dlon)+1;
   const flat=new Uint8Array(g.ny*g.nx),lakes=o.lakes||[];
   /* Seen, die in Natural Earth fehlen (Lago Maggiore Südteil, Varese/Comabbio/Monate, Viverone, Candia, Orta): grobe Sperrkästen */
   const LB=[[45.70,46.02,8.46,8.74],[45.74,45.86,8.62,8.80],[45.39,45.45,8.00,8.07],[45.31,45.34,7.89,7.93],[45.74,45.88,8.36,8.44]];
   const inLake=(la,lo)=>LB.some(b=>la>=b[0]&&la<=b[1]&&lo>=b[2]&&lo<=b[3])||lakes.some(l=>la>=l.b[0]&&la<=l.b[1]&&lo>=l.b[2]&&lo<=l.b[3]&&pip(l.q,la,lo));
   for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++){
-    const la=g.lat0+y*g.dlat,lo=g.lon0+x*g.dlon,e=elev(la,lo,false);if(e==null||e>o.maxElev||!isIt(la,lo)||inLake(la,lo))continue;
+    const la=g.lat0+y*g.dlat,lo=g.lon0+x*g.dlon,e=elev(la,lo,false);if(e==null||e>o.maxElev||!side(la,lo)||inLake(la,lo))continue;
     let ok=true;for(const dy of[-0.05,0,0.05])for(const dx of[-0.07,0,0.07]){const v=elev(la+dy,lo+dx,false);if(v==null||v>o.maxElev+100||e-v>120)ok=false}
     if(ok)flat[y*g.nx+x]=1;
   }

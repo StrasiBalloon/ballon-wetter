@@ -451,7 +451,7 @@ function airAlong(r){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,ensureDemLocal,airGaps,ccAt,airWorldLoad,airIdxPlus,demLocalSpec,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
+const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,ensureDemLocal,airGaps,ccAt,airWorldLoad,airIdxPlus,airZonesFor,demLocalSpec,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));
@@ -811,6 +811,11 @@ async function airIdxPlus(lat,lon,base,R){airWorldLoad();for(let i=0;i<40&&AW.st
   for(const cc of want){if(!AWZ[cc])AWZ[cc]=fetch('luftraum/'+cc.toLowerCase()+'.json').then(r=>r.ok?r.json():null).then(j=>j?airDecode(j).zones:[]).catch(()=>[]);extra.push(...await AWZ[cc])}
   if(!extra.length)return base;const cat={A:'hard',P:'hard',R:'warn',MIL:'warn',CTR:'warn',TMA:'warn'};
   return B.buildIndex(B.prepZones((FG.gas.air||[]).concat(extra),cat,1,7000))}
+/* E5: Zonen der Länder eines Gebirges aus luftraum/<cc>.json; miss = Länder ohne Luftraumdaten (Liechtenstein über CH) */
+async function airZonesFor(ccs){airWorldLoad();for(let i=0;i<40&&AW.st<2;i++)await new Promise(r=>setTimeout(r,100));const have=AW.idx&&AW.idx.laender||{},zones=[],miss=[];
+  for(const cc of ccs){const c2=have[cc]?cc:AIRBY[cc]&&have[AIRBY[cc]]?null:undefined;if(c2===undefined){miss.push((AW.land&&(AW.land.find(x=>x.cc===cc)||{}).n)||cc);continue}if(c2===null)continue;
+    if(!AWZ[cc])AWZ[cc]=fetch('luftraum/'+cc.toLowerCase()+'.json').then(r=>r.ok?r.json():null).then(j=>j?airDecode(j).zones:[]).catch(()=>[]);const z=await AWZ[cc];if(!z.length)miss.push(cc);zones.push(...z)}
+  return{zones,miss}}
 function safetyHtml(r,wx){const s=safety(r,wx);if(!s.length)return'<div class="box l0" style="margin:8px 0"><b>Sicherheit:</b> keine Hinweise.</div>';
   const lv=Math.max(...s.map(x=>x[0]));return'<div class="box l'+lv+'" style="margin:8px 0"><b>Sicherheit</b><ul style="margin:4px 0 0 18px;padding:0">'+s.map(x=>'<li>'+esc(x[1])+'</li>').join('')+'</ul><div class="note">DABS '+(dabsItems().meta&&dabsItems().meta.length?dabsItems().meta.map(m=>m.date+' V'+m.version).join(', '):'nicht geladen')+'. Ersetzt nicht das offizielle Briefing.</div></div>'}
 /* Kurzbericht der Fahrt: Start, Wetter, Höhe und Fahrt (Ø, min, max), Landung, Gas bzw. Ballast gesamt und je Drittel */

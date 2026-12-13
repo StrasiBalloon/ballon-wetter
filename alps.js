@@ -51,7 +51,63 @@ const yieldUI=()=>new Promise(r=>setTimeout(r,12));
 function nearPlace(lat,lon){let b=null,bd=1e9;for(const l of MD.labels){if(l.k!=='pl'||l.r>2)continue;const d=B.dist(lat,lon,l.lat,l.lon);if(d<bd){bd=d;b=l}}
   return b?(bd<2?'bei '+b.t:Math.round(bd)+' km '+B.rose(B.bearing(b.lat,b.lon,lat,lon))+' von '+b.t):lat.toFixed(3)+'°N '+lon.toFixed(3)+'°E'}
 
-async function run(){W.newAct&&W.newAct('alpen');
+/* ---------- E5: Gebirgsüberquerung mit Gebirgswahl ----------
+   Standard «Alpen» rechnet unverändert über run(). Andere Gebirge: ein Datensatz gebirge/<id>.json (tools/gebirge.js), erst bei der Wahl geladen.
+   Für diese Gebirge sind KEINE Fachregeln hinterlegt (Föhn/Lee, Mindesthöhen, Saison, Start- und Landegebiete): es zählen nur Gelände, Wind,
+   Luftraum und die eigenen Einstellungen (Mindest-Überhöhung, Überhöhung je Gipfelwind, flaches Gelände bis …). Fragen: docs/gebirge-fragen.md. */
+const GEBS=[['alpen','Alpen (West und Ost)'],['pyrenaeen','Pyrenäen'],['tatra','Tatra'],['karpaten','Karpaten'],['skandinavien','Skandinavisches Gebirge']];
+const gebId=()=>GEBS.some(g=>g[0]===P.geb)?P.geb:'alpen',GEBD={};
+async function gebLoad(id){if(!GEBD[id])GEBD[id]=fetch('gebirge/'+id+'.json').then(r=>{if(!r.ok)throw new Error('Datensatz für dieses Gebirge ist noch nicht erzeugt.');return r.json()}).catch(e=>{delete GEBD[id];throw e});
+  const d=await GEBD[id],gid='geb_'+id;
+  if(!B.DEM.grids.some(g=>g.id===gid)){const s=atob(d.dem.b64),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);const z=new Int16Array(u.buffer);
+    if(z.length!==d.dem.ny*d.dem.nx)throw new Error('Geländedaten des Gebirges unvollständig');
+    const g=Object.assign({id:gid,src:d.quelle},d.dem,{z});delete g.b64;const i=B.DEM.grids.findIndex(x=>x.coarse);if(i<0)B.DEM.grids.push(g);else B.DEM.grids.splice(i,0,g);B.DEM.ver++}
+  return d}
+/* Seite des Hauptkamms: Vorzeichen des Kreuzprodukts zum nächsten Kammabschnitt (Länge mit cos(Breite) gestaucht); 0 = kein Kamm */
+function crestSide(C,lat,lon){if(!C||C.length<2)return 0;let bd=1e9,sg=0;const k=Math.cos(lat*Math.PI/180);
+  for(let i=1;i<C.length;i++){const ax=C[i-1][0]*k,ay=C[i-1][1],bx=C[i][0]*k,by=C[i][1],px=lon*k,py=lat,dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy||1e-12,t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/L)),qx=ax+t*dx-px,qy=ay+t*dy-py,d=qx*qx+qy*qy;
+    if(d<bd){bd=d;const c=dx*(py-ay)-dy*(px-ax);sg=c>0?1:c<0?-1:0}}return sg}
+async function runGeb(){const id=gebId();W.newAct&&W.newAct('alpen');
+  if(A.busy)return;A.busy=true;A.res=null;A.err='';A.msg='Lade Gebirge …';A.foehn=null;A.land=[];A.landErr=null;A.gebMiss=null;render();
+  try{const D=await gebLoad(id),bb=D.bb,c=P.cust&&isFinite(+P.cust.lat)&&isFinite(+P.cust.lon)?P.cust:null;
+    if(!c)throw new Error('Für dieses Gebirge sind keine Startgebiete hinterlegt. Bitte einen eigenen Startplatz wählen.');
+    const S={id:'cust',n:c.n||'Eigener Startplatz',lat:+c.lat,lon:+c.lon};
+    if(S.lat<bb[0]-1||S.lat>bb[1]+1||S.lon<bb[2]-1.5||S.lon>bb[3]+1.5)throw new Error(S.n+' liegt ausserhalb des Gebiets dieses Gebirges.');
+    if(window.BWF&&window.BWF.ensureDemLocal)try{await window.BWF.ensureDemLocal(S.lat,S.lon,t=>{A.msg=t;render()})}catch(e){}
+    const e0=B.elev(S.lat,S.lon,false);if(e0==null)throw new Error(B.demWhy({nodemAt:[S.lat,S.lon]}));S.elev0=Math.round(e0);
+    const side0=crestSide(D.crest,S.lat,S.lon);if(!side0)throw new Error('Hauptkamm im Datensatz fehlt – keine Zielseite bestimmbar.');
+    const fd=Math.min(8,(+P.days||3)+1),model=P.model!=='best_match'&&!B.modelCovers(P.model,bb)?'best_match':P.model,area=(bb[1]-bb[0])*(bb[3]-bb[2]),st=+Math.max(FINEA?0.15:0.5,Math.sqrt(area/(FINEA?500:60))).toFixed(2);
+    const gk='geb|'+id+'|'+model+'|'+fd;A.msg='Lade Windfeld …';render();
+    if(!A.grid[gk])A.grid[gk]=await W.fetchField(rng(bb[0],bb[1],st),rng(bb[2],bb[3],+(st*1.4).toFixed(2)),model,B.PL_ALP,!FINEA,fd,'Gebirgsüberquerung');
+    A.gk=gk;const F=A.grid[gk];if(F.tv0===Infinity)throw new Error('Das gewählte Modell liefert keine Höhenwinde.');A.gebModel=model;
+    A.msg='Lade Lufträume …';render();const AZ=window.BWF&&window.BWF.airZonesFor?await window.BWF.airZonesFor(D.laender||[]):{zones:[],miss:D.laender||[]};A.gebMiss=AZ.miss;
+    const zones=B.prepZones(AZ.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
+    try{A.ssurf={cust:B.parseOM(await W.om(B.urlSurface([S])))[0]};A.tz=A.ssurf.cust&&A.ssurf.cust.tz||null}catch(e){A.ssurf=null}
+    A.msg='Suche flaches Gelände auf der anderen Seite …';render();await yieldUI();
+    const plain=A.plain=B.buildPlain({lat0:bb[0],lon0:bb[2],lat1:bb[1],lon1:bb[3],maxElev:P.flatMax,lakes:[],side:(la,lo)=>crestSide(D.crest,la,lo)===-side0});
+    if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m auf der anderen Seite gefunden – Grenzwert prüfen.');
+    const step=P.step*60000,now=Date.now(),starts=[];
+    for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const t=now+d*864e5,su=B.sunTimes(t,S.lat,S.lon),FX=W.startFix&&W.startFix(P,d,now);
+      for(let s=FX||Math.ceil(Math.max(su.rise,now+15*60000)/step)*step;FX?s===FX:s<=su.set-P.sunBuf*60000-90*60000;s=FX?s+1:s+step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000&&(!FX||s>now))starts.push({t:s,ss:su.set,S})}
+    if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');
+    const res=[];
+    for(let i=0;i<starts.length;i++){A.msg='Berechne Start '+(i+1)+' von '+starts.length+' …';render();await yieldUI();
+      const r=B.simulate({climb:SET.th&&SET.th.mRateNo,cloud:W.cloudOpt(),shear:W.shearLim(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil:P.ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx});
+      if(r.why)r.why=r.why.replace('flaches Gelände in Italien','flaches Gelände auf der anderen Seite');
+      r.i=i;r.site=S;r.alt=null;r.sv=A.ssurf&&A.ssurf.cust?B.evalHour(A.ssurf.cust,r.t0,SET.th):null;res.push(r)}
+    for(const r of res)if(r.ok)coastCut(r,plain);
+    A.msg='Lade Nebel- und Bodenwinddaten für die Landeorte …';render();
+    const pts=[];for(const r of res)if(r.ok){const la=+r.end.lat.toFixed(1),lo=+r.end.lon.toFixed(1);if(!pts.some(p=>p[0]===la&&p[1]===lo))pts.push([la,lo])}
+    try{for(let i=0;i<pts.length;i+=8){const ch=pts.slice(i,i+8),Pm=B.parseOM(await W.om(B.urlLanding(ch)));Pm.forEach((x,k)=>{if(ch[k])A.land.push({lat:ch[k][0],lon:ch[k][1],P:x})})}}catch(e){A.landErr=W.errText(e)}
+    for(const r of res)judge(r);
+    A.res=res;{const v=ranked().filter(x=>x.ok&&x.lv<2&&x.path&&x.path.length>1);A.sel=v.length?v[0].i:null}A.msg='';
+  }catch(e){A.msg='';A.err=e&&e.code?W.errText(e):(e&&e.message)||String(e)}
+  A.busy=false;render();
+}
+function gebBox(){const id=gebId();if(id==='alpen')return'';const D=GEBD[id];
+  return'<div class="box l1"><b>Für dieses Gebirge sind noch keine Fachregeln hinterlegt – nur Gelände, Wind und Luftraum.</b> Es gelten deine eigenen Einstellungen. Hauptkamm aus dem Gelände abgeleitet, ungeprüft. Seen werden nicht erkannt.'+
+    (A.gebMiss&&A.gebMiss.length?'<br><b>Keine Luftraumdaten für '+esc(A.gebMiss.join(', '))+' – Luftraum selbst prüfen.</b>':'')+'</div>'}
+async function run(){if(gebId()!=='alpen')return runGeb();W.newAct&&W.newAct('alpen');
   if(A.busy)return;A.busy=true;A.res=null;A.err='';A.msg='Lade Windfeld (7 Abrufe) …';render();
   try{
     if(!B.DEM.grids.length)throw new Error('Geländedaten (dem.json) nicht geladen – Seite neu öffnen.');
@@ -188,7 +244,8 @@ function render0(){
   const hd=$('#a-head'),ft=$('#a-foot'),rs=$('#a-rest');
   const num=(k,l,st,w)=>'<label>'+l+'<input type="number" data-p="'+k+'"'+(k==='ceil'?' data-u="m"':'')+' step="'+st+'" value="'+P[k]+'"></label>';
   const ST1=window.BWSTEP,MOD='<label>Wettermodell<select data-p="model" data-str="1">'+[['best_match','Standard (bestes je Ort)'],['icon_eu','ICON-EU'],['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS']].map(m=>'<option value="'+m[0]+'"'+(m[0]===P.model?' selected':'')+'>'+m[1]+'</option>').join('')+'</select></label>';
-  const s2='<div class="row" style="margin-bottom:8px">'+allS().map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="row" style="margin-bottom:6px"><label><input type="checkbox" data-anorth="1"'+(P.north?' checked':'')+'> Landung in Norditalien</label></div>'+W.pickBox('alp');
+  const GSEL='<div class="row" style="margin-bottom:8px"><label>Gebirge<select data-p="geb" data-str="1">'+GEBS.map(g=>'<option value="'+g[0]+'"'+(g[0]===gebId()?' selected':'')+'>'+g[1]+'</option>').join('')+'</select></label></div>'+gebBox();
+  const s2=GSEL+'<div class="row" style="margin-bottom:8px">'+allS().map(s=>'<label><input type="checkbox" data-site="'+s.id+'"'+(P.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div><div class="row" style="margin-bottom:6px"><label><input type="checkbox" data-anorth="1"'+(P.north?' checked':'')+'> Landung in Norditalien</label></div>'+W.pickBox('alp');
   const s3='<div class="grid2 stepgrid">'+num('maxH','Max. Fahrzeit (h)',0.5)+num('ceil','Max. Höhe (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+MOD+'</div>'+
     '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('fogBase','Hochnebel-Basis mind. (m ü. Grund)',50)+num('flatMax','Flaches Gelände bis (m MSL) – Zielgebiet Ebene Turin bis Udine, im Süden bis zur Küste bei Genua',10)+num('clr','Mindest-Überhöhung über Gelände (m)',50)+num('wk','Überhöhung je km/h Gipfelwind (m)',5)+num('margin','Puffer um harte Lufträume (km)',0.5)+num('desc','Sinkrate Abstieg (m/s)',0.5)+
     '<label>Startraster<select data-p="step">'+[30,60,120].map(x=>'<option value="'+x+'"'+(x===P.step?' selected':'')+'>alle '+x+' min</option>').join('')+'</select></label></div></details>';
@@ -273,7 +330,8 @@ function bindAlps(){
   const el=$('#t-alpen');
   el.addEventListener('change',e=>{const t=e.target;
     if(t.dataset.p){const k=t.dataset.p;if(t.dataset.str)P[k]=t.value;else{const v=parseFloat(t.value);if(v===v)P[k]=v}
-      P.maxH=clamp(P.maxH,2,12);P.wk=clamp(P.wk,0,50);P.ceil=clamp(P.ceil,2500,7000);P.desc=clamp(P.desc,1,5);P.sunBuf=clamp(P.sunBuf,0,180);W.saveSet();if(k==='fogBase'&&A.res){A.res.forEach(judge);A.sel=ranked()[0].i}render()}
+      P.maxH=clamp(P.maxH,2,12);P.wk=clamp(P.wk,0,50);P.ceil=clamp(P.ceil,2500,7000);P.desc=clamp(P.desc,1,5);P.sunBuf=clamp(P.sunBuf,0,180);W.saveSet();if(k==='fogBase'&&A.res){A.res.forEach(judge);A.sel=ranked()[0].i}
+      if(k==='geb'){A.res=null;A.err='';A.tz=null;A.gebMiss=null;if(gebId()!=='alpen')gebLoad(gebId()).then(render).catch(e=>{A.err=e.message;render()})}render()}
     else if(t.dataset.anorth){P.north=t.checked;A.res=null;W.saveSet();render()}
     else if(t.dataset.site){const id=t.dataset.site;P.sites=allS().map(s=>s.id).filter(x=>x===id?t.checked:P.sites.includes(x));W.saveSet()}
     else if(t.dataset.cat){P.cat[t.dataset.cat]=t.value;W.saveSet()}
