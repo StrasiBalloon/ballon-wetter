@@ -867,7 +867,7 @@ function trajCtx(){
   return{S,ev,hours,t0,fd,avail,X:X&&X.mods?X:null};
 }
 function renderTraj(){
-  const el=$('#r-traj'),ft=$('#r-foot');if(!ST.surf){el.innerHTML='';ft.innerHTML='';return}
+  const el=$('#r-traj'),ft=$('#r-foot');{const l0=$('#r-lay'),c0=$('#r-trajcard');if(l0)l0.hidden=true;if(c0)c0.classList.remove('lyon')}if(!ST.surf){el.innerHTML='';ft.innerHTML='';return}
   const c=trajCtx();if(!c){el.innerHTML='<h2>Trajektorien</h2><div class="note">Für dieses Fenster liegen keine Daten vor.</div>';ft.innerHTML='';return}
   const S=c.S,t0=c.t0,avail=c.avail,offs=[0,250,500,1000,1500,2000,2500,3000],alts=offs.map(o=>S.elev+10+o),cOffs=[0,500,1000,1500,2000,2500,3000];
   const prim=avail.find(m=>m.id===Q.model)||avail[0],P=ST.prof[S.id],hasP=P&&P.t&&t0<=P.t[P.t.length-1];
@@ -889,7 +889,8 @@ function renderTraj(){
   if(c.X&&c.S.strasi){const i=clamp(Math.round((c.t0-c.S.t[0])/3600000),0,c.S.t.length-1),hh=c.S.h,rw=c.S._raw.h,sp=hh.temperature_2m[i]-hh.dew_point_2m[i];
     h+='<div class="box l0" style="margin-bottom:8px;border-left-color:#c2185b"><b>Strasi-Prognose '+fDay(c.t0)+' '+fHM(c.t0)+':</b> Bodenwind aus '+B.rose(hh.wind_direction_10m[i])+' ('+Math.round(hh.wind_direction_10m[i])+'°), <b>'+Math.round(hh.wind_speed_10m[i])+' | '+Math.round(hh.wind_gusts_10m[i])+' km/h</b>, '+hh.temperature_2m[i].toFixed(1)+' °C, Spread '+sp.toFixed(1)+B.DC+' <span class="note">· Modell roh: '+B.rose(rw.wind_direction_10m[i])+' '+Math.round(rw.wind_speed_10m[i])+' | '+Math.round(rw.wind_gusts_10m[i])+' km/h, '+rw.temperature_2m[i].toFixed(1)+' °C</span></div>'}
   if(Q.view==='std'){const p=SET.std;h+='<div class="row" style="margin-bottom:8px">'+[['lowMin','Tief fahren','min'],['lowAgl','Höhe tief','m ü. Grund'],['top','Reisehöhe','m MSL'],['holdMin','oben bleiben','min'],['climb','Steigen','m/s'],['sink','Sinken','m/s']].map(x=>'<label>'+x[1]+' <input type="number" step="any" data-std="'+x[0]+'" value="'+p[x[0]]+'" style="width:64px"> '+x[2]+'</label>').join('')+'</div>'}
-  const LAY=Q.view==='fan'&&wind&&window.BWLAY;if(LAY)h+='<div class="lycard"><h3>'+esc('Schieb den Ballon durch die Schichten')+'</h3><div id="r-lay"></div></div>';
+  /* Schichten-Baustein: eigener Platz im Karten-Raster (Handy: über der Karte, breit: rechts neben der Karte in Kartenhöhe) */
+  const LAY=Q.view==='fan'&&wind&&window.BWLAY,ly=$('#r-lay'),cd=$('#r-trajcard');if(ly){ly.hidden=!LAY;if(cd)cd.classList.toggle('lyon',!!LAY);if(LAY&&!ly.querySelector('.lybox'))ly.innerHTML='<div class="lycard"><h3>'+esc('Schieb den Ballon durch die Schichten')+'</h3><div class="lybox"></div></div>'}
   el.innerHTML=h;
   /* Karte */
   let lines=[],leg='',foot='',out=false;const all=[{lat:S.lat,lon:S.lon}];
@@ -926,7 +927,7 @@ function renderTraj(){
     const tl=p=>p.filter(q=>q.min>0&&q.min%30===0).map(q=>({lat:q.lat,lon:q.lon,label:fHM(t0+q.min*60000)}));
     const sel=(z,p)=>({pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',ticks:tl(p),t0});
     const zMin=S.elev+10,zMax=S.elev+10+offs[offs.length-1],cl=cloudOpt(),sh=shearLim(),air=ST.air&&ST.air.zones?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat||{},2,zMax+500)):null;
-    const r=window.BWLAY.render($('#r-lay'),{id:'region',lat:S.lat,lon:S.lon,elev:S.elev,t0,dur:Q.dur,wind,F:prim?prim.F:null,model:prim?{id:prim.id,n:prim.n}:null,run:prim?runTxt(prim.id):null,zMin,zMax,z:Q.layZ!=null?Q.layZ:zMin+500,
+    const r=window.BWLAY.render($('#r-lay .lybox'),{id:'region',lat:S.lat,lon:S.lon,elev:S.elev,t0,dur:Q.dur,wind,F:prim?prim.F:null,model:prim?{id:prim.id,n:prim.n}:null,run:prim?runTxt(prim.id):null,zMin,zMax,z:Q.layZ!=null?Q.layZ:zMin+500,
       th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},cloud:prim?cl:null,shear:prim?sh:null,idx:air,fHM,onPick:(z,p)=>{Q.layZ=z;paint(pale.concat([sel(z,p)]))}});
     if(r){Q.layZ=r.z;paint(pale.concat([sel(r.z,r.path)]))}else paint(lines)}
   else paint(lines);

@@ -53,6 +53,13 @@ async function open(vp, scheme) {
   await p.evaluate(() => { const S = window.BW.SET; S.cloud = Object.assign({}, S.cloud, { on: true, cov: 50, thru: 0 }); window.BW.ST.surf && window.BW.renderRegion && window.BW.renderRegion() }); await p.waitForTimeout(800);
   const bl = await p.evaluate(() => { const s = window.BWLAY.state('region'); return s.bands.map(b => Math.round(b.z) + ':' + b.why.join('+')) });
   ok(bl.some(x => /cloud/.test(x)) && bl.filter(x => /cloud/.test(x)).every(x => +x.split(':')[0] >= 1200 && +x.split(':')[0] <= 3000), 'Wolkenregel an: gesperrte Schichten nur um die Wolkenschicht (800 hPa) (' + bl.filter(x => /cloud/.test(x)).length + ' Schichten, ' + bl.find(x => /cloud/.test(x)) + ' …)');
+  /* Grenze: knapp unter, in und knapp über der gesperrten Zone – Text, Schraffur und unabhängige Bewertung (B.cloudBlock entlang B.traj) stimmen überein */
+  const edge = await p.evaluate(async () => { const s = window.BWLAY.state('region'), c = s.c, cz = s.bands.filter(b => b.why.includes('cloud')).map(b => b.z), lo = Math.min(...cz), hi = Math.max(...cz), out = [];
+    for (const z of [lo - 50, lo, (lo + hi) / 2 - ((lo + hi) / 2 - c.zMin) % 50, hi, hi + 50]) { window.BWLAY.setZ('region', z); const t = s.root.querySelector('[data-ly="why"]'), txt = t.hidden ? '' : t.textContent;
+      const path = window.B.traj(c.wind, c.lat, c.lon, s.z, c.t0, c.dur), ref = path.some(p => window.B.cloudBlock(c.F, p.lat, p.lon, null, s.z, c.t0 + p.min * 60000, c.cloud));
+      const my = +s.mk.getAttribute('transform').match(/translate\(0 ([\d.]+)/)[1], hatch = [...s.svg.querySelectorAll('rect.lyband')].some(r => { const y = +r.getAttribute('y'), h = +r.getAttribute('height'); return my >= y - 0.01 && my <= y + h + 0.01 });
+      out.push({ z: s.z, txt: /Wolken/.test(txt), ref, hatch }) } return out });
+  ok(edge.every(e => e.txt === e.ref && e.hatch === e.ref) && edge[0].ref === false && edge[1].ref === true && edge[4].ref === false, 'Grenze der Wolkenzone: Text = Schraffur = Bewertung der App (' + edge.map(e => e.z + ' m ' + (e.ref ? 'gesperrt' : 'frei')).join(', ') + ')');
   await p.evaluate(() => window.BWLAY.setZ('region', 1950)); await p.waitForTimeout(300);
   ok(/Gesperrt: Wolken/.test((await st()).txt), 'auf 1950 m (800 hPa): «Gesperrt: Wolken»');
   await p.evaluate(() => { const S = window.BW.SET; S.cloud.on = false; S.std = Object.assign({}, S.std, { shear: 3 }); window.BW.renderRegion && window.BW.renderRegion() }); await p.waitForTimeout(800);
@@ -66,8 +73,10 @@ async function open(vp, scheme) {
   await p.evaluate(() => { window.U.set({}); window.BW.renderRegion && window.BW.renderRegion() });
   ok(!errs.length, 'keine Skriptfehler' + (errs.length ? ': ' + errs[0] : ''));
   await ctx.close() }
+{ const { ctx, p } = await open({ width: 1440, height: 900 }, 'light'); const g = await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), m = r('#r-map'), l = r('#r-lay'), v = r('#r-lay svg'); return { m: [m.left, m.top, m.height], l: [l.left, l.top, l.height, v.height, v.bottom - l.bottom] } });
+  ok(g.l[0] > g.m[0] + 500 && Math.abs(g.l[1] - g.m[1]) < 40 && g.l[2] >= g.m[2] * 0.85 && g.l[3] >= g.m[2] * 0.5 && g.l[4] <= 1, 'breiter Bildschirm: Höhenprofil rechts neben der Karte in Kartenhöhe (Karte ' + Math.round(g.m[2]) + ' px, Spalte ' + Math.round(g.l[2]) + ' px, Profil ' + Math.round(g.l[3]) + ' px, ragt nicht heraus)'); await ctx.close() }
 if (SHOTS) for (const [nm, vp] of [['handy', { width: 390, height: 844 }], ['ipad', { width: 1180, height: 820 }], ['desktop', { width: 1440, height: 900 }]]) for (const sc of ['light', 'dark']) {
-  const { ctx, p } = await open(vp, sc); await p.evaluate(() => { const c = window.BWLAY.state('region').c; window.BWLAY.setZ('region', c.elev + 10 + 1200); const e = document.querySelector('#r-traj .lycard'); if (e) e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -10) }); await p.waitForTimeout(800);
+  const { ctx, p } = await open(vp, sc); await p.evaluate(() => { const c = window.BWLAY.state('region').c; window.BWLAY.setZ('region', c.elev + 10 + 1200); const e = document.querySelector(innerWidth >= 900 ? '#r-trajcard' : '#r-lay'); if (e) e.scrollIntoView({ block: 'start' }); window.scrollBy(0, innerWidth >= 900 ? 60 : -70) }); await p.waitForTimeout(800);
   await p.screenshot({ path: '/tmp/schichten-' + nm + '-' + (sc === 'light' ? 'hell' : 'dunkel') + '.png' }); await ctx.close() }
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Schichten-Tests fehlgeschlagen' : 'alle ' + n + ' Schichten-Tests bestanden'); process.exit(bad ? 1 : 0);

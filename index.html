@@ -374,13 +374,16 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 .ck-sec{margin:10px 0}.ck-wt tr.ck-lowq td{opacity:.5}.ck-sum{font-size:15px;font-weight:600;margin:6px 0}.ck-wt{width:100%;font-size:13.5px}.ck-wt td,.ck-wt th{text-align:center;padding:5px 3px;font-variant-numeric:tabular-nums;vertical-align:top}.ck-wt th{font-size:12.5px;line-height:1.2}.ck-wt small{display:block;font-size:11px;font-weight:500;color:var(--mut)}.ck-wt td b{display:block;font-size:15px;white-space:nowrap}.ck-wt td.l0{color:var(--go);font-weight:700}.ck-wt td.l1{color:var(--warn);font-weight:700}.ck-wt td.l2{color:var(--no);font-weight:700}.ck-wt tr.ck-cur td{background:rgba(0,139,210,.12)}
 .ck-tl{padding-left:18px;font-size:13px}.ck-tl li{margin:4px 0}.ck-note{font-size:12.5px;color:var(--mut);margin:12px 0 4px}
 #ck-badge{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:8999;background:var(--no);color:#fff;border:0;border-radius:99px;padding:10px 16px;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.3)}
-.lycard{margin:10px 0 4px}.lycard h3{margin:0 0 6px;font-size:15px}.lywrap{display:flex;gap:12px;align-items:flex-start}.lyprof{width:46%;max-width:260px;min-width:170px;height:auto;touch-action:none;cursor:ns-resize;border-radius:10px;background:rgba(127,150,175,.10);outline-offset:2px}
+.lycard{margin:10px 0 4px}.lycard h3{margin:0 0 6px;font-size:15px}.lywrap{display:flex;gap:12px;align-items:flex-start}.lysvgw{width:46%;max-width:260px;min-width:170px;flex:none}.lyprof{width:100%;display:block;height:auto;touch-action:none;cursor:ns-resize;border-radius:10px;background:rgba(127,150,175,.10);outline-offset:2px}
 .lyprof:focus-visible{outline:2px solid var(--b1t,var(--b1))}.lyinfo{flex:1;min-width:0;font-size:14px;line-height:1.45}.lyz{font-size:18px;font-weight:700}.lywhy{color:var(--no,#cf2e22);font-weight:600;margin-top:2px}.lymodel{margin-top:6px}
 .lygrid{stroke:var(--line,#d6e1ec);stroke-width:1}.lytx{font-size:11px;fill:var(--mut,#5d6b7a)}.lyar line,.lyar path{fill:none;stroke-width:3.2;stroke-linecap:round}.lyar.l0 line,.lyar.l0 path{stroke:var(--go,#18864b)}.lyar.l1 line,.lyar.l1 path{stroke:var(--warn,#b97a00)}.lyar.l2 line,.lyar.l2 path{stroke:var(--no,#cf2e22)}
 .lyband{opacity:.9}.lyhl{stroke:var(--mut,#5d6b7a);stroke-width:2;opacity:.45}.lyline{stroke:var(--b1t,var(--b1));stroke-width:2;stroke-dasharray:4 3}.lybal{fill:#008bd2;stroke:#fff;stroke-width:1.5}.lybk{fill:#8a6136}.lymk{transition:transform .12s ease-out}
 .lyw.l0{color:var(--go,#18864b)}.lyw.l1{color:var(--warn,#b97a00)}.lyw.l2{color:var(--no,#cf2e22)}.lyw{font-weight:700}.lysw{display:inline-block;width:14px;height:10px;margin-right:5px;vertical-align:-1px;background:repeating-linear-gradient(45deg,rgba(127,140,160,.55) 0 2px,transparent 2px 5px);border-radius:2px}
-@media(prefers-reduced-motion:reduce){.lymk{transition:none}}@media(max-width:420px){.lyprof{width:50%}.lyz{font-size:16px}.lyinfo{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.lymk{transition:none}}@media(max-width:420px){.lysvgw{width:50%}.lyz{font-size:16px}.lyinfo{font-size:13px}}
 @media(prefers-color-scheme:dark){.lyw.l0{color:#4cc985}.lyw.l1{color:#e6b84a}.lyw.l2,.lywhy{color:#ff8a80}.lyar.l0 line,.lyar.l0 path{stroke:#4cc985}.lyar.l1 line,.lyar.l1 path{stroke:#e6b84a}.lyar.l2 line,.lyar.l2 path{stroke:#ff8a80}}
+#r-trajcard.lyon{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "l" "m" "f"}#r-trajcard.lyon>#r-traj{grid-area:t}#r-trajcard.lyon>#r-lay{grid-area:l}#r-trajcard.lyon>#r-map{grid-area:m;min-width:0}#r-trajcard.lyon>#r-foot{grid-area:f}
+@media(min-width:900px){#r-trajcard.lyon{grid-template-columns:minmax(0,1fr) 290px;column-gap:14px;grid-template-areas:"t t" "m l" "f f"}#r-trajcard.lyon>#r-lay{display:flex;flex-direction:column;height:min(66vh,580px);min-height:330px}
+#r-lay .lycard{margin:0;display:flex;flex-direction:column;height:100%}#r-lay .lybox{flex:1;min-height:0;display:flex;flex-direction:column}#r-lay .lywrap{flex-direction:column-reverse;flex:1;min-height:0;gap:8px}#r-lay .lysvgw{width:100%;max-width:none;flex:1 1 0;min-height:0;position:relative}#r-lay .lyprof{position:absolute;inset:0;width:100%;height:100%}#r-trajcard.lyon>#r-lay{overflow:hidden}#r-lay .lyinfo{flex:none}}
 </style>
 </head>
 <body>
@@ -412,7 +415,7 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
     <div id="r-head"></div>
     <div id="r-fog"></div>
     <div id="r-meteo"></div>
-    <div class="card"><div id="r-traj"></div><div id="r-map"></div><div id="r-foot"></div></div>
+    <div class="card lygrid0" id="r-trajcard"><div id="r-traj"></div><div id="r-lay" hidden></div><div id="r-map"></div><div id="r-foot"></div></div>
     <div id="r-atm"></div>
     <div id="r-strasi"></div>
     <div id="r-rest"></div>
