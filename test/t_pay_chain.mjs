@@ -22,4 +22,10 @@ ok(!dup, 'dieselbe Zahlung doppelt gemeldet: einmal gutgeschrieben (' + (N - dup
   const v = await A.payFix(env, await A.getUser(env, 'a@example.org')); ok(v.plan === 'std' && !v.until, 'Rücksetzung durch den Admin bleibt (Nachrechnung verlängert nur)') }
 /* Paketwechsel: Laufzeit ab Zahlung (wie bisher, S-08 unverändert) */
 { fresh(); await A.credit(env, 'a@example.org', 'full', 365, { id: 'F1' }); const u = JSON.parse(store.get('u:a@example.org')); ok(u.plan === 'full' && Math.abs(u.until - (Date.now() + 365 * D)) < 60000, 'Wechsel auf ein anderes Paket: 365 Tage ab Zahlung') }
+/* G2-15: dieselbe PayPal-Zahlung über Capture (Beleg = Bestellnummer, cap = Capture-ID) und IPN (Beleg = Capture-ID) – gleichzeitig oder nacheinander: einmal gutgeschrieben, auch nach payFix */
+{ let dd = 0; for (let i = 0; i < N; i++) { fresh(); await Promise.all([A.credit(env, 'a@example.org', 'pro', 30, { id: 'ORD1', cap: 'CAP-1' }), A.credit(env, 'a@example.org', 'pro', 30, { id: 'CAP1', cap: 'CAP1' })]);
+    const v = await A.payFix(env, await A.getUser(env, 'a@example.org')), u = JSON.parse(store.get('u:a@example.org')); if (Math.round((u.until - T0) / D) !== 30 || Math.round((v.until - T0) / D) !== 30 || Math.round((A.payChain(u.pays).until - T0) / D) !== 30) dd++ }
+  ok(!dd, 'Capture und IPN derselben Zahlung gleichzeitig: einmal gutgeschrieben (' + (N - dd) + '/' + N + ')');
+  fresh(); await A.credit(env, 'a@example.org', 'pro', 30, { id: 'ORD1', cap: 'CAP1' }); await A.credit(env, 'a@example.org', 'pro', 30, { id: 'CAP1', cap: 'CAP1' }); await A.payFix(env, await A.getUser(env, 'a@example.org'));
+  ok(Math.round((JSON.parse(store.get('u:a@example.org')).until - T0) / D) === 30, 'Capture, danach IPN derselben Zahlung: einmal gutgeschrieben') }
 console.log(bad ? bad + ' von ' + n + ' Zahlungsketten-Tests FEHLGESCHLAGEN' : 'alle ' + n + ' Zahlungsketten-Tests bestanden'); process.exit(bad ? 1 : 0);

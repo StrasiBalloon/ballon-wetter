@@ -14,7 +14,7 @@ export async function onRequestPost({ request, env }) {
   const u = await getUser(env, ord.email); if (!u) return ok;
   /* Willkommensrabatt nur einmal (S-06): Rabatt-Bestellung, aber das Konto hat inzwischen schon bezahlt → nicht freischalten, Bestellung mit Vermerk offen lassen (Admin entscheidet) */
   if (ord.intro && paidBefore(u) && !(+p.get('mc_gross') >= ord.full - 0.001)) { await DB(env).put('ord:' + tok, JSON.stringify(Object.assign(ord, { note: 'Willkommensrabatt schon genutzt – Zahlung ' + txn + ' über ' + p.get('mc_gross') + ' ' + p.get('mc_currency') + ' bitte prüfen (Differenz nachfordern oder zurückerstatten)' })), { expirationTtl: 60 * 86400, metadata: { e: ord.email } }); await notify(env, 'Zahlung mit doppeltem Willkommensrabatt', [ord.email, 'PayPal-Vorgang ' + txn + ', nicht freigeschaltet – bitte in der Verwaltung prüfen.']); return ok }
-  await credit(env, ord.email, ord.plan, DAYS_OF[ord.per], { id: txn, amt: +p.get('mc_gross'), cur: ord.cur, per: ord.per, intro: !!ord.intro && Math.abs(+p.get('mc_gross') - ord.amt) < 0.001 });
+  await credit(env, ord.email, ord.plan, DAYS_OF[ord.per], { id: txn, cap: txn, amt: +p.get('mc_gross'), cur: ord.cur, per: ord.per, intro: !!ord.intro && Math.abs(+p.get('mc_gross') - ord.amt) < 0.001 });
   await DB(env).put('pay:' + txn, JSON.stringify({ email: ord.email, at: Date.now(), plan: ord.plan, per: ord.per, amt: ord.amt, cur: ord.cur }));
   await DB(env).delete('ord:' + tok);
   await notify(env, 'Zahlung bestätigt (PayPal)', [ord.email, ord.plan + ' · ' + DAYS_OF[ord.per] + ' Tage · ' + ord.amt + ' ' + ord.cur, 'Automatisch freigeschaltet. PayPal-Vorgang: ' + txn]);
