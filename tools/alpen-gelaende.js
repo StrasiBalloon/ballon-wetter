@@ -11,13 +11,17 @@ const RES = process.env.RES === '90' ? 90 : 30, SRC = 'Copernicus DEM GLO-' + RE
 const nur = (process.argv.find(a => a.startsWith('--nur=')) || '').slice(6).split(',').filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function get(url) { for (let k = 0; k < 4; k++) { try { const r = await fetch(url); if (r.status === 404 || r.status === 403) return null; if (r.ok) return Buffer.from(await r.arrayBuffer()) } catch (e) {} await sleep(2000 * (k + 1)) } throw new Error('nicht erreichbar: ' + url) }
-async function peaks(la, lo) { const q = '[out:json][timeout:90];node[natural=peak][ele](' + la + ',' + lo + ',' + (la + 1) + ',' + (lo + 1) + ');out;';
-  for (let k = 0; k < 4; k++) { try { const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'User-Agent': 'Balloon-Manager-Daten/1.0' } });
-    if (r.ok) { const j = await r.json(); return j.elements.map(e => [e.lat, e.lon, parseFloat(String(e.tags.ele).replace(',', '.'))]).filter(p => isFinite(p[2]) && p[2] > 0 && p[2] < 4810) } } catch (e) {} await sleep(5000 * (k + 1)) }
-  throw new Error('Overpass nicht erreichbar – Gipfel fehlen, Kachel nicht geschrieben') }
+/* alle Gipfel des Gebiets in einer Abfrage (Overpass begrenzt viele Einzelabfragen); zwei öffentliche Server, Wartezeit bei Überlast */
+let PK = null;
+async function peaksAll() { const q = '[out:json][timeout:600][maxsize:536870912];node[natural=peak][ele](' + LA[0] + ',' + LO[0] + ',' + (LA[1] + 1) + ',' + (LO[1] + 1) + ');out skel tags;';
+  for (let k = 0; k < 6; k++) for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) { try {
+    const r = await fetch(host, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'User-Agent': 'Balloon-Manager-Daten/1.0' } });
+    if (r.ok) { const j = await r.json(); const L = j.elements.map(e => [e.lat, e.lon, parseFloat(String(e.tags.ele).replace(',', '.'))]).filter(p => isFinite(p[2]) && p[2] > 0 && p[2] < 4810); console.log(L.length + ' Gipfel aus OSM (' + host.split('/')[2] + ')'); return L } } catch (e) {} await sleep(30000) }
+  throw new Error('Overpass nicht erreichbar – Gipfel fehlen, nichts geschrieben') }
+async function peaks(la, lo) { if (!PK) PK = await peaksAll(); return PK.filter(p => p[0] >= la && p[0] < la + 1 && p[1] >= lo && p[1] < lo + 1) }
 const b64 = a => Buffer.from(new Int16Array(a).buffer).toString('base64');
 (async () => {
-  const { fromArrayBuffer } = await import('geotiff'); fs.mkdirSync(OUT, { recursive: true }); const tiles = []; let bytes = 0;
+  const { fromArrayBuffer } = await import('geotiff'); PK = await peaksAll(); fs.mkdirSync(OUT, { recursive: true }); const tiles = []; let bytes = 0;
   for (let la = LA[0]; la <= LA[1]; la++) for (let lo = LO[0]; lo <= LO[1]; lo++) {
     const id = 'N' + la + 'E' + p3(lo); if (nur.length && !nur.includes(id)) continue;
     const nm = 'Copernicus_DSM_COG_' + (RES === 30 ? 10 : 30) + '_N' + la + '_00_E' + p3(lo) + '_00_DEM', buf = await get('https://copernicus-dem-' + RES + 'm.s3.amazonaws.com/' + nm + '/' + nm + '.tif');
@@ -31,7 +35,7 @@ const b64 = a => Buffer.from(new Int16Array(a).buffer).toString('base64');
     let np = 0; for (const p of await peaks(la0, lo0)) { const y = Math.floor((p[0] - la0) / D), x = Math.floor((p[1] - lo0) / D); if (y < 0 || x < 0 || y >= N || x >= N) continue; const k = y * N + x; if (cnt[k] && p[2] > mx[k] && p[2] < mx[k] + 800) { mx[k] = p[2]; np++ } }
     const z = [], zx = []; for (let k = 0; k < N * N; k++) { z.push(cnt[k] ? Math.round(sum[k] / cnt[k]) : 0); zx.push(cnt[k] ? Math.ceil(mx[k]) : 0) }
     const tid = 'N' + la0 + 'E' + p3(lo0); fs.writeFileSync(path.join(OUT, tid + '.json'), JSON.stringify({ lat0: +(la0 + D / 2).toFixed(3), lon0: +(lo0 + D / 2).toFixed(3), dlat: D, dlon: D, ny: N, nx: N, z: b64(z), zx: b64(zx) }));
-    tiles.push(tid); console.log(tid + ': ' + w + '×' + h + ' Punkte, ' + np + ' Gipfel aus OSM, höchster Wert ' + Math.max(...zx) + ' m'); await sleep(1500) }
+    tiles.push(tid); console.log(tid + ': ' + w + '×' + h + ' Punkte, ' + np + ' Gipfel aus OSM, höchster Wert ' + Math.max(...zx) + ' m') }
   const old = nur.length && fs.existsSync(path.join(OUT, 'index.json')) ? JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')).tiles : [];
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ stand: new Date().toISOString().slice(0, 10), src: SRC, d: D, tiles: [...new Set(old.concat(tiles))].sort() }, null, 0));
   console.log(tiles.length + ' Kacheln geschrieben, ' + Math.round(bytes / 1048576) + ' MB Copernicus geladen');

@@ -1,2 +1,2 @@
 # Alpen-Gelände (Workflow «Alpen-Gelände», läuft bei jeder Änderung dieser Datei auf dev)
-# Gebiet 43–49° N, 4–17° O, Copernicus GLO-30, Zellen 0,02°. Stand: 13.12.2026, dritter Lauf (GLO-30 + OSM-Gipfel)
+# Gebiet 43–49° N, 4–17° O, Copernicus GLO-30, Zellen 0,02°. Stand: 13.12.2026, vierter Lauf (GLO-30 + OSM-Gipfel in einer Abfrage)

@@ -93,6 +93,23 @@ Behoben sind (je ein Commit, siehe Log): R-03 fehlende Daten, R-04 Startphase Al
 - **Entscheid:** Weg 1, 2 (ganz oder nur Klasse c) oder 3 – und bei 3 die Datenquelle.
 - **Grobes Raster ausserhalb des feinen Geländes (G2-02, umgesetzt):** Wo nur das 0,25°-Punktraster (Copernicus-Punkte ohne Zuschlag) vorliegt, z. B. Toblach → Hohe Tauern (dem_eu.json reicht nur bis 11,94° O), gilt eine Weitfahrt durch bewegtes Gelände als «Gelände nur grob bekannt – nicht beurteilbar» (gleicher grauer Block), Wege durch feines oder flaches Gelände gehen vor. Mass: Spanne der 4×4 umliegenden Rasterpunkte (≈ 0,75°) über **500 m** (`COARSE_RELIEF`, core.js) – von mir gewählt, nicht vom Eigentümer; erfasst Alpen, Schwarzwald, Schwäbische Alb, Vogesen, nicht die Ebenen. **Entscheid:** Wert bestätigen oder ändern; Weg 3 (feines Gelände) würde auch diesen Fall lösen.
 
+## Feines Alpen-Gelände (Entscheid David 13.12.: «es sollen die ganzen Alpen fein sein»)
+
+- **Vorher:**
+
+| Datensatz | Gebiet | Auflösung | Quelle | Grösse |
+|---|---|---|---|---|
+| dem.json Raster 1 | 44,8–47,8° N, 6,6–10,08° O | 0,02° (~2,2 km) | ICON-D2-Modellgelände (geglättet) | zusammen 148 KB |
+| dem.json Raster 2 | 43,6–48,3° N, 5,4–11,94° O | 0,0625° (~7 km) | ICON-EU-Modellgelände | (in dem.json) |
+| «Gelände Osten» (alps.js, eingebaut) | 44,8–47,8° N, 12,0–13,9° O | 0,0625° | Copernicus-Punktwerte (Open-Meteo) | ~6 KB Text |
+| dem_eu.json (eu2) | 34–64° N, −12–34° O | 0,1°×0,15° | Copernicus-Punkte 0,05°, Maximum 3×3 | 123 KB |
+
+  Gipfel in eu2: Grossglockner 3023 statt 3798 m, Dachstein 2404 statt 2995 m.
+- **Neu:** `dem_alpen/` mit 77 Kacheln (1°×1°, 43–49° N, 4–17° O, reine Meerkacheln entfallen). Je Kachel 50×50 Zellen à 0,02° mit Mittelwert und echtem Höchstwert. Etwa 13 KB je Kachel, 1,3 MB gesamt. Geladen wird nur bei Bedarf und im Browser gespeichert: Weitfahrt etwa ±2,5°/±3,5° um den Start, Alpen das Rechengebiet.
+  - Quelle: Copernicus GLO-30 von AWS Open Data, ohne Schlüssel, plus OSM-Gipfel. Werkzeug `tools/alpen-gelaende.js`, Lauf «Alpen-Gelände». Der Lauf lädt rund 2,8 GB von Copernicus und braucht keine Open-Meteo-Abrufe.
+  - Die Hülle ist der Höchstwert im Fenster ±2 Zellen. Der frühere Aufschlag der halben Spanne glich nur die Glättung des Modellgeländes aus und entfällt: Mit ihm hätte der Eiger 5478 m und der Mont Blanc 6303 m Hülle.
+- **Entscheid offen:** Mit feinem Gelände bleiben Talstarts (Schangnau, Toblach, Filzmoos) in der Startphase meist «nicht beurteilbar» (Klasse b). Grund ist das Fenster ±2 km: Echte Gipfel 1–2 km neben der Bahn zählen mit. Ob das Fenster mit feinem Gelände auf ±1 Zelle (±1 km) schrumpfen darf, entscheidet David.
+
 ## G-18 Strasi darf Wind und Böen bis 70 % senken
 
 - **Heute:** `strasi.js` begrenzt die Faktoren für Bodenwind und Böen auf 0,3–2,5 (`clamp(so/sm,0.3,2.5)`), aus 3 Tagen Stationsdaten.
