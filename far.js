@@ -16,7 +16,7 @@ if(!SET.gas.bittAdded){SET.gas.bittAdded=1;if(!SET.gas.sites.includes('bitterfel
 if(!SET.gas.stgAdded){SET.gas.stgAdded=1;if(!SET.gas.sites.includes('stuttgart'))SET.gas.sites.push('stuttgart')}
 if(!SET.gas.goal)SET.gas.goal='dist';
 const GSITES=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80},{id:'stuttgart',n:'Stuttgart (Cannstatter Wasen)',lat:48.7935,lon:9.2197,elev0:225}];
-const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={robFd:(...a)=>robFd(...a),renderWeit:(...a)=>renderWeit(...a),renderGas:(...a)=>renderGas(...a),tripSum,gasApply,robust,dabsItems,safety,prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},prefetchWeit:async()=>{await weitField();const m=SET.far.mode;if(isReg(m))await fineField(m)},prefetchGas:async()=>{if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
+const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={renderWeit:(...a)=>renderWeit(...a),renderGas:(...a)=>renderGas(...a),tripSum,gasApply,robust,dabsItems,safety,prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},prefetchWeit:async()=>{await weitField();const m=SET.far.mode;if(isReg(m))await fineField(m)},prefetchGas:async()=>{if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
 
 /* ---------- Daten ---------- */
 const FINEW=!(window.claude&&window.claude.use),rngW=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
@@ -27,7 +27,7 @@ async function grid(G,pl,agl,extra,fd,model,label,noCloud){
   const lab=label||(G===GGRID?'Gasballon':G===WGRID?'Weitfahrt':G===CGRID?'Weitfahrt Schweiz':G===RGRID.fr?'Weitfahrt Frankreich':G===RGRID.de?'Weitfahrt Deutschland':'');
   const rows=[];for(let y=0;y<G.lats.length;y+=3){const la=G.lats.slice(y,y+3),pts=[];for(const a of la)for(const b of G.lons)pts.push([a,b]);
     const vars=(agl?B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat():[]).concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa'].concat(noCloud?[]:['cloud_cover_'+p+'hPa'])).flat()).concat(extra||[]);
-    const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'}),0,lab));
+    const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'}),undefined,lab));
     if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig'};for(let k=0;k<la.length;k++)rows.push(S.slice(k*G.lons.length,(k+1)*G.lons.length))}
   return B.buildField(rows,G.lats,G.lons,pl);
 }
@@ -701,9 +701,7 @@ function strasiBlend(X,flds,site,type,extra){const parts=[],mods=(X&&X.mods)||[]
   const sw=parts.reduce((a,q)=>a+q.share,0);parts.forEach(q=>q.share/=sw);const F0=parts[0].F;
   return{blend:parts,elev:site.elev,near:{lat:site.lat,lon:site.lon},bucket:window.Strasi&&window.Strasi.bucket,lats:F0.lats,lons:F0.lons,tv0:Math.min.apply(null,parts.map(q=>q.F.tv0)),tv1:Math.max.apply(null,parts.map(q=>q.F.tv1)),single:false,corrTwice:type==='gas'}}
 /* Strasi-Modell und Modellvergleich: läuft bei jeder Fahrt automatisch mit (Alpen, Weitfahrt, Eco Flight, Gasballon) */
-const ROBP={},SCOL='#c2185b',RFD=[4,8];
-/* Tage ab heute 00 UTC (Feldbeginn, timezone=GMT), die das Modellvergleich-Feld bis Fahrtende + 2 h braucht: 4, sonst 8 wie bisher */
-function robFd(tEnd,now){const d0=Math.floor((now||Date.now())/864e5)*864e5,need=(tEnd+2*36e5-d0)/864e5;return RFD.find(f=>f>=need)||8}
+const ROBP={},SCOL='#c2185b';
 function robust(sel){const r=DET[sel];if(!r)return Promise.resolve();const k=sel+'|'+(r.key||'');if(ROBP[k]&&ROBP[k].r===r){const b=$('#rob-'+sel.slice(1));if(b&&r._rob&&!/robbars/.test(b.innerHTML))b.innerHTML=r._rob;return ROBP[k].p}const p=robust0(sel).catch(e=>{const b=$('#rob-'+sel.slice(1));if(b&&DET[sel]===r)b.innerHTML='<div class="box l1">Strasi-Modell und Modellvergleich nicht berechnet: '+esc(W.errText?W.errText(e):String(e))+' <button data-robust="'+sel+'">Nochmals</button></div>';delete ROBP[k]});ROBP[k]={r,p};return p}
 async function robust0(sel){const r=DET[sel];let box=$('#rob-'+sel.slice(1));if(!r||!box||!r.path)return;
   const gas=r.kind==='gas',G=gas?GGRID:(sel==='#w-detail'?wGrid():WGRID),pl=gas?GPL:WPL,p=r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:(q.ft||0)*FT}));
@@ -711,12 +709,10 @@ async function robust0(sel){const r=DET[sel];let box=$('#rob-'+sel.slice(1));if(
   const say=m=>{const b=$('#rob-'+sel.slice(1));if(b&&DET[sel]===r)b.innerHTML='<div class="note">'+m+'</div>'};
   const sx=W.strasiSite?W.strasiSite({lat:l0.lat,lon:l0.lon,elev:Math.round(B.elev(l0.lat,l0.lon,false)||l0.alt||500)}):Promise.resolve(null);
   /* Datenmenge (Heissluft): replay und strasiBlend rechnen nur mit Wind (windF/blendWind), Wolken werden nicht gelesen → ohne cloud_cover.
-     Zeitraum: nur bis Fahrtende + 2 h, auf 4 oder 8 Tage gerundet (Server-Speicher greift; 2 Tage nicht, weil ein späteres Feld neu geholt werden müsste
-     und das doppeltes Open-Meteo-Gewicht kostet). Innerhalb dieses Zeitraums sind Werte, Interpolation und tv0/tv1-Prüfung identisch mit dem 8-Tage-Feld.
-     Ein bereits geladenes längeres Feld wird weiterverwendet. Gasballon bleibt unverändert (8 Tage, mit Wolken). */
-  const fdN=gas?8:robFd(le.t);
-  for(const[m,n]of RMOD){say('Strasi-Modell: lade '+n+' …');const k0=m+'|'+(gas?'g':G===WGRID_E?'we':'w'),k=gas?k0:(RFD.map(f=>k0+'|'+f).find((x,i)=>RFD[i]>=fdN&&RFLD[x])||k0+'|'+fdN);
-    try{if(!RFLD[k])RFLD[k]=gas?await grid(G,pl,!gas,null,8,m,'Modellvergleich'):await grid(G,pl,true,null,fdN,m,'Modellvergleich',true);flds[m]=RFLD[k];const e=B.replay(RFLD[k],l0.lat,l0.lon,segs,le.t);rows.push({n,e,d:B.distG(l0.lat,l0.lon,e.lat,e.lon),off:B.distG(le.lat,le.lon,e.lat,e.lon),out:e.out})}
+     Zeitraum bleibt 8 Tage: ein kürzeres Feld müsste für eine spätere Fahrt (anderer Tag/Reiter, gleicher Schlüssel) neu geholt werden – das kostete
+     ein zweites Mal das volle Open-Meteo-Gewicht (Test t_page: Alpen 22 → 31 Abrufe). Gasballon bleibt unverändert (mit Wolken). */
+  for(const[m,n]of RMOD){say('Strasi-Modell: lade '+n+' …');const k=m+'|'+(gas?'g':G===WGRID_E?'we':'w');
+    try{if(!RFLD[k])RFLD[k]=gas?await grid(G,pl,!gas,null,8,m,'Modellvergleich'):await grid(G,pl,true,null,8,m,'Modellvergleich',true);flds[m]=RFLD[k];const e=B.replay(RFLD[k],l0.lat,l0.lon,segs,le.t);rows.push({n,e,d:B.distG(l0.lat,l0.lon,e.lat,e.lon),off:B.distG(le.lat,le.lon,e.lat,e.lon),out:e.out})}
     catch(err){rows.push({n,err:W.errText(err)})}}
   const COL=['#e67e22','#8e44ad','#2e8b57'],PC='#008bd2';rows.forEach((x,k)=>x.col=COL[k%3]);
   /* Strasi: gleicher Steuerplan im gewichteten Mischfeld */
