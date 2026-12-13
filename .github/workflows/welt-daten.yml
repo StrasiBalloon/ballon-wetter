@@ -29,9 +29,14 @@ jobs:
             echo "$LAENDER" | grep -Eq '^[A-Za-z]{2}([ ,][A-Za-z]{2})*$' || { echo "Länderliste ungültig"; exit 1; }
             node tools/luftraum-welt.js $(echo "$LAENDER" | tr ',' ' ')
           else node tools/luftraum-welt.js --datei .github/welt-daten.txt; fi
+      - name: Gebirge (E5)
+        if: ${{ github.event_name == 'push' }}
+        env:
+          OM_KEY: ${{ secrets.OM_KEY }}
+        run: if grep -q '^gebirge:' .github/welt-daten.txt; then node tools/gebirge.js --datei .github/welt-daten.txt; else echo "keine Gebirge in der Liste"; fi
       - name: Speichern
         run: |
           git config user.name "Welt-Daten-Bot"
           git config user.email "actions@users.noreply.github.com"
-          git add luftraum
+          git add luftraum gebirge 2>/dev/null || git add luftraum
           git diff --cached --quiet || (git commit -m "Welt-Daten $(date +%F)" && git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME})
