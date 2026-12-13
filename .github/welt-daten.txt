@@ -1,4 +1,4 @@
-# Welt-Daten (Workflow «Welt-Daten», läuft bei jeder Änderung dieser Datei auf dev)
+# Welt-Daten (Workflow «Welt-Daten», läuft bei jeder Änderung dieser Datei auf dev) – Stand 13.12.2026
 # luftraum: Länder, für die openAIP-Lufträume geladen werden (ISO-2)
 # grenzen:  zusätzliche Länder nur für die Zuordnung Ort → Land (ohne Luftraum → App meldet «Keine Luftraumdaten für …»)
 luftraum: CH LI DE FR IT AT SI ES AD PL SK CZ HU RO UA NO SE FI

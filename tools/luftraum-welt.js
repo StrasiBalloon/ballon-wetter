@@ -17,7 +17,7 @@ const stand = new Date().toISOString().slice(0, 10);
 async function get(u, txt) { for (let k = 0; k < 3; k++) { try { const r = await fetch(u, UA); if (r.status === 404) return null; if (r.ok) return txt ? r.text() : r.json() } catch (e) {} await new Promise(r => setTimeout(r, 4000 * (k + 1))) } throw new Error('nicht erreichbar: ' + u) }
 function dp(P, eps) { if (P.length < 4) return P; const keep = new Uint8Array(P.length); keep[0] = keep[P.length - 1] = 1; const st = [[0, P.length - 1]];
   while (st.length) { const [a, b] = st.pop(); let m = -1, md = 0; const [x1, y1] = P[a], [x2, y2] = P[b], dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy) || 1e-12;
-    for (let i = a + 1; i < b; i++) { const d = Math.abs(dy * P[i][0] - dx * P[i][1] + x2 * y1 - y2 * x1) / L; if (d > md) { md = d; m = i } }
+    for (let i = a + 1; i < b; i++) { const d = Math.hypot(dx, dy) < 1e-9 ? Math.hypot(P[i][0] - x1, P[i][1] - y1) : Math.abs(dy * P[i][0] - dx * P[i][1] + x2 * y1 - y2 * x1) / L; if (d > md) { md = d; m = i } }
     if (md > eps && m > 0) { keep[m] = 1; st.push([a, m], [m, b]) } }
   return P.filter((_, i) => keep[i]) }
 const r3 = v => Math.round(v * 1000) / 1000;
@@ -29,10 +29,11 @@ function enc(zones) { return zones.map(z => { const o = Object.assign({}, z), p 
   const gi = argv.indexOf('--grenzen'); if (gi >= 0) { extra = argv[gi + 1].split(','); argv.splice(gi, 2) }
   const want = argv.map(x => x.toUpperCase()), keep = want.length ? new Set(want.concat(extra.map(x => x.toUpperCase()))) : null;
   const ne = await get(NE), C = [];
-  for (const f of ne.features) { const pr = f.properties, cc = [pr.ISO_A2_EH, pr.ISO_A2].find(v => /^[A-Z]{2}$/.test(v || '')); if (!cc) continue;
+  for (const f of ne.features) { const pr = {}; for (const k in f.properties || {}) pr[k.toUpperCase()] = f.properties[k]; const cc = [pr.ISO_A2_EH, pr.ISO_A2, pr.WB_A2].map(v => String(v || '').toUpperCase()).find(v => /^[A-Z]{2}$/.test(v)); if (!cc) continue;
     const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
     const p = []; for (const poly of polys) for (const ring of poly) { const s = dp(ring, 0.01).map(q => [r3(q[0]), r3(q[1])]); if (s.length >= 4) p.push(s) }
     if (p.length && (!keep || keep.has(cc))) C.push({ cc, n: pr.NAME_DE || pr.NAME || cc, p }) }
+  console.log('Natural Earth: ' + ne.features.length + ' Flächen, ' + C.length + ' übernommen' + (ne.features[0] ? ' (Felder z. B. ' + Object.keys(ne.features[0].properties || {}).slice(0, 8).join(',') + ')' : ''));
   if (C.length < (keep ? Math.min(keep.size, 10) : 150)) throw new Error('Natural Earth: nur ' + C.length + ' Länder – abgebrochen');
   fs.writeFileSync(path.join(OUT, 'laender.json'), JSON.stringify({ stand, quelle: 'Natural Earth 1:50m Admin 0 (gemeinfrei), vereinfacht 0,01°', c: C }));
   const list = want.length ? want : [...new Set(C.map(c => c.cc))].sort();
