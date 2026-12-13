@@ -689,7 +689,7 @@ function startPhase(S,n,a,lat,lon,dt,mode){
   const pt=f=>[n.lat+(lat-n.lat)*f,n.lon+(lon-n.lon)*f];
   const fail=(h,f,T)=>{const q=pt(f),d=dL(q[0],q[1]),tt=Math.max(1,tAt(f)),rate=(h-S.alt0)/tt;if(!S.fail||rate>S.fail.rate)S.fail={h,d,rate,T:T==null?h:T};return false};
   /* nahe am Start: Bodenfreiheit gegenüber dem Modellgelände (relativ zum Modellgelände am Start), alle halbe Rasterweite */
-  const near=segSamples(n.lat,n.lon,lat,lon).concat([[n.lat,n.lon,0],[lat,lon,1]]);
+  const dn=dL(n.lat,n.lon),de=dL(lat,lon),near=Math.min(dn,de)>START_R0+dist(n.lat,n.lon,lat,lon)?[]:segSamples(n.lat,n.lon,lat,lon).concat([[n.lat,n.lon,0],[lat,lon,1]]);
   for(const q of near){if(dL(q[0],q[1])>START_R0)continue;const g=elev(q[0],q[1],false);if(g!=null&&altAt(q[2])-S.elev<g-S.gS)return fail(S.elev+g-S.gS,q[2])}
   const piece=(T,f0,f1)=>{const p0=pt(f0),p1=pt(f1),d0=dL(p0[0],p0[1]),d1=dL(p1[0],p1[1]);if(Math.max(d0,d1)<=START_R0)return true;
     let fa=f0,fb=f1;if(d0<START_R0)fa=f0+(f1-f0)*clamp((START_R0-d0)/((d1-d0)||1),0,1);else if(d1<START_R0)fb=f0+(f1-f0)*clamp((d0-START_R0)/((d0-d1)||1),0,1);

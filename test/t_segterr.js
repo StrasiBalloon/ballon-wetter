@@ -31,4 +31,12 @@ const lowest=(pts,tFrom)=>{let m=1e9,at=null;for(let i=1;i<pts.length;i++){const
 /* 4 Eco: Grat 1800 m, Westwind 60 km/h */
 {dem(8.165,8.195,1800);const r=E.ecoSim(field(60),{lat:46.8,lon:7.70,elev:500,t0,tLand:t0+8*36e5,maxAlt:2100,clr:150,kmh:15,sunBuf:null,fuelL:640,resL:64,m0:750,V:3680,K:40,lam:0.4,launchKg:6});
  const L=r.ok?lowest(r.path.slice(1),t0):{m:1e9};ok(!r.ok||L.m>=150,'Eco: Grat zwischen zwei Rechenpunkten wird erkannt (ok='+r.ok+', tiefster Abstand '+Math.round(L.m)+' m bei lon '+L.at+')')}
+/* G-R-03: strenge Schranke – 4000 zufällige Abschnitte im echten Modellgelände (dem.json), dicht alle 50 m gegen terrMax + clr nachgerechnet */
+{B.DEM.grids=JSON.parse(fs.readFileSync(R+'/dem.json','utf8')).grids;B.DEM.ver++;let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;let miss=0,missOld=0,tot=0;
+ const terr=(a,b)=>B.terrMax(a,b);
+ for(let i=0;i<4000;i++){const la=45.3+rnd()*2,lo=6.9+rnd()*2.8,L=1+rnd()*15,b=rnd()*6.283,la1=la+L/111*Math.cos(b),lo1=lo+L/111/Math.cos(la*Math.PI/180)*Math.sin(b),n0={lat:la,lon:lo,alt:1500+rnd()*3000},a=1500+rnd()*3000;
+  const k=Math.ceil(L/0.05);let truth=true;for(let j=0;j<=k;j++){const f=j/k,T=terr(la+(la1-la)*f,lo+(lo1-lo)*f);if(T!=null&&Math.min(a,n0.alt+(a-n0.alt)*f)<T+300){truth=false;break}}
+  const nw=FAR.segTerrOk?FAR.segTerrOk(n0,a,la1,lo1,300,terr):true,old=!B.segSamples(la,lo,la1,lo1,1).concat([[la1,lo1,1]]).some(s=>Math.min(a,n0.alt+(a-n0.alt)*s[2])<terr(s[0],s[1])+300);
+  tot++;if(nw&&!truth)miss++;if(old&&!truth)missOld++}
+ ok(typeof FAR.segTerrOk==='function'&&miss===0,'G-R-03 Weit/Nacht/Regionen: kein Abschnitt als frei gewertet, der die Hülle + Abstand schneidet ('+miss+' von '+tot+'; frühere Stichprobe je Rasterweite: '+missOld+')')}
 console.log(bad?bad+' von '+n+' Zwischenpunkt-Tests fehlgeschlagen':'alle '+n+' Zwischenpunkt-Tests bestanden');process.exit(bad?1:0);
