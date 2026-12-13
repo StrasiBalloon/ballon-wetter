@@ -79,5 +79,7 @@ function stepGo(b){const sec=b.closest('section')||document;const el=stepTarget(
   const f=el.matches&&el.matches('button,a,input,select,summary')?el:el.querySelector&&el.querySelector('button,a,input,select,summary');if(!el.hasAttribute('tabindex')&&!f)el.setAttribute('tabindex','-1');setTimeout(()=>{try{(f||el).focus({preventScroll:true})}catch(e){}},350);
   const ol=b.closest('.psteps');if(ol)ol.querySelectorAll('li').forEach(li=>li.classList.toggle('on',li.contains(b)))}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('.pstep');if(b){e.preventDefault();stepGo(b)}});
-window.BWSTEP={stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',ecoMix,WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
+/* A-01: nur die Ballon-/Ladungs-Kästen neu zeichnen (z. B. wenn die Flotte aus dem Konto erst nach dem ersten Zeichnen feststeht) – Ergebnisse und offene Ansichten bleiben unberührt */
+function refresh(){document.querySelectorAll('[data-lskind]').forEach(el=>{const k=el.dataset.lskind;try{el.innerHTML=k==='gas'?gas():hot(k)}catch(e){}})}
+window.BWSTEP={refresh,stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',ecoMix,WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
 })();
