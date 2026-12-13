@@ -17,5 +17,5 @@ export async function onRequestPost(ctx) {
   const no = await adminOnly(ctx); if (no) return no; const { request, env } = ctx;
   const b = await body(request), id = String(b.bug || '').replace(/[^a-f0-9]/g, ''), r = id ? await DB(env).get('bug:' + id, { type: 'json' }) : null; if (!r) return J({ error: true, reason: 'Bericht nicht gefunden' }, 404);
   if (b.del) { await DB(env).delete('bug:' + id); return J({ ok: true }) }
-  r.done = !!b.done; await DB(env).put('bug:' + id, JSON.stringify(r), { expirationTtl: 365 * 86400 }); return J({ ok: true });
+  r.done = !!b.done; await DB(env).put('bug:' + id, JSON.stringify(r), { expirationTtl: 365 * 86400, metadata: { e: r.email } }); return J({ ok: true });
 }

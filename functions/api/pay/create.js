@@ -12,7 +12,7 @@ export async function onRequestPost({ request, env }) {
       body: JSON.stringify({ intent: 'CAPTURE', purchase_units: [{ amount: { currency_code: cur, value: amt }, description: 'Balloon Manager ' + PLANS[plan].name + ' – ' + DAYS_OF[per] + ' Tage' + (P.intro ? ' (Willkommensrabatt erstes Jahr)' : ''), custom_id: s.email, invoice_id: 'BM-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7) }],
         payment_source: { paypal: { experience_context: { brand_name: 'Balloon Manager', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW' } } } }) });
     const j = await r.json(); if (!j.id) return J({ error: true, reason: 'PayPal: ' + (j.message || j.name || 'Bestellung nicht angelegt') }, 502);
-    await DB(env).put('ord:' + j.id, JSON.stringify({ tok: j.id, email: s.email, plan, per, cur, amt: +amt, full: P.full, intro: P.intro, t: Date.now(), via: 'api', verzicht: Date.now() }), { expirationTtl: 86400 });
+    await DB(env).put('ord:' + j.id, JSON.stringify({ tok: j.id, email: s.email, plan, per, cur, amt: +amt, full: P.full, intro: P.intro, t: Date.now(), via: 'api', verzicht: Date.now() }), { expirationTtl: 86400, metadata: { e: s.email } });
     return J({ id: j.id });
   } catch (e) { return J({ error: true, reason: String(e.message || e) }, 500) }
 }

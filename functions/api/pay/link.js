@@ -14,11 +14,11 @@ export async function onRequestPost({ request, env }) {
   if (b.via === 'twint') { /* Twint: nur CHF; der Käufer überweist an die hinterlegte Nummer mit dem Bestell-Code als Mitteilung, der Admin schaltet nach Eingang frei */
     const pc = (await DB(env).get('cfg:pay', { type: 'json' })) || {}; if (!pc.twint) return J({ error: true, reason: 'Twint ist noch nicht eingerichtet' }, 400);
     const code = 'BM-' + tok.slice(0, 8).toUpperCase();
-    await DB(env).put('ord:' + tok, JSON.stringify({ tok, code, email: s.email, plan, per, cur: 'CHF', amt, full: P.full, intro: P.intro, t: Date.now(), via: 'twint', verzicht: Date.now() }), { expirationTtl: 14 * 86400 });
+    await DB(env).put('ord:' + tok, JSON.stringify({ tok, code, email: s.email, plan, per, cur: 'CHF', amt, full: P.full, intro: P.intro, t: Date.now(), via: 'twint', verzicht: Date.now() }), { expirationTtl: 14 * 86400, metadata: { e: s.email } });
     await notify(env, 'Bestellung ausgelöst (Twint)', [s.email, PLANS[plan].name + ' · ' + DAYS_OF[per] + ' Tage · ' + amt + ' CHF' + (P.intro ? ' (Willkommensrabatt erstes Jahr, voll ' + P.full + ')' : ''), 'Code in der Twint-Mitteilung: ' + code, 'Nach Zahlungseingang in der Verwaltung freischalten.']);
     return J({ twint: pc.twint, twintName: pc.twintName || '', amt, full: P.full, intro: P.intro, cur: 'CHF', code, tok });
   }
-  await DB(env).put('ord:' + tok, JSON.stringify({ tok, email: s.email, plan, per, cur, amt, full: P.full, intro: P.intro, t: Date.now(), via: 'link', verzicht: Date.now() }), { expirationTtl: 14 * 86400 });
+  await DB(env).put('ord:' + tok, JSON.stringify({ tok, email: s.email, plan, per, cur, amt, full: P.full, intro: P.intro, t: Date.now(), via: 'link', verzicht: Date.now() }), { expirationTtl: 14 * 86400, metadata: { e: s.email } });
   await notify(env, 'Bestellung ausgelöst (PayPal)', [s.email, PLANS[plan].name + ' · ' + DAYS_OF[per] + ' Tage · ' + amt + ' ' + cur + (P.intro ? ' (Willkommensrabatt erstes Jahr, voll ' + P.full + ')' : ''), 'Bestell-Code: ' + tok, 'Der Käufer ist jetzt bei PayPal. Bestätigt PayPal die Zahlung, wird automatisch freigeschaltet – sonst in der Verwaltung.']);
   const q = new URLSearchParams({ cmd: '_xclick', business: payEmail(env), item_name: 'Balloon Manager ' + PLANS[plan].name + ' – ' + DAYS_OF[per] + ' Tage' + (P.intro ? ' (Willkommensrabatt)' : ''), amount: amt.toFixed(2), currency_code: cur, custom: tok, no_shipping: '1', no_note: '1', notify_url: origin + '/api/pay/ipn', return: origin + '/abo.html?bezahlt=1', cancel_return: origin + '/abo.html' });
   return J({ url: 'https://www.paypal.com/cgi-bin/webscr?' + q.toString(), tok, amt, full: P.full, intro: P.intro });
