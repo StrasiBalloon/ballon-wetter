@@ -54,9 +54,9 @@ function box(key){const P=W.PK&&W.PK[key],C=P&&P.cur(),map=P&&P.map&&P.map(),pic
     '<button type="button" data-pk="pick|'+key+'"'+(pick?' class="pri"':'')+'>'+(pick?'jetzt auf die Karte tippen …':'auf der Karte wählen')+'</button></div>'+
     '<div id="sb-r-'+key+'" class="sbres"></div>'+
     (m?'<div class="row" style="margin:4px 0"><button class="pri" data-pk="mark|'+key+'">Kartenpunkt '+m.lat.toFixed(4)+', '+m.lon.toFixed(4)+' übernehmen</button></div>':'')+
-    '<div class="sbfav">'+favs().slice(0,24).map(x=>'<button type="button" class="chip sbc" data-sbfav="'+key+'|'+x.i+'">'+(x.f.fav?'★ ':'')+esc(String(x.f.n||'').split(' (')[0])+'</button>').join('')+
+    '<div class="sbfav">'+(key==='reg'?[]:favs().slice(0,24)).map(x=>'<button type="button" class="chip sbc" data-sbfav="'+key+'|'+x.i+'">'+(x.f.fav?'★ ':'')+esc(String(x.f.n||'').split(' (')[0])+'</button>').join('')+
       recent(C).map(x=>'<button type="button" class="chip sbc" title="zuletzt gewählt (in allen Reitern)" data-sbrec="'+key+'|'+x.i+'">⟲ '+esc(x.f.n)+'</button>').join('')+
-      ' <a class="note" href="profil.html#startplaetze">im Profil bearbeiten</a></div>'+
+      (key==='reg'?'':' <a class="note" href="profil.html#startplaetze">im Profil bearbeiten</a>')+'</div>'+
     (C?'<div class="note sbact">Aktiv: <b>'+esc(C.n)+'</b> · '+(+C.lat).toFixed(4)+'°, '+(+C.lon).toFixed(4)+'°'+(C.elev!=null?' · '+Math.round(C.elev)+' m':'')+' <button type="button" data-sbstar="'+key+'">zu meinen Startplätzen</button> <button type="button" data-pk="del|'+key+'">entfernen</button></div>':
       '<div class="note">Ort, Flugplatz (ICAO), Dezimal 47.019, 7.656 · 47°01′08″N 7°39′22″E · LV95 2\'614\'500 / 1\'208\'300 · UTM 32T 412345 5208765</div>')+'</div>'}
 function show(key,html){const el=$('#sb-r-'+key);if(el)el.innerHTML=html}
