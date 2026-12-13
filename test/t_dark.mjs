@@ -42,7 +42,7 @@ await p.goto(H + '/__login?u=thomas'); await p.waitForTimeout(9000);
 await p.evaluate(() => { const b = document.querySelector('#ein-ask [data-einx="later"]'); if (b) b.click() });
 /* Startplatz (öffentlicher Ort) per Import, damit Region mit Fenster, Trajektorien und Schichten-Baustein geprüft wird */
 await p.goto(H + '/profil.html#startplaetze'); await p.waitForTimeout(1200);
-await p.setInputFiles('#ps-imp', { name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('name;lat;lon;elev_m\nTestwiese;46.9585;7.4650;560\n') }); await p.waitForTimeout(1200);
+await p.setInputFiles('#ps-imp', { name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('name;lat;lon;elev_m;gruppe;favorit;berg\nTestwiese;46.9585;7.4650;560;;0;0\nTestberg;46.7000;7.9000;1900;;0;1\n') }); await p.waitForTimeout(1200);
 await p.goto(H + '/#region'); for (let i = 0; i < 240 && !(await p.evaluate(() => { const c = window.BW && window.BW.trajCtx && window.BW.trajCtx(); return !!(c && c.avail.length && document.querySelector('#r-lay svg')) })); i++) await p.waitForTimeout(500);
 ok(!!(await p.$('#r-lay svg')), 'Region mit Schichten-Baustein geladen');
 ok(await p.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), 'dunkles Design aktiv');
