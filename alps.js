@@ -179,7 +179,7 @@ function altChart(r){
   s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(P.ceil)+'" y2="'+Y(P.ceil)+'" stroke="var(--no)" stroke-dasharray="6 4"/><text x="'+(Wd-12)+'" y="'+(Y(P.ceil)-3)+'" font-size="10" text-anchor="end" fill="var(--no)">Limit '+P.ceil+' m</text>';
   for(let i=1;i<p.length;i++)s+='<line x1="'+X(p[i-1].t).toFixed(1)+'" y1="'+Y(p[i-1].alt).toFixed(1)+'" x2="'+X(p[i].t).toFixed(1)+'" y2="'+Y(p[i].alt).toFixed(1)+'" stroke="'+altColor(p[i].alt)+'" stroke-width="3.2" stroke-linecap="round"/>';
   if(r.alt&&r.alt.path){const tE=p[p.length-1].t,q=r.alt.path.filter(n=>n.t<=tE+1);if(q.length>1)s+='<path d="'+q.map((n,i)=>(i?'L':'M')+X(n.t).toFixed(1)+','+Y(n.alt).toFixed(1)).join(' ')+'" fill="none" stroke="'+ALTC+'" stroke-width="2" stroke-dasharray="6 5"/>'}
-  return s+'</svg><div class="note">Braun = Gelände, grau = Wolken, rot/gelb = Lufträume.'+(r.alt?' Violett gestrichelt = Alternative mit max. '+r.alt.ceil+' m.':'')+'</div>';
+  return s+'</svg>'+(window.IB?IB('Braun = Gelände, grau = Wolken, rot/gelb = Lufträume.'+(r.alt?' Violett gestrichelt = Alternative mit max. '+r.alt.ceil+' m.':'')):'<div class="note">Braun = Gelände, grau = Wolken, rot/gelb = Lufträume.'+(r.alt?' Violett gestrichelt = Alternative mit max. '+r.alt.ceil+' m.':'')+'</div>');
 }
 
 function render(){
@@ -205,7 +205,7 @@ function render(){
       (isB||!okL[0]?'':'<br>Bestes Fenster: Start '+esc(bB.site.n)+' '+fDH(bB.t0)+' – in der Liste antippen')+'<br>'+RES.filter(x=>x.ok&&x.lv===0).length+' grün, '+RES.filter(x=>x.ok&&x.lv===1).length+' gelb, '+RES.filter(x=>!(x.ok&&x.lv<2)).length+' rot · '+RES.length+' Starts, '+nOk+' erreichen Italien.</div></div>';}
     h+=window.BWF.top10({all:RES,title:'Alpenüberquerungen',rankTxt:'bestes Wetter, dann weiteste Strecke',rows:okL,valid:okV,attr:x=>'data-i="'+x.i+'"',
       cols:[['',x=>lamp(x.lv)],['Startort',x=>esc(x.site.n)],['Start',x=>fDH(x.t0)],['Wetter am Start',x=>x.sv?lamp(x.sv.lv,0,x.sv.nd)+' <span class="note">'+rN(x.sv.wind)+'/'+rN(x.sv.gust)+' km/h</span>':'–'],['Landung',x=>fHM(x.end.t)+' <span class="note">(SU '+fHM(x.sunSet)+')</span>'],['Landeort',x=>esc(nearPlace(x.end.lat,x.end.lon))+' <span class="note">'+Math.round(B.elev(x.end.lat,x.end.lon,false)||0)+' m</span>'],['Nebel / Wind dort',x=>x.wx?'<span class="chip l'+x.wx.fog.lv+'">'+esc(x.wx.fog.short)+'</span> '+Math.round(x.wx.wind)+' km/h':'–'],['Dauer',x=>hm(x.dur)],['Strecke',x=>'<b>'+Math.round(x.dflown)+' km</b>'],['max. Höhe',x=>Math.round(x.maxAlt)+' m'],['Lufträume',x=>x.warns.length?esc(x.warns.length+'× '+x.warns[0]+(x.warns.length>1?' …':'')):'–']],
-      note:lamp(0)+' Go · '+lamp(1)+' mit Einschränkungen (z. B. Freigabezone, knapper Nebel, Wind am Start). Nebel = schlechtester Wert von 1 h vor bis 1 h nach der Landung am nächstgelegenen Abfragepunkt.'});
+      note:lamp(0)+' Go · '+lamp(1)+' mit Einschränkungen (z. B. Freigabezone, knapper Nebel, Wind am Start). Nebel: schlechtester Wert von 1 h vor bis 1 h nach der Landung am nächsten Abfragepunkt.'});
     }
   }
   if(r){
