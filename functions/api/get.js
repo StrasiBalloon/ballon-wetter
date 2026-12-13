@@ -24,7 +24,7 @@ async function sha(s) {
 }
 
 import { whoOf, isAdmin, enabled, sha as shaH } from '../../lib/auth.js';
-import { pathOk, ovpBuild } from '../../lib/getlist.js';
+import { pathOk, ovpBuild, omWeight } from '../../lib/getlist.js';
 /* Abrufzähler je Konto im Speicher der Instanz (wird gebündelt ins KV geschrieben, siehe unten) */
 const RLM = new Map(), INFLIGHT = new Map(); export const _rlReset = () => { RLM.clear(); INFLIGHT.clear() };
 /* Frist (ttl), sofort-ausliefern-und-neu-holen bis (swr), Notfall-Obergrenze bei Ausfall/Kontingent (sos) und Aufbewahrung (keep), alles in Sekunden.
@@ -145,20 +145,22 @@ export async function onRequest(ctx) {
      LIMIT_CALLS = Abrufe je 10 min (Standard 400), LIMIT_DAY = Abrufe je Tag (Standard 4000); 0 schaltet die jeweilige Grenze aus. Admin ohne Grenze.
      Gezählt wird im Speicher der Instanz und gebündelt (alle 10 Abrufe) ins KV geschrieben – schont das Schreibkontingent (KV_WEATHER=off).
      KV kennt keine atomaren Zähler: je Instanz und bei gleichzeitigen Anfragen gehen ein paar Abrufe mehr durch – die Grössenordnung der Grenze bleibt gewahrt. */
+  /* Dazu nach Open-Meteo-Gewicht (omWeight, gleiche Formel wie im Browser): LIMIT_W10 je 10 min (Standard 20 000), LIMIT_WDAY je Tag (Standard 50 000).
+     Bei leerem Speicher kostet eine Alpen-Sitzung ≈ 8 500, ein Planungstag Region ≈ 3 000–7 300, Alpen + Weit + Eco nacheinander ≈ 18 600 – das passt. */
   if (!admin && env.CACHE) {
-    const lim = (v, d) => v == null || v === '' ? d : Math.max(0, +v || 0), L10 = lim(env.LIMIT_CALLS, 400), LD = lim(env.LIMIT_DAY, 4000);
-    if (L10 || LD) {
+    const lim = (v, d) => v == null || v === '' ? d : Math.max(0, +v || 0), L10 = lim(env.LIMIT_CALLS, 400), LD = lim(env.LIMIT_DAY, 4000), W10 = lim(env.LIMIT_W10, 20000), WD = lim(env.LIMIT_WDAY, 50000), wt = omWeight(t);
+    if (L10 || LD || W10 || WD) {
       const now = Date.now(), w = Math.floor(now / 600000), day = new Date(now).toISOString().slice(0, 10), ck2 = 'rlc:' + who;
-      let c = (await env.CACHE.get(ck2, { type: 'json' }).catch(() => null)) || {}; if (c.w !== w) { c.w = w; c.n = 0 } if (c.d !== day) { c.d = day; c.dn = 0 }
-      let m = RLM.get(who); if (!m || m.d !== day) m = { w, d: day, n: 0, dn: 0 }; if (m.w !== w) { m.w = w; m.n = 0 } RLM.set(who, m); if (RLM.size > 5000) RLM.clear();
-      const n10 = c.n + m.n, nd = c.dn + m.dn;
-      if ((L10 && n10 >= L10) || (LD && nd >= LD)) {
-        const hit10 = L10 && n10 >= L10, wait = hit10 ? Math.max(30, Math.ceil(((w + 1) * 600000 - now) / 1000)) : Math.ceil((Date.parse(day + 'T00:00:00Z') + 864e5 - now) / 1000);
+      let c = (await env.CACHE.get(ck2, { type: 'json' }).catch(() => null)) || {}; if (c.w !== w) { c.w = w; c.n = 0; c.wn = 0 } if (c.d !== day) { c.d = day; c.dn = 0; c.wd = 0 }
+      let m = RLM.get(who); if (!m || m.d !== day) m = { w, d: day, n: 0, dn: 0, wn: 0, wd: 0 }; if (m.w !== w) { m.w = w; m.n = 0; m.wn = 0 } RLM.set(who, m); if (RLM.size > 5000) RLM.clear();
+      const n10 = c.n + m.n, nd = c.dn + m.dn, w10 = (c.wn || 0) + m.wn, wdd = (c.wd || 0) + m.wd;
+      if ((L10 && n10 >= L10) || (LD && nd >= LD) || (wt && W10 && w10 >= W10) || (wt && WD && wdd >= WD)) {
+        const hit10 = (L10 && n10 >= L10) || (wt && W10 && w10 >= W10 && !(WD && wdd >= WD) && !(LD && nd >= LD)), wait = hit10 ? Math.max(30, Math.ceil(((w + 1) * 600000 - now) / 1000)) : Math.ceil((Date.parse(day + 'T00:00:00Z') + 864e5 - now) / 1000);
         if (old) return staleR(old, 'limit');
         return J({ error: true, code: 'limit', max: hit10 ? L10 : LD, wait, reason: 'Abrufgrenze für dieses Konto erreicht – bitte später nochmals' }, 429);
       }
-      m.n++; m.dn++;
-      if (m.n + m.dn >= 20 || m.n >= 10) { c.n += m.n; c.dn += m.dn; m.n = 0; m.dn = 0; waitUntil(env.CACHE.put(ck2, JSON.stringify(c), { expirationTtl: 2 * 86400 }).catch(() => {})) }
+      m.n++; m.dn++; m.wn += wt; m.wd += wt;
+      if (m.n >= 10 || m.wn >= 1000) { c.n += m.n; c.dn += m.dn; c.wn = (c.wn || 0) + m.wn; c.wd = (c.wd || 0) + m.wd; m.n = 0; m.dn = 0; m.wn = 0; m.wd = 0; waitUntil(env.CACHE.put(ck2, JSON.stringify(c), { expirationTtl: 2 * 86400 }).catch(() => {})) }
     }
   }
 

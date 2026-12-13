@@ -15,7 +15,7 @@ Heute schützt Cloudflare Access die Hauptseite. Der Türsteher (`functions/_mid
   - KV-Bindung `CACHE`
   - `ACCESS_AUD` = «Application Audience (AUD) Tag» der Access-Anwendung für www (Zero Trust → Access → Applications → Anwendung → Overview). Ist die Variable gesetzt, zählt nur ein Access-Nachweis genau dieser Anwendung (empfohlen; ohne sie gilt jeder gültige Nachweis des eigenen Access-Teams).
   - `ACCESS_TEAM` nur setzen, falls die Team-Domain nicht `square-surf-3457.cloudflareaccess.com` ist.
-  - Abrufgrenzen für `/api/get` (optional): `LIMIT_CALLS` (Anbieter-Abrufe je Konto und 10 min, Standard 400), `LIMIT_DAY` (je Tag, Standard 4000); 0 schaltet aus. Admin ohne Grenze.
+  - Abrufgrenzen für `/api/get` (optional): `LIMIT_CALLS` (Anbieter-Abrufe je Konto und 10 min, Standard 400), `LIMIT_DAY` (je Tag, Standard 4000), dazu nach Open-Meteo-Gewicht `LIMIT_W10` (je 10 min, Standard 20 000) und `LIMIT_WDAY` (je Tag, Standard 50 000); 0 schaltet die jeweilige Grenze aus. Admin ohne Grenze. Treffer aus dem Speicher zählen nie.
 - **Betreiber-Konto:** einmal auf dev registrieren und prüfen, dass es Admin ist. Auf www wird das Admin-Konto über den geprüften Access-Nachweis angelegt: am Tag X **zuerst** `AUTH=on` setzen, solange Access noch die ganze Seite schützt, dann auf www registrieren (die Registrierung mit der Admin-Adresse gelingt nur mit gültigem Access-Nachweis dieser Adresse), erst danach Access einschränken. Teilen dev und www dasselbe KV, besteht das Konto schon.
 - **Inhalte prüfen:** Impressum (Postadresse ergänzen, falls nötig) und Datenschutzseite.
 - **Mails testen:** Registrierung, Bestätigung, Passwort vergessen und Zahlungsaufforderung je einmal auf dev durchspielen.
