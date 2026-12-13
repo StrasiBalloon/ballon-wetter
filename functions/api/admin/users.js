@@ -1,5 +1,5 @@
 import { pidxPut } from '../../../lib/track.js';
-import { sha, J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv, DAYS_OF, adminOnly, whoOf, credit } from '../../../lib/auth.js';
+import { sha, J, DB, norm, getUser, putUser, hashPw, body, planOf, PLANS, pwOk, grant, wipeUser, isAdmin, trackOf, trackUsers, logEv, DAYS_OF, adminOnly, whoOf, credit, resetStd } from '../../../lib/auth.js';
 /* Nur Admin (prüft jede Funktion selbst, zusätzlich der Türsteher). Hinweis Skalierung: die Kontenliste lädt bewusst alle Konten (nur Admin, selten) – bei vielen Tausend Konten wird sie langsam.
     Konten mit Tarif, offene Bestellungen (Zahlung an die PayPal-Adresse), offene Passwort-Anfragen;
    Tarif von Hand setzen (auch: Bestellung nach Zahlungseingang freischalten), Passwort setzen */
@@ -23,7 +23,7 @@ export async function onRequestPost(ctx) {
   const u = await getUser(env, norm(b.email)); if (!u) return J({ error: true, reason: 'Nutzer nicht gefunden' }, 404);
   if (b.plan) {
     if (!PLANS[b.plan]) return J({ error: true, reason: 'Tarif unbekannt' }, 400);
-    if (b.plan === 'std') { u.plan = 'std'; u.until = 0; u.trial = false } else grant(u, b.plan, Math.min(3660, Math.max(1, +b.days || 365)), { id: 'manuell' });
+    if (b.plan === 'std') resetStd(u); else grant(u, b.plan, Math.min(3660, Math.max(1, +b.days || 365)), { id: 'manuell' });
   }
   /* Konto ganz löschen (Testkonten aufräumen, Wunsch eines Nutzers) – nie das Admin-Konto */
   if (b.purge) { if (isAdmin(env, u.email)) return J({ error: true, reason: 'Das Admin-Konto kann nicht gelöscht werden' }, 400); await wipeUser(env, u.email); return J({ ok: true, purged: true }) }
