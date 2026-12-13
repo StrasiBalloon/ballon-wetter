@@ -489,6 +489,9 @@ function wxSvg(r,wx){const P=wx.filter(Boolean);if(P.length<2)return'';const Wd=
   s+='<text x="'+(L-5)+'" y="'+(yC+hC-4)+'" font-size="10.5" text-anchor="end" fill="var(--mut)">Wolken</text><text x="'+(L-5)+'" y="'+(yC+2*hC-4)+'" font-size="10.5" text-anchor="end" fill="var(--mut)">Gewitter</text>';
   const dur=(t1-t0)/36e5,st=(dur>30?6:dur>12?3:dur>5?1:0.5)*36e5;for(let t=Math.ceil(t0/st)*st;t<=t1;t+=st)s+='<line x1="'+X(t)+'" x2="'+X(t)+'" y1="'+y0+'" y2="'+(yC+2*hC)+'" stroke="var(--line)" stroke-width=".5"/><text x="'+X(t)+'" y="'+(Hh-8)+'" font-size="10.5" text-anchor="middle" fill="var(--mut)">'+(dur>20?fDH(t):fHM(t))+'</text>';
   {const lg='Pfeil = wohin der Wind auf Fahrhöhe weht. Wolken: grau = Bedeckung auf Fahrhöhe, roter Rand = in Wolken. Gewitter: grün ruhig, gelb möglich, rot wahrscheinlich.';return s+'</svg>'+(window.IB&&r.kind!=='gas'?IB(lg):'<div class="note">'+lg+'</div>')}}
+/* Datenmenge: Wetter entlang der Fahrt (Heissluft) nur bis zum Tag des letzten Punkts. Die Zeitachse beginnt weiter heute 00 UTC (gleicher Index,
+   omStale prüft weiter); gelesen wird je Punkt die nächste Stunde, mit 3 h Reserve liegt sie nie am Ende des kürzeren Felds. Gas bleibt bei 8 Tagen. */
+function wxFd(pts,now){const d0=Math.floor((now||Date.now())/864e5)*864e5,t=Math.max(...pts.map(p=>p.t));return Math.min(8,Math.max(1,Math.ceil((t+3*36e5-d0)/864e5)))}
 async function routeDetail(r,sel){
   const el=$(sel);if(!el||!r||!r.path||r.path.length<2)return;
   if(DET[sel]&&DET[sel].key===r.key&&el.innerHTML)return;DET[sel]=r;
@@ -499,7 +502,7 @@ async function routeDetail(r,sel){
   if(pts[pts.length-1]!==r.path[r.path.length-1])pts.push(r.path[r.path.length-1]);
   let wx=null,err='';
   try{const vars=['cape','precipitation','cloud_cover_low','cloud_cover_mid','cloud_cover_high','freezing_level_height','wind_speed_10m','wind_direction_10m','wind_gusts_10m','visibility','temperature_2m','pressure_msl'].concat(...WPL2.map(p=>['temperature_'+p+'hPa','relative_humidity_'+p+'hPa','cloud_cover_'+p+'hPa','geopotential_height_'+p+'hPa','wind_speed_'+p+'hPa','wind_direction_'+p+'hPa']));
-    const j=await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p.lat.toFixed(2)).join(','),longitude:pts.map(p=>p.lon.toFixed(2)).join(','),hourly:vars.join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'}));
+    const j=await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p.lat.toFixed(2)).join(','),longitude:pts.map(p=>p.lon.toFixed(2)).join(','),hourly:vars.join(','),forecast_days:gas?8:wxFd(pts),wind_speed_unit:'kmh',timezone:'GMT'}));
     const L=Array.isArray(j)?j:[j];wx=pts.map((p,k)=>{const o=L[k];if(!o)return null;const t=o.hourly.time.map(s=>Date.parse(s+':00Z')),i=Math.max(0,Math.min(t.length-1,Math.round((p.t-t[0])/3600000))),H=o.hourly,g=(n)=>H[n]?H[n][i]:null;
       const lev=WPL2.map(q=>({p:q,z:g('geopotential_height_'+q+'hPa'),T:g('temperature_'+q+'hPa'),rh:g('relative_humidity_'+q+'hPa'),cc:g('cloud_cover_'+q+'hPa'),ws:g('wind_speed_'+q+'hPa'),wd:g('wind_direction_'+q+'hPa')})).filter(l=>l.z!=null&&l.T!=null&&l.z>(o.elevation||0)+20).sort((a,b)=>a.z-b.z);
       /* Inversionen: Temperatur steigt mit der Höhe. Aufeinanderfolgende Schichten zusammengefasst (Stärke = Temperatur oben − unten);

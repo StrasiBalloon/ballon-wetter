@@ -35,4 +35,12 @@ ok(tot>=20&&same===tot,'Modellvergleich: Bahnende bitgleich für '+same+' von '+
 const now=Date.UTC(2026,11,13,15);const d0=Date.UTC(2026,11,13);
 ok(robFd(d0+20*36e5,now)===4&&robFd(d0+94*36e5,now)===4&&robFd(d0+94.1*36e5,now)===8&&robFd(d0+7*864e5,now)===8&&RFD.join()==='4,8','robFd: Fahrtende + 2 h ≤ 4 Tage → 4, sonst 8');
 ok(RFD.every(f=>f*24-1.001>=(f===4?94:0)),'Randfall: bei 4 Tagen liegt Fahrtende + 10 min vor der letzten Stunde (keine Klemmung an den Feldrand)');
+/* M3 Wetter entlang der Fahrt (routeDetail, Heissluft): forecast_days = wxFd statt 8 – gelesene Stunde je Punkt identisch */
+{const wxFd=eval('('+far.match(/function wxFd\(pts,now\)\{[^\n]*\}/)[0]+')');ok(/forecast_days:gas\?8:wxFd\(pts\)/.test(far),'far.js: routeDetail Gas weiter 8 Tage, Heissluft wxFd');
+  const om=mock.make(wind,{}),T0=Date.UTC(2026,10,30),v=['temperature_850hPa','wind_speed_10m','cloud_cover_low'];let same=0,tot=0,fds=new Set();
+  const pick=(o,t)=>{const tt=o.hourly.time.map(s=>Date.parse(s+':00Z')),i=Math.max(0,Math.min(tt.length-1,Math.round((t-tt[0])/3600000)));return v.map(n=>o.hourly[n][i]).join('|')};
+  for(const nowH of[1,9,15,23])for(const h0 of[-30,2,10,20,22.6,23.4,47.5,70,100,150,170,190]){const pts=[0,0.7,1.6,2.5].map(d=>({lat:47,lon:7.6,t:T0+(h0+d)*36e5}));
+    const fd=wxFd(pts,T0+nowH*36e5);fds.add(fd);const q=f=>om('https://x/v1/forecast?'+B.qs({latitude:'47',longitude:'7.6',hourly:v.join(','),forecast_days:f,timezone:'GMT'}));const a8=q(8),aN=q(fd);
+    for(const p of pts){tot++;if(pick(a8,p.t)===pick(aN,p.t))same++}}
+  ok(same===tot&&fds.has(1)&&fds.has(8),'Wetter entlang der Fahrt: gelesene Werte gleich für '+same+' von '+tot+' Punkten (Tage '+[...fds].sort().join(',')+', auch Fahrten vor heute und nach Tag 8)')}
 console.log(bad?bad+' FEHLER':'alle '+n+' ok');process.exit(bad?1:0);
