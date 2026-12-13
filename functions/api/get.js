@@ -23,7 +23,7 @@ async function sha(s) {
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-import { whoOf, isAdmin } from '../../lib/auth.js';
+import { whoOf, isAdmin, enabled, sha as shaH } from '../../lib/auth.js';
 import { pathOk, ovpBuild } from '../../lib/getlist.js';
 /* Abrufzähler je Konto im Speicher der Instanz (wird gebündelt ins KV geschrieben, siehe unten) */
 const RLM = new Map(); export const _rlReset = () => RLM.clear();
@@ -48,9 +48,12 @@ export async function onRequest(ctx) {
      der normalen Frist frische Daten. Alle anderen bekommen, was im gemeinsamen Speicher liegt (bis 26 h alt) – fehlt etwas, wird es
      einmal abgerufen und gespeichert. So kostet ein weiterer Nutzer keine weiteren Abrufe. */
   /* Identität nur aus Sitzung oder geprüftem Access-Nachweis; ohne Konto kein Abruf (und nie Admin) */
-  const who = await whoOf(ctx);
-  if (!who) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
-  const admin = isAdmin(env, who);
+  /* Ohne geprüfte Identität: mit eigener Anmeldung 401. Im Access-Modus (www, AUTH aus) schützt Access selbst die Adresse – dort gehen Abrufe auch dann weiter,
+     wenn die Prüfung des Nachweises scheitert (Fehlkonfiguration oder Störung darf die App nicht lahmlegen, G-S-01): nie Admin, gezählt je Adresse, Positivliste gilt. */
+  const who0 = await whoOf(ctx);
+  if (!who0 && enabled(env, request.url)) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+  const who = who0 || 'ip:' + (await shaH('ip|' + (request.headers.get('cf-connecting-ip') || 'x'))).slice(0, 16);
+  const admin = !!who0 && isAdmin(env, who0);
   /* nc=1 (nicht zwischenspeichern, Massenabrufe wie das Europa-Gelände) nur für den Admin – sonst liesse sich jeder Abruf beliebig oft beim Anbieter wiederholen */
   const nc = admin && new URL(request.url).searchParams.get('nc') === '1';
   const keep = ttl >= 86400 ? ttl : Math.max(ttl, 26 * 3600);

@@ -2,7 +2,7 @@
    sonst läuft jede Anfrage unverändert durch (Hauptseite: Cloudflare Access wie bisher).
    Aktiv: Seite und Schnittstellen brauchen eine gültige Sitzung. Die E-Mail aus der Sitzung wird als cf-access-authenticated-user-email
    an die übrigen Funktionen weitergegeben; ein vom Browser oder von Access mitgeschickter Kopf gleichen Namens wird vorher entfernt. */
-import { session, J, isAdmin, enabled, DB, accessEmail, planOf } from '../lib/auth.js';
+import { session, J, isAdmin, enabled, DB, accessEmail, accessCheck, accessMsg, planOf } from '../lib/auth.js';
 import { tabOk } from '../lib/plans.js';
 /* Programmteile einzelner Reiter nur für Pakete mit diesem Reiter (Planungshilfe gesperrt, nicht nur ausgeblendet) */
 const TABJS = { '/alps.js': 'alpen', '/eco.js': 'eco' };
@@ -16,9 +16,9 @@ async function inner(ctx) {
     /* Hauptseite (Cloudflare Access): Identität nur aus einem geprüften Access-Nachweis – auch wenn Access den E-Mail-Kopf nicht mitschickt.
        Ein mitgeschickter Kopf cf-access-authenticated-user-email (oder x-bm-access) wird immer zuerst entfernt; Admin-Schnittstellen nur für den geprüften Betreiber. */
     const hasTok = request.headers.get('cf-access-jwt-assertion') || /(^|;\s*)CF_Authorization=/.test(request.headers.get('cookie') || '');
-    const em = hasTok ? await accessEmail(request, env) : '';
-    if (data) data.bmWho = { email: em };
-    if (new URL(request.url).pathname.startsWith('/api/admin/') && !(em && isAdmin(env, em))) return J({ error: true, reason: 'nur Admin' }, 403);
+    const { email: em, why } = hasTok ? await accessCheck(request, env) : { email: '', why: '' };
+    if (data) data.bmWho = { email: em, why };
+    if (new URL(request.url).pathname.startsWith('/api/admin/') && !(em && isAdmin(env, em))) return J(why ? { error: true, code: 'access', why, reason: 'nur Admin – ' + accessMsg(why) } : { error: true, reason: 'nur Admin' }, 403);
     if (!hasTok && !request.headers.has('cf-access-authenticated-user-email') && !request.headers.has('x-bm-access')) return next();
     const h0 = new Headers(request.headers); h0.delete('cf-access-authenticated-user-email'); h0.delete('x-bm-access');
     if (em) h0.set('cf-access-authenticated-user-email', em);

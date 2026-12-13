@@ -25,7 +25,7 @@ const { subtle } = globalThis.crypto, kp = await subtle.generateKey({ name: 'RSA
 const pubJwk = Object.assign(await subtle.exportKey('jwk', kp.publicKey), { kid: 'k1' }), bu = b => Buffer.from(b).toString('base64url');
 const jwt = async pl => { const a = bu(JSON.stringify({ alg: 'RS256', kid: 'k1' })) + '.' + bu(JSON.stringify(pl)); return a + '.' + bu(await subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, new TextEncoder().encode(a))) };
 let certsUp = true, netCalls = [];
-globalThis.fetch = async (u) => { u = String(u); if (u === TEAM + '/cdn-cgi/access/certs') { if (!certsUp) throw new Error('offline'); return new Response(JSON.stringify({ keys: [pubJwk] })) } netCalls.push(u); return new Response('{"ok":1}', { headers: { 'content-type': 'application/json' } }) };
+globalThis.fetch = async (u) => { u = String(u); if (u === TEAM + '/cdn-cgi/access/certs') { if (!certsUp) throw new Error('offline'); return new Response(JSON.stringify({ keys: [pubJwk] })) } if (!/open-meteo\.com/.test(u)) netCalls.push(u); return new Response('{"ok":1}', { headers: { 'content-type': 'application/json' } }) };
 const exp = () => Math.floor(Date.now() / 1000) + 600;
 const tokAdmin = await jwt({ iss: TEAM, email: 'david@strasmann.eu', exp: exp(), aud: ['aud-www'] });
 const tokOther = await jwt({ iss: TEAM, email: 'gast@example.org', exp: exp(), aud: ['aud-www'] });
@@ -62,7 +62,9 @@ ok(pv0() === 0 && !store.has('cfg:pay') && !store.has('cfg:team'), 'nichts wurde
 { const j = await (await ping.onRequest({ request: rq('https://ballon-wetter.pages.dev/api/ping', { h: { 'cf-access-authenticated-user-email': 'david@strasmann.eu' } }), env })).json(); ok(j.admin === false && !j.user, '/api/ping mit gefälschtem Kopf → admin:false') }
 { const r = await use.onRequest({ request: rq('https://ballon-wetter.pages.dev/api/use', { h: { 'cf-access-authenticated-user-email': 'david@strasmann.eu' } }), env }); ok(r.status === 403, '/api/use Auswertung mit gefälschtem Kopf → 403') }
 { const r = await get.onRequest({ request: rq('https://ballon-wetter.pages.dev/api/get?url=' + encodeURIComponent('https://api.open-meteo.com/v1/forecast?latitude=47&longitude=7&hourly=temperature_2m')), env, waitUntil: () => {} });
-  ok(r.status === 401, '/api/get ohne Nutzer → 401 (kein Admin, keine Zählung ohne Konto)') }
+  /* Access-Modus ohne Identität (G-S-01): Abruf geht weiter, aber nie als Admin (nc=1 wird gespeichert, also kein Admin) */
+  ok(r.status === 200, '/api/get ohne Nutzer im Access-Modus: Abruf geht weiter (Access schützt die Adresse; Zählung je Adresse)');
+  const d = await get.onRequest({ request: rq('https://dev.balloonmanager.com/api/get?url=' + encodeURIComponent('https://api.open-meteo.com/v1/forecast?latitude=47&longitude=7')), env, waitUntil: () => {} }); ok(d.status === 401, '/api/get ohne Sitzung mit eigener Anmeldung → 401') }
 
 /* 4 Access-Modus (www): Betreiber mit geprüftem Nachweis kommt in die Verwaltung, andere nicht */
 const W = 'https://www.balloonmanager.com';
@@ -78,7 +80,7 @@ const W = 'https://www.balloonmanager.com';
 { const e = { CACHE, ACCESS_AUD: 'aud-www' }; const r = await H.users.onRequestGet({ request: rq(W + '/api/admin/users', { h: { 'cf-access-jwt-assertion': tokAdmin } }), env: e }); ok(r.status === 200, 'ACCESS_AUD passt → Admin') }
 { const e = { CACHE, ACCESS_AUD: 'aud-andere-app' }; const r = await H.users.onRequestGet({ request: rq(W + '/api/admin/users', { h: { 'cf-access-jwt-assertion': tokAdmin } }), env: e }); ok(r.status === 403, 'ACCESS_AUD passt nicht (Nachweis einer anderen Access-Anwendung) → 403') }
 /* 6 Zertifikate nicht abrufbar (kein Netz) → kein Admin */
-{ A.accessReset(); certsUp = false; const r = await H.users.onRequestGet({ request: rq(W + '/api/admin/users', { h: { 'cf-access-jwt-assertion': tokAdmin } }), env }); ok(r.status === 403, 'Access-Zertifikate nicht abrufbar → kein Admin (sicher gescheitert)'); certsUp = true }
+{ A.accessReset(); store.delete('cfg:accesscerts'); certsUp = false; const r = await H.users.onRequestGet({ request: rq(W + '/api/admin/users', { h: { 'cf-access-jwt-assertion': tokAdmin } }), env }); ok(r.status === 403, 'Access-Zertifikate nicht abrufbar → kein Admin (sicher gescheitert)'); certsUp = true }
 /* 7 Eigene Anmeldung (dev): Admin-Sitzung → 200, Nutzer-Sitzung → 403 – auch direkt ohne Türsteher */
 { store.set('u:david@strasmann.eu', JSON.stringify({ email: 'david@strasmann.eu', vorname: 'D', name: 'S', pv: 0 }));
   const ca = (await A.makeCookie(env, { email: 'david@strasmann.eu', pv: 0 })).split(';')[0], cu = (await A.makeCookie(env, { email: 'opfer@example.org', pv: 0 })).split(';')[0];
