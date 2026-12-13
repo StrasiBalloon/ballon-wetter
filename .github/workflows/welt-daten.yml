@@ -1,10 +1,14 @@
-# E4/E5: Lufträume je Land (openAIP) und Ländergrenzen (Natural Earth) neu erzeugen; danach Gebirgs-Datensätze (tools/gebirge.js). Von Hand starten.
+# E4/E5: Lufträume je Land (openAIP) und Ländergrenzen (Natural Earth) neu erzeugen. Startet bei einer Änderung von .github/welt-daten.txt auf dev
+# (Länderliste dort) oder von Hand (nur sichtbar, wenn die Datei auf dem Standardzweig liegt).
 name: Welt-Daten
 on:
+  push:
+    branches: [dev]
+    paths: ['.github/welt-daten.txt']
   workflow_dispatch:
     inputs:
       laender:
-        description: 'Länder (ISO-2, leer = alle)'
+        description: 'Länder (ISO-2, leer = Liste aus .github/welt-daten.txt)'
         required: false
         default: ''
 permissions:
@@ -18,7 +22,13 @@ jobs:
         with:
           node-version: '20'
       - name: Lufträume und Grenzen
-        run: node tools/luftraum-welt.js ${{ github.event.inputs.laender }}
+        env:
+          LAENDER: ${{ github.event.inputs.laender }}
+        run: |
+          if [ -n "$LAENDER" ]; then
+            echo "$LAENDER" | grep -Eq '^[A-Za-z]{2}([ ,][A-Za-z]{2})*$' || { echo "Länderliste ungültig"; exit 1; }
+            node tools/luftraum-welt.js $(echo "$LAENDER" | tr ',' ' ')
+          else node tools/luftraum-welt.js --datei .github/welt-daten.txt; fi
       - name: Speichern
         run: |
           git config user.name "Welt-Daten-Bot"

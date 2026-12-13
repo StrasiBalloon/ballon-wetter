@@ -6,7 +6,8 @@
      Länder ohne openAIP-Export fehlen im Index; die App meldet dann «Keine Luftraumdaten für … – Luftraum selbst prüfen».
    - Quelle austauschbar: SRC unten ersetzen (Funktion, die zu einem Land den OpenAir-Text liefert oder null).
    - Sicherung: bricht ab und lässt die alten Dateien stehen, wenn weniger als 50 Länder kommen oder ein Land deutlich weniger Zonen hat als bisher.
-   Aufruf: node tools/luftraum-welt.js [CC …]   (ohne Liste: alle Länder aus Natural Earth) */
+   Aufruf: node tools/luftraum-welt.js [CC …] [--grenzen CC,CC …] | --datei .github/welt-daten.txt
+   (ohne Liste: alle Länder; laender.json enthält dann nur die genannten Länder und die unter «grenzen») */
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'luftraum'), OA = require(path.join(ROOT, 'oa.js'));
 const NE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson';
@@ -23,14 +24,18 @@ const r3 = v => Math.round(v * 1000) / 1000;
 function enc(zones) { return zones.map(z => { const o = Object.assign({}, z), p = []; let x = 0, y = 0; for (const q of z.pts) { const X = Math.round(q[0] * 1000), Y = Math.round(q[1] * 1000); p.push(X - x, Y - y); x = X; y = Y } delete o.pts; delete o.b; o.p = p; return o }) }
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
+  let argv = process.argv.slice(2), extra = [];
+  const di = argv.indexOf('--datei'); if (di >= 0) { const t = fs.readFileSync(argv[di + 1], 'utf8'), L = k => ((t.match(new RegExp('^' + k + ':(.*)$', 'm')) || [])[1] || '').trim().split(/[\s,]+/).filter(Boolean); argv = L('luftraum'); extra = L('grenzen') }
+  const gi = argv.indexOf('--grenzen'); if (gi >= 0) { extra = argv[gi + 1].split(','); argv.splice(gi, 2) }
+  const want = argv.map(x => x.toUpperCase()), keep = want.length ? new Set(want.concat(extra.map(x => x.toUpperCase()))) : null;
   const ne = await get(NE), C = [];
   for (const f of ne.features) { const pr = f.properties, cc = [pr.ISO_A2_EH, pr.ISO_A2].find(v => /^[A-Z]{2}$/.test(v || '')); if (!cc) continue;
     const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
     const p = []; for (const poly of polys) for (const ring of poly) { const s = dp(ring, 0.01).map(q => [r3(q[0]), r3(q[1])]); if (s.length >= 4) p.push(s) }
-    if (p.length) C.push({ cc, n: pr.NAME_DE || pr.NAME || cc, p }) }
-  if (C.length < 150) throw new Error('Natural Earth: nur ' + C.length + ' Länder – abgebrochen');
+    if (p.length && (!keep || keep.has(cc))) C.push({ cc, n: pr.NAME_DE || pr.NAME || cc, p }) }
+  if (C.length < (keep ? Math.min(keep.size, 10) : 150)) throw new Error('Natural Earth: nur ' + C.length + ' Länder – abgebrochen');
   fs.writeFileSync(path.join(OUT, 'laender.json'), JSON.stringify({ stand, quelle: 'Natural Earth 1:50m Admin 0 (gemeinfrei), vereinfacht 0,01°', c: C }));
-  const want = process.argv.slice(2).map(x => x.toUpperCase()), list = want.length ? want : [...new Set(C.map(c => c.cc))].sort();
+  const list = want.length ? want : [...new Set(C.map(c => c.cc))].sort();
   let old = null; try { old = JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')) } catch (e) {}
   const idx = { stand, quelle: SRC.name + ', ' + SRC.lic, laender: {} }, files = {};
   for (const cc of list) { const t = await get(SRC.url(cc), true).catch(e => { console.log(cc, String(e.message)); return null });
@@ -44,5 +49,7 @@ function enc(zones) { return zones.map(z => { const o = Object.assign({}, z), p 
   for (const cc in files) fs.writeFileSync(path.join(OUT, cc.toLowerCase() + '.json'), JSON.stringify(files[cc]));
   if (want.length && old) idx.laender = Object.assign({}, old.laender, idx.laender);
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify(idx));
-  console.log('geschrieben: ' + Object.keys(files).length + ' Länder, Stand ' + stand);
+  const kb = f => Math.round(fs.statSync(path.join(OUT, f)).size / 1024);
+  console.log('geschrieben: ' + Object.keys(files).length + ' Länder, Stand ' + stand + ' · laender.json ' + kb('laender.json') + ' KB (' + C.length + ' Länder) · ' + Object.keys(files).map(cc => cc + ' ' + kb(cc.toLowerCase() + '.json') + ' KB').join(', '));
+  const miss = list.filter(cc => !files[cc]); if (miss.length) console.log('ohne openAIP-Export: ' + miss.join(', '));
 })().catch(e => { console.error(e.message || e); process.exit(1) });

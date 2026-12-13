@@ -19,4 +19,6 @@ const near=(s,hm,tol)=>{const [h,m]=s.split(':').map(Number),[H,M]=hm.split(':')
 {const t=Date.UTC(2026,11,14,2),s=B.sunTimes(t,39.74,-104.99);ok(s.set<t&&near(loc(s.set,'America/Denver'),'16:38',8),'Denver 19:00 Ortszeit: Untergang '+loc(s.set,'America/Denver')+' liegt davor (Landung danach ungültig)')}
 /* Europa unverändert: Hasle 23:45 UTC → Tag des UTC-Datums */
 {const t=Date.UTC(2026,11,13,23,45),s=B.sunTimes(t,47.0,7.66);ok(new Date(s.set).getUTCDate()===13,'Hasle 23:45 UTC: Untergang vom 13. (wie bisher)')}
+/* Gasballon (Entscheid): alter Weg mit UTC-Tag bleibt wählbar und wird im Gas-Reiter genommen */
+{const t=Date.UTC(2026,11,13,22,30),a=B.sunTimes(t,50,40,true),b=B.sunTimes(t,50,40);ok(new Date(a.set).getUTCDate()===13&&new Date(b.set).getUTCDate()===14&&/sunTimes\(now\+d\*864e5,s\.lat,s\.lon,true\)/.test(require('fs').readFileSync(__dirname+'/../far.js','utf8')),'Gasballon: UTC-Tag wie bisher (utcDay), Gas-Reiter nutzt ihn')}
 console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Sonnen-/Südhalbkugel-Tests bestanden');process.exit(bad?1:0);

@@ -80,7 +80,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
   const st=FG.weit;if(st.busy)return;st.busy=true;st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa (3 Abrufe) …';renderWeit();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
   try{
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
-    const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');
+    const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
     const P=SET.far,idx=ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,P.maxAlt+500)):null,res=[],now=Date.now();
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=Date.parse(S.daily.time[d]+'T12:00:00Z'),su=B.sunTimes(tt,S0.lat,S0.lon);
       const FX=W.startFix&&W.startFix(P,d,now);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
@@ -258,7 +258,7 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     const G=SET.gas,now=Date.now(),jobs=[];
     /* Startzeiten automatisch je Startort: Sonnenuntergang, Nacht (Sonnenuntergang + 4 h) und Sonnenaufgang (30 min davor) */
     if(!G.slots||!G.slots.length)G.slots=['ss','night','sr'];
-    for(const s of GSITES.filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){if(G.when==='day'&&d!==(+G.dayOff||0))continue;const su=B.sunTimes(now+d*864e5,s.lat,s.lon),q=900000,rd=t=>Math.round(t/q)*q;
+    for(const s of GSITES.filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){if(G.when==='day'&&d!==(+G.dayOff||0))continue;const su=B.sunTimes(now+d*864e5,s.lat,s.lon,true),q=900000,rd=t=>Math.round(t/q)*q;
       const FX=W.startFix&&W.startFix(G,d,now),cand=FX?[['fix',FX]]:[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
       for(const[k,tl]of cand)if((k==='fix'||G.slots.includes(k))&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
@@ -354,7 +354,8 @@ function weitHtml(){
   }
   return h;
 }
-function renderWeit(){
+function renderWeit(){const m=SET.far.mode||'weit',st=m==='weit'?FG.weit:m==='nacht'?FG.night:FG[m];return W.withTz?W.withTz(st&&st.tz,renderWeit0):renderWeit0()}
+function renderWeit0(){
   const el=$('#w-head');if(!el)return;const m=SET.far.mode||'weit',P=SET.far,pr=P.prog||(m==='nacht'?'weit':m),Z=window.BWSTEP,night=m==='nacht';
   const num=(k,l,s2)=>'<label>'+l+'<input type="number" data-far="'+k+'"'+(k==='maxAlt'?' data-u="m"':'')+' step="'+s2+'" value="'+P[k]+'"></label>';
   const st=m==='weit'?FG.weit:night?FG.night:FG[m];
@@ -789,11 +790,14 @@ function bbOf(P){let a=90,b=-90,c=180,d=-180;for(const R of P)for(const q of R){
 /* Land am Punkt (ISO-2) oder null; L = Liste {cc,n,p:[Ring [lon,lat]…],bb} */
 function ccAt(L,lat,lon){for(const c of L){const b=c.bb;if(lat<b[0]||lat>b[1]||lon<b[2]||lon>b[3])continue;let ins=false;for(const R of c.p)if(B.pip(R,lat,lon))ins=!ins;if(ins)return c}return null}
 /* berührte Länder ohne Luftraumdaten: Punkte der Fahrt und je ±0,1° daneben (Grenznähe). Rückgabe {miss:[Namen], unknown:bool} */
-function airGaps(pts,L,have){const miss=new Map();let unknown=false;if(!L)return{miss:[],unknown:true};
-  for(const q of pts)for(const d of[[0,0],[0.1,0],[-0.1,0],[0,0.1],[0,-0.1]]){const c=ccAt(L,q.lat+d[0],q.lon+d[1]);if(!c){if(d[0]===0&&d[1]===0&&(!FAR.isLand||FAR.isLand(q.lat,q.lon)!==false))unknown=true;continue}if(!have.has(c.cc))miss.set(c.cc,c.n||c.cc)}
+/* Rückfall, solange luftraum/laender.json fehlt: im Rechengebiet der Alpenüberquerung (Turin–Udine, bis vor Slowenien) liegen nur CH, FR, IT, AT, DE, LI –
+   abgedeckt durch airspace.json/airspace_eu.json wie vor E4. Dort gilt Luftraum als vorhanden. */
+const ALPBOX=[44.35,47.8,5.9,13.4];
+function airGaps(pts,L,have,box){const miss=new Map();let unknown=false;if(!L&&!box)return{miss:[],unknown:true};
+  for(const q of pts)for(const d of[[0,0],[0.1,0],[-0.1,0],[0,0.1],[0,-0.1]]){const la=q.lat+d[0],lo=q.lon+d[1];if(box&&la>=box[0]&&la<=box[1]&&lo>=box[2]&&lo<=box[3])continue;const c=L?ccAt(L,la,lo):null;if(!c){if(d[0]===0&&d[1]===0&&(!FAR.isLand||FAR.isLand(q.lat,q.lon)!==false))unknown=true;continue}if(!have.has(c.cc))miss.set(c.cc,c.n||c.cc)}
   return{miss:[...miss.values()],unknown}}
 function airGapHtml(r){airWorldLoad();const have=new Set(AIRCC0.concat(AW.idx&&AW.idx.laender?Object.keys(AW.idx.laender):[]));
-  const g=airGaps(r.path.filter((q,i)=>i%2===0||i===r.path.length-1),AW.land||AW.land0,have);if(!g.miss.length&&!g.unknown)return'';
+  const g=airGaps(r.path.filter((q,i)=>i%2===0||i===r.path.length-1),AW.land||AW.land0,have,AW.land?null:ALPBOX);if(!g.miss.length&&!g.unknown)return'';
   return'<div class="box l2" style="margin:8px 0"><b>'+(g.miss.length?'Keine Luftraumdaten für '+esc(g.miss.join(', '))+' – Luftraum selbst prüfen.':'Land entlang der Fahrt nicht sicher bestimmbar – Luftraum selbst prüfen.')+'</b></div>'}
 /* E4: Luftraum weiterer Länder (luftraum/<cc>.json) für Weit/Eco/Gebirge dazuladen: Länder mit Daten, deren Gebiet ±R° um den Start berührt.
    Gibt einen eigenen Index zurück (Gasballon bleibt unverändert bei airspace_eu.json). Ohne Länderdaten: base. */

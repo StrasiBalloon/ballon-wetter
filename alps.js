@@ -66,6 +66,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     if(!ST.surf)await W.loadSurface().catch(()=>{});
     const SS=allS().filter(s=>P.sites.includes(s.id));if(!SS.length)throw new Error('Kein Startort gewählt.');
     {const AS=allS(),key=AS.map(s=>s.id+s.lat+','+s.lon).join('|');if(!A.ssurf||A.ssKey!==key)try{const Pm=B.parseOM(await W.om(B.urlSurface(AS)));A.ssurf={};A.ssKey=key;AS.forEach((s,i)=>{if(Pm[i])A.ssurf[s.id]=Pm[i]})}catch(e){A.ssurf=null}}
+    {const tz=[...new Set(SS.map(s=>A.ssurf&&A.ssurf[s.id]&&A.ssurf[s.id].tz||null))];A.tz=tz.length===1?tz[0]:null}
     W.loadProfile(HASLE).then(render);
     const lakes=(ST.base?ST.base.lakes:[]).map(l=>{let a=90,b=-90,c=180,d=-180;const q=l.p.map(p=>{a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1]);return[p[1],p[0]]});return{b:[a,b,c,d],q}});
     A.msg='Suche flaches Gelände in Italien …';render();await yieldUI();try{await W.baseP;await(W.vecP&&W.vecP())}catch(e){}
@@ -182,7 +183,8 @@ function altChart(r){
   return s+'</svg>'+(window.IB?IB('Braun = Gelände, grau = Wolken, rot/gelb = Lufträume.'+(r.alt?' Violett gestrichelt = Alternative mit max. '+r.alt.ceil+' m.':'')):'<div class="note">Braun = Gelände, grau = Wolken, rot/gelb = Lufträume.'+(r.alt?' Violett gestrichelt = Alternative mit max. '+r.alt.ceil+' m.':'')+'</div>');
 }
 
-function render(){
+function render(){return W.withTz?W.withTz(A.tz,render0):render0()}
+function render0(){
   const hd=$('#a-head'),ft=$('#a-foot'),rs=$('#a-rest');
   const num=(k,l,st,w)=>'<label>'+l+'<input type="number" data-p="'+k+'"'+(k==='ceil'?' data-u="m"':'')+' step="'+st+'" value="'+P[k]+'"></label>';
   const ST1=window.BWSTEP,MOD='<label>Wettermodell<select data-p="model" data-str="1">'+[['best_match','Standard (bestes je Ort)'],['icon_eu','ICON-EU'],['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS']].map(m=>'<option value="'+m[0]+'"'+(m[0]===P.model?' selected':'')+'>'+m[1]+'</option>').join('')+'</select></label>';

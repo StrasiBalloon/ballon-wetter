@@ -155,16 +155,17 @@ Stand: 12.12.2026. Das ist ein Plan, noch kein Umbau. Version 3.0 geht erst live
   - `luftraum/laender.json`: Ländergrenzen aus Natural Earth 1:50 Mio., gemeinfrei, vereinfacht auf 0,01°
 - Die Quelle ist an einer Stelle austauschbar (`SRC`).
 - **Fahrtdetail** (Weit, Alpen, Eco – nicht Gasballon): Für jedes berührte Land ohne Daten erscheint rot «Keine Luftraumdaten für … – Luftraum selbst prüfen». Geprüft werden die Punkte der Fahrt und je 0,1° daneben. Ist ein Land nicht bestimmbar, erscheint «Land entlang der Fahrt nicht sicher bestimmbar – Luftraum selbst prüfen».
-- **Bis der Workflow gelaufen ist,** kennt die App nur die Grenzen CH/DE/FR aus `grenzen.json`. Fahrten nach Italien oder Österreich zeigen darum vorerst den zweiten Hinweis.
+- **Start des Workflows:** Er läuft bei jeder Änderung von `.github/welt-daten.txt` auf dev. Die Datei enthält die Länderliste: Luftraum für die Kernländer, Grenzen zusätzlich für die Nachbarn. Von Hand startbar ist er erst, wenn die Datei auf main liegt.
+- **Bis die Daten da sind:** Im Rechengebiet der Alpenüberquerung (44,35–47,8° N, 5,9–13,4° O: CH, FR, IT, AT, DE, LI) gilt Luftraum als vorhanden, wie vor E4 (`airspace.json`/`airspace_eu.json`). Ausserhalb kennt die App nur die Grenzen CH/DE/FR. Weitfahrten in die übrigen Länder zeigen dann «Land nicht sicher bestimmbar».
 - Weitfahrt (Programme ausser CH) und Eco laden für Länder mit Daten im Umkreis von 4° um den Start die Zonen dazu (`airIdxPlus`). Der Gasballon bleibt bei `airspace_eu.json`.
 - Test: `test/t_airgap.js`. Echtlauf: Schritt «Welt» meldet gelb, solange die Dateien fehlen.
 
 ### Zeit, Sonne, Einheiten, Schweizer Besonderheiten
 
 - **Uhrzeiten (Variante C):** In der Region erscheinen Plätze ausserhalb der Zürcher Zeitzone als «Ortszeit (Zürcher Zeit)», z. B. «07:00 (15:00)». Grundlage ist die Zeitzone aus Open-Meteo (`S.tz`). Gleiche Uhrzeit wird nur einmal gezeigt. Test: `test/t_ortszeit.js`.
-  - Offen: Weit/Alpen/Eco zeigen weiter Zürcher Zeit, weil dort die Zeitzone des Startplatzes nicht vorliegt.
+  - Weit und Alpen nehmen die Zeitzone aus dem bestehenden Abruf am Startplatz (`timezone=auto`). Bei Alpen nur, wenn alle gewählten Startorte dieselbe Zone haben. Eco zeigt weiter Zürcher Zeit, weil dort kein Abruf am Startplatz läuft.
   - Offen: Das Datum steht in Zürcher Zeit (Auckland «03:00 (15:00)» ist am Folgetag).
-- **Sonnenzeiten:** `sunTimes` wählt den Tag nach genäherter Ortszeit. Vorher lieferte ein Abend in Amerika nach 00 UTC den Sonnenuntergang von morgen, eine Landung nach Sonnenuntergang galt als zulässig. An der Datumsgrenze lag der Tag einen daneben. Zwischen 30° W und 30° O bleibt alles bitgleich.
+- **Sonnenzeiten:** `sunTimes` wählt den Tag nach genäherter Ortszeit. Vorher lieferte ein Abend in Amerika nach 00 UTC den Sonnenuntergang von morgen, eine Landung nach Sonnenuntergang galt als zulässig. An der Datumsgrenze lag der Tag einen daneben. Zwischen 30° W und 30° O bleibt alles bitgleich. Der Gasballon bleibt beim alten Weg (UTC-Tag, `sunTimes(…, true)`).
   - Polarnacht: Tag 0 h, kein Fenster. Mitternachtssonne: 24 h.
   - Grosse Höhe: ohne Höhenkorrektur, der Aufgang kommt eher zu spät, also vorsichtig.
   - Test: `test/t_sued.js`. Die Bezugswerte sind gerundete Almanach-Richtwerte, nicht gegen eine amtliche Tabelle geprüft.
