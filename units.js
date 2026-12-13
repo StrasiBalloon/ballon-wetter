@@ -56,23 +56,39 @@ const num=s=>+String(s).replace(/['’\u202f]/g,'').replace(',','.');
 /* Temperatur-DIFFERENZEN (Taupunktabstand, Spread, Inversionsstärke …) kennzeichnet die Quelle mit DC = « \u2060°C» (unsichtbarer Wortverbinder vor «°C», in core.js als B.DC).
    Sie werden nur mit 9/5 umgerechnet, ohne +32; die absolute Regel «°C» greift dort nicht, weil zwischen Zahl und «°C» der Wortverbinder steht. */
 const DC=' \u2060°C';
-const RX=[['tempD',new RegExp(NUM+'(\\s?|\\u202f)\\u2060°C','g')],['wind',new RegExp(NUM+SP+'km\\/h','g')],['press',new RegExp(NUM+SP+'hPa\\b','g')],['temp',new RegExp(NUM+SP+'°C\\b','g')],['vol',new RegExp(NUM+SP+'m³','g')],
-  ['mass',new RegExp(NUM+SP+'kg\\b','g')],['dist',new RegExp(NUM+SP+'km\\b(?!\\/)','g')],['altR',new RegExp(NUM+'(\\s?[–-]\\s?)'+NUM+SP+'m\\b(?![\\/³²a-zA-Zäöü])','g')],['alt',new RegExp(NUM+SP+'m\\b(?![\\/³²a-zA-Zäöü])','g')]];
+/* Einheit je Grösse (Reihenfolge: km/h vor km, km vor m) */
+const UP=[['wind','km\\/h'],['press','hPa\\b'],['temp','°C\\b'],['vol','m³'],['mass','kg\\b'],['dist','km\\b(?!\\/)'],['alt','m\\b(?![\\/³²a-zA-Zäöü])']];
+/* Paare und Bereiche «538 / 1'750 kg», «850/700 hPa», «10–20 km/h», «500-1000 m»: beide Zahlen gehören zur Einheit (A-05/A-19). Temperatur nur mit «/» und «–» (Minuszeichen) */
+const SEP=k=>k==='temp'?'(\\s?[\\/–]\\s?)':'(\\s?[\\/–]\\s?|\\s?-\\s?)';
+const RX=[['tempD',new RegExp(NUM+'(\\s?|\\u202f)\\u2060°C','g')]];
+for(const [k,u] of UP){RX.push([k+'R',new RegExp(NUM+SEP(k)+NUM+SP+u,'g')]);RX.push([k,new RegExp(NUM+SP+u,'g')])}
+/* über Elementgrenzen: «<b>538</b> / 1'750 kg» und «<b>538</b> kg» – die Zahl steht im Element davor */
+const LEAD=UP.map(([k,u])=>[k,new RegExp('^(\\s?[\\/–]\\s?)'+NUM+SP+u),new RegExp('^(\\s?|\\u202f)'+u)]);
+const NUMONLY=new RegExp('^\\s*'+NUM+'\\s*$');
 const dec=(k,v)=>{const d=typeof DEC[k]==='object'?DEC[k][unit(k)]:DEC[k];const a=Math.abs(v);return k==='dist'&&a>=100?0:k==='mass'&&a<10?1:d};
 function conv(k,x){const v=num(x),y=to(k,from(k,v,DEF[k]));return grp(y,dec(k,y))}
 function text(t){if(!t||typeof t!=='string')return t;const g=cur;let o=t;
   for(const [k,re] of RX){if(k==='tempD'){if(g.temp===DEF.temp)continue;o=o.replace(re,(m,a)=>{const d=Math.max(1,(String(a).split(/[.,]/)[1]||'').length),y=num(a)*9/5;return grp(y,d)+g.temp});continue}
-    if(k==='altR'){if(g.alt===DEF.alt)continue;o=o.replace(re,(m,a,sep,b,sp)=>conv('alt',a)+sep+conv('alt',b)+(sp||' ')+g.alt);continue}
-    if(g[k]===DEF[k])continue;o=o.replace(re,(m,a,sp)=>conv(k,a)+(g[k].startsWith('°')?'':(sp||' '))+g[k])}return o}
+    const R=k.endsWith('R'),q=R?k.slice(0,-1):k;if(g[q]===DEF[q])continue;const us=g[q].startsWith('°')?'':' ';
+    if(R)o=o.replace(re,(m,a,sep,b,sp)=>conv(q,a)+sep+conv(q,b)+(us&&(sp||' '))+g[q]);
+    else o=o.replace(re,(m,a,sp)=>conv(q,a)+(us&&(sp||' '))+g[q])}return o}
+/* Zahl im Element vor einem Textknoten, der mit «/ 1'750 kg» oder «kg» beginnt, mit umrechnen */
+function lead(n){const e=n.previousSibling;if(!e||e.nodeType!==1||!/^(B|STRONG|SPAN|EM|I)$/.test(e.nodeName)||e.childNodes.length!==1||e.firstChild.nodeType!==3)return;
+  const v=n.nodeValue,x=e.firstChild,m0=NUMONLY.exec(x.nodeValue);if(!m0)return;
+  for(const [k,re1,re2] of LEAD){if(cur[k]===DEF[k])continue;if(re1.test(v)){x.nodeValue=x.nodeValue.replace(m0[1],conv(k,m0[1]));return}
+    const m=re2.exec(v);if(m){x.nodeValue=x.nodeValue.replace(m0[1],conv(k,m0[1]));n.nodeValue=(cur[k].startsWith('°')?'':(m[1]||' '))+cur[k]+v.slice(m[0].length);return}}}
 const active=()=>Object.keys(DEF).some(k=>cur[k]!==DEF[k]);
 const SKIP=/^(SCRIPT|STYLE|INPUT|TEXTAREA|SELECT|OPTION|CODE)$/;
-function walk(n){if(!n)return;if(n.nodeType===3){const p=n.parentNode;if(p&&(SKIP.test(p.nodeName)||(p.closest&&p.closest('[data-nounit]'))))return;const v=text(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;return}
+function walk(n){if(!n)return;if(n.nodeType===3){const p=n.parentNode;if(p&&(SKIP.test(p.nodeName)||(p.closest&&p.closest('[data-nounit]'))))return;lead(n);const v=text(n.nodeValue);if(v!==n.nodeValue)n.nodeValue=v;return}
   if(n.nodeType!==1||SKIP.test(n.nodeName)||(n.hasAttribute&&n.hasAttribute('data-nounit')))return;for(const a of['title','data-tip','aria-label']){const v=n.getAttribute&&n.getAttribute(a);if(v){const w=text(v);if(w!==v)n.setAttribute(a,w)}}
   for(let c=n.firstChild;c;c=c.nextSibling)walk(c)}
 let mo=null,q=new Set(),qt=false;
 function watch(rootEl){if(typeof document==='undefined'||typeof MutationObserver!=='function')return;rootEl=rootEl||document.body;if(!rootEl)return;if(mo){mo.disconnect();mo=null}if(!active())return;
-  walk(rootEl);mo=new MutationObserver(ms=>{for(const m of ms){if(m.type==='characterData')q.add(m.target);else if(m.type==='attributes')q.add(m.target);else m.addedNodes.forEach(x=>q.add(x))}
-    if(!qt){qt=true;Promise.resolve().then(()=>{qt=false;const L=[...q];q.clear();mo.disconnect();L.forEach(walk);mo.observe(rootEl,OPT)})}});const OPT={subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','data-tip','aria-label']};mo.observe(rootEl,OPT)}
+  walk(rootEl);
+  /* A-19: vor dem Abhängen erst die noch wartenden Meldungen abholen – disconnect() verwirft sie sonst (Wettlauf mit der Übersetzung) */
+  const add=ms=>{for(const m of ms){if(m.type==='characterData'||m.type==='attributes')q.add(m.target);else m.addedNodes.forEach(x=>q.add(x))}};
+  mo=new MutationObserver(ms=>{add(ms);
+    if(!qt){qt=true;Promise.resolve().then(()=>{qt=false;add(mo.takeRecords());const L=[...q];q.clear();mo.disconnect();L.forEach(walk);mo.observe(rootEl,OPT)})}});const OPT={subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['title','data-tip','aria-label']};mo.observe(rootEl,OPT)}
 /* Canvas (Karten, Diagramme): Beschriftungen laufen über dieselbe Umrechnung – eine Stelle für DOM, SVG und Canvas */
 if(typeof CanvasRenderingContext2D!=='undefined'&&CanvasRenderingContext2D.prototype&&!CanvasRenderingContext2D.prototype.__u){const P=CanvasRenderingContext2D.prototype,F=P.fillText,S=P.strokeText;P.__u=1;
   P.fillText=function(t,...a){return F.call(this,active()&&typeof t==='string'?text(t):t,...a)};P.strokeText=function(t,...a){return S.call(this,active()&&typeof t==='string'?text(t):t,...a)}}
