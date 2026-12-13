@@ -32,6 +32,8 @@ function crest(D, seg) { const at = (la, lo) => { const y = Math.round((la - D.l
   /* glätten (gleitendes Mittel über 5 Punkte) gegen Sprünge zwischen Nebenkämmen */
   return L.map((p, i) => { const W = L.slice(Math.max(0, i - 2), i + 3); return [+(W.reduce((a, q) => a + q[0], 0) / W.length).toFixed(3), +(W.reduce((a, q) => a + q[1], 0) / W.length).toFixed(3)] }) }
 (async () => {
+  /* Kommerzielle Nutzung: nur über den Kundenzugang. Ohne Schlüssel nicht auf den freien Zugang ausweichen. */
+  if (!KEY) throw new Error('OM_KEY fehlt – das Geheimnis OM_KEY muss in den Repository-Einstellungen (Actions secrets) gesetzt sein. Gebirgs-Datensätze nicht erzeugt.');
   let ids = process.argv.slice(2); const di = ids.indexOf('--datei'); if (di >= 0) { const t = fs.readFileSync(ids[di + 1], 'utf8'); ids = ((t.match(/^gebirge:(.*)$/m) || [])[1] || '').trim().split(/[\s,]+/).filter(Boolean) }
   if (!ids.length) ids = Object.keys(G); fs.mkdirSync(OUT, { recursive: true });
   for (const id of ids) { const c = G[id]; if (!c) { console.log(id, 'unbekannt'); continue }
