@@ -13,10 +13,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function get(url) { for (let k = 0; k < 4; k++) { try { const r = await fetch(url); if (r.status === 404 || r.status === 403) return null; if (r.ok) return Buffer.from(await r.arrayBuffer()) } catch (e) {} await sleep(2000 * (k + 1)) } throw new Error('nicht erreichbar: ' + url) }
 /* alle Gipfel des Gebiets in einer Abfrage (Overpass begrenzt viele Einzelabfragen); zwei öffentliche Server, Wartezeit bei Überlast */
 let PK = null;
-async function peaksAll() { const q = '[out:json][timeout:600][maxsize:536870912];node[natural=peak][ele](' + LA[0] + ',' + LO[0] + ',' + (LA[1] + 1) + ',' + (LO[1] + 1) + ');out skel tags;';
+async function peaksAll() { const q = '[out:json][timeout:600][maxsize:536870912];node[natural=peak][ele](' + LA[0] + ',' + LO[0] + ',' + (LA[1] + 1) + ',' + (LO[1] + 1) + ');out;';
   for (let k = 0; k < 6; k++) for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) { try {
     const r = await fetch(host, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'User-Agent': 'Balloon-Manager-Daten/1.0' } });
-    if (r.ok) { const j = await r.json(); const L = j.elements.map(e => [e.lat, e.lon, parseFloat(String(e.tags.ele).replace(',', '.'))]).filter(p => isFinite(p[2]) && p[2] > 0 && p[2] < 4810); console.log(L.length + ' Gipfel aus OSM (' + host.split('/')[2] + ')'); return L } } catch (e) {} await sleep(30000) }
+    if (r.ok) { const j = await r.json(); const L = j.elements.map(e => [e.lat, e.lon, parseFloat(String(e.tags.ele).replace(',', '.'))]).filter(p => isFinite(p[0]) && isFinite(p[1]) && isFinite(p[2]) && p[2] > 0 && p[2] < 4810); if (L.length < 1000) throw new Error('zu wenige Gipfel mit Koordinaten'); console.log(L.length + ' Gipfel aus OSM (' + host.split('/')[2] + ')'); return L } } catch (e) {} await sleep(30000) }
   throw new Error('Overpass nicht erreichbar – Gipfel fehlen, nichts geschrieben') }
 async function peaks(la, lo) { if (!PK) PK = await peaksAll(); return PK.filter(p => p[0] >= la && p[0] < la + 1 && p[1] >= lo && p[1] < lo + 1) }
 const b64 = a => Buffer.from(new Int16Array(a).buffer).toString('base64');
