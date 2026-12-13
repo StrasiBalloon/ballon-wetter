@@ -81,7 +81,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
   try{
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
-    const P=SET.far,idx=ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,P.maxAlt+500)):null,res=[],now=Date.now();
+    st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=Date.parse(S.daily.time[d]+'T12:00:00Z'),su=B.sunTimes(tt,S0.lat,S0.lon);
       const FX=W.startFix&&W.startFix(P,d,now);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     const POT={};
@@ -94,7 +94,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
         if(r.sv&&r.sv.lv)up(r.sv.lv,'Start '+S0.n+': '+r.sv.why.join(', '));if(!r.sv)up(1,'Startwetter unbekannt');
         if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
         if(r.mtn)up(1,'Landung im Hochgebirge – nichts Besseres gefunden');
-        if(!B.isIt(r.end.lat,r.end.lon)&&!(r.end.lat>45.8&&r.end.lat<47.9&&r.end.lon>5.9&&r.end.lon<10.5))nm.push('Luftraum ausserhalb CH/IT nicht geprüft');
+        if(FG.gas.airErr)nm.push('Luftraum Europa nicht geladen – nur CH/IT/AT geprüft');
         r.lv=lv;r.notes=nm}else{r.lv=2;r.notes=[r.why]}
       r.site=S0;res.push(r)}
     st.res=res;st.start=S0;st.sel=null;st.msg='';
@@ -164,6 +164,10 @@ async function ensureDemRegion(k,st){
   G.z=z;B.DEM.grids.push(G);B.DEM.ver++;
 }
 function runMode(){const m=SET.far.mode||'weit';return m==='nacht'?runNacht():isReg(m)?runRegion(m):runWeit()}
+/* G2-11: Weit- und Nachtfahrt prüfen den Luftraum aller Länder mit Daten: CH/IT/AT wie bisher aus airspace.json, die übrigen (DE, FR, NL, BE, PL, CZ, DK) aus
+   airspace_eu.json, dazu weitere Länder (airIdxPlus). Fehlt ein Land, meldet es airGapHtml in den Details. */
+function weitZones(ch,eu){const own=new Set((ch||[]).map(z=>z.cc).filter(Boolean));const O=own.size?own:new Set(['CH','IT','AT']);return(ch||[]).concat((eu||[]).filter(z=>!O.has(z.cc)))}
+async function weitIdx(lat,lon){await loadAirEU();const z=weitZones(ST.air&&ST.air.zones,FG.gas.air);if(!z.length)return null;return airIdxPlus(lat,lon,B.buildIndex(B.prepZones(z,SET.A.cat,2,SET.far.maxAlt+500)))}
 function chIdx(){return ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,SET.far.maxAlt+500)):null}
 
 async function runNacht(){W.newAct&&W.newAct('runNacht');
@@ -172,7 +176,7 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     const F=await weitField();if(!ST.surf)await W.loadSurface();
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
     const P=SET.far,sites=nSites().filter(s=>P.prog==='toblach'||P.nSites.includes(s.id));if(!sites.length)throw new Error('Kein Startplatz gewählt.');
-    const idx=chIdx(),now=Date.now(),jobs=[];
+    const idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
     for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d))continue;const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
       const FX=W.startFix&&W.startFix(P,d,now);for(const off of(FX?[Math.round((ss-FX)/60000)]:P.nOff)){const t=FX||Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
@@ -360,7 +364,7 @@ function weitHtml(){
     {const hf=()=>{const bB=b0,sl=st.sel!=null?st.res[st.sel]:null,hs=sl&&sl.ok&&sl.end?sl:bB,isB=hs===bB;let h='';if(hs)h+='<div class="hero l'+hs.lv+' clk" data-wi="'+hs.i+'"><div class="big">'+lamp(hs.lv)+(isB?' Beste Weitfahrt: ':' Gewählte Weitfahrt: ')+Math.round(hs.dist)+' km ab '+esc((hs.site||S0).n)+'</div><div class="note">Start '+fDH(hs.t0)+' · '+hm(hs.dur)+' · Landung '+fHM(hs.end.t)+' bei '+esc(placeTxt(hs.end.lat,hs.end.lon))+' · Richtung '+B.rose(B.bearing((hs.site||S0).lat,(hs.site||S0).lon,hs.end.lat,hs.end.lon))+''+(isB?'':'<div class="note">Beste Fahrt: '+Math.round(bB.dist)+' km, Start '+fDH(bB.t0)+' – in der Liste antippen</div>')+'</div></div>';return h};FG.heroFn=FG.heroFn||{};FG.heroFn.weit=hf;h+='<div id="hero-weit">'+hf()+'</div>'}
     h+=top10({all:st.res,title:'Weitfahrt ab '+((st.start||S0).n),rankTxt:'bestes Wetter, dann weiteste Strecke',rows:okL,attr:r=>'data-wi="'+r.i+'"',
       cols:[['',r=>lamp(r.lv)],['Start',r=>fDH(r.t0)],['Distanz',r=>'<b>'+Math.round(r.dist)+' km</b>'],['nach 6 h',r=>Math.round(r.d6)+' km'],['Dauer',r=>hm(r.dur)],['Landung',r=>fHM(r.end.t)+' <span class="note">(SU '+fHM(r.ss)+')</span>'],['Landeort',r=>esc(placeTxt(r.end.lat,r.end.lon))],['Richtung',r=>B.rose(B.bearing((r.site||S0).lat,(r.site||S0).lon,r.end.lat,r.end.lon))],['max. Höhe',r=>Math.round(r.maxAlt)+' m'],['Hinweise',r=>'<span class="note">'+esc((r.notes||[]).join(' · '))+'</span>']],
-      note:'Landung an Land bis '+P.sunBuf+' min vor Sonnenuntergang, Hochgebirge gemieden. Lufträume nur CH/IT geprüft.'});
+      note:'Landung an Land bis '+P.sunBuf+' min vor Sonnenuntergang, Hochgebirge gemieden. Lufträume CH, IT, AT, DE, FR, NL, BE, PL, CZ, DK geprüft; Länder ohne Daten stehen in den Details.'});
   }
   return h;
 }
