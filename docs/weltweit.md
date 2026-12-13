@@ -141,3 +141,35 @@ Stand: 12.12.2026. Das ist ein Plan, noch kein Umbau. Version 3.0 geht erst live
   - Das eingebaute Schweizer Raster ist Modellgelände (geglättet). Die Punktwerte aus 90 m liegen näher an der Wirklichkeit, aber dünner.
   - Das grobe 0,25°-Raster ist für Gebirge nicht geeignet. Für die Gebirgsüberquerung braucht es den Datensatz je Gebirge (E5).
 - **Echt geprüft:** nur im Echtlauf auf GitHub (Schritt «Welt», Denver). Hier ohne Netz nachgestellt.
+
+### Modelle
+
+- Abdeckung als gemeinsame Tabelle `B.MODCOV` in `core.js`. Die Wetterkarte und die Region nehmen sie. Die Region nimmt ICON-D2/-EU nur, wenn sie das Windfeld (±50 km) ganz abdecken. Sonst kommt ICON global dazu (Lauf über die Statusdatei `dwd_icon`). ECMWF und GFS gelten weltweit.
+- Weit-/Nachtfahrt nehmen schon `icon_seamless` (Open-Meteo wählt das ICON je Ort).
+- **Offen:** Weitere Regionalmodelle (HRRR, HRDPS, JMA MSM, UKMO 2 km, HARMONIE …) sind noch nicht aufgenommen, weil ihr Gebiet hier nicht geprüft werden konnte. Ein falsches Gebiet hiesse Modelldaten mit Lücken am Rand.
+
+### Luftraum je Land
+
+- `tools/luftraum-welt.js` (Workflow «Welt-Daten», von Hand) erzeugt:
+  - `luftraum/<cc>.json` je Land aus openAIP, `luftraum/index.json`
+  - `luftraum/laender.json`: Ländergrenzen aus Natural Earth 1:50 Mio., gemeinfrei, vereinfacht auf 0,01°
+- Die Quelle ist an einer Stelle austauschbar (`SRC`).
+- **Fahrtdetail** (Weit, Alpen, Eco – nicht Gasballon): Für jedes berührte Land ohne Daten erscheint rot «Keine Luftraumdaten für … – Luftraum selbst prüfen». Geprüft werden die Punkte der Fahrt und je 0,1° daneben. Ist ein Land nicht bestimmbar, erscheint «Land entlang der Fahrt nicht sicher bestimmbar – Luftraum selbst prüfen».
+- **Bis der Workflow gelaufen ist,** kennt die App nur die Grenzen CH/DE/FR aus `grenzen.json`. Fahrten nach Italien oder Österreich zeigen darum vorerst den zweiten Hinweis.
+- Weitfahrt (Programme ausser CH) und Eco laden für Länder mit Daten im Umkreis von 4° um den Start die Zonen dazu (`airIdxPlus`). Der Gasballon bleibt bei `airspace_eu.json`.
+- Test: `test/t_airgap.js`. Echtlauf: Schritt «Welt» meldet gelb, solange die Dateien fehlen.
+
+### Zeit, Sonne, Einheiten, Schweizer Besonderheiten
+
+- **Uhrzeiten (Variante C):** In der Region erscheinen Plätze ausserhalb der Zürcher Zeitzone als «Ortszeit (Zürcher Zeit)», z. B. «07:00 (15:00)». Grundlage ist die Zeitzone aus Open-Meteo (`S.tz`). Gleiche Uhrzeit wird nur einmal gezeigt. Test: `test/t_ortszeit.js`.
+  - Offen: Weit/Alpen/Eco zeigen weiter Zürcher Zeit, weil dort die Zeitzone des Startplatzes nicht vorliegt.
+  - Offen: Das Datum steht in Zürcher Zeit (Auckland «03:00 (15:00)» ist am Folgetag).
+- **Sonnenzeiten:** `sunTimes` wählt den Tag nach genäherter Ortszeit. Vorher lieferte ein Abend in Amerika nach 00 UTC den Sonnenuntergang von morgen, eine Landung nach Sonnenuntergang galt als zulässig. An der Datumsgrenze lag der Tag einen daneben. Zwischen 30° W und 30° O bleibt alles bitgleich.
+  - Polarnacht: Tag 0 h, kein Fenster. Mitternachtssonne: 24 h.
+  - Grosse Höhe: ohne Höhenkorrektur, der Aufgang kommt eher zu spät, also vorsichtig.
+  - Test: `test/t_sued.js`. Die Bezugswerte sind gerundete Almanach-Richtwerte, nicht gegen eine amtliche Tabelle geprüft.
+- **Eingaben:** Standardfahrt (Höhe tief, Reisehöhe) und «Fahrt anpassen» (setzen auf) haben jetzt das m/ft-Feldpaar wie die übrigen Höhenfelder. Grenzwerte sind unverändert.
+- **Schweizer Besonderheiten:**
+  - DABS greift nur über die Geometrie der Gebiete, also nur in der Schweiz.
+  - Messstationen und Strasi brauchen eine Station im Umkreis von 45 km. Fehlt sie, zeigt die Region «Strasi neutral (keine Korrektur): …».
+  - Offen: Die gelernte Windkorrektur `B.CORR` wirkt weiter überall (G-17), auch ausserhalb des Gebiets, in dem sie gelernt wurde. Eine Begrenzung würde den Gasballon ändern. Darum ist das eine Frage an David.

@@ -1,0 +1,17 @@
+/* E4: Luftraum je Land – berührte Länder ohne Luftraumdaten werden gemeldet, unbestimmbares Land ebenfalls; nie stillschweigend «frei».
+   Nachgestellte Länderliste (CH aus grenzen.json, ein erfundenes Rechteck «ES» als Testland). Aufruf: node test/t_airgap.js */
+const fs=require('fs'),vm=require('vm'),path=require('path'),R=path.join(__dirname,'..');globalThis.window=globalThis;
+let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
+for(const f of['core.js','farcore.js'])vm.runInThisContext(fs.readFileSync(R+'/'+f,'utf8'),{filename:f});
+FAR.setLand(JSON.parse(fs.readFileSync(R+'/land.json','utf8')));
+const src=fs.readFileSync(R+'/far.js','utf8'),pick=name=>src.match(new RegExp('function '+name+'\\([^\\n]*(\\n  [^\\n]*)*'))[0];
+vm.runInThisContext(pick('bbOf')+'\n'+pick('ccAt')+'\n'+pick('airGaps')+'\nglobalThis.T={bbOf,ccAt,airGaps}');
+const G=JSON.parse(fs.readFileSync(R+'/grenzen.json','utf8')),L=[{cc:'CH',n:'Schweiz',p:G.ch,bb:T.bbOf(G.ch)},{cc:'ES',n:'Testland',p:[[[-5,40],[-1,40],[-1,43],[-5,43],[-5,40]]],bb:[40,43,-5,-1]}];
+const have=new Set(['CH','IT','AT','DE','FR']);
+let g=T.airGaps([{lat:46.95,lon:7.45},{lat:46.8,lon:7.9}],L,have);ok(!g.miss.length&&!g.unknown,'Bern–Emmental: Land mit Luftraum, kein Hinweis');
+g=T.airGaps([{lat:41.5,lon:-3}],L,have);ok(g.miss.join()==='Testland','Land ohne Luftraumdaten wird genannt');
+g=T.airGaps([{lat:46.95,lon:7.45}],null,have);ok(g.unknown,'ohne Länderdaten: «nicht sicher bestimmbar»');
+g=T.airGaps([{lat:45.5,lon:9.2}],L,have);ok(g.unknown,'Mailand ausserhalb der bekannten Länder: «nicht sicher bestimmbar»');
+g=T.airGaps([{lat:43.0,lon:5.5}],L,have);ok(!g.unknown||FAR.isLand(43.0,5.5)!==false,'Meer ohne Land: kein falscher Länderhinweis');
+ok(/airGapHtml\(r\)/.test(src)&&/r\.kind!=='gas'\)try\{h\+=airGapHtml/.test(src),'Hinweis in der Fahrtdetailansicht, nicht im Gasballon');
+console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Luftraum-Länder-Tests bestanden');process.exit(bad?1:0);

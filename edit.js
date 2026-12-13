@@ -75,7 +75,7 @@ function section(r,F,sel,o){
     '<label>Fahrzeit: <b id="'+id+'-dv"></b><input type="range" data-edd min="0.5" max="'+hMax.toFixed(2)+'" step="'+(slotMin<=15?0.25:slotMin/60)+'" value="'+(n0*slotMin/60).toFixed(2)+'"></label></div></div>'+
     (o.xl||'')+'<div id="'+id+'-chart" class="chartx xlwrap'+(o.xlc||'')+'">'+profile(st)+'</div>'+
     '<div class="edctl" id="'+id+'-ctl2" hidden><div class="note" id="'+id+'-sel"></div><div class="row" style="margin:6px 0;flex-wrap:wrap;gap:6px;align-items:center"><label>Abschnitt von <select data-edfrom></select></label><label>bis <select data-edto></select></label>'+
-    [-300,-100,100,300].map(d=>'<button type="button" data-edstep="'+d+'">'+(d>0?'+':'−')+Math.abs(d)+' m</button>').join('')+'<label>setzen auf <input type="number" data-edset step="50" style="width:90px" placeholder="m"> m</label><button type="button" data-edreset>Zurücksetzen</button></div>'+
+    [-300,-100,100,300].map(d=>'<button type="button" data-edstep="'+d+'">'+(d>0?'+':'−')+Math.abs(d)+' m</button>').join('')+'<label>setzen auf <input type="number" data-edset data-u="m" step="50" style="width:90px" placeholder="m"></label><button type="button" data-edreset>Zurücksetzen</button></div>'+
     '<details class="more" data-open="edTab"'+(W.ST&&W.ST.open&&W.ST.open.edTab?' open':'')+'><summary>Höhen je Abschnitt (Tabelle)</summary><div id="'+id+'-tab" class="tw"></div></details></div>'+
     '<div id="'+id+'-res"></div></div>';
 }

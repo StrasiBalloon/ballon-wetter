@@ -8,7 +8,8 @@ const $=s=>document.querySelector(s);
 {const e=$('#ver');if(e){e.textContent='v'+window.BW_VER.v;e.title='Version '+window.BW_VER.v+' vom '+window.BW_VER.d.split('-').reverse().join('.')}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fT=(ms,o)=>new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:B.TZ},o)).format(ms);
-const fHM=ms=>fT(ms,{hour:'2-digit',minute:'2-digit'});
+/* E4 (Variante C): Plätze ausserhalb der Zürcher Zeitzone zeigen «Ortszeit (Zürcher Zeit)». ST.ltz gilt nur während des Zeichnens der Region (siehe renderRegion/renderTraj). */
+const fHM=ms=>{const z=fT(ms,{hour:'2-digit',minute:'2-digit'}),L=ST.ltz;if(!L||L===B.TZ)return z;let l;try{l=new Intl.DateTimeFormat('de-CH',{timeZone:L,hour:'2-digit',minute:'2-digit'}).format(ms)}catch(e){return z}return l===z?z:l+' ('+z+')'};
 const fDay=ms=>fT(ms,{weekday:'short',day:'2-digit',month:'2-digit'});
 const fDH=ms=>fDay(ms)+' '+fHM(ms);
 const hm=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' h'};
@@ -764,7 +765,7 @@ async function runStrasi(){
 function renderStrasi(){
   const el=$('#r-strasi');if(!el)return;const S0=siteOf(Q.site),X=S0&&ST.strasi[S0.id],f=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0);
   let h='<details class="card" data-open="strasi"'+(ST.open.strasi?' open':'')+'><summary>Strasi-Modell · '+(S0?esc(S0.n.split(' (')[0]):'')+'</summary>';
-  if(!X||X.err||X.msg){h+=(X&&X.err?'<div class="box l1">Nicht berechnet: '+esc(X.err)+'</div>':'')+(X&&X.msg?(window.BWNET&&window.BWNET.flight?window.BWNET.flight(X.msg,'std'):''):'<div class="note">Bodenprognose aus 4 Modellen, korrigiert an den Stationen der letzten 3 Tage.</div><div class="row" style="margin-top:6px"><button id="strasirun">Jetzt rechnen</button></div>');el.innerHTML=h+'</details>';return}
+  if(!X||X.err||X.msg){h+=(X&&X.err?'<div class="box l1">'+(/Messstation/.test(X.err)?'Strasi neutral (keine Korrektur): ':'Nicht berechnet: ')+esc(X.err)+'</div>':'')+(X&&X.msg?(window.BWNET&&window.BWNET.flight?window.BWNET.flight(X.msg,'std'):''):'<div class="note">Bodenprognose aus 4 Modellen, korrigiert an den Stationen der letzten 3 Tage.</div><div class="row" style="margin-top:6px"><button id="strasirun">Jetzt rechnen</button></div>');el.innerHTML=h+'</details>';return}
   const on=SET.useStrasi!==false,Sc=S1(S0.id),Sr=Sc&&(Sc._raw||Sc),th=SET.th;
   h+='<div class="row" style="margin-bottom:6px"><label><input type="checkbox" id="strasiuse"'+(on?' checked':'')+'> In Ampel, Fenstern und Tabellen für diesen Startplatz verwenden</label><button id="strasirun">Neu rechnen</button><span class="note">gerechnet '+fHM(X.at)+' · '+X.nSt+' Stationen</span></div>';
   if(Sr&&Sr.daily){const rows=[];for(let d=0;d<Sr.daily.time.length;d++)for(const w of['am','pm']){const a=B.evalWin(Sr,d,w,th),X2=Object.assign({},Sr,{h:(function(){const c=applyOne(Sr,X);return c})()}),b=B.evalWin(X2,d,w,th);if(!a||!b||a.past)continue;
@@ -811,7 +812,9 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
       const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderKeys();return}
 });
 function renderRegion(){if(ST.surf&&ST.surf.length&&!ST.surf.some(x=>x.id===Q.site))Q.site=ST.surf.some(x=>x.id==='hasle')?'hasle':ST.surf[0].id;
-  for(const f of[renderHead,renderTraj,renderFog,function renderMeteo(){if(window.BWM)window.BWM.region()},renderAtm,renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
+  const lz=ST.ltz;ST.ltz=(S1(Q.site)||{}).tz||null;
+  for(const f of[renderHead,renderTraj,renderFog,function renderMeteo(){if(window.BWM)window.BWM.region()},renderAtm,renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}
+  ST.ltz=lz;const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
 function outsideBox(){return''}
 function renderFog(){const el=$('#r-fog');if(!el)return;if(!ST.surf||!window.BWFOG){el.innerHTML='';return}const S=S1(Q.site);
   try{el.innerHTML=S?window.BWFOG.html(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):''}catch(e){el.innerHTML='<div class="card"><h2>Nebel</h2><div class="box l1">Nebelauswertung fehlgeschlagen: '+esc(e.message||String(e))+'</div></div>'}}
@@ -875,7 +878,8 @@ function trajCtx(){
     if(parts.length){const F0=parts[0].F;avail.push({id:'strasi',n:'Strasi',c:'#c2185b',F:{blend:parts,elev:S.elev,bucket:window.Strasi.bucket,lats:F0.lats,lons:F0.lons,tv0:Math.min.apply(null,parts.map(p=>p.F.tv0)),tv1:Math.max.apply(null,parts.map(p=>p.F.tv1)),single:false}})}}
   return{S,ev,hours,t0,fd,avail,X:X&&X.mods?X:null};
 }
-function renderTraj(){
+function renderTraj(){const lz=ST.ltz;ST.ltz=(S1(Q.site)||{}).tz||null;try{return renderTraj0()}finally{ST.ltz=lz}}
+function renderTraj0(){
   const el=$('#r-traj'),ft=$('#r-foot');{const l0=$('#r-lay'),c0=$('#r-trajcard');if(l0)l0.hidden=true;if(c0)c0.classList.remove('lyon')}if(!ST.surf){el.innerHTML='';ft.innerHTML='';return}
   const c=trajCtx();if(!c){el.innerHTML='<h2>Trajektorien</h2><div class="note">Für dieses Fenster liegen keine Daten vor.</div>';ft.innerHTML='';return}
   const S=c.S,t0=c.t0,avail=c.avail,offs=[0,250,500,1000,1500,2000,2500,3000],alts=offs.map(o=>S.elev+10+o),cOffs=[0,500,1000,1500,2000,2500,3000];
@@ -897,7 +901,7 @@ function renderTraj(){
     chip(c.ev.lv,c.ev.past,c.ev.nd)+'</div>';
   if(c.X&&c.S.strasi){const i=clamp(Math.round((c.t0-c.S.t[0])/3600000),0,c.S.t.length-1),hh=c.S.h,rw=c.S._raw.h,sp=hh.temperature_2m[i]-hh.dew_point_2m[i];
     h+='<div class="box l0" style="margin-bottom:8px;border-left-color:#c2185b"><b>Strasi-Prognose '+fDay(c.t0)+' '+fHM(c.t0)+':</b> Bodenwind aus '+B.rose(hh.wind_direction_10m[i])+' ('+Math.round(hh.wind_direction_10m[i])+'°), <b>'+Math.round(hh.wind_speed_10m[i])+' | '+Math.round(hh.wind_gusts_10m[i])+' km/h</b>, '+hh.temperature_2m[i].toFixed(1)+' °C, Spread '+sp.toFixed(1)+B.DC+' <span class="note">· Modell roh: '+B.rose(rw.wind_direction_10m[i])+' '+Math.round(rw.wind_speed_10m[i])+' | '+Math.round(rw.wind_gusts_10m[i])+' km/h, '+rw.temperature_2m[i].toFixed(1)+' °C</span></div>'}
-  if(Q.view==='std'){const p=SET.std;h+='<div class="row" style="margin-bottom:8px">'+[['lowMin','Tief fahren','min'],['lowAgl','Höhe tief','m ü. Grund'],['top','Reisehöhe','m MSL'],['holdMin','oben bleiben','min'],['climb','Steigen','m/s'],['sink','Sinken','m/s']].map(x=>'<label>'+x[1]+' <input type="number" step="any" data-std="'+x[0]+'" value="'+p[x[0]]+'" style="width:64px"> '+x[2]+'</label>').join('')+'</div>'}
+  if(Q.view==='std'){const p=SET.std;h+='<div class="row" style="margin-bottom:8px">'+[['lowMin','Tief fahren','min'],['lowAgl','Höhe tief','m ü. Grund'],['top','Reisehöhe','m MSL'],['holdMin','oben bleiben','min'],['climb','Steigen','m/s'],['sink','Sinken','m/s']].map(x=>'<label>'+x[1]+' <input type="number" step="any" data-std="'+x[0]+'"'+(x[2].startsWith('m ')?' data-u="m"':'')+' value="'+p[x[0]]+'" style="width:64px">'+(x[2].startsWith('m ')?' '+x[2].slice(2):' '+x[2])+'</label>').join('')+'</div>'}
   /* Schichten-Baustein: eigener Platz im Karten-Raster (Handy: über der Karte, breit: rechts neben der Karte in Kartenhöhe) */
   const LAY=Q.view==='fan'&&wind&&window.BWLAY,ly=$('#r-lay'),cd=$('#r-trajcard');if(ly){ly.hidden=!LAY;if(cd)cd.classList.toggle('lyon',!!LAY);if(LAY&&!ly.querySelector('.lybox'))ly.innerHTML='<div class="lycard"><h3>'+esc('Schieb den Ballon durch die Schichten')+'</h3><div class="lybox"></div></div>'}
   el.innerHTML=h;

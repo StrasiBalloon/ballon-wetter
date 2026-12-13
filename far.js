@@ -205,7 +205,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
     const GZ=await grenzen(),rings=GZ[m];if(!rings||!rings.length)throw new Error('Landesgrenze fehlt');
     const inside=(la,lo)=>rings.some(r=>B.pip(r,la,lo));
     const F=await fineField(m);if(m!=='ch')await ensureDemRegion('de'===m||'bw'===m?'de':'fr',st);
-    let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null}
+    let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null;const S1=wStart();if(S1)idx=await airIdxPlus(S1.lat,S1.lon,idx)}
     const P=SET.far,R0=rings[0];let a=90,b=-90,c=180,d=-180;for(const q of R0){a=Math.min(a,q[1]);b=Math.max(b,q[1]);c=Math.min(c,q[0]);d=Math.max(d,q[0])}
     /* Kandidaten-Startplätze: Raster ~10 km innerhalb der Grenze, nicht höher als die Vorgabe */
     /* grosse Länder: Raster so vergröbern, dass höchstens ~700 Kandidaten bleiben */
@@ -450,7 +450,7 @@ function airAlong(r){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,ensureDemLocal,demLocalSpec,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
+const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,ensureDemLocal,airGaps,ccAt,airWorldLoad,airIdxPlus,demLocalSpec,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));
@@ -777,6 +777,33 @@ function safety(r,wx){const out=[],cov=(SET.cloud&&SET.cloud.cov)||60,P=r.path.m
 /* DABS-Dateien (heute/morgen) einmal laden; die tägliche Aktion auf GitHub legt sie ab */
 let DABS=null;function dabsItems(){if(!DABS){DABS=[];for(const n of['dabs.json','dabs_next.json'])fetch(n,{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&Array.isArray(j.items)){DABS.push(...j.items);DABS.meta=(DABS.meta||[]).concat({date:j.date,version:j.version,stand:j.stand})}}).catch(()=>{})}return DABS}
 dabsItems();
+/* E4: Luftraum je Land. Eingebaut sind CH, IT, AT (Alpen) und Europa (airspace_eu.json). Weitere Länder: luftraum/<cc>.json aus openAIP
+   (tools/luftraum-welt.js, Lauf «Welt-Daten»), Zuordnung Ort → Land über luftraum/laender.json (Natural Earth). Ohne Luftraumdaten für ein
+   berührtes Land – oder wenn das Land nicht sicher bestimmbar ist – erscheint ein deutlicher Hinweis, nie stillschweigend «frei». */
+const AIRCC0=['CH','IT','AT','DE','FR','NL','BE','PL','CZ','DK'];
+const AW={st:0,idx:null,land:null};
+function airWorldLoad(){if(AW.st)return;AW.st=1;Promise.all(['luftraum/index.json','luftraum/laender.json'].map(u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null))).then(([i,l])=>{AW.idx=i;AW.land=l&&Array.isArray(l.c)?l.c.map(c=>Object.assign({},c,{bb:c.bb||bbOf(c.p)})):null;AW.st=2});
+  /* bis luftraum/laender.json erzeugt ist: eingebaute Grenzen CH, DE, FR (grenzen.json); ausserhalb davon gilt das Land als nicht bestimmbar */
+  grenzen().then(G=>{AW.land0=[['CH','Schweiz','ch'],['DE','Deutschland','de'],['FR','Frankreich','fr']].filter(x=>G[x[2]]).map(x=>({cc:x[0],n:x[1],p:G[x[2]],bb:bbOf(G[x[2]])}))}).catch(()=>{})}
+function bbOf(P){let a=90,b=-90,c=180,d=-180;for(const R of P)for(const q of R){a=Math.min(a,q[1]);b=Math.max(b,q[1]);c=Math.min(c,q[0]);d=Math.max(d,q[0])}return[a,b,c,d]}
+/* Land am Punkt (ISO-2) oder null; L = Liste {cc,n,p:[Ring [lon,lat]…],bb} */
+function ccAt(L,lat,lon){for(const c of L){const b=c.bb;if(lat<b[0]||lat>b[1]||lon<b[2]||lon>b[3])continue;let ins=false;for(const R of c.p)if(B.pip(R,lat,lon))ins=!ins;if(ins)return c}return null}
+/* berührte Länder ohne Luftraumdaten: Punkte der Fahrt und je ±0,1° daneben (Grenznähe). Rückgabe {miss:[Namen], unknown:bool} */
+function airGaps(pts,L,have){const miss=new Map();let unknown=false;if(!L)return{miss:[],unknown:true};
+  for(const q of pts)for(const d of[[0,0],[0.1,0],[-0.1,0],[0,0.1],[0,-0.1]]){const c=ccAt(L,q.lat+d[0],q.lon+d[1]);if(!c){if(d[0]===0&&d[1]===0&&(!FAR.isLand||FAR.isLand(q.lat,q.lon)!==false))unknown=true;continue}if(!have.has(c.cc))miss.set(c.cc,c.n||c.cc)}
+  return{miss:[...miss.values()],unknown}}
+function airGapHtml(r){airWorldLoad();const have=new Set(AIRCC0.concat(AW.idx&&AW.idx.laender?Object.keys(AW.idx.laender):[]));
+  const g=airGaps(r.path.filter((q,i)=>i%2===0||i===r.path.length-1),AW.land||AW.land0,have);if(!g.miss.length&&!g.unknown)return'';
+  return'<div class="box l2" style="margin:8px 0"><b>'+(g.miss.length?'Keine Luftraumdaten für '+esc(g.miss.join(', '))+' – Luftraum selbst prüfen.':'Land entlang der Fahrt nicht sicher bestimmbar – Luftraum selbst prüfen.')+'</b></div>'}
+/* E4: Luftraum weiterer Länder (luftraum/<cc>.json) für Weit/Eco/Gebirge dazuladen: Länder mit Daten, deren Gebiet ±R° um den Start berührt.
+   Gibt einen eigenen Index zurück (Gasballon bleibt unverändert bei airspace_eu.json). Ohne Länderdaten: base. */
+const AWZ={};
+async function airIdxPlus(lat,lon,base,R){airWorldLoad();for(let i=0;i<40&&AW.st<2;i++)await new Promise(r=>setTimeout(r,100));R=R||4;
+  if(!AW.land||!AW.idx||!AW.idx.laender)return base;const want=AW.land.filter(c=>AW.idx.laender[c.cc]&&!AIRCC0.includes(c.cc)&&c.bb[0]<=lat+R&&c.bb[1]>=lat-R&&c.bb[2]<=lon+R*1.5&&c.bb[3]>=lon-R*1.5).map(c=>c.cc);
+  if(!want.length)return base;const extra=[];
+  for(const cc of want){if(!AWZ[cc])AWZ[cc]=fetch('luftraum/'+cc.toLowerCase()+'.json').then(r=>r.ok?r.json():null).then(j=>j?airDecode(j).zones:[]).catch(()=>[]);extra.push(...await AWZ[cc])}
+  if(!extra.length)return base;const cat={A:'hard',P:'hard',R:'warn',MIL:'warn',CTR:'warn',TMA:'warn'};
+  return B.buildIndex(B.prepZones((FG.gas.air||[]).concat(extra),cat,1,7000))}
 function safetyHtml(r,wx){const s=safety(r,wx);if(!s.length)return'<div class="box l0" style="margin:8px 0"><b>Sicherheit:</b> keine Hinweise.</div>';
   const lv=Math.max(...s.map(x=>x[0]));return'<div class="box l'+lv+'" style="margin:8px 0"><b>Sicherheit</b><ul style="margin:4px 0 0 18px;padding:0">'+s.map(x=>'<li>'+esc(x[1])+'</li>').join('')+'</ul><div class="note">DABS '+(dabsItems().meta&&dabsItems().meta.length?dabsItems().meta.map(m=>m.date+' V'+m.version).join(', '):'nicht geladen')+'. Ersetzt nicht das offizielle Briefing.</div></div>'}
 /* Kurzbericht der Fahrt: Start, Wetter, Höhe und Fahrt (Ø, min, max), Landung, Gas bzw. Ballast gesamt und je Drittel */
@@ -822,6 +849,7 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
       h+='<div class="box l'+c+' liftline"><b>Tragkraft für diese Fahrt</b> ('+esc(R.b.id)+', '+(1+R.pax.length)+' Pers., '+esc(R.parts.join(', ')||'keine Flaschen')+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m (höchster Punkt) · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg'+(R.mtowOk?'':' <b>(über MTOW!)</b>')+' · <a href="#lift">Tragkraft</a></div>'}}
   h+=tripSum(r,wx,sel);
   let tabAir='';
+  if(r.kind!=='gas')try{h+=airGapHtml(r)}catch(e){}
   if(wx)try{h+=safetyHtml(r,wx)}catch(e){}
   if(err)h+='<div class="box l1">Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
   try{const F=r.F||fieldFor(sel);if(F){const x=routeExtra(r,F,{idx:r.idx||FG.gas.idx||chIdx(),noAlt:r.noAlt||!!window.BWED,ceil:r.ceil}).split('<!--TAB-->');h+=x[0];tabAir=x[1]||''}}catch(e){h+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}

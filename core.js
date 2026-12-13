@@ -394,8 +394,11 @@ function pickTop(rows,o){o=o||{};const site=o.site||(r=>r.site),tOf=o.t||(r=>r.t
     if(g.n<2){g.n++;if(list.length<limit){const e={r,more:[]};list.push(e);g.last=e}}else if(g.last)g.last.more.push(r)}
   return{list,limit,days:nd}}
 /* ---------- Sonne ---------- */
+/* E4: Der Tag wird nach der Ortszeit gewählt (Zeitzone genähert: Länge/15 h). Vorher galt der UTC-Tag: in Amerika lieferte ein Abend nach
+   00 UTC schon den Sonnenuntergang von morgen (Landung nach Sonnenuntergang galt als zulässig), an der Datumsgrenze einen Tag daneben.
+   Zwischen 30° W und 30° O bleibt es beim UTC-Tag – Schweiz und Europa rechnen bitgleich wie bisher. */
 function sunTimes(t,lat,lon){
-  const d=new Date(t),day0=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),doy=Math.floor((day0-Date.UTC(d.getUTCFullYear(),0,0))/864e5);
+  const d=new Date(t+(Math.abs(lon)<30?0:Math.round(lon/15)*36e5)),day0=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()),doy=Math.floor((day0-Date.UTC(d.getUTCFullYear(),0,0))/864e5);
   const Bq=(360/365*(doy-81))*R,et=9.87*Math.sin(2*Bq)-7.53*Math.cos(Bq)-1.5*Math.sin(Bq),dec=23.45*R*Math.sin(Bq);
   const c=(Math.sin(-0.833*R)-Math.sin(lat*R)*Math.sin(dec))/(Math.cos(lat*R)*Math.cos(dec));
   const H=Math.acos(clamp(c,-1,1))/R,noon=720-4*lon-et;
