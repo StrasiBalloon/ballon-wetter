@@ -16,7 +16,7 @@ if(!SET.gas.bittAdded){SET.gas.bittAdded=1;if(!SET.gas.sites.includes('bitterfel
 if(!SET.gas.stgAdded){SET.gas.stgAdded=1;if(!SET.gas.sites.includes('stuttgart'))SET.gas.sites.push('stuttgart')}
 if(!SET.gas.goal)SET.gas.goal='dist';
 const GSITES=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80},{id:'stuttgart',n:'Stuttgart (Cannstatter Wasen)',lat:48.7935,lon:9.2197,elev0:225}];
-const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={renderWeit:(...a)=>renderWeit(...a),renderGas:(...a)=>renderGas(...a),tripSum,gasApply,robust,dabsItems,safety,prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},prefetchWeit:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m)},prefetchGas:async()=>{if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
+const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={renderWeit:(...a)=>renderWeit(...a),renderGas:(...a)=>renderGas(...a),tripSum,gasApply,robust,dabsItems,safety,prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},prefetchWeit:async()=>{await weitField();const m=SET.far.mode;if(isReg(m))await fineField(m)},prefetchGas:async()=>{if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
 
 /* ---------- Daten ---------- */
 const FINEW=!(window.claude&&window.claude.use),rngW=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
@@ -144,6 +144,8 @@ const rng=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));
 /* Windfelder je Gebiet: Schweiz/BW 0,5° (≈ 50 km), Frankreich 1° (≈ 100 km), Deutschland 0,75° (≈ 75 km) */
 const RGRID={ch:CGRID,bw:CGRID,fr:FINEW?{lats:rng(41.5,51.5,0.5),lons:rng(-5,10,0.75)}:{lats:rng(41.5,51.5,1),lons:rng(-5,10,1)},de:FINEW?{lats:rng(47,55.25,0.5),lons:rng(5.5,15.25,0.75)}:{lats:rng(47,55.25,0.75),lons:rng(5.5,15.25,0.75)}};
 const RRES={ch:'0,5° (≈ 50 km)',bw:'0,5° (≈ 50 km)',fr:'1° (≈ 100 km)',de:'0,75° (≈ 75 km)'};
+/* Datenmenge: Felder Schweiz/Frankreich/Deutschland nicht beim Öffnen des Reiters, sondern erst, wenn der gewählte Modus sie braucht (im Hintergrund; runRegion holt sie sonst selbst) */
+function preMode(){const m=SET.far.mode;if(isReg(m))fineField(m).catch(()=>{})}
 async function fineField(m){const k=m==='bw'?'ch':m||'ch';FG.cFs=FG.cFs||{};if(!FG.cFs[k])FG.cFs[k]=await grid(RGRID[k],WPL,true);FG.cF=FG.cFs.ch;return FG.cFs[k]}
 /* Gelände für Frankreich und Deutschland (die eingebauten Raster decken nur den Alpenraum): Punkte alle 0,2° × 0,3° (≈ 22 km) innerhalb der Grenze,
    Copernicus-DEM 90 m über Open-Meteo, einmalig geladen und im Browser gespeichert. Gelände = höchster der vier umliegenden Punkte. */
@@ -921,10 +923,10 @@ function bindFar(){
     if(gi&&FG.gas.res){const r=FG.gas.res[+gi.dataset.gi];if(r&&r.ok){FG.gas.sel=r.i;showPath(W.mapG,{path:r.path.map(p=>Object.assign({},p)),t0:r.t0},Math.round(r.dist)+' km',r.site);selTitle('#g-maptitle','Gasfahrt '+r.site.n+' · '+fDH(r.t0)+' · '+Math.round(r.dist)+' km in '+Math.round(r.dur/36e5)+' h');markSel();toMap('#g-maptitle');gasDetail(r)}}
   });
   document.addEventListener('change',e=>{const t=e.target;
-    if(t.dataset.fmode){SET.far.mode=t.value;W.saveSet();renderWeit();showBorder();return}
+    if(t.dataset.fmode){SET.far.mode=t.value;W.saveSet();renderWeit();showBorder();preMode();return}
     if(t.dataset.fprog||t.dataset.fnight){const P=SET.far;if(t.dataset.fprog)P.prog=t.value;const night=t.dataset.fnight?t.value==='1':P.mode==='nacht',pr=P.prog||'weit',tb=WPRE.toblach,isT=c=>c&&Math.abs(c.lat-tb.lat)<1e-3&&Math.abs(c.lon-tb.lon)<1e-3;
       if(pr==='toblach'){if(!isT(P.cust)){P.cust=Object.assign({},tb);FG.weit.res=null;FG.night.res=null}}else if(isT(P.cust)){P.cust=null;FG.weit.res=null;FG.night.res=null}
-      P.mode=night?'nacht':(pr==='toblach'?'weit':pr);W.saveSet();renderWeit();showBorder();const c=wStart();if(W.mapW&&P.mode==='weit')W.mapW.setOverlay({lines:[],marks:[{lat:c.lat,lon:c.lon,label:'Start '+c.n,color:'#18864b'}]});return}
+      P.mode=night?'nacht':(pr==='toblach'?'weit':pr);W.saveSet();renderWeit();showBorder();preMode();const c=wStart();if(W.mapW&&P.mode==='weit')W.mapW.setOverlay({lines:[],marks:[{lat:c.lat,lon:c.lon,label:'Start '+c.n,color:'#18864b'}]});return}
     if(t.dataset.far){const v=+t.value;if(v===v){SET.far[t.dataset.far]=v;W.saveSet()}}
     else if(t.dataset.nsite){const id=t.dataset.nsite;SET.far.nSites=nSites().map(x=>x.id).filter(x=>x===id?t.checked:SET.far.nSites.includes(x));W.saveSet()}
     else if(t.dataset.noff){const o=+t.dataset.noff;SET.far.nOff=[60,120,180].filter(x=>x===o?t.checked:SET.far.nOff.includes(x));if(!SET.far.nOff.length){SET.far.nOff=[o];t.checked=true}W.saveSet()}

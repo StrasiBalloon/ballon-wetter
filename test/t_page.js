@@ -181,6 +181,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   {const F=window.BWF,S=window.BW.SET,c0=S.far.cust;S.far.cust={n:'Albuquerque',lat:35.08,lon:-106.65};const g=F.wGrid();S.far.cust=c0;
    ok(g.lats[0]<=30.5&&g.lats[g.lats.length-1]>=39.5&&g.lons[0]<-113&&g.lons[g.lons.length-1]>-100.5&&g.lons[g.lons.length-1]<-95&&typeof F.ensureDemAround==='function','Weltweit: Windfeld rund um einen Startplatz ausserhalb Europas (Albuquerque '+g.lats.length+'×'+g.lons.length+')')}
   ok(typeof window.BWA.tabLoad==='function'&&!window.BWA.autoAll&&typeof window.BWF.prefetchWeit==='function'&&typeof window.BWF.prefetchGas==='function','Start lädt nur Region, Reiter laden beim Öffnen')
+  {/* Datenmenge M1: Weit-Reiter öffnen lädt Schweiz/Frankreich/Deutschland nur im Modus, der sie braucht */const S=window.BW.SET,m0=S.far.mode,fine=()=>calls.filter(u=>/forecast/.test(u)&&/wind_speed_80m/.test(u)&&/longitude=(5\.5|-5)(%2C|,)/.test(u)).length;
+   const W0=window.BW;window.BWF.FG.cFs={};W0.mem.clear();W0.LS.keys('bw2c|').forEach(k=>W0.LS.del(k));const n0=fine();S.far.mode='weit';await window.BWF.prefetchWeit();await wait(50);const nW=fine()-n0;S.far.mode='ch';await window.BWF.prefetchWeit();const nC=fine()-n0-nW;S.far.mode=m0;
+   ok(nW===0&&nC>0&&nC===Math.ceil(window.BWF.FG.cFs.ch.lats.length/3),'Datenmenge: Weit-Reiter im Modus Weitfahrt ohne Felder CH/FR/DE ('+nW+' Abrufe), im Modus Schweiz nur das Schweizer Feld ('+nC+' Abrufe)')}
   await wait(200);
   ok(!/undefined|NaN/.test($('#r-head').innerHTML+$('#r-traj').innerHTML+$('#r-foot').innerHTML+$('#a-head').innerHTML+$('#a-foot').innerHTML.replace(/<svg[\s\S]*?<\/svg>/,'')),'kein "undefined"/"NaN" in der Ausgabe');
   ok(!/NaN/.test(($('#a-foot').innerHTML.match(/<svg[\s\S]*?<\/svg>/)||[''])[0]),'Höhenprofil-SVG ohne NaN');
