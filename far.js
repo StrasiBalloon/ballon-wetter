@@ -708,11 +708,10 @@ async function robust0(sel){const r=DET[sel];let box=$('#rob-'+sel.slice(1));if(
   const S=planSegs(p),segs=S.map(s=>({t0:s.t0,t1:s.t1,z:s.z}));segs[segs.length-1].t1=p[p.length-1].t+1;const l0=p[0],le=p[p.length-1],D0=B.distG(l0.lat,l0.lon,le.lat,le.lon),rows=[],flds={};
   const say=m=>{const b=$('#rob-'+sel.slice(1));if(b&&DET[sel]===r)b.innerHTML='<div class="note">'+m+'</div>'};
   const sx=W.strasiSite?W.strasiSite({lat:l0.lat,lon:l0.lon,elev:Math.round(B.elev(l0.lat,l0.lon,false)||l0.alt||500)}):Promise.resolve(null);
-  /* Datenmenge (Heissluft): replay und strasiBlend rechnen nur mit Wind (windF/blendWind), Wolken werden nicht gelesen → ohne cloud_cover.
-     Zeitraum bleibt 8 Tage: ein kürzeres Feld müsste für eine spätere Fahrt (anderer Tag/Reiter, gleicher Schlüssel) neu geholt werden – das kostete
-     ein zweites Mal das volle Open-Meteo-Gewicht (Test t_page: Alpen 22 → 31 Abrufe). Gasballon bleibt unverändert (mit Wolken). */
-  for(const[m,n]of RMOD){say('Strasi-Modell: lade '+n+' …');const k=m+'|'+(gas?'g':G===WGRID_E?'we':'w');
-    try{if(!RFLD[k])RFLD[k]=gas?await grid(G,pl,!gas,null,8,m,'Modellvergleich'):await grid(G,pl,true,null,8,m,'Modellvergleich',true);flds[m]=RFLD[k];const e=B.replay(RFLD[k],l0.lat,l0.lon,segs,le.t);rows.push({n,e,d:B.distG(l0.lat,l0.lon,e.lat,e.lon),off:B.distG(le.lat,le.lon,e.lat,e.lon),out:e.out})}
+  /* Entscheid David 13.12.: alle Variablen mit Wolken, 8 Tage (Datenmenge 2 zurückgenommen). Schlüssel je Gebiet: Europa (w), Europa fein (we),
+     Feld um einen Startplatz ausserhalb Europas (w+Ecke) – sonst bekäme man nach dem einen das falsche Gebiet. */
+  for(const[m,n]of RMOD){say('Strasi-Modell: lade '+n+' …');const k=m+'|'+(gas?'g':G===WGRID_E?'we':G===WGRID?'w':'w'+G.lats[0]+','+G.lons[0]);
+    try{if(!RFLD[k])RFLD[k]=await grid(G,pl,!gas,null,8,m,'Modellvergleich');flds[m]=RFLD[k];const e=B.replay(RFLD[k],l0.lat,l0.lon,segs,le.t);rows.push({n,e,d:B.distG(l0.lat,l0.lon,e.lat,e.lon),off:B.distG(le.lat,le.lon,e.lat,e.lon),out:e.out})}
     catch(err){rows.push({n,err:W.errText(err)})}}
   const COL=['#e67e22','#8e44ad','#2e8b57'],PC='#008bd2';rows.forEach((x,k)=>x.col=COL[k%3]);
   /* Strasi: gleicher Steuerplan im gewichteten Mischfeld */

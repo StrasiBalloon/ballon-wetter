@@ -1,6 +1,5 @@
 /* Datenmenge: Sparmassnahmen dürfen kein Rechenergebnis verändern. Nachgestellte Daten (test/mock.js), kein Netz.
-   M2 Modellvergleich: Feld ohne cloud_cover ergibt dieselbe Bahn (B.replay) und dasselbe Strasi-Mischfeld (blendWind)
-   wie das bisherige Feld mit Wolken. Aufruf: node test/t_datenmenge.js */
+   M2 Modellvergleich ohne cloud_cover: auf Wunsch von David (13.12.) zurückgenommen, die Vergleichsrechnung unten bleibt als Beleg. Aufruf: node test/t_datenmenge.js */
 const fs=require('fs'),vm=require('vm'),path=require('path'),R=path.join(__dirname,'..'),mock=require('./mock.js');
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 globalThis.window=globalThis;for(const f of['core.js','farcore.js'])vm.runInThisContext(fs.readFileSync(R+'/'+f,'utf8'),{filename:f});
@@ -9,7 +8,9 @@ const far=fs.readFileSync(R+'/far.js','utf8');
 /* Variablen wie grid() in far.js (agl=true, noCloud) */
 const pl=[950,925,900,850,800,700,600];
 const vars=nc=>B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat().concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa'].concat(nc?[]:['cloud_cover_'+p+'hPa'])).flat());
-ok(/concat\(noCloud\?\[\]:\['cloud_cover_'\+p\+'hPa'\]\)/.test(far)&&/await grid\(G,pl,true,null,8,m,'Modellvergleich',true\)/.test(far)&&/gas\?await grid\(G,pl,!gas,null,8,m,'Modellvergleich'\)/.test(far),'far.js: Modellvergleich Heissluft ohne Wolken (8 Tage), Gas unverändert (mit Wolken)');
+/* Entscheid David 13.12.: Modellvergleich lädt wieder alle Variablen mit Wolken (M2 zurückgenommen); Felder nach Gebiet getrennt gespeichert */
+ok(/RFLD\[k\]=await grid\(G,pl,!gas,null,8,m,'Modellvergleich'\)/.test(far)&&!/'Modellvergleich',true\)/.test(far),'far.js: Modellvergleich Heissluft und Gas mit Wolken, 8 Tage (wie vor der Nacht)');
+ok(/const k=m\+'\|'\+\(gas\?'g':G===WGRID_E\?'we':G===WGRID\?'w':'w'\+G\.lats\[0\]\+','\+G\.lons\[0\]\)/.test(far),'Modellvergleich: Europa-Feld und Feld um einen Startplatz ausserhalb Europas unter verschiedenen Schlüsseln');
 const lats=[45.5,46,46.5,47,47.5,48],lons=[6,6.75,7.5,8.25,9,9.75];
 const wind=(la,lo,z,k)=>({sp:15+z/120+8*Math.sin(k/7)+(la-46)*3,dir:(250+20*Math.sin(k/11)+(lo-7)*9+z/90+360)%360});
 const field=(fd,nc)=>{const om=mock.make(wind,{elev:(a,b)=>400+150*Math.sin(a*3+b)});

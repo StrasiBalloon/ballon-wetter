@@ -8,7 +8,7 @@ Gemessen wird nach jedem Push im Echtlauf (`test/echt.mjs`): Datenmenge je Reite
 
 ## 1. Modellvergleich (`far.js` `robust0`, nach jeder angezeigten Fahrt)
 
-Umgesetzt: ohne Wolken (23,3 → ≈ 19,5 MB, Gewicht 3 121 → 2 514).
+~~Umgesetzt: ohne Wolken (23,3 → ≈ 19,5 MB, Gewicht 3 121 → 2 514).~~ **Entscheid David 13.12.: zurückgenommen** – der Modellvergleich lädt wieder alle Variablen mit Wolken, 8 Tage (wie vor der Nacht). Die Vorschläge unten bleiben offen.
 
 | Vorschlag | Ersparnis Bytes | Ersparnis Gewicht | Was sich ändert |
 |---|---|---|---|
@@ -62,4 +62,4 @@ Wirkung: −8,1 MB und −17 Abrufe je Sitzung, Gewicht −1 714 für den Standa
 
 - **Komprimierung:** Der Echtlauf zeigt jetzt «entpackt / komprimiert». Liefert `/api/get` ohne `Content-Encoding` und komprimiert Cloudflare nicht selbst, wären auf der Leitung −75 bis −85 % möglich (Zahlenreihen gzip ≈ 15–25 % [V]).
 - **Kontogrenzen zählen Abrufe, nicht Gewicht** (`get.js`: 400 je 10 min, 4000 je Tag). Ein Abruf kann bis 216 (bei 57 Variablen 342) Gewicht kosten. Vorschlag: das Gewicht im Server nach derselben Formel zählen, z. B. 12 000 je Tag und 6 000 je 10 min je Konto.
-- **Fehler am Rand (nicht geändert, würde Ergebnisse ändern):** Der Modellvergleich speichert Felder unter `m|w` für `WGRID` und für ein eigenes Raster um einen Startplatz ausserhalb Europas (`wGrid()` → `WGD`). Wer erst in Europa und dann weltweit (oder umgekehrt) eine Fahrt ansieht, bekommt das Feld des anderen Gebiets: Die Bahn «verlässt das Windfeld» sofort. Der Schlüssel sollte das Raster enthalten.
+- **Behoben 13.12.:** Der Schlüssel des Modellvergleichs trennt jetzt Europa (`w`), Europa fein (`we`) und das Feld um einen Startplatz ausserhalb Europas (`w`+Ecke des Rasters). Früher: Der Modellvergleich speichert Felder unter `m|w` für `WGRID` und für ein eigenes Raster um einen Startplatz ausserhalb Europas (`wGrid()` → `WGD`). Wer erst in Europa und dann weltweit (oder umgekehrt) eine Fahrt ansieht, bekommt das Feld des anderen Gebiets: Die Bahn «verlässt das Windfeld» sofort. Der Schlüssel sollte das Raster enthalten.
