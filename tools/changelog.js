@@ -7,6 +7,6 @@ const raw = execFileSync('git', ['log', '-300', '--format=%cI%x1f%s%x1f%b%x1e'],
 const add = [];
 for (const rec of raw.split('\x1e')) { const [d, s, b] = rec.trim().split('\x1f'); if (!d || !s || /^Changelog$/i.test(s)) continue;
   const e = { t: zt(d), v: '', m: s.trim(), b: String(b || '').split('\n').filter(l => !/^(Co-Authored-By|Claude-Session):/i.test(l)).join('\n').trim() };
-  if (e.t <= last || have.has(e.t + '|' + e.m)) continue; add.push(e) }
+  if (e.t < last || have.has(e.t + '|' + e.m)) continue; add.push(e) }
 if (add.length) fs.writeFileSync(F, JSON.stringify(add.concat(L)));
 console.log(add.length + ' neue Einträge, ' + (add.length + L.length) + ' gesamt');
