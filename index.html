@@ -318,6 +318,9 @@ footer.bb{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .tour-box h3{margin:2px 0 6px;font-size:17px;color:#1d4f96}.tour-box p{margin:0 0 10px;font-size:14.5px;line-height:1.45}.tour-k{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#64748b;font-weight:700}
 .tour-do{font-size:13px;font-weight:700;color:#b26a00;background:#fff6e0;border-radius:8px;padding:6px 9px;margin:-2px 0 10px}.tour-dots{display:flex;gap:5px;margin:0 0 10px}.tour-dots i{width:7px;height:7px;border-radius:50%;background:#cbd5e1}.tour-dots i.on{background:#1d4f96;width:18px;border-radius:4px}
 .tour-b{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.tour-b button,.tour-offer button{margin:0;padding:8px 14px;font-size:14px}.tour-skip{background:transparent!important;border-color:transparent!important;color:#64748b!important;margin-right:auto!important}
+/* A-15: Kopfinhalt (Schrittchips) nie unter dem «?» */.phead:has(.tour-q){padding-right:58px}
+/* A-14: Schrittchips auf Touch-Geräten mindestens 40 px hoch */@media(pointer:coarse){.psteps li{padding-top:0;padding-bottom:0}.pstep{min-height:40px}}
+/* A-23: «Bewegung reduzieren» – Ladebalken-Szene ohne Dauer-Animation */@media(prefers-reduced-motion:reduce){.bflight,.bflight *{animation:none!important;transition:none!important}}
 .tour-q{position:absolute;right:14px;top:14px;z-index:2;width:32px;height:32px;border-radius:50%;padding:0;font-weight:800;font-size:17px;background:rgba(255,255,255,.2);color:#fff;border:1px solid rgba(255,255,255,.6);cursor:pointer}
 .tour-offer{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9980;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;color:#16202c;border-radius:12px;box-shadow:0 10px 30px rgba(0,20,50,.35);padding:10px 12px;width:max-content;max-width:calc(100vw - 16px);font-size:14px}
 @media(prefers-color-scheme:dark){.tour-box,.tour-offer{background:#16202c;color:#e6eef6}.tour-box h3{color:#8cc4ef}}

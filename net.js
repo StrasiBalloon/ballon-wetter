@@ -202,7 +202,7 @@ function dropAt(e,m,y0,cls,col){if(m.on)return;m.on=true;const g=bfP(m.t),k=docu
   if(!cls&&SC.bg.mkr==='egg')k.style.setProperty('--egg',['#ff6fa5','#5fb6ff','#ffd23f','#a77bff','#7dd87a'][Math.floor(Math.random()*5)]);if(col)k.style.background=col;
   k.style.left=Math.max(2,Math.min(98,g[0]+m.off)).toFixed(1)+'%';k.style.setProperty('--fall',Math.max(4,(36-(y0==null?g[1]:y0))/40*58).toFixed(0)+'px');k.style.setProperty('--dx',(-m.off*2).toFixed(0)+'px');e.appendChild(k)}
 /* Bewegung von t0 bis t1: mode 'load' (abbremsend, lang) oder 'end' (zügig ins Ziel) */
-function animate(e,mode){if(!SC)return;stopAnims();const t0=AN.t0=curT();AN.mode=mode;AN.ts=performance.now();const W=e.clientWidth||360,H=e.clientHeight||58,N=mode==='end'?40:90,D=mode==='end'?ENDMS:LOADMS;K=SC.curve;
+function animate(e,mode){if(!SC)return;stopAnims();/* A-23: «Bewegung reduzieren» – Szene steht still, Fortschritt zeigt der Text */if(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;const t0=AN.t0=curT();AN.mode=mode;AN.ts=performance.now();const W=e.clientWidth||360,H=e.clientHeight||58,N=mode==='end'?40:90,D=mode==='end'?ENDMS:LOADMS;K=SC.curve;
   const tAt=f=>mode==='end'?t0+(1-t0)*SS(f):t0+(0.97-t0)*(1-Math.exp(-f*D/1000/TAU));
   const msAt=t=>{if(mode==='end'){if(t>=1)return D;return SSI((t-t0)/(1-t0))*D}const r=(t-t0)/(0.97-t0);return r>=1?Infinity:-TAU*Math.log(1-r)*1000};
   const P=(t,dy)=>{const q=bfP(t);let y=q[1];if(dy)y=Math.max(YT-3,Math.min(YG,y+(t>0&&t<1?dy*Math.min(1,t*8,(1-t)*8):0)));return[q[0]/100*W,y/40*H,y]};

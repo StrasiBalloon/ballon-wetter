@@ -34,6 +34,21 @@ const tab = (p, t) => p.evaluate(t => { const b = document.querySelector('#tabs 
   ok(!/\d+\/[\d.]+ inHg/.test(L) || /[\d.]+\/[\d.]+ inHg/.test(L) && !/\b8[05]0\/[\d.]+ inHg/.test(L), 'A-19 «850/700 hPa» nicht halb umgerechnet');
   await ctx.close() }
 
+/* A-15 «?»-Knopf liegt auf dem Desktop nicht über einem Schrittchip */
+{ const { ctx, p } = await page({ vp: { width: 1366, height: 800 } }); const bad = [];
+  for (const t of ['region', 'alpen', 'weit', 'eco', 'gas']) { await tab(p, t); await p.waitForTimeout(700);
+    const o = await p.evaluate(t => { const s = document.querySelector('#t-' + t), q = s && s.querySelector('.tour-q'); if (!q) return 'kein ?'; const a = q.getBoundingClientRect();
+      return [...s.querySelectorAll('.phead .psteps li')].some(li => { const b = li.getBoundingClientRect(); return b.width && !(b.right <= a.left || b.left >= a.right || b.bottom <= a.top || b.top >= a.bottom) }) ? 'überdeckt' : '' }, t); if (o) bad.push(t + ': ' + o) }
+  ok(!bad.length, 'A-15 «?» überdeckt keinen Schrittchip (1366 px)' + (bad.length ? ' – ' + bad.join(', ') : '')); await ctx.close() }
+
+/* A-14 Tippflächen der Schrittchips auf dem Handy ≥ 40 px; A-23 «Bewegung reduzieren»: Ladebalken-Szene ohne laufende Animation */
+{ const { ctx, p } = await page({ mobile: true, reduced: true }); await tab(p, 'alpen'); await p.waitForTimeout(800);
+  const h = await p.evaluate(() => [...document.querySelectorAll('#t-alpen .pstep')].map(b => Math.round(b.getBoundingClientRect().height)));
+  ok(h.length && Math.min(...h) >= 40, 'A-14 Schrittchips auf dem Handy mindestens 40 px hoch (' + h.join(', ') + ')');
+  await tab(p, 'region'); await p.evaluate(() => { const b = document.querySelector('#t-region [data-reload],#reload,#r-reload'); if (b) b.click() }); await p.waitForTimeout(300);
+  const an = await p.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.bflight')).length);
+  ok(an === 0, 'A-23 «Bewegung reduzieren»: keine laufende Animation in der Ladebalken-Szene (' + an + ')'); await ctx.close() }
+
 /* A-22 Fehlerzustände: verständlich, ohne Technik; ohne Netz sofort «kein Netz» statt Warten aufs Minutenbudget (NUR NACHGESTELLT: setOffline) */
 { const { ctx, p } = await page(); const r = await p.evaluate(() => ({ parse: BW.errText({ code: 'parse', message: 'Antwort enthielt keine Wetterdaten. Antwortform: {rawHtml:str(2)}' }), off: BW.errText({ code: 'offline', message: 'kein Netz' }), load: (document.querySelector('#stat') || {}).textContent || '' }));
   ok(!/Antwortform|rawHtml|\[parse\]/.test(r.parse) && /neu laden/.test(r.parse), 'A-22 leere Antwort: «' + r.parse.slice(0, 70) + ' …» ohne technische Antwortform');
