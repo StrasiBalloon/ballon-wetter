@@ -164,7 +164,7 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
         /* Höhe kostet Gas: Verbrauch je Schritt aus Lufttemperatur und Höhe (Eco-Physik, an eurer Referenzfahrt geeicht) plus 1 l je 100 m Steigen */
         let fuel=null;if(o.fuel){const T=o.fuel.T(z,p[0],p[1],t),lh=o.fuel.rate(T,z);if(lh==null)continue;fuel=n.fuel-lh*dt/3600-Math.max(0,z-(i===0?elev0:n.alt))/100;if(fuel<o.fuel.res)continue}
-        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel,i,sx})}}
+        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel,i,sx,cr:n.cr||(B.coarseRough&&B.coarseRough(p[0],p[1])?{d:B.dist(lat0,lon0,p[0],p[1])}:null)})}}
     if(!next.length){if(i===0)d0=true;break}
     /* R-05: Gelände zwischen den Rechenpunkten (Abstand eine Rasterweite, höchstens 2 km; grobe Vorprüfung mit Blockmaxima). Höhe dort: beim Steigen linear
        von der alten zur neuen Höhe (der Ballon braucht Zeit zum Steigen), beim Sinken die neue Höhe. Geprüft werden nur die Fahrten,
@@ -176,11 +176,12 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
     beam=pickOk(buck,next,K2,segOk,(x,y)=>y.d-x.d,scr,()=>B.diversePick([...buck.values()],K,c=>c.sc,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null));
     if(!beam.length){if(i===0)d0=true;break}
     for(const c of beam){const dur=c.t-t0;if(dur<1800000)continue;
-      if(isLand(c.lat,c.lon)!==false&&(o.sunBuf==null||(!nearSea(c.lat,c.lon)&&c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))){c.v=landVal(c.d,c.lat,c.lon);if(!best||c.v>best.v)best=c}}
+      if(isLand(c.lat,c.lon)!==false&&(o.sunBuf==null||(!nearSea(c.lat,c.lon)&&c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))){c.v=landVal(c.d,c.lat,c.lon);if(!best||(!!best.cr===!!c.cr?c.v>best.v:best.cr))best=c}}/* G2-02: Wege nur durch feines oder flaches Gelände gehen vor */
   }
   if(!best)return{ok:false,t0,SP:SPw,why:o.air&&d0?airWhy(terr(lat0,lon0),elev0,o.clr):SPw&&SPw.fail&&d0?B.startWhy(SPw):(noD||SPw&&SPw.nodem)&&B.demWhy?B.demWhy(SPw&&SPw.nodem?SPw:null):'keine Landung an Land gefunden'};
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});path.reverse();
   const at=h=>{let q=null;for(const p of path)if(p.t-t0<=h*3600000)q=p;return q?B.dist(lat0,lon0,q.lat,q.lon):0};
+  if(best.cr){/* G2-02: nur grobes Gelände im Gebirge – nicht beurteilbar */const q={ok:false,t0,path,end:path[path.length-1],dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),nb:{cls:'g',d:best.cr.d,T:NaN,M:NaN,al:NaN,h:NaN,rate:NaN,climb:SPw?SPw.climb:3}};q.why=B.nbText(q.nb);return q}
   return{ok:true,t0,path,end:path[path.length-1],fuelLeft:best.fuel,mtn:best.v<best.d,dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),SP:SPw,nbx:B.nbWorst?B.nbWorst(best):null};
 }
 

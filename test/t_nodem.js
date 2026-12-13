@@ -24,6 +24,12 @@ ok(B.elev(lat,lon,false)==null,'Denver liegt ausserhalb der eingebauten Raster')
  /* Wind trägt aus dem Raster hinaus: kein Punkt ohne Gelände */
  const F2=field(80,270,[38,42],[-108,-101]),r2=B.simulate(Object.assign(simO(),{F:F2,maxH:2}));const P2=r2.path.filter(p=>!p.desc);
  ok(P2.every(p=>B.elev(p.lat,p.lon,false)!=null),'Weg endet am Rasterrand statt ohne Gelände weiterzulaufen ('+P2.length+' Punkte'+(r2.ok?'':', «'+r2.why.slice(0,60)+'…»')+')')}
+/* G2-02: nur grobes Punktraster (0,25°, ohne Zuschlag) – im Gebirge «Gelände nur grob bekannt – nicht beurteilbar» statt geprüft, im Flachland wie bisher */
+{const mkG=hi=>{const ny=41,nx=41,z=new Array(ny*nx);for(let y=0;y<ny;y++)for(let x=0;x<nx;x++)z[y*nx+x]=hi&&x>=18&&x<=30?(x%2?3200:1200):400;return{id:'w47_10',coarse:1,lat0:42,lon0:5,dlat:0.25,dlon:0.25,ny,nx,z}};
+ const run=hi=>{B.DEM.grids=[mkG(hi)];B.DEM.ver++;return FAR.longSim(field(30,270,[44,50],[5,15]),47,9.0,400,t0,{maxH:4,maxAlt:4500,clr:300,tLand:t0+9*36e5,sunBuf:null,K:40,climb:3})};
+ const a=run(false),b=run(true);
+ ok(a.ok,'grobes Raster im Flachland: Fahrt wie bisher ('+(a.ok?Math.round(a.dist)+' km':a.why)+')');
+ ok(!b.ok&&b.nb&&b.nb.cls==='g'&&/nur grob/.test(b.why),'grobes Raster im Gebirge: nicht beurteilbar («'+(b.why||'').slice(0,90)+'»)')}
 /* G2-08: ensureDemAround (far.js) – fehlende Höhen im Abruf bleiben fehlend (−999), nicht 0 m (Meer) */
 {const src=fs.readFileSync(R+'/far.js','utf8'),i0=src.indexOf('async function ensureDemAround('),i1=src.indexOf('return null}}',i0)+13;
  const mk=new Function('ensureDemLocal','B','W','idbGet','idbSet','FAR',src.slice(i0,i1)+';return ensureDemAround');let saved=null;

@@ -491,6 +491,12 @@ function terrMax(lat,lon){
   return null;
 }
 
+/* G2-02: liegt der Punkt nur im groben Punktraster (Länder-Raster 0,25°, ohne Zuschlag) und ist das Gelände dort bewegt (Spanne der 4×4 umliegenden Punkte ≈ 0,75° über
+   COARSE_RELIEF), ist der Geländeabstand nicht beurteilbar – Gipfel zwischen den Punkten fehlen (in der Analogie bis 1679 m zu tief). Feine Raster gehen vor. */
+const COARSE_RELIEF=500;
+function coarseRough(lat,lon){for(const g of DEM.grids){const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;if(!g.coarse||g.mx)return false;
+  const iy=Math.min(fy|0,g.ny-2),ix=Math.min(fx|0,g.nx-2);let hi=-1e9,lo=1e9;for(let y=iy-1;y<=iy+2;y++)for(let x=ix-1;x<=ix+2;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900)continue;if(v>hi)hi=v;if(v<lo)lo=v}return hi-lo>COARSE_RELIEF}
+  return false}
 /* Punkte ZWISCHEN zwei Rechenpunkten für die Geländeprüfung (ohne Anfang und Ende): [lat, lon, Anteil 0…1].
    Abstand = halbe Rasterweite des Geländerasters am Ort, höchstens 1 km, mindestens 200 m – so fällt kein Rasterpunkt zwischen zwei Prüfungen durch.
    cell=1 (nur für terrMax, das ohnehin ±1–2 Zellen um den Punkt abdeckt): eine Rasterweite, höchstens 2 km. */
@@ -729,7 +735,7 @@ function startWhy(S){const f=S.relax?S.failA:S.fail;if(!f)return'Startphase: kei
   if(f.cls==='a')return'Gelände in Windrichtung steigt schneller als der Ballon: Modellgelände '+Math.round(f.M)+' m nach '+f.d.toFixed(1)+' km, Bahn dort höchstens '+Math.round(f.al)+' m'+c;
   return nbText(f)+c}
 /* G2-01/03: Text für «Startphase mit den vorhandenen Geländedaten nicht beurteilbar» (Klassen b und c) – nennt Hülle, Bahn und Abstand, keinen Geländeanstieg */
-function nbText(f){return'Startphase mit den vorhandenen Geländedaten nicht beurteilbar (Gelände nur grob bekannt): '+(f.cls==='b'?'mögliche Gipfel in der Umgebung (Gelände-Hülle) bis '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Bahn dort '+Math.round(f.al)+' m, Modellgelände '+Math.round(f.M)+' m':
+function nbText(f){if(f.cls==='g')return'Gelände nur grob bekannt (Punktraster 0,25° im Gebirge) – Geländeabstand nicht beurteilbar, nicht geprüft'+(f.d!=null?' (ab '+f.d.toFixed(0)+' km)':'');return'Startphase mit den vorhandenen Geländedaten nicht beurteilbar (Gelände nur grob bekannt): '+(f.cls==='b'?'mögliche Gipfel in der Umgebung (Gelände-Hülle) bis '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Bahn dort '+Math.round(f.al)+' m, Modellgelände '+Math.round(f.M)+' m':
   'Bahn '+Math.round(f.al)+' m über der Gelände-Hülle '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Abstand '+Math.round(f.al-f.T)+' m statt verlangt '+Math.round(f.h-f.T)+' m nicht nachweisbar')}
 /* Ergebnis des zweiten Laufs (S.relax) als «nicht beurteilbar» kennzeichnen: nie ok, nie vorausgewählt; nb = knappste Stelle des Wegs (Klasse, Hülle, Bahn, Abstand, nötiges Steigen) */
 function nbMark(q,r,S){q.ok=false;q.nb=Object.assign({},q.nbx,{climb:S.climb});delete q.nbx;q.why=nbText(q.nb)+' – nötig '+Math.max(0,q.nb.rate).toFixed(1)+' m/s Steigen, eingestellt '+S.climb.toFixed(1)+' m/s';q.whyStrict=r.why;return q}
@@ -869,7 +875,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,nbText,nbMark,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);
