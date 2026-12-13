@@ -38,6 +38,8 @@ ok(bad===0,'kein Wegpunkt in harter Zone');ok(low===0,'Geländeabstand 300 m zur
 {let lowS=0;const P=r.path.filter(p=>!p.desc);for(let i=4;i<P.length;i++)for(const s of B.segSamples(P[i-1].lat,P[i-1].lon,P[i].lat,P[i].lon)){const la=s[0],lo=s[1],al=P[i-1].alt+(P[i].alt-P[i-1].alt)*s[2];if(!plain.isFlat(la,lo)&&al<B.terrMax(la,lo)+299)lowS++}ok(lowS===0,'Geländeabstand 300 m zur Hülle auch zwischen den Rechenpunkten (R-05)')}
 ok(r.path.every((p,i)=>!i||Math.abs(p.alt-r.path[i-1].alt)<=(p.desc?2.5*300+1:901)),'Steig-/Sinkraten eingehalten');
 const gx=B.gpx('Test',r.path);ok(gx.includes('<trkpt')&&gx.split('<trkpt').length-1===r.path.length&&gx.includes('<wpt'),'GPX mit '+r.path.length+' Punkten');
+/* G-R-07: Wind aus 345° – der Strahl blieb vor den Berner Alpen bei 3879 m hängen (lockere Startphase füllte ihn mit zu tiefen Fahrten); jetzt eine Route */
+{const r3=runSim(field((la,lo,z)=>({sp:z<1500?10:z<3000?35:65,dir:345})),t0);ok(r3.ok,'Wind aus 345°: Überquerung gefunden ('+(r3.ok?Math.round(r3.maxAlt)+' m max.':r3.why)+')')}
 // schwacher Wind -> nicht erreichbar
 F=field(()=>({sp:8,dir:350}));r=runSim(F,t0);ok(!r.ok&&/nicht erreicht/.test(r.why),'schwacher Wind: '+r.why);
 // Südwind -> falsche Richtung

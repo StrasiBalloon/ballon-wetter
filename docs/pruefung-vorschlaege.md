@@ -29,6 +29,41 @@ Behoben sind (je ein Commit, siehe Log): R-03 fehlende Daten, R-04 Startphase Al
   - Beide Prüfungen unabhängig (kein `||`).
 - **Beispiel:** Cameron 105, Start 520 kg mit 4 Flaschen à 23 kg Propan, Reserve 0: Landung rund 428 kg (520 − 92). Heute: keine Warnung (520 > 476). Mit Vorschlag: **rot** «Landemasse 428 kg unter MLM 476 kg (Cameron FM Issue 10 Am. 18, Table 2)». Mit 25 % Reserve: 520 − 69 = 451 kg, ebenfalls darunter.
 
+## G-R-02 Steigrate in der Startphase (Entscheid nötig)
+
+- **Umgesetzt (13.12.2026):** In den ersten 30 min (Alpen) bzw. im ersten 10-min-Schritt (Weit-, Nachtfahrt, Regionen, Eco) steigt der Ballon in der Rechnung höchstens mit **«Berg: nötiges Steigen» (Grenzwert `mRateNo`, Standard 3 m/s)**. Das ist dieselbe Grenze wie beim Bergstart (Rot ab 3 m/s nötigem Steigen) und vom Nutzer unter «Grenzwerte» einstellbar. Neu erfunden ist kein Wert.
+- **Regel:**
+  - Bis 1,5 km vom Start: kein Bodenkontakt gegenüber dem Modellgelände.
+  - Danach: Höhe ≥ Gelände-Hülle terrMax + Abstand. Der Abstand ist 0 auf Starthöhe und wächst bis zum vollen Mindestabstand ab 150 m über dem Startplatz.
+  - Geprüft wird in jeder berührten Rasterzelle.
+- **Alternative Quelle:** «Standardfahrt: Steigen» (`SET.std.climb`, 4,5 m/s).
+- **Tabelle:** Anteil der Windrichtungen (von 8), bei denen die Startphase (30 min) überstanden wird. Nachgestellt: gleichförmiger Wind, echtes Modellgelände dem.json, K 60. «vorher» = Stand mit R-04 (Modellgelände statt Hülle, höchstens 1,5 m/s).
+
+| Platz | Wind | vorher | 1,5 m/s | 3 m/s (umgesetzt) | 4,5 m/s |
+|---|---|---|---|---|---|
+| Hasle | 5 km/h | 8 | 8 | 8 | 8 |
+| Hasle | 10 km/h | 8 | 8 | 8 | 8 |
+| Hasle | 20 km/h | 8 | 0 | 8 | 8 |
+| Hasle | 30 km/h | 7 | 0 | 0 | 8 |
+| Schangnau | 5 km/h | 8 | 3 | 8 | 8 |
+| Schangnau | 10 km/h | 8 | 0 | 8 | 8 |
+| Schangnau | 20 km/h | 8 | 0 | 0 | 3 |
+| Schangnau | 30 km/h | 6 | 0 | 0 | 0 |
+| Interlaken | 5 km/h | 4 | 0 | 8 | 8 |
+| Interlaken | 10 km/h | 2 | 0 | 0 | 8 |
+| Interlaken | 20 km/h | 3 | 0 | 0 | 0 |
+| Interlaken | 30 km/h | 0 | 0 | 0 | 0 |
+| Sion | 5 km/h | 3 | 0 | 8 | 8 |
+| Sion | 10 km/h | 1 | 0 | 0 | 3 |
+| Sion | 20 km/h | 0 | 0 | 0 | 0 |
+| Sion | 30 km/h | 0 | 0 | 0 | 0 |
+
+- **Lesart:**
+  - «vorher» war in Bergnähe zu grosszügig: Schangnau–Hohgant führte bis 177 m unter dem Gipfel durch.
+  - Jetzt gilt die Hülle. Sie liegt in engen Tälern (Interlaken 2016 m, Sion 2808 m am Startplatz) weit über dem Talboden. Ein Flug talaufwärts in geringer Höhe ist darum nicht nachweisbar sicher, auch wenn er in Wirklichkeit oft möglich ist.
+  - Kein Start → Meldung «Gelände in Windrichtung steigt schneller als der Ballon: … m nach … km – nötig … m/s».
+- **Entscheid:** Steigrate (3 m/s wie Bergstart, oder 4,5 m/s wie Standardfahrt, oder eigener Wert) und ob die Startphase in Tälern feinere Höhendaten verwenden soll (90-m-Kacheln, heute nur teilweise geladen).
+
 ## G-18 Strasi darf Wind und Böen bis 70 % senken
 
 - **Heute:** `strasi.js` begrenzt die Faktoren für Bodenwind und Böen auf 0,3–2,5 (`clamp(so/sm,0.3,2.5)`), aus 3 Tagen Stationsdaten.

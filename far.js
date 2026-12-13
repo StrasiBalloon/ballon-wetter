@@ -70,7 +70,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
     const POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
       const j=jobs[i],dk=new Date(j.tLand).toISOString().slice(0,10);if(!POT[dk]){const t0d=Math.min(...jobs.filter(q=>new Date(q.tLand).toISOString().slice(0,10)===dk).map(q=>q.t));POT[dk]=FAR.hotPot(F,S0.lat,S0.lon,t0d,Math.min(j.tLand+20*60000,t0d+W.hotMaxH(P.maxH)*36e5+36e5),{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf})}
-      const r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[dk],fuel:fuelOpt(F)});lockAlp(r);r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
+      const r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[dk],fuel:fuelOpt(F)});lockAlp(r);r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
       if(r.ok){const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
         if(r.dist<P.target*0.8)up(2,'nur '+Math.round(r.dist)+' km');else if(r.dist<P.target)up(1,'nur '+Math.round(r.dist)+' km (Ziel '+P.target+')');
         if(r.dur<P.minH*3600000&&r.dist<P.target)up(1,'kürzer als '+P.minH+' h');
@@ -160,7 +160,7 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
       const j=jobs[i],S=j.s.id==='belp'?st.belp:W.S1(j.s.id),el=S&&S.elev!=null?S.elev:j.s.elev0;
       const pk=j.s.id+'|'+Math.floor(j.ss/864e5);if(!POT[pk]){const T=jobs.filter(q=>q.s.id===j.s.id&&Math.floor(q.ss/864e5)===Math.floor(j.ss/864e5)).map(q=>q.t);POT[pk]=FAR.hotPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.max(...T)+W.hotMaxH(P.nMaxH)*36e5,{maxAlt:P.maxAlt,clr:P.clr,sunBuf:null})}
-      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,K:60,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[pk],fuel:fuelOpt(F)});lockAlp(r);
+      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,K:60,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[pk],fuel:fuelOpt(F)});lockAlp(r);
       r.i=i;r.site=j.s;r.off=j.off;r.ss=j.ss;judgeNight(r,S);res.push(r)}
     st.res=res;st.msg='';
   }catch(e){st.err=W.errText(e)}
@@ -207,7 +207,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
     const res=[],POTR={};
     for(let i=0;i<jobs.length;i++){if(i%2===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
       const j=jobs[i],pk=j.p.lat.toFixed(2)+'|'+j.p.lon.toFixed(2)+'|'+new Date(j.tLand).toISOString().slice(0,10);if(!POTR[pk]){try{POTR[pk]=FAR.hotPot(F,j.p.lat,j.p.lon,j.t,j.tLand+20*60000,{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf,inside,res:0.25})}catch(_){POTR[pk]=null}}
-      const r=FAR.longSim(F,j.p.lat,j.p.lon,j.p.elev,j.t,{maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:50,inside,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POTR[pk],fuel:fuelOpt(F)});lockAlp(r);
+      const r=FAR.longSim(F,j.p.lat,j.p.lon,j.p.elev,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:50,inside,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POTR[pk],fuel:fuelOpt(F)});lockAlp(r);
       r.i=i;r.site={id:'p'+i,n:placeTxt(j.p.lat,j.p.lon),lat:j.p.lat,lon:j.p.lon,elev0:j.p.elev};res.push(r)}
     /* Startwetter für die besten Kandidaten (ein Abruf für alle) */
     const top=res.filter(r=>r.ok).sort((x,y)=>y.dist-x.dist).slice(0,40);

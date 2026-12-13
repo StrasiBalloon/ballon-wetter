@@ -35,7 +35,7 @@ async function recalc(rd,p0){const F0=root.BWF,FAR=root.FAR,Bc=B(),S=W().SET||{}
   else{const la=Math.round(lat*2)/2,lo=Math.round(lon*2)/2,G={lats:[-1.5,-1,-0.5,0,0.5,1,1.5].map(d=>la+d),lons:[-2,-1.5,-1,-0.5,0,0.5,1,1.5,2].map(d=>lo+d)};
     const F=await F0.grid(G,F0.WPL||PL,true,null,undefined,undefined,'Live-Fahrt');const o={maxH:6,maxAlt:(S.far&&S.far.maxAlt)||4000,clr:(S.far&&S.far.clr)||300,tLand:Math.min(t0+6*36e5,Bc.sunTimes(t0,lat,lon).set),sunBuf:null};
     if(!(o.tLand>t0+15*60000))o.tLand=t0+3*36e5;
-    const pot=FAR.hotPot(F,lat,lon,t0,o.tLand,o);r=FAR.longSim(F,lat,lon,alt,t0,Object.assign({},o,{pot,K:60}));if(r)r.kind='hot'}
+    const pot=FAR.hotPot(F,lat,lon,t0,o.tLand,o);r=FAR.longSim(F,lat,lon,alt,t0,Object.assign({},o,{pot,K:60,climb:S.th&&S.th.mRateNo,air:alt-(Bc.elev(lat,lon,false)||0)>50}));if(r)r.kind='hot'}/* mehr als 50 m über dem Modellgelände gilt als in der Luft: ohne Startphase */
   if(!r||!r.ok)throw new Error((r&&r.why)||'keine Fahrt gefunden');
   r.site={n:'Start '+clk(t0),lat,lon};r.t0=r.t0||t0;return r}
 const endOf=r=>{const E=r&&(r.end||r.land||(r.path&&r.path[r.path.length-1]));return E?{lat:+E.lat,lon:+E.lon,t:E.t}:null};

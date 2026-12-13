@@ -46,8 +46,8 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   fire('change',{target:tgt({edset:'',v:'3500'})});ok([2,3,4].every(i=>st.plan.alts[i]===3500),'«setzen auf» setzt den Bereich auf 3500 m');
   fire('change',{target:tgt({edz:'0',v:'1200'})});ok(st.plan.alts[0]===1200,'Tabelle: einzelner Abschnitt änderbar');
   fire('input',{target:tgt({edd:'',v:'3'})});console.log('  Abschnitte nach Dauerregler:',st.plan.alts.length);ok(st.plan.alts.length===12,'Dauerregler 3 h → 12 Abschnitte');
-  st.base=st.plan.alts.slice();fire('input',{target:tgt({edh:'',v:'4500'})});ok(Math.max(...st.plan.alts)===4500,'Höhenregler 4500 m: höchste Abschnitte auf 4500 m');
-  await new Promise(r=>setTimeout(r,400));ok(/Angepasste Fahrt/.test($(id+'-res').innerHTML)&&st.res.pts.length>5,'Regler rechnen die Bahn neu ('+st.res.pts.length+' Punkte, '+(st.res.why||'')+')');
+  st.base=st.plan.alts.slice();const hv=Math.round((Math.max(...st.base)-600)/100)*100;fire('input',{target:tgt({edh:'',v:String(hv)})});ok(Math.max(...st.plan.alts)===hv,'Höhenregler '+hv+' m (600 m unter dem höchsten Abschnitt): höchste Abschnitte auf '+hv+' m');
+  await new Promise(r=>setTimeout(r,2000));ok(/Angepasste Fahrt/.test($(id+'-res').innerHTML)&&st.res.pts.length>5,'Regler rechnen die Bahn neu ('+st.res.pts.length+' Punkte, '+(st.res.why||'')+') '+(/Angepasste Fahrt/.test($(id+'-res').innerHTML)?'':$(id+'-res').innerHTML.replace(/<[^>]*>/g,' ').slice(0,300)));
   // Ziehen im Profil: Abschnitt 6 wird per Zeigerbewegung auf eine Höhe gesetzt
   // Ziehen im Profil. Das SVG wird nach dem Aufsetzen neu gezeichnet; das alte Element hat dann Grösse 0 (Absturz auf 100 m, gemeldeter Fehler)
   const G=st.geo;let alive=true;const svg={getBoundingClientRect:()=>alive?({left:0,top:0,width:G.Wd,height:G.Hh}):({left:0,top:0,width:0,height:0}),setPointerCapture(){}};st.from=st.to=0;

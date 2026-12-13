@@ -80,7 +80,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     const res=[],POTA={};
     const sim=(i,ceil,ix)=>{const dk=new Date(starts[i].ss).toISOString().slice(0,10)+'|'+ceil;if(!POTA[dk]){const T=starts.filter(q=>new Date(q.ss).toISOString().slice(0,10)===dk.slice(0,10)).map(q=>q.t),lv=[];for(let z=600;z<=ceil;z+=600)lv.push(z);
         POTA[dk]=B.potential(F,{t0:Math.min(...T),t1:Math.min(starts[i].ss,Math.max(...T)+W.hotMaxH(P.maxH)*36e5),dtH:0.5,res:0.1,levels:lv,ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+P.clr,term:(la,lo)=>-plain.d(la,lo)})}
-      const S=starts[i].S;return B.simulate({pot:POTA[dk],cloud:W.cloudOpt(),shear:W.shearLim(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx:ix})};
+      const S=starts[i].S;return B.simulate({climb:SET.th&&SET.th.mRateNo,pot:POTA[dk],cloud:W.cloudOpt(),shear:W.shearLim(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx:ix})};
     for(let i=0;i<starts.length;i++){
       A.msg='Berechne '+starts[i].S.n+' · Start '+(i+1)+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen) …';render();await yieldUI();
       const r=sim(i,P.ceil,idx),S=starts[i].S;
@@ -104,7 +104,7 @@ async function run(){W.newAct&&W.newAct('alpen');
       if(FS)for(let q=0;q<ok.length;q++){const r=ok[q];if(q%5===0){A.msg='Weiter nach Süden: '+(q+1)+' von '+ok.length+' Fahrten …';render();await yieldUI()}
         const j=r.path.findIndex(n=>!n.desc&&plain.isFlat(n.lat,n.lon)&&southOf(n.lat,n.lon));if(j<0)continue;const n0=r.path[j],rem=W.hotMaxH(P.maxH)-(n0.t-r.t0)/36e5-0.3;if(rem<0.6)continue;
         const tL=B.sunTimes(n0.t,n0.lat,n0.lon).set-P.sunBuf*60000-20*60000;if(tL-n0.t<40*60000)continue;
-        let L=null;try{L=FAR.longSim(FS,n0.lat,n0.lon,n0.alt,n0.t,{maxH:rem,maxAlt:P.ceil,clr:P.clr,tLand:tL,sunBuf:P.sunBuf,idx,K:40,inside:southOf,o0:[r.site.lat,r.site.lon],cloud:W.cloudOpt(),shear:W.shearLim()})}catch(e){}
+        let L=null;try{L=FAR.longSim(FS,n0.lat,n0.lon,n0.alt,n0.t,{air:true,maxH:rem,maxAlt:P.ceil,clr:P.clr,tLand:tL,sunBuf:P.sunBuf,idx,K:40,inside:southOf,o0:[r.site.lat,r.site.lon],cloud:W.cloudOpt(),shear:W.shearLim()})}catch(e){}
         if(!L||!L.ok)continue;const e=L.end,d2=B.dist(r.site.lat,r.site.lon,e.lat,e.lon);if(!(d2>(r.dflown||0)+10))continue;
         const g=B.elev(e.lat,e.lon,false)||0,tD=e.t+Math.max(60,(e.alt-g)/Math.max(0.5,P.desc||2.5))*1000;
         const tail=L.path.slice(1).map(p=>({lat:p.lat,lon:p.lon,alt:p.alt,t:p.t}));tail.forEach((p,k)=>{const q=k?tail[k-1]:n0,dts=Math.max(1,(p.t-q.t)/1000);p.v=(p.lat-q.lat)*111320/dts;p.u=(p.lon-q.lon)*111320*Math.cos(p.lat*Math.PI/180)/dts});

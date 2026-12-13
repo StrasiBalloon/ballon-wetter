@@ -115,7 +115,7 @@ async function optimum(F,tr,gas){
     if(!POTC[k])POTC[k]=FAR.gasPot(F,s.lat,s.lon,tr.t0,Math.min(F.tv1,tr.t0+72*36e5),G,G.maxFt||16000);await yieldUI();
     return FAR.gasSim(F,s.lat,s.lon,tr.t0,G,{K:60,pot:POTC[k]})}
   const P=SET.far||{},o={maxH:Math.max(2,(tr.t1-tr.t0)/36e5+1),maxAlt:P.maxAlt||4000,clr:P.clr||300,tLand:tr.t1+36e5,sunBuf:null};
-  const pot=FAR.hotPot(F,s.lat,s.lon,tr.t0,o.tLand,o);return FAR.longSim(F,s.lat,s.lon,B.elev(s.lat,s.lon)||400,tr.t0,Object.assign({},o,{pot,K:60}))}
+  const pot=FAR.hotPot(F,s.lat,s.lon,tr.t0,o.tLand,o);return FAR.longSim(F,s.lat,s.lon,B.elev(s.lat,s.lon)||400,tr.t0,Object.assign({},o,{pot,K:60,climb:SET.th&&SET.th.mRateNo}))}
 
 async function run(){if(N.busy)return;N.busy=true;N.err='';N.res=null;N.sel=null;N.msg='Lade Spuren …';render();
   try{let set;if(N.src==='gbr')set=await loadGBR();else{if(!N.gpx||!N.gpx.length)throw new Error('Bitte zuerst GPX-Dateien wählen');set={name:'Eigene Spuren',tracks:N.gpx}}

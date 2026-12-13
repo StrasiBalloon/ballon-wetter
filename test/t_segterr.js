@@ -17,7 +17,8 @@ const lowest=(pts,tFrom)=>{let m=1e9,at=null;for(let i=1;i<pts.length;i++){const
 /* 1 Alpen: Grat 2500 m bei lon 8.165–8.195 zwischen zwei Rechenpunkten */
 {dem(8.165,8.195,2500);const plain={inside:()=>true,isFlat:(a,b)=>b>8.3,d:(a,b)=>b>8.3?-5:(8.3-b)*76};
  const r=B.simulate({F:field(40),lat:46.8,lon:7.70,elev:500,t0,maxH:3,ceil:4000,clr:300,margin:1,desc:2,sunSet:t0+9*36e5,sunBuf:30,K:60,plain,idx:new Map(),wk:15}),L=lowest(r.path.filter(p=>!p.desc),t0+30*60000);
- ok(!r.ok||L.m>=300,'Alpen: Grat 2500 m zwischen zwei Rechenpunkten wird erkannt (ok='+r.ok+', tiefster Abstand '+Math.round(L.m)+' m bei lon '+L.at+')')}
+ ok(!r.ok||L.m>=300,'Alpen: Grat 2500 m zwischen zwei Rechenpunkten wird erkannt (ok='+r.ok+', tiefster Abstand '+Math.round(L.m)+' m bei lon '+L.at+')');
+ ok(r.ok||/^Weg endet nach \d+ min vor dem Gelände: .*Höchsthöhe 4000 m/.test(r.why),'G-R-07: Meldung nennt den Grund (Gelände vor dem Strahl, Höchsthöhe) statt «flaches Gelände nicht erreicht»: '+r.why)}
 /* 2 Abstieg: Grat 1300 m zwischen zwei 5-min-Punkten des Sinkflugs */
 {dem(8.215,8.235,1300);const plain={inside:()=>true,isFlat:(a,b)=>b>8.0,d:()=>-5};
  const L=B.descend({F:field(40),idx:new Map(),margin:1,desc:2,plain},{lat:46.8,lon:8.20,alt:1400,t:t0+3600e3});
