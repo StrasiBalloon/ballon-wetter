@@ -6,7 +6,7 @@
           GELB = äussere Quelle ausgefallen oder nicht prüfbar; GRÜN = alles gut. Exit ≠ 0 nur bei ROT.
    Öffentliche Protokolle: nur Zahlen, Hosts und technische Meldungen – keine Konten, Namen, Kennungen; Startplatz ist ein öffentlicher Ort.
    Aufruf: ECHT=1 NODE_PATH=$(npm root -g) node test/echt.mjs   Ausgabe: echtlauf.json, echtlauf/*.png, $GITHUB_STEP_SUMMARY */
-import { spawn } from 'node:child_process'; import { createRequire } from 'node:module'; import fs from 'node:fs';
+import { spawn } from 'node:child_process'; import { createRequire } from 'node:module'; import fs from 'node:fs'; import zlib from 'node:zlib';
 if (process.env.ECHT !== '1') { console.log('Echtlauf übersprungen (nur mit ECHT=1, braucht Netz)'); process.exit(0) }
 const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
 const PORT = 8830, H = 'http://localhost:' + PORT, OUT = R + 'echtlauf/'; fs.mkdirSync(OUT, { recursive: true });
@@ -17,6 +17,9 @@ await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))
 const STEPS = [], NET = []; let cur = null;
 const hostOf = u => { try { return new URL(u).host } catch (e) { return '?' } };
 const own = h => /^localhost/.test(h);
+/* Datenmenge je Schritt nach Art: Open-Meteo, Kartenkacheln, eigene Schnittstelle (/api/ ohne /api/get), andere; je «entpackt» und «komprimiert»
+   (Browser: übertragene Grösse; Zwischenserver-Nachbildung: gzip der Antwort als Schätzung dessen, was Cloudflare überträgt) */
+const kindOf = x => /open-meteo\.com$/.test(x.host) ? 'Open-Meteo' : own(x.host) ? 'eigene API' : /tile|opentopomap|openstreetmap|arcgis|basemap|carto/.test(x.host) ? 'Kacheln' : 'andere';
 const br = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH', viewport: { width: 1280, height: 900 } });
 await ctx.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}') } catch (e) {}
@@ -33,13 +36,13 @@ const omSlot = w => { if (!w) return Promise.resolve(0); const job = omQ.then(as
 await ctx.route(/\/api\/get\?/, async r => { const u = new URL(r.request().url()).searchParams.get('url') || '', t0 = Date.now(), rec = { step: cur && cur.name, host: hostOf(u), path: (() => { try { return new URL(u).pathname } catch (e) { return '' } })(), via: 'proxy', t0 };
   try { rec.waitMs = await omSlot(omW(u)); const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 30000); let x = await fetch(u, { signal: ac.signal, headers: { 'user-agent': 'balloon-manager-echtlauf' } }); clearTimeout(tm);
     if (x.status === 429) { rec.r429 = 1; rec.retry = 1; const ra = Math.min(60, +x.headers.get('retry-after') || 15) * 1000; rec.waitMs += ra; await new Promise(r => setTimeout(r, ra)); x = await fetch(u, { headers: { 'user-agent': 'balloon-manager-echtlauf' } }) } const b = Buffer.from(await x.arrayBuffer());
-    Object.assign(rec, { status: x.status, bytes: b.length, ms: Date.now() - t0, t1: Date.now() }); NET.push(rec); return r.fulfill({ status: x.status, body: b, headers: { 'content-type': x.headers.get('content-type') || 'application/json' } }) }
+    Object.assign(rec, { status: x.status, bytes: b.length, raw: b.length, gz: zlib.gzipSync(b).length, enc: x.headers.get('content-encoding') || '', ms: Date.now() - t0, t1: Date.now() }); NET.push(rec); return r.fulfill({ status: x.status, body: b, headers: { 'content-type': x.headers.get('content-type') || 'application/json' } }) }
   catch (e) { Object.assign(rec, { status: 0, err: String(e.name || e.message).slice(0, 60), ms: Date.now() - t0, t1: Date.now() }); NET.push(rec); return r.fulfill({ status: 502, body: '{}' }) } });
 const p = await ctx.newPage();
 p.on('console', m => { if (m.type() === 'error' && cur) cur.console.push(m.text().replace(/https?:\/\/[^\s]+/g, u => hostOf(u)).slice(0, 160)) });
 p.on('pageerror', e => { if (cur) cur.jsErr.push(String(e.message).slice(0, 160)) });
 const QT = new WeakMap(); p.on('request', q => QT.set(q, Date.now()));
-p.on('requestfinished', async q => { const h = hostOf(q.url()); const qt0 = QT.get(q) || Date.now(), qt1 = Date.now(); if (own(h) && !/\/api\//.test(q.url())) return; if (/\/api\/get\?/.test(q.url())) return; let s = 0, st = 0; try { const rs = await q.response(); st = rs ? rs.status() : 0; s = (await q.sizes()).responseBodySize } catch (e) {} NET.push({ step: cur && cur.name, host: h, path: own(h) ? new URL(q.url()).pathname : '', status: st, bytes: s, via: 'browser', t0: qt0, t1: qt1, ms: qt1 - qt0 }) });
+p.on('requestfinished', async q => { const h = hostOf(q.url()); const qt0 = QT.get(q) || Date.now(), qt1 = Date.now(); if (own(h) && !/\/api\//.test(q.url())) return; if (/\/api\/get\?/.test(q.url())) return; let s = 0, st = 0, raw = 0; try { const rs = await q.response(); st = rs ? rs.status() : 0; s = (await q.sizes()).responseBodySize; try { raw = rs ? (await rs.body()).length : 0 } catch (e) { raw = s } } catch (e) {} NET.push({ step: cur && cur.name, host: h, path: own(h) ? new URL(q.url()).pathname : '', status: st, bytes: s, raw, gz: s, via: 'browser', t0: qt0, t1: qt1, ms: qt1 - qt0 }) });
 p.on('requestfailed', q => { const h = hostOf(q.url()); NET.push({ step: cur && cur.name, host: h, status: 0, err: (q.failure() || {}).errorText || 'failed', via: 'browser' }) });
 const begin = name => { cur = { name, t0: Date.now(), console: [], jsErr: [], checks: [], warn: [] }; STEPS.push(cur); console.log('== ' + name); p.evaluate(() => { window.__lt = 0; window.__lts = 0; if (window.BW && window.BW.ST) { window.BW.ST.omWaitN = 0 } }).catch(() => {}) };
 const chk = (c, t) => { cur.checks.push({ ok: !!c, t }); console.log((c ? 'ok  ' : 'ROT ') + t) };
@@ -54,6 +57,8 @@ const end = async shot => { cur.ms = Date.now() - cur.t0; if (shot) { try { awai
   const byHost = {}; for (const x of bad) { const k = x.host + ' ' + (x.status || x.err); byHost[k] = (byHost[k] || 0) + 1 } for (const k in byHost) warn('Quelle: ' + k + ' ×' + byHost[k]);
   for (const e of cur.jsErr) chk(false, 'Skriptfehler: ' + e);
   cur.calls = n.length; cur.bytes = n.reduce((a, x) => a + (x.bytes || 0), 0);
+  { const D = {}; for (const x of n) { const k = kindOf(x), o = D[k] = D[k] || { n: 0, raw: 0, gz: 0 }; o.n++; o.raw += x.raw || x.bytes || 0; o.gz += x.gz || x.bytes || 0 } cur.data = D;
+    console.log('   Datenmenge: ' + Object.entries(D).map(([k, o]) => k + ' ' + o.n + ' Abrufe, ' + (o.raw / 1048576).toFixed(1) + ' MB entpackt / ' + (o.gz / 1048576).toFixed(1) + ' MB komprimiert').join(' · ')) }
   /* E-A: Zeit aufteilen – Netz (Zeit mit mindestens einem offenen Abruf), davon Warten auf das Budget im Testaufbau, Rechnen (Long Tasks), Rest = Leerlauf/Warten in der App */
   { const iv = n.filter(x => x.t0 && x.t1).map(x => [x.t0 + (x.waitMs || 0), x.t1]).sort((a, b) => a[0] - b[0]); let wall = 0, e = 0; for (const [a, b] of iv) { const s0 = Math.max(a, e); if (b > s0) { wall += b - s0; e = b } }
     const wv = n.filter(x => x.waitMs).map(x => [x.t0, x.t0 + x.waitMs]).sort((a, b) => a[0] - b[0]); let wwall = 0, we = 0; for (const [a, b] of wv) { const s0 = Math.max(a, we); if (b > s0) { wwall += b - s0; we = b } }
@@ -169,7 +174,9 @@ console.log('\nSchritt        Ampel  Dauer    Abrufe  KB      Blockade'); for (c
 console.log('\nHosts: ' + Object.entries(hosts).map(([h, x]) => h + ' ' + x.calls + (x.bad ? ' (' + x.bad + ' fehlgeschlagen)' : '')).join(' · '));
 if (process.env.GITHUB_STEP_SUMMARY) { const md = ['## Echtlauf – ' + (red.length ? red.length + ' ROT' : yel.length ? 'GELB (Quellen)' : 'alles GRÜN'), '', '| Schritt | Ampel | Dauer | Abrufe | Daten | längste Blockade |', '|---|---|---|---|---|---|']
   .concat(STEPS.map(s => '| ' + s.name + ' | ' + ico[s.state] + ' ' + s.state + ' | ' + (s.ms / 1000).toFixed(1) + ' s | ' + s.calls + ' | ' + Math.round(s.bytes / 1024) + ' KB | ' + Math.round(s.lt || 0) + ' ms |'), ['', '### Quellen', '| Host | Abrufe | fehlgeschlagen | Status |', '|---|---|---|---|'],
-    Object.entries(hosts).map(([h, x]) => '| ' + h + ' | ' + x.calls + ' | ' + x.bad + ' | ' + Object.entries(x.status).map(([k, v]) => k + '×' + v).join(', ') + ' |'));
+    Object.entries(hosts).map(([h, x]) => '| ' + h + ' | ' + x.calls + ' | ' + x.bad + ' | ' + Object.entries(x.status).map(([k, v]) => k + '×' + v).join(', ') + ' |'),
+    ['', '### Datenmenge je Reiter (MB entpackt / komprimiert; Zwischenserver: gzip geschätzt)', '| Schritt | Open-Meteo | Kacheln | eigene API | andere |', '|---|---|---|---|---|'],
+    STEPS.map(s => '| ' + s.name + ' | ' + ['Open-Meteo', 'Kacheln', 'eigene API', 'andere'].map(k => { const o = (s.data || {})[k]; return o ? o.n + '× ' + (o.raw / 1048576).toFixed(1) + ' / ' + (o.gz / 1048576).toFixed(1) : '–' }).join(' | ') + ' |'));
   for (const s of STEPS) { const L = s.checks.filter(c => !c.ok).map(c => '🔴 ' + c.t).concat(s.warn.map(w => '🟡 ' + w), s.console.slice(0, 5).map(c => '🟡 Konsole: ' + c)); if (L.length) md.push('', '**' + s.name + '**', ...L.map(x => '- ' + x.replace(/\|/g, '/'))) }
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.join('\n') + '\n') }
 console.log(red.length ? red.length + ' Schritte ROT' : 'Echtlauf ohne ROT (' + yel.length + ' GELB)'); process.exit(red.length ? 1 : 0);
