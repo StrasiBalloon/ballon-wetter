@@ -7,7 +7,7 @@
 <div class="card"><h2>Nachgerechnete Fahrten</h2><p class="note">Wird automatisch gespeichert, sobald du im Reiter «Nachrechnen» eigene Spuren auswertest. Gespeichert sind nur die Vergleichswerte, nicht die Spur.</p><div id="nach" class="scroll"></div></div>
 <div class="card"><h2>Konto löschen</h2><p class="note">Löscht dein Konto mit allen gespeicherten Fahrten, Nachrechnungen, dem Protokoll und deinen Fehlerberichten. Das lässt sich nicht rückgängig machen. Ein laufender Tarif verfällt ohne Rückerstattung.</p><form id="delf" class="row"><label style="margin:0">Passwort zur Bestätigung<input type="password" name="passwort" autocomplete="current-password" required></label><button type="submit" class="sec" style="margin:0;align-self:flex-end">Konto endgültig löschen</button></form></div>
 <div id="msg" class="msg" role="status"></div></main>
-<script>
+<script src="i18n.js"></script><script>
 const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fDT=t=>new Date(t).toLocaleString('de-CH',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),hm=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' h';
 const col=s=>!s.ok||s.lv>=2?'#cf2e22':s.lv===1?'#e0a800':'#18864b',word=s=>!s.ok||s.lv>=2?'nicht fahrbar':s.nd&&s.nd.length?'Daten fehlen':s.lv===1?'fahrbar mit Vorbehalt':'fahrbar';

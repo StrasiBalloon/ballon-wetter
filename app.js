@@ -718,7 +718,7 @@ function applyStrasi(){
 }
 /* Training an den Messstationen um einen Ort (Region und Startorte der Fahrten): liefert Modelle mit Gewicht (share) und Bodenkorrektur (corr) */
 async function strasiFit(S0,elev,say){const SM=window.Strasi;say=say||(()=>{});
-    if(!ST.stn)await loadStations(true);if(!ST.stn)throw{message:'Messstationen nicht verfügbar'+(ST.stnErr?': '+ST.stnErr:'')};
+    if(!ST.stn)await loadStations(true);if(!ST.stn)throw{message:'Messstationen gerade nicht abrufbar'};
     const near=ST.stn.map(s=>({s,d:B.dist(S0.lat,S0.lon,s.lat,s.lon)})).filter(x=>x.d<=45&&x.s.wind_mean!=null&&Math.abs((x.s.height||elev)-elev)<=500).sort((a,b)=>a.d-b.d).slice(0,4);
     if(!near.length)throw{message:'keine passende Messstation im Umkreis von 45 km (Höhe ±500 m)'};
     const now=Date.now(),from=Math.floor(now/1000-3.3*86400);

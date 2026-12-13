@@ -58,6 +58,12 @@ const tab = (p, t) => p.evaluate(t => { const b = document.querySelector('#tabs 
     res.push(t + ' ' + r.n + '/' + r.all); if (r.n !== r.all) res.bad = 1 }
   ok(!res.bad, 'A-21 Tutorial zeigt alle Schritte (' + res.join(', ') + ')'); await ctx.close() }
 
+/* A-17 Sprachen: track, abo, fahrten und Bergwarnungen in Englisch */
+{ const { ctx, p } = await page({ ls: { bwLang: 'en' } }); const txt = async (u, sel) => { await p.goto(H + u); await p.waitForTimeout(2500); return p.evaluate(s => (document.querySelector(s) || document.body).innerText, sel || 'body') };
+  const f = await txt('/fahrten.html'), a = await txt('/abo.html'), t = await txt('/track.html'); await p.goto(H + '/#region'); await p.waitForTimeout(4000); const r = await p.evaluate(() => document.querySelector('#t-region').textContent);
+  const de = [[f, /Konto endgültig löschen|Überwachung ausschalten|Beobachtete Fahrten/], [a, /Paket wählen|Ein Monat gilt|undefined/], [t, /Archiv aller Fahrten|Pilot filtern/], [r, /ins Gebirge|Gleichmässiger Wind/]].map(([x, re]) => (x.match(re) || [''])[0]).filter(Boolean);
+  ok(!de.length && /into the mountains|Steady wind/.test(r), 'A-17 en: Fahrten, Abo, Fahrt verfolgen, Bergwarnungen übersetzt' + (de.length ? ' – noch deutsch: ' + de.join(', ') : '')); await ctx.close() }
+
 /* A-22 Fehlerzustände: verständlich, ohne Technik; ohne Netz sofort «kein Netz» statt Warten aufs Minutenbudget (NUR NACHGESTELLT: setOffline) */
 { const { ctx, p } = await page(); const r = await p.evaluate(() => ({ parse: BW.errText({ code: 'parse', message: 'Antwort enthielt keine Wetterdaten. Antwortform: {rawHtml:str(2)}' }), off: BW.errText({ code: 'offline', message: 'kein Netz' }), load: (document.querySelector('#stat') || {}).textContent || '' }));
   ok(!/Antwortform|rawHtml|\[parse\]/.test(r.parse) && /neu laden/.test(r.parse), 'A-22 leere Antwort: «' + r.parse.slice(0, 70) + ' …» ohne technische Antwortform');
