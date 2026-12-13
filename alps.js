@@ -278,7 +278,7 @@ function bindAlps(){
     else if(t.id==='a-file'&&t.files[0])t.files[0].text().then(x=>{$('#a-ta').value=x})});
   el.addEventListener('click',e=>{const t=e.target;
     if(t.dataset&&t.dataset.aceil){P.ceil=clamp(+t.dataset.aceil,2500,7000);W.saveSet();run()}else if(t.id==='a-run')run();else if(t.id==='a-gpx')saveGPX();else if(t.id==='a-live')liveAir();
-    else if(t.id==='a-imp'){try{const z=window.OA.compact(window.OA.parse($('#a-ta').value),[43.9,48.3,5.4,11.6],6300);if(ST.air){ST.air.zones=ST.air.zones.concat(z);MD.setAir(ST.air.zones)}$('#a-impm').textContent=z.length+' Zonen im Kartengebiet ergänzt.'}catch(x){$('#a-impm').textContent='Import fehlgeschlagen.'}}
+    else if(t.id==='a-imp'){try{const zp=window.OA.parse($('#a-ta').value),z=window.OA.compact(zp,[43.9,48.3,5.4,11.6],6300);if(ST.air){ST.air.zones=ST.air.zones.concat(z);MD.setAir(ST.air.zones)}$('#a-impm').textContent=z.length+' Zonen im Kartengebiet ergänzt.'+(zp.warn&&zp.warn.length?' Achtung: '+window.OA.warnTxt(zp.warn):'')}catch(x){$('#a-impm').textContent='Import fehlgeschlagen.'}}
     else{const r=t.closest('[data-i]');if(r){A.sel=+r.dataset.i;render();$('#a-mapcard').scrollIntoView({behavior:'smooth',block:'start'})}}});
 }
 /* Zonenindex für das Höhenprofil aktuell halten */

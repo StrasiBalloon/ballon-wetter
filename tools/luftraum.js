@@ -19,7 +19,7 @@ async function get(c) {
   }
   throw new Error('openAIP-Export ' + c + ' nicht erreichbar');
 }
-const load = async (cs, bb, maxF) => { let all = []; for (const c of cs) { const z = OA.parse(await get(c)).map(x => Object.assign(x, { cc: c.toUpperCase() })); all = all.concat(OA.compact(z, bb, maxF)); console.log(c, z.length, 'Zonen') } return all };
+const load = async (cs, bb, maxF) => { let all = []; for (const c of cs) { const zp = OA.parse(await get(c)), z = zp.map(x => Object.assign(x, { cc: c.toUpperCase() })); all = all.concat(OA.compact(z, bb, maxF)); console.log(c, z.length, 'Zonen'); if (zp.warn && zp.warn.length) console.log('  ACHTUNG ' + c + ': ' + OA.warnTxt(zp.warn)) } return all };
 const old = f => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8')) } catch (e) { return null } };
 function enc(zones) { return zones.map(z => { const o = Object.assign({}, z), p = []; let x = 0, y = 0; for (const q of z.pts) { const X = Math.round(q[0] * 1000), Y = Math.round(q[1] * 1000); p.push(X - x, Y - y); x = X; y = Y } delete o.pts; delete o.b; o.p = p; return o }) }
 

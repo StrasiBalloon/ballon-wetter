@@ -20,4 +20,13 @@ const near=(a,b,e)=>a!=null&&Math.abs(a-b)<=(e||1e-6);
  const j={latitude:39.74,longitude:-104.99,elevation:1600,utc_offset_seconds:-25200,timezone:'America/Denver',hourly:{time,wind_speed_10m:mk(5),wind_gusts_10m:mk(8),precipitation:mk(0),visibility:mk(20000),cape:mk(0),cloud_cover_low:mk(0),cloud_cover:mk(0),temperature_2m:mk(5),dew_point_2m:mk(0),wind_direction_10m:mk(200)},daily:{time:['2026-12-13','2026-12-14'],sunrise:['2026-12-13T07:15','2026-12-14T07:16'],sunset:['2026-12-13T16:38','2026-12-14T16:38']}};
  const S=B.parseOM(j)[0],e=B.evalWin(S,0,'pm',B.TH0,0);
  ok(e&&e.hrs.join()==='13,14,15'&&S.t[e.idx[0]]===Date.UTC(2026,11,13,20)&&S.tz==='America/Denver','G-08 Denver: Abendfenster 13–16 Uhr Ortszeit (= 20 UTC), Zeitzone gemerkt');}
+/* G-25: OpenAir – Bögen und Kreise werden sichtbar gemeldet, nicht still verworfen (keine erfundene Geometrie); D:M.m-Koordinaten werden gelesen */
+{const OA=require(R+'/oa.js');
+ const txt=['AC D','AN CTR KREIS','AL GND','AH 3000 ft','V X=47:00:00 N 007:30:00 E','DC 5','','AC D','AN CTR BOGEN','AL GND','AH 3000 ft','DP 47:00:00 N 007:00:00 E','DP 47:10:00 N 007:00:00 E','V X=47:05:00 N 007:05:00 E','DA 5,0,90','DP 47:00:00 N 007:10:00 E',
+   '','AC R','AN LSR DM','AL GND','AH FL100','DP 46:30.0 N 007:00.0 E','DP 46:40.5 N 007:00.0 E','DP 46:40.5 N 007:10.0 E'].join('\n');
+ const Z=OA.parse(txt),W=Z.warn||[];
+ ok(W.some(w=>w.n==='CTR KREIS'&&w.drop)&&W.some(w=>w.n==='CTR BOGEN'&&!w.drop),'G-25 Kreis (nicht übernommen) und Bogen (unvollständig) werden gemeldet: '+W.map(w=>w.n+(w.drop?' (fehlt)':' (unvollständig)')).join(', '));
+ const d=Z.find(z=>z.n==='LSR DM');ok(d&&d.pts.length===3&&near(d.pts[1][1],46.675,1e-6),'G-25 Koordinaten D:M.m werden gelesen');
+ const b=Z.find(z=>z.n==='CTR BOGEN');ok(b&&b.inc===1&&b.pts.length===3,'G-25 Zone mit Bogen: nur die echten Punkte, als unvollständig markiert (inc)');
+ ok(/a-impm[^]*?warn/.test(fs.readFileSync(R+'/alps.js','utf8')),'G-25 Import im Reiter Alpen zeigt die Meldung an');}
 console.log(bad?bad+' von '+n+' GELB-Tests fehlgeschlagen':'alle '+n+' GELB-Tests bestanden');process.exit(bad?1:0);

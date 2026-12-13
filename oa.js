@@ -2,10 +2,11 @@
 (function(root){
   'use strict';
   const R=Math.PI/180;
+  /* D:M:S oder D:M.m (G-25) */
   function coord(s){
-    const m=s.match(/(\d+):(\d+):(\d+(?:\.\d+)?)\s*([NS])\s+(\d+):(\d+):(\d+(?:\.\d+)?)\s*([EW])/i);
+    const m=s.match(/(\d+):(\d+(?:\.\d+)?)(?::(\d+(?:\.\d+)?))?\s*([NS])\s+(\d+):(\d+(?:\.\d+)?)(?::(\d+(?:\.\d+)?))?\s*([EW])/i);
     if(!m)return null;
-    let la=+m[1]+m[2]/60+m[3]/3600,lo=+m[5]+m[6]/60+m[7]/3600;
+    let la=+m[1]+m[2]/60+(+m[3]||0)/3600,lo=+m[5]+m[6]/60+(+m[7]||0)/3600;
     if(/s/i.test(m[4]))la=-la;if(/w/i.test(m[8]))lo=-lo;return[lo,la];
   }
   function alt(s){
@@ -19,8 +20,12 @@
     return{v:unit==='M'?+m[1]:+m[1]*0.3048,agl:ag};
   }
   function parse(txt){
-    const out=[];let cur=null;
-    const flush=()=>{if(cur&&cur.pts.length>=3)out.push(cur);cur=null};
+    /* G-25: Bögen und Kreise (DA, DB, DC, V X=/D=) und unlesbare Punkte werden nicht erfunden, aber gemeldet: out.warn = [{n, ty, was, drop}].
+       drop = Zone hat weniger als 3 echte Punkte und fehlt; sonst ist sie mit ihren echten Punkten drin und als unvollständig markiert (inc:1). */
+    const out=[],warn=[];let cur=null;
+    const flush=()=>{if(cur){const was=Object.keys(cur.uns||{});if(cur.pts.length>=3){if(was.length)cur.inc=1;out.push(cur)}
+      if(was.length||cur.pts.length<3)warn.push({n:cur.n,ty:cur.ty,was,drop:cur.pts.length<3});delete cur.uns}cur=null};
+    const un=k=>{cur.uns=cur.uns||{};cur.uns[k]=(cur.uns[k]||0)+1};
     for(let line of txt.split(/\r?\n/)){
       line=line.trim();if(!line||line[0]==='*')continue;
       const c=line.slice(0,2),r=line.slice(3).trim();
@@ -30,12 +35,17 @@
       else if(c==='AN')cur.n=r;
       else if(c==='AL'){const a=alt(r);cur.f=a.v;cur.fa=a.agl}
       else if(c==='AH'){const a=alt(r);cur.c=a.v;cur.ca=a.agl}
-      else if(c==='DP'){const p=coord(r);if(p)cur.pts.push(p)}
+      else if(c==='DP'){const p=coord(r);if(p)cur.pts.push(p);else un('Punkt unlesbar')}
+      else if(c==='DA'||c==='DB')un('Bogen');
+      else if(c==='DC')un('Kreis');
+      else if(c==='DY')un('Linie (DY)');
       else if(c==='AF')cur.fq=r;
       else if(c==='AG')cur.st=r;
     }
-    flush();return out;
+    flush();out.warn=warn;return out;
   }
+  /* kurze Meldung für die Anzeige (deutsch; Übersetzung über i18n) */
+  const warnTxt=w=>!w||!w.length?'':w.filter(x=>x.drop).length+' Zonen nicht übernommen und '+w.filter(x=>!x.drop).length+' unvollständig (Bögen/Kreise werden nicht gelesen): '+w.slice(0,8).map(x=>x.n).join(', ')+(w.length>8?' …':'');
   const MIL=/MALPENSA|LINATE|ORIO AL SERIO|BERGAMO/i;
   function category(z){
     const t=z.ty,c=z.cl;
@@ -62,10 +72,10 @@
       for(const p of z.pts){const q=[+p[0].toFixed(3),+p[1].toFixed(3)];if(!last||q[0]!==last[0]||q[1]!==last[1]){pts.push(q);last=q}}
       if(pts.length<3)continue;
       const o={n:z.n,cl:z.cl,ty:z.ty,k:cat,f:Math.round(z.f),c:Math.round(z.c),fa:z.fa?1:0,ca:z.ca?1:0,b:[+a.toFixed(3),+b.toFixed(3),+c.toFixed(3),+d.toFixed(3)],pts};
-      if(z.cc)o.cc=z.cc;if(z.fq)o.fq=z.fq;if(z.st)o.st=z.st;res.push(o);
+      if(z.cc)o.cc=z.cc;if(z.fq)o.fq=z.fq;if(z.st)o.st=z.st;if(z.inc)o.inc=1;res.push(o);
     }
     return res;
   }
-  const api={parse,category,compact};
+  const api={parse,category,compact,warnTxt};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.OA=api;
 })(typeof window!=='undefined'?window:globalThis);
