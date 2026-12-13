@@ -241,7 +241,7 @@ function info(k){const Fd=F();if(!Fd)return'';const t=Fd.t[k],r=curRoute(),b=r&&
     return'<div class="wxpt"><b>'+esc(nm)+'</b> · '+la.toFixed(2)+'°, '+lo.toFixed(2)+'° · Druck '+Math.round(p)+' hPa · Wolken '+Math.round(c)+' % · Regen '+(rr>=0.05?rr.toFixed(1)+' mm/h':'keiner')+'<div class="wxws">'+tipHtml(tipData(Fd,k,la,lo))+'</div></div>'};
   if(r){const t0=r.path[0].t,t1=r.path[r.path.length-1].t;if(t1<Fd.t[0]||t0>Fd.t[Fd.t.length-1])h+='<div class="box l1">Diese Fahrt ('+esc(W.fDH(t0))+' – '+esc(W.fHM(t1))+') liegt ausserhalb der 72 h dieser Prognose. Die Linie wird gezeigt, Wind und Ballon zur Fahrzeit nicht.</div>'}
   if(b)h+=line('Ballon um '+W.fHM(t)+' auf '+Math.round(b.alt/100)*100+' m',b.lat,b.lon);else if(r&&!/ausserhalb/.test(h))h+='<div class="note">Die Fahrt läuft von '+esc(W.fDH(r.path[0].t))+' bis '+esc(W.fDH(r.path[r.path.length-1].t))+' – Zeit dorthin schieben, dann zeigt die Karte den Ballon.</div>';
-  if(M.pt)h+=line('Gewählter Punkt',M.pt.lat,M.pt.lon);else h+='<div class="note">Maus über die Karte oder antippen = Wind in den gewählten Höhen.</div>';
+  if(M.pt)h+=line('Gewählter Punkt',M.pt.lat,M.pt.lon);else h+='<div class="note">Karte antippen = Werte am Punkt.</div>';
   return h}
 function setT(k){const Fd=F();if(!Fd)return;M.ti=clamp(k,0,Fd.t.length-1);const r=curRoute(),b=r&&posAt(r,Fd.t[M.ti]);if(M.auto&&b){const l=levFor(b.alt);if(l!==M.lev)setLev(l,true)}FLW.uvKey='';draw()}
 /* Höhe wählen: ersetzt die Haupthöhe in der Vergleichsliste */
@@ -297,7 +297,7 @@ function draw(){const Fd=F();if(!Fd)return;const k=M.ti,sl=$('#x-sl');if(sl&&+sl
   const lv=$('#x-lev');if(lv)lv.value=M.auto&&curRoute()?'auto':M.lev;const ln=$('#x-levn');if(ln)ln.textContent=M.auto&&curRoute()?'→ '+hLab(ftOf(M.lev)):'';
   const busy=Object.keys(Fd.pend||{});const up=$('#x-up');if(up)up.textContent=busy.some(x=>x[0]==='L')?'Lade Höhenwind '+(Fd.model==='mb'?'(meteoblue, '+MBN*MBN+' Punkte) ':'')+'…':busy.length?'Lade Zusatzebene …':M.lay.radar&&M.radar?(M.radar.err||'Radar gemessen '+W.fHM(M.radar.t)+' (RainViewer)'):(Fd.tEnd>=0&&k>Fd.tEnd?'Dieses Modell reicht nur bis '+W.fDH(Fd.t[Fd.tEnd])+' – danach keine Werte.':'');
   const pi=$('#x-info');if(pi)pi.innerHTML=info(k);const bd=$('#x-badge');if(bd)bd.textContent=modelLabel(Fd)+' · '+hLab(ftOf(M.lev));
-  const gi=$('#x-grid');if(gi)gi.textContent='Raster: ca. '+Math.round(Fd.d*111)+' km · Isobaren alle '+Fd.step+' hPa · '+(Fd.d<=0.5?'feines Regionalmodell, zeigt auch Täler und Schauer grob':'Übersicht der Grosswetterlage')+'.';
+  const gi=$('#x-grid');if(gi)gi.textContent='Raster: ca. '+Math.round(Fd.d*111)+' km · Isobaren alle '+Fd.step+' hPa'+(Fd.d<=0.5?' · feines Regionalmodell, zeigt auch Täler und Schauer grob':'')+'.';
   const db=$('#x-days');if(db){const ds=[];for(let i=0;i<Fd.t.length;i++)if(new Date(Fd.t[i]).getHours()===12)ds.push(i);db.innerHTML=ds.map(i=>'<button data-xt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(Fd.t[i]))+'</button>').join('')}
   if(M.tip)tipShow(M.tip.lat,M.tip.lon,M.tip.pin);
   if(M.map)try{const r=curRoute(),G=gridOf(),fk=fkey(G)+'|'+(r?M.route+r.t0:''),bb=r?(()=>{let a=90,b=-90,c=180,d=-180;for(const q of r.path){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}const pl=G.fine?Math.max(0.35,(b-a)*0.4):3,po=G.fine?Math.max(0.5,(d-c)*0.4):4.5;return{minLat:a-pl,maxLat:b+pl,minLon:c-po,maxLon:d+po}})():!G.fine?box200():{minLat:Fd.lat0+2*Fd.d,maxLat:Fd.lat0+(Fd.ny-3)*Fd.d,minLon:Fd.lon0+2*Fd.dlon,maxLon:Fd.lon0+(Fd.nx-3)*Fd.dlon};
