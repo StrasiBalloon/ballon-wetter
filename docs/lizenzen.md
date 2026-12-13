@@ -1,0 +1,62 @@
+# Lizenzstand der Datenquellen
+
+Stand 13.12.2026. Keine Rechtsberatung. Angaben des Eigentümers vom 12.12.2026 sind als solche gekennzeichnet. Alles andere stammt aus dem Code und den Dokumenten dieses Repositorys. Was dort nicht steht, ist als «offen» markiert. Schlüssel und Adressen stehen nie im Repository.
+
+## 1. Angaben des Eigentümers (12.12.2026)
+
+| Quelle | Stand |
+|---|---|
+| Open-Meteo | Kommerzieller Standard-Plan vorhanden. Der Schlüssel liegt als Geheimnis beim Server (Variable `OM_KEY`), nie im Repository. |
+| openAIP | Anfrage gestellt, Freigabe zum Weitermachen erhalten. Lizenz CC BY-NC 4.0 mit Erlaubnis, die Daten in einer bezahlten App mitzuliefern, solange nicht ausschliesslich openAIP-Daten verkauft werden. Quellenangabe sichtbar halten. Die Quelle muss austauschbar bleiben. Die schriftliche Bestätigung bewahrt der Eigentümer auf, sie liegt nicht im Repository. |
+
+Offen: Plan-Name, Laufzeit und Abrufgrenzen des Open-Meteo-Plans sowie der genaue Wortlaut der openAIP-Bestätigung sind im Repository nicht dokumentiert.
+
+## 2. Äussere Datenquellen im Code
+
+| Quelle | Zweck | Wo | Server-Variablen (nur Namen) |
+|---|---|---|---|
+| Open-Meteo (Prognose, Ensemble, Gelände, Ortssuche, Modell-Status, historische Prognosen) | Wind, Wetter, Gelände, Geokodierung, Wetterarchiv | Browser über `/api/get` (`app.js`, `far.js`, `alps.js`, `synop.js`, `wxmap.js`, `site.js`, `profil-sites.js`); Server `functions/api/get.js`; Archiv `tools/wxarch.js`, `tools/headless.js` | `OM_KEY` (Server und GitHub-Läufe) |
+| meteoblue | Zusatzmodell Schweiz | `/api/get`, Hostliste in `functions/_middleware.js` | `MB_KEY` |
+| ballonfrieden.ch | Messstationen (MeteoSchweiz, DWD, GeoSphere, Météo-France, Südtirol) | `app.js` (Abschnitt Messstationen), über `/api/get` | keine |
+| aviationweather.gov | METAR und TAF | `metar.js`, über `/api/get` | keine |
+| openAIP | Lufträume (CH, IT, AT, Europa für Gas) | `airspace.json`, `airspace_eu.json`, erzeugt von `tools/luftraum.js` (Lauf `luftraum.yml`, täglich); Parser `oa.js`. Der Browser lädt keine Live-Daten von openAIP. | keine |
+| OpenStreetMap über Overpass | Landnutzung für den Landeraum | `land.js`, über `/api/get` (Abfrage wird serverseitig gebaut, `lib/getlist.js`) | keine |
+| Kartenkacheln (OpenTopoMap, OpenStreetMap, swisstopo, EOX Sentinel-2) | Hintergrundkarte | `map.js` (`TILE`), direkt vom Browser | keine |
+| RainViewer | Regenradar | `wxmap.js`, direkt vom Browser | keine |
+| Natural Earth, OSM-Auszug, Relief (Copernicus DEM über Open-Meteo) | eingebaute Karten- und Geländedaten | `basemap*.json`, `dem*.json`, `osm_ch.json`, `land.json` | keine |
+| DABS (skyguide, Tagesbulletin) | Sperrgebiete CH | `dabs.json`, erzeugt von `tools/dabs.js` (Lauf `dabs.yml`) | keine |
+| Resend, PayPal, Cloudflare (KV, KI) | keine Wetterdaten: Mails, Zahlung, Betrieb | `lib/`, `functions/api/` | `RESEND_KEY`, `MAIL_FROM`, `PAYPAL_*`, `CACHE`, `AI` u. a. |
+
+Weitere Server-Variablen stehen in `functions/` und `lib/` (Sitzung, Zahlung, Mails, Grenzen). Sie betreffen keine Datenquelle und werden hier nicht einzeln aufgeführt.
+
+Offen: Lizenz und Nutzungsbedingungen von ballonfrieden.ch, aviationweather.gov, RainViewer, EOX, swisstopo, OpenTopoMap und des DABS sind weder im Code noch in `docs/` festgehalten. Ob die Nutzung der Kachel- und Radardienste in einer bezahlten App zulässig ist, wurde nicht geprüft.
+
+## 3. Wo der Quellenhinweis in der App sichtbar ist
+
+- `map.js` (Kartenfuss, Zeile mit «© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)»). Dazu die Kachelquelle je Karte (`TILE[...].att`, z. B. OpenTopoMap, swisstopo, Sentinel-2/EOX).
+- `alps.js` (Info-Fenster, Abschnitte «Luftraum» und «Daten»): «openAIP, Stand …» und die Zeile «Quellen: Open-Meteo, MeteoSchweiz, openAIP (CC BY-NC 4.0), OpenStreetMap, Kartenkacheln …».
+- `far.js` (SVG-Export der Karte): «© OpenTopoMap (CC-BY-SA) · © OpenStreetMap».
+- `agb.html` (Abschnitt Datenquellen): Open-Meteo.com (CC BY 4.0), meteoblue, Copernicus DEM, Natural Earth, OpenStreetMap (ODbL), openAIP.net.
+- `impressum.html` und `datenschutz.html`: Quellenliste einschliesslich RainViewer.
+- Die Datendateien tragen die Quelle im Feld `quelle` (`airspace.json`, `airspace_eu.json`: «openAIP.net Data Exports …, CC BY-NC»).
+
+Offen: Ein Hinweis auf aviationweather.gov, ballonfrieden.ch und RainViewer in der App selbst (ausserhalb von `datenschutz.html`) wurde im Code nicht gefunden. Der Hinweis «Open-Meteo.com (CC BY 4.0)» steht in `agb.html`, nicht im Kartenfuss.
+
+## 4. Ruft der Browser noch direkt Open-Meteo auf?
+
+Regelfall: nein. Wetter-, Gelände- und Suchabrufe laufen über `/api/get`, der Server hängt `OM_KEY` an (`functions/api/get.js`, Host `customer-api.open-meteo.com`). Die Hostliste im Server (`ALLOW`) und `connect-src` in der CSP (`functions/_middleware.js`, ebenso `_headers`) erlauben `api.open-meteo.com` und `*.open-meteo.com` aber weiterhin. Die CSP verhindert direkte Abrufe also nicht.
+
+Direkte Abrufe, die im Code vorkommen:
+
+1. `app.js`, `dsGet`: holt die Statusdatei `…/data/<modell>/static/meta.json` zuerst direkt von `api.open-meteo.com`, danach über `/api/get`. Das sind kleine Statusdateien ohne Schlüssel.
+2. `app.js`, `scrapeOutside`: Fällt der Zwischenserver aus (oder fehlt er, z. B. auf GitHub Pages oder lokal), ruft der Browser die Wetter-URL direkt ab, mit Wartezeiten bei Minutenlimit. Dieser Abruf läuft über den kostenlosen Endpunkt und nicht über den Plan des Eigentümers.
+3. `app.js`, `omUrl`: Trägt ein Nutzer in den Einstellungen einen eigenen Open-Meteo-Schlüssel ein, geht der Abruf mit diesem Schlüssel an `customer-api.open-meteo.com`.
+
+Offen: Ob der Rückfall (Punkt 2) für Kunden der bezahlten App lizenzrechtlich vertretbar ist oder abgeschaltet werden soll, ist eine Entscheidung des Eigentümers. Es wurde nichts geändert.
+
+## 5. Offene Punkte für den Eigentümer
+
+1. Open-Meteo-Plan mit Name und Grenzen hier eintragen (ohne Schlüssel).
+2. Schriftliche openAIP-Bestätigung sicher ablegen. Prüfen, ob «Quelle austauschbar» eine technische Vorgabe ist (Luftraum liegt heute in zwei Dateien, `tools/luftraum.js` ist die einzige Stelle).
+3. Lizenzen der übrigen Dienste klären (siehe Abschnitt 2, «Offen»).
+4. Entscheiden, ob der direkte Rückfall im Browser bleibt.

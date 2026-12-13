@@ -103,6 +103,7 @@ Stand: 12.12.2026. Das ist ein Plan, noch kein Umbau. Version 3.0 geht erst live
 
 **E8 – Recht und Datenquellen:** eine Liste für David (keine Rechtsberatung) mit Lizenzen je Quelle:
 - openAIP (CC BY-NC – kommerziell prüfen!), OpenStreetMap (ODbL), Copernicus DEM, Open-Meteo (kommerziell nur mit Abo)
+- Stand der Lizenzen, Quellenhinweise und Server-Variablen (Angaben des Eigentümers vom 12.12.2026): siehe `docs/lizenzen.md`
 - meteoblue (Vertrag), aviationweather.gov
 - Datenschutz in mehreren Rechtsräumen
 
