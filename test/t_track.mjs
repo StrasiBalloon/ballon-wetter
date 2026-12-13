@@ -8,7 +8,8 @@ const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.typ
 const env={CACHE,TRACK_USERS:'david@strasmann.eu,thomas@example.org'};let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 const H='https://dev.balloonmanager.com';
 async function user(email,extra){const u=Object.assign({email,vorname:'V',name:email.split('@')[0],pv:0,ver:true},extra||{});await CACHE.put('u:'+email,JSON.stringify(u));return(await A.makeCookie(env,u)).split(';')[0]}
-const cT=await user('thomas@example.org'),cD=await user('david@strasmann.eu'),cX=await user('fremd@example.org'),cA=await user('admin2@example.org');
+/* S-03: Thomas sieht Davids Fahrten, weil David in seinen «Meine Piloten» steht (Sichtbarkeit nur Team/Admin/Meine Piloten) */
+const cT=await user('thomas@example.org',{follow:['david@strasmann.eu']}),cD=await user('david@strasmann.eu'),cX=await user('fremd@example.org'),cA=await user('admin2@example.org');
 const env2={CACHE,ADMIN:'david@strasmann.eu,admin2@example.org'};
 const rq=(path,o={})=>new Request(H+path,{method:o.body!==undefined||o.raw!==undefined?'POST':'GET',headers:Object.assign({'content-type':o.ct||'application/json'},o.cookie?{cookie:o.cookie}:{},o.h||{}),body:o.raw!==undefined?o.raw:o.body!==undefined?JSON.stringify(o.body):undefined});
 const get=async(q,c,e)=>{const r=await api.onRequestGet({request:rq('/api/track'+q,{cookie:c}),env:e||env});return{st:r.status,j:await r.json()}};

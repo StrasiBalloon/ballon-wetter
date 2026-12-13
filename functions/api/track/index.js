@@ -1,7 +1,8 @@
-import { J, DB, session, body, rnd, sha, trackOk, logEv, getUser, sendMail, mailReady, payEmail, tooMany, isAdmin } from '../../../lib/auth.js';
+import { J, DB, session, body, rnd, sha, trackOk, logEv, getUser, sendMail, mailReady, payEmail, tooMany, isAdmin, seeOf } from '../../../lib/auth.js';
 import { finishRide } from '../../../lib/trackdone.js';
 import { no, TK, rkey, bkey, okId, pointsSince, putRide, putBlock, decPath, cleanPlan, pubRide, nachRec, ownerCheck, typeOf, akey, putAna, withAna, pilotOf, actList, actSet, actDrop, bookList, bookAdd, bookDrop, pidOf, archAdd, archDrop } from '../../../lib/track.js';
-/* Live-Tracking «Fahrt verfolgen» – für alle Konten, die der Betreiber in der Verwaltung freigeschaltet hat (trackOk). Sie sehen alle Fahrten;
+/* Live-Tracking «Fahrt verfolgen» – für alle Konten mit Zugang (trackOk). Sichtbar sind nur die Fahrten, die seeOf erlaubt (eigene; Team/Admin alle;
+   «Meine Piloten» ausserhalb der Testphase);
    ändern darf nur, wer sie angelegt hat. Ohne Konto sieht man eine einzelne Fahrt nur über ihren Ansichts-Link (view.js).
    GET               → { rides } (Übersicht) · GET ?live=1 → { live: Anzahl gerade sendender Fahrten }
    GET ?ride=&since= → { ride, pts } (nur Punkte mit Laufnummer > since)
@@ -19,28 +20,28 @@ async function gate(request, env) {
 }
 /* Fahrten für die Übersicht: aktive und vor höchstens 48 h beendete aus dem Index tidx:act, dazu die neusten 20 aus dem eigenen Fahrtenbuch.
    Kein Durchsuchen aller Fahrten – wächst mit der Zahl gleichzeitiger Fahrten, nicht mit der Zahl der Nutzer. */
-async function all(env, email) {
+async function all(env, email, see) {
   const kv = DB(env), ids = new Set(), out = [], okO = ownerCheck(env, trackOk);
   for (const x of await actList(kv)) ids.add(x.id); if (email) for (const id of (await bookList(kv, email)).slice(-20)) ids.add(id);
-  for (const id of ids) { const r = await kv.get(rkey(id), { type: 'json' }); if (!r) { await actDrop(kv, id); continue } if (await okO(r.owner)) out.push(r) }
+  for (const id of ids) { const r = await kv.get(rkey(id), { type: 'json' }); if (!r) { await actDrop(kv, id); continue } if ((!see || see(r.owner)) && await okO(r.owner)) out.push(r) }
   return out;
 }
 const num = (v, a, b) => { v = +v; return isFinite(v) && v >= a && v <= b ? v : null };
 
 export async function onRequestGet({ request, env }) {
-  const g = await gate(request, env); if (g.res) return g.res; const s = g.s;
+  const g = await gate(request, env); if (g.res) return g.res; const s = g.s, see = seeOf(env, s.email, s.u);
   const u = new URL(request.url), id = u.searchParams.get('ride');
   /* leichter Abruf für den roten Hinweis am Reiter: wie viele Fahrten senden gerade (Spur jünger als 3 min, nicht beendet) */
-  if (u.searchParams.get('live')) { const now = Date.now(), L = (await all(env)).filter(r => r.status !== 'ended' && r.last && now - r.last.t < 180000); return J({ live: L.length, who: L.map(r => ({ id: r.id, pilot: r.pilot || '', type: typeOf(r.type, r.kind) })) }) }
+  if (u.searchParams.get('live')) { const now = Date.now(), L = (await all(env, null, see)).filter(r => r.status !== 'ended' && r.last && now - r.last.t < 180000); return J({ live: L.length, who: L.map(r => ({ id: r.id, pilot: r.pilot || '', type: typeOf(r.type, r.kind) })) }) }
   if (!id) {
     const pc = {}, L = [];
-    for (const r of await all(env, s.email)) { const p = pubRide(r, s.email); delete p.plan; delete p.drops; p.pid = pc[r.owner] || (pc[r.owner] = await pidOf(sha, r.owner)); L.push(p) }
+    for (const r of await all(env, s.email, see)) { const p = pubRide(r, s.email); delete p.plan; delete p.drops; p.pid = pc[r.owner] || (pc[r.owner] = await pidOf(sha, r.owner)); L.push(p) }
     L.sort((a, b) => (b.t0 || b.created) - (a.t0 || a.created));
     return J(Object.assign({ rides: L, me: s.email }, isAdmin(env, s.email) ? { admin: true } : {}));
   }
   if (!okId(id)) return no('gone', 404);
   const r = await DB(env).get(rkey(id), { type: 'json' });
-  if (!r || !(isAdmin(env, s.email) || await trackOk(env, r.owner))) return no('gone', 404);
+  if (!r || !see(r.owner) || !(isAdmin(env, s.email) || await trackOk(env, r.owner))) return no('gone', 404);
   if (u.searchParams.get('plan') === '1') {
     const t = r.trip ? await DB(env).get('trip:' + r.owner + ':' + r.trip, { type: 'json' }) : null;
     return J({ trip: t ? { id: t.id, title: t.title, kind: t.kind, created: t.created, last: t.last || null, t0: t.t0, t1: t.t1, site: t.site, set: t.set, sum: t.sum, path: t.path, vers: t.vers || [] } : null });

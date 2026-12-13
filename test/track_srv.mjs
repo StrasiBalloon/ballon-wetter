@@ -7,7 +7,7 @@ const A=await import(R+'lib/auth.js'),api=await import(R+'functions/api/track/in
 const store=new Map();
 const CACHE={get:async(k,o)=>{const v=store.get(k);return v==null?null:(o&&o.type==='json'?JSON.parse(v):v)},put:async(k,v)=>{store.set(k,v)},delete:async k=>{store.delete(k)},list:async({prefix})=>({keys:[...store.keys()].filter(k=>k.startsWith(prefix)).map(name=>({name})),list_complete:true})};
 const env={CACHE,AUTH:'on',TRACK_USERS:'david@strasmann.eu'};const U={david:'david@strasmann.eu',thomas:'thomas@example.org',fremd:'fremd@example.org'};const CK={};
-for(const [k,e] of Object.entries(U)){const u={email:e,vorname:k==='david'?'David':k==='thomas'?'Thomas':'Fremd',name:k==='david'?'Strasmann':k==='thomas'?'Burkhalter':'X',pv:0,ver:true,team:k==='fremd',track:k==='thomas'?true:undefined,plan:'full',until:Date.now()+864e5*300};await CACHE.put('u:'+e,JSON.stringify(u));CK[k]=(await A.makeCookie(env,u)).split(';')[0]}
+for(const [k,e] of Object.entries(U)){const u={email:e,vorname:k==='david'?'David':k==='thomas'?'Thomas':'Fremd',name:k==='david'?'Strasmann':k==='thomas'?'Burkhalter':'X',pv:0,ver:true,team:k==='fremd',track:k==='thomas'?true:undefined,follow:k==='thomas'?['david@strasmann.eu']:undefined,plan:'full',until:Date.now()+864e5*300};await CACHE.put('u:'+e,JSON.stringify(u));CK[k]=(await A.makeCookie(env,u)).split(';')[0]}
 const H='http://localhost';
 const call=async(fn,path,o)=>{const r=await fn({request:new Request(H+path,o),env});return r};
 /* gespeicherte Fahrt (für Zuordnung) */
