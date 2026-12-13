@@ -397,7 +397,7 @@ async function omBudget(url){
     const m=OMB.filter(x=>now-x.t<60000).reduce((a,x)=>a+x.w,0),h=OMB.reduce((a,x)=>a+x.w,0);
     if(h+w>4500)throw{code:'omlimit',message:'Hourly API request limit exceeded (eigenes Budget: '+Math.round(h)+' von 5000 in der letzten Stunde)'};
     if(m+w<=480||m===0){OMB.push({t:now,w});return}
-    stat('Open-Meteo-Minutenbudget ausgeschöpft ('+Math.round(m)+' von 600) – kurze Pause …');await sleep(5000)}
+    stat('Open-Meteo-Minutenbudget ausgeschöpft ('+Math.round(m)+' von 600) – kurze Pause …');ST.omWaitN=(ST.omWaitN||0)+1;await sleep(5000)}
 }
 function omUrl(url){if(!SET.omKey)return url;try{const u=new URL(url);if(u.hostname!=='api.open-meteo.com')return url;u.hostname='customer-api.open-meteo.com';u.searchParams.set('apikey',SET.omKey);return u.toString()}catch(e){return url}}
 const mem=new Map(),TTL=40*60000;
