@@ -58,8 +58,11 @@ async function open(vp, scheme) {
     for (const z of [lo - 50, lo, (lo + hi) / 2 - ((lo + hi) / 2 - c.zMin) % 50, hi, hi + 50]) { window.BWLAY.setZ('region', z); const t = s.root.querySelector('[data-ly="why"]'), txt = t.hidden ? '' : t.textContent;
       const path = window.B.traj(c.wind, c.lat, c.lon, s.z, c.t0, c.dur), ref = path.some(p => window.B.cloudBlock(c.F, p.lat, p.lon, null, s.z, c.t0 + p.min * 60000, c.cloud));
       const my = +s.mk.getAttribute('transform').match(/translate\(0 ([\d.]+)/)[1], hatch = [...s.svg.querySelectorAll('rect.lyband')].some(r => { const y = +r.getAttribute('y'), h = +r.getAttribute('height'); return my >= y - 0.01 && my <= y + h + 0.01 });
-      out.push({ z: s.z, txt: /Wolken/.test(txt), ref, hatch }) } return out });
-  ok(edge.every(e => e.txt === e.ref && e.hatch === e.ref) && edge[0].ref === false && edge[1].ref === true && edge[4].ref === false, 'Grenze der Wolkenzone: Text = Schraffur = Bewertung der App (' + edge.map(e => e.z + ' m ' + (e.ref ? 'gesperrt' : 'frei')).join(', ') + ')');
+      /* gesperrt: schraffierter Rahmen umschliesst den ganzen Ballon (Hülle und Korb), frei: kein Rahmen */
+      const cg = s.mk.querySelector('rect.lycage'), bb = s.mk.querySelector('.lybal').getBBox(), cb = cg && cg.style.display !== 'none' ? cg.getBBox() : null, tf = s.mk.querySelector('.lybal').parentNode.transform.baseVal.consolidate().matrix;
+      const cage = !!cb && cb.x <= bb.x + tf.e && cb.x + cb.width >= bb.x + bb.width + tf.e && cb.y <= bb.y + tf.f && cb.y + cb.height >= bb.y + bb.height + tf.f + 5;
+      out.push({ z: s.z, txt: /Wolken/.test(txt), ref, hatch, cage }) } return out });
+  ok(edge.every(e => e.txt === e.ref && e.hatch === e.ref && e.cage === e.ref) && edge[0].ref === false && edge[1].ref === true && edge[4].ref === false, 'Grenze der Wolkenzone: Text = Schraffur = Rahmen um den Ballon = Bewertung der App (' + edge.map(e => e.z + ' m ' + (e.ref ? 'gesperrt' : 'frei')).join(', ') + ')');
   await p.evaluate(() => window.BWLAY.setZ('region', 1950)); await p.waitForTimeout(300);
   ok(/Gesperrt: Wolken/.test((await st()).txt), 'auf 1950 m (800 hPa): «Gesperrt: Wolken»');
   await p.evaluate(() => { const S = window.BW.SET; S.cloud.on = false; S.std = Object.assign({}, S.std, { shear: 3 }); window.BW.renderRegion && window.BW.renderRegion() }); await p.waitForTimeout(800);

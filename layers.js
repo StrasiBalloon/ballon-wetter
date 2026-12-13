@@ -38,7 +38,9 @@ function drawProf(c){const s=ST[c.id],svg=s.svg;while(svg.firstChild)svg.removeC
     el('line',{x1:cx-dx,y1:y-dy,x2:cx+dx,y2:y+dy},g);const ux=dx/(len/2),uy=dy/(len/2),hx=cx+dx,hy=y+dy;el('path',{d:'M'+hx+' '+hy+'l'+(-ux*7-uy*4)+' '+(-uy*7+ux*4)+'M'+hx+' '+hy+'l'+(-ux*7+uy*4)+' '+(-uy*7-ux*4)},g);
     el('text',{x:150,y:y+4,class:'lytx'},svg,U()?U().fmt('wind',r.ms,{bare:true}):Math.round(r.ms*3.6))}
   const y=Y(c,s.z);s.mk=el('g',{class:'lymk',transform:'translate(0 '+y.toFixed(1)+')'},svg);el('line',{x1:X0,x2:X1,y1:0,y2:0,class:'lyline'},s.mk);
-  const bg=el('g',{transform:'translate(206 0)'},s.mk);el('path',{d:'M0 -20c-8 0 -13 6 -13 13c0 8 7 13 10 18h6c3 -5 10 -10 10 -18c0 -7 -5 -13 -13 -13z',class:'lybal'},bg);el('rect',{x:-3,y:12,width:6,height:5,rx:1,class:'lybk'},bg);
+  /* gesperrte Schicht auf Höhe des Ballons: schraffierter Rahmen um den ganzen Ballon (sonst stünde er optisch nur mit dem Korb in der dünnen Schicht) – reine Anzeige, Sperre wie bandAt */
+  s.cage=el('rect',{x:184,y:-24,width:44,height:46,rx:7,fill:'url(#lyh-'+c.id+')',class:'lycage'},s.mk);s.cage.style.display='none';
+  const bg=el('g',{transform:'translate(206 2)'},s.mk);el('path',{d:'M0 -20c-8 0 -13 6 -13 13c0 8 7 13 10 18h6c3 -5 10 -10 10 -18c0 -7 -5 -13 -13 -13z',class:'lybal'},bg);el('rect',{x:-3,y:12,width:6,height:5,rx:1,class:'lybk'},bg);
   svg.setAttribute('aria-valuemin',Math.round(c.zMin));svg.setAttribute('aria-valuemax',Math.round(c.zMax))}
 /* dieselbe Liste wie die Schraffur: Schicht genau dieser Höhe (Raster 50 m wie der Regler) */
 function bandAt(c,z){const s=ST[c.id];return s.bands.find(b=>Math.abs(b.z-z)<1)}
@@ -49,7 +51,7 @@ function update(c,fire){const s=ST[c.id];const y=Y(c,s.z);if(s.mk)s.mk.setAttrib
   q('z').textContent=fA(s.z)+' ('+fA(s.z-c.elev).replace(/^/,'+')+' '+T('ü. Grund')+')';
   q('w').innerHTML='<span class="lyw l'+lv+'">'+(ms<0.5?T('Windstille'):B.rose(fromDeg(w[0],w[1]))+' '+Math.round(fromDeg(w[0],w[1]))+'° · '+fW(ms))+'</span>';
   q('d').textContent=c.dur+' min → '+fD(d)+(d>=1?' '+T('nach')+' '+B.rose(B.bearing(c.lat,c.lon,e.lat,e.lon)):'');
-  const why=q('why');why.hidden=!bd;if(bd)why.textContent=T('Gesperrt')+': '+bd.why.map(k=>T(WHY[k])).join(', ');
+  if(s.cage)s.cage.style.display=bd?'':'none';const why=q('why');why.hidden=!bd;if(bd)why.textContent=T('Gesperrt')+': '+bd.why.map(k=>T(WHY[k])).join(', ');
   if(fire&&c.onPick){if(s.raf)cancelAnimationFrame(s.raf);s.raf=requestAnimationFrame(()=>{s.raf=0;c.onPick(s.z,p)})}}
 function setZ(c,z){const s=ST[c.id];z=snap(c,z);if(z===s.z)return;s.z=z;update(c,true)}
 function render(root,c){if(!root||!B||!c||!c.wind)return null;const s=ST[c.id]=Object.assign(ST[c.id]||{},{root});s.z=snap(c,c.z!=null?c.z:(s.z!=null?s.z:c.zMin+500));
