@@ -45,7 +45,8 @@ function num0(z,k){const neg=/^-/.test(z);z=z.replace(/^-/,'');const c=z.lastInd
 /* für die Eingabemaske: ist die Eingabe für diese Grösse mehrdeutig (dann nachfragen)? */
 function ambig(k,s){const t=String(s==null?'':s).trim().replace(/[’'\u202f\s](?=\d{3}\b)/g,''),m=/^(-?[\d.,]+)/.exec(t);return!!(m&&amb1(m[1])&&(AMB[k]||'ask')==='ask')}
 function parse(k,s){if(s==null)return null;if(typeof s==='number')return from(k,s);let t=String(s).trim().replace(/[’' \s](?=\d{3}\b)/g,'');
-  const mm=/^(-?[\d.,]+)(.*)$/.exec(t);if(mm){const v=num0(mm[1],k);if(v==null)return null;t=v+mm[2]}
+  /* G2-16: Zoll Quecksilber (≈ 30) ist nie ein Tausenderwert – «29.920 inHg» = 29,92 */
+  const mm=/^(-?[\d.,]+)(.*)$/.exec(t);if(mm){const ih=/^\s*inhg\s*$/i.test(mm[2])||(!mm[2].trim()&&k==='press'&&unit(k)==='inHg');const v=num0(mm[1],ih?'temp':k);if(v==null)return null;t=v+mm[2]}
   const m=/^(-?\d+(?:\.\d+)?)\s*(.*)$/.exec(t);if(!m)return null;const w=m[2].trim().toLowerCase().replace(/\s+/g,' ');let u=unit(k);
   if(w){const a=ALIAS[w]||ALIAS[w.replace(/\s/g,'')];if(!a||!(a in K[k].u))return null;u=a}return from(k,+m[1],u)}
 /* Vorschlag nach Land (ISO-Code). Luftfahrt üblich: Wind in Knoten nur als Vorschlag für Länder mit Fuss/Meilen; jeder Nutzer kann alles ändern. */
@@ -59,7 +60,7 @@ const NAMES={alt:'Höhe',wind:'Wind',temp:'Temperatur',mass:'Gewicht',dist:'Dist
    Die Reiter schreiben weiterhin SI-Texte («1'500 m», «26 km/h», «-3°C», «95 kg», «12 km», «1013 hPa», «3'400 m³»).
    Ist eine andere Einheit gewählt, schreibt U.text sie um; U.watch hält das für die ganze Seite aktuell (Textknoten und Hinweise title/data-tip).
    Ausnahmen: Eingabefelder, Skripte und alles mit data-nounit. Bereits umgerechnete Texte enthalten keine metrischen Einheiten mehr – zweimal anwenden ändert nichts. */
-const NUM="(?<![\\d.,'’])(-?\\d{1,3}(?:['’\\u202f]\\d{3})+(?:[.,]\\d+)?|-?\\d+(?:[.,]\\d+)?)",SP="(\\s?|\\u202f)";
+const NUM="(?<![\\d.,'’:])(-?\\d{1,3}(?:['’\\u202f]\\d{3})+(?:[.,]\\d+)?|-?\\d+(?:[.,]\\d+)?)",SP="(\\s?|\\u202f)";
 const num=s=>+String(s).replace(/['’\u202f]/g,'').replace(',','.');
 /* Temperatur-DIFFERENZEN (Taupunktabstand, Spread, Inversionsstärke …) kennzeichnet die Quelle mit DC = « \u2060°C» (unsichtbarer Wortverbinder vor «°C», in core.js als B.DC).
    Sie werden nur mit 9/5 umgerechnet, ohne +32; die absolute Regel «°C» greift dort nicht, weil zwischen Zahl und «°C» der Wortverbinder steht. */
@@ -78,7 +79,8 @@ function conv(k,x){const v=num(x),y=to(k,from(k,v,DEF[k]));return grp(y,dec(k,y)
 function text(t){if(!t||typeof t!=='string')return t;const g=cur;let o=t;
   for(const [k,re] of RX){if(k==='tempD'){if(g.temp===DEF.temp)continue;o=o.replace(re,(m,a)=>{const d=Math.max(1,(String(a).split(/[.,]/)[1]||'').length),y=num(a)*9/5;return grp(y,d)+g.temp});continue}
     const R=k.endsWith('R'),q=R?k.slice(0,-1):k;if(g[q]===DEF[q])continue;const us=g[q].startsWith('°')?'':' ';
-    if(R)o=o.replace(re,(m,a,sep,b,sp)=>conv(q,a)+sep+conv(q,b)+(us&&(sp||' '))+g[q]);
+    /* G2-16: Paar nur bei gleicher Grössenordnung (Faktor ≤ 10) und ohne führende Null – «270/15 km/h» (Richtung/Wind), «07/25 m» (Piste) rechnen nur die zweite Zahl um */
+    if(R)o=o.replace(re,(m,a,sep,b,sp)=>{const x=Math.abs(num(a)),y=Math.abs(num(b)),one=/^-?0\d/.test(a)||(x&&y&&Math.max(x,y)/Math.min(x,y)>10);return(one?a:conv(q,a))+sep+conv(q,b)+(us&&(sp||' '))+g[q]});
     else o=o.replace(re,(m,a,sp)=>conv(q,a)+(us&&(sp||' '))+g[q])}return o}
 /* Zahl im Element vor einem Textknoten, der mit «/ 1'750 kg» oder «kg» beginnt, mit umrechnen */
 function lead(n){const e=n.previousSibling;if(!e||e.nodeType!==1||!/^(B|STRONG|SPAN|EM|I)$/.test(e.nodeName)||e.childNodes.length!==1||e.firstChild.nodeType!==3)return;

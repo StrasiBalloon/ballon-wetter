@@ -3,6 +3,12 @@
 const path=require('path'),R=path.join(__dirname,'..');let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 const U=require(R+'/units.js'),near=(a,b,e)=>Math.abs(a-b)<=(e||1e-9);
 (async()=>{
+ /* G2-16: Uhrzeiten, Richtungen, Pistennummern nicht als Paar umrechnen; Eingabe «29.920 inHg» als Dezimalzahl */
+ U.set({alt:'ft',wind:'kt',temp:'°F',mass:'lb',dist:'mi',press:'inHg',vol:'ft³'});
+ {const T=s=>U.text(s);const a=T('Start 08:30–12 km westlich'),b=T('Landung 11:40 / 3 km'),c=T('Wind 270/15 km/h'),d=T('Piste 07/25 m'),e=T('Kurs 270/15 km'),f=T("538 / 1'750 kg"),g=T('10–20 km/h'),h=T('500-1000 m'),i=T('Frequenz 121.500 MHz, QNH 1013 hPa, FL 95, 85 %');
+  ok(/^Start 08:30–7\.5 mi/.test(a)&&/^Landung 11:40 \/ 1\.9 mi/.test(b)&&/^Wind 270\/8 kt/.test(c)&&/^Piste 07\/82 ft/.test(d)&&/^Kurs 270\/9\.3 mi/.test(e),'Uhrzeit, Richtung, Piste bleiben («'+[a,b,c,d,e].join('» «')+'»)');
+  ok(f==="1'186 / 3'858 lb"&&/^5–11 kt$/.test(g)&&/^1'640-3'281 ft$/.test(h)&&/121\.500 MHz/.test(i)&&/FL 95/.test(i)&&/85 %/.test(i),'echte Paare weiter umgerechnet, Frequenz/FL/Prozent unberührt («'+[f,g,h,i].join('» «')+'»)');
+  ok(near(U.parse('press','29.920 inHg'),1013.2,0.5),'Eingabe «29.920 inHg» = 1013 hPa ('+U.parse('press','29.920 inHg')+')')}
  U.set({});ok(U.fmt('alt',1500)==="1'500 m"&&U.fmt('wind',10)==='36 km/h'&&U.fmt('temp',-5)==='-5°C'&&U.fmt('press',1013.25)==='1\'013 hPa','Standard metrisch: 1\'500 m, 36 km/h, -5°C, 1\'013 hPa');
  ok(near(U.to('alt',1000,'ft'),3280.839895,1e-6)&&near(U.to('wind',10,'kt'),19.438444,1e-6)&&near(U.to('wind',10,'mph'),22.369363,1e-6)&&near(U.to('temp',20,'°F'),68)&&near(U.to('mass',100,'lb'),220.462262,1e-6)&&near(U.to('dist',100,'NM'),53.995680,1e-6)&&near(U.to('press',1013.25,'inHg'),29.92126,1e-5)&&near(U.to('vol',3000,'ft³'),105944.000,1e-2),'Faktoren: ft, kt, mph, °F, lb, NM, inHg, ft³');
  let rt=true;for(const k in U.K)for(const u of U.list(k))for(const v of [-40,0,1,12.5,1013.25,3000,105000])if(!near(U.from(k,U.to(k,v,u),u),v,1e-9))rt=false;ok(rt,'hin und zurück ohne Verlust für alle Grössen und Einheiten');
