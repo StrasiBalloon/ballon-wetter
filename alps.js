@@ -216,6 +216,8 @@ function judge(r){
   if(r.tight!=null)up(0,'knapp über die Berge: nötig '+Math.round(r.needMax)+' m, eingestellt max. '+(r.ceil0||P.ceil)+' m'+(r.alt?' – '+altTxt(r):''));
   r.lv=lv;
 }
+/* Startzeit der gewählten Fahrt ändern: ganze Alpenrechnung mit dieser Startzeit (BWF.retimeIn), Rangliste unverändert */
+setTimeout(()=>{const F=window.BWF;if(F&&F.RT)F.RT['#a-detail']={go:async(x,t)=>{await F.retimeIn(A,x,t,()=>run(),i=>{A.sel=i},()=>A.sel);render()},reset:x=>{F.retimeReset(A,x,i=>{A.sel=i});render()}}},0);
 const ranked=(L)=>(L||A.res).slice().sort((a,b)=>a.lv-b.lv||(b.ok-a.ok)||((b.ok?b.dflown:0)-(a.ok?a.dflown:0))||a.warns.length-b.warns.length||a.t0-b.t0);
 
 const ALTC='#7a3fb5',altBtn=r=>'<button data-aceil="'+r.alt.ceil+'">Mit max. '+r.alt.ceil+' m neu rechnen</button>';
@@ -255,10 +257,10 @@ function render0(){
   let f='',rest='';
   const r=A.res&&A.res.find(x=>x.i===A.sel);
   if(A.res){
-    const RES=A.res,okV=x=>x.ok&&x.lv<2&&x.path&&x.path.length>1,okL=ranked(RES).filter(okV);
+    const RES=A.res,okV=x=>x.ok&&!x.adjOf&&x.lv<2&&x.path&&x.path.length>1,okL=ranked(RES).filter(okV);
     if(RES.length){
     const best=okL[0]||ranked(RES)[0],nOk=RES.filter(x=>x.ok).length;
-    {const bB=best,sl=RES.find(x=>x.i===A.sel),hs=sl&&sl.ok&&sl.end&&sl.path&&sl.path.length>1?sl:bB,isB=hs===bB,hok=isB?okL[0]:true;h+='<div class="hero l'+(hok?hs.lv:2)+(hok?' clk" data-i="'+hs.i:'')+'"><div class="big">'+(hok?(isB?(hs.lv===0?'Bestes Fenster':'Bestes Fenster (mit Vorbehalt)'):'Gewählte Fahrt')+': Start '+esc(hs.site.n)+' '+fDH(hs.t0)+' → Landung '+fHM(hs.end.t)+' '+esc(nearPlace(hs.end.lat,hs.end.lon))+' '+lamp(hs.lv):'Kein Fenster erfüllt alle Bedingungen')+'</div><div class="note">'+
+    {const bB=best,sl=RES.find(x=>x.i===A.sel),hs=sl&&sl.ok&&sl.end&&sl.path&&sl.path.length>1?sl:bB,isB=hs===bB,hok=isB?okL[0]:true;h+='<div class="hero l'+(hok?hs.lv:2)+(hok?' clk" data-i="'+hs.i:'')+'"><div class="big">'+(hok?(isB?(hs.lv===0?'Bestes Fenster':'Bestes Fenster (mit Vorbehalt)'):hs.adjOf?'Gewählte Fahrt (angepasst)':'Gewählte Fahrt')+': Start '+esc(hs.site.n)+' '+fDH(hs.t0)+' → Landung '+fHM(hs.end.t)+' '+esc(nearPlace(hs.end.lat,hs.end.lon))+' '+lamp(hs.lv):'Kein Fenster erfüllt alle Bedingungen')+'</div><div class="note">'+
       (hok?'Fahrzeit '+hm(hs.dur)+', max. '+Math.round(hs.maxAlt)+' m, '+Math.round(hs.dflown)+' km, Landung '+Math.round((hs.sunSet-hs.end.t)/60000)+' min vor Sonnenuntergang ('+fHM(hs.sunSet)+')'+(hs.wx?' · Landeort: '+esc(hs.wx.fog.txt)+', Bodenwind '+Math.round(hs.wx.wind)+' km/h':'')+(hs.notes.length?'<br>Vorbehalte: '+esc(hs.notes.join(' · ')):''):esc(hs.why||''))+
       (!hok&&RES.some(x=>!x.ok&&x.alt)?(x=>'<br><b>'+esc(altTxt(x))+'</b> – Start '+esc(x.site.n)+' '+fDH(x.t0)+'. Wetter am Landeort wird beim Neurechnen geprüft. '+altBtn(x))(RES.filter(x=>!x.ok&&x.alt).sort((a,b)=>a.alt.ceil-b.alt.ceil||b.alt.dflown-a.alt.dflown)[0]):'')+
       (isB||!okL[0]?'':'<br>Bestes Fenster: Start '+esc(bB.site.n)+' '+fDH(bB.t0)+' – in der Liste antippen')+'<br>'+RES.filter(x=>x.ok&&x.lv===0).length+' grün, '+RES.filter(x=>x.ok&&x.lv===1).length+' gelb, '+RES.filter(x=>!(x.ok&&x.lv<2)).length+' rot · '+RES.length+' Starts, '+nOk+' erreichen Italien.</div></div>';}

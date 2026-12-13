@@ -69,7 +69,7 @@ function section(r,F,sel,o){
   const id='ed-'+sel.slice(1),durH=(r.path[r.path.length-1].t-r.t0)/36e5,slotMin=SLOT(durH),plan=planFrom(r.path,slotMin),n0=plan.alts.length;
   const st=ED[sel]={sel,id,r,F,idx:o.idx,ceil:o.ceil||null,wx:o.wx||null,air:o.air||[],slotMin,plan,orig:{alts:plan.alts.slice(),n:n0},base:plan.alts.slice(),mode:false,from:0,to:0,cap:Math.max(...plan.alts),origCap:Math.max(...plan.alts),res:null,chk:null,geo:null,topFt:0};
   const hMax=Math.max(1,Math.min((F.tv1-plan.t0)/36e5,durH>24?96:16));st.hMax=hMax;recompute(st);
-  return'<h3>Vertikalprofil</h3><div class="edbox" id="'+id+'"><div class="row" style="margin:2px 0 6px;align-items:center;gap:8px"><button type="button" data-edmode class="pri" aria-pressed="false">Fahrt bearbeiten</button><span class="note" id="'+id+'-hint">Wolken, Wind, Lufträume, Orte und Berge entlang der Fahrt. «Fahrt bearbeiten» öffnet die Höhen zum Verstellen.</span></div>'+
+  return rtHtml(r,sel)+'<h3>Vertikalprofil</h3><div class="edbox" id="'+id+'"><div class="row" style="margin:2px 0 6px;align-items:center;gap:8px"><button type="button" data-edmode class="pri" aria-pressed="false">Fahrt bearbeiten</button><span class="note" id="'+id+'-hint">Wolken, Wind, Lufträume, Orte und Berge entlang der Fahrt. «Fahrt bearbeiten» öffnet die Höhen zum Verstellen.</span></div>'+
     '<div class="edctl" id="'+id+'-ctl" hidden><div class="note">Gelbe Punkte = Soll-Höhe je Abschnitt: ziehen, oder antippen (Shift = Bereich) und unten mit den Knöpfen ändern. Die Bahn wird im selben Windfeld neu gerechnet und auf der Karte gestrichelt gezeigt.</div>'+
     '<div class="grid2" style="margin:6px 0"><label>Maximale Höhe: <b id="'+id+'-hv"></b><input type="range" data-edh min="600" max="7000" step="100" value="'+Math.min(7000,Math.max(600,Math.round(st.cap/100)*100))+'"></label>'+
     '<label>Fahrzeit: <b id="'+id+'-dv"></b><input type="range" data-edd min="0.5" max="'+hMax.toFixed(2)+'" step="'+(slotMin<=15?0.25:slotMin/60)+'" value="'+(n0*slotMin/60).toFixed(2)+'"></label></div></div>'+
@@ -79,6 +79,14 @@ function section(r,F,sel,o){
     '<details class="more" data-open="edTab"'+(W.ST&&W.ST.open&&W.ST.open.edTab?' open':'')+'><summary>Höhen je Abschnitt (Tabelle)</summary><div id="'+id+'-tab" class="tw"></div></details></div>'+
     '<div id="'+id+'-res"></div></div>';
 }
+/* Startzeit ändern (Wunsch David 13.12.): − 30 / + 30 min oder Uhrzeit (Zeitzone des Startplatzes, wie angezeigt); die Fahrt wird mit allen Prüfungen neu gerechnet
+   (BWF.RT je Reiter, nicht im Gasballon). Angepasste Fahrt: Kennzeichen und «Zurücksetzen». */
+function rtHtml(r,sel){const F=BF(),x=r&&r.src;if(!F||!F.RT||!F.RT[sel]||!x||x.t0==null)return'';const v=fHM(x.t0),b='<button type="button" onclick="BWED.rt(\''+sel+'\',this)" data-rt=';
+  return'<div class="row rtime" style="margin:2px 0 8px;align-items:center;gap:6px;flex-wrap:wrap"><b>Startzeit</b>'+b+'"-30">−30 min</button><input type="time" data-rtv="'+v+'" value="'+v+'" style="width:110px">'+b+'"30">+30 min</button>'+b+'"set">Neu rechnen</button>'+
+    (x.adjOf?'<span class="chip l1">angepasst</span><span class="note">vorher Start '+fHM(x.adjOf.t0)+'</span>'+b+'"reset">Zurücksetzen</button>':'')+'</div>'}
+async function rt(sel,el){const F=BF(),R=F&&F.RT&&F.RT[sel],st=ED[sel],x=st&&st.r&&st.r.src;if(!R||!x)return;const k=el.dataset.rt,box=el.closest('.rtime');
+  if(k==='reset')return R.reset(x);let d=+k;if(k==='set'){const i=box.querySelector('[data-rtv]'),m=s=>+s.slice(0,2)*60+ +s.slice(3,5);if(!/^\d\d:\d\d/.test(i.value||''))return;d=m(i.value)-m(i.dataset.rtv);if(d>720)d-=1440;if(d<=-720)d+=1440}
+  if(!d)return;box.querySelectorAll('button,input').forEach(b=>b.disabled=true);el.textContent='Rechne …';await R.go(x,x.t0+d*60000)}
 const changedOf=st=>st.plan.alts.length!==st.orig.n||st.plan.alts.some((a,i)=>a!==st.orig.alts[i]);
 
 function recompute(st){
@@ -243,5 +251,5 @@ function apply(st){
   const M=mapOf(st.sel);if(M&&BFx&&BFx.showPath)try{BFx.showPath(M,R,Math.round(s.dist)+' km',R.site&&R.site.lat!=null?R.site:{lat:pts[0].lat,lon:pts[0].lon,n:'Start'})}catch(x){}
   if(BFx&&BFx.routeDetail)BFx.routeDetail(R,st.sel);
 }
-root.BWED={section,mount,planFrom,fly,check,capPlan,resize,ED,SLOT,stats:s=>stats(s)};
+root.BWED={rt,rtHtml,section,mount,planFrom,fly,check,capPlan,resize,ED,SLOT,stats:s=>stats(s)};
 })(typeof window!=='undefined'?window:globalThis);
