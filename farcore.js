@@ -132,24 +132,25 @@ function pickOk(buck,next,K2,ok,cmp,scr,pick){const keyOf=new Map();next.forEach
 function segTerrOk(n,a,lat,lon,clr,terr){const lo=Math.min(a,n.alt),ub=B.envBound?B.envBound(n.lat,n.lon,lat,lon):null;if(ub!=null&&lo>=ub+clr)return true;
   const al=f=>Math.min(a,n.alt+(a-n.alt)*f);
   const r=B.segEnv?B.segEnv(n.lat,n.lon,lat,lon,(T,M,f0)=>al(f0)>=T+clr):null;if(r!=null)return r;
-  return !B.segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]]).some(s=>al(s[2])<terr(s[0],s[1])+clr)}
+  return !B.segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]]).some(s=>{const h=terr(s[0],s[1]);return h==null||al(s[2])<h+clr})}
 
 /* ---------- Heissluft-Weitfahrt: Strahlsuche über Fahrhöhe (Entscheid alle 30 min), Landung bei Tag an Land ---------- */
 function longSim(F,lat0,lon0,elev0,t0,o){
   const dt=600,K=o.K||90,tEnd=Math.min(t0+o.maxH*3600000,o.tLand,F.tv1+1800000),alts=[];for(let a=600;a<=o.maxAlt;a+=300)alts.push(a);
-  const terr=(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return g==null?(B.DEM&&B.DEM.grids.length&&B.elev(a,b)!=null?B.elev(a,b):1300):g};
+  /* E4: ohne Gelände keine Annahme (früher 1300 m) – der Punkt gilt als nicht fahrbar, Meldung «Geländedaten fehlen» */
+  let noD=0;const terr=(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;const v=g==null?(B.DEM&&B.DEM.grids.length?B.elev(a,b):null):g;if(v==null)noD++;return v};
   const root0={lat:lat0,lon:lon0,alt:elev0,t:t0,par:null,d:0,wn:null,fuel:o.fuel?o.fuel.L:null};let beam=[root0],best=null,d0=false;
   const SPw=B.startCfg?B.startCfg({lat:lat0,lon:lon0,elev:elev0,clr:o.clr,t0},elev0,o.climb):null;
   const N=Math.floor((tEnd-t0)/1000/dt);
   for(let i=0;i<N;i++){const next=[];
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
-      for(const a0 of opts){const g0=terr(n.lat,n.lon),a=Math.max(a0,i===0?a0:0);if(i>0&&a<g0+o.clr)continue;
+      for(const a0 of opts){const g0=terr(n.lat,n.lon),a=Math.max(a0,i===0?a0:0);if(g0==null||i>0&&a<g0+o.clr)continue;
         if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=B.shearFn(F,n.lat,n.lon,n.t,Math.min(elev0,600),o.maxAlt));if(sf(i===0?elev0+50:n.alt,i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a)>o.shear)continue}
         const z=i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a,t=n.t,w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.inside&&!o.inside(p[0],p[1]))continue;
         if(o.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?elev0:n.alt,a,t,o.cloud)||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
-        const g=terr(p[0],p[1]);if(i>0&&a<g+o.clr)continue;
+        const g=terr(p[0],p[1]);if(g==null||i>0&&a<g+o.clr)continue;
         /* G-R-06: erster Schritt ab dem Boden mit der Startphasen-Regel (B.startPhase, wie in der Alpenrechnung); o.air = Start in der Luft (Fortsetzung) */
         if(i===0&&!o.air&&B.startPhase&&!B.startPhase(SPw,n,a,p[0],p[1],dt,'max'))continue;
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
@@ -168,7 +169,7 @@ function longSim(F,lat0,lon0,elev0,t0,o){
     for(const c of beam){const dur=c.t-t0;if(dur<1800000)continue;
       if(isLand(c.lat,c.lon)!==false&&(o.sunBuf==null||(!nearSea(c.lat,c.lon)&&c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))){c.v=landVal(c.d,c.lat,c.lon);if(!best||c.v>best.v)best=c}}
   }
-  if(!best)return{ok:false,t0,why:SPw&&SPw.fail&&d0?B.startWhy(SPw):'keine Landung an Land gefunden'};
+  if(!best)return{ok:false,t0,why:SPw&&SPw.fail&&d0?B.startWhy(SPw):(noD||SPw&&SPw.nodem)&&B.demWhy?B.demWhy(SPw&&SPw.nodem?SPw:null):'keine Landung an Land gefunden'};
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});path.reverse();
   const at=h=>{let q=null;for(const p of path)if(p.t-t0<=h*3600000)q=p;return q?B.dist(lat0,lon0,q.lat,q.lon):0};
   return{ok:true,t0,path,end:path[path.length-1],fuelLeft:best.fuel,mtn:best.v<best.d,dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt))};

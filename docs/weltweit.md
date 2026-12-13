@@ -128,3 +128,16 @@ Stand: 12.12.2026. Das ist ein Plan, noch kein Umbau. Version 3.0 geht erst live
 6. **Einheiten-Vorschlag je Land:** z. B. USA ft/kt/°F/lb/mi/inHg, UK ft/kt/°C/kg/mi. Passt das, oder soll Luftfahrt-typisch überall ft und kt gelten?
 7. **Davids Konto:** Gibt es neben dem Browser-Speicher weitere Geräte mit wichtigen Einstellungen? Die Migration übernimmt das zuerst angemeldete Gerät. Danach führt der Server.
 8. **Sprachen:** Welche Sprachen sollen nach de/en/fr vorbereitet werden (it, es, cs, pl …)?
+
+## Umsetzung E4 (laufend)
+
+### Gelände ausserhalb der eingebauten Daten
+
+- **Regel:** Ohne Geländedaten wird nie gerechnet. Fehlt Gelände an einem Punkt, gilt der Abschnitt als nicht fahrbar. Die Meldung lautet «Geländedaten fehlen bei …» (Alpen/Gebirge, Weit-/Nachtfahrt, Eco, Startphase). Die Standardfahrt in der Region zeigt einen roten Hinweis. Die früheren Annahmen (600 m im Eco, 1300 m in der Weitfahrt) sind entfernt. Test: `test/t_nodem.js`.
+- **Hülle am Startplatz** (`far.js ensureDemLocal`): Liegt der Platz nicht in einem eingebauten feinen Raster (Schweiz/Alpen), lädt die App über `/api/get` ein Raster aus Open-Meteo Elevation (Copernicus DEM 90 m). Es hat Punkte alle 0,02° (~2,2 km) über ±0,5° Breite (~55 km): 51 × 51 Punkte in 27 Abrufen, einmalig, 30 Tage im Browser gespeichert. Das Raster gilt als «fein». `terrMax` bildet die Hülle darum wie beim ICON-D2-Raster: Maximum über ±2 Zellen (±4,4 km) plus die halbe Reliefspanne dort. Startphase (`B.startPhase`) und Zwischenpunkte (`B.segEnv`) laufen unverändert darüber.
+- **Weiter weg** (Weitfahrt): bleibt das grobe Raster `ensureDemAround` (Punkte alle 0,25°, ~28 km, Hülle = höchster der vier Eckpunkte).
+- **Genauigkeit:**
+  - Punktwerte treffen keine Gipfel, die zwischen zwei Punkten liegen. Die ±2-Zellen-Hülle mit Aufschlag deckt das in der Regel ab, ist aber nicht beweisbar vollständig.
+  - Das eingebaute Schweizer Raster ist Modellgelände (geglättet). Die Punktwerte aus 90 m liegen näher an der Wirklichkeit, aber dünner.
+  - Das grobe 0,25°-Raster ist für Gebirge nicht geeignet. Für die Gebirgsüberquerung braucht es den Datensatz je Gebirge (E5).
+- **Echt geprüft:** nur im Echtlauf auf GitHub (Schritt «Welt», Denver). Hier ohne Netz nachgestellt.

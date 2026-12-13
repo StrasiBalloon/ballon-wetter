@@ -29,10 +29,10 @@ const hShort=ft=>!ft?'GND':ft<TA?ft+' ft':'FL'+String(ft/100).padStart(3,'0');
 const MAXH=3;
 /* Modelle: [Open-Meteo-Name, Anzeige, Gebiet [Süd, Nord, West, Ost] oder null = weltweit, Metadaten-Name für den Lauf] */
 const MODS=[['auto','Auto (bestes Modell je Ort)',null,null],
-  ['icon_d2','ICON-D2 · DWD · 2 km · 48 h',[43.2,58.0,-3.9,20.3],'dwd_icon_d2'],
-  ['meteofrance_arome_france','AROME · Météo-France · 1,3 km · 42 h',[37.5,55.4,-12,16],'meteofrance_arome_france0025'],
-  ['icon_eu','ICON-EU · DWD · 7 km',[29.5,70.5,-23.5,62.5],'dwd_icon_eu'],
-  ['meteofrance_arpege_europe','ARPEGE Europa · Météo-France · 11 km',[20,72,-32,42],'meteofrance_arpege_europe'],
+  ['icon_d2','ICON-D2 · DWD · 2 km · 48 h',B.MODCOV.icon_d2,'dwd_icon_d2'],
+  ['meteofrance_arome_france','AROME · Météo-France · 1,3 km · 42 h',B.MODCOV.meteofrance_arome_france,'meteofrance_arome_france0025'],
+  ['icon_eu','ICON-EU · DWD · 7 km',B.MODCOV.icon_eu,'dwd_icon_eu'],
+  ['meteofrance_arpege_europe','ARPEGE Europa · Météo-France · 11 km',B.MODCOV.meteofrance_arpege_europe,'meteofrance_arpege_europe'],
   ['ecmwf_ifs025','ECMWF IFS · 25 km',null,'ecmwf_ifs025'],
   ['icon_global','ICON global · DWD · 13 km',null,'dwd_icon'],
   ['gfs_seamless','GFS · NOAA',null,'ncep_gfs013'],

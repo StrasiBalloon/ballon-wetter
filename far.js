@@ -43,7 +43,24 @@ const wGrid=()=>{const s=wStart();if(inG(WGRID,s,1.5)&&!(s.lon>10.5||s.lat<45.6)
   const k=Math.round(s.lat*2)/2+'|'+Math.round(s.lon*2)/2;if(!WGD[k]){const la=Math.round(s.lat*2)/2,lo=Math.round(s.lon*2)/2,f=1/Math.max(0.35,Math.cos(la*Math.PI/180));
     WGD[k]=FINEW?{lats:rngW(Math.max(-85,la-5),Math.min(85,la+5),0.5),lons:rngW(lo-7*f,lo+7*f,0.75*f)}:{lats:rngW(Math.max(-85,la-6),Math.min(85,la+6),1.5),lons:rngW(lo-8*f,lo+8*f,2*f)}}return WGD[k]};
 /* Gelände rund um einen Startplatz ausserhalb der eingebauten Raster: einmalig laden (Copernicus DEM über Open-Meteo), im Browser speichern */
-async function ensureDemAround(lat,lon,say){if(B.elev(lat,lon,false)!=null&&B.elev(lat+3,lon,false)!=null&&B.elev(lat-3,lon,false)!=null)return;
+/* E4: Gelände-Hülle für Startphase und Nahbereich ausserhalb der eingebauten feinen Raster. Copernicus DEM 90 m über Open-Meteo (/api/get),
+   Punktwerte alle 0,02° (~2,2 km, Länge im selben Abstand in km) über ±0,5° Breite um den Platz (51×51 Punkte, 27 Abrufe à 100, einmalig, im Browser gespeichert).
+   Das Raster gilt als «fein»: terrMax nimmt wie beim ICON-D2-Raster das Maximum über ±2 Zellen plus die halbe Reliefspanne dort.
+   Genauigkeit: Punktwerte treffen einzelne Gipfel zwischen zwei Punkten nicht; die ±2-Zellen-Hülle mit Aufschlag deckt das in der Regel ab,
+   ist aber nicht beweisbar vollständig (siehe docs/weltweit.md, «Gelände ausserhalb der eingebauten Daten»). */
+const DEML={d:0.02,r:0.5};
+function demLocalSpec(lat,lon){const la=Math.round(lat*5)/5,lo=Math.round(lon*5)/5,f=1/Math.max(0.2,Math.cos(la*Math.PI/180)),n=Math.round(2*DEML.r/DEML.d)+1,dlon=+(DEML.d*f).toFixed(5);
+  return{id:'L'+la.toFixed(1)+'_'+lo.toFixed(1),src:'Copernicus DEM 90 m (Open-Meteo), Punkte alle 0,02° um den Startplatz',lat0:+(la-DEML.r).toFixed(3),lon0:+(lo-(n-1)/2*dlon).toFixed(5),dlat:DEML.d,dlon,ny:n,nx:n}}
+const fineCovers=(lat,lon,m)=>B.DEM.grids.some(g=>!g.coarse&&!g.mx&&g.dlat<=0.0625&&lat-m>=g.lat0&&lat+m<=g.lat0+(g.ny-1)*g.dlat&&lon-m*1.5>=g.lon0&&lon+m*1.5<=g.lon0+(g.nx-1)*g.dlon);
+async function ensureDemLocal(lat,lon,say){if(fineCovers(lat,lon,0.25))return;
+  const G=demLocalSpec(lat,lon),N=G.ny*G.nx,key='bw2demL_'+G.id;if(B.DEM.grids.some(g=>g.id===G.id))return;
+  let z=null;const c=await idbGet(key);if(c&&c.length===N)z=c;
+  if(!z){z=new Array(N);for(let q=0;q<N;q+=100){const part=[];for(let p=q;p<Math.min(N,q+100);p++)part.push(p);if(say)say('Lade Gelände am Startplatz (einmalig, '+(q/100+1)+' von '+Math.ceil(N/100)+') …');
+      const j=await W.om('https://api.open-meteo.com/v1/elevation?'+B.qs({latitude:part.map(p=>(G.lat0+Math.floor(p/G.nx)*G.dlat).toFixed(4)).join(','),longitude:part.map(p=>(G.lon0+(p%G.nx)*G.dlon).toFixed(4)).join(',')}),30*864e5);
+      if(!j||!j.elevation||j.elevation.length!==part.length||j.elevation.some(v=>v==null||!isFinite(v)))throw new Error('Geländedaten unvollständig');part.forEach((p,n)=>{z[p]=Math.round(j.elevation[n])})}idbSet(key,z)}
+  G.z=z;const i=B.DEM.grids.findIndex(g=>g.coarse);if(i<0)B.DEM.grids.push(G);else B.DEM.grids.splice(i,0,G);B.DEM.ver++;
+}
+async function ensureDemAround(lat,lon,say){await ensureDemLocal(lat,lon,say);if(B.elev(lat,lon,false)!=null&&B.elev(lat+3,lon,false)!=null&&B.elev(lat-3,lon,false)!=null)return;
   const la=Math.round(lat),lo=Math.round(lon),id='w'+la+'_'+lo;if(B.DEM.grids.some(g=>g.id===id))return;
   const f=1/Math.max(0.35,Math.cos(la*Math.PI/180)),G={id,coarse:1,src:'Copernicus DEM 90 m (Open-Meteo), Punkte alle 0,25°',lat0:la-5,lon0:+(lo-7*f).toFixed(3),dlat:0.25,dlon:+(0.35*f).toFixed(4),ny:41,nx:41},N=G.ny*G.nx,key='bw2demW_'+id;
   let z=null;const c=await idbGet(key);if(c&&c.length===N)z=c;
@@ -433,7 +450,7 @@ function airAlong(r){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
+const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,ensureDemLocal,demLocalSpec,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));

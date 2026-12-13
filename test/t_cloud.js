@@ -1,6 +1,8 @@
 require('../core.js');require('../farcore.js');const B=globalThis.B,FAR=globalThis.FAR;let fail=0;const ok=(c,m)=>{console.log((c?'ok   ':'FEHL ')+m);if(!c)fail++};
 FAR.setLand(JSON.parse(require('fs').readFileSync('../land.json','utf8')));
 B.terrMax=()=>500;B.elev=()=>500;
+/* E4: Startphase prüft gegen das echte Raster (ohne Gelände wird nicht gerechnet) – flaches Raster 500 m */
+B.DEM.grids=[{id:'flat',lat0:44,lon0:4,dlat:0.05,dlon:0.05,ny:121,nx:161,z:new Array(121*161).fill(500)}];B.DEM.ver++;
 const pl=[950,900,850,800,700,600],nh=24,t0=Date.UTC(2026,11,4,0);
 const mk=(cloudAt)=>{const rows=[];const lats=[46,47,48],lons=[6,7.5,9];for(const la of lats){const row=[];for(const lo of lons){const h={};
   for(const a of B.AGL){h['wind_speed_'+a+'m']=Array(nh).fill(15);h['wind_direction_'+a+'m']=Array(nh).fill(270)}

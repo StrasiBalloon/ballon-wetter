@@ -26,6 +26,9 @@ const spCol=sp=>sp<10?'var(--go)':sp<20?'#6f9a12':sp<35?'var(--warn)':sp<55?'#d9
 /* ---------- Stammdaten & Einstellungen ---------- */
 const SITES0=window.SITES_TPL_BLASER||[],HASLE=SITES0[0];
 const MODELS=[['icon_d2','ICON-D2','#18864b'],['icon_eu','ICON-EU','#235fb5'],['ecmwf_ifs025','ECMWF','#cf2e22'],['gfs_seamless','GFS','#b97a00'],['mb','meteoblue','#7b3fb5']];
+/* E4: Modelle je Platz – Regionalmodelle nur, wo sie das Windfeld (±50 km) ganz abdecken (B.MODCOV); ohne ICON-D2/-EU dafür ICON global */
+const MODG=['icon_global','ICON global','#18864b'];
+function modelsAt(g){if(!g)return MODELS;const b=[g.lat-0.5,g.lat+0.5,g.lon-0.75,g.lon+0.75],L=MODELS.filter(m=>B.modelCovers(m[0],b));return L.some(m=>/^icon_/.test(m[0]))?L:[MODG].concat(L)}
 const FANCOL=['#444b55','#235fb5','#18864b','#b97a00','#d9641a','#cf2e22','#8e24aa','#5d2a86'];
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k){try{localStorage.removeItem(k)}catch(e){}},
   keys(pre){const o=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(pre))o.push(k)}}catch(e){}return o},
@@ -533,7 +536,9 @@ async function loadFields(g){
   if(ST.fields[g.id])return;const fd=ST.fields[g.id]={busy:true,m:{}};
   const RG=regGrid(),lats=RG.dy.map(d=>+(g.lat+d).toFixed(4)),lons=RG.dx.map(d=>+(g.lon+d).toFixed(4));
   loadMB(g);
-  await Promise.all(MODELS.filter(m=>m[0]!=='mb').map(async m=>{
+  /* E4: Gelände am Platz ausserhalb der eingebauten Raster über den Server nachladen (Standardfahrt, Höhe über Grund) */
+  if(window.BWF&&BWF.ensureDemLocal)BWF.ensureDemLocal(g.lat,g.lon).then(()=>renderTraj()).catch(()=>{});
+  await Promise.all(modelsAt(g).filter(m=>m[0]!=='mb').map(async m=>{
     try{const F=await fetchField(lats,lons,m[0],B.PL_REG,false,undefined,'Region');fd.m[m[0]]=F.tv0===Infinity?{err:'keine Höhenwinde verfügbar'}:F}catch(e){fd.m[m[0]]={err:errText(e)}}
     renderTraj();
   }));
@@ -863,7 +868,7 @@ function trajCtx(){
   const hours=[];for(let x=4;x<=21;x++)if(S.hIdx[ev.date+'T'+p2(x)+':00']!=null)hours.push(x);
   if(Q.hour==null||!hours.includes(Q.hour))Q.hour=ev.hrs[0];
   const t0=S.t[S.hIdx[ev.date+'T'+p2(Q.hour)+':00']],fd=ST.fields[groupOf(S).id],t1=t0+Q.dur*60000;
-  const avail=fd?MODELS.filter(m=>fd.m[m[0]]&&!fd.m[m[0]].err&&B.fieldCovers(fd.m[m[0]],t0,t1)).map(m=>({id:m[0],n:m[1],c:m[2],F:fd.m[m[0]]})):[];
+  const avail=fd?modelsAt(groupOf(S)).filter(m=>fd.m[m[0]]&&!fd.m[m[0]].err&&B.fieldCovers(fd.m[m[0]],t0,t1)).map(m=>({id:m[0],n:m[1],c:m[2],F:fd.m[m[0]]})):[];
   /* Strasi als eigenes Modell: Modelle nach Trefferquote gemischt, Bodenkorrektur bis 600 m über Grund */
   const X=ST.strasi[S.id];
   if(X&&X.mods&&SET.useStrasi!==false&&X.key===S.id+S.lat+S.lon){const parts=X.mods.map(m=>({m,a:avail.find(a=>a.id===m.id)})).filter(x=>x.a).map(x=>({F:x.a.F,share:x.m.share,corr:x.m.corr}));
@@ -917,6 +922,7 @@ function renderTraj(){
       fl.map(f=>{const p=f.p,e=p[p.length-1],d=B.dist(S.lat,S.lon,e.lat,e.lon),lo=p.filter(q=>q.ph===0).pop()||p[0],dl=B.dist(S.lat,S.lon,lo.lat,lo.lon);let len=0;for(let i=1;i<p.length;i++)len+=B.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon);
         return'<tr><td><i class="sw" style="background:'+f.s.c+'"></i>'+f.s.n+'</td><td>'+Math.round(e.min)+' min ('+fHM(t0+e.min*60000)+')</td><td>'+d.toFixed(1)+' km'+(d>=1?' nach '+B.rose(B.bearing(S.lat,S.lon,e.lat,e.lon)):'')+'</td><td>'+len.toFixed(1)+' km</td><td>'+dl.toFixed(1)+' km'+(dl>=0.5?' nach '+B.rose(B.bearing(S.lat,S.lon,lo.lat,lo.lon)):'')+'</td><td>'+Math.round(Math.max.apply(null,p.map(q=>q.alt)))+' m</td><td>'+Math.round(e.g)+' m</td></tr>'}).join('')+
       '</table></div><div class="note">'+P.lowMin+' min auf '+P.lowAgl+' m über Grund, Steigen auf '+P.top+' m, '+P.holdMin+' min oben, Sinken bis Boden.</div>';
+    if(fl.some(f=>f.p.nodem))foot+='<div class="box l2">Geländedaten fehlen auf dem Weg. Höhe über Grund und Landeort sind nicht geprüft.</div>';
   }else if(wind){
     lines=alts.map((z,i)=>{const p=B.traj(wind,S.lat,S.lon,z,t0,Q.dur);return{pts:p,z,color:FANCOL[i],width:3,label:Math.round(z)+' m',ticks:i===0?ticks(p):ticks(p).map(t=>({lat:t.lat,lon:t.lon}))}});
     leg=alts.map((z,i)=>'<span><i class="sw" style="background:'+FANCOL[i]+'"></i>'+Math.round(z)+' m MSL (+'+offs[i]+' m)</span>').join('')+'<span>○ = 30-min-Marken</span>';
@@ -941,13 +947,13 @@ function renderTraj(){
   if(cmp){f+='<details '+(ST.open.cmp?'open':'')+' data-open="cmp" style="margin-top:8px"><summary>Modellvergleich je Höhe (Endpunkte nach '+Q.dur+' min)</summary><div class="tw"><table><tr><th>Höhe</th>'+avail.map(m=>'<th>'+m.n+'</th>').join('')+'<th>Streuung</th><th>Richtungsspanne</th><th>Urteil</th><th>Wolken</th></tr>'+
     cmp.rows.map((r,i)=>'<tr><td>+'+cOffs[i]+' m ('+Math.round(r.z)+' m)</td>'+r.ends.map(e=>'<td>'+e.d.toFixed(1)+' km'+(e.d>=1?' nach '+B.rose(e.br):'')+'</td>').join('')+'<td>'+r.sep.toFixed(1)+' km</td><td>'+Math.round(r.dsp)+'°</td><td><span class="chip l'+r.lv+'">'+['einig','mässig','uneinig'][r.lv]+'</span></td><td>'+(r.cl==null?'–':'<span class="chip l'+(r.cl>=(SET.cloud.cov||60)?2:r.cl>=30?1:0)+'">'+(r.cl>=(SET.cloud.cov||60)?'in Wolken':r.cl>=30?'Wolkenfetzen':'frei')+' '+Math.round(r.cl)+' %</span>')+'</td></tr>').join('')+
     '</table></div><div class="note">Windfeld ~'+regGrid().km+' km. „einig“ = Endpunkte nah beieinander.'+
-    (c.fd?' Nicht verfügbar: '+(MODELS.filter(m=>!avail.some(a=>a.id===m[0])&&(m[0]!=='mb'||c.fd.m.mb)).map(m=>m[1]+(c.fd.m[m[0]]&&c.fd.m[m[0]].err?' ('+esc(c.fd.m[m[0]].err)+')':' (Zeitraum)')).join(', ')||'–')+'.':'')+'</div></details>'}
+    (c.fd?' Nicht verfügbar: '+(modelsAt(c.S&&groupOf(c.S)).filter(m=>!avail.some(a=>a.id===m[0])&&(m[0]!=='mb'||c.fd.m.mb)).map(m=>m[1]+(c.fd.m[m[0]]&&c.fd.m[m[0]].err?' ('+esc(c.fd.m[m[0]].err)+')':' (Zeitraum)')).join(', ')||'–')+'.':'')+'</div></details>'}
   f+=mbPanel(c);
   f+='<div class="note" style="margin-top:6px">Gegenprobe: <a href="https://www.meteoblue.com/en/weather/aviation/trajectories/1.BSL+Ballonwiese_47.019N7.656E569_Europe%2FZurich">meteoblue-Trajektorien</a>.</div>';
   ft.innerHTML=f;
 }
 /* Laufzeit des Modells für den Schichten-Baustein: Statusdatei von Open-Meteo (wie «Datenstatus»), einmal je Modell und Sitzung */
-const RUNS={},RUNID={icon_d2:'dwd_icon_d2',icon_eu:'dwd_icon_eu',ecmwf_ifs025:'ecmwf_ifs025',gfs_seamless:'ncep_gfs013'};
+const RUNS={},RUNID={icon_global:'dwd_icon',icon_d2:'dwd_icon_d2',icon_eu:'dwd_icon_eu',ecmwf_ifs025:'ecmwf_ifs025',gfs_seamless:'ncep_gfs013'};
 function runTxt(id){const k=RUNID[id];if(!k)return null;if(RUNS[k]===undefined){RUNS[k]=null;dsGet(k).then(j=>{if(j){const d=new Date(j.last_run_initialisation_time*1000);RUNS[k]=String(d.getUTCDate()).padStart(2,'0')+'.'+String(d.getUTCMonth()+1).padStart(2,'0')+'. '+String(d.getUTCHours()).padStart(2,'0')+'Z';try{renderTraj()}catch(e){}}})}return RUNS[k]}
 /* Wind & Wolken nach Höhe (Zeit horizontal, Höhe vertikal, hoch oben) */
 /* Tabelle „Wind & Wolken nach Höhe“ – mit automatischem Mittelwind: je Spalte wird die dickste Schicht gesucht, in der der Wind

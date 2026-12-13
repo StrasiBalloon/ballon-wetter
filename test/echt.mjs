@@ -134,6 +134,15 @@ try {
   chk(await p.evaluate(() => { const r = window.BW.liftFor().R; return isFinite(r.total) && isFinite(r.surplus) && r.total > 100 }), 'Tragkraft: Startgewicht und Überschuss gerechnet'); await end('lift');
   /* 9 Gas: nur öffnen (Entscheid David: Gasballon bleibt wie auf main) */
   begin('Gas'); await tab('gas'); await p.waitForTimeout(1500); await noJunk('#t-gas', 'Gas'); await end('gas');
+  /* 10 Welt (E4): Gelände am Startplatz ausserhalb Europas über /api/get (Denver, öffentlicher Ort), Hülle für die Startphase */
+  begin('Welt'); { const wr = await p.evaluate(async () => { try { await window.BWF.ensureDemLocal(39.7475, -104.9500); const B = window.B, g = B.DEM.grids.find(x => /^L/.test(x.id)), e = B.elev(39.7475, -104.95, false), t = B.terrMax(39.7475, -104.95);
+      return { ok: !!g, n: g && g.z.length, bad: g ? g.z.filter(v => !isFinite(v)).length : -1, e, t, hi: g ? Math.max(...g.z) : null } } catch (e) { return { err: String(e && e.message || e) } } });
+    if (wr.err) warn('Welt: Gelände Denver nicht geladen – ' + wr.err.slice(0, 100));
+    else { chk(wr.ok && wr.bad === 0, 'Welt: Geländeraster Denver ' + wr.n + ' Punkte, alle Werte gültig'); chk(wr.e > 1450 && wr.e < 1850 && wr.t >= wr.e, 'Welt: Denver Gelände ' + Math.round(wr.e) + ' m, Hülle ' + Math.round(wr.t) + ' m, höchster Rasterpunkt ' + wr.hi + ' m') } }
+  /* E4: Region-Modell ausserhalb Europas (ICON global, Denver) liefert Höhenwinde */
+  { const mr = await p.evaluate(async () => { try { const F = await window.BW.fetchField([39.70, 39.80], [-105.00, -104.90], 'icon_global', window.B.PL_REG, false, undefined, 'Welt'); return { ok: isFinite(F.tv0) && isFinite(F.tv1), h: Math.round((F.tv1 - F.tv0) / 36e5) } } catch (e) { return { err: String(e && e.message || e) } } });
+    if (mr.err) warn('Welt: ICON global Denver – ' + mr.err.slice(0, 100)); else chk(mr.ok && mr.h >= 24, 'Welt: ICON global liefert Höhenwinde in Denver (' + mr.h + ' h)') }
+  await end();
 } catch (e) { if (cur) { cur.jsErr.push('Testlauf abgebrochen: ' + String(e.message).slice(0, 160)); await end() } }
 await br.close(); srv.kill();
 /* Bericht */

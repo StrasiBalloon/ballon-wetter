@@ -29,6 +29,11 @@ function advance(lat,lon,u,v,dt){const la=lat+v*dt/111320;let lo=lon+u*dt/(11132
 function pip(p,lat,lon){/* p: [[lon,lat],...] */let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const xi=p[i][0],yi=p[i][1],xj=p[j][0],yj=p[j][1];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)ins=!ins}return ins}
 
 /* ---------- Open-Meteo ---------- */
+/* E4: Abdeckung der Regionalmodelle als gemeinsame Tabelle für alle Reiter (Wetterkarte, Region, Gebirge): [Süd, Nord, West, Ost]; nicht aufgeführt = weltweit.
+   Werte wie bisher in wxmap.js. Weitere Regionalmodelle (HRRR, HRDPS, JMA MSM, UKMO 2 km, HARMONIE …) erst mit geprüftem Gebiet aufnehmen (docs/weltweit.md). */
+const MODCOV={icon_d2:[43.2,58.0,-3.9,20.3],meteofrance_arome_france:[37.5,55.4,-12,16],icon_eu:[29.5,70.5,-23.5,62.5],meteofrance_arpege_europe:[20,72,-32,42]};
+/* deckt Modell id das Rechteck [Süd, Nord, West, Ost] ganz ab? */
+function modelCovers(id,b){const a=MODCOV[id];if(!a)return true;return b[0]>=a[0]&&b[1]<=a[1]&&b[2]>=a[2]&&b[3]<=a[3]}
 const TZ='Europe/Zurich';/* Anzeige der Uhrzeiten */
 /* G-08: Bodenwetter und Profil je Ort in der Zeitzone des Ortes abfragen (Fenster, Sonnenauf-/-untergang, Abend). Für Plätze in der Schweiz ist das Europe/Zurich wie bisher. */
 const TZQ='auto';
@@ -237,7 +242,8 @@ function traj(wind,lat0,lon0,z,t0,durMin,stepMin){
 /* Standardfahrt: tief fahren (geländefolgend) -> steigen -> oben bleiben -> sinken bis Boden. 30-s-Schritte.
    P: lowMin, lowAgl (m ü. Grund), top (m MSL), holdMin, climb, sink (m/s). ground(lat,lon) -> m MSL oder null. */
 function flight(wind,ground,lat0,lon0,elev0,t0,P){
-  const dt=30,gnd=(a,b)=>{const g=ground?ground(a,b):null;return g==null?elev0:g};
+  /* E4: fehlt Gelände, rechnet die Fahrt mit der Starthöhe weiter, ist aber als «Geländedaten fehlen» markiert (path.nodem) */
+  let nod=0;const dt=30,gnd=(a,b)=>{const g=ground?ground(a,b):null;if(g==null&&ground)nod++;return g==null?elev0:g};
   let lat=lat0,lon=lon0,alt=elev0+5,s=0,ph=0,hold=0;const path=[{lat,lon,alt,min:0,ph:0,g:elev0}];
   for(let k=0;k<720;k++){
     const g=gnd(lat,lon);let tgt,rate;
@@ -251,6 +257,7 @@ function flight(wind,ground,lat0,lon0,elev0,t0,P){
     path.push({lat,lon,alt,min:s/60,ph,g:g2});
     if(ph===3&&alt<=g2+1)break;
   }
+  if(nod)path.nodem=nod;
   return path;
 }
 /* Modellvergleich: Endpunkte je Höhe, grösster Abstand, Urteil 0 einig / 1 mässig / 2 uneinig */
@@ -690,22 +697,26 @@ function startPhase(S,n,a,lat,lon,dt,mode){
   const fail=(h,f,T)=>{const q=pt(f),d=dL(q[0],q[1]),tt=Math.max(1,tAt(f)),rate=(h-S.alt0)/tt;if(!S.fail||rate>S.fail.rate)S.fail={h,d,rate,T:T==null?h:T};return false};
   /* nahe am Start: Bodenfreiheit gegenüber dem Modellgelände (relativ zum Modellgelände am Start), alle halbe Rasterweite */
   const dn=dL(n.lat,n.lon),de=dL(lat,lon),near=Math.min(dn,de)>START_R0+dist(n.lat,n.lon,lat,lon)?[]:segSamples(n.lat,n.lon,lat,lon).concat([[n.lat,n.lon,0],[lat,lon,1]]);
-  for(const q of near){if(dL(q[0],q[1])>START_R0)continue;const g=elev(q[0],q[1],false);if(g!=null&&altAt(q[2])-S.elev<g-S.gS)return fail(S.elev+g-S.gS,q[2])}
+  for(const q of near){if(dL(q[0],q[1])>START_R0)continue;const g=elev(q[0],q[1],false);if(g==null)return noDem(S,q);if(altAt(q[2])-S.elev<g-S.gS)return fail(S.elev+g-S.gS,q[2])}
   const piece=(T,f0,f1)=>{const p0=pt(f0),p1=pt(f1),d0=dL(p0[0],p0[1]),d1=dL(p1[0],p1[1]);if(Math.max(d0,d1)<=START_R0)return true;
     let fa=f0,fb=f1;if(d0<START_R0)fa=f0+(f1-f0)*clamp((START_R0-d0)/((d1-d0)||1),0,1);else if(d1<START_R0)fb=f0+(f1-f0)*clamp((d0-START_R0)/((d0-d1)||1),0,1);
     const need=T+S.clr*clamp((T-S.alt0)/150,0,1),al=Math.min(altAt(fa),altAt(fb));return al>=need?true:fail(need,fa,T)};
   if(mode==='4'){const r=segCells4All(n.lat,n.lon,lat,lon,piece);if(r!=null)return r}
   else{const r=segEnv(n.lat,n.lon,lat,lon,(T,M,f0,f1)=>piece(T,f0,f1));if(r!=null)return r}
   /* Rückfall (Abschnitt über zwei Raster): dicht abtasten */
-  const tf=mode==='4'?terr4:terrMax;let prev=0;for(const q of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=tf(q[0],q[1]);if(T!=null&&!piece(T,prev,q[2]))return false;prev=q[2]}return true}
+  const tf=mode==='4'?terr4:terrMax;let prev=0;for(const q of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=tf(q[0],q[1]);if(T==null)return noDem(S,q);if(!piece(T,prev,q[2]))return false;prev=q[2]}return true}
+/* E4: ohne Geländedaten wird nie gerechnet – der Abschnitt gilt als nicht fahrbar und die Stelle wird gemerkt (Meldung «Geländedaten fehlen»). */
+function noDem(S,q){if(S){S.nodem=(S.nodem||0)+1;if(!S.nodemAt)S.nodemAt=[+q[0].toFixed(3),+q[1].toFixed(3)]}return false}
+function demWhy(o){const p=o&&o.nodemAt;return'Geländedaten fehlen'+(p?' bei '+p[0]+', '+p[1]:'')+' – ohne Gelände wird nicht gerechnet'}
 function startWhy(S){const f=S.fail;return'Gelände in Windrichtung steigt schneller als der Ballon: '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km – nötig '+Math.max(0,f.rate).toFixed(1)+' m/s Steigen, eingestellt höchstens '+S.climb.toFixed(1)+' m/s («Berg: nötiges Steigen»)'}
 /* R-05/G-R-03: ab der Startphase Gelände-Hülle + Überhöhung in jeder berührten Rasterzelle (Höhe linear; über flachem Gelände der Rohwert statt der Hülle) */
 function segFull(o,F,pl,n,a,lat,lon,dt){const wk=o.wk==null?15:o.wk,lo=Math.min(a,n.alt);const ub=envBound(n.lat,n.lon,lat,lon);if(ub!=null&&lo>=ub+1500)return true;
   const chk=(T,M,f0,f1)=>{const al=Math.min(n.alt+(a-n.alt)*f0,n.alt+(a-n.alt)*f1),fm=(f0+f1)/2,la=n.lat+(lat-n.lat)*fm,lg=n.lon+(lon-n.lon)*fm;
     if(pl.isFlat(la,lg))return al>=M+o.clr;if(al<T+o.clr)return false;if(al>=T+1500)return true;const ws=windF(F,la,lg,T,n.t+dt*500);return al>=T+Math.min(1500,Math.max(o.clr,Math.hypot(ws[0],ws[1])*3.6*wk))};
   const r=segEnv(n.lat,n.lon,lat,lon,chk);if(r!=null)return r;
-  let prev=0;for(const s of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=terrMax(s[0],s[1]),g=elev(s[0],s[1],false);if(T!=null&&!chk(T,g==null?T:g,prev,s[2]))return false;prev=s[2]}return true}
+  let prev=0;for(const s of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=terrMax(s[0],s[1]),g=elev(s[0],s[1],false);if(T==null)return noDem(o,s);if(!chk(T,g==null?T:g,prev,s[2]))return false;prev=s[2]}return true}
 function simulate(o){
+  o.nodem=0;o.nodemAt=null;
   const F=o.F,dt=600,pl=o.plain,sunSet=o.sunSet,tLim=Math.min(o.t0+o.maxH*3600000,sunSet-o.sunBuf*60000),N=Math.floor((tLim-o.t0)/600000);
   const root={lat:o.lat,lon:o.lon,alt:o.elev+10,t:o.t0,par:null,pen:0,d:pl.d(o.lat,o.lon),mx:o.elev+10};root.s=root.d;
   let beam=[root];const cand=[];let best=root,pruneT=0,pruneZ=0,pruneC=0,pruneS=0;let died=null;
@@ -722,7 +733,7 @@ function simulate(o){
         const w=windF(F,n.lat,n.lon,(n.alt+a)/2,n.t+dt*500),p=advance(n.lat,n.lon,w[0],w[1],dt),lat=p[0],lon=p[1];
         if(!pl.inside(lat,lon))continue;
         if(o.cloud&&(cloudBlock(F,n.lat,n.lon,n.alt,a,n.t,o.cloud)||cloudF(F,lat,lon,a,n.t+dt*1000)>=o.cloud.cov)){pruneC=(pruneC||0)+1;continue}
-        const g=elev(lat,lon,false);if(g==null)continue;
+        const g=elev(lat,lon,false);if(g==null){noDem(o,[lat,lon]);continue}
         const flat=pl.isFlat(lat,lon),tm=flat?g:(terrMax(lat,lon)||g);
         /* Überhöhung über Bergen wächst mit dem Wind auf Gipfelhöhe (Turbulenz, Lee): wk m je km/h (Standard 15), mind. clr, max. 1500 m */
         let rq=o.clr,tw=0;if(!flat){const ws=windF(F,lat,lon,tm,n.t+dt*500);tw=Math.hypot(ws[0],ws[1])*3.6;rq=Math.min(1500,Math.max(o.clr,tw*(o.wk==null?15:o.wk)))}
@@ -757,6 +768,7 @@ function simulate(o){
     /* G-R-07: stirbt der Strahl vor Gelände, das stimmt «flaches Gelände nicht erreicht» nicht – genau sagen */
     why=top?top[0]:died?'Weg endet nach '+died.min+' min vor dem Gelände: Gelände-Hülle + Überhöhung zwischen den Rechenpunkten '+(died.alt>=o.ceil-1?'höher als die eingestellte Höchsthöhe '+Math.round(o.ceil)+' m':'höher als erreichbar (höchste Fahrt '+Math.round(died.alt)+' m, Steigen höchstens 900 m je 10 min)'):(best.d>6?'flaches Gelände in Italien nicht erreicht (noch '+Math.round(best.d)+' km)':'keine zulässige Landung gefunden');
     if(beam.length===0||best===root)why=pruneC>pruneT+pruneZ+pruneS?'kein wolkenfreier Weg (Wolken in Fahrhöhe)':pruneS>pruneT+pruneZ?'nur durch starke Windscherung (Turbulenz) möglich':SP.fail?startWhy(SP):'kein zulässiger Weg (Gelände/Luftraum/Windfeld)'}
+  if(!ok&&(o.nodem||SP.nodem))why=demWhy(SP.nodem?SP:o)+' · '+why;
   const path=[];for(let n=chosen;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,tw:n.tw,rq:n.rq,tm:n.tm,mt:n.mt});path.reverse();
   land.pts.forEach(p=>path.push(p));
   const warns=new Set(land.warn);path.forEach(p=>{if(p.wn)p.wn.forEach(x=>warns.add(x))});
@@ -825,7 +837,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={DC,startCfg,startPhase,startWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

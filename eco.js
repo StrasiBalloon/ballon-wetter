@@ -51,17 +51,18 @@ function setup(){
 const POTE={};
 function ecoSim(F,o){
   const dt=600,K=o.K||90,tEnd=Math.min(o.tLand,F.tv1+1800000,o.t0+18*3600000),alts=[];for(let a=Math.ceil((o.elev+o.clr)/150)*150;a<=o.maxAlt;a+=150)alts.push(a);
-  const terr=(a,b)=>{const g=B.terr4?B.terr4(a,b):null;return g==null?(B.elev(a,b)!=null?B.elev(a,b):600):g};
+  /* E4: ohne Gelände keine Annahme (früher 600 m) – der Punkt gilt als nicht fahrbar, Meldung «Geländedaten fehlen» */
+  let noD=0;const terr=(a,b)=>{const g=B.terr4?B.terr4(a,b):null;const v=g==null?B.elev(a,b):g;if(v==null)noD++;return v};
   const root={lat:o.lat,lon:o.lon,alt:o.alt0||o.elev,t:o.t0,par:null,d:0,wn:null,fuel:o.fuelL,m:o.m0,T:null,lh:null};let beam=[root],best=null,d0=false;
   const N=Math.floor((tEnd-o.t0)/1000/dt);let noT=false;const SPe=B.startCfg?B.startCfg({lat:o.lat,lon:o.lon,elev:o.elev,clr:o.clr,t0:o.t0},root.alt,o.climb):null;
   for(let i=0;i<N;i++){const next=[];
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
-      for(const a of opts){const g0=terr(n.lat,n.lon);if(i>0&&a<g0+o.clr)continue;
+      for(const a of opts){const g0=terr(n.lat,n.lon);if(g0==null||i>0&&a<g0+o.clr)continue;
         if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=B.shearFn(F,n.lat,n.lon,n.t,o.elev,o.maxAlt));if(sf(n.alt,a)>o.shear)continue}
         const t=n.t,w1=B.windF(F,n.lat,n.lon,a,t),mid=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,mid[0],mid[1],a,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?o.elev:n.alt,a,t,o.cloud)||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
-        const g=terr(p[0],p[1]);if(i>0&&a<g+o.clr)continue;
+        const g=terr(p[0],p[1]);if(g==null||i>0&&a<g+o.clr)continue;
         /* G-R-06: erster Schritt ab dem Boden mit der Startphasen-Regel (B.startPhase, Gelände wie im Eco: höchster der vier Eckpunkte) */
         if(i===0&&B.startPhase&&!B.startPhase(SPe,n,a,p[0],p[1],dt,'4'))continue;
         const Tc=B.tempF(F,mid[0],mid[1],a,t+dt*500);if(Tc==null){noT=true;continue}
@@ -78,14 +79,14 @@ function ecoSim(F,o){
     const segOk=c=>{const n=c.par,a=c.alt,i0=c.i===0;if(!B.segSamples||(i0&&B.startPhase))return true;
       const bad=(h,f,la,lo)=>{const al=i0?a:Math.min(a,n.alt+(a-n.alt)*f);return al<h+o.clr&&!(i0&&a<=o.elev+o.clr+150&&B.dist(o.lat,o.lon,la,lo)<=2)};
       const r=B.segCells4?B.segCells4(n.lat,n.lon,c.lat,c.lon,(h,f,la,lo)=>!bad(h,f,la,lo)):null;if(r!=null)return r;
-      return !B.segSamples(n.lat,n.lon,c.lat,c.lon).some(s=>bad(terr(s[0],s[1]),s[2],s[0],s[1]))};
+      return !B.segSamples(n.lat,n.lon,c.lat,c.lon).some(s=>{const h=terr(s[0],s[1]);return h==null||bad(h,s[2],s[0],s[1])})};
     const buck=new Map(),K2=next.map(c=>Math.round(c.lat*12)+'|'+Math.round(c.lon*8)+'|'+c.alt+'|'+Math.round(c.fuel/15));next.forEach((c,j)=>{const q=buck.get(K2[j]);if(!q||c.v>q.v)buck.set(K2[j],c)});
     beam=FAR.pickOk(buck,next,K2,segOk,(x,y)=>y.v-x.v,()=>{},()=>B.diversePick([...buck.values()],K,c=>c.v-(c.wn?c.wn.length:0)*3,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(o.lat,o.lon,c.lat,c.lon)/45)));
     if(!beam.length){if(i===0)d0=true;break}
     for(const c of beam){const dur=c.t-o.t0;if(dur<1800000)continue;const el=B.elev(c.lat,c.lon),sc=o.lam!=null?c.d-o.lam*c.kg:c.d+o.kmh*dur/36e5;
       if(FAR.isLand(c.lat,c.lon)!==false&&(el==null||el<1300)&&(!best||sc>best.sc)&&(o.night||o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000)){best=c;best.sc=sc}}
   }
-  if(!best)return{ok:false,t0:o.t0,why:noT?'Temperaturfeld fehlt':SPe&&SPe.fail&&d0?B.startWhy(SPe):'keine Fahrt mit Landung an Land gefunden'};
+  if(!best)return{ok:false,t0:o.t0,why:noT?'Temperaturfeld fehlt':SPe&&SPe.fail&&d0?B.startWhy(SPe):(noD||SPe&&SPe.nodem)&&B.demWhy?B.demWhy(SPe&&SPe.nodem?SPe:null):'keine Fahrt mit Landung an Land gefunden'};
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,T:n.T,lh:n.lh,Te:n.Te,fuel:n.fuel,wn:n.wn});path.reverse();
   const legs=path.slice(1),avg=k=>legs.length?legs.reduce((a,p)=>a+p[k],0)/legs.length:null;
   return{ok:true,t0:o.t0,path,end:path[path.length-1],dist:best.d,dur:best.t-o.t0,score:best.sc,kg:best.kg,kmkg:best.d/Math.max(1,best.kg),warns:best.wn||[],maxAlt:Math.max(...path.map(p=>p.alt)),
