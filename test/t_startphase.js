@@ -61,4 +61,9 @@ B.DEM.grids=DEM;B.DEM.ver++;
 {const src=fs.readFileSync(R+'/live.js','utf8'),i0=src.indexOf('function liveAir(');const fn=i0<0?null:new Function(src.slice(i0,src.indexOf('\n',i0))+';return liveAir')();
  const P=[{t:0,la:46.9,lo:8.0,a:1600,g:0},{t:60000,la:46.9,lo:8.0,a:1605,g:2},{t:600000,la:46.95,lo:8.1,a:2400,g:25}];
  ok(fn&&fn({tStart:0},P,P[0])===false&&fn({tStart:0},P,P[2])===true&&fn({tStart:0,air:true},P,{t:900000,la:46.96,lo:8.1,a:1610,g:3})===true&&fn({tStart:0},P,{t:0,la:46.9,lo:8.0,a:null})===true,'Live-Neurechnung: am Boden am Hang (1600 m) mit Startphase, in der Luft oder unbekannt volle Prüfung')}
+/* G2-07: Eco-Startphase gegen die Gelände-Hülle wie Alpen/Weit (nicht gegen die vier Eckpunkte des Modellgeländes); Hohgant-Fall nur «nicht beurteilbar» */
+{B.DEM.grids=DEM;B.DEM.ver++;let info='',bad7=0;for(const sp of [15,20,30]){const e=E.ecoSim(field(sp,320),{lat:46.827,lon:7.862,elev:930,t0,tLand:t0+8*36e5,maxAlt:3000,clr:150,kmh:15,sunBuf:null,fuelL:640,resL:64,m0:750,V:3680,K:40,lam:0.4,launchKg:6,climb:3});
+  let lo=1e9;if(e.ok){const a=e.path[0],b=e.path[1];for(let s=0;s<=60;s++){const f=s/60,x=a.lat+(b.lat-a.lat)*f,y=a.lon+(b.lon-a.lon)*f;if(B.dist(x,y,46.788,7.906)<1.5)lo=Math.min(lo,Math.min(b.alt,a.alt+3*600*f)-2197)}if(lo<0)bad7++}
+  info+=' '+sp+': '+(e.ok?'ok'+(lo<1e9?' ('+Math.round(lo)+' m zum Gipfel)':''):e.nb?'nb '+e.nb.cls:'nein')}
+ ok(!bad7,'Eco Schangnau–Hohgant: keine zulässige Fahrt unter dem Gipfel ('+info.trim()+')')}
 console.log(bad?bad+' von '+n+' Startphasen-Tests (echtes Gelände) fehlgeschlagen':'alle '+n+' Startphasen-Tests (echtes Gelände) bestanden');process.exit(bad?1:0);

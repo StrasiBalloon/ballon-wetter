@@ -49,19 +49,21 @@ function setup(){
 
 /* ---------- Strahlsuche ---------- */
 const POTE={};
-function ecoSim(F,o){
+/* G2-01/07: wie Alpen/Weit – zweiter Lauf mit Startphasen-Erleichterung (Klassen b/c), Ergebnis dann «nicht beurteilbar» (nb, ok=false) */
+function ecoSim(F,o){const r=ecoSim0(F,o,false);if(r.ok||!r.SP||!r.SP.fail||!B.nbMark)return r;const q=ecoSim0(F,o,true);if(!q.ok)return B.relaxNo(r,q);return q.nbx?B.nbMark(q,r,q.SP):(delete q.nbx,q)}
+function ecoSim0(F,o,relax){
   const dt=600,K=o.K||90,tEnd=Math.min(o.tLand,F.tv1+1800000,o.t0+18*3600000),alts=[];for(let a=Math.ceil((o.elev+o.clr)/150)*150;a<=o.maxAlt;a+=150)alts.push(a);
   /* E4: ohne Gelände keine Annahme (früher 600 m) – der Punkt gilt als nicht fahrbar, Meldung «Geländedaten fehlen» */
   let noD=0;const terr=(a,b)=>{const g=B.terr4?B.terr4(a,b):null;const v=g==null?B.elev(a,b):g;if(v==null)noD++;return v};
   const root={lat:o.lat,lon:o.lon,alt:o.alt0||o.elev,t:o.t0,par:null,d:0,wn:null,fuel:o.fuelL,m:o.m0,T:null,lh:null};let beam=[root],best=null,d0=false;
-  const N=Math.floor((tEnd-o.t0)/1000/dt);let noT=false;const SPe=B.startCfg?B.startCfg({lat:o.lat,lon:o.lon,elev:o.elev,clr:o.clr,t0:o.t0},root.alt,o.climb):null;
+  const N=Math.floor((tEnd-o.t0)/1000/dt);let noT=false;const SPe=B.startCfg?B.startCfg({lat:o.lat,lon:o.lon,elev:o.elev,clr:o.clr,t0:o.t0},root.alt,o.climb):null;if(SPe)SPe.relax=!!relax;
   for(let i=0;i<N;i++){const next=[];
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
       for(const a of opts){const g0=terr(n.lat,n.lon);if(g0==null||i>0&&a<g0+o.clr)continue;
         if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=B.shearFn(F,n.lat,n.lon,n.t,o.elev,o.maxAlt));if(sf(n.alt,a)>o.shear)continue}
         const t=n.t,w1=B.windF(F,n.lat,n.lon,a,t),mid=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2);let p,sx=null;
         /* G2-04: erster Schritt ab dem Boden in Teilschritten mit dem Wind der erreichten Höhe, Startphasen-Regel je Teilstück (B.startStep) */
-        if(i===0&&B.startStep){const st=B.startStep(F,SPe,n,a,dt,'4');if(!st||st.out)continue;p=[st.lat,st.lon];sx=st.sx}
+        if(i===0&&B.startStep){const st=B.startStep(F,SPe,n,a,dt,'max');/* G2-07: Gelände-Hülle wie Alpen/Weit, nicht die vier Eckpunkte */if(!st||st.out)continue;p=[st.lat,st.lon];sx=st.sx}
         else{const w2=B.windF(F,mid[0],mid[1],a,t+dt*500);p=B.advance(n.lat,n.lon,w2[0],w2[1],dt)}
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?o.elev:n.alt,a,t,o.cloud)||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
@@ -75,7 +77,7 @@ function ecoSim(F,o){
         const d=B.dist(o.lat,o.lon,p[0],p[1]),hEl=(t+dt*1000-o.t0)/36e5;
         const kg=(o.fuelL-fuel)*LPK+(o.launchKg||0);
         const pv=o.pot?o.pot.at(p[0],p[1],t+dt*1000):NaN,dE=pv===pv?d+0.5*Math.max(0,pv-d):d;
-        next.push({lat:p[0],lon:p[1],alt:a,t:t+dt*1000,par:n,d,wn,fuel,kg,m:n.m-burn*LPK,T:Tc,lh:r.lh,Te:r.Te,v:o.lam!=null?dE-o.lam*kg:dE+o.kmh*(hEl+(fuel-o.resL)/r.lh),i})}}
+        next.push({lat:p[0],lon:p[1],alt:a,t:t+dt*1000,par:n,d,wn,fuel,kg,m:n.m-burn*LPK,T:Tc,lh:r.lh,Te:r.Te,v:o.lam!=null?dE-o.lam*kg:dE+o.kmh*(hEl+(fuel-o.resL)/r.lh),i,sx})}}
     if(!next.length){if(i===0)d0=true;break}
     /* R-05: Gelände auch zwischen den Rechenpunkten (Höhe beim Steigen linear von alt nach neu, beim Sinken die neue Höhe; beim Start gilt in 2 km um den
        Startplatz dieselbe Ausnahme wie am Startpunkt). Geprüft werden nur die Fahrten, die in den Strahl kommen (FAR.pickOk). */
@@ -89,11 +91,11 @@ function ecoSim(F,o){
     for(const c of beam){const dur=c.t-o.t0;if(dur<1800000)continue;const el=B.elev(c.lat,c.lon),sc=o.lam!=null?c.d-o.lam*c.kg:c.d+o.kmh*dur/36e5;
       if(FAR.isLand(c.lat,c.lon)!==false&&(el==null||el<1300)&&(!best||sc>best.sc)&&(o.night||o.sunBuf==null||c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000)){best=c;best.sc=sc}}
   }
-  if(!best)return{ok:false,t0:o.t0,why:noT?'Temperaturfeld fehlt':SPe&&SPe.fail&&d0?B.startWhy(SPe):(noD||SPe&&SPe.nodem)&&B.demWhy?B.demWhy(SPe&&SPe.nodem?SPe:null):'keine Fahrt mit Landung an Land gefunden'};
+  if(!best)return{ok:false,t0:o.t0,SP:SPe,why:noT?'Temperaturfeld fehlt':SPe&&SPe.fail&&d0?B.startWhy(SPe):(noD||SPe&&SPe.nodem)&&B.demWhy?B.demWhy(SPe&&SPe.nodem?SPe:null):'keine Fahrt mit Landung an Land gefunden'};
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,T:n.T,lh:n.lh,Te:n.Te,fuel:n.fuel,wn:n.wn});path.reverse();
   const legs=path.slice(1),avg=k=>legs.length?legs.reduce((a,p)=>a+p[k],0)/legs.length:null;
   return{ok:true,t0:o.t0,path,end:path[path.length-1],dist:best.d,dur:best.t-o.t0,score:best.sc,kg:best.kg,kmkg:best.d/Math.max(1,best.kg),warns:best.wn||[],maxAlt:Math.max(...path.map(p=>p.alt)),
-    fuelUsed:o.fuelL-best.fuel,fuelLeft:best.fuel,avgT:avg('T'),avgLh:avg('lh'),maxTe:Math.max(...legs.map(p=>p.Te)),byFuel:best.fuel-o.resL<(best.lh||60)*dt/3600*1.5};
+    fuelUsed:o.fuelL-best.fuel,fuelLeft:best.fuel,avgT:avg('T'),avgLh:avg('lh'),maxTe:Math.max(...legs.map(p=>p.Te)),byFuel:best.fuel-o.resL<(best.lh||60)*dt/3600*1.5,SP:SPe,nbx:B.nbWorst?B.nbWorst(best):null};
 }
 
 /* ---------- Ablauf ---------- */
