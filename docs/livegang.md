@@ -20,10 +20,18 @@ Heute schützt Cloudflare Access die Hauptseite. Der Türsteher (`functions/_mid
 - **Inhalte prüfen:** Impressum (Postadresse ergänzen, falls nötig) und Datenschutzseite.
 - **Mails testen:** Registrierung, Bestätigung, Passwort vergessen und Zahlungsaufforderung je einmal auf dev durchspielen.
 
+## Adresse der Seite für Zeitplaner und Mails (S-23)
+
+Heute zeigen Zeitplaner, Überwachung und Links in Mails auf `dev.balloonmanager.com`. Alles ist vorbereitet, am Tag X genügen zwei Einstellungen:
+
+- **GitHub:** Repository → Settings → Secrets and variables → Actions → Variables → `SITE_URL` = `https://www.balloonmanager.com`. Gilt für die Workflows «Erinnerungen» (`erinnerung.yml`) und «Überwachung» (`ueberwachung.yml`, daraus `tools/watch.js` und `tools/trackpost.js`). Ohne Variable bleibt es bei dev.
+- **Cloudflare Pages (Produktion):** Variable `SITE_HOST` = `www.balloonmanager.com` (Link zur Verwaltung in Betreiber-Mails, Links in Fahrt-Mails). Ohne Variable bleibt es bei dev.
+- Teilen dev und www dasselbe KV nicht, braucht dev einen eigenen Zeitplaner-Aufruf, sonst laufen die Erinnerungen dort nur beim Öffnen der App.
+
 ## Umstellung (Tag X, ca. 15 Minuten)
 
 1. Cloudflare Zero Trust → Access → Applications → Anwendung für `www.balloonmanager.com`: nur noch `/admin.html` und `/api/admin/*` schützen (als zweite Hürde für den Betreiber) oder die Anwendung ganz entfernen.
-2. Variable `AUTH=on` für die Produktion setzen und neu bereitstellen (Deployments → Retry deployment).
+2. Variable `AUTH=on` (und `SITE_HOST=www.balloonmanager.com`) für die Produktion setzen und neu bereitstellen (Deployments → Retry deployment). In GitHub die Variable `SITE_URL=https://www.balloonmanager.com` setzen.
 3. In einem privaten Fenster prüfen:
    - `/` leitet auf `/de/` (bzw. `/en/`, `/fr/`), die Einstiegsseite lädt.
    - Registrieren funktioniert, die Bestätigungs-Mail kommt an, danach öffnet sich die App.
