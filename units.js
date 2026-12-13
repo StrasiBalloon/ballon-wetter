@@ -30,7 +30,14 @@ const DEC={alt:0,wind:0,temp:0,mass:0,dist:1,press:{hPa:0,inHg:2},vol:0};
 const grp=(n,d)=>{const s=Math.abs(n).toFixed(d),[a,b]=s.split('.');return(n<0?'-':'')+a.replace(/\B(?=(\d{3})+(?!\d))/g,"'")+(b?'.'+b:'')};
 function fmt(k,v,o){o=o||{};const u=o.u||unit(k),x=to(k,v,u);if(x==null)return'–';const d=o.dec!=null?o.dec:typeof DEC[k]==='object'?DEC[k][u]:DEC[k];return grp(x,d)+(o.bare?'':(u.startsWith('°')?'':' ')+u)}
 /* Eingabe lesen: «105'000 cu ft», «3000 ft», «12 kt», «1'500» (ohne Einheit = gewählte Einheit) → SI-Wert oder null */
-function parse(k,s){if(s==null)return null;if(typeof s==='number')return from(k,s);const t=String(s).trim().replace(/[’' \s](?=\d{3}\b)/g,'').replace(',','.');
+/* Zahl mit Tausendertrennzeichen lesen (G-02): ' ’ und Leerzeichen vor 3 Ziffern sind Tausender. Kommen Komma UND Punkt vor, ist das letzte das Dezimalzeichen.
+   Nur Kommas oder nur Punkte: genau 3 Ziffern je Gruppe und die erste Gruppe nicht «0» → Tausender («1,500» = «1.500» = 1500); sonst Dezimalzeichen («1,5», «0,250»). */
+function num0(z){const neg=/^-/.test(z);z=z.replace(/^-/,'');const c=z.lastIndexOf(','),d=z.lastIndexOf('.');let o;
+  if(c>=0&&d>=0){const dec=c>d?',':'.',th=dec===','?'.':',';o=z.split(th).join('').replace(dec,'.')}
+  else if(c>=0||d>=0){const sep=c>=0?',':'.',parts=z.split(sep);o=parts.length>1&&/^[1-9]\d{0,2}$/.test(parts[0])&&parts.slice(1).every(p=>/^\d{3}$/.test(p))?parts.join(''):(parts.length===2?parts.join('.'):null)}
+  else o=z;return o==null?null:(neg?'-':'')+o}
+function parse(k,s){if(s==null)return null;if(typeof s==='number')return from(k,s);let t=String(s).trim().replace(/[’' \s](?=\d{3}\b)/g,'');
+  const mm=/^(-?[\d.,]+)(.*)$/.exec(t);if(mm){const v=num0(mm[1]);if(v==null)return null;t=v+mm[2]}
   const m=/^(-?\d+(?:\.\d+)?)\s*(.*)$/.exec(t);if(!m)return null;const w=m[2].trim().toLowerCase().replace(/\s+/g,' ');let u=unit(k);
   if(w){const a=ALIAS[w]||ALIAS[w.replace(/\s/g,'')];if(!a||!(a in K[k].u))return null;u=a}return from(k,+m[1],u)}
 /* Vorschlag nach Land (ISO-Code). Luftfahrt üblich: Wind in Knoten nur als Vorschlag für Länder mit Fuss/Meilen; jeder Nutzer kann alles ändern. */
