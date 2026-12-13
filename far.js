@@ -477,7 +477,7 @@ function wxSvg(r,wx){const P=wx.filter(Boolean);if(P.length<2)return'';const Wd=
       '<rect x="'+(xc+0.5)+'" y="'+(yC+hC)+'" width="'+(cw-1)+'" height="'+(hC-1)+'" fill="'+['rgba(24,134,75,.25)','rgba(224,165,44,.55)','rgba(207,46,34,.6)'][st]+'"><title>CAPE '+Math.round(w.cape||0)+(w.pr?', '+(+w.pr).toFixed(1)+' mm/h':'')+'</title></rect>'});
   s+='<text x="'+(L-5)+'" y="'+(yC+hC-4)+'" font-size="10.5" text-anchor="end" fill="var(--mut)">Wolken</text><text x="'+(L-5)+'" y="'+(yC+2*hC-4)+'" font-size="10.5" text-anchor="end" fill="var(--mut)">Gewitter</text>';
   const dur=(t1-t0)/36e5,st=(dur>30?6:dur>12?3:dur>5?1:0.5)*36e5;for(let t=Math.ceil(t0/st)*st;t<=t1;t+=st)s+='<line x1="'+X(t)+'" x2="'+X(t)+'" y1="'+y0+'" y2="'+(yC+2*hC)+'" stroke="var(--line)" stroke-width=".5"/><text x="'+X(t)+'" y="'+(Hh-8)+'" font-size="10.5" text-anchor="middle" fill="var(--mut)">'+(dur>20?fDH(t):fHM(t))+'</text>';
-  return s+'</svg><div class="note">Pfeil = wohin der Wind auf Fahrhöhe weht. Wolken: grau = Bedeckung auf Fahrhöhe, roter Rand = in Wolken. Gewitter: grün ruhig, gelb möglich, rot wahrscheinlich.</div>'}
+  {const lg='Pfeil = wohin der Wind auf Fahrhöhe weht. Wolken: grau = Bedeckung auf Fahrhöhe, roter Rand = in Wolken. Gewitter: grün ruhig, gelb möglich, rot wahrscheinlich.';return s+'</svg>'+(window.IB&&r.kind!=='gas'?IB(lg):'<div class="note">'+lg+'</div>')}}
 async function routeDetail(r,sel){
   const el=$(sel);if(!el||!r||!r.path||r.path.length<2)return;
   if(DET[sel]&&DET[sel].key===r.key&&el.innerHTML)return;DET[sel]=r;
@@ -735,7 +735,7 @@ function planHtml(r,F){
   S.forEach((s,i)=>{const w=B.windF(F,s.q0.lat,s.q0.lon,s.z,s.t0),sp=Math.hypot(w[0],w[1])*3.6,hd=B.heading(w[0],w[1]),dk=B.dist(s.q0.lat,s.q0.lon,s.q1.lat,s.q1.lon),e=shift(i,-1),l=shift(i,1);
     h+='<tr><td>'+(i?'ab ':'Start ')+fDH(s.t0)+' – '+fHM(i<S.length-1?S[i+1].t0:tEnd)+'</td><td><b>'+Math.round(s.z/50)*50+' m</b> <span class="note">(FL '+String(Math.round(s.z/FT/100)).padStart(3,'0')+')</span></td><td>'+Math.round(sp)+' km/h nach '+B.rose(hd)+'</td><td>'+Math.round(dk)+' km</td>'+
       (i?'<td'+col(e)+'>'+fd(e)+'</td><td'+col(l)+'>'+fd(l)+'</td>':'<td class="note" colspan="2">–</td>')+'</tr>'});
-  return h+'</table></div><div class="note">Letzte Spalten: Gewinn/Verlust, wenn du 1 h früher oder später wechselst. Grün = lohnt sich.</div>';
+  {const lg='Letzte Spalten: Gewinn/Verlust, wenn du 1 h früher oder später wechselst. Grün = lohnt sich.';return h+'</table></div>'+(window.IB&&r.kind!=='gas'?IB(lg):'<div class="note">'+lg+'</div>')}
 }
 function routeExtra(r,F,o){
   if(!F||!r.path||r.path.length<2)return'';o=o||{};
