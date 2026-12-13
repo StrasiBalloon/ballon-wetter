@@ -8,11 +8,11 @@ on:
     branches: [dev, main, pro]
     paths-ignore: ['airspace*.json', 'dabs*.json', 'changelog.json']
   workflow_dispatch:
-concurrency:
-  group: tests-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   tests:
+    concurrency:
+      group: tests-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -36,8 +36,15 @@ jobs:
           path: testlauf.json
           if-no-files-found: ignore
   echtlauf:
+    # sparsam mit fremden Diensten: nicht bei reinen Changelog-Commits; von Hand immer. Läuft schon ein Echtlauf auf diesem Zweig,
+    # wird der neue nicht gestartet, sondern wartet (kein Abbruch mitten im Lauf, keine Doppelabrufe).
+    # ein Push nur aus «Changelog» startet den Workflow gar nicht (paths-ignore changelog.json); ein Push mit Arbeit + Changelog fährt den Echtlauf einmal
+    if: github.event_name == 'workflow_dispatch' || !(startsWith(github.event.head_commit.message, 'Changelog') && github.event.commits[1] == null)
+    concurrency:
+      group: echtlauf-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

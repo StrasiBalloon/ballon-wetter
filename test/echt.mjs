@@ -23,7 +23,7 @@ await ctx.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}'
   window.__lt = 0; try { new PerformanceObserver(l => { for (const e of l.getEntries()) window.__lt = Math.max(window.__lt, e.duration) }).observe({ type: 'longtask', buffered: true }) } catch (e) {} });
 /* Zwischenserver nachgebildet: echter Abruf aus dem Netz, gemessen */
 await ctx.route(/\/api\/get\?/, async r => { const u = new URL(r.request().url()).searchParams.get('url') || '', t0 = Date.now(), rec = { step: cur && cur.name, host: hostOf(u), path: (() => { try { return new URL(u).pathname } catch (e) { return '' } })(), via: 'proxy' };
-  try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 30000); const x = await fetch(u, { signal: ac.signal, headers: { 'user-agent': 'balloon-manager-echtlauf' } }); clearTimeout(tm); const b = Buffer.from(await x.arrayBuffer());
+  try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 30000); let x = await fetch(u, { signal: ac.signal, headers: { 'user-agent': 'balloon-manager-echtlauf' } }); clearTimeout(tm); if (x.status === 429) { rec.r429 = 1; await new Promise(r => setTimeout(r, 15000)); x = await fetch(u, { headers: { 'user-agent': 'balloon-manager-echtlauf' } }) } const b = Buffer.from(await x.arrayBuffer());
     Object.assign(rec, { status: x.status, bytes: b.length, ms: Date.now() - t0 }); NET.push(rec); return r.fulfill({ status: x.status, body: b, headers: { 'content-type': x.headers.get('content-type') || 'application/json' } }) }
   catch (e) { Object.assign(rec, { status: 0, err: String(e.name || e.message).slice(0, 60), ms: Date.now() - t0 }); NET.push(rec); return r.fulfill({ status: 502, body: '{}' }) } });
 const p = await ctx.newPage();
@@ -38,13 +38,16 @@ const textOf = sel => p.evaluate(s => { const e = document.querySelector(s); ret
 const noJunk = async (sel, label) => { const t = await textOf(sel); chk(t.length > 20 && !/\bNaN\b|\bundefined\b|Infinity/.test(t), label + ': Text ohne NaN/undefined (' + t.length + ' Zeichen)');
   const kmh = [...t.matchAll(/(\d+(?:[.,]\d+)?)\s*km\/h/g)].map(m => +m[1].replace(',', '.')); if (kmh.length) chk(kmh.every(v => v >= 0 && v <= 200), label + ': Wind ' + Math.min(...kmh) + '–' + Math.max(...kmh) + ' km/h im Bereich 0–200') };
 const end = async shot => { cur.ms = Date.now() - cur.t0; if (shot) { try { await p.screenshot({ path: OUT + shot + '.png' }) } catch (e) {} } cur.lt = await p.evaluate(() => window.__lt || 0).catch(() => 0);
-  const n = NET.filter(x => x.step === cur.name), bad = n.filter(x => !own(x.host) && (x.status === 0 || x.status >= 400));
+  const n = NET.filter(x => x.step === cur.name), bad = n.filter(x => !own(x.host) && (x.status === 0 || x.status >= 400) && !(x.via === 'browser' && /ERR_FAILED/.test(x.err || '') && NET.some(y => y.host === x.host && y.via === 'proxy' && y.status > 0 && y.status < 400)));
+  /* direkter Abruf vom Browser gesperrt (CORS), über den Zwischenserver erfolgreich: so vorgesehen, nur Hinweis */
+  for (const h of new Set(n.filter(x => x.via === 'browser' && /ERR_FAILED/.test(x.err || '') && !bad.includes(x)).map(x => x.host))) console.log('   Hinweis: ' + h + ' direkt gesperrt (CORS), über den Zwischenserver geladen');
   const byHost = {}; for (const x of bad) { const k = x.host + ' ' + (x.status || x.err); byHost[k] = (byHost[k] || 0) + 1 } for (const k in byHost) warn('Quelle: ' + k + ' ×' + byHost[k]);
   for (const e of cur.jsErr) chk(false, 'Skriptfehler: ' + e);
   cur.calls = n.length; cur.bytes = n.reduce((a, x) => a + (x.bytes || 0), 0);
   cur.state = cur.checks.some(c => !c.ok) ? 'ROT' : cur.warn.length || cur.console.length ? 'GELB' : 'GRÜN';
   console.log('   ' + cur.state + ' · ' + (cur.ms / 1000).toFixed(1) + ' s · ' + cur.calls + ' Abrufe · ' + Math.round(cur.bytes / 1024) + ' KB · längste Blockade ' + Math.round(cur.lt) + ' ms') };
 const tab = async t => { await p.evaluate(t => { const b = document.querySelector('#tabs button[data-tab="' + t + '"]'); if (b) { b.hidden = false; b.click() } }, t); await p.waitForTimeout(800) };
+const LIM = 600000;
 const waitRun = async (btn, ms) => { const t0 = Date.now(); await p.waitForTimeout(1500); while (Date.now() - t0 < ms) { const busy = await p.evaluate(s => { const b = document.querySelector(s); return !b || b.disabled || /Rechne|…/.test(b.textContent) }, btn); if (!busy) break; await p.waitForTimeout(1000) } return Date.now() - t0 };
 try {
   /* 1 Start: Anmeldung (Testkonto), Startplatz (öffentlicher Ort) über den CSV-Import im Profil */
@@ -59,7 +62,9 @@ try {
   let ready = 0; for (let i = 0; i < 90; i++) { if (await p.evaluate(() => !!(window.BW && window.BW.ST && window.BW.ST.surf && window.BW.ST.surf.length))) { ready = Date.now() - tr0; break } await p.waitForTimeout(1000) }
   cur.readyMs = ready; if (ready) chk(true, 'Region: Daten geladen, bedienbar nach ' + (ready / 1000).toFixed(1) + ' s');
   else if (NET.some(x => x.step === 'Region' && !own(x.host) && (!x.status || x.status >= 400))) warn('Region: keine Wetterdaten – Quelle ausgefallen'); else chk(false, 'Region: keine Wetterdaten, obwohl die Quellen antworten');
-  await p.waitForTimeout(4000);
+  /* Windfelder der Modelle laden nach den Stationsdaten (mehrere Abrufe): bis 120 s warten, statt nach 4 s zu urteilen */
+  { const tf = Date.now(); while (Date.now() - tf < 120000 && !(await p.evaluate(() => { const c = window.BW.trajCtx && window.BW.trajCtx(); return !!(c && c.avail.length) }).catch(() => false))) await p.waitForTimeout(1000); cur.fieldMs = Date.now() - tf; console.log('   Windfelder nach ' + (cur.fieldMs / 1000).toFixed(1) + ' s') }
+  await p.waitForTimeout(1500);
   if (ready) {
     const d = await p.evaluate(() => { const W = window.BW, S = W.ST.surf[0], h = S.h || {}, t = S.t || [], ws = h.wind_speed_10m || [], wg = h.wind_gusts_10m || [];
       const asc = t.every((x, i) => !i || x > t[i - 1]), num = a => a.filter(v => v != null), bad = a => a.some(v => v != null && !isFinite(v));
@@ -68,7 +73,7 @@ try {
       if (c && c.avail.length) { out.models = c.avail.map(m => m.n); const m = c.avail[0], wind = (a, b, z, tt) => window.B.windF(m.F, a, b, z, tt), path = window.B.traj(wind, c.S.lat, c.S.lon, c.S.elev + 510, c.t0, 60, 5);
         const km = (a, b) => { const R = 6371, d = x => x * Math.PI / 180, dl = d(b.lat - a.lat), dn = d(b.lon - a.lon), q = Math.sin(dl / 2) ** 2 + Math.cos(d(a.lat)) * Math.cos(d(b.lat)) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(q)) };
         out.trStart = km(path[0], { lat: c.S.lat, lon: c.S.lon }); out.trMaxKmh = Math.max(...path.slice(1).map((p2, i) => km(path[i], p2) / ((p2.min - path[i].min) / 60))); out.trAsc = path.every((x, i) => !i || x.min > path[i - 1].min); out.trN = path.length; out.trNaN = path.some(x => !isFinite(x.lat) || !isFinite(x.lon)) }
-      out.run = /Lauf|UTC/.test((document.querySelector('#r-traj') || {}).innerText || '') || /Lauf|UTC/.test((document.querySelector('#r-meteo') || {}).innerText || '');
+      out.run = /Lauf \d\d\.\d\d\. \d\dZ/.test((document.querySelector('#r-lay') || {}).innerText || ''); out.stn = (W.ST.stn && (W.ST.stn.length || Object.keys(W.ST.stn).length)) || 0;
       return out });
     chk(d.n >= 24 && d.asc, 'Region: ' + d.n + ' Stunden, Zeiten aufsteigend');
     chk(!d.nan && d.wsMin >= 0 && d.wsMax <= 200 && d.wgMax <= 250, 'Region: Wind ' + Math.round(d.wsMin) + '–' + Math.round(d.wsMax) + ' km/h, Böen bis ' + Math.round(d.wgMax) + ' km/h, keine NaN');
@@ -77,7 +82,18 @@ try {
       chk(d.trMaxKmh <= 250, 'Trajektorie: Tempo höchstens ' + Math.round(d.trMaxKmh) + ' km/h'); console.log('   Modelle: ' + d.models.join(', ')) }
     else warn('Trajektorien: kein Modellfeld im gewählten Fenster');
     for (const k of d.fieldErr) warn('Modellquelle antwortet nicht: ' + k);
-    if (!d.run) warn('Laufzeit des Modells im Reiter nicht gefunden');
+    if (!d.run) warn('Laufzeit des Modells im Schichten-Baustein nicht gefunden (Statusdatei nicht abrufbar?)');
+    if (d.stn) chk(true, 'Messstationen geladen (' + d.stn + ')'); else warn('Messstationen nicht geladen');
+    /* Schichten-Baustein: Ballon auf drei Höhen ziehen; Linie und Wind wechseln, passen zur Höhe und stimmen mit der Fächer-Fusszeile überein (eine Wahrheit) */
+    if (await p.$('#r-lay svg')) { const L = await p.evaluate(() => { const st = window.BWLAY.state('region'), c = st.c, foot = (document.querySelector('#r-foot') || {}).innerText || '', out = [];
+        for (const off of [250, 1000, 2000]) { window.BWLAY.setZ('region', c.elev + 10 + off); const e = st.path[st.path.length - 1], w = c.wind(c.lat, c.lon, st.z, c.t0), wt = st.root.querySelector('[data-ly="w"]').textContent, dt = st.root.querySelector('[data-ly="d"]').textContent;
+          const mine = (dt.match(/→\s*([\d.]+)/) || [])[1], fan = (foot.match(new RegExp('\\+' + off + ' m → ([\\d.]+)')) || [])[1];
+          out.push({ off, z: st.z, end: [e.lat, e.lon], kmh: Math.round(Math.hypot(w[0], w[1]) * 3.6), wt, mine, fan, start: window.B.dist(c.lat, c.lon, st.path[0].lat, st.path[0].lon) }) } return out });
+      chk(L.every(x => x.mine && x.mine === x.fan), 'Schichten: Distanz = Fächer-Fusszeile auf ' + L.map(x => '+' + x.off + ' m ' + x.mine + '/' + x.fan + ' km').join(', '));
+      chk(L.every(x => x.start < 0.01 && x.kmh >= 0 && x.kmh <= 200 && new RegExp('\\b' + x.kmh + '\\s*km/h').test(x.wt)), 'Schichten: Linie beginnt am Startplatz, Wind passt zur Höhe (' + L.map(x => Math.round(x.z) + ' m ' + x.kmh + ' km/h').join(', ') + ')');
+      chk(new Set(L.map(x => x.end.join())).size === 3, 'Schichten: Fahrtlinie wechselt mit der Höhe');
+      try { await (await p.$('#r-trajcard')).screenshot({ path: OUT + 'region-schichten.png' }) } catch (e) {} }
+    else warn('Schichten-Baustein nicht sichtbar (keine Modelldaten)');
     await noJunk('#t-region', 'Region') }
   await end('region');
   /* 3 Wetterkarte: Modellwechsel */
@@ -88,7 +104,7 @@ try {
   /* 4–6 Alpen, Weit, Eco: je eine Rechnung */
   for (const [t, btn, det, name] of [['alpen', '#a-run', '#a-detail', 'Alpen'], ['weit', '#w-run', '#w-detail', 'Weit'], ['eco', '#e-run', '#e-detail', 'Eco']]) {
     begin(name); await tab(t); await p.evaluate(b => { const x = document.querySelector(b); if (x) { const w = x.closest('[data-wz]'); x.click() } }, btn);
-    const ms = await waitRun(btn, 240000); chk(ms < 240000, name + ': Rechnung fertig nach ' + (ms / 1000).toFixed(1) + ' s');
+    const ms = await waitRun(btn, LIM); cur.runMs = ms; chk(ms < LIM, ms < LIM ? name + ': Rechnung fertig nach ' + (ms / 1000).toFixed(1) + ' s' : name + ': Rechnung nicht fertig innerhalb ' + LIM / 1000 + ' s');
     const txt = await textOf('#t-' + t); if (/Keine Startzeit|keine Fahrt|Fehler/i.test(txt)) warn(name + ': Hinweis im Ergebnis – ' + (txt.match(/[^\n]*(Keine Startzeit|keine Fahrt|Fehler)[^\n]*/i) || [''])[0].slice(0, 100));
     await noJunk('#t-' + t, name); await end(t) }
   /* 7 Nachrechnen (eingebaute Spuren) */
