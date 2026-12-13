@@ -7,6 +7,7 @@ const fs = require('fs'), path = require('path'), cp = require('child_process');
 const T = __dirname, R = path.join(T, '..');
 /* nicht als Test: Hilfsdateien und veraltete Läufe */
 const SKIP = new Set(['t_runner.js']);
+/* ohne Netz: jeder t_*-Test läuft mit test/offline.cjs (fremde Hosts gesperrt, S-26) – ausser im Echtlauf (ECHT=1) */
 /* längere Zeit (Sekunden), Standard 300 */
 const LONG = { 't_page.js': 600, 't_i18n_mix.mjs': 450, 't_dark.mjs': 450, 't_track.mjs': 450 };
 /* bekannt wacklig (Zeit/Tageszeit): Fehler zählt, wird aber zweimal versucht und in der Tabelle markiert */
@@ -15,7 +16,7 @@ const START = /EADDRINUSE|browserType\.launch|Failed to launch|ECONNREFUSED|Targ
 const want = process.argv.slice(2);
 const files = fs.readdirSync(T).filter(f => /^t_.*\.(m?js)$/.test(f) && !SKIP.has(f) && (!want.length || want.some(w => f.startsWith(w)))).sort();
 function run(f) {
-  const t0 = Date.now(), r = cp.spawnSync(process.execPath, [f], { cwd: T, encoding: 'utf8', timeout: (LONG[f] || 300) * 1000, maxBuffer: 64 * 1024 * 1024, env: process.env });
+  const t0 = Date.now(), r = cp.spawnSync(process.execPath, (process.env.ECHT ? [] : ['--require', path.join(T, 'offline.cjs')]).concat([f]), { cwd: T, encoding: 'utf8', timeout: (LONG[f] || 300) * 1000, maxBuffer: 64 * 1024 * 1024, env: process.env });
   /* öffentliche Protokolle: Abfrageteil von Adressen (Koordinaten, Schlüssel) und E-Mail-Adressen ausblenden */
   const out = ((r.stdout || '') + (r.stderr || '')).replace(/(https?:\/\/[^\s?'"]+)\?[^\s'"]*/g, '$1?…').replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, '…@…'), lines = out.split('\n').filter(l => l.trim() && !/^\[agent-proxy\]|^- .*connect_rejected|^If a host|^Allowed domains|^Use the Read tool/.test(l));
   const fails = lines.filter(l => /^FAIL\b/.test(l));

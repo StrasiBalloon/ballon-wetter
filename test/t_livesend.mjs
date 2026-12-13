@@ -11,7 +11,7 @@ const br = await chromium.launch();
 const geo = { latitude: 46.9961, longitude: 7.6612, accuracy: 8 };
 async function page(o) {
   const ctx = await br.newContext(Object.assign({ serviceWorkers: 'block', locale: 'de-CH', viewport: { width: 420, height: 900 } }, o || {}));
-  const p = await ctx.newPage(); await p.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}') } catch (e) {} });
+  const p = await ctx.newPage(); await p.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}'); /* einmaliges Neuladen nach dem Übernehmen der Kontoeinstellungen hier unterdrücken (Rennen mit dem Test, nicht Gegenstand) */ sessionStorage.setItem('bwSyncRl', '1') } catch (e) {} });
   await p.goto(H + '/__login?u=thomas&to=%23live'); await p.waitForFunction(() => window.BWC && window.BWC.liveStart && window.BWK && window.BWK.me && window.BWK.me(), null, { timeout: 30000 });
   await p.evaluate(() => { const b = document.querySelector('#tabs button[data-tab="live"]'); if (b) b.click() }); await p.waitForSelector('#lv-go', { timeout: 15000 });
   return { ctx, p } }
