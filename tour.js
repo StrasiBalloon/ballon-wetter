@@ -102,7 +102,8 @@ const cur=()=>{const s=[...document.querySelectorAll('main section[id^="t-"]')].
 const vis=el=>{if(!el)return false;const r=el.getBoundingClientRect();return r.width>2&&r.height>2};
 let st=null;
 function close(){if(!st)return;if(st.act){document.removeEventListener('click',st.act,true);document.removeEventListener('change',st.act,true)}st.ov.remove();st.box.remove();st.hl.remove();document.removeEventListener('keydown',st.key);window.removeEventListener('resize',st.pos);window.removeEventListener('scroll',st.pos,true);st=null}
-function start(name){close();const all=(T[name]||T.app).filter(x=>!x.mina||(window.BWMINA&&window.BWMINA.M&&window.BWMINA.M.on));/* Mina-Schritt nur, wenn Mina für dieses Konto an ist */const steps=name==='start'?all.slice():all.filter(x=>!x.s||vis($(x.s)));if(!steps.length)return;
+function start(name){close();const all=(T[name]||T.app).filter(x=>!x.mina||(window.BWMINA&&window.BWMINA.M&&window.BWMINA.M.on));/* Mina-Schritt nur, wenn Mina für dieses Konto an ist *//* A-21: Schritte, deren Ziel es gibt, aber noch verborgen ist (späterer Assistent-Schritt, Ergebnis nach dem Rechnen), nicht still weglassen – prep() öffnet den Schritt bzw. sagt, dass der Teil nach dem Rechnen erscheint. Gas: unverändert (nur gemeldet). */
+  const steps=name==='start'?all.slice():all.filter(x=>!x.s||vis($(x.s))||(name!=='gas'&&$(x.s)));if(!steps.length)return;
   const o=LS.get();o[name]=1;LS.set(o);
   const ov=document.createElement('div');ov.className='tour-ov';const hl=document.createElement('div');hl.className='tour-hl';const box=document.createElement('div');box.className='tour-box';box.setAttribute('role','dialog');box.setAttribute('aria-live','polite');
   document.body.append(ov,hl,box);st={name,steps,i:0,ov,hl,box};
@@ -117,10 +118,11 @@ function go(d){if(!st)return;const n=st.i+d;if(n<0)return;if(n>=st.steps.length)
 function prep(){const s=st.steps[st.i];if(!s)return;const my=st;
   if(s.tab&&cur()!==s.tab){const b=$('#tabs button[data-tab="'+s.tab+'"]');if(b)b.click()}
   let k=0;const tryIt=()=>{if(st!==my)return;if(s.wz){const g=$('[data-wz="'+s.wz[0]+'"] [data-wzgo="'+s.wz[1]+'"]'),p=$('[data-wz="'+s.wz[0]+'"] [data-wzi="'+s.wz[1]+'"]');if(g&&p&&p.hidden)g.click()}
-    if(!s.s||vis($(s.s)))return show();if(++k>15)return go(st.dir||1);setTimeout(tryIt,200)};
+    const e=s.s&&$(s.s);if(e&&!vis(e)&&k===0&&st.name!=='gas'){const pn=e.closest('[data-wzi]'),wz=e.closest('[data-wz]');if(wz){const gs=wz.querySelectorAll('[data-wzgo]'),g=pn?wz.querySelector('[data-wzgo="'+pn.dataset.wzi+'"]'):gs[gs.length-1];if(g&&(!pn||pn.hidden))g.click()}}
+    if(!s.s||vis($(s.s)))return show();if(++k>15)return e&&st.name!=='gas'?show():go(st.dir||1);setTimeout(tryIt,200)};
   st.box.innerHTML='<div class="tour-k">'+NAME[st.name]+'</div><p>einen Moment …</p>';tryIt()}
 function show(){const s=st.steps[st.i],el=s.s?$(s.s):null,n=st.steps.length,last=st.i===n-1;
-  st.box.innerHTML='<div class="tour-k">'+NAME[st.name]+' · '+(st.i+1)+' / '+n+'</div><h3>'+s.t+'</h3><p>'+s.x+'</p>'+(s.act?'<div class="tour-do">'+(s.act==='change'?'Deine Auswahl – es geht dann von selbst weiter':'Tippe auf das markierte Feld – oder «Weiter»')+'</div>':'')+'<div class="tour-dots">'+st.steps.map((_,k)=>'<i'+(k===st.i?' class="on"':'')+'></i>').join('')+'</div>'+
+  st.box.innerHTML='<div class="tour-k">'+NAME[st.name]+' · '+(st.i+1)+' / '+n+'</div><h3>'+s.t+'</h3><p>'+s.x+'</p>'+(s.s&&!vis(el)?'<div class="tour-do">Dieser Teil erscheint, sobald gerechnet ist.</div>':'')+(s.act?'<div class="tour-do">'+(s.act==='change'?'Deine Auswahl – es geht dann von selbst weiter':'Tippe auf das markierte Feld – oder «Weiter»')+'</div>':'')+'<div class="tour-dots">'+st.steps.map((_,k)=>'<i'+(k===st.i?' class="on"':'')+'></i>').join('')+'</div>'+
     '<div class="tour-b"><button type="button" data-tg="x" class="tour-skip">'+(last?'Schliessen':'Überspringen')+'</button>'+(st.i?'<button type="button" data-tg="-1">Zurück</button>':'')+'<button type="button" data-tg="1" class="pri">'+(last?'Fertig':'Weiter')+'</button></div>';
   if(el){el.scrollIntoView({block:'center',behavior:'smooth'});setTimeout(place,350)}place();const b=st.box.querySelector('.pri');if(b)b.focus({preventScroll:true})}
 function place(){if(!st)return;const s=st.steps[st.i],el=s.s?$(s.s):null,B=st.box,H=st.hl,vw=innerWidth,vh=innerHeight;

@@ -49,6 +49,15 @@ const tab = (p, t) => p.evaluate(t => { const b = document.querySelector('#tabs 
   const an = await p.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.bflight')).length);
   ok(an === 0, 'A-23 «Bewegung reduzieren»: keine laufende Animation in der Ladebalken-Szene (' + an + ')'); await ctx.close() }
 
+/* A-21 Tutorial: in Alpen, Weit und Eco keine Schritte still weglassen (Gas unverändert, nur gemeldet) */
+{ const { ctx, p } = await page(); const res = [];
+  for (const t of ['alpen', 'weit', 'eco']) { await tab(p, t); await p.waitForTimeout(600);
+    const r = await p.evaluate(async t => { const all = window.BWTOUR.T[t].length; window.BWTOUR.start(t); const seen = [];
+      for (let i = 0; i < all + 2; i++) { await new Promise(r => setTimeout(r, 3600)); const k = document.querySelector('.tour-box .tour-k'), h = document.querySelector('.tour-box h3'); if (!k || !h) break; seen.push(h.textContent);
+        const nx = document.querySelector('.tour-box [data-tg="1"]'); if (!nx) break; nx.click() } window.BWTOUR.close(); return { all, n: new Set(seen).size } }, t);
+    res.push(t + ' ' + r.n + '/' + r.all); if (r.n !== r.all) res.bad = 1 }
+  ok(!res.bad, 'A-21 Tutorial zeigt alle Schritte (' + res.join(', ') + ')'); await ctx.close() }
+
 /* A-22 Fehlerzustände: verständlich, ohne Technik; ohne Netz sofort «kein Netz» statt Warten aufs Minutenbudget (NUR NACHGESTELLT: setOffline) */
 { const { ctx, p } = await page(); const r = await p.evaluate(() => ({ parse: BW.errText({ code: 'parse', message: 'Antwort enthielt keine Wetterdaten. Antwortform: {rawHtml:str(2)}' }), off: BW.errText({ code: 'offline', message: 'kein Netz' }), load: (document.querySelector('#stat') || {}).textContent || '' }));
   ok(!/Antwortform|rawHtml|\[parse\]/.test(r.parse) && /neu laden/.test(r.parse), 'A-22 leere Antwort: «' + r.parse.slice(0, 70) + ' …» ohne technische Antwortform');
