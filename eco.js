@@ -177,7 +177,7 @@ function gasSvg(r){const P=r.path.filter(p=>p.fuel!=null);if(P.length<2)return''
   s+='<polygon fill="rgba(31,119,201,.12)" points="'+X(t0)+','+(Hh-Bm)+' '+P.map(p=>X(p.t).toFixed(1)+','+YF(p.fuel).toFixed(1)).join(' ')+' '+X(t1)+','+(Hh-Bm)+'"/><polyline fill="none" stroke="#1f77c9" stroke-width="2.6" points="'+P.map(p=>X(p.t).toFixed(1)+','+YF(p.fuel).toFixed(1)).join(' ')+'"/>';
   s+='<text x="'+(X(t1)-4)+'" y="'+(YF(P[P.length-1].fuel)-6)+'" font-size="11" font-weight="700" text-anchor="end" fill="#1f77c9">Landung: '+Math.round(P[P.length-1].fuel)+' l</text>';
   const dur=(t1-t0)/36e5,st=(dur>8?2:dur>4?1:0.5)*36e5;for(let t=Math.ceil(t0/st)*st;t<=t1;t+=st)s+='<text x="'+X(t)+'" y="'+(Hh-8)+'" font-size="10.5" text-anchor="middle" fill="var(--mut)">'+fHM(t)+'</text>';
-  return s+'</svg></div><div class="note">Blau = Gasvorrat, orange = Verbrauch je Stunde. Balken antippen für Höhe und Temperatur.</div>'}
+  {const lg='Blau = Gasvorrat, orange = Verbrauch je Stunde. Balken antippen für Höhe und Temperatur.';return s+'</svg></div>'+(window.IB?IB(lg):'<div class="note">'+lg+'</div>')}}
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return;const E=SET.eco;
   if(t.dataset.eco){const k=t.dataset.eco,v=t.dataset.str?t.value:+t.value;if(!t.dataset.str&&v!==v)return;E[k]=v;if(k==='ball'){E.wk=null;E.v70=null;E.xc={}}W.saveSet();render()}
   else if(t.dataset.ecopn||t.dataset.ecopi){const P=String(E.pax||'').split(/[;,\s]+/).map(Number).filter(x=>x>0);
