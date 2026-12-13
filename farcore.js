@@ -72,7 +72,9 @@ const landVal=(d,a,b)=>hiMtn(a,b)?d*MTN_F:d;
 /* Gasfahrt: Strahlsuche über die Fahrhöhe (Entscheid alle 3 h, Steigen nur bei Tag oder direkt nach dem Start, höchstens 3000 ft je Entscheid).
    Ballast: Dauerverbrauch M·k je Stunde, Steigen kostet sofort M−carry(Höhe). Landung: bei Tag (Sonne > 3°), an Land, nicht im Hochgebirge,
    mit Reserve; nach einer Meeresstrecke mit mindestens seaReserveH Stunden Ballast übrig. Ergebnis = weiteste gültige Landung. */
-function gasSim(F,lat0,lon0,t0,s0,opt){
+/* Gasballon unverändert: ohne das feine Alpen-Raster (B.DEM.noAlp) */
+function gasSim(F,lat0,lon0,t0,s0,opt){const na=B.DEM&&B.DEM.noAlp;if(B.DEM)B.DEM.noAlp=1;try{return gasSim0(F,lat0,lon0,t0,s0,opt)}finally{if(B.DEM)B.DEM.noAlp=na}}
+function gasSim0(F,lat0,lon0,t0,s0,opt){
   const s=Object.assign({},GAS0,s0),k=rateK(s),Mend=fixMass(s)+s.reserveKg,dt=1800,K=(opt&&opt.K)||70,maxFt=Math.min(s.maxFt,GLEV[GLEV.length-1]);
   const tEnd=Math.min(t0+s.maxH*3600000,F.tv1);const levels=GLEV.filter(f=>f<=maxFt);
   const elevAt=(a,b)=>{const e=B.elev?B.elev(a,b):null;return e==null?0:e};
@@ -186,7 +188,8 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
 }
 
 /* Vorausschau-Felder je Startort: Gasballon (Landung an Land, Sonne höher als −6°: von der bürgerlichen Morgen- bis zur bürgerlichen Abenddämmerung) und Heissluft-Weitfahrt (Landung an Land vor Sonnenuntergang) */
-function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid,wl=s&&s.walls,nb=s&&s.nfBuf;
+function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const na=B.DEM&&B.DEM.noAlp;if(B.DEM)B.DEM.noAlp=1;try{return gasPot0(F,lat0,lon0,t0,t1,s,maxFt)}finally{if(B.DEM)B.DEM.noAlp=na}}
+function gasPot0(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid,wl=s&&s.walls,nb=s&&s.nfBuf;
   return B.potential(F,{t0,t1,dtH:1,res:0.5,levels,block:(fb&&fb.length)||wl?(a,b)=>!!forbidden(a,b,fb,nb,wl):null,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
     term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);

@@ -457,7 +457,7 @@ function fineVal(L,lat,lon){
 }
 function elev(lat,lon,fine){
   if(fine!==false&&DEM.fine.size)for(let L=DEM.FL.length-1;L>=0;L--){const v=fineVal(L,lat,lon);if(v!=null)return v}
-  for(const g of DEM.grids){const v=gridVal(g,lat,lon);if(v!=null)return v}
+  for(const g of DEM.grids){if(g.alp&&DEM.noAlp)continue;/* Gasballon rechnet unverändert ohne das Alpen-Raster */const v=gridVal(g,lat,lon);if(v!=null)return v}
   return null;
 }
 /* konservative Geländehülle: Maximum im Umkreis von ±2 Rasterzellen (~4 km) plus halbe Reliefspanne dort –
@@ -485,7 +485,8 @@ function terrMax(lat,lon){
     const cy=Math.round((lat-g.lat0)/g.dlat),cx=Math.round((lon-g.lon0)/g.dlon);if(cy<0||cx<0||cy>=g.ny||cx>=g.nx)continue;
     const ck=gi*1e9+5e8+cy*g.nx+cx,cv=TC.m.get(ck);if(cv!==undefined){if(cv===null)continue;return cv}
     let m=-1e9,lo=1e9,bad=false;const r=g.dlat<0.03?2:1;
-    for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900){bad=true;continue}if(v>m)m=v;if(v<lo)lo=v}
+    /* zx (Alpen-Raster): höchster 90-m-Wert je Zelle statt Mittelwert – für die Hülle; Spanne gegen den Mittelwert */
+    for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const i=y*g.nx+x,v=g.z[i],vx=g.zx?g.zx[i]:v;if(v<-900||vx<-900){bad=true;continue}if(vx>m)m=vx;if(v<lo)lo=v}
     if(m>-1e8&&!bad){const mv=m+0.5*(m-lo);TC.m.set(ck,mv);return mv}TC.m.set(ck,null);
   }
   return null;
@@ -494,7 +495,7 @@ function terrMax(lat,lon){
 /* G2-02: liegt der Punkt nur in einem groben Raster (Länder-Raster 0,25° ohne Zuschlag, Europa eu2 0,1°×0,15°) und ist das Gelände dort bewegt (Spanne der 4×4 umliegenden Punkte ≈ 0,75° über
    COARSE_RELIEF), ist der Geländeabstand nicht beurteilbar – Gipfel zwischen den Punkten fehlen (in der Analogie bis 1679 m zu tief). Feine Raster gehen vor. */
 const COARSE_RELIEF=500;
-function coarseRough(lat,lon){for(const g of DEM.grids){const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;if(!g.coarse)return false;/* auch eu2 (mx, 0,1°×0,15°): Gipfel dort 300–800 m zu tief (Grossglockner 3023 statt 3798 m) */
+function coarseRough(lat,lon){for(const g of DEM.grids){const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;if(!g.coarse){const v=g.z[Math.round(fy)*g.nx+Math.round(fx)];if(v<-900)continue;return false}/* auch eu2 (mx, 0,1°×0,15°): Gipfel dort 300–800 m zu tief (Grossglockner 3023 statt 3798 m) */
   const iy=Math.min(fy|0,g.ny-2),ix=Math.min(fx|0,g.nx-2);let hi=-1e9,lo=1e9;for(let y=iy-1;y<=iy+2;y++)for(let x=ix-1;x<=ix+2;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900)continue;if(v>hi)hi=v;if(v<lo)lo=v}return hi-lo>COARSE_RELIEF}
   return false}
 /* Punkte ZWISCHEN zwei Rechenpunkten für die Geländeprüfung (ohne Anfang und Ende): [lat, lon, Anteil 0…1].
@@ -507,7 +508,7 @@ function segSamples(la0,lo0,la1,lo1,cell){const n=Math.ceil(dist(la0,lo0,la1,lo1
    Nur wenn das Rechteck ganz in einem Raster liegt, kein früheres Raster es berührt und keine Lücke drin ist – sonst null (dann fein prüfen). */
 const BLK=4,BLKC=typeof WeakMap!=='undefined'?new WeakMap():null;
 function blocks(g){let b=BLKC&&BLKC.get(g);if(b)return b;const ny=Math.ceil(g.ny/BLK),nx=Math.ceil(g.nx/BLK),mx=new Float32Array(ny*nx).fill(-1e9),mn=new Float32Array(ny*nx).fill(1e9),bad=new Uint8Array(ny*nx);
-  for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++){const v=g.z[y*g.nx+x],k=((y/BLK)|0)*nx+((x/BLK)|0);if(v<-900){bad[k]=1;continue}if(v>mx[k])mx[k]=v;if(v<mn[k])mn[k]=v}
+  for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++){const i=y*g.nx+x,v=g.z[i],vx=g.zx?g.zx[i]:v,k=((y/BLK)|0)*nx+((x/BLK)|0);if(v<-900||vx<-900){bad[k]=1;continue}if(vx>mx[k])mx[k]=vx;if(v<mn[k])mn[k]=v}
   b={ny,nx,mx,mn,bad};if(BLKC)BLKC.set(g,b);return b}
 function envBound(la0,lo0,la1,lo1){const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);
   for(const g of DEM.grids){const y0=(a-g.lat0)/g.dlat,y1=(b-g.lat0)/g.dlat,x0=(c-g.lon0)/g.dlon,x1=(d-g.lon0)/g.dlon;
@@ -524,7 +525,7 @@ function envBound(la0,lo0,la1,lo1){const a=Math.min(la0,la1),b=Math.max(la0,la1)
    f0…f1 = Anteil des Abschnitts in der Zelle. Rückgabe false (cb hat abgebrochen), true, oder null (kein einzelnes Raster deckt den Abschnitt; Lücke). */
 const TW=new Map();
 function tmCell(gi,g,cy,cx){const ck=gi*1e9+5e8+cy*g.nx+cx;let w=TW.get(ck);if(w!==undefined)return w;let m=-1e9,lo=1e9,bad=false;const r=g.dlat<0.03?2:1;
-  for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900){bad=true;continue}if(v>m)m=v;if(v<lo)lo=v}
+  for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const i=y*g.nx+x,v=g.z[i],vx=g.zx?g.zx[i]:v;if(v<-900||vx<-900){bad=true;continue}if(vx>m)m=vx;if(v<lo)lo=v}
   w=m>-1e8&&!bad?{T:m+0.5*(m-lo),M:m}:null;if(TW.size>400000)TW.clear();TW.set(ck,w);return w}
 function segEnv(la0,lo0,la1,lo1,cb){tcOk();
   const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);let G=null,gi=-1;

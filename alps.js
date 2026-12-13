@@ -126,6 +126,8 @@ async function run(){if(gebId()!=='alpen')return runGeb();W.newAct&&W.newAct('al
     W.loadProfile(HASLE).then(render);
     const lakes=(ST.base?ST.base.lakes:[]).map(l=>{let a=90,b=-90,c=180,d=-180;const q=l.p.map(p=>{a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1]);return[p[1],p[0]]});return{b:[a,b,c,d],q}});
     A.msg='Suche flaches Gelände in Italien …';render();await yieldUI();try{await W.baseP;await(W.vecP&&W.vecP())}catch(e){}
+    /* feines Alpen-Gelände (dem_alpen/) für das Rechengebiet und die Startplätze, nur bei Bedarf geladen */
+    if(window.BWF&&window.BWF.alpTiles){A.msg='Lade Alpen-Gelände (einmalig) …';render();await window.BWF.alpTiles(Math.min(44.3,...SS.map(x=>x.lat-0.5)),Math.max(47.9,...SS.map(x=>x.lat+0.5)),Math.min(5.8,...SS.map(x=>x.lon-0.7)),Math.max(13.9,...SS.map(x=>x.lon+0.7)))}
     const plain=A.plain=B.buildPlain({lat0:44.35,lon0:6.6,lat1:47.8,lon1:13.8,maxElev:P.flatMax,lakes});
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m gefunden – Grenzwert prüfen.');
     const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);

@@ -21,4 +21,15 @@ for(const [nm,lat,lon,el,dir] of [['Toblach → Hohe Tauern (Wind aus S)',46.733
   ok(!a.ok&&a.nb&&a.nb.cls==='g','nur grobes eu2: '+nm+' «nicht beurteilbar» ('+lab(a)+')');
   ok(!(b.nb&&b.nb.cls==='g'),'mit Osten-Raster: '+nm+' mit feinem Gelände geprüft ('+lab(b)+')');
   if(b.ok){let low=0;for(const p of b.path){const T=B.terrMax(p.lat,p.lon);if(T!=null&&p.alt<T+300-1)low++}ok(low===0,nm+': alle Punkte über Hülle + 300 m')}}
-console.log(bad?bad+' von '+n+' Osten-Tests fehlgeschlagen':'alle '+n+' Osten-Tests bestanden');process.exit(bad?1:0);
+/* ganzer Alpenbogen (dem_alpen/): Kacheln bei Bedarf laden, Raster vorne, Hülle aus zx (höchster 90-m-Wert), Gasballon liest es nicht */
+(async()=>{const i0=far.indexOf('const ALP={'),i1=far.indexOf('const alpAround');const mk=new Function('fetch','idbGet','idbSet','atob','B',far.slice(i0,i1)+';return{alpTiles,ALP}');
+ const enc=a=>Buffer.from(new Int16Array(a).buffer).toString('base64'),z=new Array(2500).fill(1000),zx=new Array(2500).fill(1000);zx[25*50+25]=3000;
+ const files={'dem_alpen/index.json':{stand:'t',src:'Test',tiles:['N46E007']},'dem_alpen/N46E007.json':{lat0:46.01,lon0:7.01,dlat:0.02,dlon:0.02,ny:50,nx:50,z:enc(z),zx:enc(zx)}};let got=[];
+ const X=mk(async u=>{got.push(u);return files[u]?{ok:true,json:async()=>files[u]}:{ok:false}},async()=>null,async()=>{},b=>Buffer.from(b,'base64').toString('binary'),B);
+ B.DEM.grids=D.concat([eu2]);B.DEM.ver++;const n0=await X.alpTiles(45,47,6,9),n1=await X.alpTiles(45,47,6,9);
+ const g=B.DEM.grids[0],T=B.terrMax(46.51,7.51),e=B.elev(46.51,7.51,false);B.DEM.noAlp=1;const eg=B.elev(46.51,7.51,false);B.DEM.noAlp=0;
+ ok(n0===1&&n1===0&&got.length===2&&g.id==='alpen'&&g.alp,'Alpen-Kachel nur bei Bedarf und einmal geladen, Raster vorne ('+got.join(', ')+')');
+ ok(T>=3000&&Math.abs(e-1000)<1&&Math.abs(eg-1000)>1,'Hülle aus dem höchsten 90-m-Wert ('+Math.round(T)+' m bei Gipfel 3000 m), Gelände = Mittelwert ('+Math.round(e)+' m), Gasballon ohne Alpen-Raster ('+Math.round(eg)+' m)');
+ ok(B.terrMax(45.5,7.5)!=null&&B.DEM.grids[0].z[0]===-999,'ausserhalb geladener Kacheln: übrige Raster');
+ ok(fs.existsSync(R+'/tools/alpen-gelaende.js')&&/copernicus-dem-90m\.s3\.amazonaws\.com/.test(fs.readFileSync(R+'/tools/alpen-gelaende.js','utf8'))&&/alpen-gelaende\.txt/.test(fs.readFileSync(R+'/.github/workflows/alpen-gelaende.yml','utf8'))&&!/OM_KEY/.test(fs.readFileSync(R+'/.github/workflows/alpen-gelaende.yml','utf8')),'Werkzeug und Lauf «Alpen-Gelände» (Copernicus GLO-90, ohne Schlüssel)');
+ console.log(bad?bad+' von '+n+' Osten-Tests fehlgeschlagen':'alle '+n+' Osten-Tests bestanden');process.exit(bad?1:0)})().catch(e=>{console.log('FAIL',e&&e.stack||e);process.exit(1)});

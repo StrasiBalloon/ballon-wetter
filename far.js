@@ -81,7 +81,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
   try{
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
-    await demEast();st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
+    await demEast();await alpAround(S0.lat,S0.lon);st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=B.dayNoon(S.daily.time[d],S0.lon,S.tz),su=B.sunTimes(tt,S0.lat,S0.lon);
       const FX=W.startFix&&W.startFix(P,d,now);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     const POT={};
@@ -176,6 +176,20 @@ async function runMode(){await runMode0();const m=SET.far.mode||'weit',st=m==='w
    airspace_eu.json, dazu weitere Länder (airIdxPlus). Fehlt ein Land, meldet es airGapHtml in den Details. */
 function weitZones(ch,eu){const own=new Set((ch||[]).map(z=>z.cc).filter(Boolean));const O=own.size?own:new Set(['CH','IT','AT']);return(ch||[]).concat((eu||[]).filter(z=>!O.has(z.cc)))}
 async function weitIdx(lat,lon){await loadAirEU();const z=weitZones(ST.air&&ST.air.zones,FG.gas.air);if(!z.length)return null;return airIdxPlus(lat,lon,B.buildIndex(B.prepZones(z,SET.A.cat,2,SET.far.maxAlt+500)))}
+/* Entscheid David 13.12.: feines Gelände für den ganzen Alpenbogen (dem_alpen/, erzeugt von tools/alpen-gelaende.js aus Copernicus GLO-90, Lauf «Alpen-Gelände»).
+   0,02°-Zellen (wie dem.json), je Zelle Mittelwert z und höchster 90-m-Wert zx; Kacheln 1°×1° werden nur bei Bedarf geladen und im Browser gespeichert.
+   Das Raster steht vor allen anderen (alp:1); nicht geladene Zellen sind −999 und fallen auf die übrigen Raster zurück. Gasballon liest es nicht (B.DEM.noAlp). */
+const ALP={lat0:43.01,lon0:4.01,d:0.02,ny:300,nx:650,idx:null,have:new Set(),z:null,zx:null};
+const alpDec=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Int16Array(u.buffer)};
+async function alpTiles(la0,la1,lo0,lo1){if(!ALP.idx)ALP.idx=fetch('dem_alpen/index.json').then(r=>r.ok?r.json():null).catch(()=>null);const I=await ALP.idx;if(!I||!Array.isArray(I.tiles))return 0;
+  const want=I.tiles.filter(t=>{const la=+t.slice(1,3),lo=+t.slice(4,7);return!ALP.have.has(t)&&la+1>la0&&la<la1&&lo+1>lo0&&lo<lo1});if(!want.length)return 0;
+  if(!ALP.z){ALP.z=new Int16Array(ALP.ny*ALP.nx).fill(-999);ALP.zx=new Int16Array(ALP.ny*ALP.nx).fill(-999)}let n=0;
+  for(const t of want){const key='alpT_'+I.stand+'_'+t;let j=await idbGet(key);if(!j||!j.z){j=await fetch('dem_alpen/'+t+'.json').then(r=>r.ok?r.json():null).catch(()=>null);if(!j||!j.z)continue;idbSet(key,j)}
+    const z=alpDec(j.z),zx=alpDec(j.zx),y0=Math.round((j.lat0-ALP.lat0)/ALP.d),x0=Math.round((j.lon0-ALP.lon0)/ALP.d);if(z.length!==j.ny*j.nx||zx.length!==z.length)continue;
+    for(let y=0;y<j.ny;y++)for(let x=0;x<j.nx;x++){const Y=y0+y,X=x0+x;if(Y<0||X<0||Y>=ALP.ny||X>=ALP.nx)continue;ALP.z[Y*ALP.nx+X]=z[y*j.nx+x];ALP.zx[Y*ALP.nx+X]=zx[y*j.nx+x]}ALP.have.add(t);n++}
+  if(n){const g={id:'alpen',alp:1,src:I.src,lat0:ALP.lat0,lon0:ALP.lon0,dlat:ALP.d,dlon:ALP.d,ny:ALP.ny,nx:ALP.nx,z:ALP.z,zx:ALP.zx};B.DEM.grids=[g].concat(B.DEM.grids.filter(q=>q.id!=='alpen'));B.DEM.ver++}return n}
+/* Suchgebiet einer Fahrt ab (lat,lon): ±2,5° Breite, ±3,5° Länge (Weit-/Nachtfahrt höchstens etwa so weit) */
+const alpAround=(lat,lon)=>alpTiles(lat-2.5,lat+2.5,lon-3.5,lon+3.5);
 /* Entscheid David 13.12.: eingebautes Osten-Raster (Copernicus 0,0625°, 12,0–13,9° O, alps.js) auch für Weit/Nacht/Regionen/Eco – kein Abruf */
 async function demEast(){try{if(window.BWA&&window.BWA.ensureDemEast)await window.BWA.ensureDemEast()}catch(e){}}
 function chIdx(){return ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,SET.far.maxAlt+500)):null}
@@ -186,7 +200,7 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     const F=await weitField();if(!ST.surf)await W.loadSurface();
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
     const P=SET.far,sites=nSites().filter(s=>P.prog==='toblach'||P.nSites.includes(s.id));if(!sites.length)throw new Error('Kein Startplatz gewählt.');
-    await demEast();const idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
+    await demEast();await alpAround(HASLE.lat,HASLE.lon);const idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
     for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d))continue;const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
       const FX=W.startFix&&W.startFix(P,d,now);for(const off of(FX?[Math.round((ss-FX)/60000)]:P.nOff)){const t=FX||Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
@@ -221,7 +235,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
     const GZ=await grenzen(),rings=GZ[m];if(!rings||!rings.length)throw new Error('Landesgrenze fehlt');
     const inside=(la,lo)=>rings.some(r=>B.pip(r,la,lo));
     const F=await fineField(m);if(m!=='ch')await ensureDemRegion('de'===m||'bw'===m?'de':'fr',st);
-    await demEast();let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null;const S1=wStart();if(S1)idx=await airIdxPlus(S1.lat,S1.lon,idx)}
+    await demEast();{const S1=wStart();if(S1)await alpAround(S1.lat,S1.lon)}let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null;const S1=wStart();if(S1)idx=await airIdxPlus(S1.lat,S1.lon,idx)}
     const P=SET.far,R0=rings[0];let a=90,b=-90,c=180,d=-180;for(const q of R0){a=Math.min(a,q[1]);b=Math.max(b,q[1]);c=Math.min(c,q[0]);d=Math.max(d,q[0])}
     /* Kandidaten-Startplätze: Raster ~10 km innerhalb der Grenze, nicht höher als die Vorgabe */
     /* grosse Länder: Raster so vergröbern, dass höchstens ~700 Kandidaten bleiben */
@@ -368,7 +382,7 @@ const wSt=x=>[FG.weit,FG.night].concat(REG.map(m=>FG[m])).find(q=>q&&q.res&&q.re
   wSelOf=q=>{if(q===FG.weit)return FG.weit.sel;const a=FG.rsel&&String(FG.rsel).split('|');return a?+a[1]:null};
 RT['#w-detail']={go:async(x,t)=>{const q=wSt(x);if(!q)return;await retimeIn(q,x,t,()=>runMode(),i=>wSel(q,i),()=>wSelOf(q));renderWeit();autoHero('#w-head')},
   reset:x=>{const q=wSt(x);if(!q)return;retimeReset(q,x,i=>wSel(q,i));renderWeit();autoHero('#w-head')}};
-window.BWF.RT=RT;window.BWF.demEast=()=>demEast();window.BWF.fineAlong=(l,y)=>fineAlong(l,y);window.BWF.retimeIn=retimeIn;window.BWF.retimeReset=retimeReset;
+window.BWF.RT=RT;window.BWF.demEast=()=>demEast();window.BWF.alpTiles=(...a)=>alpTiles(...a);window.BWF.alpAround=(a,b)=>alpAround(a,b);window.BWF.fineAlong=(l,y)=>fineAlong(l,y);window.BWF.retimeIn=retimeIn;window.BWF.retimeReset=retimeReset;
 window.BWF.top10=top10;window.BWF.nbBlock=nbBlock;window.BWF.autoHero=autoHero;window.BWF.goodR=goodR;window.BWF.mtnCross=mtnCross;window.BWF.alpLock=alpLock;
 /* Paket bekannt: Weitfahrt neu zeichnen (ohne Gebirgsquerung-Programme, falls nicht im Paket) */
 document.addEventListener('bm:me',()=>{try{if(alpLock()&&SET.far&&SET.far.prog==='toblach'){SET.far.prog='weit';SET.far.cust=null}renderWeit()}catch(e){}});window.BWF.autoSel=autoSel;

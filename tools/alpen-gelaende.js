@@ -1,0 +1,31 @@
+/* Alpen-Gelände (Entscheid David 13.12.): feines Gelände für den ganzen Alpenbogen 43–49° N, 4–17° O als Kacheln dem_alpen/N46E007.json (1°×1°).
+   Quelle: Copernicus DEM GLO-90 (90 m), öffentliche Kacheln auf AWS Open Data (Bucket copernicus-dem-90m, ohne Schlüssel, registry.opendata.aws/copernicus-dem).
+   Je Zelle 0,02° (wie dem.json, 50×50 je Kachel): z = Mittelwert, zx = höchster Wert aller 90-m-Punkte der Zelle (Int16, base64, little endian).
+   Die App bildet daraus die Hülle wie bisher (±2 Zellen, höchster zx plus halbe Spanne). Reine Meerkacheln (keine Copernicus-Kachel) entfallen.
+   Lizenz: Copernicus DEM, frei nutzbar mit Quellenangabe (docs/lizenzen.md). Läuft im Workflow «Alpen-Gelände» (braucht npm-Paket geotiff, Netz).
+   Aufruf: node tools/alpen-gelaende.js [--nur N46E007,…] */
+const fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'dem_alpen');
+const LA = [43, 48], LO = [4, 16], D = 0.02, N = 50, p3 = n => String(n).padStart(3, '0');
+const SRC = 'Copernicus DEM GLO-90 (© DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA), AWS Open Data';
+const nur = (process.argv.find(a => a.startsWith('--nur=')) || '').slice(6).split(',').filter(Boolean);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function get(url) { for (let k = 0; k < 4; k++) { try { const r = await fetch(url); if (r.status === 404 || r.status === 403) return null; if (r.ok) return Buffer.from(await r.arrayBuffer()) } catch (e) {} await sleep(2000 * (k + 1)) } throw new Error('nicht erreichbar: ' + url) }
+const b64 = a => Buffer.from(new Int16Array(a).buffer).toString('base64');
+(async () => {
+  const { fromArrayBuffer } = await import('geotiff'); fs.mkdirSync(OUT, { recursive: true }); const tiles = []; let bytes = 0;
+  for (let la = LA[0]; la <= LA[1]; la++) for (let lo = LO[0]; lo <= LO[1]; lo++) {
+    const id = 'N' + la + 'E' + p3(lo); if (nur.length && !nur.includes(id)) continue;
+    const nm = 'Copernicus_DSM_COG_30_N' + la + '_00_E' + p3(lo) + '_00_DEM', buf = await get('https://copernicus-dem-90m.s3.amazonaws.com/' + nm + '/' + nm + '.tif');
+    if (!buf) { console.log(id + ': keine Kachel (Meer)'); continue }
+    bytes += buf.length; const tif = await fromArrayBuffer(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)), img = await tif.getImage(), w = img.getWidth(), h = img.getHeight(), bb = img.getBoundingBox(), r = (await img.readRasters())[0];
+    const la0 = Math.round(bb[1]), lo0 = Math.round(bb[0]), sum = new Float64Array(N * N), cnt = new Uint32Array(N * N), mx = new Float64Array(N * N).fill(-1e9);
+    for (let py = 0; py < h; py++) { const lat = bb[3] - (py + 0.5) * (bb[3] - bb[1]) / h, y = Math.floor((lat - la0) / D); if (y < 0 || y >= N) continue;
+      for (let px = 0; px < w; px++) { const v = r[py * w + px]; if (!isFinite(v) || v < -500 || v > 9000) continue; const lon = bb[0] + (px + 0.5) * (bb[2] - bb[0]) / w, x = Math.floor((lon - lo0) / D); if (x < 0 || x >= N) continue;
+        const k = y * N + x; sum[k] += v; cnt[k]++; if (v > mx[k]) mx[k] = v } }
+    const z = [], zx = []; for (let k = 0; k < N * N; k++) { z.push(cnt[k] ? Math.round(sum[k] / cnt[k]) : 0); zx.push(cnt[k] ? Math.ceil(mx[k]) : 0) }
+    const tid = 'N' + la0 + 'E' + p3(lo0); fs.writeFileSync(path.join(OUT, tid + '.json'), JSON.stringify({ lat0: +(la0 + D / 2).toFixed(3), lon0: +(lo0 + D / 2).toFixed(3), dlat: D, dlon: D, ny: N, nx: N, z: b64(z), zx: b64(zx) }));
+    tiles.push(tid); console.log(tid + ': ' + w + '×' + h + ' Punkte, höchster Wert ' + Math.max(...zx) + ' m') }
+  const old = nur.length && fs.existsSync(path.join(OUT, 'index.json')) ? JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')).tiles : [];
+  fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ stand: new Date().toISOString().slice(0, 10), src: SRC, d: D, tiles: [...new Set(old.concat(tiles))].sort() }, null, 0));
+  console.log(tiles.length + ' Kacheln geschrieben, ' + Math.round(bytes / 1048576) + ' MB Copernicus geladen');
+})().catch(e => { console.error(String(e && e.message || e)); process.exit(1) });

@@ -24,6 +24,7 @@ Offen: Plan-Name, Laufzeit und Abrufgrenzen des Open-Meteo-Plans sowie der genau
 | Kartenkacheln (OpenTopoMap, OpenStreetMap, swisstopo, EOX Sentinel-2) | Hintergrundkarte | `map.js` (`TILE`), direkt vom Browser | keine |
 | RainViewer | Regenradar | `wxmap.js`, direkt vom Browser | keine |
 | Natural Earth, OSM-Auszug, Relief (Copernicus DEM über Open-Meteo) | eingebaute Karten- und Geländedaten | `basemap*.json`, `dem*.json`, `osm_ch.json`, `land.json` | keine |
+| Copernicus DEM GLO-90, öffentliche Kacheln auf AWS Open Data (Bucket `copernicus-dem-90m`, ohne Schlüssel; Beschreibung: registry.opendata.aws/copernicus-dem, copernicus-dem-30m.s3.amazonaws.com/readme.html) | feines Alpen-Gelände (Entscheid 13.12.2026) | `dem_alpen/*.json` (tools/alpen-gelaende.js, Lauf «Alpen-Gelände») | Quellenangabe nach Copernicus-DEM-Lizenz: «© DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA» – steht in `dem_alpen/index.json` (src). **Offen:** Wortlaut der Copernicus-DEM-Lizenz selbst prüfen (die AWS-Beschreibung nennt nur «frei für die Allgemeinheit unter der Copernicus-DEM-Lizenz»). |
 | DABS (skyguide, Tagesbulletin) | Sperrgebiete CH | `dabs.json`, erzeugt von `tools/dabs.js` (Lauf `dabs.yml`) | keine |
 | Resend, PayPal, Cloudflare (KV, KI) | keine Wetterdaten: Mails, Zahlung, Betrieb | `lib/`, `functions/api/` | `RESEND_KEY`, `MAIL_FROM`, `PAYPAL_*`, `CACHE`, `AI` u. a. |
 

@@ -119,7 +119,7 @@ async function run(){W.newAct&&W.newAct('eco');
     try{if(window.BWF&&window.BWF.ensureDemAround)await window.BWF.ensureDemAround(E.lat,E.lon,t=>{ST.msg=t;render()})}catch(e){}
     const fd=Math.min(16,Math.max(8,Math.ceil((Math.max(...T)-Date.now())/864e5)+2));const F=await field(fd);
     if(!F.tt)throw new Error('Temperaturfeld fehlt in der Antwort.');
-    if(window.BWF&&window.BWF.demEast)await window.BWF.demEast();let idx=null;try{const BF=window.BWF;ST.msg='Lade Lufträume …';render();await BF.loadAirEU();idx=BF.FG.gas.idx||null;if(BF.airIdxPlus)idx=await BF.airIdxPlus(E.lat,E.lon,idx)}catch(e){}
+    if(window.BWF&&window.BWF.demEast)await window.BWF.demEast();if(window.BWF&&window.BWF.alpAround)await window.BWF.alpAround(E.lat,E.lon);let idx=null;try{const BF=window.BWF;ST.msg='Lade Lufträume …';render();await BF.loadAirEU();idx=BF.FG.gas.idx||null;if(BF.airIdxPlus)idx=await BF.airIdxPlus(E.lat,E.lon,idx)}catch(e){}
     if(!FAR.LAND.j)throw new Error('Land/Meer-Daten (land.json) nicht geladen – Seite neu öffnen.');
     const res=[];for(let i=0;i<T.length;i++){if(i%2===0){ST.msg='Berechne Start '+(i+1)+' von '+T.length+' …';render();await new Promise(r=>setTimeout(r,0))}
       const t0=T[i],su=B.sunTimes(t0,E.lat,E.lon);if(t0<F.tv0||t0>=F.tv1){res.push({ok:false,t0,why:'ausserhalb der Prognose'});continue}

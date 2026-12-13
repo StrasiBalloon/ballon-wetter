@@ -1,0 +1,28 @@
+# Feines Alpen-Gelände (dem_alpen/) aus Copernicus DEM GLO-90 (AWS Open Data, ohne Schlüssel) erzeugen. Startet bei einer Änderung von
+# .github/alpen-gelaende.txt auf dev oder von Hand. Kein Geheimnis nötig.
+name: Alpen-Gelände
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/alpen-gelaende.txt']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  alpen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Gelände erzeugen
+        run: |
+          npm install --no-save --no-package-lock geotiff@2.1.3
+          node tools/alpen-gelaende.js
+      - name: Speichern
+        run: |
+          git config user.name "Alpen-Gelände-Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add dem_alpen
+          git diff --cached --quiet || (git commit -m "Alpen-Gelände $(date +%F)" && git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME})
