@@ -21,7 +21,7 @@ let m=null;globalThis.__fetchText=async url=>{if(!/open-meteo\.com/.test(url))th
   const TAT={id:'tatra',n:{de:'Tatra'},bb:[48.8,49.7,19.0,20.9],laender:['SK','PL','XX'],quelle:'Test',dem:Object.assign({},D,{b64:Buffer.from(z.buffer).toString('base64')}),crest:[[19.3,49.2],[20.7,49.2]],peaks:[],passes:[],regeln:null};
   globalThis.fetch=async f=>{const s=String(f&&f.url||f);if(/^gebirge\//.test(s)){got.push(s);return s==='gebirge/tatra.json'?{ok:true,status:200,json:async()=>TAT}:{ok:false,status:404,json:async()=>({})}}return realF(f)};
   const go=async()=>{St.busy=false;await A.run()};
-  Object.assign(P,{sites:['hasle'],days:1,step:120,maxH:6,clr:300,wk:15,north:true,ceil:6000});
+  Object.assign(P,{sites:['hasle'],days:2,step:120,maxH:6,clr:300,wk:15,north:true,ceil:6000}); /* zwei Tage: tageszeitunabhängig (am Nachmittag hat heute keinen Start mehr) */
   /* 2 Alpen ohne Wahl und mit «alpen»: gleiches Ergebnis, kein Datensatz */
   const fp=()=>JSON.stringify((St.res||[]).map(r=>[r.ok,r.why||'',r.t0,r.path?r.path.length:0,r.end?[+r.end.lat.toFixed(4),+r.end.lon.toFixed(4)]:null]));
   delete P.geb;await go();const a=fp(),e1=St.err;P.geb='alpen';await go();const b=fp();
