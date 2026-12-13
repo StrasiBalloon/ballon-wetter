@@ -57,7 +57,7 @@ async function ensureDemLocal(lat,lon,say){if(fineCovers(lat,lon,0.25))return;
   let z=null;const c=await idbGet(key);if(c&&c.length===N)z=c;
   if(!z){z=new Array(N);for(let q=0;q<N;q+=100){const part=[];for(let p=q;p<Math.min(N,q+100);p++)part.push(p);if(say)say('Lade Gelände am Startplatz (einmalig, '+(q/100+1)+' von '+Math.ceil(N/100)+') …');
       const j=await W.om('https://api.open-meteo.com/v1/elevation?'+B.qs({latitude:part.map(p=>(G.lat0+Math.floor(p/G.nx)*G.dlat).toFixed(4)).join(','),longitude:part.map(p=>(G.lon0+(p%G.nx)*G.dlon).toFixed(4)).join(',')}),30*864e5);
-      if(!j||!j.elevation||j.elevation.length!==part.length||j.elevation.some(v=>v==null||!isFinite(v)))throw new Error('Geländedaten unvollständig');part.forEach((p,n)=>{z[p]=Math.round(j.elevation[n])})}idbSet(key,z)}
+      if(!j||!j.elevation||j.elevation.length!==part.length||j.elevation.some(v=>v==null||!isFinite(v)))throw new Error('Geländedaten unvollständig');part.forEach((p,n)=>{const v=j.elevation[n];z[p]=v==null||!isFinite(v)?-999:Math.round(v)})}/* G2-08: Lücke bleibt «fehlt», nur vollständig speichern */if(!z.includes(-999))idbSet(key,z)}
   G.z=z;const i=B.DEM.grids.findIndex(g=>g.coarse);if(i<0)B.DEM.grids.push(G);else B.DEM.grids.splice(i,0,G);B.DEM.ver++;
 }
 async function ensureDemAround(lat,lon,say){await ensureDemLocal(lat,lon,say);if(B.elev(lat,lon,false)!=null&&B.elev(lat+3,lon,false)!=null&&B.elev(lat-3,lon,false)!=null)return;
@@ -66,7 +66,7 @@ async function ensureDemAround(lat,lon,say){await ensureDemLocal(lat,lon,say);if
   let z=null;const c=await idbGet(key);if(c&&c.length===N)z=c;
   if(!z){z=new Array(N).fill(-999);for(let q=0;q<N;q+=100){const part=[];for(let p=q;p<Math.min(N,q+100);p++)part.push(p);if(say)say('Lade Gelände rund um den Startplatz (einmalig, '+(q/100+1)+' von '+Math.ceil(N/100)+') …');
       const j=await W.om('https://api.open-meteo.com/v1/elevation?'+B.qs({latitude:part.map(p=>(G.lat0+Math.floor(p/G.nx)*G.dlat).toFixed(3)).join(','),longitude:part.map(p=>(G.lon0+(p%G.nx)*G.dlon).toFixed(3)).join(',')}),30*864e5);
-      if(!j||!j.elevation||j.elevation.length!==part.length)throw new Error('Geländedaten unvollständig');part.forEach((p,n)=>{z[p]=Math.round(j.elevation[n])})}idbSet(key,z)}
+      if(!j||!j.elevation||j.elevation.length!==part.length)throw new Error('Geländedaten unvollständig');part.forEach((p,n)=>{const v=j.elevation[n];z[p]=v==null||!isFinite(v)?-999:Math.round(v)})}/* G2-08: Lücke bleibt «fehlt», nur vollständig speichern */if(!z.includes(-999))idbSet(key,z)}
   G.z=z;B.DEM.grids.push(G);B.DEM.ver++;
   /* Land/Meer ausserhalb der Europa-Maske: Höhe 0 im Copernicus-Gelände = Meer */
   if(FAR.LAND&&!FAR.LAND.fb)FAR.LAND.fb=(a,b)=>{for(const g of B.DEM.grids){if(!/^w/.test(g.id))continue;const y=Math.round((a-g.lat0)/g.dlat),x=Math.round((b-g.lon0)/g.dlon);if(y>=0&&x>=0&&y<g.ny&&x<g.nx){const v=g.z[y*g.nx+x];return v===-999?null:v>0}}return null}}

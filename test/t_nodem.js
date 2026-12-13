@@ -24,4 +24,10 @@ ok(B.elev(lat,lon,false)==null,'Denver liegt ausserhalb der eingebauten Raster')
  /* Wind trägt aus dem Raster hinaus: kein Punkt ohne Gelände */
  const F2=field(80,270,[38,42],[-108,-101]),r2=B.simulate(Object.assign(simO(),{F:F2,maxH:2}));const P2=r2.path.filter(p=>!p.desc);
  ok(P2.every(p=>B.elev(p.lat,p.lon,false)!=null),'Weg endet am Rasterrand statt ohne Gelände weiterzulaufen ('+P2.length+' Punkte'+(r2.ok?'':', «'+r2.why.slice(0,60)+'…»')+')')}
+/* G2-08: ensureDemAround (far.js) – fehlende Höhen im Abruf bleiben fehlend (−999), nicht 0 m (Meer) */
+{const src=fs.readFileSync(R+'/far.js','utf8'),i0=src.indexOf('async function ensureDemAround('),i1=src.indexOf('return null}}',i0)+13;
+ const mk=new Function('ensureDemLocal','B','W','idbGet','idbSet','FAR',src.slice(i0,i1)+';return ensureDemAround');let saved=null;
+ const Bs={elev:()=>null,DEM:{grids:[],ver:0},qs:B.qs},f=mk(async()=>{},Bs,{om:async u=>{const k=new URL(u).searchParams.get('latitude').split(',').length;return{elevation:Array.from({length:k},(_,i)=>i%7===3?null:400+i)}}},async()=>null,async(k,v)=>{saved=v},{LAND:null});
+ f(47,8).then(()=>{const g=Bs.DEM.grids[0],z=g?Array.from(g.z):[];ok(g&&!z.includes(0)&&z.filter(v=>v===-999).length>0&&saved==null,'Gelände rund um den Start: Lücken bleiben «fehlt» (−999), nicht 0 m; unvollständig nicht gespeichert ('+z.filter(v=>v===-999).length+' Lücken)');
+  console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Gelände-fehlt-Tests bestanden');process.exit(bad?1:0)});return}
 console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Gelände-fehlt-Tests bestanden');process.exit(bad?1:0);
