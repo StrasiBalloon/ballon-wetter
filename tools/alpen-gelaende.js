@@ -1,12 +1,13 @@
 /* Alpen-Gelände (Entscheid David 13.12.): feines Gelände für den ganzen Alpenbogen 43–49° N, 4–17° O als Kacheln dem_alpen/N46E007.json (1°×1°).
-   Quelle: Copernicus DEM GLO-90 (90 m), öffentliche Kacheln auf AWS Open Data (Bucket copernicus-dem-90m, ohne Schlüssel, registry.opendata.aws/copernicus-dem).
-   Je Zelle 0,02° (wie dem.json, 50×50 je Kachel): z = Mittelwert, zx = höchster Wert aller 90-m-Punkte der Zelle (Int16, base64, little endian).
+   Quelle: Copernicus DEM GLO-30 (30 m; mit RES=90 GLO-90), öffentliche Kacheln auf AWS Open Data (Buckets copernicus-dem-30m / -90m, ohne Schlüssel, registry.opendata.aws/copernicus-dem).
+   GLO-30, weil GLO-90 spitze Gipfel um bis zu ~130 m zu tief zeigt (Dachstein 2868 statt 2995 m, Grossglockner 3668 statt 3798 m).
+   Je Zelle 0,02° (wie dem.json, 50×50 je Kachel): z = Mittelwert, zx = höchster Wert aller 30-m-Punkte der Zelle (Int16, base64, little endian).
    Die App bildet daraus die Hülle wie bisher (±2 Zellen, höchster zx plus halbe Spanne). Reine Meerkacheln (keine Copernicus-Kachel) entfallen.
    Lizenz: Copernicus DEM, frei nutzbar mit Quellenangabe (docs/lizenzen.md). Läuft im Workflow «Alpen-Gelände» (braucht npm-Paket geotiff, Netz).
    Aufruf: node tools/alpen-gelaende.js [--nur N46E007,…] */
 const fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'dem_alpen');
 const LA = [43, 48], LO = [4, 16], D = 0.02, N = 50, p3 = n => String(n).padStart(3, '0');
-const SRC = 'Copernicus DEM GLO-90 (© DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA), AWS Open Data';
+const RES = process.env.RES === '90' ? 90 : 30, SRC = 'Copernicus DEM GLO-' + RES + ' (© DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA), AWS Open Data';
 const nur = (process.argv.find(a => a.startsWith('--nur=')) || '').slice(6).split(',').filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function get(url) { for (let k = 0; k < 4; k++) { try { const r = await fetch(url); if (r.status === 404 || r.status === 403) return null; if (r.ok) return Buffer.from(await r.arrayBuffer()) } catch (e) {} await sleep(2000 * (k + 1)) } throw new Error('nicht erreichbar: ' + url) }
@@ -15,7 +16,7 @@ const b64 = a => Buffer.from(new Int16Array(a).buffer).toString('base64');
   const { fromArrayBuffer } = await import('geotiff'); fs.mkdirSync(OUT, { recursive: true }); const tiles = []; let bytes = 0;
   for (let la = LA[0]; la <= LA[1]; la++) for (let lo = LO[0]; lo <= LO[1]; lo++) {
     const id = 'N' + la + 'E' + p3(lo); if (nur.length && !nur.includes(id)) continue;
-    const nm = 'Copernicus_DSM_COG_30_N' + la + '_00_E' + p3(lo) + '_00_DEM', buf = await get('https://copernicus-dem-90m.s3.amazonaws.com/' + nm + '/' + nm + '.tif');
+    const nm = 'Copernicus_DSM_COG_' + (RES === 30 ? 10 : 30) + '_N' + la + '_00_E' + p3(lo) + '_00_DEM', buf = await get('https://copernicus-dem-' + RES + 'm.s3.amazonaws.com/' + nm + '/' + nm + '.tif');
     if (!buf) { console.log(id + ': keine Kachel (Meer)'); continue }
     bytes += buf.length; const tif = await fromArrayBuffer(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length)), img = await tif.getImage(), w = img.getWidth(), h = img.getHeight(), bb = img.getBoundingBox(), r = (await img.readRasters())[0];
     const la0 = Math.round(bb[1]), lo0 = Math.round(bb[0]), sum = new Float64Array(N * N), cnt = new Uint32Array(N * N), mx = new Float64Array(N * N).fill(-1e9);

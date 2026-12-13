@@ -1,4 +1,4 @@
-# Feines Alpen-Gelände (dem_alpen/) aus Copernicus DEM GLO-90 (AWS Open Data, ohne Schlüssel) erzeugen. Startet bei einer Änderung von
+# Feines Alpen-Gelände (dem_alpen/) aus Copernicus DEM GLO-30 (AWS Open Data, ohne Schlüssel) erzeugen. Startet bei einer Änderung von
 # .github/alpen-gelaende.txt auf dev oder von Hand. Kein Geheimnis nötig.
 name: Alpen-Gelände
 on:

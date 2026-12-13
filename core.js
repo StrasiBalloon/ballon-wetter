@@ -487,7 +487,8 @@ function terrMax(lat,lon){
     let m=-1e9,lo=1e9,bad=false;const r=g.dlat<0.03?2:1;
     /* zx (Alpen-Raster): höchster 90-m-Wert je Zelle statt Mittelwert – für die Hülle; Spanne gegen den Mittelwert */
     for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const i=y*g.nx+x,v=g.z[i],vx=g.zx?g.zx[i]:v;if(v<-900||vx<-900){bad=true;continue}if(vx>m)m=vx;if(v<lo)lo=v}
-    if(m>-1e8&&!bad){const mv=m+0.5*(m-lo);TC.m.set(ck,mv);return mv}TC.m.set(ck,null);
+    /* zx ist der echte Höchstwert (90 m) – der Spannen-Aufschlag glich nur die Glättung des Modellgeländes aus und entfällt dort */
+    if(m>-1e8&&!bad){const mv=g.zx?m:m+0.5*(m-lo);TC.m.set(ck,mv);return mv}TC.m.set(ck,null);
   }
   return null;
 }
@@ -516,7 +517,7 @@ function envBound(la0,lo0,la1,lo1){const a=Math.min(la0,la1),b=Math.max(la0,la1)
     if(y0<0||x0<0||y1>g.ny-1||x1>g.nx-1)return null;/* nur teilweise drin */
     const r=g.coarse?1:(g.dlat<0.03?2:1)+1,Q=blocks(g),by0=Math.max(0,Math.floor(y0)-r)/BLK|0,by1=Math.min(g.ny-1,Math.ceil(y1)+r)/BLK|0,bx0=Math.max(0,Math.floor(x0)-r)/BLK|0,bx1=Math.min(g.nx-1,Math.ceil(x1)+r)/BLK|0;
     let M=-1e9,m=1e9;for(let y=by0;y<=by1;y++)for(let x=bx0;x<=bx1;x++){const k=y*Q.nx+x;if(Q.bad[k])return null;if(Q.mx[k]>M)M=Q.mx[k];if(Q.mn[k]<m)m=Q.mn[k]}
-    return g.coarse?M:M+0.5*(M-m)}
+    return g.coarse||g.zx?M:M+0.5*(M-m)}
   return null}
 
 /* Strenge Geländeschranke entlang eines Abschnitts (G-R-03): ALLE Rasterzellen, die der Abschnitt berührt, in genau der Zuordnung von terrMax
@@ -526,7 +527,7 @@ function envBound(la0,lo0,la1,lo1){const a=Math.min(la0,la1),b=Math.max(la0,la1)
 const TW=new Map();
 function tmCell(gi,g,cy,cx){const ck=gi*1e9+5e8+cy*g.nx+cx;let w=TW.get(ck);if(w!==undefined)return w;let m=-1e9,lo=1e9,bad=false;const r=g.dlat<0.03?2:1;
   for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const i=y*g.nx+x,v=g.z[i],vx=g.zx?g.zx[i]:v;if(v<-900||vx<-900){bad=true;continue}if(vx>m)m=vx;if(v<lo)lo=v}
-  w=m>-1e8&&!bad?{T:m+0.5*(m-lo),M:m}:null;if(TW.size>400000)TW.clear();TW.set(ck,w);return w}
+  w=m>-1e8&&!bad?{T:g.zx?m:m+0.5*(m-lo),M:m}:null;if(TW.size>400000)TW.clear();TW.set(ck,w);return w}
 function segEnv(la0,lo0,la1,lo1,cb){tcOk();
   const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);let G=null,gi=-1;
   for(const g of DEM.grids){gi++;const y0=(a-g.lat0)/g.dlat,y1=(b-g.lat0)/g.dlat,x0=(c-g.lon0)/g.dlon,x1=(d-g.lon0)/g.dlon;if(y1<0||x1<0||y0>g.ny-1||x0>g.nx-1)continue;
