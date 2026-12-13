@@ -1,4 +1,4 @@
-import { J, DB, session, sha, trackOk, trackOf, mailReady, sendMail } from '../../../lib/auth.js';
+import { J, DB, session, sha, trackOk, trackOf, seeOf, mailReady, sendMail } from '../../../lib/auth.js';
 import { pushUser } from '../../../lib/push.js';
 import { no, TK, rkey, okId, ingest, putRide, putBlock, blocked as blk, strike as stk, notifyLive } from '../../../lib/track.js';
 /* Live-Tracking: Punkte annehmen.
@@ -50,7 +50,7 @@ async function handle(request, env, waitUntil) {
   const first = was === 'plan' && r.status === 'live' && !r.notified; if (first) r.notified = now;
   if (o.acc || o.blocks.length) await putRide(DB(env), r, now);
   /* erste gültige Position: Favoriten benachrichtigen – genau einmal je Fahrt (Marker r.notified), im Hintergrund */
-  if (first) { const job = notifyLive(env, DB(env), r, { trackOf, pushUser, mailReady, sendMail, origin: request.url }).catch(() => null); if (waitUntil) waitUntil(job); else await job }
+  if (first) { const job = notifyLive(env, DB(env), r, { trackOf, seeOf, pushUser, mailReady, sendMail, origin: request.url }).catch(() => null); if (waitUntil) waitUntil(job); else await job }
   return J({ ok: true, acc: o.acc, dup: o.dup, rej: o.rej, why: o.why, seq: r.seq, status: r.status });
 }
 export const onRequestPost = ({ request, env, waitUntil }) => handle(request, env, waitUntil);
