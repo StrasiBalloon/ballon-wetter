@@ -34,4 +34,13 @@ const tab = (p, t) => p.evaluate(t => { const b = document.querySelector('#tabs 
   ok(!/\d+\/[\d.]+ inHg/.test(L) || /[\d.]+\/[\d.]+ inHg/.test(L) && !/\b8[05]0\/[\d.]+ inHg/.test(L), 'A-19 «850/700 hPa» nicht halb umgerechnet');
   await ctx.close() }
 
+/* A-22 Fehlerzustände: verständlich, ohne Technik; ohne Netz sofort «kein Netz» statt Warten aufs Minutenbudget (NUR NACHGESTELLT: setOffline) */
+{ const { ctx, p } = await page(); const r = await p.evaluate(() => ({ parse: BW.errText({ code: 'parse', message: 'Antwort enthielt keine Wetterdaten. Antwortform: {rawHtml:str(2)}' }), off: BW.errText({ code: 'offline', message: 'kein Netz' }), load: (document.querySelector('#stat') || {}).textContent || '' }));
+  ok(!/Antwortform|rawHtml|\[parse\]/.test(r.parse) && /neu laden/.test(r.parse), 'A-22 leere Antwort: «' + r.parse.slice(0, 70) + ' …» ohne technische Antwortform');
+  ok(!/Connector/.test(r.load), 'A-22 eigene Seite: keine Connector-Texte in der Statuszeile («' + r.load.slice(0, 60) + '»)');
+  await ctx.setOffline(true); const t0 = Date.now(); const e = await p.evaluate(() => BW.om('https://api.open-meteo.com/v1/forecast?latitude=46.1&longitude=7.1&hourly=temperature_2m&t=' + Date.now()).then(() => null, e => ({ c: e && e.code, t: BW.errText(e) })));
+  const st = await p.evaluate(() => (document.querySelector('#stat') || {}).textContent || '');
+  ok(e && e.c === 'offline' && Date.now() - t0 < 3000 && /Kein Netz/.test(e.t) && !/Minutenbudget|Minutenlimit/.test(st), 'A-22 ohne Netz: sofort «' + (e ? e.t.slice(0, 40) : '–') + ' …», kein Minutenbudget (' + (Date.now() - t0) + ' ms)');
+  await ctx.close() }
+
 console.log(bad ? bad + ' von ' + n + ' Ansichts-Tests fehlgeschlagen' : 'alle ' + n + ' Ansichts-Tests bestanden'); await br.close(); process.exit(bad ? 1 : 0);

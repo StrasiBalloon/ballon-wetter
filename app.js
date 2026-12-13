@@ -179,7 +179,7 @@ let MCP=null,DL=null,mapR=null,mapA=null;
 /* ---------- Connector-Zugriff ---------- */
 const sem=n=>{let a=0;const q=[];const nx=()=>{if(a>=n||!q.length)return;a++;const j=q.shift();j[0]().then(j[1],j[2]).finally(()=>{a--;nx()})};return fn=>new Promise((res,rej)=>{q.push([fn,res,rej]);nx()})};
 const qGen=sem(2),qOvp=sem(1),sleep=ms=>new Promise(r=>setTimeout(r,ms));
-function stat(t){if(t!==undefined)ST.statTxt=t;const P=ST.proxy;$('#stat').textContent=(ST.statTxt||'')+(P?' · '+(P.user?P.user+(P.admin?' – lädt frische Daten':' – Daten aus dem gemeinsamen Speicher (bis 26 h)'):'Zwischenserver')+' · Abrufe: '+ST.calls:' · Connector-Abrufe in dieser Sitzung: '+ST.calls)}
+function stat(t){if(t!==undefined)ST.statTxt=t;const P=ST.proxy;$('#stat').textContent=(ST.statTxt||'')+(P?' · '+(P.user?P.user+(P.admin?' – lädt frische Daten':' – Daten aus dem gemeinsamen Speicher (bis 26 h)'):'Zwischenserver')+' · Abrufe: '+ST.calls:(MCP?' · Connector-Abrufe in dieser Sitzung: ':' · Abrufe: ')+ST.calls)}
 /* Ausserhalb von Claude: zuerst direkt bei der Quelle (Open-Meteo, meteoblue – gratis, keine Firecrawl-Credits).
    Blockiert eine Quelle den direkten Abruf aus dem Browser (z. B. ballonfrieden.ch), über die Firecrawl-API
    mit eigenem Schlüssel (nur in diesem Browser gespeichert). */
@@ -262,7 +262,8 @@ async function scrapeOutside(url,maxAge){
         if(r.ok||/^\s*[{[]/.test(t))return{rawHtml:t};
         dErr='Abruf '+host+': HTTP '+r.status;break}
       catch(e){dErr='direkter Abruf '+host+' nicht möglich ('+String(e&&e.message||e).slice(0,60)+')';
-        if(k<waits.length){stat('Datenquelle '+host+' nicht erreichbar (evtl. Minutenlimit) – neuer Versuch in '+Math.round(waits[k]/1000)+' s …');await sleep(waits[k]);stat('');continue}
+        if(typeof navigator!=='undefined'&&navigator.onLine===false){stat('');throw{code:'offline',message:'kein Netz'}}
+        if(k<waits.length){stat('Datenquelle '+host+' antwortet nicht – neuer Versuch in '+Math.round(waits[k]/1000)+' s …');await sleep(waits[k]);stat('');continue}
         if(!free)ST.noDirect[host]=1;break}
     }}
   else dErr='direkter Abruf '+host+' vom Server gesperrt';
@@ -408,7 +409,7 @@ function om(url,ttl,label){
   if(label&&window.BWNET)window.BWNET.hint(url,label);ttl=ttl||TTL;const c=mem.get(url);if(c&&Date.now()-c.t<ttl)return c.p;
   const p=(async()=>{
     const s=LS.get('bw2c|'+url);let old=null,oldT=0;if(s){const i=s.indexOf('|'),t=+s.slice(0,i);try{old=JSON.parse(s.slice(i+1));oldT=t}catch(e){}if(old&&Date.now()-t<ttl&&!omStale(old,url))return old}
-    let raw;try{for(let k=0;;k++){const u=omUrl(url);await omBudget(u);raw=await qGen(()=>scrape(u,k?0:600000,'Open-Meteo Wetterdaten für ein Ballonfahrt-Planungstool abrufen'));
+    let raw;try{for(let k=0;;k++){const u=omUrl(url);/* A-22: ohne Netz nicht aufs Minutenbudget warten, sondern gleich «kein Netz» (gespeicherte Daten gelten weiter) */if(typeof navigator!=='undefined'&&navigator.onLine===false)throw{code:'offline',message:'kein Netz'};await omBudget(u);raw=await qGen(()=>scrape(u,k?0:600000,'Open-Meteo Wetterdaten für ein Ballonfahrt-Planungstool abrufen'));
         /* Open-Meteo-Limit: Minutenlimit → warten und neu versuchen; Stunden-/Tageslimit → klar melden */
         const jj=B.extractJSON(raw);
         if(jj&&jj.error&&/limit exceeded|too many/i.test(jj.reason||'')){
@@ -433,6 +434,9 @@ function om(url,ttl,label){
 function relogin(){try{const k='bw_relogin',l=+sessionStorage.getItem(k)||0;if(Date.now()-l<600000||document.hidden)return;sessionStorage.setItem(k,String(Date.now()));setTimeout(()=>location.reload(),1500)}catch(_){}}
 function errText(e){
   const c=e&&e.code,m=String((e&&(e.message||e.text))||e||'');
+  if(c==='offline')return'Kein Netz – bereits geladene Wetterdaten bleiben sichtbar. Sobald das Netz wieder da ist, Seite neu laden bzw. nochmals rechnen.';
+  /* A-22: unlesbare Antwort – für Piloten verständlich, die technische Form nur in der Konsole */
+  if(c==='parse'){try{console.warn('Wetterdaten unlesbar:',m)}catch(_){}return'Die Wetterquelle hat eine leere oder unvollständige Antwort geschickt. Bitte in einer Minute neu laden – bereits geladene Daten bleiben sichtbar.'}
   if(c==='stale')return m+'. Netz und Anmeldung prüfen.';
   if(c==='login')return'Anmeldung abgelaufen – die Seite lädt neu, danach bei Cloudflare neu anmelden.';
   if(c==='om'&&/^offline$/.test(m))return'Keine Verbindung zum Server – Netz prüfen.';
@@ -682,13 +686,13 @@ async function loadStations0(){
     if(!j)throw{message:'keine lesbare Antwort'};
     ST.stn=j.stations.filter(s=>s&&s.lat>43.5&&s.lat<48.6&&s.lon>5&&s.lon<11.6);ST.stnAt=Date.now();
     window.MapData.stations=ST.stn;window.MapData.stTh=SET.th;window.MapData.showSt=SET.showSt!==false;window.MapData.redraw&&window.MapData.redraw();
-  }catch(e){ST.stnErr=errText(e)}
+  }catch(e){ST.stnErr=errText(e);try{console.warn('Messstationen:',ST.stnErr)}catch(_){}}
   ST.stnBusy=false;renderStations();
 }
 function renderStations(){
   const el=$('#r-stn');if(!el)return;const S=siteOf(Q.site);
   let h='<div class="card"><h2>Messwerte jetzt · Stationen um '+(S?esc(S.n.split(' (')[0]):'')+'</h2>';
-  if(!ST.stn){h+=ST.stnErr?'<div class="box l1">Stationen nicht geladen: '+esc(ST.stnErr)+'</div>':'<div class="note">'+(ST.stnBusy?'Lade Messstationen …':'Noch nicht geladen.')+'</div>';el.innerHTML=h+'<div class="row" style="margin-top:6px"><button id="stnload">Stationen laden</button></div></div>';return}
+  if(!ST.stn){h+=ST.stnErr?'<div class="note">'+esc(navigator.onLine===false?'Messstationen ohne Netz nicht abrufbar.':'Messstationen gerade nicht abrufbar – die Prognose gilt trotzdem. Neuer Versuch frühestens in 10 Minuten oder mit «Stationen laden».')+'</div>':'<div class="note">'+(ST.stnBusy?'Lade Messstationen …':'Noch nicht geladen.')+'</div>';el.innerHTML=h+'<div class="row" style="margin-top:6px"><button id="stnload">Stationen laden</button></div></div>';return}
   const th=SET.th,now=Date.now()/1000,near=S?ST.stn.map(s=>({s,d:B.dist(S.lat,S.lon,s.lat,s.lon)})).filter(x=>x.d<=45&&x.s.wind_mean!=null).sort((a,b)=>a.d-b.d).slice(0,10):[];
   const f=(v,n)=>v==null?'–':(+v).toFixed(n||0);
   const mS=S&&S1(S.id);let mod='';
@@ -820,7 +824,7 @@ function outsideBoxOld(){const inC=!!(window.claude&&window.claude.use);
 function renderHead(){
   const el=$('#r-head');
   if(ST.surfErr){el.innerHTML='<div class="box l2">'+esc(errText(ST.surfErr))+'</div>';return}
-  if(!ST.surf){el.innerHTML='<div class="card">Lade Wetterdaten (Open-Meteo über deinen Firecrawl-Connector) …</div>';return}
+  if(!ST.surf){el.innerHTML='<div class="card">'+(MCP?'Lade Wetterdaten (Open-Meteo über deinen Firecrawl-Connector) …':'Lade Wetterdaten (Open-Meteo) …')+'</div>';return}
   /* gewählter Startplatz nicht (mehr) in den Wetterdaten, z. B. nach Import/Wechsel der Startplätze: ersten vorhandenen nehmen statt Skriptfehler */
   if(!S1(Q.site)&&ST.surf.length){Q.site=ST.surf[0].id;Q.day=null;Q.hour=null}
   pickWindow();const S=S1(Q.site);if(!S||!S.daily||!S.daily.time){el.innerHTML='<div class="box l1">Für diesen Startplatz liegen noch keine Tagesdaten vor.</div>';return}const th=SET.th,nd=S.daily.time.length;
