@@ -29,7 +29,9 @@ function advance(lat,lon,u,v,dt){const la=lat+v*dt/111320;let lo=lon+u*dt/(11132
 function pip(p,lat,lon){/* p: [[lon,lat],...] */let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const xi=p[i][0],yi=p[i][1],xj=p[j][0],yj=p[j][1];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)ins=!ins}return ins}
 
 /* ---------- Open-Meteo ---------- */
-const TZ='Europe/Zurich';
+const TZ='Europe/Zurich';/* Anzeige der Uhrzeiten */
+/* G-08: Bodenwetter und Profil je Ort in der Zeitzone des Ortes abfragen (Fenster, Sonnenauf-/-untergang, Abend). Für Plätze in der Schweiz ist das Europe/Zurich wie bisher. */
+const TZQ='auto';
 function qs(p){return Object.entries(p).filter(([k,v])=>v!==undefined&&v!==null).map(([k,v])=>k+'='+encodeURIComponent(v).replace(/%2C/g,',')).join('&')}
 function extractJSON(v,d=0){
   if(d>12||v==null)return null;
@@ -50,7 +52,7 @@ function extractJSON(v,d=0){
 }
 function parseOM(j){
   return(Array.isArray(j)?j:[j]).map(r=>{
-    const off=r.utc_offset_seconds||0,o={lat:r.latitude,lon:r.longitude,elev:r.elevation,h:r.hourly,daily:r.daily,prof:{},cprof:{}};
+    const off=r.utc_offset_seconds||0,o={lat:r.latitude,lon:r.longitude,elev:r.elevation,h:r.hourly,daily:r.daily,prof:{},cprof:{},tz:r.timezone};
     o.t=r.hourly.time.map(s=>Date.parse(s+':00Z')-off*1000);
     o.hIdx={};r.hourly.time.forEach((s,i)=>o.hIdx[s]=i);
     return o;
@@ -63,8 +65,8 @@ const PL_REG=[950,925,900,850,800,700,600];
 const PL_ALP=[950,900,850,800,700,600,500,400];
 const windVars=pl=>[].concat(...AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']),...pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa']));
 const FC='https://api.open-meteo.com/v1/forecast?';
-function urlSurface(sites){return FC+qs({latitude:sites.map(s=>s.lat).join(','),longitude:sites.map(s=>s.lon).join(','),hourly:SURF.join(','),daily:'sunrise,sunset',forecast_days:8,wind_speed_unit:'kmh',timezone:TZ})}
-function urlProfile(s){return FC+qs({latitude:s.lat,longitude:s.lon,hourly:windVars(PL_PROF).concat(PL_PROF.map(p=>'cloud_cover_'+p+'hPa'),['freezing_level_height','cloud_cover_low','cloud_cover_mid','cloud_cover_high']).join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:TZ})}
+function urlSurface(sites){return FC+qs({latitude:sites.map(s=>s.lat).join(','),longitude:sites.map(s=>s.lon).join(','),hourly:SURF.join(','),daily:'sunrise,sunset',forecast_days:8,wind_speed_unit:'kmh',timezone:TZQ})}
+function urlProfile(s){return FC+qs({latitude:s.lat,longitude:s.lon,hourly:windVars(PL_PROF).concat(PL_PROF.map(p=>'cloud_cover_'+p+'hPa'),['freezing_level_height','cloud_cover_low','cloud_cover_mid','cloud_cover_high']).join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:TZQ})}
 function urlField(pts,model,pl,fd){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:windVars(pl).concat(pl.map(p=>'cloud_cover_'+p+'hPa')).join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'})}
 const FOG_PL=[1000,975,950,925,900,850];
 function urlLanding(pts){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:['temperature_2m','dew_point_2m','relative_humidity_2m','visibility','cloud_cover_low','precipitation','wind_speed_10m','wind_gusts_10m','wind_direction_10m'].concat(...FOG_PL.map(p=>['relative_humidity_'+p+'hPa','geopotential_height_'+p+'hPa'])).join(','),forecast_days:8,wind_speed_unit:'kmh',timezone:'GMT'})}

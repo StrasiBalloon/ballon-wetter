@@ -12,4 +12,12 @@ const near=(a,b,e)=>a!=null&&Math.abs(a-b)<=(e||1e-6);
  ok(near(B.bearing(0,179.5,0,-179.5),90,0.01)&&near(B.bearing(0,-179.5,0,179.5),270,0.01),'G-05 Kurs über die Datumsgrenze: 90° (vorher 270°)');
  const p=B.advance(0,179.99,100,0,3600);ok(p[1]>=-180&&p[1]<180&&near(p[1],-176.78,0.05),'G-05 advance: Länge bleibt in −180…180 ('+p[1].toFixed(2)+', vorher 183.2)');
  ok(B.dist(47,7,46,9)===Math.hypot((9-7)*Math.cos((47+46)/2*B.R)*111.32,(46-47)*111.32),'G-05: Werte fern der Datumsgrenze bitgleich wie bisher');}
+/* G-08: Zeitzone des Startplatzes (nicht fest Zürich) für Fenster und Abend */
+{const B=globalThis.B,u=new URL(B.urlSurface([{lat:39.74,lon:-104.99}])),up=new URL(B.urlProfile({lat:39.74,lon:-104.99})),ul=new URL(B.urlLanding([[39.74,-104.99]]));
+ ok(u.searchParams.get('timezone')==='auto'&&up.searchParams.get('timezone')==='auto'&&ul.searchParams.get('timezone')==='GMT','G-08 Bodenwetter und Profil in der Zeitzone des Ortes abgefragt (timezone=auto; Landeorte rechnen in UTC)');
+ /* Denver (UTC−7): Antwort in Ortszeit – Abendfenster vorhanden */
+ const N=72,time=[],mk=v=>Array(N).fill(v);for(let i=0;i<N;i++)time.push(new Date(Date.UTC(2026,11,13,7)+i*36e5-7*36e5).toISOString().slice(0,13)+':00');
+ const j={latitude:39.74,longitude:-104.99,elevation:1600,utc_offset_seconds:-25200,timezone:'America/Denver',hourly:{time,wind_speed_10m:mk(5),wind_gusts_10m:mk(8),precipitation:mk(0),visibility:mk(20000),cape:mk(0),cloud_cover_low:mk(0),cloud_cover:mk(0),temperature_2m:mk(5),dew_point_2m:mk(0),wind_direction_10m:mk(200)},daily:{time:['2026-12-13','2026-12-14'],sunrise:['2026-12-13T07:15','2026-12-14T07:16'],sunset:['2026-12-13T16:38','2026-12-14T16:38']}};
+ const S=B.parseOM(j)[0],e=B.evalWin(S,0,'pm',B.TH0,0);
+ ok(e&&e.hrs.join()==='13,14,15'&&S.t[e.idx[0]]===Date.UTC(2026,11,13,20)&&S.tz==='America/Denver','G-08 Denver: Abendfenster 13–16 Uhr Ortszeit (= 20 UTC), Zeitzone gemerkt');}
 console.log(bad?bad+' von '+n+' GELB-Tests fehlgeschlagen':'alle '+n+' GELB-Tests bestanden');process.exit(bad?1:0);
