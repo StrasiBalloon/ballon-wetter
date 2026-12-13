@@ -28,4 +28,35 @@ NET.mark(); next = { 'x-bw-t': String(now - 2 * 60000) }; await f('/api/get?url=
 app.RUNS.dwd_icon_d2 = { s: '13.12. 06Z', av: now - 60 * 60000 }; ok(/^13\.12\. 06Z · abgerufen vor 2 min$/.test(app.runTxt('icon_d2')), 'Lauf mit Alter: «' + app.runTxt('icon_d2') + '»');
 app.RUNS.dwd_icon_d2 = { s: '13.12. 09Z', av: now - 1 * 60000 }; ok(/^älter als 13\.12\. 09Z/.test(app.runTxt('icon_d2')), 'Daten vor dem gemeldeten Lauf abgerufen: «' + app.runTxt('icon_d2') + '»');
 const d = JSON.parse(fs.readFileSync(R + 'i18n.json', 'utf8')); ok(['Wetterdaten von', 'Quelle nicht erreichbar', 'Abrufgrenze erreicht', 'abgerufen vor', 'älter als', 'Die Rechnung nutzt ältere Daten – bitte später neu rechnen.'].every(k => d[k] && d[k][0] && d[k][1]), 'Texte de/en/fr vorhanden');
+/* G2-13/G2-14: Antworten aus dem Browser-Speicher (app.js om) tragen die Abrufzeit des Servers mit; Frist nie länger als auf dem Server; ohne Netz Obergrenze */
+NET.mark(); next = { 'x-bw-t': String(now - 2 * 3600e3), 'x-bw-sw': 'cache' }; await f('/api/get?url=y');
+ok(NET.wx().stale && NET.wx().stale.why === 'offline' && NET.wx().t === now - 2 * 3600e3, 'net.js: Service-Worker-Antwort ohne Netz gilt als Notfall («offline») mit Abrufzeit');
+{ const omSrc = grab(/const mem=new Map\(\),TTL=[\s\S]*?\n  if\(!noStore\)\{mem\.set[^\n]*\n\}/);
+  const LSm = new Map(), served = [];
+  let resp = null; const A = { BWNET: NET, window: { BWNET: NET }, navigator: { onLine: true }, localStorage: { getItem: () => 'a@b' }, URL, Date, Math, JSON, String, Promise, Map,
+    LS: { get: k => LSm.get(k) ?? null, set: (k, v) => LSm.set(k, v) }, B: { extractJSON: r => { try { return JSON.parse(r.rawHtml) } catch (e) { return null } } },
+    omUrl: u => u, omBudget: async () => {}, qGen: f => f(), stat: () => {}, sleep: async () => {}, $: () => null, ST: {}, fDH: String, fDay: String,
+    scrape: async u => { served.push(u); if (resp instanceof Error) throw resp; return resp } };
+  vm.createContext(A); vm.runInContext(omSrc + ';this.om=om;this.mem=mem;', A);
+  const today = new Date(now).toISOString().slice(0, 10), body = JSON.stringify({ hourly: { time: [today + 'T00:00'], x: [1] } }), U = 'https://api.open-meteo.com/v1/forecast?latitude=46&hourly=x';
+  resp = { rawHtml: body, bwT: now - 30 * 60000, bwS: null }; NET.mark(); await A.om(U); const s0 = LSm.get('bw2c|' + U);
+  ok(s0 && +s0.split('|')[0] === now - 30 * 60000, 'Speicher trägt die Abrufzeit des Servers (x-bw-t), nicht die Browserzeit');
+  A.mem.clear(); NET.mark(); const n0 = served.length; await A.om(U);
+  ok(served.length === n0 && NET.wx().t === now - 30 * 60000, 'wiederverwendete Antwort (localStorage) zählt mit echtem Alter (30 min) in BWNET.wx()');
+  NET.mark(); await A.om(U); ok(served.length === n0 && NET.wx().t === now - 30 * 60000, 'wiederverwendete Antwort (Arbeitsspeicher) zählt mit echtem Alter');
+  LSm.set('bw2c|' + U, (now - 46 * 60000) + '|' + body); A.mem.clear(); resp = { rawHtml: body, bwT: now - 60000 }; await A.om(U, 3600e3);
+  ok(served.length === n0 + 1, 'Frist im Browser höchstens 45 min ab Abruf beim Anbieter (auch wenn der Aufrufer 60 min erlaubt)');
+  const n1 = served.length; await A.om(U + '&z=1', 0); await A.om(U + '&z=1', 0); ok(served.length === n1 + 2 && !LSm.has('bw2c|' + U + '&z=1'), 'ttl 0: nicht gespeichert, jedes Mal neu geholt');
+  /* ohne Netz: Service Worker liefert alte Antwort (in scrapeOutside als bwS «offline» gekennzeichnet) */
+  NET.mark(); resp = { rawHtml: body, bwT: now - 3 * 3600e3, bwS: 'offline' }; await A.om(U + '&o=1');
+  ok(NET.wx().stale && NET.wx().stale.why === 'offline' && !LSm.has('bw2c|' + U + '&o=1'), 'ohne Netz, 3 h alt: Antwort mit Notfall-Hinweis, nicht gespeichert');
+  resp = { rawHtml: body, bwT: now - 7 * 3600e3, bwS: 'offline' }; let e7 = null; try { await A.om(U + '&o=2') } catch (e) { e7 = e }
+  ok(e7 && e7.code === 'offline', 'ohne Netz, 7 h alt (über 6 h): gilt als fehlend («Daten fehlen»), kein Ergebnis');
+  /* Quelle weg, gespeicherte Antwort 7 h alt: nicht mehr verwendet (früher bis 12 h) */
+  LSm.set('bw2c|' + U + '&o=3', (now - 7 * 3600e3) + '|' + body); resp = new Error('weg'); let e8 = null; try { await A.om(U + '&o=3') } catch (e) { e8 = e }
+  ok(e8, 'Quelle nicht erreichbar, Speicher 7 h alt: keine Daten (Obergrenze 6 h)');
+  LSm.set('bw2c|' + U + '&o=4', (now - 2 * 3600e3) + '|' + body); NET.mark(); const j4 = await A.om(U + '&o=4');
+  ok(j4 && NET.wx().stale && NET.wx().stale.why === 'offline' && NET.wx().t === now - 2 * 3600e3, 'Quelle nicht erreichbar, Speicher 2 h alt: verwendet, mit Hinweis und echtem Alter');
+  const sc = grab(/async function scrapeOutside[\s\S]*?\n  \}\n/); ok(/swr==='cache'&&navigator\.onLine===false\)\{const bt=\+r\.headers\.get\('x-bw-t'\)/.test(sc) && /throw\{code:'offline'/.test(sc), 'scrapeOutside: Service-Worker-Antwort nur mit Abrufzeit und unter der Obergrenze');
+}
 console.log(bad ? bad + ' von ' + n + ' Datenalter-Tests FEHLGESCHLAGEN' : 'alle ' + n + ' Datenalter-Tests bestanden'); process.exit(bad ? 1 : 0);

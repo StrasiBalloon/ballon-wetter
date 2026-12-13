@@ -216,7 +216,8 @@ async function proxyOK(){
    die Aktionen, die wirklich neue Daten holen müssen (nicht aus dem gemeinsamen Speicher): 5 in 10 min, danach Pause oder Spende. */
 function newAct(n){ST.act=n+'-'+Date.now();try{if(window.BWNET&&BWNET.mark)BWNET.mark()}catch(e){}wxBox()}
 /* Notfall-Hinweis: lieferte der Zwischenserver für diese Rechnung ältere Wetterdaten (Quelle nicht erreichbar oder Abrufgrenze), steht das deutlich unter der Statuszeile.
-   Über der Obergrenze (Prognose 6 h, METAR/Stationen 60 min) liefert der Server gar nichts mehr – die Rechnung zeigt dann «Daten fehlen» bzw. den Fehler. */
+   Über der Obergrenze (Prognose 6 h, METAR/Stationen 60 min) liefert der Server gar nichts mehr; Antworten aus dem Browser- oder Service-Worker-Speicher
+   (ohne Netz) gelten ebenfalls nur bis zu dieser Obergrenze (om/scrapeOutside, WXSOS) – darüber zeigt die Rechnung «Daten fehlen» bzw. den Fehler. */
 const wxAgo=t=>{const m=Math.max(0,Math.round((Date.now()-t)/60000));return m<90?m+' min':(m/60).toFixed(1)+' h'};
 function wxBox(){let el=$('#wxstale');const s=window.BWNET&&BWNET.wx&&BWNET.wx().stale;if(!s){if(el){el.hidden=true;el.innerHTML=''}return}
   if(!el){const h=$('#stat');if(!h||!h.parentNode)return;el=document.createElement('div');el.id='wxstale';h.parentNode.insertBefore(el,h.nextSibling)}
@@ -249,12 +250,14 @@ async function scrapeOutside(url,maxAge){
     let lim=null;
     try{const r=await outSlot(()=>fetch('/api/get?url='+encodeURIComponent(url),{headers:{'x-bw-act':ST.act||('p'+Math.floor(Date.now()/600000))}}));const t=await r.text(),swr=r.headers.get('x-bw-sw');
       if(swr==='login'||((r.status===401||r.status===403)&&/cloudflareaccess|Access/i.test(t))){ST.proxyErr='Anmeldung abgelaufen';throw{code:'login',message:'Cloudflare-Anmeldung abgelaufen'}}
-      if(swr==='cache'&&navigator.onLine===false)return{rawHtml:t};
+      /* G2-14: Antwort aus dem Service-Worker-Speicher (kein Netz): mit Abrufzeit und Vermerk «offline»; über der Obergrenze der Datenart (Prognose 6 h,
+         Messwerte 60 min) oder ohne Abrufzeit gilt sie als fehlend – kein Ergebnis aus alten Daten */
+      if(swr==='cache'&&navigator.onLine===false){const bt=+r.headers.get('x-bw-t')||0,kd=WXK(url);if(kd&&!(bt>0&&Date.now()-bt<=WXSOS[kd]))throw{code:'offline',message:'kein Netz – gespeicherte Daten zu alt'};return{rawHtml:t,bwT:bt,bwS:'offline'}}
       if(swr){ST.proxyErr='Zwischenserver nicht erreichbar ('+swr+')'}
       else if(r.status===429&&/"code":"limit"/.test(t)){let j={};try{j=JSON.parse(t)}catch(_){}ST.limit={until:Date.now()+(+j.wait||600)*1000,max:j.max||10};limitBox();lim={code:'limit',message:j.reason||'Abrufgrenze erreicht',wait:j.wait}}
       else{const rl=r.headers.get('x-bw-rl');if(rl)ST.rl=rl;
       ST.proxyCalls=(ST.proxyCalls||0)+1;{const hit=r.headers.get('x-bw-cache')==='HIT';if(hit)ST.proxyHits=(ST.proxyHits||0)+1;if(r.ok)useAdd(url,hit)}if(r.headers.get('x-bw-stale'))setTimeout(wxBox,0);
-      if(r.ok||(/^\s*[{[]/.test(t)&&!/limit exceeded/i.test(t)&&r.status!==502))return{rawHtml:t};
+      if(r.ok||(/^\s*[{[]/.test(t)&&!/limit exceeded/i.test(t)&&r.status!==502))return{rawHtml:t,bwT:+r.headers.get('x-bw-t')||0,bwS:(r.headers.get('x-bw-stale')||'').replace(/^swr$/,'')||null};
       ST.proxyErr='Zwischenserver: HTTP '+r.status+' '+t.slice(0,80)}}
     catch(e){if(e&&e.code==='login'){relogin();throw e}ST.proxyErr='Zwischenserver nicht erreichbar ('+String(e&&e.message||e).slice(0,60)+')'}
     if(lim)throw lim;
@@ -412,13 +415,35 @@ async function omBudget(url){
 }
 function omUrl(url){if(!SET.omKey)return url;try{const u=new URL(url);if(u.hostname!=='api.open-meteo.com')return url;u.hostname='customer-api.open-meteo.com';u.searchParams.set('apikey',SET.omKey);return u.toString()}catch(e){return url}}
 const mem=new Map(),TTL=40*60000;
+/* Browser-Speicher der Antworten (G2-13/G2-14, Datenmenge 4). Jede gespeicherte Antwort trägt den Abrufzeitpunkt beim Anbieter (x-bw-t des Servers,
+   sonst den eigenen Abrufzeitpunkt) und einen Notfall-Vermerk (x-bw-stale bzw. «offline»). Frist je Datenart nie länger als auf dem Server:
+   Prognose 45 min, Messwerte (Stationen, METAR) 5 min, gemessen ab dem Abrufzeitpunkt beim Anbieter; Gelände/Archiv wie bestellt.
+   Notfall-Obergrenze (ohne Netz/Quelle): Prognose 6 h, Messwerte 60 min – darüber gilt die Antwort als fehlend («Daten fehlen»).
+   Wiederverwendete Antworten melden ihr Alter an BWNET (ältester Abruf einer Rechnung zählt). ttl 0 = nicht speichern.
+   Grosse Antworten (≥ 700 KB, Windfelder) liegen in IndexedDB «bwom» (localStorage fasst sie nicht), mit Konto-Kennung, Grössengrenze und Aufräumen. */
+const WXK=u=>{try{const h=new URL(u).hostname;if(/(^|\.)ballonfrieden\.ch$|^aviationweather\.gov$/.test(h))return'obs';if(/open-meteo\.com$/.test(h)&&!/elevation|historical|archive/.test(u))return'wx'}catch(e){}return''};
+const WXTTL={wx:45*60000,obs:5*60000},WXSOS={wx:6*3600000,obs:3600000};
+const wxNoteC=(m,why)=>{try{if(m&&m.t>0&&window.BWNET&&BWNET.note)BWNET.note(m.t,why||m.s||null)}catch(e){}};
+const acct=()=>{try{return localStorage.getItem('bwAcct')||''}catch(e){return''}};
+const OMDB={max:60e6,keep:6*3600000};
+function omDb(){return OMDB.db||(OMDB.db=new Promise((ok,no)=>{try{const r=indexedDB.open('bwom',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);setTimeout(()=>no('timeout'),3000)}catch(e){no(e)}}).catch(e=>{OMDB.db=null;throw e}))}
+async function omDbGet(url){try{const db=await omDb();const v=await new Promise(ok=>{const q=db.transaction('c').objectStore('c').get(url);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)});return v&&v.a===acct()?v:null}catch(e){return null}}
+async function omDbSet(url,v){try{const db=await omDb();const os=db.transaction('c','readwrite').objectStore('c');v.a=acct();os.put(v,url);
+    /* Aufräumen: fremdes Konto, älter als die Notfall-Obergrenze, danach die ältesten, bis die Summe unter der Grenze liegt */
+    const L=[];await new Promise(ok=>{const q=os.openCursor();q.onsuccess=()=>{const c=q.result;if(!c)return ok();const x=c.value||{};if(x.a!==v.a||Date.now()-x.t>OMDB.keep)c.delete();else L.push({k:c.key,t:x.t,n:(x.txt||'').length});c.continue()};q.onerror=()=>ok()});
+    let sum=L.reduce((a,x)=>a+x.n,0);for(const x of L.sort((a,b)=>a.t-b.t)){if(sum<=OMDB.max)break;os.delete(x.k);sum-=x.n}}catch(e){}}
+/* gespeicherte Antwort: {t: Abruf beim Anbieter, s: Notfall-Vermerk, j} aus localStorage (bw2c|t|[!why|]json) oder IndexedDB */
+async function omCacheGet(url){const s=LS.get('bw2c|'+url);if(s){const i=s.indexOf('|'),t=+s.slice(0,i);let r=s.slice(i+1),st=null;if(r[0]==='!'){const k=r.indexOf('|');st=r.slice(1,k);r=r.slice(k+1)}try{return{t,s:st,j:JSON.parse(r)}}catch(e){}}
+  if(typeof indexedDB==='undefined')return null;const v=await omDbGet(url);if(!v)return null;try{return{t:v.t,s:v.s||null,j:JSON.parse(v.txt)}}catch(e){return null}}
 /* Prognose veraltet? Eine Open-Meteo-Prognose beginnt heute 00 Uhr. Liegt der erste Zeitpunkt mehr als 36 h zurück, stammt sie aus einem alten Speicher. */
 function omStale(j,url){if(/past_days|historical|start_date/.test(url))return 0;const a=Array.isArray(j)?j[0]:j,t=a&&((a.hourly&&a.hourly.time)||(a.daily&&a.daily.time));if(!t||!t.length)return 0;
   const f=Date.parse(String(t[0]).length<=10?t[0]+'T00:00:00Z':t[0]+'Z');return f&&Date.now()-f>36*3600000?f:0}
 function om(url,ttl,label){
-  if(label&&window.BWNET)window.BWNET.hint(url,label);ttl=ttl||TTL;const c=mem.get(url);if(c&&Date.now()-c.t<ttl)return c.p;
+  if(label&&window.BWNET)window.BWNET.hint(url,label);const kind=WXK(url),noStore=ttl===0;ttl=ttl||TTL;if(WXTTL[kind])ttl=Math.min(ttl,WXTTL[kind]);
+  const c=noStore?null:mem.get(url);if(c&&Date.now()-(c.m&&c.m.t||c.t)<ttl){if(kind)c.p.then(()=>wxNoteC(c.m),()=>{});return c.p}
+  const meta={t:0,s:null};
   const p=(async()=>{
-    const s=LS.get('bw2c|'+url);let old=null,oldT=0;if(s){const i=s.indexOf('|'),t=+s.slice(0,i);try{old=JSON.parse(s.slice(i+1));oldT=t}catch(e){}if(old&&Date.now()-t<ttl&&!omStale(old,url))return old}
+    const oc=noStore?null:await omCacheGet(url);let old=oc&&oc.j,oldT=oc?oc.t:0;if(old&&Date.now()-oldT<ttl&&!omStale(old,url)){meta.t=oldT;meta.s=oc.s;if(kind)wxNoteC(meta);return old}
     let raw;try{for(let k=0;;k++){const u=omUrl(url);/* A-22: ohne Netz nicht aufs Minutenbudget warten, sondern gleich «kein Netz» (gespeicherte Daten gelten weiter) */if(typeof navigator!=='undefined'&&navigator.onLine===false)throw{code:'offline',message:'kein Netz'};await omBudget(u);raw=await qGen(()=>scrape(u,k?0:600000,'Open-Meteo Wetterdaten für ein Ballonfahrt-Planungstool abrufen'));
         /* Open-Meteo-Limit: Minutenlimit → warten und neu versuchen; Stunden-/Tageslimit → klar melden */
         const jj=B.extractJSON(raw);
@@ -427,18 +452,23 @@ function om(url,ttl,label){
           stat('Open-Meteo-Minutenlimit erreicht – neuer Versuch in 65 s …');await sleep(65000);stat('');continue}
         break}}
     catch(e){/* Connector nicht erreichbar: höchstens 12 h alte gespeicherte Daten weiterverwenden und das deutlich anzeigen */
-      if(old&&Date.now()-oldT<12*3600000){ST.stale=Math.min(ST.stale||Infinity,oldT);const b=$('#stale');if(b){b.hidden=false;b.textContent='Achtung: Der Connector ist gerade nicht erreichbar ('+String((e&&e.message)||e).slice(0,80)+'). Angezeigt werden gespeicherte Daten von '+fDH(ST.stale)+'.'}return old}
+      if(old&&Date.now()-oldT<(WXSOS[kind]||12*3600000)){meta.t=oldT;meta.s='offline';if(kind)wxNoteC(meta);ST.stale=Math.min(ST.stale||Infinity,oldT);const b=$('#stale');if(b){b.hidden=false;b.textContent='Achtung: Der Connector ist gerade nicht erreichbar ('+String((e&&e.message)||e).slice(0,80)+'). Angezeigt werden gespeicherte Daten von '+fDH(ST.stale)+'.'}return old}
       throw e}
-    let j=B.extractJSON(raw);
-    if(j&&!j.error&&omStale(j,url)){/* alte Antwort aus einem Zwischenspeicher: einmal ganz frisch holen */
+    let j=B.extractJSON(raw),txt=raw&&typeof raw.rawHtml==='string'&&/^\s*[{[]/.test(raw.rawHtml)&&/[}\]]\s*$/.test(raw.rawHtml)?raw.rawHtml:null;
+    meta.t=raw&&raw.bwT>0?raw.bwT:Date.now();meta.s=raw&&raw.bwS||null;if(kind&&raw&&raw.bwT>0)wxNoteC(meta);
+    /* Notfall-Antwort (Service Worker ohne Netz) über der Obergrenze der Datenart: gilt als fehlend */
+    if(kind&&meta.s==='offline'&&!(Date.now()-meta.t<=WXSOS[kind]))throw{code:'offline',message:'kein Netz – gespeicherte Wetterdaten zu alt'};
+    if(j&&!j.error&&omStale(j,url)){txt=null;/* alte Antwort aus einem Zwischenspeicher: einmal ganz frisch holen */
       try{const r2=await scrape(omUrl(url),0,'Open-Meteo Wetterdaten frisch abrufen');const j2=B.extractJSON(r2);if(j2&&!j2.error)j=j2}catch(e){}
       const f=omStale(j,url);if(f)throw{code:'stale',message:'Wetterdaten veraltet (Stand '+fDay(f)+') – frische Daten gerade nicht abrufbar'}}
     if(j==null)throw{code:'parse',message:'Antwort enthielt keine Wetterdaten'+(raw&&raw.uris&&raw.uris.length?' (der Connector lieferte nur einen Verweis '+raw.uris[0]+' ohne Inhalt)':'')+'. Antwortform: '+String(raw&&raw.shape||shapeOf(raw)).slice(0,220)};
     if(j.error===true)throw{code:'om',message:j.reason||'Open-Meteo-Fehler'};
-    const str=JSON.stringify(j);if(str.length<700000)LS.set('bw2c|'+url,Date.now()+'|'+str);
+    /* Länge am Rohtext prüfen statt JSON.stringify auf 2–4-MB-Antworten (blockierte den Browser bis 2,3 s); Notfall-Antworten nicht speichern */
+    if(!noStore&&!meta.s){if(txt==null)txt=JSON.stringify(j);const head=meta.t+'|';
+      if(txt.length<700000)LS.set('bw2c|'+url,head+txt);else if(typeof indexedDB!=='undefined')omDbSet(url,{t:meta.t,s:null,txt})}
     return j;
   })();
-  mem.set(url,{t:Date.now(),p});p.catch(()=>mem.delete(url));return p;
+  if(!noStore){mem.set(url,{t:Date.now(),m:meta,p});p.catch(()=>mem.delete(url))}return p;
 }
 /* Cloudflare-Anmeldung abgelaufen: Seite einmal neu laden – Cloudflare fragt dann nach dem Code. Höchstens alle 10 min. */
 function relogin(){try{const k='bw_relogin',l=+sessionStorage.getItem(k)||0;if(Date.now()-l<600000||document.hidden)return;sessionStorage.setItem(k,String(Date.now()));setTimeout(()=>location.reload(),1500)}catch(_){}}
@@ -532,10 +562,10 @@ async function fetchField(lats,lons,model,pl,rowsOnly,fd,label){
   const pts=[];for(const a of lats)for(const b of lons)pts.push([a,b]);const nx=lons.length;
   let S;
   if(pts.length>60){const CH=[];for(let i=0;i<pts.length;i+=60)CH.push(pts.slice(i,i+60));const out=new Array(CH.length);let k=0;
-    await Promise.all([0,1,2,3].map(async()=>{while(k<CH.length){const i=k++;const r=B.parseOM(await om(B.urlField(CH[i],model,pl,fd),0,label));if(r.length!==CH[i].length)throw{code:'parse',message:'Windfeld unvollständig'};out[i]=r}}));
+    await Promise.all([0,1,2,3].map(async()=>{while(k<CH.length){const i=k++;const r=B.parseOM(await om(B.urlField(CH[i],model,pl,fd),undefined,label));if(r.length!==CH[i].length)throw{code:'parse',message:'Windfeld unvollständig'};out[i]=r}}));
     S=[].concat(...out);const rows=[];for(let y=0;y<lats.length;y++)rows.push(S.slice(y*nx,y*nx+nx));return B.buildField(rows,lats,lons,pl)}
-  try{if(rowsOnly)throw{code:'parse'};S=B.parseOM(await om(B.urlField(pts,model,pl,fd),0,label));if(S.length!==pts.length)throw{code:'parse',message:'unvollständig'}}
-  catch(e){if(e.code!=='parse')throw e;const rs=await Promise.all(lats.map((_,y)=>om(B.urlField(pts.slice(y*nx,y*nx+nx),model,pl,fd),0,label).then(B.parseOM)));S=[];for(const r of rs){if(r.length!==nx)throw{code:'parse',message:'Antwort unvollständig'};S=S.concat(r)}}
+  try{if(rowsOnly)throw{code:'parse'};S=B.parseOM(await om(B.urlField(pts,model,pl,fd),undefined,label));if(S.length!==pts.length)throw{code:'parse',message:'unvollständig'}}
+  catch(e){if(e.code!=='parse')throw e;const rs=await Promise.all(lats.map((_,y)=>om(B.urlField(pts.slice(y*nx,y*nx+nx),model,pl,fd),undefined,label).then(B.parseOM)));S=[];for(const r of rs){if(r.length!==nx)throw{code:'parse',message:'Antwort unvollständig'};S=S.concat(r)}}
   const rows=[];for(let y=0;y<lats.length;y++)rows.push(S.slice(y*nx,y*nx+nx));
   return B.buildField(rows,lats,lons,pl);
 }

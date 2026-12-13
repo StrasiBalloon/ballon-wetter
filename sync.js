@@ -19,7 +19,7 @@ let switching=false;const saveM=()=>{if(!switching)raw.set(SK,JSON.stringify(M))
    leert den Offline-Speicher der Schnittstellen und lädt neu. Ältere Geräte ohne bwAcct werden dem ersten angemeldeten Konto zugeordnet. */
 const ACCT=['bw2set','bwLang','bwLay','bwBase','bwCockpit','bwTour','bwLive','bwTracks','bwCockpitOff',SK];
 const hk=e=>{let h=7;for(const c of String(e))h=(h*31+c.charCodeAt(0))|0;return(h>>>0).toString(36)};
-function clearCaches(){try{if(root.caches&&caches.keys)return caches.keys().then(L=>Promise.all(L.map(k=>caches.delete(k)))).catch(()=>{})}catch(e){}return Promise.resolve()}
+function clearCaches(){/* auch den Wetter-Speicher (IndexedDB bwom, app.js om) */try{if(root.indexedDB)indexedDB.deleteDatabase('bwom')}catch(e){}try{if(root.caches&&caches.keys)return caches.keys().then(L=>Promise.all(L.map(k=>caches.delete(k)))).catch(()=>{})}catch(e){}return Promise.resolve()}
 function acctSwitch(email){if(!email)return false;const cur=raw.get('bwAcct');if(!cur){raw.set('bwAcct',email);return false}if(cur===email)return false;
   switching=true;const pack={};for(const k of ACCT){const v=raw.get(k);if(v!=null)pack[k]=v}
   const sk='bwStash:'+hk(cur),txt=JSON.stringify(pack);raw.set(sk,txt);const kept=raw.get(sk)===txt;

@@ -36,7 +36,7 @@ function risk(ev){if(!ev)return false;const th=W.SET.th;return(ev.spread!=null&&
 function key(S,fd){return S.id+'|'+S.lat.toFixed(3)+'|'+S.lon.toFixed(3)+'|'+fd}
 async function load(S,fd){const k=key(S,fd);if(FOG[k])return FOG[k];
   const G=grid(S),P=[];FOG[k]={busy:true,G};
-  try{for(let i=0;i<G.pts.length;i+=60){const ch=G.pts.slice(i,i+60);B.parseOM(await W.om(url(ch,fd),0,'Region')).forEach((x,j)=>P.push(Object.assign(x,{lat:ch[j][0],lon:ch[j][1]})))}
+  try{for(let i=0;i<G.pts.length;i+=60){const ch=G.pts.slice(i,i+60);B.parseOM(await W.om(url(ch,fd),undefined,'Region')).forEach((x,j)=>P.push(Object.assign(x,{lat:ch[j][0],lon:ch[j][1]})))}
     FOG[k]={P,G,at:Date.now()}}catch(e){FOG[k]={err:W.errText(e),G}}
   W.renderRegion();return FOG[k]}
 function place(lat,lon){const L=(window.MapData&&window.MapData.labels)||[];let b=null,bd=9;

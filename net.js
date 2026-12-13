@@ -251,8 +251,9 @@ function end(id,ok){if(!id)return;const r=RUN.get(id);if(!r)return;RUN.delete(id
    Eintrag liefert, den Grund (x-bw-stale: swr = wird gerade erneuert, down = Quelle nicht erreichbar, limit = Abrufgrenze). Gesammelt je Aktion
    (mark() beim Start einer Rechnung): ältester Abruf und ältester Notfall-Eintrag → wx(). */
 let WX={t:0,stale:null};
-function wxNote(url,r){try{if(!r||!r.headers||unwrap(url)===String(url))return;const t=+r.headers.get('x-bw-t'),why=r.headers.get('x-bw-stale');if(!(t>0))return;
-  if(!WX.t||t<WX.t)WX.t=t;if(why&&why!=='swr'&&(!WX.stale||t<WX.stale.t))WX.stale={t,why}}catch(e){}}
+function wxNote(url,r){try{if(!r||!r.headers||unwrap(url)===String(url))return;const t=+r.headers.get('x-bw-t'),why=r.headers.get('x-bw-sw')==='cache'?'offline':r.headers.get('x-bw-stale');note(t,why)}catch(e){}}
+/* auch für Antworten aus dem Browser-Speicher (app.js om): Abrufzeit beim Anbieter und Notfall-Vermerk; «offline» = Service Worker ohne Netz */
+function note(t,why){if(!(t>0))return;if(!WX.t||t<WX.t)WX.t=t;if(why&&why!=='swr'&&(!WX.stale||t<WX.stale.t))WX.stale={t,why}}
 async function track(url,fn){const id=start(url);try{const r=await fn();end(id,!(r&&r.ok===false));wxNote(url,r);return r}catch(e){end(id,false);throw e}}
 /* fetch() der Seite: Zwischenserver (/api/get?url=…), direkte Abrufe, eigene Daten-Dateien, Firecrawl-API */
 const F0=typeof window!=='undefined'&&window.fetch;
@@ -263,5 +264,5 @@ if(F0&&!F0._net){const wrapped=function(input,init){let url=typeof input==='stri
 /* Connector im Claude-Artefakt */
 function mcp(m){if(!m||m._net||typeof m.callTool!=='function')return m;const ct=m.callTool.bind(m);
   m.callTool=(srv,tool,a)=>{const url=a&&(a.url||(a.urls&&a.urls[0]));return url?track(url,()=>ct(srv,tool,a)):ct(srv,tool,a)};m._net=1;return m}
-window.BWNET={flight,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
+window.BWNET={flight,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),note,mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
 })();
