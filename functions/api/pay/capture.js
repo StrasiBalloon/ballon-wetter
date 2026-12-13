@@ -1,4 +1,4 @@
-import { J, session, credit, ppBase, ppToken, pub, body, DB, DAYS_OF, notify, amtOk } from '../../../lib/auth.js';
+import { J, session, credit, ppBase, ppToken, pub, body, DB, DAYS_OF, notify, amtOk, paidBefore } from '../../../lib/auth.js';
 /* Zahlung abschliessen und prüfen (Status, Betrag, Währung, Konto) – erst dann gilt der Tarif für 365 Tage */
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, reason: 'Bitte zuerst anmelden' }, 401);
@@ -7,6 +7,8 @@ export async function onRequestPost({ request, env }) {
   if (await DB(env).get('pay:' + id)) return J({ error: true, reason: 'Diese Zahlung wurde schon verbucht' }, 409);
   const ord = await DB(env).get('ord:' + id, { type: 'json' });
   if (!ord || ord.email !== s.email) return J({ error: true, reason: 'Bestellung gehört nicht zu diesem Konto' }, 403);
+  /* Willkommensrabatt nur einmal (S-06): vor dem Abbuchen prüfen */
+  if (ord.intro && paidBefore(s.u)) return J({ error: true, code: 'intro', reason: 'Der Willkommensrabatt wurde schon genutzt – bitte neu bestellen (voller Preis).' }, 409);
   try {
     const tok = await ppToken(env);
     const r = await fetch(ppBase(env) + '/v2/checkout/orders/' + id + '/capture', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' } });
