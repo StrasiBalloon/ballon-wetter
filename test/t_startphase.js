@@ -49,4 +49,16 @@ B.DEM.grids=DEM;B.DEM.ver++;
  for(const a of [900,1500,2100,2400]){const S=B.startCfg({lat:46.9,lon:7.6,elev:600,clr:300,t0},600,3),st=B.startStep(FW,S,{lat:46.9,lon:7.6,alt:600,t:t0},a,600,'max'),p=st&&!st.out?{lat:st.lat,lon:st.lon,alt:a}:null;if(!p){info+=' '+a+': verworfen';worst=1e9;continue}
   const q=ref(46.9,7.6,600,p.alt,3),d=B.dist(p.lat,p.lon,q[0],q[1]);if(d>worst)worst=d;info+=' '+p.alt+' m: '+d.toFixed(2)+' km'}
  ok(worst<0.25,'Startphase (B.startStep, von Weit-, Alpen- und Eco-Rechnung benutzt): Wind der erreichten Höhe, erster Punkt höchstens 250 m neben der feinen Referenz ('+info.trim()+', '+(Date.now()-T0)+' ms)')}
+/* G2-06: Neurechnung in der Luft (o.air) – Gelände-Hülle + Abstand gilt ab dem ersten Schritt (echtes dem.json, Ballon 2300 m südöstlich des Hohgant, Höchsthöhe 1500 m) */
+{B.DEM.grids=DEM;B.DEM.ver++;let worst=1e9,info='';
+ for(const [la,lo] of [[46.765,7.955],[46.77,7.95],[46.775,7.94]]){const r=FAR.longSim(field(40,135),la,lo,2300,t0,{air:true,maxH:2,maxAlt:1500,clr:300,tLand:t0+8*36e5,sunBuf:null,K:40});
+  if(!r.ok){info+=' kein Weg';continue}const a=r.path[0],b=r.path[1];for(let s=0;s<=80;s++){const f=s/80,x=a.lat+(b.lat-a.lat)*f,y=a.lon+(b.lon-a.lon)*f,h=Math.min(b.alt,a.alt+(b.alt-a.alt)*f),T=B.terrMax(x,y);if(h-T<worst)worst=h-T}info+=' '+b.alt+' m'}
+ {const ny=200,nx=300,z=new Float32Array(ny*nx);for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const lo=6.5+x*0.01;z[y*nx+x]=lo>=7.74&&lo<=7.75?1500:500}B.DEM.grids=[{lat0:46,lon0:6.5,dlat:0.01,dlon:0.01,ny,nx,z}];B.DEM.ver++;
+  const r=FAR.longSim(field(60,270),46.8,7.66,2400,t0,{air:true,maxH:2,maxAlt:1500,clr:300,tLand:t0+8*36e5,sunBuf:null,K:40});
+  if(r.ok){const a=r.path[0],b=r.path[1];for(let s=0;s<=80;s++){const f=s/80,x=a.lat+(b.lat-a.lat)*f,y=a.lon+(b.lon-a.lon)*f,h=Math.min(b.alt,a.alt+(b.alt-a.alt)*f),T=B.terrMax(x,y);if(h-T<worst)worst=h-T}info+=' | Rücken: '+b.alt+' m'}else info+=' | Rücken: '+r.why}
+ ok(worst>=300-1,'In der Luft: erster Schritt mit Gelände-Hülle + 300 m ('+info.trim()+(worst<1e9?', knappste Stelle '+Math.round(worst)+' m über der Hülle':'')+')')}
+/* G2-06: «am Boden» für die Live-Neurechnung wie die Abheben-Erkennung des Trackings (lib/track.js airborne: 60 m über der tiefsten Höhe der ersten 2 min oder > 20 km/h) */
+{const src=fs.readFileSync(R+'/live.js','utf8'),i0=src.indexOf('function liveAir(');const fn=i0<0?null:new Function(src.slice(i0,src.indexOf('\n',i0))+';return liveAir')();
+ const P=[{t:0,la:46.9,lo:8.0,a:1600,g:0},{t:60000,la:46.9,lo:8.0,a:1605,g:2},{t:600000,la:46.95,lo:8.1,a:2400,g:25}];
+ ok(fn&&fn({tStart:0},P,P[0])===false&&fn({tStart:0},P,P[2])===true&&fn({tStart:0,air:true},P,{t:900000,la:46.96,lo:8.1,a:1610,g:3})===true&&fn({tStart:0},P,{t:0,la:46.9,lo:8.0,a:null})===true,'Live-Neurechnung: am Boden am Hang (1600 m) mit Startphase, in der Luft oder unbekannt volle Prüfung')}
 console.log(bad?bad+' von '+n+' Startphasen-Tests (echtes Gelände) fehlgeschlagen':'alle '+n+' Startphasen-Tests (echtes Gelände) bestanden');process.exit(bad?1:0);

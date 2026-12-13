@@ -27,6 +27,9 @@ function fromTrip(t){const P=root.BWP;const vs=(t.vers&&t.vers.length?t.vers:[{a
   let path=[];try{path=P.dec(v1.path||t.path)}catch(e){}
   return{kind:'saved',at:t.created,last:t.last||null,title:t.title,path,sum:t.sum,vers:vs.map(v=>{let p=null;try{p=v.path?P.dec(v.path):null}catch(e){}return{at:v.at,by:v.by,sum:v.sum||{},path:p}}),trip:t}}
 function fromPlan(rd){return{kind:'plan',at:rd.created,title:rd.title,path:rd.plan,sum:null,vers:[]}}
+/* G2-06: Ballon in der Luft? Wie die Abheben-Erkennung des Trackings (lib/track.js airborne, Heissluft: über 20 km/h oder mehr als 60 m über der tiefsten Höhe
+   der ersten 2 min). Nach dem Abheben (rd.air) gilt ein späterer Punkt als in der Luft, ebenso ein Punkt ohne Höhe – im Zweifel volle Geländeprüfung. */
+function liveAir(rd,P,p0){if(!p0||p0.a==null)return true;if(p0.g!=null&&p0.g>20)return true;const ts=rd&&rd.tStart!=null?rd.tStart:P[0]&&P[0].t;let a0=null;for(const q of P)if(q&&q.a!=null&&ts!=null&&q.t-ts<120000)a0=a0==null?q.a:Math.min(a0,q.a);if(a0!=null&&p0.a>a0+60)return true;return!!(rd&&rd.air)&&P[0]!==p0}
 /* neu rechnen ab dem ersten Punkt der Spur (Startplatz und Zeit = erster Punkt): Gas mit der Gasballon-Rechnung, sonst Heissluft-Weitfahrt */
 async function recalc(rd,p0){const F0=root.BWF,FAR=root.FAR,Bc=B(),S=W().SET||{};if(!F0||!FAR||!Bc)throw new Error('Rechnung im Programm nicht verfügbar');
   const t0=p0.t,lat=p0.la,lon=p0.lo,alt=p0.a!=null?p0.a:1000;let r;
@@ -35,7 +38,7 @@ async function recalc(rd,p0){const F0=root.BWF,FAR=root.FAR,Bc=B(),S=W().SET||{}
   else{const la=Math.round(lat*2)/2,lo=Math.round(lon*2)/2,G={lats:[-1.5,-1,-0.5,0,0.5,1,1.5].map(d=>la+d),lons:[-2,-1.5,-1,-0.5,0,0.5,1,1.5,2].map(d=>lo+d)};
     const F=await F0.grid(G,F0.WPL||PL,true,null,undefined,undefined,'Live-Fahrt');const o={maxH:6,maxAlt:(S.far&&S.far.maxAlt)||4000,clr:(S.far&&S.far.clr)||300,tLand:Math.min(t0+6*36e5,Bc.sunTimes(t0,lat,lon).set),sunBuf:null};
     if(!(o.tLand>t0+15*60000))o.tLand=t0+3*36e5;
-    const pot=FAR.hotPot(F,lat,lon,t0,o.tLand,o);r=FAR.longSim(F,lat,lon,alt,t0,Object.assign({},o,{pot,K:60,climb:S.th&&S.th.mRateNo,air:alt-(Bc.elev(lat,lon,false)||0)>50}));if(r)r.kind='hot'}/* mehr als 50 m über dem Modellgelände gilt als in der Luft: ohne Startphase */
+    const pot=FAR.hotPot(F,lat,lon,t0,o.tLand,o);r=FAR.longSim(F,lat,lon,alt,t0,Object.assign({},o,{pot,K:60,climb:S.th&&S.th.mRateNo,air:liveAir(rd,ST.pts||[],p0)}));if(r)r.kind='hot'}/* G2-06: am Boden → Startphasen-Regel; in der Luft oder unklar → volle Geländeprüfung ab dem ersten Schritt */
   if(!r||!r.ok)throw new Error((r&&r.why)||'keine Fahrt gefunden');
   r.site={n:'Start '+clk(t0),lat,lon};r.t0=r.t0||t0;return r}
 const endOf=r=>{const E=r&&(r.end||r.land||(r.path&&r.path[r.path.length-1]));return E?{lat:+E.lat,lon:+E.lon,t:E.t}:null};
