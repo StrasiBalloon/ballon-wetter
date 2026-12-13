@@ -3,14 +3,18 @@
    GLO-30, weil GLO-90 spitze Gipfel um bis zu ~130 m zu tief zeigt (Dachstein 2868 statt 2995 m, Grossglockner 3668 statt 3798 m).
    Je Zelle 0,02° (wie dem.json, 50×50 je Kachel): z = Mittelwert, zx = höchster Wert aller 30-m-Punkte der Zelle (Int16, base64, little endian).
    Die App bildet daraus die Hülle wie bisher (±2 Zellen, höchster zx plus halbe Spanne). Reine Meerkacheln (keine Copernicus-Kachel) entfallen.
-   Lizenz: Copernicus DEM, frei nutzbar mit Quellenangabe (docs/lizenzen.md). Läuft im Workflow «Alpen-Gelände» (braucht npm-Paket geotiff, Netz).
+   Dazu Gipfelhöhen aus OpenStreetMap (Overpass, ODbL). Lizenzen: Copernicus DEM (Quellenangabe) und ODbL (docs/lizenzen.md). Läuft im Workflow «Alpen-Gelände» (braucht npm-Paket geotiff, Netz).
    Aufruf: node tools/alpen-gelaende.js [--nur N46E007,…] */
 const fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'dem_alpen');
 const LA = [43, 48], LO = [4, 16], D = 0.02, N = 50, p3 = n => String(n).padStart(3, '0');
-const RES = process.env.RES === '90' ? 90 : 30, SRC = 'Copernicus DEM GLO-' + RES + ' (© DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA), AWS Open Data';
+const RES = process.env.RES === '90' ? 90 : 30, SRC = 'Copernicus DEM GLO-' + RES + ' (© DLR e.V. 2010-2014 und © Airbus Defence and Space GmbH 2014-2018, bereitgestellt unter COPERNICUS von der Europäischen Union und der ESA), AWS Open Data; Gipfelhöhen © OpenStreetMap-Mitwirkende (ODbL)';
 const nur = (process.argv.find(a => a.startsWith('--nur=')) || '').slice(6).split(',').filter(Boolean);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function get(url) { for (let k = 0; k < 4; k++) { try { const r = await fetch(url); if (r.status === 404 || r.status === 403) return null; if (r.ok) return Buffer.from(await r.arrayBuffer()) } catch (e) {} await sleep(2000 * (k + 1)) } throw new Error('nicht erreichbar: ' + url) }
+async function peaks(la, lo) { const q = '[out:json][timeout:90];node[natural=peak][ele](' + la + ',' + lo + ',' + (la + 1) + ',' + (lo + 1) + ');out;';
+  for (let k = 0; k < 4; k++) { try { const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'User-Agent': 'Balloon-Manager-Daten/1.0' } });
+    if (r.ok) { const j = await r.json(); return j.elements.map(e => [e.lat, e.lon, parseFloat(String(e.tags.ele).replace(',', '.'))]).filter(p => isFinite(p[2]) && p[2] > 0 && p[2] < 4810) } } catch (e) {} await sleep(5000 * (k + 1)) }
+  throw new Error('Overpass nicht erreichbar – Gipfel fehlen, Kachel nicht geschrieben') }
 const b64 = a => Buffer.from(new Int16Array(a).buffer).toString('base64');
 (async () => {
   const { fromArrayBuffer } = await import('geotiff'); fs.mkdirSync(OUT, { recursive: true }); const tiles = []; let bytes = 0;
@@ -23,9 +27,11 @@ const b64 = a => Buffer.from(new Int16Array(a).buffer).toString('base64');
     for (let py = 0; py < h; py++) { const lat = bb[3] - (py + 0.5) * (bb[3] - bb[1]) / h, y = Math.floor((lat - la0) / D); if (y < 0 || y >= N) continue;
       for (let px = 0; px < w; px++) { const v = r[py * w + px]; if (!isFinite(v) || v < -500 || v > 9000) continue; const lon = bb[0] + (px + 0.5) * (bb[2] - bb[0]) / w, x = Math.floor((lon - lo0) / D); if (x < 0 || x >= N) continue;
         const k = y * N + x; sum[k] += v; cnt[k]++; if (v > mx[k]) mx[k] = v } }
+    /* Gipfel aus OpenStreetMap (natural=peak mit ele, ODbL): Copernicus zeigt spitze Gipfel bis ~120 m zu tief (Grossglockner 3675 statt 3798 m) – zx mindestens Gipfelhöhe */
+    let np = 0; for (const p of await peaks(la0, lo0)) { const y = Math.floor((p[0] - la0) / D), x = Math.floor((p[1] - lo0) / D); if (y < 0 || x < 0 || y >= N || x >= N) continue; const k = y * N + x; if (cnt[k] && p[2] > mx[k] && p[2] < mx[k] + 800) { mx[k] = p[2]; np++ } }
     const z = [], zx = []; for (let k = 0; k < N * N; k++) { z.push(cnt[k] ? Math.round(sum[k] / cnt[k]) : 0); zx.push(cnt[k] ? Math.ceil(mx[k]) : 0) }
     const tid = 'N' + la0 + 'E' + p3(lo0); fs.writeFileSync(path.join(OUT, tid + '.json'), JSON.stringify({ lat0: +(la0 + D / 2).toFixed(3), lon0: +(lo0 + D / 2).toFixed(3), dlat: D, dlon: D, ny: N, nx: N, z: b64(z), zx: b64(zx) }));
-    tiles.push(tid); console.log(tid + ': ' + w + '×' + h + ' Punkte, höchster Wert ' + Math.max(...zx) + ' m') }
+    tiles.push(tid); console.log(tid + ': ' + w + '×' + h + ' Punkte, ' + np + ' Gipfel aus OSM, höchster Wert ' + Math.max(...zx) + ' m'); await sleep(1500) }
   const old = nur.length && fs.existsSync(path.join(OUT, 'index.json')) ? JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')).tiles : [];
   fs.writeFileSync(path.join(OUT, 'index.json'), JSON.stringify({ stand: new Date().toISOString().slice(0, 10), src: SRC, d: D, tiles: [...new Set(old.concat(tiles))].sort() }, null, 0));
   console.log(tiles.length + ' Kacheln geschrieben, ' + Math.round(bytes / 1048576) + ' MB Copernicus geladen');
