@@ -13,7 +13,7 @@ let toc='',body='';
 const MINA_SHOW=/export const MINA_SHOW = true/.test(fs.readFileSync(path.join(R,'lib','plans.js'),'utf8'));
 for(const k of order){const st=(T[k]||[]).filter(x=>MINA_SHOW||!x.mina);if(!st.length)continue;const intro=st.find(x=>!x.s)||{x:''},steps=st.filter(x=>x!==intro);
   toc+='<a href="#'+k+'">'+NAME[k]+'</a>';
-  body+='<section class="mod" id="'+k+'"><h2>'+esc(NAME[k])+'</h2><p class="lead">'+esc(intro.x)+'</p>'+(IMG[k]||[]).map(([f,c])=>'<figure><a href="hilfe/'+f+'.jpg" target="_blank" rel="noopener" title="Bild gross öffnen"><img src="hilfe/'+f+'.jpg" alt="'+esc(c)+'" loading="lazy"></a><figcaption>'+esc(c)+' · antippen für gross</figcaption></figure>').join('')+
+  body+='<section class="mod" id="'+k+'"><h2>'+esc(NAME[k])+'</h2><p class="lead">'+esc(intro.x)+'</p>'+(IMG[k]||[]).map(([f,c])=>'<figure><a href="hilfe/'+f+'.jpg" target="_blank" rel="noopener" title="Bild gross öffnen"><img src="hilfe/'+f+'.jpg" alt="'+esc(c)+'" loading="lazy"></a><figcaption>'+esc(c)+'<span> · antippen für gross</span></figcaption></figure>').join('')+
     '<ol class="steps">'+steps.map(x=>'<li><b>'+esc(x.t.replace(/^\d+ · /,''))+'</b><span>'+esc(x.x)+'</span></li>').join('')+'</ol>'+
     (k==='app'?'':'<a class="btn" href="/#'+(k==='start'?'region':k)+'&tour='+k+'">'+(k==='start'?'Erste Fahrt in der App starten':'Tutorial in der App starten')+'</a>')+'</section>'}
 const extra=`<section class="mod" id="beobachten"><h2>Fahrt beobachten und Meine Fahrten</h2><p class="lead">Eine gerechnete Fahrt (Alpenüberquerung, Weitfahrt, Eco Flight, Gasballon) kannst du beobachten lassen. Sie wird alle 12 Stunden mit dem neusten Wetter neu gerechnet.</p><ol class="steps"><li><b>Fahrt wählen</b><span>In der Liste eine Fahrt antippen, im Detail «Fahrt beobachten».</span></li><li><b>E-Mail bei Änderung</b><span>Ändert sich Wesentliches (fahrbar, Strecke, Landung, Wetter), kommt eine E-Mail mit Link zum Vergleich alt/neu auf der Karte.</span></li><li><b>Meine Fahrten</b><span>Im Benutzer-Menü: alle beobachteten Fahrten, Archiv, neu rechnen, Überwachung ausschalten.</span></li></ol></section>
@@ -57,6 +57,6 @@ figure{margin:10px 0 14px}figure img{width:100%;height:auto;border-radius:10px;b
 <main class="wide"><h1>Anleitung</h1><p class="lead">Jedes Modul kurz erklärt – mit Bild und Schritten. In der App startest du dieselbe Tour direkt am echten Bildschirm über das «?» oben in jedem Reiter oder über «Tutorial» im Benutzer-Menü.</p>
 <nav class="toc">${toc}<a href="#beobachten">Fahrt beobachten</a><a href="#cockpit">Cockpit</a><a href="#verfolgen">Ablauf Live-Fahrt</a><a href="#profil">Profil</a><a href="#symbole">Symbole</a></nav>
 ${body}${extra}
-<p class="note">Planungshilfe – die Entscheidung über die Fahrt liegt beim Piloten. Diese Seite wird aus den Texten des Tutorials erzeugt (tools/hilfe.js).</p></main></body></html>
+<p class="note">Planungshilfe – die Entscheidung über die Fahrt liegt beim Piloten. Diese Seite wird aus den Texten des Tutorials erzeugt (tools/hilfe.js).</p></main><script src="i18n.js"></script></body></html>
 `;
 fs.writeFileSync(path.join(R,'hilfe.html'),html);console.log('hilfe.html geschrieben, '+order.length+' Module');
