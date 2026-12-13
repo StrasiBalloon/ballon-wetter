@@ -214,7 +214,13 @@ async function proxyOK(){
 }
 /* Abrufbegrenzung (eigene Seite): jede Nutzeraktion (berechnen, Region laden) bekommt eine Kennung. Der Server zählt je Nutzer
    die Aktionen, die wirklich neue Daten holen müssen (nicht aus dem gemeinsamen Speicher): 5 in 10 min, danach Pause oder Spende. */
-function newAct(n){ST.act=n+'-'+Date.now()}
+function newAct(n){ST.act=n+'-'+Date.now();try{if(window.BWNET&&BWNET.mark)BWNET.mark()}catch(e){}wxBox()}
+/* Notfall-Hinweis: lieferte der Zwischenserver für diese Rechnung ältere Wetterdaten (Quelle nicht erreichbar oder Abrufgrenze), steht das deutlich unter der Statuszeile.
+   Über der Obergrenze (Prognose 6 h, METAR/Stationen 60 min) liefert der Server gar nichts mehr – die Rechnung zeigt dann «Daten fehlen» bzw. den Fehler. */
+const wxAgo=t=>{const m=Math.max(0,Math.round((Date.now()-t)/60000));return m<90?m+' min':(m/60).toFixed(1)+' h'};
+function wxBox(){let el=$('#wxstale');const s=window.BWNET&&BWNET.wx&&BWNET.wx().stale;if(!s){if(el){el.hidden=true;el.innerHTML=''}return}
+  if(!el){const h=$('#stat');if(!h||!h.parentNode)return;el=document.createElement('div');el.id='wxstale';h.parentNode.insertBefore(el,h.nextSibling)}
+  const T=window.BWT||(x=>x);el.hidden=false;el.innerHTML='<div class="box l1"><b>'+T('Wetterdaten von')+' '+fHM(s.t)+' ('+wxAgo(s.t)+' '+T('alt')+') – '+T(s.why==='limit'?'Abrufgrenze erreicht':'Quelle nicht erreichbar')+'.</b> '+T('Die Rechnung nutzt ältere Daten – bitte später neu rechnen.')+'</div>'}
 const PAYPAL='david@strasmann.eu';
 const ppUrl=(amt)=>'https://www.paypal.com/donate/?'+new URLSearchParams(Object.assign({business:PAYPAL,currency_code:'CHF',item_name:'Ballon-Wetter-Tool (privat finanziert) – Spende'+(ST.proxy&&ST.proxy.user?' von '+ST.proxy.user:''),no_recurring:'0'},amt?{amount:String(amt)}:{})).toString();
 /* Spendenknopf in der Kopfzeile: die App ist komplett privat finanziert */
@@ -247,7 +253,7 @@ async function scrapeOutside(url,maxAge){
       if(swr){ST.proxyErr='Zwischenserver nicht erreichbar ('+swr+')'}
       else if(r.status===429&&/"code":"limit"/.test(t)){let j={};try{j=JSON.parse(t)}catch(_){}ST.limit={until:Date.now()+(+j.wait||600)*1000,max:j.max||10};limitBox();lim={code:'limit',message:j.reason||'Abrufgrenze erreicht',wait:j.wait}}
       else{const rl=r.headers.get('x-bw-rl');if(rl)ST.rl=rl;
-      ST.proxyCalls=(ST.proxyCalls||0)+1;{const hit=r.headers.get('x-bw-cache')==='HIT';if(hit)ST.proxyHits=(ST.proxyHits||0)+1;if(r.ok)useAdd(url,hit)}
+      ST.proxyCalls=(ST.proxyCalls||0)+1;{const hit=r.headers.get('x-bw-cache')==='HIT';if(hit)ST.proxyHits=(ST.proxyHits||0)+1;if(r.ok)useAdd(url,hit)}if(r.headers.get('x-bw-stale'))setTimeout(wxBox,0);
       if(r.ok||(/^\s*[{[]/.test(t)&&!/limit exceeded/i.test(t)&&r.status!==502))return{rawHtml:t};
       ST.proxyErr='Zwischenserver: HTTP '+r.status+' '+t.slice(0,80)}}
     catch(e){if(e&&e.code==='login'){relogin();throw e}ST.proxyErr='Zwischenserver nicht erreichbar ('+String(e&&e.message||e).slice(0,60)+')'}
@@ -958,7 +964,11 @@ function renderTraj0(){
 }
 /* Laufzeit des Modells für den Schichten-Baustein: Statusdatei von Open-Meteo (wie «Datenstatus»), einmal je Modell und Sitzung */
 const RUNS={},RUNID={icon_global:'dwd_icon',icon_d2:'dwd_icon_d2',icon_eu:'dwd_icon_eu',ecmwf_ifs025:'ecmwf_ifs025',gfs_seamless:'ncep_gfs013'};
-function runTxt(id){const k=RUNID[id];if(!k)return null;if(RUNS[k]===undefined){RUNS[k]=null;dsGet(k).then(j=>{if(j){const d=new Date(j.last_run_initialisation_time*1000);RUNS[k]=String(d.getUTCDate()).padStart(2,'0')+'.'+String(d.getUTCMonth()+1).padStart(2,'0')+'. '+String(d.getUTCHours()).padStart(2,'0')+'Z';try{renderTraj()}catch(e){}}})}return RUNS[k]}
+/* Lauf und Alter der verwendeten Daten: «abgerufen vor x min». Wurden die Daten abgerufen, bevor der gemeldete Lauf verfügbar war, steckt ein älterer Lauf drin –
+   dann «älter als Lauf …», damit der angezeigte Lauf nie neuer wirkt als die tatsächlich verwendeten Daten. */
+function runTxt(id){const k=RUNID[id];if(!k)return null;if(RUNS[k]===undefined){RUNS[k]=null;dsGet(k).then(j=>{if(j){const d=new Date(j.last_run_initialisation_time*1000);RUNS[k]={s:String(d.getUTCDate()).padStart(2,'0')+'.'+String(d.getUTCMonth()+1).padStart(2,'0')+'. '+String(d.getUTCHours()).padStart(2,'0')+'Z',av:(j.last_run_availability_time||0)*1000};try{renderTraj()}catch(e){}}})}
+  const R=RUNS[k];if(!R)return null;const T=window.BWT||(x=>x),w=window.BWNET&&BWNET.wx?BWNET.wx():{},t=w.t||0;
+  return (t&&R.av&&t<R.av?T('älter als')+' '+R.s:R.s)+(t?' · '+T('abgerufen vor')+' '+wxAgo(t):'')}
 /* Wind & Wolken nach Höhe (Zeit horizontal, Höhe vertikal, hoch oben) */
 /* Tabelle „Wind & Wolken nach Höhe“ – mit automatischem Mittelwind: je Spalte wird die dickste Schicht gesucht, in der der Wind
    gleichmässig weht (Richtung höchstens ±20° vom Schichtmittel, mind. 5 km/h, mind. 500 m dick). Nur dort ist ein Mittelwind
@@ -1115,7 +1125,7 @@ async function dataStatus(){let ov=$('#dstat');if(!ov){ov=document.createElement
       (j.temporal_resolution_seconds?'<div class="dsr"><span>Zeitschritt</span><b>'+(j.temporal_resolution_seconds/3600)+' h</b></div>':'')+'</div>'});
   const mbm=(()=>{for(const k in ST.fields){const m=ST.fields[k]&&ST.fields[k].m&&ST.fields[k].m.mb;if(m)return m}return null})();
   h+='<div class="dsc"><div class="dsh"><span class="dotg" style="background:'+(mbm&&!mbm.err?'#18864b':'#aab4c0')+'"></span><b>meteoblue</b><small>NEMS4 · fünftes Modell</small></div><div class="dsr"><span>Stand</span><b>'+(mbm&&!mbm.err?(mbm.run?'Modelllauf '+esc(String(mbm.run)):'geladen'):mbm&&mbm.err?esc(mbm.err):'in dieser Sitzung noch nicht geladen')+'</b></div><div class="note">meteoblue veröffentlicht keinen Laufstatus; angezeigt wird, was die App zuletzt erhalten hat.</div></div>';
-  h+='</div><div class="note" style="margin-top:8px">Der gemeinsame Speicher hält Wetterdaten bis zu 1 Stunde; ein neuer Modelllauf ist darum spätestens eine Stunde nach «verfügbar» in den Rechnungen. Quelle: Open-Meteo.</div></div>'+
+  h+='</div><div class="note" style="margin-top:8px">Prognosen gelten im gemeinsamen Speicher 45 Minuten; bis 90 Minuten alte werden noch ausgeliefert, während neu geladen wird. Ein neuer Modelllauf ist darum spätestens 90 Minuten nach «verfügbar» in den Rechnungen. Ist die Quelle gestört, kommen höchstens 6 Stunden alte Daten – dann mit Hinweis. Quelle: Open-Meteo.</div></div>'+
     '<style>.dsl{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;margin-top:8px}.dsc{padding:10px 12px;border-radius:12px;background:rgba(127,142,163,.10)}.dsh{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}.dsh b{font-size:16px}.dsh small{opacity:.7}.dsr{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:3px 0}.dsr span{opacity:.7}.dsr b{text-align:right}.dsb{height:6px;border-radius:9px;background:rgba(127,142,163,.25);overflow:hidden;margin:4px 0}.dsb i{display:block;height:100%}.dotg{display:inline-block;width:12px;height:12px;border-radius:50%;background:#aab4c0}</style>';
   if($('#dstat')){ov.innerHTML=h;bind()}}
 document.addEventListener('click',e=>{const a=e.target&&e.target.closest&&e.target.closest('#ds-open');if(a){e.preventDefault();dataStatus()}});

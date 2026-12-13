@@ -247,7 +247,13 @@ function start(url){const c=classify(url);if(!c)return 0;const id=++seq;RUN.set(
 function end(id,ok){if(!id)return;const r=RUN.get(id);if(!r)return;RUN.delete(id);done++;if(!ok)bad++;
   const d=new Date();LOG.push(String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+' '+(ok?'':'✗ ')+r.k+(r.n>1?' ('+r.n+' P.)':'')+' – '+((Date.now()-r.t)/1000).toFixed(1)+' s');
   if(LOG.length>60)LOG.shift();sched()}
-async function track(url,fn){const id=start(url);try{const r=await fn();end(id,!(r&&r.ok===false));return r}catch(e){end(id,false);throw e}}
+/* Alter der Wetterdaten (eine zentrale Stelle): der Zwischenserver meldet je Antwort die Abrufzeit beim Anbieter (x-bw-t) und, falls er einen älteren
+   Eintrag liefert, den Grund (x-bw-stale: swr = wird gerade erneuert, down = Quelle nicht erreichbar, limit = Abrufgrenze). Gesammelt je Aktion
+   (mark() beim Start einer Rechnung): ältester Abruf und ältester Notfall-Eintrag → wx(). */
+let WX={t:0,stale:null};
+function wxNote(url,r){try{if(!r||!r.headers||unwrap(url)===String(url))return;const t=+r.headers.get('x-bw-t'),why=r.headers.get('x-bw-stale');if(!(t>0))return;
+  if(!WX.t||t<WX.t)WX.t=t;if(why&&why!=='swr'&&(!WX.stale||t<WX.stale.t))WX.stale={t,why}}catch(e){}}
+async function track(url,fn){const id=start(url);try{const r=await fn();end(id,!(r&&r.ok===false));wxNote(url,r);return r}catch(e){end(id,false);throw e}}
 /* fetch() der Seite: Zwischenserver (/api/get?url=…), direkte Abrufe, eigene Daten-Dateien, Firecrawl-API */
 const F0=typeof window!=='undefined'&&window.fetch;
 if(F0&&!F0._net){const wrapped=function(input,init){let url=typeof input==='string'?input:(input&&input.url)||'';
@@ -257,5 +263,5 @@ if(F0&&!F0._net){const wrapped=function(input,init){let url=typeof input==='stri
 /* Connector im Claude-Artefakt */
 function mcp(m){if(!m||m._net||typeof m.callTool!=='function')return m;const ct=m.callTool.bind(m);
   m.callTool=(srv,tool,a)=>{const url=a&&(a.url||(a.urls&&a.urls[0]));return url?track(url,()=>ct(srv,tool,a)):ct(srv,tool,a)};m._net=1;return m}
-window.BWNET={flight,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice()};
+window.BWNET={flight,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
 })();
