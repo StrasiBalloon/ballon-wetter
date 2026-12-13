@@ -149,7 +149,7 @@ function initSites(me){let fl=false;if(SET.fleetTpl==null){const pre0=window.__b
   SET.sites=(had||(me&&(me.team||me.admin)))?SITE_TPL().concat(legacySites()):[];saveSet();return true}
 initSites(null);
 /* sobald das Konto bekannt ist: neues Gerät → Vorlage (Team/Admin) oder leer; danach Region neu */
-(function waitMe(n){const K=window.BWK,me=K&&K.me&&K.me();if(me&&me.login){if(initSites(me)&&ST){ST.surf=null;try{loadRegion()}catch(e){}}setTimeout(()=>setupOffer(me),2500);setTimeout(legacyHint,3000);return}if((n||0)<60)setTimeout(()=>waitMe((n||0)+1),250)})();
+(function waitMe(n){const K=window.BWK,me=K&&K.me&&K.me();if(me&&me.login){if(initSites(me)&&ST){ST.surf=null;try{loadRegion()}catch(e){}/* A-01: Flotte steht erst jetzt fest – Ballonauswahl in Alpen, Weit, Eco neu zeichnen */try{window.BWSTEP&&window.BWSTEP.rerender()}catch(e){}}setTimeout(()=>setupOffer(me),2500);setTimeout(legacyHint,3000);return}if((n||0)<60)setTimeout(()=>waitMe((n||0)+1),250)})();
 /* Einrichtung anbieten: neues Konto (noch kein Startplatz, kein Ballon) → kurzer Dialog, höchstens einmal am Tag; bestehendes Konto → einmal ein Hinweis. Nie Zwang. */
 window.IB=h=>'<details class="ib"><summary aria-label="Info" title="Info">i</summary><div class="note">'+h+'</div></details>';
 /* Hinweis beim Öffnen, solange ein Ballon noch die alte Höchstmasse der Teamvorlage trägt (bis «übernehmen» im Reiter Tragkraft) */

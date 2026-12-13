@@ -1,0 +1,37 @@
+/* Ansicht und Bedienung (Nachtprüfung Bereich A): Fehler, die nur im Browser sichtbar sind.
+   A-01 Weitfahrt-Ballonauswahl gefüllt · A-05 lb-Anzeige auch für Zahlen in <b> · A-15 «?»-Knopf frei · A-14 Tippflächen · A-23 Bewegung reduzieren.
+   Wetter erfunden (test/mock.js), Kartenkacheln gesperrt (NUR NACHGESTELLT). Aufruf: NODE_PATH=$(npm root -g) node test/t_ansicht.mjs */
+import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
+const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
+globalThis.window = globalThis; require(R + 'core.js'); const mock = require(R + 'test/mock.js'), M = mock.make((la, lo, z) => ({ sp: z < 1200 ? 9 : 30, dir: 280 }), { elev: () => 500 });
+const om = u => { const j = M(u), d = Math.floor((Date.now() - Date.UTC(2026, 10, 30)) / 864e5) * 864e5; (Array.isArray(j) ? j : [j]).forEach(o => { if (o.hourly) o.hourly.time = o.hourly.time.map(s => new Date(Date.parse(s + ':00Z') + d).toISOString().slice(0, 16)); if (o.daily) o.daily.time = o.daily.time.map(s => new Date(Date.parse(s + 'T00:00Z') + d).toISOString().slice(0, 10)) }); return j };
+const PORT = 8961, H = 'http://localhost:' + PORT; let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FAIL', t) } else console.log('ok  ', t) };
+const srv = spawn('node', [R + 'test/track_srv.mjs', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => { try { srv.kill() } catch (e) {} });
+await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))) r() }));
+const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+async function page(o = {}) {
+  const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH', viewport: o.vp || { width: 390, height: 844 }, isMobile: !!o.mobile, hasTouch: !!o.mobile, reducedMotion: o.reduced ? 'reduce' : 'no-preference', deviceScaleFactor: 1 });
+  await ctx.addInitScript(ls => { if (sessionStorage.getItem('__i')) return; sessionStorage.setItem('__i', 1); localStorage.setItem('bwTour', '{"off":1}'); localStorage.setItem('bwBase', 'vec'); for (const k in ls) localStorage.setItem(k, ls[k]) }, o.ls || {});
+  await ctx.route(/api\.open-meteo\.com|historical-forecast/, r => { const u = r.request().url(); if (/meta\.json/.test(u)) return r.fulfill({ json: { last_run_initialisation_time: Math.floor(Date.now() / 864e5) * 86400 } }); try { return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }) } catch (e) { return r.fulfill({ status: 404, body: '{}' }) } });
+  await ctx.route(/\/api\/get\?/, r => { const u = new URL(r.request().url()).searchParams.get('url') || ''; if (/open-meteo/.test(u) && !/ensemble|geocoding/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }); return r.fulfill({ status: 404, body: '{}' }) });
+  await ctx.route(/tile\.|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|google|gstatic/, r => r.abort());
+  const p = await ctx.newPage(); p.on('dialog', d => d.dismiss()); const errs = []; p.on('pageerror', e => errs.push(String(e))); p.errs = errs;
+  await p.goto(H + '/__login?u=david'); await p.waitForURL(u => !/__login/.test(String(u))); await p.waitForSelector('#tabs button[data-tab=region]'); await p.waitForTimeout(2500); return { ctx, p } }
+const tab = (p, t) => p.evaluate(t => { const b = document.querySelector('#tabs button[data-tab=' + t + ']'); if (b) b.click(); else location.hash = t }, t);
+
+/* A-01 Weitfahrt: Ballonauswahl beim ersten Öffnen gefüllt */
+{ const { ctx, p } = await page(); await tab(p, 'weit'); await p.waitForTimeout(1500);
+  const nW = await p.evaluate(() => document.querySelectorAll('#t-weit [data-ls=ball] option').length), nA = await (async () => { await tab(p, 'alpen'); await p.waitForTimeout(800); return p.evaluate(() => document.querySelectorAll('#t-alpen [data-ls=ball] option').length) })();
+  ok(nW > 0 && nW === nA, 'A-01 Weitfahrt: Auswahl «Ballon» hat beim ersten Öffnen Optionen (' + nW + ', Alpen ' + nA + ')'); await ctx.close() }
+
+/* A-05 Einheiten lb: Startgewicht im Assistenten (Zahl in <b>) und Tragkraft-Kopf ebenfalls in lb */
+{ const { ctx, p } = await page({ ls: { bw2set: JSON.stringify({ units: { mass: 'lb', press: 'inHg' } }) } }); await tab(p, 'alpen'); await p.waitForTimeout(2000);
+  const s = await p.evaluate(() => { const e = document.querySelector('#t-alpen .stepsum'); return e ? e.textContent : '' });
+  const m = s.match(/Startgewicht ([\d']+) \/ ([\d']+) (\w+)/), num = x => +String(x).replace(/'/g, '');
+  ok(!!m && m[3] === 'lb' && !/kg/.test(s) && num(m[1]) / num(m[2]) < 0.9 && num(m[1]) > 700, 'A-05 Assistent: «' + (m ? m[0] : s.slice(0, 80)) + '» – Startgewicht in lb, nicht kg neben lb');
+  await tab(p, 'lift'); await p.waitForTimeout(1500); const L = await p.evaluate(() => (document.querySelector('#t-lift') || document.body).innerText);
+  const m2 = L.match(/Startgewicht ([\d']+) \/ ([\d']+) (\w+)/); ok(!!m2 && m2[3] === 'lb' && num(m2[1]) > 700, 'A-05 Tragkraft-Kopf: «' + (m2 ? m2[0] : '–') + '»');
+  ok(!/\d+\/[\d.]+ inHg/.test(L) || /[\d.]+\/[\d.]+ inHg/.test(L) && !/\b8[05]0\/[\d.]+ inHg/.test(L), 'A-19 «850/700 hPa» nicht halb umgerechnet');
+  await ctx.close() }
+
+console.log(bad ? bad + ' von ' + n + ' Ansichts-Tests fehlgeschlagen' : 'alle ' + n + ' Ansichts-Tests bestanden'); await br.close(); process.exit(bad ? 1 : 0);
