@@ -140,8 +140,8 @@ function segTerrOk(n,a,lat,lon,clr,terr){const lo=Math.min(a,n.alt),ub=B.envBoun
 function airWhy(T,h,clr){return'In der Luft: kein Weg mit Gelände-Hülle + Abstand ab der aktuellen Höhe '+Math.round(h)+' m'+(T!=null?' (Hülle hier '+Math.round(T)+' m + '+clr+' m)':'')+' – die Geländeprüfung gilt ab dem ersten Schritt; höher steigen oder Grenzen prüfen'}
 /* ---------- Heissluft-Weitfahrt: Strahlsuche über Fahrhöhe (Entscheid alle 30 min), Landung bei Tag an Land ---------- */
 /* G2-01: zweiter Lauf mit Startphasen-Erleichterung (Klassen b/c), Ergebnis dann «nicht beurteilbar» (nb, ok=false) – siehe B.simulate */
-function longSim(F,lat0,lon0,elev0,t0,o){const r=longSim0(F,lat0,lon0,elev0,t0,o,false);if(r.ok||!r.SP||!r.SP.fail||!B.nbMark)return r;const q=longSim0(F,lat0,lon0,elev0,t0,o,true);
-  if(!q.ok)return B.relaxNo(r,q);return q.nbx?B.nbMark(q,r,q.SP):(delete q.nbx,q)}
+function longSim(F,lat0,lon0,elev0,t0,o){const r=longSim0(F,lat0,lon0,elev0,t0,o,false);if(r.ok&&B.spFinish&&r.SP)return B.spFinish(r,r,r.SP);if(r.ok||!r.SP||!r.SP.fail||!B.nbMark){delete r._best;return r}const q=longSim0(F,lat0,lon0,elev0,t0,o,true);
+  if(!q.ok){delete q._best;return B.relaxNo(r,q)}return B.spFinish(q,r,q.SP)}
 function longSim0(F,lat0,lon0,elev0,t0,o,relax){
   const dt=600,K=o.K||90,tEnd=Math.min(t0+o.maxH*3600000,o.tLand,F.tv1+1800000),alts=[];for(let a=600;a<=o.maxAlt;a+=300)alts.push(a);
   /* E4: ohne Gelände keine Annahme (früher 1300 m) – der Punkt gilt als nicht fahrbar, Meldung «Geländedaten fehlen» */
@@ -184,7 +184,7 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});path.reverse();
   const at=h=>{let q=null;for(const p of path)if(p.t-t0<=h*3600000)q=p;return q?B.dist(lat0,lon0,q.lat,q.lon):0};
   if(best.cr){/* G2-02: nur grobes Gelände im Gebirge – nicht beurteilbar */const q={ok:false,t0,path,end:path[path.length-1],dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),nb:{cls:'g',d:best.cr.d,T:NaN,M:NaN,al:NaN,h:NaN,rate:NaN,climb:SPw?SPw.climb:3}};q.why=B.nbText(q.nb);return q}
-  return{ok:true,t0,path,end:path[path.length-1],fuelLeft:best.fuel,mtn:best.v<best.d,dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),SP:SPw,nbx:B.nbWorst?B.nbWorst(best):null};
+  return{ok:true,t0,path,end:path[path.length-1],fuelLeft:best.fuel,mtn:best.v<best.d,dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),SP:SPw,nbx:B.nbWorst?B.nbWorst(best):null,_best:best};
 }
 
 /* Vorausschau-Felder je Startort: Gasballon (Landung an Land, Sonne höher als −6°: von der bürgerlichen Morgen- bis zur bürgerlichen Abenddämmerung) und Heissluft-Weitfahrt (Landung an Land vor Sonnenuntergang) */

@@ -197,7 +197,7 @@ const altTxt=r=>r.alt?'Alternative höher: mit max. '+r.alt.ceil+' m statt '+(r.
 function judge(r){
   r.wx=null;r.lv=2;r.notes=[];
   if(!r.ok){r.notes.push(r.why);if(r.alt)r.notes.push(altTxt(r));return}
-  let lv=0;const up=(l,t)=>{lv=Math.max(lv,l);r.notes.push(t)};
+  let lv=0;const up=(l,t)=>{lv=Math.max(lv,l);r.notes.push(t)};if(r.spWarn)up(1,B.spWarnTxt(r.spWarn));
   let b=null,bd=1e9;for(const p of A.land||[]){const d=B.dist(r.end.lat,r.end.lon,p.lat,p.lon);if(d<bd){bd=d;b=p}}
   if(b&&bd<25){const wx=r.wx=B.landingWx(b.P,r.end.t,P.fogBase);if(wx){r.wx.km=bd;
       if(wx.fog.lv)up(wx.fog.lv,'Landeort: '+wx.fog.txt);

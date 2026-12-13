@@ -88,7 +88,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
       const j=jobs[i],dk=new Date(j.tLand).toISOString().slice(0,10);if(!POT[dk]){const t0d=Math.min(...jobs.filter(q=>new Date(q.tLand).toISOString().slice(0,10)===dk).map(q=>q.t));POT[dk]=FAR.hotPot(F,S0.lat,S0.lon,t0d,Math.min(j.tLand+20*60000,t0d+W.hotMaxH(P.maxH)*36e5+36e5),{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf})}
       const r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[dk],fuel:fuelOpt(F)});lockAlp(r);r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
-      if(r.ok){const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
+      if(r.ok){const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};if(r.spWarn)up(1,B.spWarnTxt(r.spWarn));
         if(r.dist<P.target*0.8)up(2,'nur '+Math.round(r.dist)+' km');else if(r.dist<P.target)up(1,'nur '+Math.round(r.dist)+' km (Ziel '+P.target+')');
         if(r.dur<P.minH*3600000&&r.dist<P.target)up(1,'kürzer als '+P.minH+' h');
         if(r.sv&&r.sv.lv)up(r.sv.lv,'Start '+S0.n+': '+r.sv.why.join(', '));if(!r.sv)up(1,'Startwetter unbekannt');
@@ -215,7 +215,7 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
 }
 function judgeNight(r,S){
   const P=SET.far,nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
-  if(!r.ok){r.lv=2;r.notes=[r.why];return}
+  if(!r.ok){r.lv=2;r.notes=[r.why];return}if(r.spWarn)up(1,B.spWarnTxt(r.spWarn));
   const tE=r.end.t;let wl=0;const why=[];
   for(let t=r.t0;t<=tE;t+=3600000){const e=startEval(S,t);if(!e){wl=Math.max(wl,1);continue}if(e.lv){wl=Math.max(wl,e.lv);e.why.forEach(x=>{if(!why.includes(x))why.push(x)})}}
   if(!S)up(1,'Startwetter unbekannt');else if(wl)up(wl,'Bodenwetter am Startplatz: '+why.join(', '));
@@ -267,7 +267,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
 }
 function judgeRegion(r,m){
   const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
-  if(!r.ok){r.lv=2;r.notes=[r.why+' (innerhalb '+RNAME[m]+')'];return}
+  if(!r.ok){r.lv=2;r.notes=[r.why+' (innerhalb '+RNAME[m]+')'];return}if(r.spWarn)up(1,B.spWarnTxt(r.spWarn));
   const e=r.S?B.evalHour(r.S,r.t0,SET.th):null;r.sv=e;
   if(e&&e.lv)up(e.lv,'Start: '+e.why.join(', '));if(!e)up(1,'Startwetter nicht geprüft');
   if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
@@ -353,7 +353,7 @@ let T10=0;
 /* G2-01/03: Fahrten, deren Startphase mit den vorhandenen (groben) Geländedaten nicht beurteilbar ist (Klassen b/c, r.nb) – eigener zugeklappter Block unter allen
    zulässigen Fahrten, nicht antippbar, nie vorausgewählt, grau statt grün. Zahlen: Gelände-Hülle, Bahnhöhe, Abstand, nötiges gegenüber eingestelltem Steigen. */
 function nbBlock(all){const L=(all||[]).filter(r=>r&&r.nb).sort((a,b)=>a.t0-b.t0);if(!L.length)return'';
-  const td=x=>'<td>'+x+'</td>',row=r=>{const f=r.nb,km=r.dist!=null?r.dist:r.dflown;return'<tr>'+td(r.site&&r.site.n?esc(r.site.n)+'<br>':'')+td(fDH(r.t0))+(f.cls==='g'?td('Gelände nur grob bekannt (Raster 0,25°)')+td('–')+td('–')+td('–')+td('–')+td('ab '+f.d.toFixed(0)+' km')+td('–'):td(f.cls==='b'?'unter der Gelände-Hülle':'Abstand nicht nachweisbar')+td(Math.round(f.T)+' m')+td(Math.round(f.M)+' m')+td(Math.round(f.al)+' m')+
+  const td=x=>'<td>'+x+'</td>',row=r=>{const f=r.nb,km=r.dist!=null?r.dist:r.dflown;return'<tr>'+td(r.site&&r.site.n?esc(r.site.n)+'<br>':'')+td(fDH(r.t0))+(f.cls==='g'?td('Gelände nur grob bekannt (Raster 0,25°)')+td('–')+td('–')+td('–')+td('–')+td('ab '+f.d.toFixed(0)+' km')+td('–'):td(f.cls==='b'?'unter der Gelände-Hülle':'Abstand nicht nachweisbar (Modellgelände)')+td(Math.round(f.T)+' m')+td(Math.round(f.M)+' m')+td(Math.round(f.al)+' m')+
     td(Math.round(f.al-f.T)+' m / '+Math.round(f.h-f.T)+' m')+td(f.d.toFixed(1)+' km')+td(Math.max(0,f.rate).toFixed(1)+' / '+f.climb.toFixed(1)+' m/s'))+td(km!=null&&isFinite(km)?Math.round(km)+' km':'–')+'</tr>'};
   return'<details class="card nbblk" style="border-left:4px solid #8a8a8a"><summary><b>'+(L.every(r=>r.nb.cls==='g')?'Mit den vorhandenen Geländedaten nicht beurteilbar':'Startphase mit den vorhandenen Geländedaten nicht beurteilbar')+' ('+L.length+')</b></summary>'+
     '<div class="note">Nicht zulässig und nicht geprüft: Das eingebaute Gelände ist grob (geglättetes Modellgelände, Hülle aus ±2 km). Diese Fahrten liegen in den ersten 30 min über dem Modellgelände, aber unter der Gelände-Hülle oder ohne den verlangten Abstand. Ob die Bahn frei ist, muss der Pilot selbst mit Karte und Gelände beurteilen.</div>'+

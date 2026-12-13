@@ -712,7 +712,10 @@ function startPhase(S,n,a,lat,lon,dt,mode){
   S.cur=null;
   const fail=(cls,h,f,T,M,al)=>{const q=pt(f),d=dL(q[0],q[1]),tt=Math.max(1,tAt(f)),e={cls,h,d,rate:(h-S.alt0)/tt,T:T==null?h:T,M:M==null?h:M,al,lim:up&&al<a-1,min:tt/60};S.cnt[cls]++;
     const bt=x=>!x||(e.lim&&!x.lim)||(e.lim===x.lim&&(e.lim?e.rate<x.rate:e.rate>x.rate));if(bt(S.fail))S.fail=e;if(cls==='a'&&bt(S.failA))S.failA=e;
-    if(S.relax&&cls!=='a'){if(!S.cur||h-al>S.cur.h-S.cur.al)S.cur=e;return true}return false};
+    /* Entscheid David 13.12.: Klasse c (über der Hülle, Abstand zu klein) ist gelb zulässig; Klasse b nur im zweiten Lauf (nicht beurteilbar) */
+    /* gelb zulässig nur, wo die Hülle aus feinem Gelände mit echten Höchstwerten stammt (dem_alpen, zx): über dem Modellgelände (dem.json) liegt der Hohgant 102 m über der Hülle */
+    if(cls==='c'&&!zxAt(q[0],q[1])){cls=e.cls='c0'}
+    if(cls==='c'||(S.relax&&(cls==='b'||cls==='c0'))){if(!S.cur||h-al>S.cur.h-S.cur.al)S.cur=e;return true}return false};
   /* nahe am Start: Bodenfreiheit gegenüber dem Modellgelände (relativ zum Modellgelände am Start), alle halbe Rasterweite */
   const dn=dL(n.lat,n.lon),de=dL(lat,lon),near=Math.min(dn,de)>START_R0+dist(n.lat,n.lon,lat,lon)?[]:segSamples(n.lat,n.lon,lat,lon).concat([[n.lat,n.lon,0],[lat,lon,1]]);
   for(const q of near){if(dL(q[0],q[1])>START_R0)continue;const g=elev(q[0],q[1],false);if(g==null)return noDem(S,q);if(altAt(q[2])-S.elev<g-S.gS)return fail('a',S.elev+g-S.gS,q[2],null,null,altAt(q[2]))}
@@ -743,7 +746,12 @@ function nbText(f){if(f.cls==='g')return'Gelände nur grob bekannt (Punktraster 
   'Bahn '+Math.round(f.al)+' m über der Gelände-Hülle '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Abstand '+Math.round(f.al-f.T)+' m statt verlangt '+Math.round(f.h-f.T)+' m nicht nachweisbar')}
 /* Ergebnis des zweiten Laufs (S.relax) als «nicht beurteilbar» kennzeichnen: nie ok, nie vorausgewählt; nb = knappste Stelle des Wegs (Klasse, Hülle, Bahn, Abstand, nötiges Steigen) */
 function nbMark(q,r,S){q.ok=false;q.nb=Object.assign({},q.nbx,{climb:S.climb});delete q.nbx;q.why=nbText(q.nb)+' – nötig '+Math.max(0,q.nb.rate).toFixed(1)+' m/s Steigen, eingestellt '+S.climb.toFixed(1)+' m/s';q.whyStrict=r.why;return q}
-function nbWorst(c){let w=null;for(let n=c;n;n=n.par)if(n.sx&&(!w||n.sx.h-n.sx.al>w.h-w.al))w=n.sx;return w}
+function nbWorst(c,cls){let w=null;for(let n=c;n;n=n.par)if(n.sx&&(!cls||n.sx.cls===cls)&&(!w||n.sx.h-n.sx.al>w.h-w.al))w=n.sx;return w}
+/* Punkt in feinem Gelände mit echten Höchstwerten (Alpen-Raster dem_alpen, geladen)? */
+function zxAt(lat,lon){for(const g of DEM.grids){const y=Math.round((lat-g.lat0)/g.dlat),x=Math.round((lon-g.lon0)/g.dlon);if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900)continue;return!!g.zx}return false}
+/* Ergebnis eines Laufs abschliessen: Weg mit Klasse b → «nicht beurteilbar» (nb); nur Klasse c → zulässig, aber spWarn (Ampel höchstens gelb) */
+function spFinish(q,r,S){const b=q.nbx&&(nbWorst(q._best,'b')||nbWorst(q._best,'c0')),c=q._best&&nbWorst(q._best,'c');delete q._best;delete q.nbx;if(b){q.nbx=b;return nbMark(q,r,S)}if(c)q.spWarn=Object.assign({},c,{climb:S.climb});return q}
+function spWarnTxt(w){return'Startphase: Abstand zum Gelände '+Math.round(w.al-w.T)+' m statt '+Math.round(w.h-w.T)+' m – nötiges Steigen '+Math.max(0,w.rate).toFixed(1)+' m/s (eingestellt '+w.climb.toFixed(1)+' m/s)'}
 /* R-05/G-R-03: ab der Startphase Gelände-Hülle + Überhöhung in jeder berührten Rasterzelle (Höhe linear; über flachem Gelände der Rohwert statt der Hülle) */
 function segFull(o,F,pl,n,a,lat,lon,dt){const wk=o.wk==null?15:o.wk,lo=Math.min(a,n.alt);const ub=envBound(n.lat,n.lon,lat,lon);if(ub!=null&&lo>=ub+1500)return true;
   const chk=(T,M,f0,f1)=>{const al=Math.min(n.alt+(a-n.alt)*f0,n.alt+(a-n.alt)*f1),fm=(f0+f1)/2,la=n.lat+(lat-n.lat)*fm,lg=n.lon+(lon-n.lon)*fm;
@@ -752,7 +760,7 @@ function segFull(o,F,pl,n,a,lat,lon,dt){const wk=o.wk==null?15:o.wk,lo=Math.min(
   let prev=0;for(const s of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=terrMax(s[0],s[1]),g=elev(s[0],s[1],false);if(T==null)return noDem(o,s);if(!chk(T,g==null?T:g,prev,s[2]))return false;prev=s[2]}return true}
 /* G2-01: zweiter Lauf, wenn die Startphase Fahrten verworfen hat und keine zulässige Fahrt übrig ist – Klassen b/c gelten dann als befahrbar, die Fahrt
    kommt aber nur als «nicht beurteilbar» (nb, ok=false) zurück. Ein Weg ganz ohne Erleichterung hat alle Regeln erfüllt und bleibt zulässig. */
-function simulate(o){const r=simulate0(o,false);if(r.ok||!r.spFail)return r;const q=simulate0(o,true);if(!q.ok)return relaxNo(r,q);return q.nbx?nbMark(q,r,q.SP):(delete q.nbx,q)}
+function simulate(o){const r=simulate0(o,false);if(r.ok)return spFinish(r,r,r.SP);if(!r.spFail){delete r._best;return r}const q=simulate0(o,true);if(!q.ok){delete q._best;return relaxNo(r,q)}return spFinish(q,r,q.SP)}
 /* zweiter Lauf erfolglos: Ergebnis des ersten Laufs, die Meldung sagt dazu, dass es auch mit der Erleichterung nicht ginge */
 function relaxNo(r,q){if(q.why&&q.why!==r.why&&r.SP&&r.SP.fail&&r.SP.fail.cls!=='a')r.why+=' · auch mit Gelände-Hülle ausser Acht: '+q.why;return r}
 function simulate0(o,relax){
@@ -817,7 +825,7 @@ function simulate0(o,relax){
   for(let i=0;i<path.length;i++){const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],s=(b.t-a.t)/1000||1;path[i].u=(b.lon-a.lon)*111320*Math.cos(path[i].lat*R)/s;path[i].v=(b.lat-a.lat)*111320/s;path[i].it=isIt(path[i].lat,path[i].lon)}
   const e=path[path.length-1],itN=path.find(p=>p.it),mtP=path.filter(p=>p.mt);
   return{needMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm+p.rq)):0,twMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tw)):0,rqMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.rq)):0,topMax:mtP.length?Math.max.apply(null,mtP.map(p=>p.tm)):0,t0:o.t0,ok,why,path,end:e,sunSet,tLim,warns:[...warns],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),dur:e.t-o.t0,itAfter:itN?itN.t-o.t0:null,dBest:best.d,depth:ok?land.depth:null,
-    dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ,pruneC,pruneS},spFail:!!SP.fail,spA:!!SP.failA,SP,nbx:ok?nbWorst(chosen):null};
+    dflown:path.reduce((s,p,i)=>i?s+dist(path[i-1].lat,path[i-1].lon,p.lat,p.lon):0,0),pastData:e.t>F.tv1+3600000,stats:{cand:cand.length,pruneT,pruneZ,pruneC,pruneS},spFail:!!SP.fail,spA:!!SP.failA,SP,nbx:ok?nbWorst(chosen):null,_best:ok?chosen:null};
 }
 /* mehrere Spuren in einer GPX-Datei (z. B. Trajektorien je Modell); Punkte {lat,lon,alt (m) oder ft,t} */
 function gpxMulti(name,tracks){
@@ -879,7 +887,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 })(typeof window!=='undefined'?window:globalThis);

@@ -23,7 +23,8 @@ B.DEM.grids=DEM;B.DEM.ver++;
  ok(!r.ok&&r.nb&&r.nb.cls==='b'&&r.nb.al<r.nb.T&&r.nb.al>=r.nb.M&&/Gelände-Hülle\) bis \d+ m/.test(r.why)&&!/steigt schneller/.test(r.why),'Hohgant 15 km/h aus 320°: nicht beurteilbar, Klasse b, nicht zulässig ('+(r.nb?'Hülle '+Math.round(r.nb.T)+' m, Bahn '+Math.round(r.nb.al)+' m, Modell '+Math.round(r.nb.M)+' m':r.why)+')')}
 /* G2-01/03: Weitfahrt Hasle 30 km/h aus 90° – nicht still verworfen, sondern «nicht beurteilbar» (Klasse c), Meldung ohne erfundenen Geländeanstieg */
 {const r=FAR.longSim(field(30,90),47.02,7.65,602,t0,{maxH:3,maxAlt:4000,clr:300,tLand:t0+8*36e5,sunBuf:null,K:40,climb:3});
- ok(!r.ok&&r.nb&&(r.nb.cls==='b'||r.nb.cls==='c')&&r.path&&r.path.length>2&&!/steigt schneller/.test(r.why)&&r.nb.climb===3,'Hasle 30 km/h aus 90°: nicht beurteilbar ('+(r.nb?r.nb.cls+', Hülle '+Math.round(r.nb.T)+' m, Bahn '+Math.round(r.nb.al)+' m, nötig '+r.nb.rate.toFixed(1)+' m/s':r.why)+')')}
+ const w=r.spWarn,t=w?B.spWarnTxt(w):'';
+ ok(!r.ok&&r.nb&&r.nb.cls==='c0'&&!/steigt schneller/.test(r.why),'Entscheid 13.12.: Klasse c nur mit feinem Alpen-Gelände gelb – über dem Modellgelände (nur dem.json) bleibt Hasle 30 km/h aus 90° «nicht beurteilbar» ('+r.why.slice(0,90)+')')}
 /* G2-01: Block in der Rangliste – zugeklappt, Zahl, Werte, ohne Grün und nicht antippbar */
 {const src=fs.readFileSync(R+'/far.js','utf8'),fn=src.slice(src.indexOf('function nbBlock('),src.indexOf('\nfunction top10('));const nb=new Function('esc','fDH',fn+';return nbBlock')(x=>String(x),t=>'T'+t);
  const h=nb([{ok:true},{ok:false,t0:1,dist:90,site:{n:'Hasle'},nb:{cls:'c',T:999,M:850,al:1142,h:1299,d:1.5,rate:3.9,climb:3}}]);

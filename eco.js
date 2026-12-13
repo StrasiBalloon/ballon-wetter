@@ -50,7 +50,7 @@ function setup(){
 /* ---------- Strahlsuche ---------- */
 const POTE={};
 /* G2-01/07: wie Alpen/Weit – zweiter Lauf mit Startphasen-Erleichterung (Klassen b/c), Ergebnis dann «nicht beurteilbar» (nb, ok=false) */
-function ecoSim(F,o){const r=ecoSim0(F,o,false);if(r.ok||!r.SP||!r.SP.fail||!B.nbMark)return r;const q=ecoSim0(F,o,true);if(!q.ok)return B.relaxNo(r,q);return q.nbx?B.nbMark(q,r,q.SP):(delete q.nbx,q)}
+function ecoSim(F,o){const r=ecoSim0(F,o,false);if(r.ok&&B.spFinish&&r.SP)return B.spFinish(r,r,r.SP);if(r.ok||!r.SP||!r.SP.fail||!B.nbMark){delete r._best;return r}const q=ecoSim0(F,o,true);if(!q.ok){delete q._best;return B.relaxNo(r,q)}return B.spFinish(q,r,q.SP)}
 function ecoSim0(F,o,relax){
   const dt=600,K=o.K||90,tEnd=Math.min(o.tLand,F.tv1+1800000,o.t0+18*3600000),alts=[];for(let a=Math.ceil((o.elev+o.clr)/150)*150;a<=o.maxAlt;a+=150)alts.push(a);
   /* E4: ohne Gelände keine Annahme (früher 600 m) – der Punkt gilt als nicht fahrbar, Meldung «Geländedaten fehlen» */
@@ -95,7 +95,7 @@ function ecoSim0(F,o,relax){
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,T:n.T,lh:n.lh,Te:n.Te,fuel:n.fuel,wn:n.wn});path.reverse();
   const legs=path.slice(1),avg=k=>legs.length?legs.reduce((a,p)=>a+p[k],0)/legs.length:null;
   return{ok:true,t0:o.t0,path,end:path[path.length-1],dist:best.d,dur:best.t-o.t0,score:best.sc,kg:best.kg,kmkg:best.d/Math.max(1,best.kg),warns:best.wn||[],maxAlt:Math.max(...path.map(p=>p.alt)),
-    fuelUsed:o.fuelL-best.fuel,fuelLeft:best.fuel,avgT:avg('T'),avgLh:avg('lh'),maxTe:Math.max(...legs.map(p=>p.Te)),byFuel:best.fuel-o.resL<(best.lh||60)*dt/3600*1.5,SP:SPe,nbx:B.nbWorst?B.nbWorst(best):null};
+    fuelUsed:o.fuelL-best.fuel,fuelLeft:best.fuel,avgT:avg('T'),avgLh:avg('lh'),maxTe:Math.max(...legs.map(p=>p.Te)),byFuel:best.fuel-o.resL<(best.lh||60)*dt/3600*1.5,SP:SPe,nbx:B.nbWorst?B.nbWorst(best):null,_best:best};
 }
 
 /* ---------- Ablauf ---------- */
@@ -132,7 +132,7 @@ async function run(){W.newAct&&W.newAct('eco');
       r.i=i;r.site={id:'eco',n:E.name,lat:E.lat,lon:E.lon,elev0:E.elev};res.push(r)}
     ST.res=res;ST.S=S;ST.msg='';
     /* beste Fahrt gleich anzeigen: Karte, Fahrtverlauf, Vertikalprofil mit Wolken und Lufträumen, Wetter unterwegs */
-    const okR=res.filter(r=>r.ok).sort((a,b)=>b.score-a.score);ST.sel=okR.length?okR[0].i:null;
+    const okR=res.filter(r=>r.ok).sort((a,b)=>(a.spWarn?1:0)-(b.spWarn?1:0)||b.score-a.score);ST.sel=okR.length?okR[0].i:null;
   }catch(e){ST.err=W.errText?W.errText(e):String(e.message||e)}
   ST.busy=false;render();
   if(ST.sel!=null){const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}
@@ -154,12 +154,12 @@ function render(){
       '</div><div class="note">Geeicht: '+E.ref.h+' h bis leer.</div></details>';
   const run='<button id="e-run" class="pri"'+(ST.busy?' disabled':'')+'>Eco Flight berechnen</button>';
   let h='<div class="card">'+(Z?Z.wizard('eco',[['Ballon',Z.load('eco')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('eco')]],run):s2+s3+run)+(window.BWNET&&window.BWNET.flight?window.BWNET.flight(ST.msg,'eco'):'')+(ST.err?'<div class="box l2">'+esc(ST.err)+'</div>':'')+'</div>';
-  if(ST.res){const ok=ST.res.filter(r=>r.ok&&!r.adjOf).sort((a,b)=>b.score-a.score),bst=ok[0];
+  if(ST.res){const ok=ST.res.filter(r=>r.ok&&!r.adjOf).sort((a,b)=>(a.spWarn?1:0)-(b.spWarn?1:0)||b.score-a.score),bst=ok[0];/* Startphase gelb hinter gleichwertigen */
     const R=E.score==='ratio';
-    {const bB=bst,sl=ST.sel!=null?ST.res.find(x=>x.i===ST.sel):null,hs=sl&&sl.ok?sl:bB,isB=hs===bB;h+='<div class="card"><h2>'+(isB?'Beste Fahrt':hs&&hs.adjOf?'Gewählte Fahrt (angepasst)':'Gewählte Fahrt')+' (Wertung: Luftlinie pro kg Gas)</h2>'+(hs?'<div class="hero l0 clk" data-ei="'+hs.i+'"><div class="big">'+(isB?'':'Gewählte Fahrt: ')+'Start '+fDH(hs.t0)+' – '+(R?hs.kmkg.toFixed(2)+' km/kg · ':'')+f0(hs.dist)+' km in '+hm(hs.dur)+'</div><div class="note">Landung '+fDH(hs.end.t)+' bei '+esc(window.BWF.placeTxt(hs.end.lat,hs.end.lon))+' · verbraucht '+f0(hs.kg)+' kg Gas ('+f0(hs.fuelUsed)+' l'+(R?' + '+E.launchKg+' kg Start':'')+'), Rest '+f0(hs.fuelLeft)+' l · Ø Luft '+hs.avgT.toFixed(1)+' °C, Ø '+f0(hs.avgLh)+' l/h · Hülle max. '+f0(hs.maxTe)+' °C · '+(hs.byFuel?'Ende durch Gasvorrat':E.night?'Ende: beste Landung (Gas reicht weiter)':'Ende durch Tageslicht/Landung')+(hs.warns.length?'<br>Freigabezonen: '+esc(hs.warns.slice(0,3).join(', ')):'')+'</div></div>':'<div class="box l2">Keine mögliche Fahrt.</div>');}
+    {const bB=bst,sl=ST.sel!=null?ST.res.find(x=>x.i===ST.sel):null,hs=sl&&sl.ok?sl:bB,isB=hs===bB;h+='<div class="card"><h2>'+(isB?'Beste Fahrt':hs&&hs.adjOf?'Gewählte Fahrt (angepasst)':'Gewählte Fahrt')+' (Wertung: Luftlinie pro kg Gas)</h2>'+(hs?'<div class="hero l'+(hs.spWarn?1:0)+' clk" data-ei="'+hs.i+'"><div class="big">'+(isB?'':'Gewählte Fahrt: ')+'Start '+fDH(hs.t0)+' – '+(R?hs.kmkg.toFixed(2)+' km/kg · ':'')+f0(hs.dist)+' km in '+hm(hs.dur)+'</div><div class="note">Landung '+fDH(hs.end.t)+' bei '+esc(window.BWF.placeTxt(hs.end.lat,hs.end.lon))+' · verbraucht '+f0(hs.kg)+' kg Gas ('+f0(hs.fuelUsed)+' l'+(R?' + '+E.launchKg+' kg Start':'')+'), Rest '+f0(hs.fuelLeft)+' l · Ø Luft '+hs.avgT.toFixed(1)+' °C, Ø '+f0(hs.avgLh)+' l/h · Hülle max. '+f0(hs.maxTe)+' °C · '+(hs.byFuel?'Ende durch Gasvorrat':E.night?'Ende: beste Landung (Gas reicht weiter)':'Ende durch Tageslicht/Landung')+(hs.warns.length?'<br>Freigabezonen: '+esc(hs.warns.slice(0,3).join(', ')):'')+'</div></div>':'<div class="box l2">Keine mögliche Fahrt.</div>');}
     const okE=ST.res.filter(r=>window.BWF.goodR(r)).sort((a,b)=>b.score-a.score);
     h+='</div>'+window.BWF.top10({all:ST.res,title:'Eco Flight (Luftlinie pro kg Gas)',rankTxt:'meiste km pro kg Gas',rows:okE,attr:r=>'data-ei="'+r.i+'"',
-      cols:[['Start',r=>fDH(r.t0)],['km/kg',r=>'<b>'+r.kmkg.toFixed(2)+'</b>'],['Strecke',r=>'<b>'+f0(r.dist)+' km</b>'],['Gas',r=>f0(r.kg)+' kg'],['Dauer',r=>hm(r.dur)],['Ø Luft',r=>r.avgT.toFixed(1)+' °C'],['Ø Gas',r=>f0(r.avgLh)+' l/h'],['Gas Rest',r=>f0(r.fuelLeft)+' l'],['Landung',r=>fDH(r.end.t)+'<br><span class="note">'+esc(window.BWF.placeTxt(r.end.lat,r.end.lon))+'</span>'],['max. Höhe',r=>Math.round(r.maxAlt)+' m'],['Hinweis',r=>'<span class="note">'+(r.byFuel?'Gas leer':'Tageslicht')+(r.warns.length?' · '+r.warns.length+' Freigabezone(n)':'')+'</span>']],
+      cols:[['Start',r=>fDH(r.t0)+(r.spWarn?'<br><span class="chip l1">'+esc(B.spWarnTxt(r.spWarn))+'</span>':'')],['km/kg',r=>'<b>'+r.kmkg.toFixed(2)+'</b>'],['Strecke',r=>'<b>'+f0(r.dist)+' km</b>'],['Gas',r=>f0(r.kg)+' kg'],['Dauer',r=>hm(r.dur)],['Ø Luft',r=>r.avgT.toFixed(1)+' °C'],['Ø Gas',r=>f0(r.avgLh)+' l/h'],['Gas Rest',r=>f0(r.fuelLeft)+' l'],['Landung',r=>fDH(r.end.t)+'<br><span class="note">'+esc(window.BWF.placeTxt(r.end.lat,r.end.lon))+'</span>'],['max. Höhe',r=>Math.round(r.maxAlt)+' m'],['Hinweis',r=>'<span class="note">'+(r.byFuel?'Gas leer':'Tageslicht')+(r.warns.length?' · '+r.warns.length+' Freigabezone(n)':'')+'</span>']],
       note:'Landung bis '+E.sunBuf+' min vor Sonnenuntergang, nie in die Nacht. Verbrauch an eurer Referenzfahrt geeicht.'});
   }
   el.innerHTML=h;

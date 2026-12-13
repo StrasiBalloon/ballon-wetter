@@ -31,8 +31,11 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   const tg=R.filter(x=>x.ok&&x.tight!=null),fr=R.filter(x=>x.ok&&x.tight==null);
   ok(tg.every(x=>P.ceil-x.needMax<A.TIGHT&&/knapp über die Berge: nötig \d+ m, eingestellt max\. \d+ m/.test(x.notes.join(' | ')))&&fr.every(x=>!x.alt&&!/knapp/.test(x.notes.join())&&P.ceil-x.needMax>=A.TIGHT),'knapp: '+tg.length+' Fahrten mit Hinweis, '+fr.length+' mit genug Spielraum ohne');
   // 5) Maximalhöhe 6200 m (seit R-05 wird auch zwischen den Rechenpunkten geprüft, nötig sind jetzt rund 6070 m statt unter 5900 m): es geht, aber knapp → Hinweis und Alternative im Detail, auf der Karte und im Höhenprofil
-  P.ceil=6200;await go();R=St.res;const k=R.find(x=>x.ok&&x.tight!=null&&x.alt);
-  ok(!!k&&k.tight<A.TIGHT&&k.alt.ceil>6200&&k.alt.ceil-k.alt.needMax>P.ceil-k.needMax&&/knapp über die Berge: nötig \d+ m, eingestellt max\. 6200 m – Alternative höher: mit max\. \d+ m statt 6200 m mehr Spielraum/.test(k.notes.join(' | ')),'knapp bei 6200 m: '+(k?k.notes.filter(x=>/knapp/.test(x)).join(''):'keine Fahrt'));
+  /* Seit dem feinen Alpen-Gelände (dem_alpen, Hülle = echte Gipfelhöhe statt Modellgelände + halbe Spanne) ist die nötige Höhe tiefer; die knappe Maximalhöhe wird darum
+     aus der nötigen Höhe der Fahrten selbst bestimmt (100 m darüber, auf 100 m gerundet) statt fest 6200 m – geprüft wird derselbe Ablauf «knapp → Alternative». */
+  const C=Math.ceil(Math.max(...R.filter(x=>x.ok&&x.needMax>0).map(x=>x.needMax))/100)*100+100;
+  P.ceil=C;await go();R=St.res;const k=R.find(x=>x.ok&&x.tight!=null&&x.alt);
+  ok(!!k&&k.tight<A.TIGHT&&k.alt.ceil>C&&k.alt.ceil-k.alt.needMax>P.ceil-k.needMax&&new RegExp('knapp über die Berge: nötig \\d+ m, eingestellt max\\. '+C+' m – Alternative höher: mit max\\. \\d+ m statt '+C+' m mehr Spielraum').test(k.notes.join(' | ')),'knapp bei '+C+' m: '+(k?k.notes.filter(x=>/knapp/.test(x)).join(''):'keine Fahrt'));
   if(k){St.sel=k.i;A.render();const ft=$('#a-foot').innerHTML,ln=W.mapA&&W.mapA.ov?W.mapA.ov.lines.filter(l=>!l.iso):[];
     ok(/id="a-alt"/.test(ft)&&/data-aceil="\d+"/.test(ft)&&!/<h3>Höhenprofil<\/h3>/.test(ft)&&!/NaN|undefined/.test(ft),'Detail: Kasten mit Alternative und Knopf, kein eigenes Höhenprofil mehr');
     {const E=globalThis.BWED;if(E){const R=Object.assign(globalThis.BWF.asRoute(k,'t','hot',k.site),{F:St.grid[St.gk],noAlt:true,idx:St.idx}),h=E.section(R,R.F,'#a-detail',{idx:St.idx,ceil:P.ceil,wx:null,air:[],xl:'',xlc:''});ok(/stroke="#7a3fb5"[^>]*stroke-dasharray="6 5"/.test(h)&&/violett gestrichelt = Alternative mit max\. \d+ m/.test(h),'Vertikalprofil zeigt die Alternative violett gestrichelt')}}
