@@ -29,4 +29,10 @@ const near=(a,b,e)=>a!=null&&Math.abs(a-b)<=(e||1e-6);
  const d=Z.find(z=>z.n==='LSR DM');ok(d&&d.pts.length===3&&near(d.pts[1][1],46.675,1e-6),'G-25 Koordinaten D:M.m werden gelesen');
  const b=Z.find(z=>z.n==='CTR BOGEN');ok(b&&b.inc===1&&b.pts.length===3,'G-25 Zone mit Bogen: nur die echten Punkte, als unvollständig markiert (inc)');
  ok(/a-impm[^]*?warn/.test(fs.readFileSync(R+'/alps.js','utf8')),'G-25 Import im Reiter Alpen zeigt die Meldung an');}
+/* G-R-15: «1.250» bzw. «1,250» (genau 3 Ziffern nach dem einzigen Trennzeichen) ist mehrdeutig – je Grösse nach Grössenordnung entscheiden, sonst nachfragen */
+{const U=require(R+'/units.js');U.set({});
+ ok(near(U.parse('alt','1.250'),1250)&&near(U.parse('mass','1,250'),1250)&&near(U.parse('vol','3.400'),3400)&&near(U.parse('press','1.013'),1013),'G-R-15 Höhe, Masse, Volumen, Druck: «1.250» = 1250 (1,25 m/kg/m³/hPa ist unplausibel)');
+ ok(near(U.parse('temp','1.250'),1.25)&&near(U.parse('wind','12.500'),12.5/3.6,1e-9),'G-R-15 Temperatur, Wind: Dezimalzeichen');
+ ok(U.parse('dist','1.250')===null&&U.ambig('dist','1.250')&&!U.ambig('dist','1.25')&&near(U.parse('dist','1.25'),1.25)&&near(U.parse('dist',"1'250"),1250),'G-R-15 Distanz: «1.250» mehrdeutig → keine Zahl (nachfragen), «1.25» und «1\'250» eindeutig');
+ ok(near(U.parse('dist','1.250,0'),1250)&&near(U.parse('dist','1,250.5'),1250.5),'G-R-15 mit beiden Trennzeichen eindeutig');}
 console.log(bad?bad+' von '+n+' GELB-Tests fehlgeschlagen':'alle '+n+' GELB-Tests bestanden');process.exit(bad?1:0);

@@ -32,12 +32,20 @@ function fmt(k,v,o){o=o||{};const u=o.u||unit(k),x=to(k,v,u);if(x==null)return'�
 /* Eingabe lesen: «105'000 cu ft», «3000 ft», «12 kt», «1'500» (ohne Einheit = gewählte Einheit) → SI-Wert oder null */
 /* Zahl mit Tausendertrennzeichen lesen (G-02): ' ’ und Leerzeichen vor 3 Ziffern sind Tausender. Kommen Komma UND Punkt vor, ist das letzte das Dezimalzeichen.
    Nur Kommas oder nur Punkte: genau 3 Ziffern je Gruppe und die erste Gruppe nicht «0» → Tausender («1,500» = «1.500» = 1500); sonst Dezimalzeichen («1,5», «0,250»). */
-function num0(z){const neg=/^-/.test(z);z=z.replace(/^-/,'');const c=z.lastIndexOf(','),d=z.lastIndexOf('.');let o;
+/* G-R-15: genau EIN Trennzeichen mit genau 3 Ziffern danach («1.250», «1,250») ist mehrdeutig. Entschieden wird nach der Grössenordnung der Grösse:
+   Höhe, Masse, Volumen, Druck → Tausender (1,25 m/kg/m³/hPa ist unplausibel); Temperatur, Wind → Dezimalzeichen; Distanz → offen (null, nachfragen). */
+const AMB={alt:'th',mass:'th',vol:'th',press:'th',temp:'dec',wind:'dec',dist:'ask'};
+const amb1=z=>/^-?[1-9]\d{0,2}[.,]\d{3}$/.test(z);
+function num0(z,k){const neg=/^-/.test(z);z=z.replace(/^-/,'');const c=z.lastIndexOf(','),d=z.lastIndexOf('.');let o;
   if(c>=0&&d>=0){const dec=c>d?',':'.',th=dec===','?'.':',';o=z.split(th).join('').replace(dec,'.')}
-  else if(c>=0||d>=0){const sep=c>=0?',':'.',parts=z.split(sep);o=parts.length>1&&/^[1-9]\d{0,2}$/.test(parts[0])&&parts.slice(1).every(p=>/^\d{3}$/.test(p))?parts.join(''):(parts.length===2?parts.join('.'):null)}
+  else if(c>=0||d>=0){const sep=c>=0?',':'.',parts=z.split(sep);
+    if(parts.length===2&&amb1(z)){const r=AMB[k]||'ask';o=r==='th'?parts.join(''):r==='dec'?parts.join('.'):null}
+    else o=parts.length>1&&/^[1-9]\d{0,2}$/.test(parts[0])&&parts.slice(1).every(p=>/^\d{3}$/.test(p))?parts.join(''):(parts.length===2?parts.join('.'):null)}
   else o=z;return o==null?null:(neg?'-':'')+o}
+/* für die Eingabemaske: ist die Eingabe für diese Grösse mehrdeutig (dann nachfragen)? */
+function ambig(k,s){const t=String(s==null?'':s).trim().replace(/[’'\u202f\s](?=\d{3}\b)/g,''),m=/^(-?[\d.,]+)/.exec(t);return!!(m&&amb1(m[1])&&(AMB[k]||'ask')==='ask')}
 function parse(k,s){if(s==null)return null;if(typeof s==='number')return from(k,s);let t=String(s).trim().replace(/[’' \s](?=\d{3}\b)/g,'');
-  const mm=/^(-?[\d.,]+)(.*)$/.exec(t);if(mm){const v=num0(mm[1]);if(v==null)return null;t=v+mm[2]}
+  const mm=/^(-?[\d.,]+)(.*)$/.exec(t);if(mm){const v=num0(mm[1],k);if(v==null)return null;t=v+mm[2]}
   const m=/^(-?\d+(?:\.\d+)?)\s*(.*)$/.exec(t);if(!m)return null;const w=m[2].trim().toLowerCase().replace(/\s+/g,' ');let u=unit(k);
   if(w){const a=ALIAS[w]||ALIAS[w.replace(/\s/g,'')];if(!a||!(a in K[k].u))return null;u=a}return from(k,+m[1],u)}
 /* Vorschlag nach Land (ISO-Code). Luftfahrt üblich: Wind in Knoten nur als Vorschlag für Länder mit Fuss/Meilen; jeder Nutzer kann alles ändern. */
@@ -92,7 +100,7 @@ function watch(rootEl){if(typeof document==='undefined'||typeof MutationObserver
 /* Canvas (Karten, Diagramme): Beschriftungen laufen über dieselbe Umrechnung – eine Stelle für DOM, SVG und Canvas */
 if(typeof CanvasRenderingContext2D!=='undefined'&&CanvasRenderingContext2D.prototype&&!CanvasRenderingContext2D.prototype.__u){const P=CanvasRenderingContext2D.prototype,F=P.fillText,S=P.strokeText;P.__u=1;
   P.fillText=function(t,...a){return F.call(this,active()&&typeof t==='string'?text(t):t,...a)};P.strokeText=function(t,...a){return S.call(this,active()&&typeof t==='string'?text(t):t,...a)}}
-const U={K,DEF,NAMES,DC,set,get:()=>Object.assign({},cur),unit,to,from,fmt,parse,suggest,list:k=>Object.keys(K[k].u),text,watch,active};
+const U={K,DEF,NAMES,DC,ambig,set,get:()=>Object.assign({},cur),unit,to,from,fmt,parse,suggest,list:k=>Object.keys(K[k].u),text,watch,active};
 root.U=U;if(typeof module!=='undefined'&&module.exports)module.exports=U;
 /* in der App: gewählte Einheiten aus den Einstellungen übernehmen */
 try{if(root.BW&&root.BW.SET&&root.BW.SET.units){set(root.BW.SET.units);if(typeof document!=='undefined'){const go=()=>watch(document.body);if(document.body)go();else document.addEventListener('DOMContentLoaded',go)}}}catch(e){}

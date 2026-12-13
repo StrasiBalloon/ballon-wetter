@@ -13,9 +13,11 @@ const km2=v=>U?Math.round(U.to('dist',v)*10)/10:v,toKm=t=>{const v=U?U.parse('di
 const F=[['wGo','Wind grün bis','wind'],['wNo','Wind rot ab','wind'],['gGo','Böen grün bis','wind'],['gNo','Böen rot ab','wind'],['visGo','Sicht grün ab','dist'],['visNo','Sicht rot unter','dist']];
 function drawLimits(){const el=$('#gr-f');if(!el)return;const th=Object.assign({},TH0,getS().th||{});
   el.innerHTML=F.map(([k,l,u])=>'<label>'+l+' ('+(U?U.unit(u):u==='wind'?'km/h':'km')+')<input type="text" inputmode="decimal" data-th="'+k+'" data-orig="'+(u==='wind'?kmh2(th[k]):km2(th[k]))+'" value="'+(u==='wind'?kmh2(th[k]):km2(th[k]))+'"></label>').join('')}
-function saveLimits(){const S=getS(),th=Object.assign({},S.th||{});let ch=0;
-  document.querySelectorAll('[data-th]').forEach(i=>{if(i.value.trim()===i.dataset.orig)return;const k=i.dataset.th,u=F.find(x=>x[0]===k)[2],v=u==='wind'?toKmh(i.value):toKm(i.value);if(v!=null&&v>=0){th[k]=Math.round(v*10)/10;ch++}});
-  if(ch){S.th=th;putS(S);drawLimits()}const m=$('#gr-m');if(m)m.textContent=ch?'Gespeichert.':'';return ch}
+function saveLimits(){const S=getS(),th=Object.assign({},S.th||{});let ch=0;const amb=[];
+  document.querySelectorAll('[data-th]').forEach(i=>{if(i.value.trim()===i.dataset.orig)return;const k=i.dataset.th,u=F.find(x=>x[0]===k)[2],v=u==='wind'?toKmh(i.value):toKm(i.value);if(v!=null&&v>=0){th[k]=Math.round(v*10)/10;ch++}
+    /* G-R-15: «1.250» km ist mehrdeutig (1,25 oder 1250) – nicht raten, nachfragen */
+    else if(U&&U.ambig&&U.ambig(u==='wind'?'wind':'dist',i.value))amb.push(i.value.trim())});
+  if(ch){S.th=th;putS(S);drawLimits()}const m=$('#gr-m');if(m)m.textContent=amb.length?'Nicht gespeichert: «'+amb.join('», «')+'» ist mehrdeutig. Bitte ohne Tausendertrennzeichen oder mit Komma für Dezimalstellen eingeben (z. B. 1250 oder 1,25).':ch?'Gespeichert.':'';return ch}
 document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('#gr-ok'))saveLimits()});
 /* ---------- Ablauf ---------- */
 let cur=-1;const allCards=()=>[...document.querySelectorAll('main .card, #pf > .card, #msg')];
