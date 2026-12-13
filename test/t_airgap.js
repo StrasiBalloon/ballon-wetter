@@ -19,5 +19,10 @@ g=T.airGaps([{lat:43.0,lon:5.5}],L,have);ok(!g.unknown||FAR.isLand(43.0,5.5)!==f
  h=T.airGaps([{lat:46.73,lon:12.22},{lat:46.06,lon:13.24}],L0,have,A);ok(!h.unknown,'Toblach → Udine: keine Falschmeldung');
  h=T.airGaps([{lat:46.05,lon:14.5}],L0,have,A);ok(h.unknown,'Ljubljana (ausserhalb der Daten): Hinweis');
  h=T.airGaps([{lat:47.5,lon:19.0}],L0,have,A);ok(h.unknown,'Budapest: Hinweis')}
+ok(/const AIRBY=\{LI:'CH'\}/.test(src)&&/for\(const k in AIRBY\)if\(have\.has\(AIRBY\[k\]\)\)have\.add\(k\)/.test(src),'Liechtenstein gilt über den Schweizer Export als abgedeckt (Gossau/Ebnat ohne Falschmeldung)');
+{const lz=JSON.parse(fs.readFileSync(R+'/luftraum/laender.json','utf8')).c,L2=lz.map(c=>Object.assign({},c,{bb:T.bbOf(c.p)})),hv=new Set(['CH','IT','AT','DE','FR','NL','BE','PL','CZ','DK','LI'].concat(Object.keys(JSON.parse(fs.readFileSync(R+'/luftraum/index.json','utf8')).laender)));
+ let h=T.airGaps([{lat:47.0,lon:7.66},{lat:46.6,lon:8.2},{lat:46.0,lon:8.65},{lat:45.45,lon:8.62}],L2,hv,null);ok(!h.miss.length&&!h.unknown,'echte Länderdaten: Hasle → Novara ohne Hinweis');
+ h=T.airGaps([{lat:47.26,lon:9.12},{lat:47.1,lon:9.5},{lat:46.5,lon:9.8}],L2,hv,null);ok(!h.miss.length,'echte Länderdaten: Ebnat → am Rand von Liechtenstein → Engadin ohne Hinweis');
+ h=T.airGaps([{lat:48.6,lon:22.5}],L2,hv,null);ok(h.miss.includes((lz.find(c=>c.cc==='UA')||{}).n),'echte Länderdaten: Ukraine (kein openAIP-Export) wird genannt: '+h.miss.join(', '))}
 ok(/airGapHtml\(r\)/.test(src)&&/r\.kind!=='gas'\)try\{h\+=airGapHtml/.test(src),'Hinweis in der Fahrtdetailansicht, nicht im Gasballon');
 console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Luftraum-Länder-Tests bestanden');process.exit(bad?1:0);

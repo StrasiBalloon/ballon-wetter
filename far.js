@@ -796,7 +796,10 @@ const ALPBOX=[44.35,47.8,5.9,13.4];
 function airGaps(pts,L,have,box){const miss=new Map();let unknown=false;if(!L&&!box)return{miss:[],unknown:true};
   for(const q of pts)for(const d of[[0,0],[0.1,0],[-0.1,0],[0,0.1],[0,-0.1]]){const la=q.lat+d[0],lo=q.lon+d[1];if(box&&la>=box[0]&&la<=box[1]&&lo>=box[2]&&lo<=box[3])continue;const c=L?ccAt(L,la,lo):null;if(!c){if(d[0]===0&&d[1]===0&&(!FAR.isLand||FAR.isLand(q.lat,q.lon)!==false))unknown=true;continue}if(!have.has(c.cc))miss.set(c.cc,c.n||c.cc)}
   return{miss:[...miss.values()],unknown}}
-function airGapHtml(r){airWorldLoad();const have=new Set(AIRCC0.concat(AW.idx&&AW.idx.laender?Object.keys(AW.idx.laender):[]));
+/* Länder ohne eigenen openAIP-Export, deren Luftraum im Export eines Nachbarn steht: Liechtenstein im Schweizer Export (CTA Zürich Alps, LSR3 –
+   in luftraum/ch.json über Liechtenstein nachgesehen, 13.12.2026). */
+const AIRBY={LI:'CH'};
+function airGapHtml(r){airWorldLoad();const have=new Set(AIRCC0.concat(AW.idx&&AW.idx.laender?Object.keys(AW.idx.laender):[]));for(const k in AIRBY)if(have.has(AIRBY[k]))have.add(k);
   const g=airGaps(r.path.filter((q,i)=>i%2===0||i===r.path.length-1),AW.land||AW.land0,have,AW.land?null:ALPBOX);if(!g.miss.length&&!g.unknown)return'';
   return'<div class="box l2" style="margin:8px 0"><b>'+(g.miss.length?'Keine Luftraumdaten für '+esc(g.miss.join(', '))+' – Luftraum selbst prüfen.':'Land entlang der Fahrt nicht sicher bestimmbar – Luftraum selbst prüfen.')+'</b></div>'}
 /* E4: Luftraum weiterer Länder (luftraum/<cc>.json) für Weit/Eco/Gebirge dazuladen: Länder mit Daten, deren Gebiet ±R° um den Start berührt.

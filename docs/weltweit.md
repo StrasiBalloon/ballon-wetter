@@ -157,6 +157,11 @@ Stand: 12.12.2026. Das ist ein Plan, noch kein Umbau. Version 3.0 geht erst live
 - **Fahrtdetail** (Weit, Alpen, Eco – nicht Gasballon): Für jedes berührte Land ohne Daten erscheint rot «Keine Luftraumdaten für … – Luftraum selbst prüfen». Geprüft werden die Punkte der Fahrt und je 0,1° daneben. Ist ein Land nicht bestimmbar, erscheint «Land entlang der Fahrt nicht sicher bestimmbar – Luftraum selbst prüfen».
 - **Start des Workflows:** Er läuft bei jeder Änderung von `.github/welt-daten.txt` auf dev. Die Datei enthält die Länderliste: Luftraum für die Kernländer, Grenzen zusätzlich für die Nachbarn. Von Hand startbar ist er erst, wenn die Datei auf main liegt.
 - **Bis die Daten da sind:** Im Rechengebiet der Alpenüberquerung (44,35–47,8° N, 5,9–13,4° O: CH, FR, IT, AT, DE, LI) gilt Luftraum als vorhanden, wie vor E4 (`airspace.json`/`airspace_eu.json`). Ausserhalb kennt die App nur die Grenzen CH/DE/FR. Weitfahrten in die übrigen Länder zeigen dann «Land nicht sicher bestimmbar».
+- **Erster Lauf (13.12.2026, echt):** 15 Länder mit Luftraum, Grösse je Datei: CH 41 KB, DE 98, FR 355, IT 311, AT 59, SI 17, ES 128, PL 131, SK 19, CZ 44, HU 20, RO 157, NO 66, SE 72, FI 156 KB. Dazu `laender.json` 247 KB (41 Länder) und `index.json`.
+  - Ohne openAIP-Export: LI, AD, UA.
+  - Liechtenstein gilt als abgedeckt, weil der Schweizer Export die Zonen über Liechtenstein enthält (CTA Zürich Alps, LSR3).
+  - Andorra und die Ukraine bekommen den Hinweis.
+  - Der Browser lädt nur Länder im Umkreis von 4° um den Start.
 - Weitfahrt (Programme ausser CH) und Eco laden für Länder mit Daten im Umkreis von 4° um den Start die Zonen dazu (`airIdxPlus`). Der Gasballon bleibt bei `airspace_eu.json`.
 - Test: `test/t_airgap.js`. Echtlauf: Schritt «Welt» meldet gelb, solange die Dateien fehlen.
 
