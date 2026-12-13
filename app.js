@@ -942,6 +942,7 @@ function renderTraj0(){
   const LAY=Q.view==='fan'&&wind&&window.BWLAY,ly=$('#r-lay'),cd=$('#r-trajcard');if(ly){ly.hidden=!LAY;if(cd)cd.classList.toggle('lyon',!!LAY);if(LAY&&!ly.querySelector('.lybox'))ly.innerHTML='<div class="lycard"><h3>'+esc('Schieb den Ballon durch die Schichten')+'</h3><div class="lybox"></div></div>'}
   el.innerHTML=h;
   /* Karte */
+  if(window.BWSHR)window.BWSHR.std=null;
   let lines=[],leg='',foot='',out=false;const all=[{lat:S.lat,lon:S.lon}];
   const ticks=p=>p.filter(q=>q.min>0&&q.min%30===0).map(q=>({lat:q.lat,lon:q.lon,label:q.min+'′'}));
   if(Q.view==='cmp'&&cmp){
@@ -962,6 +963,11 @@ function renderTraj0(){
       fl.map(f=>{const p=f.p,e=p[p.length-1],d=B.dist(S.lat,S.lon,e.lat,e.lon),lo=p.filter(q=>q.ph===0).pop()||p[0],dl=B.dist(S.lat,S.lon,lo.lat,lo.lon);let len=0;for(let i=1;i<p.length;i++)len+=B.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon);
         return'<tr><td><i class="sw" style="background:'+f.s.c+'"></i>'+f.s.n+'</td><td>'+Math.round(e.min)+' min ('+fHM(t0+e.min*60000)+')</td><td>'+d.toFixed(1)+' km'+(d>=1?' nach '+B.rose(B.bearing(S.lat,S.lon,e.lat,e.lon)):'')+'</td><td>'+len.toFixed(1)+' km</td><td>'+dl.toFixed(1)+' km'+(dl>=0.5?' nach '+B.rose(B.bearing(S.lat,S.lon,lo.lat,lo.lon)):'')+'</td><td>'+Math.round(Math.max.apply(null,p.map(q=>q.alt)))+' m</td><td>'+Math.round(e.g)+' m</td></tr>'}).join('')+
       '</table></div><div class="note">'+P.lowMin+' min auf '+P.lowAgl+' m über Grund, Steigen auf '+P.top+' m, '+P.holdMin+' min oben, Sinken bis Boden.</div>';
+    /* Teilen (fahrten.js): Momentaufnahme der Standardfahrt mit der ersten Windquelle */
+    {const f0=fl[0],p0=f0.p,e0=p0[p0.length-1];let len=0;for(let i=1;i<p0.length;i++)len+=B.dist(p0[i-1].lat,p0[i-1].lon,p0[i].lat,p0[i].lon);
+      (window.BWSHR=window.BWSHR||{}).std=()=>({kind:'std',title:'Standardfahrt '+S.n.split(' (')[0]+' · '+fDay(t0)+' '+fHM(t0),site:S.n,tz:S.tz||B.TZ||'Europe/Zurich',t0,t1:t0+e0.min*60000,
+        pts:p0.filter((q,i)=>i%Math.max(1,Math.ceil(p0.length/1200))===0||i===p0.length-1).map(q=>[q.lat,q.lon,Math.round(q.alt),Math.round(t0+q.min*60000)].concat(q.g!=null&&isFinite(q.g)?[Math.round(q.g)]:[])),
+        lv,msgs:[],kz:{dist:Math.round(len*10)/10,dur:Math.round(e0.min),maxAlt:Math.round(Math.max.apply(null,p0.map(q=>q.alt))),land:String((window.BWF&&window.BWF.placeTxt&&window.BWF.placeTxt(e0.lat,e0.lon))||'')},model:f0.s.n,run:'',calc:Date.now()})}
     if(fl.some(f=>f.p.nodem))foot+='<div class="box l2">Geländedaten fehlen auf dem Weg. Höhe über Grund und Landeort sind nicht geprüft.</div>';
   }else if(wind){
     lines=alts.map((z,i)=>{const p=B.traj(wind,S.lat,S.lon,z,t0,Q.dur);return{pts:p,z,color:FANCOL[i],width:3,label:Math.round(z)+' m',ticks:i===0?ticks(p):ticks(p).map(t=>({lat:t.lat,lon:t.lon}))}});
@@ -981,7 +987,7 @@ function renderTraj0(){
       th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},cloud:prim?cl:null,shear:prim?sh:null,idx:air,fHM,onPick:(z,p)=>{Q.layZ=z;paint(pale.concat([sel(z,p)]))}});
     if(r){Q.layZ=r.z;paint(pale.concat([sel(r.z,r.path)]))}else paint(lines)}
   else paint(lines);
-  let f='<div class="row" style="margin:6px 0"><button class="pri" data-gpxr="1">⬇ GPX speichern ('+lines.length+' Spur'+(lines.length===1?'':'en')+')</button><span class="note" id="r-gpxm"></span></div><div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
+  let f='<div class="row" style="margin:6px 0"><button class="pri" data-gpxr="1">⬇ GPX speichern ('+lines.length+' Spur'+(lines.length===1?'':'en')+')</button>'+(Q.view==='std'&&window.BWSHR&&window.BWSHR.std&&window.BWK&&window.BWK.me&&window.BWK.me()?'<button data-share="std">Teilen</button>':'')+'<span class="note" id="r-gpxm"></span></div><div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
   if(out)f+='<div class="box l1">Mindestens eine Trajektorie verlässt das geladene Windfeld (±'+regGrid().ext+' km um den Startplatz); dahinter ist der Wind des Rasterrands eingefroren.</div>';
   if(hasP){const sh=B.shear(P,clamp(Math.round((t0-P.t[0])/3600000),0,P.t.length-1));f+='<div class="note">Richtungsscherung Boden–1500 m: '+Math.round(sh)+'°'+(sh>=100?' – Boxfahrt/Rückkehr Richtung Startplatz denkbar.':'.')+'</div>'}
   if(cmp){f+='<details '+(ST.open.cmp?'open':'')+' data-open="cmp" style="margin-top:8px"><summary>Modellvergleich je Höhe (Endpunkte nach '+Q.dur+' min)</summary><div class="tw"><table><tr><th>Höhe</th>'+avail.map(m=>'<th>'+m.n+'</th>').join('')+'<th>Streuung</th><th>Richtungsspanne</th><th>Urteil</th><th>Wolken</th></tr>'+

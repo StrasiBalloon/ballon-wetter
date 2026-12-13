@@ -10,6 +10,8 @@ const mark=async r=>{const h=new Headers(r.headers);h.set('x-bw-sw','cache');ret
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
   /* Live-Tracking: Positionen nie im Gerätespeicher ablegen – nur übers Netz */
   if(u.pathname.startsWith('/api/track'))return;
+  /* Geteilte Fahrt (share.html, /api/shared): nie im Gerätespeicher – zurückgezogen heisst weg */
+  if(u.pathname==='/share.html'||u.pathname==='/share-view.js'||u.pathname==='/api/shared')return;
   /* Konto, Datenexport und Verwaltung nie im Gerätespeicher (geteiltes Gerät, S-13) */
   if(/^\/api\/(auth|admin)\//.test(u.pathname))return;
   if(u.pathname.startsWith('/api/')){e.respondWith(fetch(new Request(e.request,{redirect:'manual'})).then(r=>{if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))return sw('login',401);if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r})

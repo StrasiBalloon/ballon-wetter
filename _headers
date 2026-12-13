@@ -22,3 +22,7 @@
   ! X-Robots-Tag
 /agb.html
   ! X-Robots-Tag
+/share.html
+  ! Referrer-Policy
+  Referrer-Policy: no-referrer
+  Cache-Control: no-cache

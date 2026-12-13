@@ -8,8 +8,9 @@ import { tabOk } from '../lib/plans.js';
 const TABJS = { '/alps.js': 'alpen', '/eco.js': 'eco' };
 /* track/ingest: Geräte senden mit Geräte-Token ohne Sitzung – der Endpunkt prüft selbst (Token oder Sitzung).
    track/view: Ansichts-Link einer einzelnen Fahrt ohne Konto – nur mit gültigem Schlüssel, liefert nur Spur und Bordwerte dieser Fahrt.
+   shared: geteilte Momentaufnahme einer geplanten Fahrt ohne Konto – nur mit gültiger Kennung, nur diese Fahrt (functions/api/shared.js); share.html und share-view.js sind statisch.
    Die Ansichtsseite track.html und ihre Skripte, Stile und Kartendaten sind statische Dateien und laufen laut _routes.json gar nicht durch diesen Türsteher. */
-const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/remind|track\/ingest|track\/view)$/;
+const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/remind|track\/ingest|track\/view|shared)$/;
 async function inner(ctx) {
   const { request, env, next } = ctx, data = ctx.data && typeof ctx.data === 'object' ? ctx.data : null;
   if (!enabled(env, request.url)) {

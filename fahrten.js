@@ -23,6 +23,37 @@ async function save(sel){const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.t
   catch(e){say('Server nicht erreichbar')}}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-tripsave]');if(b){save(b.dataset.tripsave)}});
 
+/* ---------- Geplante Fahrt teilen: feste Momentaufnahme (Route, Profil, Ampel mit allen Hinweisen im Wortlaut, Kennzahlen) für Piloten ohne Konto ----------
+   Nur die gezeigte Rechnung – keine Einstellungen, keine Grenzwerte, keine Ballondaten. Tragkraft-Zeilen werden ausgelassen. */
+const SHK={'#a-detail':'alpen','#w-detail':'weit','#e-detail2':'eco'},PRIV=/Tragkraft|Startgewicht|MTOW|Überschuss|Lift calculator|Force ascensionnelle/i;
+const boxes=el=>{const o=[];if(el)el.querySelectorAll('.box').forEach(b=>{if(b.classList.contains('liftline')||b.closest('.liftline'))return;const x=(b.textContent||'').replace(/\s+/g,' ').trim(),m=/\bl([012])\b/.exec(b.className);if(x&&!PRIV.test(x))o.push({l:m?+m[1]:1,x:x.slice(0,500)})});return o};
+const thin=(P,n)=>{if(P.length<=n)return P;const o=[],k=(P.length-1)/(n-1);for(let i=0;i<n;i++)o.push(P[Math.round(i*k)]);return o};
+function snapOf(sel){
+  if(sel==='std'){const f=window.BWSHR&&window.BWSHR.std&&window.BWSHR.std();if(!f)return null;f.msgs=boxes($('#r-foot')).concat(f.msgs||[]);f.nd=f.msgs.some(m=>/Daten fehlen|Geländedaten fehlen/i.test(m.x));return f}
+  const r=window.BWF&&window.BWF.DETget&&window.BWF.DETget(sel);if(!r||!r.path||r.path.length<2||!r.site)return null;
+  const P=thin(r.path,1200),e=r.path[r.path.length-1],t1=(r.land&&r.land.t)||(r.end&&r.end.t)||e.t,alt=q=>q.alt!=null?q.alt:(q.ft||0)*0.3048,F=r.F||{};
+  const msgs=boxes($(sel)).concat((r.warns||[]).map(x=>({l:1,x:String(x)})),(r.notes||[]).map(x=>({l:0,x:String(x)}))).filter(m=>!PRIV.test(m.x));
+  return{kind:SHK[sel],title:r.title||((r.site.n||'')+' '+fDT(r.t0)),site:r.site.n||'',tz:r.site.tz||B.TZ||'Europe/Zurich',t0:r.t0,t1,
+    pts:P.map(q=>{const g=q.g!=null?q.g:B.elev?B.elev(q.lat,q.lon):null;return[q.lat,q.lon,Math.round(alt(q)),q.t].concat(g!=null&&isFinite(g)?[Math.round(g)]:[])}),
+    lv:r.lv==null?(r.ok?0:2):r.lv,nd:msgs.some(m=>/Daten fehlen|Geländedaten fehlen/i.test(m.x)),msgs,
+    kz:{dist:Math.round(r.dflown||r.dist||0),dur:Math.round((t1-r.t0)/60000),maxAlt:Math.round(Math.max(...r.path.map(alt))),land:window.BWF.placeTxt?String(window.BWF.placeTxt(e.lat,e.lon)||''):''},
+    model:String(r.model||F.model||F.n||'').slice(0,80),run:String(r.run||F.run||'').slice(0,60),calc:r.calc||r.at||Date.now()}}
+function shareUi(sel){const id='shr-'+sel.replace(/[^a-z0-9]/gi,''),b=document.querySelector('[data-share="'+sel+'"]');if(!b)return;let d=document.getElementById(id);
+  if(d){d.remove();return}d=document.createElement('div');d.id=id;d.className='card shr-ui';
+  d.innerHTML='<b>Fahrt teilen</b><p class="note">Feste Momentaufnahme dieser Rechnung – wer den Link hat, sieht sie ohne Konto, kann aber nicht neu rechnen. Ohne Einstellungen, Grenzwerte und Ballondaten. Gültig bis 3 Tage nach der Landung.</p>'+
+    '<label style="display:block">Notiz (freiwillig) <textarea maxlength="280" rows="2" style="width:100%" data-shrnote></textarea></label><label><input type="checkbox" data-shrname checked> Meinen Anzeigenamen zeigen</label> '+
+    '<button class="pri" data-shrmake="'+sel+'">Link erstellen</button><div class="note" data-shrmsg></div>';
+  (b.closest('.row')||b).after(d)}
+async function shareMake(sel,d){const say=t=>{const m=d.querySelector('[data-shrmsg]');if(m)m.textContent=t};
+  try{const snap=snapOf(sel);if(!snap)return say('Keine Fahrt gewählt.');snap.note=d.querySelector('[data-shrnote]').value.slice(0,280);say('Erstelle Link …');
+    const j=await post('/api/share',{action:'make',snap,name:d.querySelector('[data-shrname]').checked});if(!j.ok)return say(j.reason||'Teilen nicht möglich');
+    const url=location.origin+'/share.html#'+j.id;d.querySelector('[data-shrmsg]').innerHTML='<input readonly style="width:100%;margin:6px 0" value="'+esc(url)+'"><button data-shrcopy="1">Link kopieren</button>'+(navigator.share?' <button data-shrsys="1">Teilen …</button>':'')+' <a href="fahrten.html#shr">Geteilte Fahrten verwalten</a>';
+    d.dataset.url=url}catch(e){say('Server nicht erreichbar')}}
+document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('[data-share],[data-shrmake],[data-shrcopy],[data-shrsys]');if(!t)return;const d=t.closest('.shr-ui');
+  if(t.dataset.share)return shareUi(t.dataset.share);if(t.dataset.shrmake)return shareMake(t.dataset.shrmake,d);
+  if(t.dataset.shrcopy){const i=d.querySelector('input[readonly]');i.select();(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>{t.textContent='Kopiert'}).catch(()=>{try{document.execCommand('copy');t.textContent='Kopiert'}catch(_){}})}
+  if(t.dataset.shrsys&&navigator.share)navigator.share({title:'Balloon Manager',url:d.dataset.url}).catch(()=>{})});
+
 /* Nachrechnung eigener Spuren automatisch ablegen (nur Vergleichswerte je Abschnitt, nicht die Spur) */
 async function nachSave(R,model){try{if(!me()||!me().feat||!R||!R.out||!R.out.length)return null;
     const j=await post('/api/nach',{name:R.set&&R.set.name,model,gas:!!R.gas,tot:R.tot,bands:R.bands,mods:R.mods||undefined,tracks:R.out.map(o=>({id:o.tr.id,t0:o.tr.t0,t1:o.tr.t1,dist:o.tr.dist,seg:o.seg.map(x=>[x.z,x.t,x.as,x.ms,x.ah,x.mh])}))});
@@ -150,5 +181,5 @@ async function tripView(n){const m=/#trip=([a-f0-9]+)/.exec(location.hash);if(!m
     {const vs=t.vers||[],at=Math.max(t.last||0,vs.length?vs[vs.length-1].at:t.created||0);TV.auto=TV.auto||{};
       if(!TV.auto[t.id]&&!t.locked&&KIND[t.kind]&&t.t0>Date.now()&&Date.now()-at>3*36e5&&window.BWA){TV.auto[t.id]=1;setTimeout(tvRun,400)}}}catch(e){}}
 setTimeout(()=>tripView(0),1200);window.addEventListener('hashchange',()=>tripView(0));
-window.BWSYM=SYM;window.BWTRIP={whyHtml,save,nachSave,sumOf,L,apply,compare,tripView,TV};
+window.BWSYM=SYM;window.BWTRIP={snapOf,whyHtml,save,nachSave,sumOf,L,apply,compare,tripView,TV};
 })();
