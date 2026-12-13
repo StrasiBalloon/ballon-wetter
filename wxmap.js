@@ -293,7 +293,7 @@ function routeOpts(){const s=$('#x-route');if(!s)return;const R=routes(),SV=M.sa
     (SV?(SV.length?'<optgroup label="Meine Fahrten (neueste '+SV.length+')">'+SV.map(x=>'<option value="'+esc(x.key)+'"'+(x.key===M.route?' selected':'')+'>'+esc(x.n+' · '+(x.t0&&W.fDH?W.fDH(x.t0):'')+' · '+x.typ+' · '+x.src)+'</option>').join('')+'</optgroup>':'<option disabled>keine gespeicherten Fahrten</option>'):'<option disabled>'+(M.savedBusy?'lade Meine Fahrten …':'Meine Fahrten: Auswahl öffnen lädt')+'</option>');
   s.value=M.route}
 function modelOpts(){const s=$('#x-model');if(!s)return;const L=modelsFor(gridOf());if(!L.some(m=>m[0]===M.model))M.model='auto';s.innerHTML=L.map(m=>'<option value="'+m[0]+'">'+esc(m[1])+'</option>').join('');s.value=M.model}
-function draw(){const Fd=F();if(!Fd)return;const k=M.ti,sl=$('#x-sl');if(sl&&+sl.value!==k)sl.value=k;const tt=$('#x-time');if(tt)tt.textContent=W.fDH(Fd.t[k]);
+function draw(){const Fd=F();if(!Fd){layWx();return}const k=M.ti,sl=$('#x-sl');if(sl&&+sl.value!==k)sl.value=k;const tt=$('#x-time');if(tt)tt.textContent=W.fDH(Fd.t[k]);
   const lv=$('#x-lev');if(lv)lv.value=M.auto&&curRoute()?'auto':M.lev;const ln=$('#x-levn');if(ln)ln.textContent=M.auto&&curRoute()?'→ '+hLab(ftOf(M.lev)):'';
   const busy=Object.keys(Fd.pend||{});const up=$('#x-up');if(up)up.textContent=busy.some(x=>x[0]==='L')?'Lade Höhenwind '+(Fd.model==='mb'?'(meteoblue, '+MBN*MBN+' Punkte) ':'')+'…':busy.length?'Lade Zusatzebene …':M.lay.radar&&M.radar?(M.radar.err||'Radar gemessen '+W.fHM(M.radar.t)+' (RainViewer)'):(Fd.tEnd>=0&&k>Fd.tEnd?'Dieses Modell reicht nur bis '+W.fDH(Fd.t[Fd.tEnd])+' – danach keine Werte.':'');
   const pi=$('#x-info');if(pi)pi.innerHTML=info(k);const bd=$('#x-badge');if(bd)bd.textContent=modelLabel(Fd)+' · '+hLab(ftOf(M.lev));
@@ -302,7 +302,17 @@ function draw(){const Fd=F();if(!Fd)return;const k=M.ti,sl=$('#x-sl');if(sl&&+sl
   if(M.tip)tipShow(M.tip.lat,M.tip.lon,M.tip.pin);
   if(M.map)try{const r=curRoute(),G=gridOf(),fk=fkey(G)+'|'+(r?M.route+r.t0:''),bb=r?(()=>{let a=90,b=-90,c=180,d=-180;for(const q of r.path){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}const pl=G.fine?Math.max(0.35,(b-a)*0.4):3,po=G.fine?Math.max(0.5,(d-c)*0.4):4.5;return{minLat:a-pl,maxLat:b+pl,minLon:c-po,maxLon:d+po}})():!G.fine?box200():{minLat:Fd.lat0+2*Fd.d,maxLat:Fd.lat0+(Fd.ny-3)*Fd.d,minLon:Fd.lon0+2*Fd.dlon,maxLon:Fd.lon0+(Fd.nx-3)*Fd.dlon};
     if(fk!==M.fitKey){M.fitKey=fk;M.map.setOverlay(overlay(k),bb,fk)}else M.map.setOverlay(overlay(k))}catch(e){}
-  flowSync()}
+  flowSync();layWx()}
+/* Schichten-Baustein (layers.js): Wind je Höhe am gewählten Punkt und Zeitpunkt – nur aus den Höhenstufen, die die Karte schon geladen hat (kein Abruf) */
+function layWx(){const h=$('#x-lay');if(!h||!window.BWLAY)return;
+  window.BWLAY.mount(h,'wxkarte',()=>{const Fd=F();if(!Fd)return{miss:'Daten fehlen: Karte noch nicht geladen.'};const k=M.ti,t=Fd.t[k],r=curRoute(),b=r&&posAt(r,t),q=M.pt||b;
+    if(!q)return{miss:'Daten fehlen: Karte antippen, um den Ort zu wählen.'};
+    const d=tipData(Fd,k,q.lat,q.lon);if(!d)return{miss:'Daten fehlen: ausserhalb des Rasters.'};const el0=d.el!=null?d.el:null;if(el0==null)return{miss:'Daten fehlen: Gelände unbekannt.'};
+    const L=d.hs.filter(x=>x.sp!=null&&x.dir!=null&&!(x.m&&x.m<=el0)).map(x=>{const z=x.lev==='10'?el0+10:x.m,ms=x.sp/3.6,a=x.dir*Math.PI/180;return{z,u:-ms*Math.sin(a),v:-ms*Math.cos(a)}}).sort((a,c)=>a.z-c.z);
+    if(L.length<2)return{miss:L.length?'Daten fehlen: Höhenwind ist nur auf einer Höhe geladen, weitere Höhen in der Karte zufügen.':'Daten fehlen: Höhenwind ist an diesem Punkt nicht geladen.'};
+    const zMin=Math.ceil(L[0].z/50)*50,zMax=Math.floor(L[L.length-1].z/50)*50;if(!(zMax>zMin+250))return{miss:'Daten fehlen: zu wenige Höhenstufen.'};
+    const pz=b?b.alt:M.lev!=='10'?ftOf(M.lev)*FT:null;
+    return{id:'wxkarte',lat:q.lat,lon:q.lon,elev:el0,t0:t,dur:60,wind:window.BWLAY.fromLevels(L),model:{n:modelLabel(Fd)},zMin,zMax,z:pz!=null?clamp(pz,zMin,zMax):undefined,plan:pz!=null?{z:pz,label:b?'Fahrthöhe':'Kartenhöhe'}:null,th:{go:+W.SET.th.mHiGo||30,no:+W.SET.th.mHiNo||45},fHM:W.fHM}},{minMs:600})}
 /* Tooltip: Maus (bewegen) oder Finger (antippen) */
 function tipShow(lat,lon,pin){const el=$('#x-tip'),m=M.map,Fd=F();if(!el||!m||!Fd)return;const d=tipData(Fd,M.ti,lat,lon);if(!d||!d.hs.some(h=>h.sp!=null||h.why)){el.hidden=true;return}
   el.innerHTML=(pin?'<button type="button" class="vm-x" data-xtipx="1" aria-label="Schliessen">×</button>':'')+tipHtml(d);el.hidden=false;el.classList.toggle('pin',!!pin);
@@ -319,7 +329,7 @@ function render(){const el=$('#x-main');if(!el)return;const Fd=F();
       '<div id="x-msg"></div><div class="row wxtime"><button id="x-play" class="pri">▶ Abspielen</button><button data-xstep="-1">◀ 1 h</button><b id="x-time"></b><button data-xstep="1">1 h ▶</button><span id="x-days" class="row"></span></div>'+
       '<input type="range" id="x-sl" min="0" max="'+(HRS-1)+'" step="1" value="0" style="width:100%" aria-label="Stunde">'+
       '<div id="x-map" class="vmap wxmap"></div><div class="legend" id="x-leg"></div>'+
-      '<div class="note" id="x-grid"></div><div id="x-info"></div></div>';
+      '<div class="note" id="x-grid"></div><div id="x-info"></div><div id="x-lay"></div></div>';
     try{M.map=new window.VMap($('#x-map'),{eu:true});M.map.fit(box200());M.map.onMark=q=>{M.pt={lat:q.lat,lon:q.lon};tipShow(q.lat,q.lon,true);draw()};
       const host=$('#x-map'),cv=host.querySelector('canvas');
       /* Zeichenfläche der Teilchen direkt über der Karte, unter Knöpfen und Hinweisen; Klicks gehen durch */

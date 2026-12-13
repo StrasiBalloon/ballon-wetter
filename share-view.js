@@ -58,7 +58,7 @@ function map(host,s,hm){
   host.append(svgRoute(P,ticks));
   const go=()=>{if(!window.VMap||!window.boundsOf)return;try{host.textContent='';const m=new window.VMap(host,{eu:true});
       if(window.MapData&&window.MapData.setBaseEU)fetch('basemap_eu.json').then(r=>r.ok?r.json():null).then(j=>{if(j)window.MapData.setBaseEU(j)}).catch(()=>{});
-      const a=P[0],e=P[P.length-1],bd=window.boundsOf(P,0.05,0.25);m.setOverlay({lines:[{pts:P,color:'#008bd2',width:3.4,ticks}],marks:[{lat:a.lat,lon:a.lon,label:TX.start+' '+hm(a.t),color:'#18864b'},{lat:e.lat,lon:e.lon,label:TX.land+' '+hm(e.t),color:'#c0392b',kind:'land'}]},bd,'shr');setTimeout(()=>{try{m.fit(bd)}catch(e){}},250)}
+      const a=P[0],e=P[P.length-1],bd=window.boundsOf(P,0.05,0.25);{const w=bd.maxLon-bd.minLon;bd.minLon-=w*0.08;bd.maxLon+=w*0.3}/* Platz für die Schilder rechts der Punkte, damit «Landung» nicht abgeschnitten wird */m.setOverlay({lines:[{pts:P,color:'#008bd2',width:3.4,ticks}],marks:[{lat:a.lat,lon:a.lon,label:TX.start+' '+hm(a.t),color:'#18864b'},{lat:e.lat,lon:e.lon,label:TX.land+' '+hm(e.t),color:'#c0392b',kind:'land'}]},bd,'shr');setTimeout(()=>{try{m.fit(bd)}catch(e){}},250)}
     catch(err){host.textContent='';host.append(svgRoute(P,ticks))}};
   if('IntersectionObserver' in window){const io=new IntersectionObserver(en=>{if(en.some(x=>x.isIntersecting)){io.disconnect();go()}},{rootMargin:'100px'});io.observe(host)}else go();
 }

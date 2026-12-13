@@ -917,6 +917,7 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
     if(lk&&w0){const X=W.liftFor(lk),R=X.R,c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
       h+='<div class="box l'+c+' liftline"><b>Tragkraft für diese Fahrt</b> ('+esc(R.b.id)+', '+(1+R.pax.length)+' Pers., '+esc(R.parts.join(', ')||'keine Flaschen')+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m (höchster Punkt) · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg'+(R.mtowOk?'':' <b>(über MTOW!)</b>')+' · <a href="#lift">Tragkraft</a></div>'}}
   h+=tripSum(r,wx,sel);
+  if(r.kind!=='gas')h+='<div class="lyhost" data-lysel="'+sel+'"></div>';
   let tabAir='';
   if(r.kind!=='gas')try{h+=airGapHtml(r)}catch(e){}
   if(wx)try{h+=safetyHtml(r,wx)}catch(e){}
@@ -943,6 +944,20 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   if(wx&&typeof setTimeout==='function')setTimeout(()=>{try{if(DET[sel]===r&&$('#rob-'+sel.slice(1)))robust(sel)}catch(e){}},30);
   if(window.BWED)setTimeout(()=>{try{window.BWED.mount(sel)}catch(e){}},0);
   if(wx&&window.BWL)setTimeout(()=>window.BWL.render(r,sel),0);
+  if(r.kind!=='gas')try{layRoute(r,wx,sel,el)}catch(e){}
+}
+/* Schichten-Baustein (layers.js) im Fahrtdetail – nur Heissluft, nicht Gas. Daten: der Höhenwind entlang der Fahrt, den dieses Detail ohnehin geladen hat (wx); Gelände: B.elev wie die Rechnung */
+function layRoute(r,wx,sel,el){const h=el&&el.querySelector('.lyhost');if(!h||!window.BWLAY||!r.path||!r.path.length)return;
+  BWLAY.mount(h,'lay'+sel.replace(/\W/g,''),()=>{
+    const pts=(wx||[]).filter(w=>w&&w.lev&&w.lev.length);if(!pts.length)return{miss:'Daten fehlen: kein Höhenwind entlang der Fahrt geladen.'};
+    const cr=r.path.reduce((b,p)=>p.ft>b.ft?p:b,r.path[0]),w=pts.reduce((b,x)=>Math.abs(x.p.t-cr.t)<Math.abs(b.p.t-cr.t)?x:b,pts[0]),g0=B.elev(cr.lat,cr.lon,false),el0=g0!=null?g0:(w.elev!=null?w.elev:null);
+    if(el0==null)return{miss:'Daten fehlen: Gelände unbekannt.'};
+    const L=[];if(w.w!=null&&w.wd10!=null)L.push({z:el0+10,ws:w.w,wd:w.wd10});for(const l of w.lev)if(l.ws!=null&&l.wd!=null&&l.z>el0+10)L.push({z:l.z,ws:l.ws,wd:l.wd});
+    if(L.length<2)return{miss:'Daten fehlen: Höhenwind unvollständig.'};
+    const uv=L.map(l=>{const ms=l.ws/3.6,a=l.wd*Math.PI/180;return{z:l.z,u:-ms*Math.sin(a),v:-ms*Math.cos(a)}}),pz=cr.ft*FT,zMin=Math.ceil(uv[0].z/50)*50,top=uv[uv.length-1].z,zMax=Math.floor(Math.min(top,Math.max(pz+1500,zMin+2500))/50)*50;
+    if(!(zMax>zMin+250))return{miss:'Daten fehlen: zu wenige Höhenstufen.'};
+    const wind=BWLAY.fromLevels(uv);
+    return{id:'lay'+sel.replace(/\W/g,''),lat:cr.lat,lon:cr.lon,elev:el0,t0:cr.t,dur:60,wind,model:{n:window.BWT?window.BWT('Wetter entlang der Fahrt (Bestes Modell)'):'Wetter entlang der Fahrt (Bestes Modell)'},zMin,zMax,z:clamp(pz,zMin,zMax),plan:{z:pz,label:'Fahrthöhe'},th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},fHM}});
 }
 /* ausgewählte Fahrt in Tabellen und Übersicht markieren */
 function markSel(){/* Kopfkarte folgt der Auswahl in der Liste */

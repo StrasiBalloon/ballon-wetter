@@ -6,7 +6,8 @@
    Die Fahrtlinie rechnet B.traj mit demselben Wind wie die Trajektorien des Reiters (eine Wahrheit); die Karte zeichnet der Reiter (ctx.onPick).
    Höhe, Wind und Distanz in den Einheiten des Nutzers (units.js).
    Aufruf: BWLAY.render(el, ctx) mit ctx = {id, lat, lon, elev, t0, dur, wind(lat,lon,z,t)→[u,v] m/s, F (Windfeld, für Wolken/Scherung), model:{n}, run,
-   zMin, zMax, z, th:{go,no} km/h, cloud, shear, idx, fHM, onPick(z,path)}. */
+   zMin, zMax, z, th:{go,no} km/h, cloud, shear, idx, fHM, onPick(z,path), plan:{z,label} (geplante Fahrthöhe, gestrichelt markiert), ground(lat,lon)→m (Gelände, Standard B.elev wie die Rechnung)}.
+   BWLAY.mount(host,id,get,{title,open,minMs}): einklappbare Einbindung (standardmässig zu); get() liefert den Kontext oder {miss:'Daten fehlen: …'} (ganzer Satz) → ruhiger Hinweis «Daten fehlen». BWLAY.fromLevels([{z,u,v}]) baut aus Höhenstufen eine Windfunktion (ohne Extrapolation über die Stufen hinaus: die Reiter begrenzen zMin/zMax auf die Daten). */
 (function(){
 'use strict';
 const B=window.B,NS='http://www.w3.org/2000/svg',T=s=>window.BWT?window.BWT(s):s;
@@ -37,6 +38,8 @@ function drawProf(c){const s=ST[c.id],svg=s.svg;while(svg.firstChild)svg.removeC
   for(const r of s.rows){const y=Y(c,r.z),len=8+Math.min(36,r.ms*3.6*0.6),a=Math.atan2(r.u,r.v),dx=Math.sin(a)*len/2,dy=-Math.cos(a)*len/2,cx=104,g=el('g',{class:'lyar l'+r.lv},svg);
     el('line',{x1:cx-dx,y1:y-dy,x2:cx+dx,y2:y+dy},g);const ux=dx/(len/2),uy=dy/(len/2),hx=cx+dx,hy=y+dy;el('path',{d:'M'+hx+' '+hy+'l'+(-ux*7-uy*4)+' '+(-uy*7+ux*4)+'M'+hx+' '+hy+'l'+(-ux*7+uy*4)+' '+(-uy*7-ux*4)},g);
     el('text',{x:150,y:y+4,class:'lytx'},svg,U()?U().fmt('wind',r.ms,{bare:true}):Math.round(r.ms*3.6))}
+  if(c.plan&&c.plan.z!=null&&c.plan.z>=c.zMin&&c.plan.z<=c.zMax){const py=Y(c,c.plan.z),g=el('g',{class:'lyplan'},svg);el('line',{x1:X0,x2:X1,y1:py,y2:py,class:'lyplanl'},g);el('path',{d:'M'+(X0-1)+' '+(py-5)+'l8 5l-8 5z',class:'lyplant'},g);el('text',{x:X0+9,y:py-3,'text-anchor':'start',class:'lytx lyplx'},g,T(c.plan.label||'Fahrthöhe'))}
+  s.gl=el('g',{class:'lygnd'},svg);s.glL=el('line',{x1:X0,x2:X1,y1:0,y2:0,class:'lygndl'},s.gl);s.glT=el('text',{x:X1-2,y:0,'text-anchor':'end',class:'lytx'},s.gl,T('Gelände'));
   const y=Y(c,s.z);s.mk=el('g',{class:'lymk',transform:'translate(0 '+y.toFixed(1)+')'},svg);el('line',{x1:X0,x2:X1,y1:0,y2:0,class:'lyline'},s.mk);
   /* gesperrte Schicht auf Höhe des Ballons: schraffierter Rahmen um den ganzen Ballon (sonst stünde er optisch nur mit dem Korb in der dünnen Schicht) – reine Anzeige, Sperre wie bandAt */
   s.cage=el('rect',{x:184,y:-24,width:44,height:46,rx:7,fill:'url(#lyh-'+c.id+')',class:'lycage'},s.mk);s.cage.style.display='none';
@@ -51,12 +54,16 @@ function update(c,fire){const s=ST[c.id];const y=Y(c,s.z);if(s.mk)s.mk.setAttrib
   q('z').textContent=fA(s.z)+' ('+fA(s.z-c.elev).replace(/^/,'+')+' '+T('ü. Grund')+')';
   q('w').innerHTML='<span class="lyw l'+lv+'">'+(ms<0.5?T('Windstille'):B.rose(fromDeg(w[0],w[1]))+' '+Math.round(fromDeg(w[0],w[1]))+'° · '+fW(ms))+'</span>';
   q('d').textContent=c.dur+' min → '+fD(d)+(d>=1?' '+T('nach')+' '+B.rose(B.bearing(c.lat,c.lon,e.lat,e.lon)):'');
+  {const G=c.ground||((a,b)=>B.elev(a,b,false)),gs=p.map(q=>G(q.lat,q.lon)).filter(v=>v!=null&&isFinite(v)),gl=q('g');
+    if(gs.length&&gl){const lo=Math.min(...gs),hi=Math.max(...gs),gy=Math.max(Y0,Math.min(Y1,Y(c,hi)));s.gl.style.display=hi>=c.zMin&&hi<=c.zMax?'':'none';s.glL.setAttribute('y1',gy.toFixed(1));s.glL.setAttribute('y2',gy.toFixed(1));s.glT.setAttribute('y',(gy-3).toFixed(1));
+      gl.textContent=T('Gelände unter der Linie: '+fA(lo)+(hi-lo>=10?' – '+fA(hi):'')+'. Abstand zum höchsten Punkt: '+(s.z-hi>=0?'+':'−')+fA(Math.abs(s.z-hi))+'.')}
+    else{s.gl.style.display='none';if(gl)gl.textContent=T('Gelände: Daten fehlen.')}}
   if(s.cage)s.cage.style.display=bd?'':'none';const why=q('why');why.hidden=!bd;if(bd)why.textContent=T('Gesperrt')+': '+bd.why.map(k=>T(WHY[k])).join(', ');
   if(fire&&c.onPick){if(s.raf)cancelAnimationFrame(s.raf);s.raf=requestAnimationFrame(()=>{s.raf=0;c.onPick(s.z,p)})}}
 function setZ(c,z){const s=ST[c.id];z=snap(c,z);if(z===s.z)return;s.z=z;update(c,true)}
 function render(root,c){if(!root||!B||!c||!c.wind)return null;const s=ST[c.id]=Object.assign(ST[c.id]||{},{root});s.z=snap(c,c.z!=null?c.z:(s.z!=null?s.z:c.zMin+500));
   root.innerHTML='<div class="lywrap"><div class="lysvgw"><svg class="lyprof" viewBox="0 0 '+VW+' '+VH+'" role="slider" tabindex="0" aria-label="'+T('Höhenprofil: Ballon nach oben oder unten ziehen')+'"></svg></div>'+
-    '<div class="lyinfo"><div class="lyz" data-ly="z"></div><div data-ly="w"></div><div data-ly="d"></div><div class="lywhy" data-ly="why" hidden></div>'+
+    '<div class="lyinfo"><div class="lyz" data-ly="z"></div><div data-ly="w"></div><div data-ly="d"></div><div class="note lyg2" data-ly="g"></div><div class="lywhy" data-ly="why" hidden></div>'+
     '<div class="note lymodel">'+(c.model&&c.model.n?c.model.n:T('Punktwind am Startplatz'))+(c.run?' · '+T('Lauf')+' '+c.run:'')+' · '+T('Start')+' '+(c.fHM?c.fHM(c.t0):'')+'</div>'+
     (c.cloud||c.shear||c.idx?'<div class="note lyleg"><i class="lysw"></i>'+T('gesperrt nach deinen Regeln')+' ('+[c.cloud?T('Wolken'):null,c.shear?T('Scherung'):null,c.idx?T('Luftraum'):null].filter(Boolean).join(', ')+')</div>':'')+'</div></div>';
   s.svg=root.querySelector('svg');compute(c);drawProf(c);update(c,false);
@@ -67,7 +74,15 @@ function render(root,c){if(!root||!B||!c||!c.wind)return null;const s=ST[c.id]=O
   s.svg.addEventListener('keydown',ev=>{const k=ev.key,st=ev.shiftKey?250:50;let z=null;if(k==='ArrowUp'||k==='ArrowRight'||k==='PageUp')z=s.z+(k==='PageUp'?250:st);else if(k==='ArrowDown'||k==='ArrowLeft'||k==='PageDown')z=s.z-(k==='PageDown'?250:st);else if(k==='Home')z=c.zMin;else if(k==='End')z=c.zMax;
     if(z!=null){setZ(c,z);ev.preventDefault()}});
   return{z:s.z,path:s.path}}
-window.BWLAY={render,setZ:(id,z)=>{const s=ST[id];if(s&&s.c)setZ(s.c,z)},state:id=>ST[id]};
+function fromLevels(L){L=L.slice().sort((a,b)=>a.z-b.z);return(la,lo,z)=>{if(!L.length)return null;let i=0;while(i<L.length-1&&L[i+1].z<z)i++;const a=L[i],b=L[Math.min(i+1,L.length-1)];if(z<=a.z||a===b)return[a.u,a.v];if(z>=b.z)return[b.u,b.v];const f=(z-a.z)/(b.z-a.z);return[a.u+(b.u-a.u)*f,a.v+(b.v-a.v)*f]}}
+function mount(host,id,get,o){if(!host)return;o=o||{};host._lyget=get;host._lymin=o.minMs||0;
+  let d=host.querySelector('details.lydet');
+  const go=()=>{const box=host.querySelector('.lybox');if(!box)return;host._lyT=Date.now();let c=null;try{c=host._lyget()}catch(e){c={miss:'Daten fehlen: Fehler beim Aufbau.'}}
+    if(!c||!c.wind||!(c.zMax>c.zMin)){box.innerHTML='<div class="note lymiss">'+T(c&&c.miss?c.miss:'Daten fehlen.')+'</div>';return}
+    if(!c.id)c.id=id;window.BWLAY.render(box,c)};
+  if(!d){host.innerHTML='<details class="lydet"><summary>'+T(o.title||'Schichten: Wind je Höhe')+'</summary><div class="lybox"></div></details>';d=host.querySelector('details.lydet');d.open=!!o.open;d.addEventListener('toggle',()=>{if(d.open)go()});if(d.open)go();return}
+  if(d.open&&(!host._lyT||Date.now()-host._lyT>=host._lymin))go()}
+window.BWLAY={mount,fromLevels,render,setZ:(id,z)=>{const s=ST[id];if(s&&s.c)setZ(s.c,z)},state:id=>ST[id]};
 /* setZ von aussen (Tests, Echtlauf) braucht den Kontext */
 const r0=render;window.BWLAY.render=(root,c)=>{const o=r0(root,c);if(ST[c&&c.id])ST[c.id].c=c;return o};
 })();

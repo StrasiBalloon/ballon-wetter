@@ -105,7 +105,7 @@ const liveKeep=(q,f)=>{const l=q[q.length-1];return!l||f.t-l.t>=2000};
 function liveAck(q,seq){return q.filter(p=>p.seq>seq)}
 /* Warteschlange begrenzen: bei sehr langer Funkstille zuerst jeden zweiten alten Punkt weglassen, Anfang und Ende bleiben */
 function liveCap(q,max){if(q.length<=max)return q;const h=q.length-Math.floor(max/2),old=q.slice(0,h).filter((p,i)=>i%2===0);return liveCap(old.concat(q.slice(h)),max)}
-root.BWC={livePt,liveKeep,liveAck,liveCap,vsFactor,sampleQ,wMedian,angN,hdg,enu,median,windSamples,bandAdd,devLevel,compare,corrFrom,corrText,crossTrack,vario,motion,recKeep,trackStats,thin,ahead};
+root.BWC={lay:()=>layCk(),livePt,liveKeep,liveAck,liveCap,vsFactor,sampleQ,wMedian,angN,hdg,enu,median,windSamples,bandAdd,devLevel,compare,corrFrom,corrText,crossTrack,vario,motion,recKeep,trackStats,thin,ahead};
 
 /* ---------- Oberfläche ---------- */
 if(typeof document==='undefined'||typeof document.createElement!=='function'||typeof document.addEventListener!=='function')return;
@@ -139,6 +139,7 @@ function build(){let ov=$('#cockpit');if(ov)return ov;ov=document.createElement(
     '<div class="ck-msg" id="ck-msg" aria-live="polite"></div><div class="ck-live" id="ck-live" hidden></div>'+
     '<div class="ck-mapw"><div id="ck-map"></div></div>'+
     '<div class="ck-sec" id="ck-wind"></div>'+
+    '<div class="ck-sec" id="ck-lay"></div>'+
     '<div class="ck-sec" id="ck-trk"></div>'+
     '<p class="ck-note">Planungshilfe – die Entscheidung liegt beim Piloten.</p>';
   document.body.appendChild(ov);
@@ -210,7 +211,13 @@ function render(){if(!S.open)return;const f=S.fix,now=Date.now(),mo=motion(S.fx)
       '<label class="ck-fol"><input type="checkbox" data-ck="follow"'+(S.follow?' checked':'')+'> Karte folgt</label>'}}
   {const el=$('#ck-msg');if(el)el.textContent=S.msg||''}
   {const el=$('#ck-live');if(el){el.hidden=!LV.on&&!LV.txt;el.innerHTML=LV.on||LV.txt?lvText():''}}
-  renderWind();renderTracks();drawMap(false)}
+  renderWind();renderTracks();drawMap(false);layCk()}
+/* Schichten-Baustein (layers.js): Modellwind je Höhe an der GPS-Position, Ist-Höhe als Ballon, Soll-Höhe des Plans markiert – aus dem Windfeld, das das Cockpit ohnehin geladen hat; höchstens alle 15 s neu gezeichnet */
+function layCk(){const h=$('#ck-lay');if(!h||!root.BWLAY)return;
+  root.BWLAY.mount(h,'cockpit',()=>{const f=S.fix,Bc=B(),F=S.F;if(!f)return{miss:'Daten fehlen: noch keine GPS-Position.'};if(!F)return{miss:S.Fbusy?'Daten fehlen: Modellwind wird noch geladen.':'Daten fehlen: Modellwind ist nicht geladen.'};if(Bc.fieldOutside(F,f.lat,f.lon))return{miss:'Daten fehlen: ausserhalb des Windfelds.'};
+    const g=Bc.elev(f.lat,f.lon,false);if(g==null)return{miss:'Daten fehlen: Gelände unbekannt.'};const x=S.plan&&S.plan.path?crossTrack(S.plan.path,f.lat,f.lon):null,pz=x&&x.alt!=null?x.alt:null,zi=f.alt!=null?f.alt:pz;
+    const zMin=Math.ceil((g+10)/50)*50,zMax=Math.floor(Math.min(5500,Math.max((zi||0)+1000,zMin+2000))/50)*50;if(!(zMax>zMin+250))return{miss:'Daten fehlen: zu wenige Höhenstufen.'};const Wc=W(),now=Date.now();
+    return{id:'cockpit',lat:f.lat,lon:f.lon,elev:g,t0:now,dur:60,wind:(a,b,z,t)=>Bc.windF0(F,a,b,z,t),F,model:{n:'Modellwind'},zMin,zMax,z:zi!=null?Bc.clamp(zi,zMin,zMax):undefined,plan:pz!=null?{z:pz,label:'Soll'}:null,th:{go:+Wc.SET.th.mHiGo||30,no:+Wc.SET.th.mHiNo||45},fHM:Wc.fHM}},{minMs:15000})}
 function renderWind(){const el=$('#ck-wind');if(!el)return;const R=rows(),c=corrFrom(R),f=S.fix,cur=f&&f.alt!=null?Math.floor(f.alt/100)*100:null;
   const cl=lv=>lv==null?'':' class="l'+lv+'"';
   let st=S.Fbusy?'Modellwind wird geladen …':S.Ferr?'<span class="bad">Modellwind nicht geladen: '+esc(S.Ferr)+'</span> – GPS und IST-Wind laufen weiter. <button type="button" data-ck="wxre" class="ck-sm">nochmals laden</button>':

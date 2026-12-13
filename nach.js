@@ -178,9 +178,16 @@ function render(){const el=$('#n-main');if(!el)return;
       R.out.map((r,i)=>{const tr=r.tr,o=r.opt;return'<tr class="clk'+(i===N.sel?' sel':'')+'" data-ni="'+i+'"><td>'+(i+1)+'</td><td><b>'+esc(tr.id)+'</b></td><td>'+fDH(tr.t0)+'</td><td>'+((tr.t1-tr.t0)/36e5).toFixed(1)+' h</td><td><b>'+Math.round(tr.dist)+' km</b></td><td>'+f0(tr.avgAlt)+' / '+f0(tr.maxAlt)+' m</td><td>'+pc(r.st.k)+' / '+dg(r.st.dd)+'</td><td>'+f0(r.rp.err[6])+' / '+f0(r.rp.err[12])+' / '+f0(r.rp.err.end)+' km'+(r.rp.out?' <span class="note">(Feldrand)</span>':'')+'</td><td>'+(o?o.ok?Math.round(o.dist)+' km'+(o.dist>tr.dist?' <span class="note">(+'+Math.round(o.dist-tr.dist)+')</span>':''):'<span class="note">'+esc(o.why||'–')+'</span>':'<span class="note">…</span>')+'</td></tr>'}).join('')+'</table></div>'+
       ''+ib('Nachgefahren = Modellwind entlang der Höhen, die der Pilot wirklich gefahren ist – zeigt, wie gut die Prognose seine Fahrt vorhergesagt hätte. Optimum = beste Fahrt, die das Tool mit derselben Prognose und deinen Gasballon-Einstellungen gerechnet hätte (Start zur selben Zeit am selben Ort). Liegt das Optimum deutlich unter dem Sieger, unterschätzt das Tool; liegt es weit darüber, ist es zu optimistisch.')+'</div>';
     const r=R.out[N.sel];
-    if(r)h+='<div class="card"><h2><span class="stn">4</span>'+esc(r.tr.id)+' auf der Karte</h2><div class="note">Farbig = echt, rot = Modell, grün = Optimum.</div>'+profile(r)+'</div>';
+    if(r)h+='<div class="card"><h2><span class="stn">4</span>'+esc(r.tr.id)+' auf der Karte</h2><div class="note">Farbig = echt, rot = Modell, grün = Optimum.</div>'+profile(r)+'<div id="n-lay"></div></div>';
   }
-  el.innerHTML=h;if(R)setTimeout(showMap,0)}
+  el.innerHTML=h;if(R)setTimeout(showMap,0);if(R)layNach()}
+/* Schichten-Baustein (layers.js): Modellwind je Höhe am Startpunkt der gewählten Spur zum Zeitpunkt ihrer grössten Höhe, mit der damals gefahrenen Höhe markiert – aus dem Windfeld, das die Nachrechnung ohnehin geladen hat */
+function layNach(){const h=$('#n-lay'),R=N.res;if(!h||!window.BWLAY||!R)return;
+  window.BWLAY.mount(h,'nach',()=>{const r=R.out[N.sel];if(!r||!R.F)return{miss:'Daten fehlen: keine Spur gewählt.'};const tr=r.tr,P=tr.pts.filter(q=>q.alt!=null);if(!P.length)return{miss:'Daten fehlen: Spur ohne Höhen.'};
+    const m=P.reduce((b,q)=>q.alt>b.alt?q:b,P[0]),F=R.F;if(B.fieldOutside&&B.fieldOutside(F,m.lat,m.lon))return{miss:'Daten fehlen: ausserhalb des Windfelds.'};
+    const g=B.elev(m.lat,m.lon,false);if(g==null)return{miss:'Daten fehlen: Gelände unbekannt.'};
+    const zMin=Math.ceil((g+10)/50)*50,zMax=Math.floor(Math.min(5500,Math.max(m.alt+1000,zMin+2000))/50)*50;if(!(zMax>zMin+250))return{miss:'Daten fehlen: zu wenige Höhenstufen.'};
+    return{id:'nach',lat:m.lat,lon:m.lon,elev:g,t0:m.t,dur:60,wind:(a,b,z,t)=>B.windF0(F,a,b,z,t),F,model:{n:MODELS.find(x=>x[0]===N.model)[1]},zMin,zMax,z:B.clamp(m.alt,zMin,zMax),plan:{z:m.alt,label:'Fahrthöhe'},th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},fHM}})}
 document.addEventListener('change',async e=>{const t=e.target;if(!t)return;
   if(t.dataset&&t.dataset.n){N[t.dataset.n]=t.value;N.res=null;render();return}
   if(t.id==='n-file'&&t.files){const out=[];for(const f of [...t.files].slice(0,5)){if(f.size>5*1024*1024)continue;try{const tr=parseTrack(await f.text(),f.name);if(tr&&!out.some(o=>o.t0===tr.t0&&o.t1===tr.t1))out.push(tr)}catch(_){}}N.gpx=out;render()}});
@@ -193,6 +200,6 @@ async function showTab(){const b=document.querySelector('[data-tab="nach"]');if(
   if(!ok)try{const P=await W.proxyOK();ok=!!(P&&P.admin&&P.user)}catch(e){}
   b.hidden=!ok;if(!ok){const s=$('#t-nach');if(s)s.hidden=true;if(location.hash==='#nach')location.hash='#region'}}
 function boot(){showTab();if(!$('#n-map'))return;W.mapN=new window.VMap($('#n-map'),{eu:true});W.mapN.fit({minLat:48,maxLat:62,minLon:2,maxLon:36});render()}
-window.BWN={parseKML,parseIGC,parseTrack,N,run,render,boot,parseGPX,clean,drift,stats,replay,histField,loadGBR,archCmp,cmpHtml,cmpMods};
+window.BWN={lay:layNach,parseKML,parseIGC,parseTrack,N,run,render,boot,parseGPX,clean,drift,stats,replay,histField,loadGBR,archCmp,cmpHtml,cmpMods};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
 })();

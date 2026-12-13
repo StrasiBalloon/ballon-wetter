@@ -983,7 +983,9 @@ function renderTraj0(){
     const tl=p=>p.filter(q=>q.min>0&&q.min%30===0).map(q=>({lat:q.lat,lon:q.lon,label:fHM(t0+q.min*60000)}));
     const sel=(z,p)=>({pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',ticks:tl(p),t0});
     const zMin=S.elev+10,zMax=S.elev+10+offs[offs.length-1],cl=cloudOpt(),sh=shearLim(),air=ST.air&&ST.air.zones?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat||{},2,zMax+500)):null;
-    const r=window.BWLAY.render($('#r-lay .lybox'),{id:'region',lat:S.lat,lon:S.lon,elev:S.elev,t0,dur:Q.dur,wind,F:prim?prim.F:null,model:prim?{id:prim.id,n:prim.n}:null,run:prim?runTxt(prim.id):null,zMin,zMax,z:Q.layZ!=null?Q.layZ:zMin+500,
+    /* Gelände wie in der Rechnung: feines Alpen-Gelände (dem_alpen/, nur bei Bedarf und nur Kacheln, kein Wetterabruf) einmal je Startplatz nachladen, dann neu zeichnen */
+    if(window.BWF&&window.BWF.alpAround&&ST.alpFor!==S.lat+','+S.lon){ST.alpFor=S.lat+','+S.lon;Promise.resolve(window.BWF.alpAround(S.lat,S.lon)).then(n=>{if(n&&ST.alpFor===S.lat+','+S.lon)renderTraj()}).catch(()=>{})}
+    const r=window.BWLAY.render($('#r-lay .lybox'),{id:'region',lat:S.lat,lon:S.lon,elev:S.elev,ground:(a,b)=>B.elev(a,b,false),t0,dur:Q.dur,wind,F:prim?prim.F:null,model:prim?{id:prim.id,n:prim.n}:null,run:prim?runTxt(prim.id):null,zMin,zMax,z:Q.layZ!=null?Q.layZ:zMin+500,
       th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},cloud:prim?cl:null,shear:prim?sh:null,idx:air,fHM,onPick:(z,p)=>{Q.layZ=z;paint(pale.concat([sel(z,p)]))}});
     if(r){Q.layZ=r.z;paint(pale.concat([sel(r.z,r.path)]))}else paint(lines)}
   else paint(lines);
