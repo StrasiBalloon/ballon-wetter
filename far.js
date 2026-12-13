@@ -60,7 +60,7 @@ function startEval(S,t){return S?B.evalHour(S,t,SET.th):null}
 /* ---------- Weitfahrt (Heissluft ab Hasle oder eigenem Startplatz) ---------- */
 const wStart=()=>{const c=SET.far.cust;return c&&isFinite(+c.lat)&&isFinite(+c.lon)?{id:'cust',n:c.n||'Eigener Startplatz',lat:+c.lat,lon:+c.lon,elev0:Math.round(B.elev(+c.lat,+c.lon)!=null?B.elev(+c.lat,+c.lon):(c.elev!=null?c.elev:500))}:Object.assign({n:'Hasle'},HASLE)};
 async function runWeit(){W.newAct&&W.newAct('runWeit');
-  const st=FG.weit;if(st.busy)return;st.busy=true;st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa (3 Abrufe) …';renderWeit();
+  const st=FG.weit;if(st.busy)return;st.busy=true;st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa (3 Abrufe) …';renderWeit();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
   try{
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');
@@ -148,7 +148,7 @@ function runMode(){const m=SET.far.mode||'weit';return m==='nacht'?runNacht():is
 function chIdx(){return ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,SET.far.maxAlt+500)):null}
 
 async function runNacht(){W.newAct&&W.newAct('runNacht');
-  const st=FG.night;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld (3 Abrufe) …';renderWeit();
+  const st=FG.night;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld (3 Abrufe) …';renderWeit();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
   try{
     const F=await weitField();if(!ST.surf)await W.loadSurface();
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
@@ -415,7 +415,7 @@ function airDecode(j){
 async function loadAirEU(){
   if(FG.gas.air||FG.gas.airP)return FG.gas.airP;
   return FG.gas.airP=(async()=>{
-    let j=null;const t0=Date.now();
+    let j=null;const t0=Date.now();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen Europa vor jeder EU-Rechnung */
     const c=await idbGet('airEU');if(c&&c.v===AIRV&&c.j)j=c.j;
     if(!j){j=airDecode(await fetch('airspace_eu.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}));idbSet('airEU',{v:AIRV,j})}
     FG.gas.air=j.zones;FG.gas.airInfo=j.quelle+', Stand '+j.stand;FG.gas.airMs=Date.now()-t0;MD.setAirEU&&MD.setAirEU(j.zones);
@@ -423,7 +423,7 @@ async function loadAirEU(){
     FG.gas.idxAll=B.buildIndex(j.zones.map(z=>Object.assign({},z,{bi:z.b})));
   })().catch(e=>{FG.gas.air=[];FG.gas.airErr=String(e&&e.message||e)});
 }
-setTimeout(()=>{try{loadAirEU()}catch(e){}},2500);
+/* T-01: kein Vorladen beim Start mehr – Reiter Weit/Alpen/Eco/Gas/Nachrechnen laden bei Bedarf (alps.js showTab), Rechnungen warten mit await loadAirEU() */
 function airAlong(r){
   const idx=FG.gas.idxAll;if(!idx)return[];const L=new Map();
   r.path.forEach((p,i)=>{const z=p.ft*FT,g=B.elev(p.lat,p.lon)||200;

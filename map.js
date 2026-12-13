@@ -299,6 +299,8 @@ class VMap{
   _draw(full){
     const TB0=TILE[MD.base],TB=TB0&&TB0.u&&(!TB0.box||(this.c.lat>TB0.box[0]-1&&this.c.lat<TB0.box[1]+1&&this.c.lon>TB0.box[2]-1.5&&this.c.lon<TB0.box[3]+1.5))?TB0:null;
     const cx=this.cx,W=this.W,H=this.H,s=this.s,dk=dark()&&!TB;if(!this.dpr)return;
+    /* T-01: grosse Vektordaten (Europa, OSM Schweiz) erst laden, wenn eine sichtbare Karte sie zeichnet (Vektorkarte, Satellit/Luftbild mit Beschriftung, ausserhalb der Kacheln) */
+    if(MD.wantVec&&W>0&&(!TB||TB.labels||TB.keep)){const f=MD.wantVec;MD.wantVec=null;try{f()}catch(e){}}
     cx.setTransform(this.dpr,0,0,this.dpr,0,0);this._cy=my(this.c.lat);
     cx.fillStyle=dk?'#26303a':'#e9eedf';cx.fillRect(0,0,W,H);
     if(MD.L.landEU){cx.fillStyle=dk?'#1f3a52':'#a9cfe9';cx.fillRect(0,0,W,H);cx.fillStyle=dk?'#26303a':'#e9eedf';cx.beginPath();for(const f of MD.L.landEU)this._path(f,true);cx.fill();cx.strokeStyle=dk?'#4d7fa8':'#6fa5d0';cx.lineWidth=0.8;cx.stroke()}

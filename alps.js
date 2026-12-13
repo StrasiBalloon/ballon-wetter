@@ -68,7 +68,7 @@ async function run(){W.newAct&&W.newAct('alpen');
     {const AS=allS(),key=AS.map(s=>s.id+s.lat+','+s.lon).join('|');if(!A.ssurf||A.ssKey!==key)try{const Pm=B.parseOM(await W.om(B.urlSurface(AS)));A.ssurf={};A.ssKey=key;AS.forEach((s,i)=>{if(Pm[i])A.ssurf[s.id]=Pm[i]})}catch(e){A.ssurf=null}}
     W.loadProfile(HASLE).then(render);
     const lakes=(ST.base?ST.base.lakes:[]).map(l=>{let a=90,b=-90,c=180,d=-180;const q=l.p.map(p=>{a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1]);return[p[1],p[0]]});return{b:[a,b,c,d],q}});
-    A.msg='Suche flaches Gelände in Italien …';render();await yieldUI();
+    A.msg='Suche flaches Gelände in Italien …';render();await yieldUI();try{await W.baseP;await(W.vecP&&W.vecP())}catch(e){}
     const plain=A.plain=B.buildPlain({lat0:44.35,lon0:6.6,lat1:47.8,lon1:13.8,maxElev:P.flatMax,lakes});
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m gefunden – Grenzwert prüfen.');
     const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
@@ -304,10 +304,20 @@ function showTab(id){let sub=null;if(id==='annahmen'||id==='log'){sub=id;id='set
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
   ['region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
   if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA){W.mapA.resize();if(window.BWSYN)window.BWSYN.render()}if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='nach'&&W.mapN){W.mapN.resize();window.BWN&&window.BWN.render()}if(id==='eco'&&W.mapE){W.mapE.resize();window.BWE&&window.BWE.render()}if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
+  /* T-01: Lufträume Europa erst mit einem Reiter, der sie zeigt oder prüft (aus IndexedDB, sonst einmal 1.2 MB); jede Rechnung wartet selbst darauf */
+  if(['weit','alpen','eco','nach'].includes(id)&&window.BWF&&window.BWF.loadAirEU)setTimeout(()=>{try{window.BWF.loadAirEU()}catch(e){}},300);
   if(sub)openSet(sub);if(id==='live'&&window.BWLV)window.BWLV.show();if(id==='wetter'&&window.BWX)window.BWX.render();
   if(BOOTED)tabLoad(id);
 }
 async function getJSON(f){const r=await fetch(f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()}
+const T0=s=>window.BWT?window.BWT(s):s;
+/* T-01/T-06: feste Daten (Karten, Gelände) auf dem Gerät halten (Cache-API), Schlüssel = Datei + Inhaltskennung aus <meta name="datav"> (setzt tools/build.js
+   beim Ausliefern). Ohne Kennung (Entwicklung) normal laden – nie eine alte Fassung ohne Kennung festhalten. */
+const DATAV=(()=>{const o={};try{const m=document.querySelector('meta[name=datav]');for(const x of String(m&&m.content||'').split(';')){const i=x.indexOf(':');if(i>0)o[x.slice(0,i)]=x.slice(i+1)}}catch(e){}return o})();
+async function dataJSON(f){const v=DATAV[f];if(!v||typeof caches==='undefined')return getJSON(f);const u=f+'?v='+v;
+  try{const c=await caches.open('bm-data'),hit=await c.match(u);if(hit)return hit.json();const r=await fetch(u);if(!r.ok)throw new Error(f+' '+r.status);
+    c.put(u,r.clone()).then(()=>c.keys()).then(K=>K.forEach(q=>{const x=new URL(q.url);if(x.pathname.endsWith('/'+f)&&x.search!=='?v='+v)c.delete(q)})).catch(()=>{});return r.json()}
+  catch(e){return getJSON(f)}}
 W.sortRender.alp=()=>render();
 /* Föhnindex: Luftdruckunterschied Lugano − Zürich (auf Meereshöhe reduziert). Ab ±4 hPa Föhn, ab ±8 hPa starker Föhn.
    Positiv = Südföhn (Druck im Süden höher), negativ = Nordföhn. */
@@ -324,12 +334,15 @@ async function boot(){
   /* gespeicherte feine Reliefkacheln und abgelaufene Wetterdaten */
   for(const k of W.LS.keys('bw2d|')){const a=k.slice(5).split('/'),v=W.LS.get(k);if(v&&a.length===3){B.DEM.fine.set(B.fineKey(+a[0],+a[1],+a[2]),v.split(',').map(Number))}}
   for(const k of W.LS.keys('bw2c|')){const v=W.LS.get(k)||'',t=+v.slice(0,v.indexOf('|'));if(!(Date.now()-t<40*60000)&&!/elevation/.test(k))W.LS.del(k)}
-  getJSON('dem.json').then(j=>{B.DEM.grids=j.grids.concat(B.DEM.grids.filter(g=>g.coarse));B.DEM.ver++;MD.redraw(true)}).catch(()=>W.stat('Reliefdaten nicht geladen'));
+  dataJSON('dem.json').then(j=>{B.DEM.grids=j.grids.concat(B.DEM.grids.filter(g=>g.coarse));B.DEM.ver++;MD.redraw(true)}).catch(()=>W.stat('Reliefdaten nicht geladen'));
   /* Gelände ganz Europa (fest eingebaut, 0,1° × 0,15°, Maximum-gefiltert) – nach den feinen Rastern, damit diese Vorrang haben */
-  getJSON('dem_eu.json').then(j=>{if(!j||!j.b64)return;const s=atob(j.b64),z=new Int16Array(s.length);for(let i=0;i<s.length;i++)z[i]=s.charCodeAt(i)*(j.unit||20);
+  dataJSON('dem_eu.json').then(j=>{if(!j||!j.b64)return;const s=atob(j.b64),z=new Int16Array(s.length);for(let i=0;i<s.length;i++)z[i]=s.charCodeAt(i)*(j.unit||20);
     if(z.length!==j.ny*j.nx)return;B.DEM.grids=B.DEM.grids.filter(g=>g.id!=='eu2').concat([{id:'eu2',coarse:1,mx:1,src:j.src,lat0:j.lat0,lon0:j.lon0,dlat:j.dlat,dlon:j.dlon,ny:j.ny,nx:j.nx,z}]);B.DEM.ver++}).catch(()=>{});
-  getJSON('basemap.json').then(j=>{ST.base=j;MD.setBase(j)}).then(()=>getJSON('basemap_eu.json')).then(j=>MD.setBaseEU&&MD.setBaseEU(j)).catch(()=>{});
-  getJSON('osm_ch.json').then(j=>MD.setOSM(j)).catch(()=>{});
+  /* T-01: Kartengrundlage Schweiz (klein, auch für die Seen-Prüfung der Alpenrechnung) sofort; Europa und OSM Schweiz (3.4 MB) erst, wenn eine Karte sie zeichnet */
+  const baseP=W.baseP=dataJSON('basemap.json').then(j=>{ST.base=j;MD.setBase(j)}).catch(()=>{});
+  /* Ortsnamen (Landeplatz «bei …») kommen auch aus diesen Daten: jede Rechnung wartet darauf (W.vecP in run/runWeit/runNacht und loadAirEU) */
+  let vecP=null;W.vecP=()=>vecP||(vecP=(MD.setStatus&&MD.setStatus(T0('lädt Kartendaten …')),Promise.all([baseP.then(()=>dataJSON('basemap_eu.json')).then(j=>MD.setBaseEU&&MD.setBaseEU(j)),dataJSON('osm_ch.json').then(j=>MD.setOSM(j))]).catch(()=>{}).then(()=>{MD.setStatus&&MD.setStatus('')})));
+  MD.wantVec=()=>W.vecP();
   getJSON('airspace.json').then(j=>{ST.air={zones:j.zones,stand:j.stand,src:'eingebauter Stand'};MD.setAir(j.zones);renderInfo();render()}).catch(()=>{ST.air=null;render()});
   try{W.MCP=window.claude&&window.claude.use?await window.claude.use('mcp'):null;if(W.MCP&&window.BWNET)W.MCP=window.BWNET.mcp(W.MCP)}catch(e){W.MCP=null}
   BOOTED=true;tabLoad(CUR);
