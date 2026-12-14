@@ -20,5 +20,6 @@ ok(/x\.mina\|\|\(window\.BWMINA/.test(fs.readFileSync(path.join(R,'tour.js'),'ut
 {const ix=fs.readFileSync(path.join(R,'index.html'),'utf8');ok(!/data-tab="(annahmen|log)"/.test(ix)&&!/id="t-(annahmen|log)"/.test(ix)&&/<details class="card setx" id="annahmen">/.test(ix)&&/id="set-log" hidden/.test(ix),'Annahmen & Grenzen und Log stehen unter Einstellungen')}
 /* Schrittleisten: jedes Ziel (Selektor) gibt es in der App */
 for(const m of fs.readFileSync(path.join(R,'index.html'),'utf8').matchAll(/<button type="button" class="pstep" data-go="([^"]+)">([^<]+)</g))for(const g of m[1].split('|'))if(!g.startsWith('text:')){const id=g.slice(1);ok(g[0]==='#'?new RegExp('id=\\\\?["\']'+id).test(code+fs.readFileSync(path.join(R,'index.html'),'utf8')):code.includes(id),'Schrittleiste «'+m[2]+'»: Ziel '+g+' fehlt')}
-ok((fs.readFileSync(path.join(R,'index.html'),'utf8').match(/class="pstep"/g)||[]).length>=36&&!/<ol class="psteps"><li>[^<]/.test(fs.readFileSync(path.join(R,'index.html'),'utf8')),'alle Schrittleisten anklickbar');
+/* Fahrreiter (Region, Alpen, Weit, Eco, Gas) führen mit flow.js Schritt für Schritt – Schrittleisten im Kopf nur noch in Nachrechnen, Tragkraft, Live, Einstellungen */
+ok((fs.readFileSync(path.join(R,'index.html'),'utf8').match(/class="pstep"/g)||[]).length>=16&&!/<ol class="psteps"><li>[^<]/.test(fs.readFileSync(path.join(R,'index.html'),'utf8')),'alle Schrittleisten anklickbar');
 console.log(bad?bad+' FEHLER':'alle '+n+' Tutorial-Tests bestanden');process.exit(bad?1:0);

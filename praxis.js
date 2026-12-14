@@ -77,7 +77,7 @@ async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel
         let c=cv.height-py<=room?{y:cv.height,hdr:null}:null;if(!c){const cand=cuts.filter(x=>x.y>py+10&&x.y<=py+room);c=cand.length?cand[cand.length-1]:{y:py+Math.floor(room),hdr:null}}
         const seg=crop(cv,py,c.y);put(seg,IW,(c.y-py)/k);py=c.y;rep=c.hdr;if(py<cv.height-2)np()}}
     const f0=facts(sel);
-    const parts=[coverHtml(sel,'')].concat(blocks(clean(el.innerHTML)).map(b=>'<div class="pdfsec">'+b+'</div>'),[docHtml()]);
+    const parts=[coverHtml(sel,'')].concat(blocks(clean(el.innerHTML+((window.BWFL&&window.BWFL.wxEl&&window.BWFL.wxEl(sel)||{}).innerHTML||''))).map(b=>'<div class="pdfsec">'+b+'</div>'),[docHtml()]);
     say('PDF wird erstellt … 1 / '+parts.length);await place(parts[0]);
     /* Karte: nie zerschneiden – so gross, wie sie auf die erste Seite passt */
     if(mapImg){const ar=mapH/mapW;let w=IW,h=IW*ar;if(h>BOT-y){h=BOT-y;w=h/ar}if(w<120){np();w=IW;h=IW*ar;if(h>FULL){h=FULL;w=h/ar}}pdf.addImage(mapImg,'JPEG',ML+(IW-w)/2,y,w,h);y+=h+3}

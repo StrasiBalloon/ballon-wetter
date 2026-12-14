@@ -6,12 +6,12 @@ import { spawn } from 'node:child_process'; import { createRequire } from 'node:
 const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
 globalThis.window = globalThis; require(R + 'core.js'); const mock = require(R + 'test/mock.js'), M = mock.make((la, lo, z) => ({ sp: z < 1200 ? 9 : z < 3000 ? 28 : 45, dir: z < 1500 ? 300 : 340 }), { elev: () => 500 });
 const om = u => { const j = M(u), d = Math.floor((Date.now() - Date.UTC(2026, 10, 30)) / 864e5) * 864e5; (Array.isArray(j) ? j : [j]).forEach(o => { if (o.hourly) o.hourly.time = o.hourly.time.map(s => new Date(Date.parse(s + ':00Z') + d).toISOString().slice(0, 16)); if (o.daily) o.daily.time = o.daily.time.map(s => new Date(Date.parse(s + 'T00:00Z') + d).toISOString().slice(0, 10)); if (o.daily && o.daily.sunrise) { o.daily.sunrise = o.daily.sunrise.map(s => new Date(Date.parse(s + 'Z') + d).toISOString().slice(0, 16)); o.daily.sunset = o.daily.sunset.map(s => new Date(Date.parse(s + 'Z') + d).toISOString().slice(0, 16)) } }); return j };
-const ARG = process.argv.slice(2), SHOTS = ARG.includes('--shots'), DARK = ARG.includes('--dark'), TABS = ((ARG.find(a => a.startsWith('--tabs=')) || '').slice(7) || 'alpen,weit,eco,gas,region').split(',');
+const ARG = process.argv.slice(2), HILFE = ARG.includes('--hilfe'), SHOTS = ARG.includes('--shots') || HILFE, DARK = ARG.includes('--dark'), TABS = ((ARG.find(a => a.startsWith('--tabs=')) || '').slice(7) || 'alpen,weit,eco,gas,region').split(',');
 const PORT = 8000 + Math.floor(Math.random() * 800), H = 'http://localhost:' + PORT; let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FAIL', t) } else console.log('ok  ', t) };
 const srv = spawn('node', [R + 'test/track_srv.mjs', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => { try { srv.kill() } catch (e) {} });
 await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))) r() }));
 const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
-const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH', colorScheme: DARK ? 'dark' : 'light', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH', colorScheme: DARK ? 'dark' : 'light', viewport: { width: 390, height: 844 }, deviceScaleFactor: HILFE ? 3 : 2 });
 await ctx.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}'); localStorage.setItem('bwBase', 'vec') } catch (e) {} });
 const CALLS = [];
 await ctx.route(/api\.open-meteo\.com|historical-forecast/, r => { const u = r.request().url(); CALLS.push(u); if (/meta\.json/.test(u)) return r.fulfill({ json: { last_run_initialisation_time: Math.floor(Date.now() / 864e5) * 86400 } }); try { return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }) } catch (e) { return r.fulfill({ status: 404, body: '{}' }) } });
@@ -22,6 +22,9 @@ await ctx.route(/tile\.|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|
 const p = await ctx.newPage(); p.on('dialog', d => d.dismiss()); const PEND = new Map(); if (ARG.includes('--net')) { p.on('request', q => PEND.set(q, q.url())); p.on('requestfinished', q => PEND.delete(q)); p.on('requestfailed', q => { console.log('   x', q.url().slice(0, 140), q.failure() && q.failure().errorText); PEND.delete(q) }) } const ERR = []; p.on('pageerror', e => ERR.push(String(e)));
 const shot = async nm => { if (SHOTS) await p.screenshot({ path: '/tmp/umbau-' + nm + (DARK ? '-dunkel' : '-hell') + '.png' }) };
 const ev = (f, a) => p.evaluate(f, a);
+/* --hilfe: Bilder für die Anleitung (hilfe/*.jpg, 1170 px breit, JPEG ohne Metadaten), Ausschnitt ab dem gegebenen Element */
+const hshot = async (nm, sel, h) => { if (!HILFE || DARK) return; const top = await ev(([sel]) => { const e = document.querySelector(sel); if (!e) return null; window.scrollTo(0, Math.max(0, e.getBoundingClientRect().top + scrollY - 58)); return e.getBoundingClientRect().top }, [sel]); if (top == null) return; await p.waitForTimeout(400);
+  const t = await ev(([sel]) => document.querySelector(sel).getBoundingClientRect().top, [sel]); await p.screenshot({ path: R + 'hilfe/' + nm + '.jpg', type: 'jpeg', quality: 80, clip: { x: 0, y: Math.max(0, t - 4), width: 390, height: h || 300 } }) };
 await p.goto(H + '/__login?u=thomas'); await p.waitForTimeout(8000);
 await ev(() => { const b = document.querySelector('#ein-ask [data-einx="later"]'); if (b) b.click() });
 /* Startplätze (öffentliche Orte) per Import wie t_dark – ohne Startplätze hat die Region keine Daten */
@@ -68,6 +71,7 @@ for (const t of TABS) {
   if (picked) ok(before !== after && await ev(S => document.querySelector(S).dataset.stage === 'res', S), t + ': Auswahl in der Rangliste ändert die Karte' + (t === 'region' ? ' (Region: Fenster und Trajektorien)' : ''));
   if (t !== 'region') ok(await ev(d => { const e = document.querySelector(d); return !!e && /Luftr(ä|a)ume|Luftraum/.test(e.textContent) && /Sicherheit|Daten fehlen/.test(e.textContent) && !/Steuerplan|Wetter unterwegs/.test(e.textContent) }, DET[t]), t + ': gewählte Fahrt mit Sicherheit und Luftraum, ohne Wetterteile');
   await shot(t + '-auswahl');
+  await hshot(t, S + ' [data-flbar]', t === 'region' ? 330 : 300);
   /* Weiter → Wetter */
   const lv = await ev(() => window.BWFL.cur() && window.BWFL.cur().lv), n0 = CALLS.length;
   await ev(S => document.querySelector(S + ' [data-flnav] [data-flgo="wx"]').click(), S); await p.waitForTimeout(2500);
@@ -78,6 +82,7 @@ for (const t of TABS) {
   { const nw = CALLS.slice(n0), old = new Set(CALLS.slice(0, n0)), dup = nw.filter(u => old.has(u)), rt = nw.filter(u => /geopotential_height_1000hPa/.test(u));
     ok(!dup.length && !rt.length, t + ': Wechsel zum Wetter ohne Zusatzabruf der Fahrt (' + nw.length + ' neue Abrufe für Wetterkarte/Stationen, keiner doppelt, kein Wetter entlang der Fahrt)' + (dup.length + rt.length ? ' – ' + dup.concat(rt).map(u => u.slice(0, 120)).join(' | ') : '')) }
   await shot(t + '-wetter');
+  if (t === 'alpen') await hshot('wetter', '#t-wetter #wx-head', 330);
   for (const r of ['fahrt', 'hoehe', 'modelle']) { const has = await ev(r => { const b = document.querySelector('#wx-reg [data-wxr="' + r + '"]'); if (b) b.click(); return !!b }, r); if (has) { await p.waitForTimeout(600); if (t === 'alpen') await shot(t + '-wetter-' + r) } }
   /* zurück zur Rangliste */
   await ev(() => document.querySelector('[data-flback]').click()); await p.waitForTimeout(800);
@@ -87,6 +92,7 @@ for (const t of TABS) {
 if (!ARG.includes('--nofb')) {
   await tab('region'); await ev(() => document.querySelector('#acct-ic').click()); await p.waitForTimeout(300);
   ok(await ev(() => !!document.querySelector('#acct-menu [data-fb]')), 'Konto-Menü: Eintrag «Rückmeldung»');
+  if (HILFE) await p.locator('#acct-menu').screenshot({ path: R + 'hilfe/menu.jpg', type: 'jpeg', quality: 80 });
   await ev(() => document.querySelector('#acct-menu [data-fb]').click()); await p.waitForTimeout(400);
   const XSS = '<img src=x onerror="window.__xss=1">Rangliste ist super – Test ' + Date.now();
   await p.fill('#fb-txt', XSS); await ev(() => { const c = document.querySelector('#fb-trip'); if (c && !c.closest('[hidden]')) c.checked = true });

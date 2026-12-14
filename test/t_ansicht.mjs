@@ -43,8 +43,8 @@ const tab = (p, t) => p.evaluate(t => { const b = document.querySelector('#tabs 
 
 /* A-14 Tippflächen der Schrittchips auf dem Handy ≥ 40 px; A-23 «Bewegung reduzieren»: Ladebalken-Szene ohne laufende Animation */
 { const { ctx, p } = await page({ mobile: true, reduced: true }); await tab(p, 'alpen'); await p.waitForTimeout(800);
-  const h = await p.evaluate(() => [...document.querySelectorAll('#t-alpen .pstep')].map(b => Math.round(b.getBoundingClientRect().height)));
-  ok(h.length && Math.min(...h) >= 40, 'A-14 Schrittchips auf dem Handy mindestens 40 px hoch (' + h.join(', ') + ')');
+  const h = await p.evaluate(() => [...document.querySelectorAll('#t-alpen [data-wz] .wzst, #t-alpen .pstep')].filter(b => b.getClientRects().length).map(b => Math.round(b.getBoundingClientRect().height)));
+  ok(h.length && Math.min(...h) >= 40, 'A-14 Schrittchips (geführter Ablauf) auf dem Handy mindestens 40 px hoch (' + h.join(', ') + ')');
   await tab(p, 'region'); await p.evaluate(() => { const b = document.querySelector('#t-region [data-reload],#reload,#r-reload'); if (b) b.click() }); await p.waitForTimeout(300);
   const an = await p.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.bflight')).length);
   ok(an === 0, 'A-23 «Bewegung reduzieren»: keine laufende Animation in der Ladebalken-Szene (' + an + ')'); await ctx.close() }
@@ -60,7 +60,7 @@ const tab = (p, t) => p.evaluate(t => { const b = document.querySelector('#tabs 
 
 /* A-17 Sprachen: track, abo, fahrten und Bergwarnungen in Englisch */
 { const { ctx, p } = await page({ ls: { bwLang: 'en' } }); const txt = async (u, sel) => { await p.goto(H + u); await p.waitForTimeout(2500); return p.evaluate(s => (document.querySelector(s) || document.body).innerText, sel || 'body') };
-  const f = await txt('/fahrten.html'), a = await txt('/abo.html'), t = await txt('/track.html'); await p.goto(H + '/#region'); await p.waitForTimeout(4000); const r = await p.evaluate(() => document.querySelector('#t-region').textContent);
+  const f = await txt('/fahrten.html'), a = await txt('/abo.html'), t = await txt('/track.html'); await p.goto(H + '/#region'); await p.waitForTimeout(4000); const r = await p.evaluate(() => document.querySelector('#t-region').textContent + document.querySelector('#t-wetter').textContent);
   const de = [[f, /Konto endgültig löschen|Überwachung ausschalten|Beobachtete Fahrten/], [a, /Paket wählen|Ein Monat gilt|undefined/], [t, /Archiv aller Fahrten|Pilot filtern/], [r, /ins Gebirge|Gleichmässiger Wind/]].map(([x, re]) => (x.match(re) || [''])[0]).filter(Boolean);
   ok(!de.length && /into the mountains|Steady wind/.test(r), 'A-17 en: Fahrten, Abo, Fahrt verfolgen, Bergwarnungen übersetzt' + (de.length ? ' – noch deutsch: ' + de.join(', ') : '')); await ctx.close() }
 
