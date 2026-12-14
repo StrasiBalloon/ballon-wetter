@@ -82,8 +82,8 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
     await demEast();await alpAround(S0.lat,S0.lon);st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
-    const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d))continue;const tt=B.dayNoon(S.daily.time[d],S0.lon,S.tz),su=B.sunTimes(tt,S0.lat,S0.lon);
-      const FX=W.startFix&&W.startFix(P,d,now);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
+    const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d,S.tz))continue;const tt=B.dayNoon(S.daily.time[d],S0.lon,S.tz),su=B.sunTimes(tt,S0.lat,S0.lon);
+      const FX=W.startFix&&W.startFix(P,d,now,S.tz);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     const POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
       const j=jobs[i],dk=new Date(j.tLand).toISOString().slice(0,10);if(!POT[dk]){const t0d=Math.min(...jobs.filter(q=>new Date(q.tLand).toISOString().slice(0,10)===dk).map(q=>q.t));POT[dk]=FAR.hotPot(F,S0.lat,S0.lon,t0d,Math.min(j.tLand+20*60000,t0d+W.hotMaxH(P.maxH)*36e5+36e5),{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf})}
@@ -201,8 +201,8 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
     const P=SET.far,sites=nSites().filter(s=>P.prog==='toblach'||P.nSites.includes(s.id));if(!sites.length)throw new Error('Kein Startplatz gewählt.');
     await demEast();await alpAround(HASLE.lat,HASLE.lon);const idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
-    for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d))continue;const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
-      const FX=W.startFix&&W.startFix(P,d,now);for(const off of(FX?[Math.round((ss-FX)/60000)]:P.nOff)){const t=FX||Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
+    for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d,B.zoneAt(s)))continue;const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
+      const FX=W.startFix&&W.startFix(P,d,now,B.zoneAt(s));for(const off of(FX?[Math.round((ss-FX)/60000)]:P.nOff)){const t=FX||Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
       const j=jobs[i],S=j.s.id==='belp'?st.belp:W.S1(j.s.id),el=S&&S.elev!=null?S.elev:j.s.elev0;
@@ -243,8 +243,8 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
       if(cand.length<=700)break;const f=Math.sqrt(cand.length/650);sy*=f;sx*=f}
     if(!cand.length)throw new Error('Keine Startplätze unter '+P.cMaxElev+' m gefunden.');
     const now=Date.now(),cLat=(a+b)/2,cLon=(c+d)/2,jobs=[];
-    for(let dd=0;dd<P.days;dd++){if(W.dayIn&&!W.dayIn(P,dd))continue;const su=B.sunTimes(now+dd*864e5,cLat,cLon),tEnd=su.set-P.sunBuf*60000-2*36e5;
-      const FX=W.startFix&&W.startFix(P,dd,now);for(let t=FX||Math.ceil((su.rise+20*60000)/36e5)*36e5;FX?t===FX:t<=tEnd;t=FX?t+1:t+P.cStep*60000){if(t<=now||t<F.tv0||t>=F.tv1)continue;
+    for(let dd=0;dd<P.days;dd++){if(W.dayIn&&!W.dayIn(P,dd,B.zoneAt({lat:cLat,lon:cLon})))continue;const su=B.sunTimes(now+dd*864e5,cLat,cLon),tEnd=su.set-P.sunBuf*60000-2*36e5;
+      const FX=W.startFix&&W.startFix(P,dd,now,B.zoneAt({lat:cLat,lon:cLon}));for(let t=FX||Math.ceil((su.rise+20*60000)/36e5)*36e5;FX?t===FX:t<=tEnd;t=FX?t+1:t+P.cStep*60000){if(t<=now||t<F.tv0||t>=F.tv1)continue;
         /* Vorauswahl: wie weit trägt der Wind (ca. 800 m über Grund) bis zur Grenze? */
         const sc=cand.map(p=>{const w=B.windF(F,p.lat,p.lon,p.elev+800,t),sp=Math.hypot(w[0],w[1])*3.6,h=B.heading(w[0],w[1]);let run=0,q=[p.lat,p.lon];
           for(let k=0;k<300;k++){q=B.advance(q[0],q[1],Math.sin(h*B.R)*1000,Math.cos(h*B.R)*1000,3);if(!inside(q[0],q[1]))break;run+=3}
@@ -289,7 +289,7 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     /* Startzeiten automatisch je Startort: Sonnenuntergang, Nacht (Sonnenuntergang + 4 h) und Sonnenaufgang (30 min davor) */
     if(!G.slots||!G.slots.length)G.slots=['ss','night','sr'];
     for(const s of GSITES.filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){if(G.when==='day'&&d!==(+G.dayOff||0))continue;const su=B.sunTimes(now+d*864e5,s.lat,s.lon,true),q=900000,rd=t=>Math.round(t/q)*q;
-      const FX=W.startFix&&W.startFix(G,d,now),cand=FX?[['fix',FX]]:[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
+      const FX=W.startFix&&W.startFix(G,d,now,(st.surf[s.id]||{}).tz||B.zoneAt(s)),cand=FX?[['fix',FX]]:[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
       for(const[k,tl]of cand)if((k==='fix'||G.slots.includes(k))&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){const j=jobs[i];st.msg='Berechne '+j.s.n+' '+fDH(j.t)+' ('+(i+1)+' von '+jobs.length+') …';if(i%2===0){renderGas();await yieldUI()}
@@ -312,12 +312,12 @@ function gasTactics(F,j,r0,POT,st){const G=SET.gas,alts=[];let best=r0;
     alts.push(T.n.split(' (')[0]+': '+Math.round(r.dist)+' km in '+Math.round(r.dur/36e5)+' h');if(gMet(r)>gMet(best)*1.03){best=r;best.tactic=T.n;best.tacId=T.id}}
   best.tacAlt='Fahrt endete an der Red PZ ('+Math.round(r0.dist)+' km). Umfahrungen geprüft – '+alts.join('; ');return best}
 /* Wochenende: Start Freitag ab 15 Uhr bis Sonntag 15 Uhr (Ortszeit) – Fahrt fällt aufs Wochenende */
-function isWeekend(t){const wd=W.fT(t,{weekday:'short'}),h=parseInt(W.fT(t,{hour:'2-digit',hourCycle:'h23'}),10);return(/^Fr/.test(wd)&&h>=15)||/^Sa/.test(wd)||(/^So/.test(wd)&&h<15)}
+function isWeekend(t){const wd=B.zfmtC(t,{weekday:'short'}),h=parseInt(B.zfmtC(t,{hour:'2-digit',hourCycle:'h23'}),10);return(/^Fr/.test(wd)&&h>=15)||/^Sa/.test(wd)||(/^So/.test(wd)&&h<15)}
 const SLOTN={ss:'Sonnenuntergang',night:'Nacht',sr:'Sonnenaufgang'};
 const nDist=n=>{const e=n.path&&n.path[n.path.length-1];return e?B.dist(HASLE.lat,HASLE.lon,e.lat,e.lon):0};
 const gMet=r=>SET.gas.goal==='dur'?(r.dur||0)/36e5:(r.dist||0);
 const gasRank=(a,b)=>a.lv-b.lv||(b.ok-a.ok)||gMet(b)-gMet(a)||(b.dist||0)-(a.dist||0);
-function localTime(ds,h){const g=Date.parse(ds+'T'+String(h).padStart(2,'0')+':00:00Z');const off=parseInt(W.fT(g,{hour:'2-digit',hourCycle:'h23'}),10)-new Date(g).getUTCHours();return g-((off+24)%24)*3600000}
+function localTime(ds,h){const g=Date.parse(ds+'T'+String(h).padStart(2,'0')+':00:00Z');const off=parseInt(B.zfmtC(g,{hour:'2-digit',hourCycle:'h23'}),10)-new Date(g).getUTCHours();return g-((off+24)%24)*3600000}
 function judgeGas(r,S){
   const G=SET.gas,nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
   if(S){const e=B.evalHour(S,r.t0,{wGo:G.launchWind,wNo:G.launchWind*1.3,gGo:G.launchGust,gNo:G.launchGust*1.3,pGo:0.2,pNo:1,visGo:5,visNo:2,capeGo:500,capeNo:800,spread:-99,nd:false});
@@ -339,7 +339,7 @@ function judgeGas(r,S){
 /* ---------- Darstellung ---------- */
 const placeTxt=(lat,lon)=>{let b=null,bd=1e9;for(const l of MD.labels||[]){if(l.k!=='pl'||l.r>1)continue;const d=B.dist(lat,lon,l.lat,l.lon);if(d<bd){bd=d;b=l}}return b&&bd<40?(bd<3?'bei '+b.t:Math.round(bd)+' km '+B.rose(B.bearing(b.lat,b.lon,lat,lon))+' von '+b.t):lat.toFixed(2)+'°N '+lon.toFixed(2)+'°E'};
 window.BWF.placeTxt=placeTxt;
-const dayKey=t=>W.fT(t,{year:'numeric',month:'2-digit',day:'2-digit'});
+const dayKey=t=>B.zfmtC(t,{year:'numeric',month:'2-digit',day:'2-digit'});
 /* ---------- Top 10: einheitliche Ergebnisliste in allen Reitern ---------- */
 /* «Aufwind»: Weitfahrt ohne Gebirgsquerungs-Assistenz – führt die Linie durchs Hochgebirge (farcore hiMtn, mind. zwei Punkte in Folge),
    wird sie nicht als Ergebnis angeboten; Hinweis «Gebirgsüberquerung ist Teil von Höhenflug». Wetter-/Sicherheitswarnungen bleiben. */
@@ -406,7 +406,7 @@ function weitHtml(){
   }
   return h;
 }
-function renderWeit(){const m=SET.far.mode||'weit',st=m==='weit'?FG.weit:m==='nacht'?FG.night:FG[m];return W.withTz?W.withTz(st&&st.tz,renderWeit0):renderWeit0()}
+function renderWeit(){const m=SET.far.mode||'weit',st=m==='weit'?FG.weit:m==='nacht'?FG.night:FG[m];return W.withTz?W.withTz(st&&st.tz||B.zoneAt(wStart()),renderWeit0):renderWeit0()}
 function renderWeit0(){
   const el=$('#w-head');if(!el)return;const m=SET.far.mode||'weit',P=SET.far,pr=P.prog||(m==='nacht'?'weit':m),Z=window.BWSTEP,night=m==='nacht';
   const num=(k,l,s2)=>'<label>'+l+'<input type="number" data-far="'+k+'"'+(k==='maxAlt'?' data-u="m"':'')+' step="'+s2+'" value="'+P[k]+'"></label>';
@@ -449,7 +449,8 @@ function progHtml(m){
       'Ganze Fahrt innerhalb '+RNAME[m]+', Landung bis '+P.sunBuf+' min vor Sonnenuntergang.'})+'</div>';
   return h;
 }
-function renderGas(){
+function renderGas(){const st=FG.gas,q=st.res&&(st.sel!=null?st.res[st.sel]:st.res[0]);return B.zrun(B.zoneOf(q)||B.zoneAt(GSITES.find(s=>(SET.gas.sites||[])[0]===s.id)),renderGas0)}
+function renderGas0(){
   const el=$('#g-head'),G=SET.gas,st=FG.gas;if(!el)return;
   const num=(k,l,s)=>'<label>'+l+'<input type="number" data-gas="'+k+'"'+(k==='maxFt'?' data-u="ft"':'')+' step="'+s+'" value="'+G[k]+'"></label>';
   const Z=window.BWSTEP;
@@ -745,6 +746,7 @@ async function robust0(sel){const r=DET[sel];let box=$('#rob-'+sel.slice(1));if(
   try{X=await sx;const el=Math.round(B.elev(l0.lat,l0.lon,false)||l0.alt||500),FB=X&&strasiBlend(X,flds,{lat:l0.lat,lon:l0.lon,elev:el},gas?'gas':'hot');FBk=FB||null;
     if(FB){const e=B.replay(FB,l0.lat,l0.lon,segs,le.t);sr={n:'Strasi',strasi:1,col:SCOL,e,d:B.distG(l0.lat,l0.lon,e.lat,e.lon),off:B.distG(le.lat,le.lon,e.lat,e.lon),out:e.out,parts:FB.blend};r.strasi={lat:e.lat,lon:e.lon,d:sr.d,off:sr.off,out:!!e.out}}}catch(e){sr={n:'Strasi',strasi:1,col:SCOL,err:W.errText?W.errText(e):String(e)}}
   if(DET[sel]!==r)return;box=$('#rob-'+sel.slice(1));if(!box)return;
+  const _lz=B.Z.site;B.Z.site=B.zoneOf(r)||_lz;
   const others=rows,all=(sr?[sr]:[]).concat(rows),ok=others.filter(x=>x.d!=null&&!x.out),good=ok.filter(x=>x.d>=0.8*D0).length;
   /* Karte des Reiters: Strasi und die Modellbahnen zusätzlich zum Plan */
   try{const M=({'#w-detail':W.mapW,'#g-detail':W.mapG,'#a-detail':W.mapA,'#e-detail2':W.mapE})[sel];if(M&&M.ov){const ov=M.ov;M.setOverlay({lines:(ov.lines||[]).filter(l=>!l.rob).concat(all.filter(x=>x.e&&x.e.pts).map(x=>({pts:x.e.pts,color:x.col,width:x.strasi?3.2:2.6,dash:x.strasi?[10,4]:[7,5],label:x.n.split(' ')[0],rob:1}))),marks:(ov.marks||[]).filter(q=>!q.rob).concat(all.filter(x=>x.e).map(x=>({lat:x.e.lat,lon:x.e.lon,label:x.n.split(' ')[0]+' '+Math.round(x.d)+' km',color:x.col,rob:1})))},null)}}catch(e){}
@@ -766,7 +768,7 @@ async function robust0(sel){const r=DET[sel];let box=$('#rob-'+sel.slice(1));if(
     '<div class="robbars">'+[{n:'Plan',d:D0,col:PC}].concat(all.filter(x=>x.d!=null)).map(x=>'<div class="rb"><span class="rbn" style="color:'+x.col+'">'+esc(x.n)+'</span><span class="rbt"><i style="width:'+Math.min(100,Math.round(x.d/mxd*100))+'%;background:'+x.col+'"></i></span><b>'+Math.round(x.d)+' km</b></div>').join('')+'</div>'+
     '<div class="tw"><table><tr><th>Modell</th><th>Endpunkt</th><th>Distanz</th><th>Abstand zum geplanten Landeort</th></tr><tr><td><b style="color:'+PC+'">Plan</b></td><td>'+placeTxt(le.lat,le.lon)+'</td><td><b>'+Math.round(D0)+' km</b></td><td>–</td></tr>'+
     all.map(x=>x.err?'<tr><td>'+esc(x.n)+'</td><td colspan="3" class="note">'+esc(x.err)+'</td></tr>':'<tr><td><b style="color:'+x.col+'">'+esc(x.n)+'</b></td><td>'+(x.out?'verlässt das Windfeld':placeTxt(x.e.lat,x.e.lon))+'</td><td>'+Math.round(x.d)+' km</td><td>'+Math.round(x.off)+' km</td></tr>').join('')+'</table></div>'+
-    '<div class="box l'+(good===ok.length&&ok.length?0:good>=ok.length/2?1:2)+'">Die Taktik trägt in <b>'+good+' von '+ok.length+'</b> weiteren Modellen (≥ 80 % der Distanz). Auf der Karte gestrichelt.</div>';r._rob=box.innerHTML}
+    '<div class="box l'+(good===ok.length&&ok.length?0:good>=ok.length/2?1:2)+'">Die Taktik trägt in <b>'+good+' von '+ok.length+'</b> weiteren Modellen (≥ 80 % der Distanz). Auf der Karte gestrichelt.</div>';r._rob=box.innerHTML;B.Z.site=_lz}
 /* Kleine Karte mit OpenTopoMap als Hintergrund (Web-Mercator-Kacheln): Plan und Modellbahnen mit gleichem Steuerplan */
 function robSvg(p,rows,PC){const L=[{n:'Plan',pts:p,col:PC,w:3.4}].concat(rows.filter(x=>x.e&&x.e.pts).map(x=>({n:x.n,pts:x.e.pts,col:x.col,w:2.4,dash:'6 4'})));const all=[].concat(...L.map(l=>l.pts));if(all.length<2)return'';
   let a=90,b=-90,c=180,d=-180;for(const q of all){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
@@ -915,7 +917,8 @@ function tripSum(r,wx,sel){try{
     '<tr><th>Landung</th><td>'+fDH(T1)+' · '+esc(placeTxt(P[n-1].lat,P[n-1].lon)||(P[n-1].lat.toFixed(3)+'°N '+P[n-1].lon.toFixed(3)+'°E'))+' · '+f0(ell)+' m</td></tr>'+
     '<tr><th>Wetter Landung</th><td>'+wxT(wl)+'</td></tr>'+gas+'</table></div></div>';
 }catch(e){return'<div class="note">Zusammenfassung nicht berechenbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}}
-function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
+function renderGasDetail(r,...a){return B.zrun(B.zoneOf(r),()=>renderGasDetail0(r,...a))}
+function renderGasDetail0(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   el=el||$('#g-detail');if(!el)return;const f0=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0),ftr=m=>Math.round(m/FT/100)*100;
   let h='<div class="card"><h2>'+esc(r.title||('Fahrt '+fDH(r.t0)))+'</h2><div class="row" style="justify-content:space-between"><div class="note">Start '+fDH(r.t0)+' · Landung '+fDH(r.land.t)+' · '+Math.round(r.dist)+' km · Dauer '+hm(r.land.t-r.t0)+'</div><button class="pri" data-gpxd="'+sel+'">⬇ GPX speichern</button></div><div class="note" data-gpxm="'+sel+'"></div>';
   {let E='';try{const F=r.F||fieldFor(sel);if(F&&window.BWED)E=window.BWED.section(r,F,sel,{idx:r.idx||FG.gas.idx||chIdx(),ceil:r.ceil||(sel==='#a-detail'?SET.A.ceil:null),wx,air,xl:XLAB?xlBar():'',xlc:XLAB?xlCls():''})}catch(e){}
@@ -999,9 +1002,9 @@ function flSync(){const F=window.BWFL;if(!F)return;try{
   const m=SET.far.mode||'weit',st=m==='weit'?FG.weit:m==='nacht'?FG.night:FG[m];let r=null;
   if(st&&st.res){if(m==='weit')r=st.sel!=null?st.res[st.sel]:null;else{const a=FG.rsel&&String(FG.rsel).split('|');r=a&&a[0]===m?st.res[+a[1]]:null}
     if(!r)r=st.res.filter(goodR).sort((a,b)=>a.lv-b.lv||(b.dist||0)-(a.dist||0))[0]||null}
-  F.sync('weit',{res:st&&st.res,busy:st&&st.busy,sel:r&&r.ok?{lv:r.lv,label:((r.site||wStart()).n||'').split(' (')[0]+', '+fDH(r.t0),key:'w'+m+r.i+'|'+r.t0}:null});
+  F.sync('weit',{res:st&&st.res,busy:st&&st.busy,sel:r&&r.ok?B.zrun(B.zoneOf(r)||st.tz,()=>({lv:r.lv,label:((r.site||wStart()).n||'').split(' (')[0]+', '+fDH(r.t0),key:'w'+m+r.i+'|'+r.t0,tz:B.zoneOf(r)||st.tz||null})):null});
   const g=FG.gas;let q=g.res&&g.sel!=null?g.res[g.sel]:null;if(!q&&g.res)q=g.res.filter(x=>goodR(x)&&x.land).sort(gasRank)[0]||null;
-  F.sync('gas',{res:g.res,busy:g.busy,sel:q&&q.ok?{lv:q.lv,label:q.site.n+', '+fDH(q.t0),key:'g'+q.i+'|'+q.t0}:null})}catch(e){}}
+  F.sync('gas',{res:g.res,busy:g.busy,sel:q&&q.ok?B.zrun(B.zoneOf(q),()=>({lv:q.lv,label:q.site.n+', '+fDH(q.t0),key:'g'+q.i+'|'+q.t0,tz:B.zoneOf(q)})):null})}catch(e){}}
 /* Rangliste Heissluft (Weit, Nacht, Regionen): nur Go/No-Go, Start, Landegebiet, Luftraum, Gas – keine Wetterwerte (Wunsch David 14.12.) */
 function flCols(siteTxt,lk){const F=window.BWFL;return[['Go/No-Go',r=>F?F.ampel(r):lamp(r.lv)],['Start',r=>siteTxt(r)+'<br><span class="note">'+fDH(r.t0)+'</span>'],['Landegebiet',r=>esc(placeTxt(r.end.lat,r.end.lon))+'<br><span class="note">'+fDH(r.end.t)+' · '+Math.round(r.dist)+' km · '+hm(r.dur)+'</span>'],['Luftraum',r=>F?F.air(r):'–'],['Gas reicht',r=>F?F.gasCell(r,lk):'–']]}
 const selTitle=(id,txt)=>{const el=$(id);if(el)el.innerHTML='<span class="seltag">Ausgewählt</span>'+esc(txt)};

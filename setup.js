@@ -49,7 +49,7 @@ function useCard(){const U=W.ST.useData,ms=U&&U.months?Object.keys(U.months).sor
   if(U.error)return h+'<div class="note warn">'+esc(U.reason||'nicht erreichbar')+'</div><div class="row"><button data-useload="1">Aktualisieren</button></div></div>';
   const GR=U.groups&&Object.keys(U.groups).length?U.groups:null,admU=[String((window.BWK&&BWK.me()&&BWK.me().admin&&BWK.me().email)||'')];
   const rows=Object.entries((U.months||{})[m]||{}).sort((a,b)=>(b[1].omw||0)-(a[1].omw||0)),f0=x=>String(Math.round(+x||0)).replace(/\B(?=(\d{3})+(?!\d))/g,"'"),
-    sum=k=>rows.reduce((a,r)=>a+(+r[1][k]||0),0),dt=t=>{if(!t)return'–';const d=new Date(t);return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+'. '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+    sum=k=>rows.reduce((a,r)=>a+(+r[1][k]||0),0),dt=t=>{if(!t)return'–';const d=window.B.zparts(t);return String(d.d).padStart(2,'0')+'.'+String(d.mo).padStart(2,'0')+'. '+String(d.h).padStart(2,'0')+':'+String(d.mi).padStart(2,'0')+(window.B.Z.utc?' Z':'')};
   h+='<div class="row"><label>Monat <select id="use-month" data-noi18n>'+ms.map(x=>'<option'+(x===m?' selected':'')+'>'+x+'</option>').join('')+'</select></label><button data-useload="1">Aktualisieren</button></div>';
   if(!rows.length)h+='<div class="note">In diesem Monat noch keine Abrufe gezählt.</div>';
   else h+='<div style="overflow-x:auto"><table><tr><th>Nutzer</th>'+(GR?'<th>Kreis</th>':'')+'<th>Open-Meteo Einheiten</th><th>Open-Meteo Abrufe</th><th>meteoblue Abrufe</th><th>Übrige Abrufe</th><th>Aus dem Speicher</th><th>Zuletzt</th></tr>'+

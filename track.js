@@ -12,8 +12,13 @@ const R=Math.PI/180;
 const distKm=(a,b)=>{const x=(b.lo-a.lo)*Math.cos((a.la+b.la)/2*R)*111.32,y=(b.la-a.la)*111.32;return Math.hypot(x,y)};
 const nf=(v,n)=>v==null||!isFinite(v)?'–':(+v).toLocaleString('de-CH',{minimumFractionDigits:n||0,maximumFractionDigits:n||0});
 const p2=n=>String(n).padStart(2,'0');
-const clk=t=>{const d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())};
-const fDT=t=>new Date(t).toLocaleString('de-CH',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+/* Uhrzeiten in der Ortszeit des Startorts der Fahrt (r.tz, beim Anlegen mitgegeben) bzw. in der App wahlweise UTC (core.js) */
+const zr=tz=>{if(tz)return tz;try{return S.ride&&S.ride.tz||null}catch(e){return null}},ZB=()=>root.B&&root.B.zfmt?root.B:null;
+const clk=(t,tz)=>{const b=ZB();if(b)return b.zhm(t,zr(tz));const d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())};
+const fDT=(t,tz)=>{const b=ZB(),o={weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'};return b?b.zfmt(t,o,zr(tz))+(b.Z.utc?' Z':''):new Date(t).toLocaleString('de-CH',o)};
+const fD8=(t,tz)=>{const b=ZB(),o={day:'2-digit',month:'2-digit',year:'2-digit'};return b?b.zfmt(t,o,zr(tz)):new Date(t).toLocaleDateString('de-CH',o)};
+/* einmal je Ansicht: «Zeiten: Ortszeit …, MEZ» */
+const zNote=r=>{const b=ZB();if(!b||!r)return'';const x=b.zoneTxt(r.site||'',zr(r.tz),r.tStart||r.t0);return x?'<div class="note tzn">'+x+'</div>':''};
 /* Punkte zusammenführen (nach Laufnummer, ohne Doppel) */
 function merge(a,b){const m=new Map();for(const p of a||[])m.set(p.s,p);for(const p of b||[])m.set(p.s,p);return[...m.values()].sort((x,y)=>x.s-y.s)}
 /* Taupunkt (Magnus) und Spread */
@@ -98,7 +103,7 @@ const chipOrder=F=>(F||[]).slice().sort((a,b)=>(!!b.live-!!a.live)||String(a.nam
 const crs=c=>c==null?'':' '+String(Math.round(c)%360).padStart(3,'0')+'°';
 function rowNums(r,now){const l=r.last,g=group(r,now),N=[];
   if(g==='plan')return[['Start',r.t0?fDT(r.t0):'–']];
-  if(g==='done'){const t0=r.tStart||r.t0;N.push(['Datum',t0?new Date(t0).toLocaleDateString('de-CH',{day:'2-digit',month:'2-digit',year:'2-digit'}):'–']);
+  if(g==='done'){const t0=r.tStart||r.t0;N.push(['Datum',t0?fD8(t0,r.tz):'–']);
     if(r.tStart&&l)N.push(['Fahrzeit',ago(((r.landed&&r.landed.t)||l.t)-r.tStart)]);if(r.dist)N.push(['Strecke',nf(r.dist,1)+' km']);if(r.maxA!=null)N.push(['max. Höhe',nf(r.maxA)+' m']);return N.slice(0,4)}
   if(!l)return N;N.push(['Höhe',l.a!=null?nf(l.a)+' m':'–']);
   if(r.type==='gas'&&(l.rb!=null||r.rb!=null))N.push(['Ballast',nf(l.rb!=null?l.rb:r.rb)+' kg']);else if(l.v!=null)N.push(['Fahrt',nf(l.v)+' km/h']);else if(r.dist)N.push(['Strecke',nf(r.dist,1)+' km']);
@@ -228,7 +233,7 @@ async function sheetOpen(id){if(!SH){SH=document.createElement('div');SH.classNa
     SH.addEventListener('click',e=>{if(e.target===SH||(e.target.closest&&e.target.closest('[data-shx]')))history.back()})}
   SH.hidden=false;const c=SH.querySelector('.tk-shc');c.innerHTML='<p class="note">Lade …</p>';
   let j;try{j=await api('/api/track/push',{action:'pilot',id})}catch(e){return}if(pilotId()!==id)return;if(!j.ok){c.innerHTML='<p class="note">'+esc(why(j))+'</p>';return}
-  const L=j.last,N=L?[['Datum',new Date(L.t).toLocaleDateString('de-CH',{day:'2-digit',month:'2-digit',year:'2-digit'})],['Fahrzeit',L.dur!=null?ago(L.dur):'–'],['Strecke',L.dist?nf(L.dist,1)+' km':'–'],['max. Höhe',L.maxA!=null?nf(L.maxA)+' m':'–']]:[];
+  const L=j.last,N=L?[['Datum',fD8(L.t)],['Fahrzeit',L.dur!=null?ago(L.dur):'–'],['Strecke',L.dist?nf(L.dist,1)+' km':'–'],['max. Höhe',L.maxA!=null?nf(L.maxA)+' m':'–']]:[];
   c.innerHTML='<div class="tk-shh"><span class="tk-sym">'+MapSym(L?L.type:'hot',j.col,36)+'</span><b class="tk-pi" style="color:'+j.col+'">'+esc(j.name)+'</b></div>'+
     (L?'<a class="tk-shl" href="#ride='+L.id+'" data-shride="'+L.id+'"><span class="tk-rt">Letzte Fahrt · '+esc(L.title)+'</span><span class="tk-nums">'+N.map(x=>'<span><b>'+esc(x[1])+'</b><small>'+x[0]+'</small></span>').join('')+'</span></a>':'<p class="note">Noch keine beendete Fahrt.</p>')+
     '<label class="tk-tog"><input type="checkbox" data-fpush="'+j.id+'"'+(j.push?' checked':'')+'><span>🔔 Push bei Live-Start</span></label>'+
@@ -276,7 +281,7 @@ function drawRide(){const r=S.ride,V=!!r.view,gas=r.type==='gas';
       '<details class="tk-adv"><summary>Mehr</summary><div class="tk-ob">'+(r.viewLink?'<button type="button" class="sec" data-x="unview" title="Link sofort sperren">Link widerrufen</button>':'')+''+(r.status!=='ended'?'<button type="button" class="sec" data-x="arch" title="Archiv: ohne Ablauf aufbewahren">'+(r.arch?'Aus dem Archiv':'Ins Archiv')+'</button>':'')+'<button type="button" class="sec" data-x="del">Löschen</button>'+(r.status!=='ended'?'<button type="button" class="sec" data-x="token" title="Für ein anderes Gerät statt des Handys">Geräte-Token</button>':'')+'</div>'+
       (r.status!=='ended'?'<p class="note">Fremdgerät: <code>'+esc(location.origin)+'/api/track/ingest</code> · <code>Authorization: Bearer &lt;Token&gt;</code></p>':'')+'<div id="tk-tok"></div></details><div id="tk-vl"></div></div>':!V&&S.ext&&S.ext.bar?S.ext.bar(r):'';
   box().innerHTML='<div id="tk-live" class="tk-'+(gas?'gas':'hot')+'"><div class="tk-hd"><span class="tk-sym">'+MapSym(r.type,r.col,40)+'</span><div class="tk-hm"><div class="tk-rh"><b class="tk-pi" style="--pc:'+(r.col||'#008bd2')+'">'+esc(r.pilot||'Pilot')+'</b><span id="tk-st">'+stPill(r,Date.now())+'</span>'+star(r)+'</div>'+
-      '<div class="tk-sub">'+[r.title,r.site&&r.site!==r.title?r.site:'',TYW[r.type],r.tStart?'Start '+fDT(r.tStart):'geplant '+fDT(r.t0)].filter(Boolean).map(esc).join(' · ')+(V?' · <i>Ansicht über den Link des Piloten</i>':'')+'</div></div></div>'+
+      '<div class="tk-sub">'+[r.title,r.site&&r.site!==r.title?r.site:'',TYW[r.type],r.tStart?'Start '+fDT(r.tStart,r.tz):'geplant '+fDT(r.t0,r.tz)].filter(Boolean).map(esc).join(' · ')+(V?' · <i>Ansicht über den Link des Piloten</i>':'')+'</div>'+zNote(r)+'</div></div>'+
     own+'<div id="tk-fix" class="tk-fix"></div>'+
     '<div class="tk-mapc"><div id="tk-map" class="vmap"></div><div class="tk-leg"><span><i style="background:linear-gradient(90deg,#1f6fd1,#d13b1f)"></i>Spur (Farbe = Höhe)</span><span><i class="ds"></i>Plan</span><span><i style="background:#c2185b"></i>Strasi</span><span><i style="background:#e67e22"></i>ICON</span><span><i style="background:#8e44ad"></i>ECMWF</span><span><i style="background:#2e8b57"></i>GFS</span>'+(gas?'<span><i style="background:#e0a800"></i>Ballast</span>':'')+'</div></div>'+
     '<div id="tk-nums" class="tk-nums tk-big"></div><div id="tk-si"></div><div id="tk-ana"></div>'+

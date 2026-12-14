@@ -16,8 +16,9 @@ const COL=[['#18864b','#b97a00','#cf2e22'],['#4cc985','#e6b84a','#ff8a80']];
 const th=()=>{const S=window.BW&&window.BW.SET;return{go:+(S&&S.th&&S.th.mHiGo)||30,no:+(S&&S.th&&S.th.mHiNo)||45}};
 const tOf=(q,l)=>q.t!=null?q.t:(q.min!=null&&l.t0!=null?l.t0+q.min*60000:null);
 const zOf=q=>q.alt!=null?q.alt:q.z!=null?q.z:null;
-const tz=()=>(window.BW&&window.BW.ST&&window.BW.ST.ltz)||(B&&B.TZ)||'Europe/Zurich';
-const hm=(t,day)=>{try{return new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:tz(),hour:'2-digit',minute:'2-digit'},day?{weekday:'short'}:{})).format(new Date(t))}catch(e){return''}};
+/* Ortszeit des Startorts bzw. UTC (core.js B.TZ) */
+const tz=()=>(B&&B.TZ)||'Europe/Zurich';
+const hm=(t,day)=>{try{return new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:tz(),hour:'2-digit',minute:'2-digit'},day?{weekday:'short'}:{})).format(new Date(t))+(B&&B.Z&&B.Z.utc?' Z':'')}catch(e){return''}};
 const isa=p=>44330.8*(1-Math.pow(p/1013.25,0.190263));
 const STEPS=[15,30,60,120,180,240,360,720];
 

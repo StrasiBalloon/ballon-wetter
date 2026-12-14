@@ -8,9 +8,10 @@
 const B=window.B,T=s=>window.BWT?window.BWT(s):s,U=()=>window.U,esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const fA=z=>U()?U().fmt('alt',z):Math.round(z)+' m',fW=kmh=>U()?U().fmt('wind',kmh/3.6):Math.round(kmh)+' km/h',fT=c=>U()?U().fmt('temp',c):Math.round(c)+' °C',fK=km=>U()?U().fmt('dist',km):km.toFixed(1)+' km';
 const MISS='<span class="note gwmiss">'+T('Daten fehlen')+'</span>';
-const tz=()=>(window.BW&&window.BW.ST&&window.BW.ST.ltz)||(B&&B.TZ)||'Europe/Zurich';
+/* Ortszeit des Startorts bzw. UTC (core.js B.TZ) */
+const tz=()=>(B&&B.TZ)||'Europe/Zurich';
 const fD=(t,o)=>{try{return new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:tz()},o)).format(new Date(t))}catch(e){return''}};
-const dh=t=>fD(t,{weekday:'short',hour:'2-digit',minute:'2-digit'}),hh=t=>fD(t,{hour:'2-digit',minute:'2-digit'});
+const zZ=()=>B&&B.Z&&B.Z.utc?' Z':'',dh=t=>fD(t,{weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+zZ(),hh=t=>fD(t,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+zZ();
 const n=v=>v!=null&&isFinite(v);
 /* Bewertung eines Abschnitts: [Stufe, kurzer Grund] je Befund – nur Regeln/Grenzwerte der App */
 function judge(x,o){const th=o.th||{},cov=o.cov||60,out=[];const lb=x.lb||{};

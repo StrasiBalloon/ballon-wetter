@@ -67,7 +67,7 @@ export async function onRequestPost({ request, env }) {
     } else if (Array.isArray(b.plan)) plan = cleanPlan(b.plan);
     if (t0 == null) t0 = plan.length && plan[0].t ? plan[0].t : now;
     const r = { id: rnd(8), owner: s.email, pilot: pilotOf(s.u), title: title || 'Fahrt ' + new Date(t0).toISOString().slice(0, 10), kind, created: now, t0,
-      type: null, status: 'plan', site: String(b.site || '').trim().slice(0, 80), plan, trip: b.trip ? String(b.trip).replace(/[^a-f0-9]/g, '').slice(0, 16) : null, seq: 0, n: 0, tail: [], blk: [], rec: [], drops: [], arch: false };
+      type: null, status: 'plan', site: String(b.site || '').trim().slice(0, 80), plan, tz: /^[A-Za-z][A-Za-z0-9_+\-\/]{1,39}$/.test(String(b.tz || '')) ? String(b.tz) : null, trip: b.trip ? String(b.trip).replace(/[^a-f0-9]/g, '').slice(0, 16) : null, seq: 0, n: 0, tail: [], blk: [], rec: [], drops: [], arch: false };
     r.type = typeOf(b.type, kind);
     if (JSON.stringify(r).length > 80000) return no('plan', 413);
     await putRide(kv, r, now); await actSet(kv, r.id, r.owner, 0); await logEv(env, s.email, 'Fahrt verfolgen: angelegt', r.title);

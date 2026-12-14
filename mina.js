@@ -20,7 +20,7 @@ function facts(){const B=window.B,Wb=W(),t=tab(),f={tab:t,units:U()&&U().get?U()
       if(S){f.site={id:S.id,n:S.n,elev:fm('alt',S.elev0),lat:S.lat,lon:S.lon};const ws=[];
         if(S.daily)for(let d=0;d<Math.min(7,S.daily.time.length);d++)for(const w of['am','pm']){const e=B.evalWin(S,d,w,SET.th);if(e&&!e.past)ws.push({day:d,win:w==='am'?'morgen':'abend',date:e.date,lamp:['grün','gelb','rot'][e.lv],why:e.why})}
         f.windows=ws.slice(0,14);const e=Q.day!=null?B.evalWin(S,Q.day,Q.win||'am',SET.th):null;
-        if(e){f.window={day:Q.day,win:Q.win==='pm'?'abend':'morgen',date:e.date,from:p2(new Date(e.start).getHours())+':00',to:p2(new Date(e.end).getHours())+':00',hours:e.hrs,lamp:['grün','gelb','rot'][e.lv]};
+        if(e){f.window={day:Q.day,win:Q.win==='pm'?'abend':'morgen',date:e.date,from:p2(B.zparts(e.start).h)+':00',to:p2(B.zparts(e.end).h)+':00',hours:e.hrs,lamp:['grün','gelb','rot'][e.lv]};
           f.warn=e.why;f.wind={max:fm('wind',e.wind),gust:fm('wind',e.gust),dir:e.dir!=null?Math.round(e.dir)+'°':null,vis:fm('dist',e.vis!=null?e.vis/1000:null),precip:e.precip!=null?(Math.round(e.precip*10)/10)+' mm':null}}
         f.hour=Q.hour!=null?p2(Q.hour)+':00':null;f.model=Q.model}}
     if(t==='region'||t==='lift'){const X=Wb.liftFor(t==='lift'?Wb.liftKey():'region'),R=X&&X.R;

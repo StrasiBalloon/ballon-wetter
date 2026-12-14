@@ -12,7 +12,8 @@ const whyV=x=>root.BWTK&&root.BWTK.why?root.BWTK.why(x):(x&&x.reason)||'Das hat 
 if(typeof document==='undefined')return;
 const $=s=>document.querySelector(s),W=()=>root.BW||{},B=()=>root.B,C=()=>root.BWC;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const p2=n=>String(n).padStart(2,'0'),clk=t=>{const d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())};
+/* Uhrzeiten in der Ortszeit des Startorts der Fahrt bzw. UTC (core.js) */
+const p2=n=>String(n).padStart(2,'0'),lz=()=>ST&&ST.ride&&ST.ride.tz||null,clk=t=>{const b=B();if(b&&b.zhm)return b.zhm(t,lz());const d=new Date(t);return p2(d.getHours())+':'+p2(d.getMinutes())};
 const PL=[1000,950,925,900,850,800,700,600,500];
 const ST={id:null,ride:null,pts:[],since:0,src:null,planTrip:undefined,calc:null,calcErr:'',busy:false,MF:null,M:null,Mw:null,Mbusy:false,Merr:'',anaAt:0,running:false,learnMsg:'',smsg:'',starting:false};
 const me=()=>root.BWK&&root.BWK.me&&root.BWK.me();
@@ -101,7 +102,7 @@ function models(){const MF=ST.MF,src=ST.src,Bc=B(),c=C(),F0=root.BWF;ST.M=null;i
   ST.M=out}
 /* Landeort-Prognosen: Fassungen der Planung bzw. neue Rechnung, dazu der Ist-Kurs fortgeschrieben bis zur geplanten Landezeit (grob) */
 function lands(){const src=ST.src,l=ST.pts[ST.pts.length-1],c=C(),rows=[];if(!src)return rows;
-  if(src.kind==='saved')src.vers.forEach((v,i)=>{const e=v.sum&&v.sum.end||(v.path&&v.path.length?v.path[v.path.length-1]:null);rows.push({n:(i===0?'Gespeichert ':'Fassung ')+new Date(v.at).toLocaleString('de-CH',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+(v.by==='auto'?' (automatisch)':''),e,s:v.sum})});
+  if(src.kind==='saved')src.vers.forEach((v,i)=>{const e=v.sum&&v.sum.end||(v.path&&v.path.length?v.path[v.path.length-1]:null);rows.push({n:(i===0?'Gespeichert ':'Fassung ')+(B()&&B().zfmt?B().zfmt(v.at,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'},lz())+(B().Z.utc?' Z':''):new Date(v.at).toLocaleString('de-CH'))+(v.by==='auto'?' (automatisch)':''),e,s:v.sum})});
   else if(src.path&&src.path.length)rows.push({n:src.kind==='calc'?'Neu gerechnet '+clk(src.at):'Plan',e:src.sum&&src.sum.end||src.path[src.path.length-1],s:src.sum});
   const pe=src.path&&src.path.length?src.path[src.path.length-1]:null;
   if(l&&ST.pts.length>5&&pe&&pe.t&&pe.t>l.t&&!(ST.ride.status==='landed'||ST.ride.status==='ended')){const mo=c.motion(ST.pts.slice(-40).map(p=>({lat:p.la,lon:p.lo,t:p.t})),60000);if(mo&&mo.kmh>=1){const A=c.ahead(l.la,l.lo,mo.u,mo.v,[Math.round((pe.t-l.t)/60000)])[0];rows.push({n:'Ist-Kurs fortgeschrieben bis '+clk(pe.t)+' (grob)',e:{lat:A.lat,lon:A.lon},s:null,ist:1})}}

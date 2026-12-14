@@ -105,9 +105,9 @@ async function field(fd){
 }
 function starts(){
   const E=SET.eco,now=Date.now(),out=[];
-  if(E.mode==='date'&&E.when==null){if(!E.date)throw new Error('Bitte ein Datum eingeben.');const t=new Date(E.date+'T'+(E.time||'08:00')+':00').getTime();if(!(t>0))throw new Error('Datum/Startzeit ungültig.');
+  if(E.mode==='date'&&E.when==null){if(!E.date)throw new Error('Bitte ein Datum eingeben.');const t=B.zinput(E.date,E.time||'08:00',B.zoneAt(E));if(!(t>0))throw new Error('Datum/Startzeit ungültig.');
     if(t<now-3600000)throw new Error('Das Datum liegt in der Vergangenheit – gerechnet wird mit der Prognose.');if(t>now+15.5*864e5)throw new Error('Die Prognose reicht nur rund 16 Tage voraus.');out.push(t);return out}
-  for(let d=0;d<E.days;d++){if(W.dayIn&&!W.dayIn(E,d))continue;const su=B.sunTimes(now+d*864e5,E.lat,E.lon);const FX=W.startFix&&W.startFix(E,d,now);if(FX){if(FX>now)out.push(FX);continue}for(let t=Math.ceil((su.rise+E.from*36e5)/(15*60000))*15*60000;t<=su.rise+E.to*36e5;t+=E.step*60000)if(t>now)out.push(t)}
+  for(let d=0;d<E.days;d++){if(W.dayIn&&!W.dayIn(E,d,B.zoneAt(E)))continue;const su=B.sunTimes(now+d*864e5,E.lat,E.lon);const FX=W.startFix&&W.startFix(E,d,now,B.zoneAt(E));if(FX){if(FX>now)out.push(FX);continue}for(let t=Math.ceil((su.rise+E.from*36e5)/(15*60000))*15*60000;t<=su.rise+E.to*36e5;t+=E.step*60000)if(t>now)out.push(t)}
   return out;
 }
 /* feines Gelände entlang grob gerechneter Wege nachladen und einmal neu rechnen (BWF.fineAlong) */
@@ -140,7 +140,8 @@ async function run(){W.newAct&&W.newAct('eco');
 
 /* ---------- Anzeige ---------- */
 const f0=x=>Math.round(x),hm=W.hm,fDH=W.fDH,fHM=W.fHM;
-function render(){
+function render(){return B.zrun(B.zoneAt(SET.eco),render0)}
+function render0(){
   const el=$('#e-head');if(!el)return;const E=SET.eco,S=setup(),fl=W.fleet().map(b=>b.id);
   const num=(k,l,st,u)=>'<label>'+l+'<input type="number" data-eco="'+k+'"'+(u?' data-u="'+u+'"':'')+' step="'+st+'" value="'+(E[k]==null?'':E[k])+'"></label>';
   const Z=window.BWSTEP;
@@ -170,7 +171,8 @@ function render(){
   if(ST.rp)detail(ST.rp,ST.rp.rpTitle);/* in der Luft neu geplant – bleibt, bis eine Fahrt gewählt oder neu gerechnet wird */
   else if(ST.sel!=null){const r=ST.res&&ST.res[ST.sel];if(r)detail(r)}
 }
-function detail(r,ttl){
+function detail(r,ttl){return B.zrun(B.zoneOf(r)||B.zoneAt(SET.eco),()=>detail0(r,ttl))}
+function detail0(r,ttl){
   const E=SET.eco,BF=window.BWF;if(W.mapE)BF.showPath(W.mapE,r,f0(r.dist)+' km · '+hm(r.dur),r.site);
   const t=$('#e-maptitle');if(t)t.innerHTML='<span class="seltag">'+(ttl?'Neu geplant':'Ausgewählt')+'</span>Eco Flight · Start '+esc(fDH(r.t0))+' · '+hm(r.dur)+' · '+f0(r.dist)+' km';
   const rows=r.path.filter((p,i)=>i===0||i%3===0||i===r.path.length-1);

@@ -21,8 +21,9 @@
 <div class="pf"><label>Sprache<select id="p-lang"><option value="auto">wie der Browser</option><option value="de">Deutsch</option><option value="en">English</option><option value="fr">Français</option></select></label>
 <label>Währung für Pakete<select name="cur"><option>CHF</option><option>EUR</option><option>USD</option></select></label></div>
 <div class="pf" id="p-units"></div>
+<div class="pf"><label>Zeiten anzeigen in<select id="p-zeit"><option value="ort">Ortszeit des Startorts</option><option value="utc">UTC</option></select></label></div>
 <p><button type="button" class="sec" id="p-usug">Vorschlag für mein Land</button> <span class="note" id="p-uok"></span></p>
-<p class="note">Sprache und Einheiten gelten sofort auf allen Geräten, die Währung nach «Speichern».</p></div>
+<p class="note">Sprache, Einheiten und Zeiten gelten sofort auf allen Geräten, die Währung nach «Speichern».</p></div>
 <div class="card" id="startplaetze"><h2>Startplätze</h2><p class="note">Gelten in allen Reitern und auf allen Geräten.</p>
 <div id="ps-list"></div><p><button type="button" id="ps-add">+ Startplatz hinzufügen</button></p><div id="ps-form" hidden></div>
 <details><summary>Import und Export</summary><p><button type="button" class="sec" id="ps-exj">Export JSON</button> <button type="button" class="sec" id="ps-exg">Export GPX</button> <button type="button" class="sec" id="ps-exc">Export CSV</button></p>
@@ -62,10 +63,13 @@ const LSG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSS=(k,v
 function setU(o){let S={};try{S=JSON.parse(LSG('bw2set')||'{}')||{}}catch(e){}S.units=Object.assign({},U.get(),o);U.set(S.units);LSS('bw2set',JSON.stringify(S));drawU();$('#p-uok').textContent='Gespeichert.';setTimeout(()=>{$('#p-uok').textContent=''},1500)}
 function drawU(){let S={};try{S=JSON.parse(LSG('bw2set')||'{}')||{}}catch(e){}U.set(S.units||{});const g=U.get();
   $('#p-units').innerHTML=Object.keys(U.K).map(k=>'<label>'+U.NAMES[k]+'<select data-u="'+k+'">'+U.list(k).map(u=>'<option'+(g[k]===u?' selected':'')+'>'+u+'</option>').join('')+'</select></label>').join('')}
-drawU();window.BWPU=drawU;$('#p-units').addEventListener('change',e=>{const k=e.target.dataset.u;if(k)setU({[k]:e.target.value})});
+/* Zeiten anzeigen in: Ortszeit des Startorts (Standard) oder UTC (bw2set.zeit) – die App übernimmt es sofort (storage-Ereignis) */
+function drawZ(){let S={};try{S=JSON.parse(LSG('bw2set')||'{}')||{}}catch(e){}$('#p-zeit').value=S.zeit==='utc'?'utc':'ort'}
+$('#p-zeit').addEventListener('change',e=>{let S={};try{S=JSON.parse(LSG('bw2set')||'{}')||{}}catch(x){}if(e.target.value==='utc')S.zeit='utc';else delete S.zeit;LSS('bw2set',JSON.stringify(S));$('#p-uok').textContent='Gespeichert.';setTimeout(()=>{$('#p-uok').textContent=''},1500)});drawZ();
+drawU();window.BWPU=()=>{drawU();drawZ()};$('#p-units').addEventListener('change',e=>{const k=e.target.dataset.u;if(k)setU({[k]:e.target.value})});
 $('#p-usug').onclick=()=>setU(U.suggest(f.land.value||(ME&&ME.land)||''));
 /* Sprache: sofort neu laden, ausser es ist eine Eingabe offen (dann nach «Speichern») */
-let DIRTY=false;f.addEventListener('input',e=>{if(e.target.id!=='p-lang'&&!e.target.closest('#p-units'))DIRTY=true});
+let DIRTY=false;f.addEventListener('input',e=>{if(e.target.id!=='p-lang'&&!e.target.closest('#p-units')&&e.target.id!=='p-zeit')DIRTY=true});
 $('#p-lang').value=LSG('bwLang')||'auto';$('#p-lang').onchange=()=>{LSS('bwLang',$('#p-lang').value);const sy=()=>{try{if(window.BWSYNC){BWSYNC.mark();return Promise.race([BWSYNC.push(),new Promise(r=>setTimeout(r,2500))])}}catch(e){}return Promise.resolve()};
   if(DIRTY||document.querySelector('#ps-form:not([hidden]),#pb-form:not([hidden])')){window.__LANGRELOAD=1;$('#p-uok').textContent=TT('Sprache gespeichert – gilt nach «Speichern».')}else sy().then(()=>location.reload())};
 </script></body></html>

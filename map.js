@@ -219,7 +219,7 @@ class VMap{
   }
   _tipHtml(h,pinned){
     const es=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),f=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0);
-    const hm=t=>new Intl.DateTimeFormat('de-CH',{timeZone:'Europe/Zurich',weekday:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(t));
+    const B=window.B,hm=t=>B&&B.zfmt?B.zfmt(t,{weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+(B.Z.utc?' Z':''):new Date(t).toISOString().slice(11,16)+' Z';
     let s='';
     if(h.k==='st'){const st=h.st,age=Math.round((Date.now()/1000-(st.wind_ts||st.ts||0))/60),sp=st.temp!=null&&st.dewpoint!=null?st.temp-st.dewpoint:null;
       s='<b>'+es(st.name)+'</b> · '+f(st.height)+' m<br>Wind '+(st.wind_mean<2||st.wind_dir==null?'still':'aus '+B.rose(st.wind_dir)+' ('+f(st.wind_dir)+'°)')+' · <b>'+f(st.wind_mean)+' | '+f(st.gust)+' km/h</b><br>'+f(st.temp,1)+' °C · Spread '+f(sp,1)+' °C · '+f(st.humidity)+' % · QNH '+f(st.qnh)+'<br><span class="vm-dim">gemessen vor '+age+' min</span>'+
@@ -382,7 +382,8 @@ class VMap{
       if(m.kind==='hl'){const c=m.hl==='H'?'#1f5fbf':'#c0392b';cx.font='800 26px system-ui,sans-serif';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle=dk?'rgba(0,0,0,.75)':'rgba(255,255,255,.9)';cx.strokeText(m.hl,x,y+9);cx.fillStyle=c;cx.fillText(m.hl,x,y+9);cx.font='700 12px system-ui,sans-serif';cx.strokeText(m.label,x,y+24);cx.fillText(m.label,x,y+24);cx.textAlign='left';continue}
       if((m.kind==='hot'||m.kind==='gas')&&balloonDraw(cx,x,y,m.kind,m.color)){labs.push({t:m.label,x:x+15,y:y-14,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true});continue}
       cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
-      labs.push({t:m.label,x:x+11,y:y+4,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true})}
+      /* Modellschilder (rob, z. B. «GFS 198 km») kommen in die Kollisionsliste: bei Enge weglassen, Antippen zeigt sie */
+      labs.push({t:m.label,x:x+11,y:y+4,p:m.rob?2:0,col:dk?'#fff':'#111',font:(m.rob?'600 11.5px':'700 12.5px')+' system-ui,sans-serif',left:true})}
     if(this.mark){const x=this.X(this.mark.lon),y=this.Y(this.mark.lat);cx.strokeStyle=dk?'#fff':'#000';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-7,y);cx.lineTo(x+7,y);cx.moveTo(x,y-7);cx.lineTo(x,y+7);cx.stroke()}
     /* Beschriftungen: wachsen und rücken mit dem Zoom nach */
     const minS=[0,300,1100,2500,6000],fsz=[13,12,11.5,11,10.5],grow=s>=9000?2:s>=3000?1:0;

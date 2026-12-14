@@ -13,18 +13,22 @@ const CFG={region:{sec:'#t-region',sel:null,map:()=>BW().mapR},alpen:{sec:'#t-al
 const NAMES={region:'Region',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon'};
 const FL={};for(const k in CFG)FL[k]={stage:'in',seen:null,has:false,info:null};
 let CUR=null,WXR=null;
+/* Uhrzeiten ohne gezeichnete Ansicht (Reiter Wetter, Schieber, nachgeladene Teile): Zone des Startorts der gewählten Fahrt */
+if(window.B&&B.Z)B.Z.fb=()=>CUR&&CUR.tz;
 const sec=t=>CFG[t]?$(CFG[t].sec):null;
 const vis=t=>{const s=sec(t);return!!(s&&!s.hidden)};
 const names=t=>(window.BWSTEP&&window.BWSTEP.WZN&&window.BWSTEP.WZN[t])||['Ballon','Startplatz','Eckdaten','Zeitraum'];
 const lampH=lv=>'<span class="lamp l'+(lv==null?'x':lv)+'"></span>';
 const LVT=['Go','mit Vorbehalt','No-Go'];
+/* einmal je Ansicht: «Zeiten: Ortszeit Lissabon, WEZ» bzw. «Zeiten: UTC» – leer, wenn die Zone die des Geräts ist */
+function zNote(i){const b=window.B;if(!b||!b.zoneTxt||!i)return'';const x=b.zoneTxt(String(i.label||'').split(',')[0],i.tz||null,Date.now());return x?'<div class="note tzn">'+esc(x)+'</div>':''}
 
 /* ---------- Stufen ---------- */
 function barHtml(t){const n=names(t),N=n.length+2;
   return'<div class="wzbar"><div class="wzfill" style="width:'+Math.round((n.length+1)/N*100)+'%"></div></div><div class="wzsteps">'+
     n.map((x,i)=>'<button type="button" class="wzst done" data-flgo="in" data-flstep="'+i+'"><span class="stn">'+(i+1)+'</span>'+esc(x)+'</button>').join('')+
     '<button type="button" class="wzst on" aria-current="step"><span class="stn">'+(n.length+1)+'</span>Ergebnis</button>'+
-    '<button type="button" class="wzst" data-flgo="wx"><span class="stn">'+(n.length+2)+'</span>Wetter</button></div>'}
+    '<button type="button" class="wzst" data-flgo="wx"><span class="stn">'+(n.length+2)+'</span>Wetter</button></div>'+zNote(FL[t].info)}
 function navHtml(t){const n=names(t);return'<button type="button" data-flgo="in" data-flstep="'+(n.length-1)+'">← Zurück</button><button type="button" class="pri" data-flgo="wx">Weiter → Wetter</button>'}
 function apply(t){const s=sec(t);if(!s)return;const f=FL[t];s.dataset.stage=f.stage;
   const bar=s.querySelector('[data-flbar]'),nav=s.querySelector('[data-flnav]');
@@ -34,7 +38,7 @@ function apply(t){const s=sec(t);if(!s)return;const f=FL[t];s.dataset.stage=f.st
 /* Nach jedem Zeichnen eines Reiters: o.res = Ergebnisliste (neue Liste = neu gerechnet → Ergebnis zeigen), o.sel = {lv,label} der gewählten Fahrt */
 /* o.hold (Region): Daten laden von selbst – nur beim ersten Laden zum Ergebnis springen, beim Nachladen die Stufe behalten */
 function sync(t,o){const f=FL[t];if(!f)return;o=o||{};const has=!!(o.res&&(!Array.isArray(o.res)||o.res.length)),fresh=o.res!==f.seen,first=!f.ever;
-  if(has)f.seen=o.res;else if(!o.hold)f.seen=o.res;f.has=has;f.info=has&&o.sel?o.sel:null;
+  if(has)f.seen=o.res;else if(!o.hold)f.seen=o.res;f.has=has;f.info=has&&o.sel?Object.assign({tz:(window.B&&B.Z&&B.Z.site)||null},o.sel):null;
   if(o.hold){if(has&&first){f.ever=1;f.stage='res'}}
   else{if(fresh){if(has&&!o.busy&&!o.keep)f.stage='res';else if(!has)f.stage='in'}
     if(!has&&f.stage==='res')f.stage='in'}
@@ -58,7 +62,7 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   b.querySelectorAll('[data-wxsrc]').forEach(e=>{e.hidden=e.dataset.wxsrc!==s});
   const L=REG.filter(x=>hasP(x[0])).map(x=>x[0]==='fahrt'&&s==='region'?['fahrt','Start und Tag']:x);
   if(!WXR||!L.some(x=>x[0]===WXR))WXR=CUR?(L[0]||['karte'])[0]:'karte';
-  hd.innerHTML=CUR?'<div class="wxhd l'+CUR.lv+'"><div class="wxhd-t">'+lampH(CUR.lv)+'<span><b>Wetter für:</b> '+esc(CUR.label||'')+' <span class="note">· '+esc(NAMES[CUR.tab]||'')+' · '+esc(LVT[CUR.lv]||'')+'</span></span></div><button type="button" data-flback="1">← zurück zur Rangliste</button></div>':
+  hd.innerHTML=CUR?'<div class="wxhd l'+CUR.lv+'"><div class="wxhd-t">'+lampH(CUR.lv)+'<span><b>Wetter für:</b> '+esc(CUR.label||'')+' <span class="note">· '+esc(NAMES[CUR.tab]||'')+' · '+esc(LVT[CUR.lv]||'')+'</span></span></div><button type="button" data-flback="1">← zurück zur Rangliste</button></div>'+zNote(CUR):
     '<div class="note wxnone">Noch keine Fahrt gewählt. Rechne in einem Fahrreiter und tippe «Weiter → Wetter».</div>';
   rg.innerHTML=L.map(x=>'<button type="button" role="tab" data-wxr="'+x[0]+'" aria-selected="'+(x[0]===WXR)+'"'+(x[0]===WXR?' class="on"':'')+'>'+esc(x[1])+'</button>').join('');
   sx.dataset.wxr=WXR;wake(WXR);

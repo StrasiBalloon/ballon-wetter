@@ -42,7 +42,7 @@ function apply(f){const set=J(raw.get('bw2set'))||{};let chSet=false,ch=0;
   for(const k in f){const v=f[k].v;if(k.startsWith('set.')){const x=k.slice(4);if(!same(set[x],v)){if(v===null)delete set[x];else set[x]=v;chSet=true;ch++}}
     else{const lk=Object.keys(TRACK).find(z=>TRACK[z]===k);if(!lk)continue;const cur=raw.get(lk),nv=v===null?null:isJ(lk)?JSON.stringify(v):String(v);if(cur!==nv){if(nv===null){try{st.removeItem(lk)}catch(e){}}else raw.set(lk,nv);ch++}}
     M.snap[k]=v;M.t[k]=f[k].t}
-  if(chSet){/* Schlüssel des Geräts (nicht abgeglichen) behalten */const old=J(raw.get('bw2set'))||{};for(const x in old)if(SECRET.test(x))set[x]=old[x];raw.set('bw2set',JSON.stringify(set))}
+  if(chSet){/* Schlüssel des Geräts (nicht abgeglichen) behalten */const old=J(raw.get('bw2set'))||{};for(const x in old)if(SECRET.test(x))set[x]=old[x];raw.set('bw2set',JSON.stringify(set));try{if(window.BW&&window.BW.zeitApply)window.BW.zeitApply(set.zeit)}catch(e){}}
   saveM();return ch}
 let busy=false,timer=null,ready=false,api_safe=null;
 async function push(all){if(busy||!ready)return;const ch={};for(const f in M.t)if(all||M.t[f]>M.since)ch[f]={v:M.snap[f]===undefined?null:M.snap[f],t:M.t[f]};if(!Object.keys(ch).length)return;busy=true;

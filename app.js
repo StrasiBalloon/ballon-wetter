@@ -8,8 +8,8 @@ const $=s=>document.querySelector(s);
 {const e=$('#ver');if(e){e.textContent='v'+window.BW_VER.v;e.title='Version '+window.BW_VER.v+' vom '+window.BW_VER.d.split('-').reverse().join('.')}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fT=(ms,o)=>new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:B.TZ},o)).format(ms);
-/* E4 (Variante C): Plätze ausserhalb der Zürcher Zeitzone zeigen «Ortszeit (Zürcher Zeit)». ST.ltz gilt nur während des Zeichnens der Region (siehe renderRegion/renderTraj). */
-const fHM=ms=>{const z=fT(ms,{hour:'2-digit',minute:'2-digit'}),L=ST.ltz;if(!L||L===B.TZ)return z;let l;try{l=new Intl.DateTimeFormat('de-CH',{timeZone:L,hour:'2-digit',minute:'2-digit'}).format(ms)}catch(e){return z}return l===z?z:l+' ('+z+')'};
+/* Uhrzeiten in der Ortszeit des Startorts (ST.ltz = B.Z.site, gesetzt beim Zeichnen der Ansicht), im Profil wahlweise UTC («14:55 Z») */
+const fHM=ms=>fT(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+(B.Z&&B.Z.utc?' Z':'');
 const fDay=ms=>fT(ms,{weekday:'short',day:'2-digit',month:'2-digit'});
 const fDH=ms=>fDay(ms)+' '+fHM(ms);
 const hm=ms=>{const m=Math.round(ms/60000);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' h'};
@@ -133,6 +133,11 @@ if(!SET.A.catV2){SET.A.cat=SET.A.cat||{};SET.A.cat.A='off';SET.A.catV2=1}
 const shearLim=()=>{const v=+((SET.std||{}).shear);return v>0?v:null};
 const cloudOpt=()=>SET.cloud&&SET.cloud.on?{cov:+SET.cloud.cov||60,thru:+SET.cloud.thru||0}:null;
 SET.std=Object.assign({lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.5,shear:25},SET.std);
+B.Z.utc=SET.zeit==='utc';
+/* Profil «Zeiten anzeigen in» (Ortszeit des Startorts / UTC): wirkt sofort – auch wenn das Profil in einem anderen Fenster oder über den Kontoabgleich ändert */
+function zeitApply(v){const u=v==='utc';if(u===!!B.Z.utc)return;if(u)SET.zeit='utc';else delete SET.zeit;B.Z.utc=u;
+  for(const f of[()=>renderRegion(),()=>window.BWA&&BWA.render(),()=>window.BWF&&BWF.renderWeit(),()=>window.BWF&&BWF.renderGas(),()=>window.BWE&&BWE.render(),()=>window.BWX&&BWX.render(),()=>window.BWSYN&&BWSYN.render(),()=>window.BWSTEP&&BWSTEP.refresh(),()=>window.BWFL&&BWFL.paint()])try{f()}catch(e){}}
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('storage',e=>{if(e.key!=='bw2set')return;try{zeitApply((JSON.parse(e.newValue||'{}')||{}).zeit)}catch(x){}});
 const saveSet=()=>LS.set('bw2set',JSON.stringify(SET.mbKey==='@server'?Object.assign({},SET,{mbKey:undefined}):SET));
 if(!SET.src||SET.srcV!==2){SET.src='parallel';SET.srcV=2}
 /* ZIP-Version: Schlüssel aus schluessel.js (nur lokal, nie im Artefakt) */
@@ -176,6 +181,7 @@ const sites=()=>{const pre=window.__bwPre,L=Array.isArray(SET.sites)?SET.sites:(
 
 /* ---------- Zustand ---------- */
 const ST={surf:null,surfErr:null,surfAt:0,prof:{},fields:{},air:null,base:null,calls:0,open:{}};
+Object.defineProperty(ST,'ltz',{get:()=>B.Z.site,set:v=>{B.Z.site=v||null},enumerable:true});
 const Q={site:'hasle',day:null,win:'am',hour:null,dur:90,view:'fan',model:'auto',cmpOff:500};
 const A={res:null,sel:null,busy:false,msg:'',err:'',grid:{},land:null,plain:null};
 let MCP=null,DL=null,mapR=null,mapA=null;
@@ -848,12 +854,12 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
       const s=siteOf(Q.site);if(s&&!del){const g=groupOf(s);if(ST.fields[g.id])loadMB(g,true)}renderKeys();return}
 });
 function renderRegion(){if(ST.surf&&ST.surf.length&&!ST.surf.some(x=>x.id===Q.site))Q.site=ST.surf.some(x=>x.id==='hasle')?'hasle':ST.surf[0].id;
-  const lz=ST.ltz;ST.ltz=(S1(Q.site)||{}).tz||null;
+  const lz=ST.ltz;ST.ltz=B.zoneAt(S1(Q.site))||null;
   for(const f of[renderHead,renderTraj,renderFog,function renderMeteo(){if(window.BWM)window.BWM.region()},renderAtm,renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}
-  ST.ltz=lz;const o=$('#s-keys');if(o)o.innerHTML=outsideBox();flSync()}
+  flSync();ST.ltz=lz;const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
 /* Geführter Ablauf (flow.js): Region meldet das gewählte Fenster; als «gewählte Fahrt» für den Reiter Wetter erst, wenn selbst gewählt (ST.winPick) */
 function flSync(){const F=window.BWFL;if(!F)return;try{const S=ST.surf&&S1(Q.site),e=S&&B.evalWin(S,Q.day||0,Q.win,SET.th);
-  F.sync('region',{res:ST.surf||null,hold:true,auto:!!ST.winPick,sel:e&&!e.past?{lv:e.lv,label:S.n.split(' (')[0]+', '+fDay(e.start)+' '+(Q.win==='am'?'Morgen':'Abend'),key:'r'+S.id+'|'+Q.day+'|'+Q.win}:null})}catch(x){}}
+  F.sync('region',{res:ST.surf||null,hold:true,auto:!!ST.winPick,sel:e&&!e.past?{lv:e.lv,label:S.n.split(' (')[0]+', '+fDay(e.start)+' '+(Q.win==='am'?'Morgen':'Abend'),key:'r'+S.id+'|'+Q.day+'|'+Q.win,tz:B.zoneAt(S)||null}:null})}catch(x){}}
 function outsideBox(){return''}
 function renderFog(){const el=$('#r-fog');if(!el)return;if(!ST.surf||!window.BWFOG){el.innerHTML='';return}const S=S1(Q.site);
   try{el.innerHTML=S?window.BWFOG.html(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):''}catch(e){el.innerHTML='<div class="card"><h2>Nebel</h2><div class="box l1">Nebelauswertung fehlgeschlagen: '+esc(e.message||String(e))+'</div></div>'}}
@@ -868,6 +874,8 @@ function outsideBoxOld(){const inC=!!(window.claude&&window.claude.use);
   (inC?'':'<div class="row"><label>Firecrawl <input id="fckey" type="password" autocomplete="off" placeholder="'+(fc?'gespeichert (••••)':'fc-…')+'" style="width:200px"></label><button id="fcsave" class="pri">Speichern &amp; laden</button>'+(fc?'<button id="fcdel">Löschen</button>':'')+'<span class="note">'+fcSt+'</span></div>')+
   (ST.proxy?'':'<div class="row"><label>meteoblue <input id="mbkey2" type="password" autocomplete="off" placeholder="'+(mb?'gespeichert (••••)':'meteoblue API-Key')+'" style="width:200px"></label><button id="mbsave2" class="pri">Speichern &amp; laden</button>'+(mb?'<button id="mbdel2">Löschen</button>':'')+'<span class="note">'+mbSt+'</span></div>')+
   '<div class="note">Schlüssel bleiben in diesem Browser.</div></div>'}
+/* Fensterzeit «07–10» in der Anzeigezone (Ortszeit des Startorts bzw. UTC) */
+const wHr=e=>p2(B.zparts(e.start).h)+'–'+p2(B.zparts(e.end).h);
 function renderHead(){
   const el=$('#r-head');
   if(ST.surfErr){el.innerHTML='<div class="box l2">'+esc(errText(ST.surfErr))+'</div>';return}
@@ -878,7 +886,7 @@ function renderHead(){
   /* wichtigste Aussage: bestes Fenster */
   const all=[];for(const s of ST.surf)for(let d=0;d<nd;d++)for(const w of['am','pm']){if(!inReg(d))continue;const e=B.evalWin(s,d,w,th);if(e&&!e.past)all.push({s,d,w,e})}
   const own=S.g==='Eig'||S.g==='Fav',rank=(a,b)=>a.e.lv-b.e.lv||a.e.start-b.e.start||a.e.wind-b.e.wind,tal=all.filter(x=>own?x.s.id===S.id:x.s.g==='Tal').sort(rank)[0],berg=own?null:all.filter(x=>x.s.g==='Berg').sort(rank)[0];
-  const line=x=>fDay(x.e.start)+' '+(x.w==='am'?'Morgen':'Abend')+' '+p2(x.e.hrs[0])+'–'+p2(x.e.hrs[x.e.hrs.length-1]+1)+' Uhr · '+esc(x.s.n);
+  const line=x=>fDay(x.e.start)+' '+(x.w==='am'?'Morgen':'Abend')+' '+wHr(x.e)+(B.Z.utc?' UTC':' Uhr')+' · '+esc(x.s.n);
   let h='';
   /* hat man unten ein anderes Fenster gewählt, zeigt die Kopfkarte dieses – das beste bleibt als Hinweis mit Knopf darunter */
   const sel=ST.winPick?all.find(x=>x.s.id===Q.site&&x.d===Q.day&&x.w===Q.win):null;
@@ -891,12 +899,12 @@ function renderHead(){
     h='<div class="card fl-in">'+wz+'</div>'+h}
   h+='<div class="card fl-res fl-list" id="r-wins"><h2>Fenster – Go/No-Go</h2><div class="days">';
   for(let d=0;d<nd;d++){if(!inReg(d)||['am','pm'].every(w=>{const e=B.evalWin(S,d,w,th);return!e||e.past}))continue;
-    h+='<div class="day"><b>'+fDay(Date.parse(S.daily.time[d]+'T12:00:00Z'))+'</b> <span class="note">Sonne '+S.daily.sunrise[d].slice(11)+'–'+S.daily.sunset[d].slice(11)+(d>=4?' · Trend, nur grobe Modelle':'')+'</span>';
+    h+='<div class="day"><b>'+fDay(Date.parse(S.daily.time[d]+'T12:00:00Z'))+'</b> <span class="note">Sonne '+fHM(B.zwall(S.daily.sunrise[d],S.tz))+'–'+fHM(B.zwall(S.daily.sunset[d],S.tz))+(d>=4?' · Trend, nur grobe Modelle':'')+'</span>';
     for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);
       /* gewähltes Fenster: sagt das Nebelmodell «Startplatz im Nebel», ist das Fenster nie grün (Ampel und Nebelkarte widersprachen sich sonst) */
       if(e&&!e.past&&d===Q.day&&w===Q.win&&window.BWFOG&&window.BWFOG.siteNow){const fs=window.BWFOG.siteNow(S,e);if(fs&&fs.lv===2&&!fs.above){if(e.lv<1)e.lv=1;if(!e.why.some(x=>/im Nebel/.test(x)))e.why=e.why.concat(['Startplatz im Nebel laut Nebelmodell – siehe Nebel unten'])}}
       if(!e){h+='<div class="note" style="margin-top:6px">'+(w==='am'?'Morgen':'Abend')+': keine Daten</div>';continue}
-      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"><span><b>'+(w==='am'?'Morgen':'Abend')+' '+p2(e.hrs[0])+'–'+p2(e.hrs[e.hrs.length-1]+1)+'</b><small>'+(e.why.length?esc(e.why.join(', ')):(e.lv?'Vorbehalt':'keine Beanstandung'))+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd):'')+'</small></span>'+lamp(e.lv,e.past,e.nd)+'</button>'}
+      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"><span><b>'+(w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b><small>'+(e.why.length?esc(e.why.join(', ')):(e.lv?'Vorbehalt':'keine Beanstandung'))+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd):'')+'</small></span>'+lamp(e.lv,e.past,e.nd)+'</button>'}
     h+='</div>';
   }
   h+='</div>'+(S.mtn?'<div class="note" style="margin-top:6px">Bergstart: sicherer Sektor '+esc(S.mtn.ok||'')+(S.hzErr?' (Geländedaten fehlen)':'')+'</div>':'')+(S.mtn&&S.mtn.risk?'<div class="note"><b>Gefahrenrichtungen '+esc(S.n)+':</b> '+esc(S.mtn.risk)+(S.mtn.chk&&!(SET.mtn&&SET.mtn[S.id])?' · Sektor ist ein Vorschlag – bitte unter „Grenzwerte & Einstellungen“ prüfen.':'')+'</div>':'')+'</div>';
@@ -917,7 +925,7 @@ function trajCtx(){
     if(parts.length){const F0=parts[0].F;avail.push({id:'strasi',n:'Strasi',c:'#c2185b',F:{blend:parts,elev:S.elev,bucket:window.Strasi.bucket,lats:F0.lats,lons:F0.lons,tv0:Math.min.apply(null,parts.map(p=>p.F.tv0)),tv1:Math.max.apply(null,parts.map(p=>p.F.tv1)),single:false}})}}
   return{S,ev,hours,t0,fd,avail,X:X&&X.mods?X:null};
 }
-function renderTraj(){const lz=ST.ltz;ST.ltz=(S1(Q.site)||{}).tz||null;try{return renderTraj0()}finally{ST.ltz=lz}}
+function renderTraj(){const lz=ST.ltz;ST.ltz=B.zoneAt(S1(Q.site))||null;try{return renderTraj0()}finally{ST.ltz=lz}}
 function renderTraj0(){
   const el=$('#r-traj'),ft=$('#r-foot');{const l0=$('#r-lay'),c0=$('#r-trajcard');if(l0)l0.hidden=true;if(c0)c0.classList.remove('lyon')}if(!ST.surf){el.innerHTML='';ft.innerHTML='';return}
   const c=trajCtx();if(!c){el.innerHTML='<h2>Trajektorien</h2><div class="note">Für dieses Fenster liegen keine Daten vor.</div>';ft.innerHTML='';return}
@@ -935,7 +943,7 @@ function renderTraj0(){
   else if(c.fd&&c.fd.busy)h+='<div class="box">Lade Windfelder …</div>';
   else if(avail.length===1)h+='<div class="box l1">Für diesen Zeitpunkt liefert nur '+avail[0].n+' Höhenwinde – kein Modellvergleich möglich.</div>';
   else h+='<div class="box l1">Kein räumliches Windfeld für diesen Zeitpunkt (ICON-D2 reicht 48 h, ICON-EU ca. 5 Tage, ECMWF und GFS 7 Tage)'+(wind?' – Trajektorie nur mit dem Punktwind am Startplatz gerechnet.':'.')+(c.fd?' '+esc(Object.values(c.fd.m).filter(x=>x&&x.err).map(x=>x.err)[0]||''):'')+'</div>';
-  h+='<div class="row" style="margin-bottom:8px"><label>Startzeit <select data-q="hour" data-num="1">'+c.hours.map(x=>'<option value="'+x+'"'+(x===Q.hour?' selected':'')+'>'+p2(x)+':00</option>').join('')+'</select></label>'+
+  h+='<div class="row" style="margin-bottom:8px"><label>Startzeit <select data-q="hour" data-num="1">'+c.hours.map(x=>'<option value="'+x+'"'+(x===Q.hour?' selected':'')+'>'+(B.Z.utc?fHM(S.t[S.hIdx[c.ev.date+'T'+p2(x)+':00']]):p2(x)+':00')+'</option>').join('')+'</select></label>'+
     '<label>Dauer <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label>'+
     '<label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label>'+
     (Q.view==='std'?'':Q.view==='fan'?'<label>Modell <select data-q="model"><option value="auto">automatisch'+(prim?' ('+prim.n+')':'')+'</option>'+avail.map(m=>'<option value="'+m.id+'"'+(m.id===Q.model?' selected':'')+'>'+m.n+'</option>').join('')+'</select></label>':
@@ -980,7 +988,7 @@ function renderTraj0(){
       '</table></div><div class="note">'+P.lowMin+' min auf '+P.lowAgl+' m über Grund, Steigen auf '+P.top+' m, '+P.holdMin+' min oben, Sinken bis Boden.</div>';
     /* Teilen (fahrten.js): Momentaufnahme der Standardfahrt mit der ersten Windquelle */
     {const f0=fl[0],p0=f0.p,e0=p0[p0.length-1];let len=0;for(let i=1;i<p0.length;i++)len+=B.dist(p0[i-1].lat,p0[i-1].lon,p0[i].lat,p0[i].lon);
-      (window.BWSHR=window.BWSHR||{}).std=()=>({kind:'std',title:'Standardfahrt '+S.n.split(' (')[0]+' · '+fDay(t0)+' '+fHM(t0),site:S.n,tz:S.tz||B.TZ||'Europe/Zurich',t0,t1:t0+e0.min*60000,
+      (window.BWSHR=window.BWSHR||{}).std=()=>({kind:'std',title:'Standardfahrt '+S.n.split(' (')[0]+' · '+fDay(t0)+' '+fHM(t0),site:S.n,tz:B.zcalc(S.tz),t0,t1:t0+e0.min*60000,
         pts:p0.filter((q,i)=>i%Math.max(1,Math.ceil(p0.length/1200))===0||i===p0.length-1).map(q=>[q.lat,q.lon,Math.round(q.alt),Math.round(t0+q.min*60000)].concat(q.g!=null&&isFinite(q.g)?[Math.round(q.g)]:[])),
         lv,msgs:[],kz:{dist:Math.round(len*10)/10,dur:Math.round(e0.min),maxAlt:Math.round(Math.max.apply(null,p0.map(q=>q.alt))),land:String((window.BWF&&window.BWF.placeTxt&&window.BWF.placeTxt(e0.lat,e0.lon))||'')},model:f0.s.n,run:'',calc:Date.now()})}
     if(fl.some(f=>f.p.nodem))foot+='<div class="box l2">Geländedaten fehlen auf dem Weg. Höhe über Grund und Landeort sind nicht geprüft.</div>';
@@ -1136,8 +1144,8 @@ document.addEventListener('click',e=>{const t=e.target.closest&&e.target.closest
   const[key,k,d0]=t.dataset.sk.split('|'),s=SET.sort[key];SET.sort[key]=s&&s.k===k?{k,dir:-s.dir}:{k,dir:+d0};saveSet();sortRender[key]&&sortRender[key]()},true);
 SET.filt=SET.filt||{};
 function fpass(key,r,site,t){const f=SET.filt[key]||{};if(f.site&&site!==f.site)return false;if(f.day&&dayKeyF(t)!==f.day)return false;if(f.we&&!isWE(t))return false;return true}
-const dayKeyF=t=>fT(t,{year:'numeric',month:'2-digit',day:'2-digit'});
-const isWE=t=>{const d=fT(t,{weekday:'short'}),h=+String(fT(t,{hour:'2-digit',hour12:false})).replace(/\D/g,'');return /^Sa/.test(d)||(/^So/.test(d)&&h<15)||(/^Fr/.test(d)&&h>=15)};
+const dayKeyF=t=>B.zfmtC(t,{year:'numeric',month:'2-digit',day:'2-digit'});
+const isWE=t=>{const d=B.zfmtC(t,{weekday:'short'}),h=+String(B.zfmtC(t,{hour:'2-digit',hour12:false})).replace(/\D/g,'');return /^Sa/.test(d)||(/^So/.test(d)&&h<15)||(/^Fr/.test(d)&&h>=15)};
 function fbar(key,o){const f=SET.filt[key]||{},sel=(k,opts)=>'<select data-flt="'+key+'|'+k+'">'+opts.map(x=>'<option value="'+esc(x[0])+'"'+((f[k]||'')===x[0]?' selected':'')+'>'+esc(x[1])+'</option>').join('')+'</select>';
   let h='<div class="row fbar"><b>Filter:</b>';
   if(o.sites&&o.sites.length>1)h+='<label>Startort '+sel('site',[['','alle']].concat(o.sites.map(s=>[s.id,s.n])))+'</label>';
@@ -1183,16 +1191,18 @@ async function dataStatus(){let ov=$('#dstat');if(!ov){ov=document.createElement
 document.addEventListener('click',e=>{const a=e.target&&e.target.closest&&e.target.closest('#ds-open');if(a){e.preventDefault();dataStatus()}});
 /* feste Startzeit (Zeitraum «Bestimmter Tag» + Uhrzeit HH:MM, Ortszeit, 15-min-Schritte): ms oder null – ohne feste Zeit bleibt alles wie bisher */
 /* Startzeit einer gewählten Fahrt ändern (Wunsch David 13.12.): die normale Rechnung des Reiters läuft vollständig mit genau dieser Startzeit (FIXT), alle Prüfungen neu */
-let FIXT=null;const dayOfT=(t,now)=>{const a=new Date(now||Date.now()),b=new Date(t);a.setHours(0,0,0,0);b.setHours(0,0,0,0);return Math.round((b-a)/864e5)};
+/* Tag und Uhrzeit in der Anzeigezone (Ortszeit des Startorts oder UTC) – nicht in der Zeitzone des Geräts */
+const pTz=P=>P&&(P.tz||B.zoneAt(P))||null;
+let FIXT=null;const dayOfT=(t,now,tz)=>Math.round((Date.parse(B.zday(t,tz)+'T00:00:00Z')-Date.parse(B.zday(now||Date.now(),tz)+'T00:00:00Z'))/864e5);
 async function withStart(t,run){FIXT=t;try{await run()}finally{FIXT=null}}
-function startFix(P,d,now){if(FIXT!=null)return dayOfT(FIXT,now)===d?FIXT:null;if(!P||P.when!=='day'||!/^\d\d:\d\d$/.test(P.tStart||'')||d!==(+P.dayOff||0))return null;const x=new Date((now||Date.now())+d*864e5);x.setHours(+P.tStart.slice(0,2),+P.tStart.slice(3,5),0,0);return x.getTime()}
+function startFix(P,d,now,tz0){if(FIXT!=null)return dayOfT(FIXT,now,tz0||pTz(P))===d?FIXT:null;if(!P||P.when!=='day'||!/^\d\d:\d\d$/.test(P.tStart||'')||d!==(+P.dayOff||0))return null;const tz=tz0||pTz(P);return B.zinput(B.zday((now||Date.now())+d*864e5,tz),P.tStart,tz)}
 /* E-Mail bestätigt (Hinweis verschwindet ohne Neuladen): Zwischenserver neu prüfen und die Region nachladen */
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('bm-verified',()=>{ST.proxyP=null;ST.proxy=null;ST.verifyWait=false;ST.stnTry=0;proxyOK().then(()=>{try{loadRegion()}catch(e){}try{loadStations(true)}catch(e){}})});
 /* E4: Uhrzeiten in Weit/Alpen als «Ortszeit (Zürcher Zeit)» – tz nur während des Zeichnens */
 function withTz(tz,f){const lz=ST.ltz;ST.ltz=tz||null;try{return f()}finally{ST.ltz=lz}}
 if(window.BWSTD)window.BWSTD.onChange(()=>{try{renderTraj()}catch(e){}});
 document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('[data-stdoffx]')){ST.stdOfferNow=false;renderTraj()}});
-window.BW={withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d)=>FIXT!=null?dayOfT(FIXT)===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});

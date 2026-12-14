@@ -155,14 +155,17 @@ function profile(r){const tr=r.tr,p=tr.pts.filter(q=>q.alt!=null);if(p.length<2)
   const hs=T>30?6:T>12?3:1;for(let h=0;h<=T;h+=hs)s+='<text x="'+X(t0+h*36e5)+'" y="'+(Hh-6)+'" font-size="10" text-anchor="middle" fill="var(--mut)">'+fDH(t0+h*36e5)+'</text>';
   for(let i=1;i<p.length;i++)s+='<line x1="'+X(p[i-1].t).toFixed(1)+'" y1="'+Y(p[i-1].alt).toFixed(1)+'" x2="'+X(p[i].t).toFixed(1)+'" y2="'+Y(p[i].alt).toFixed(1)+'" stroke="'+altColor(p[i].alt)+'" stroke-width="2.6"/>';
   return s+'</svg><div class="note">Gefahrene Höhe (GPS, m ü. M.) von '+esc(tr.id)+'.</div>'}
-function showMap(){const R=N.res;if(!R||!W.mapN)return;const r=R.out[N.sel];if(!r)return;const tr=r.tr,s=tr.pts[0],e=tr.pts[tr.pts.length-1];
+function showMap(){const R=N.res;if(!R||!W.mapN)return;const p0=R.out[N.sel]&&R.out[N.sel].tr.pts[0];return B.zrun(p0?B.zoneAt(p0):null,()=>showMap0(R))}
+function showMap0(R){const r=R.out[N.sel];if(!r)return;const tr=r.tr,s=tr.pts[0],e=tr.pts[tr.pts.length-1];
   const lines=[{pts:tr.pts.map(q=>Object.assign({},q,{alt:q.alt||500})),colorFn:q=>altColor(q.alt),width:3.4,label:tr.id+' '+Math.round(tr.dist)+' km'},
     {pts:r.rp.path,color:'#c0392b',width:2.2,dash:[7,5],label:'Modell mit Pilotenhöhen'}];
   if(r.opt&&r.opt.ok&&r.opt.path)lines.push({pts:r.opt.path,color:'#18864b',width:2.4,dash:[2,4],label:'Optimum Rechnung '+Math.round(r.opt.dist)+' km'});
   const others=R.out.filter((x,i)=>i!==N.sel).map(x=>({pts:x.tr.pts,color:'rgba(90,110,130,.45)',width:1.2}));
   W.mapN.setOverlay({lines:others.concat(lines),marks:[{lat:s.lat,lon:s.lon,label:'Start '+fDH(tr.t0),color:'#18864b'},{lat:e.lat,lon:e.lon,label:'Landung '+fDH(tr.t1),color:'#c0392b',kind:'land'}]},window.boundsOf(tr.pts.concat(r.rp.path),0.5,0.3),'n'+tr.id+N.model)}
 if(window.BWSTD)window.BWSTD.onChange(()=>{try{render()}catch(e){}});
-function render(){const el=$('#n-main');if(!el)return;
+/* Uhrzeiten in der Ortszeit am Start der gewählten Spur (bzw. UTC, Profil) */
+function render(){const R=N.res,r=R&&R.out&&R.out[N.sel||0],p=r&&r.tr&&r.tr.pts&&r.tr.pts[0];return B.zrun(p?B.zoneAt(p):null,render0)}
+function render0(){const el=$('#n-main');if(!el)return;
   let h='<div class="card"><h2><span class="stn">1</span>Fahrten wählen</h2><div class="grid2"><label>Spuren<select data-n="src"><option value="gbr"'+(N.src==='gbr'?' selected':'')+'>Gordon Bennett 2026 ab Gladbeck (23 Teams)</option><option value="gpx"'+(N.src==='gpx'?' selected':'')+'>Eigene GPX-Dateien</option></select></label>'+
     '<label>Modell der damaligen Prognose<select data-n="model">'+MODELS.map(m=>'<option value="'+m[0]+'"'+(N.model===m[0]?' selected':'')+'>'+esc(m[1])+'</option>').join('')+'</select></label></div>'+
     (N.src==='gpx'?'<div class="row" style="margin-top:8px"><input type="file" id="n-file" accept=".gpx,.kml,.igc,application/gpx+xml,application/vnd.google-earth.kml+xml" multiple> <span class="note">'+(N.gpx?N.gpx.length+' Spur(en) gelesen: '+N.gpx.map(t=>esc(t.id)+' '+Math.round(t.dist)+' km').join(', '):'GPX, KML, IGC oder die Aufzeichnung des Cockpits (GPX) – Heissluft oder Gas, mit Zeit und Höhe je Punkt')+'</span></div><p class="note">Dein Track hilft dem Strasi-Modell: gespeichert werden nur anonyme Vergleichswerte (echter gegen vorhergesagten Wind je Höhe), nicht die Spur. Höchstens 5 Dateien zu je 5 MB.</p>':'')+

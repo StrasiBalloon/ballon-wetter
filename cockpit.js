@@ -117,7 +117,10 @@ const nf=(v,n)=>v==null||!isFinite(v)?'–':(+v).toLocaleString('de-CH',{minimum
 const sg=(v,n)=>{if(v==null||!isFinite(v))return'–';const r=+Math.abs(v).toFixed(n||0);return(r===0?'±':v>0?'+':'−')+nf(r,n)};
 const d3=v=>v==null?'–':String(Math.round(v)%360).padStart(3,'0')+'°';
 const hmm=ms=>{const m=Math.max(0,Math.floor(ms/60000));return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')};
-const clk=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+/* Uhrzeiten in der Ortszeit des Startorts der geplanten Fahrt bzw. UTC (core.js) */
+const cz=()=>{const b=window.B;return b&&b.zoneOf&&S.plan?b.zoneOf(S.plan.src||S.plan):null};
+const clk=t=>{const b=window.B;if(b&&b.zhm)return b.zhm(t,cz());const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+const cday=t=>{const b=window.B;return b&&b.zfmt?b.zfmt(t,{day:'2-digit',month:'2-digit',year:'numeric'},cz()):new Date(t).toLocaleDateString('de-CH')};
 const kindOf=sel=>sel==='#g-detail'?'gas':(sel==='#e-detail'||sel==='#e-detail2')?'eco':'hot';
 const TAB={gas:'gas',hot:'weit',eco:'eco'};
 
@@ -230,7 +233,7 @@ function renderWind(){const el=$('#ck-wind');if(!el)return;const R=rows(),c=corr
     '</table></div>'+(window.IB?IB('Kurs = wohin der Wind den Ballon trägt. Abweichung: + = Wind dreht nach rechts (im Uhrzeigersinn) bzw. ist stärker als im Modell. Farbe: grün &lt; 15° und &lt; 5 km/h, gelb bis 30° / 10 km/h, rot darüber. Güte: Am besten misst der Ballon in ruhiger Fahrt. Bis 1 m/s Steigen oder Sinken zählt die Messung voll, bis 2.5 m/s weniger, darüber kaum noch – dazu zählen Brennen/Ventilieren, Beschleunigen, GPS-Genauigkeit und die Höhenspanne. «Unsicher» (grau) fliesst nicht in die Korrektur ein. Die Korrektur nutzt «Rest der Fahrt neu rechnen».'):'<div class="note">Kurs = wohin der Wind den Ballon trägt. Abweichung: + = Wind dreht nach rechts (im Uhrzeigersinn) bzw. ist stärker als im Modell. Farbe: grün &lt; 15° und &lt; 5 km/h, gelb bis 30° / 10 km/h, rot darüber. Güte: Am besten misst der Ballon in ruhiger Fahrt. Bis 1 m/s Steigen oder Sinken zählt die Messung voll, bis 2.5 m/s weniger, darüber kaum noch – dazu zählen Brennen/Ventilieren, Beschleunigen, GPS-Genauigkeit und die Höhenspanne. «Unsicher» (grau) fliesst nicht in die Korrektur ein. Die Korrektur nutzt «Rest der Fahrt neu rechnen».</div>')+''}
   el.innerHTML=h}
 function renderTracks(){const el=$('#ck-trk');if(!el)return;const L=ls.get(LTR,[]);if(!Array.isArray(L)||!L.length){el.innerHTML='';return}
-  el.innerHTML='<details><summary>Gespeicherte Spuren ('+L.length+')</summary><ul class="ck-tl">'+L.map(x=>'<li>'+esc(x.title||'Fahrt')+' · '+new Date(x.t0).toLocaleDateString('de-CH')+' '+clk(x.t0)+'–'+clk(x.t1)+' · '+nf(x.dist,1)+' km · max. '+nf(x.maxAlt)+' m <button type="button" class="ck-sm" data-ckgpx="'+esc(x.id)+'">GPX</button></li>').join('')+'</ul><div class="note">Die letzten 20 Spuren bleiben in diesem Browser gespeichert.</div></details>'}
+  el.innerHTML='<details><summary>Gespeicherte Spuren ('+L.length+')</summary><ul class="ck-tl">'+L.map(x=>'<li>'+esc(x.title||'Fahrt')+' · '+cday(x.t0)+' '+clk(x.t0)+'–'+clk(x.t1)+' · '+nf(x.dist,1)+' km · max. '+nf(x.maxAlt)+' m <button type="button" class="ck-sm" data-ckgpx="'+esc(x.id)+'">GPX</button></li>').join('')+'</ul><div class="note">Die letzten 20 Spuren bleiben in diesem Browser gespeichert.</div></details>'}
 const altCol=z=>z==null?'#8a94a3':'hsl('+Math.round(230-Math.max(0,Math.min(1,z/4500))*230)+',80%,42%)';
 function drawMap(force){if(!S.open)return;const host=$('#ck-map');if(!host||!root.VMap)return;const now=Date.now();if(!force&&now-S.mapT<1500)return;S.mapT=now;
   try{if(!S.map){S.map=new root.VMap(host,{eu:true})}
@@ -254,7 +257,7 @@ function finish(){const r=S.rec;if(!r)return null;r.on=false;r.t1=r.pts.length?r
 /* Aufzeichnung und Live-Fahrt laufen gemeinsam: Stoppen der Aufzeichnung beendet auch die Live-Fahrt (Rest senden, Fahrt beenden) */
 function recToggle(){if(S.rec&&S.rec.on){if(LV.on&&!LV.ending){liveEnd().then(r=>say(r.ok?'Aufzeichnung gestoppt und Live-Fahrt beendet.':r.error));return}const tr=finish();
     say(tr?'Spur gespeichert: '+nf(tr.dist,1)+' km, '+tr.pts.length+' Punkte. «GPX speichern» legt sie als Datei ab.':'Zu wenige Punkte – keine Spur gespeichert.');render();return}
-  const t0=Date.now();S.rec={on:true,t0,title:S.plan?S.plan.title.split(' · ')[0]+' – Spur':'Fahrt '+new Date(t0).toLocaleDateString('de-CH'),pts:[],dist:0};
+  const t0=Date.now();S.rec={on:true,t0,title:S.plan?S.plan.title.split(' · ')[0]+' – Spur':'Fahrt '+cday(t0),pts:[],dist:0};
   const f=S.fix;if(f&&f.t>t0-10000)S.rec.pts.push({lat:+f.lat.toFixed(6),lon:+f.lon.toFixed(6),t:f.t,alt:f.alt!=null?Math.round(f.alt*10)/10:null});
   save();say('Aufzeichnung läuft – Seite offen und Bildschirm an lassen.');render()}
 function gpxOf(tr){const Bc=B(),Wc=W();if(!Bc||!Wc.saveFile)return;const pts=tr.pts.map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:p.alt!=null?p.alt:0}));
@@ -339,7 +342,7 @@ function noFix(){const f=S.fix;if(S.err&&/Erlaubnis/.test(S.err))return['gps-erl
   return['gps-timeout','Kein GPS-Fix innert 30 s – unter freiem Himmel nochmals versuchen.']}
 async function liveStart(o){o=o||{};if(!trackOn())return{error:'Für dieses Konto ist «Fahrt verfolgen» nicht freigeschaltet.'};if(LV.on)return{error:'Dieses Handy sendet schon: «'+LV.title+'».'};
   ul('Start','warte auf GPS');startGps();const f=await waitFix(o.wait||30000);if(!f){const r=noFix();if(!(S.open||(S.rec&&S.rec.on)))stopGps();ul('Start fehlgeschlagen',r[0]);return{error:r[1]+' Fahrt nicht gestartet.',code:r[0]}}
-  const now=Date.now(),c=await lvPost({action:'create',title:String(o.title||'').trim()||'Fahrt '+new Date(now).toLocaleDateString('de-CH')+' '+clk(now),kind:o.kind||(o.type==='gas'?'gas':'hot'),type:o.type||(o.kind==='gas'?'gas':'hot'),site:o.site||'',t0:now,trip:o.trip||undefined,plan:o.plan&&o.plan.length>1?thin(o.plan,600).map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:altOf(p)})):undefined});
+  const now=Date.now(),c=await lvPost({action:'create',title:String(o.title||'').trim()||'Fahrt '+cday(now)+' '+clk(now),kind:o.kind||(o.type==='gas'?'gas':'hot'),type:o.type||(o.kind==='gas'?'gas':'hot'),site:o.site||'',tz:(window.B&&B.zcalc?B.zcalc(cz()):null),t0:now,trip:o.trip||undefined,plan:o.plan&&o.plan.length>1?thin(o.plan,600).map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:altOf(p)})):undefined});
   if(!c.ok){if(!(S.open||(S.rec&&S.rec.on)))stopGps();ul('Anlegen fehlgeschlagen',c.status_?'HTTP '+c.status_+(c.code?' '+c.code:''):'offline');return{error:whyL(c,'Die Fahrt konnte nicht angelegt werden – bitte nochmals versuchen.'),code:c.code||'create'}}
   LV.q=[];LV.seq=0;LV.nAck=0;LV.net=false;LV.hidAt=0;LV.ride=c.id;LV.title=c.ride.title;LV.vkey='';LV.on=true;ul('Live gestartet',rid(c.id));
   if(!(S.rec&&S.rec.on)){S.rec={on:true,t0:Date.now(),title:LV.title||'Live-Fahrt',pts:[],dist:0};save()}LV.err='';LV.txt='';LV.seq++;LV.q.push(livePt(f,motion(S.fx),vario(S.fx),LV.seq));lvSave();lvStart();lvWakeOn();updBadge();

@@ -33,3 +33,10 @@ ab 1000 px Liste links, Karte rechts.
 
 - Gas reicht (Heissluft) in der Liste: grob mit Standardatmosphäre; genau mit dem Wetter entlang der Fahrt in der «Zusammenfassung» (Reiter Wetter)
   und als Zeile «Gas (Propan)» beim gewählten Eintrag.
+
+## Zeiten (Auftrag A, 14.12.2026)
+
+- Anzeige in der Ortszeit des Startorts (core.js `B.Z`, `zone/zfmt/zhm/zinput/zoneOf/zoneAt`), Profil «Zeiten anzeigen in: UTC» (`SET.zeit='utc'`, «Z» hinter jeder Zeit, auch Eingaben).
+- Zone: Open-Meteo (`timezone=auto`) lernt sie je Ort; vorher grober Rückfall aus Koordinaten (`zoneGuess`). Mehrtägige Gasfahrt: immer die Zone des Startorts.
+- Rechnung unverändert in UTC-ms; Gruppierung (Tag, Wochenende) und Wetterdaten-Ortszeiten nie in UTC (`zcalc`, `zwall`). Feste Startzeit: Zone des Startorts, bei UTC als UTC.
+- Einmal je Ansicht «Zeiten: Ortszeit <Startort>, MEZ» bzw. «Zeiten: UTC», nur wenn die Zone nicht die Gerätezone ist.

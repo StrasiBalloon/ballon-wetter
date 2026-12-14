@@ -94,20 +94,20 @@ function foehnSvg(){const F=S.F;if(!F)return'';const n=F.t.length,Wd=Math.max(56
   s+=band(8,m,'rgba(207,46,34,.16)')+band(4,8,'rgba(224,165,44,.18)')+band(-4,4,'rgba(24,134,75,.12)')+band(-8,-4,'rgba(224,165,44,.18)')+band(-m,-8,'rgba(207,46,34,.16)');
   for(const v of[-8,-4,0,4,8])s+='<line x1="'+L+'" x2="'+(Wd-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'" stroke="var(--line)" stroke-width="'+(v?0.6:1.2)+'"/><text x="'+(L-5)+'" y="'+(Y(v)+4)+'" text-anchor="end" font-size="11" fill="var(--mut)">'+(v>0?'+':'')+v+'</text>';
   s+='<text x="'+(L+5)+'" y="'+(T+11)+'" font-size="11" fill="var(--mut)">Südföhn ↑ (hPa Süd − Nord)</text><text x="'+(L+5)+'" y="'+(Hh-Bm-5)+'" font-size="11" fill="var(--mut)">Nordföhn ↓</text>';
-  for(let k=0;k<n;k++){const D=new Date(F.t[k]);if(D.getHours()===0){s+='<line x1="'+X(k)+'" x2="'+X(k)+'" y1="'+T+'" y2="'+(Hh-Bm)+'" stroke="var(--line)"/><text x="'+(X(k)+4)+'" y="'+(Hh-8)+'" font-size="11" fill="var(--mut)">'+esc(W.fDay(F.t[k]))+'</text>'}}
+  for(let k=0;k<n;k++){const D=B.zparts(F.t[k]);if(D.h===0){s+='<line x1="'+X(k)+'" x2="'+X(k)+'" y1="'+T+'" y2="'+(Hh-Bm)+'" stroke="var(--line)"/><text x="'+(X(k)+4)+'" y="'+(Hh-8)+'" font-size="11" fill="var(--mut)">'+esc(W.fDay(F.t[k]))+'</text>'}}
   s+='<polyline fill="none" stroke="var(--fg)" stroke-width="2.2" stroke-linejoin="round" points="'+d.map((v,k)=>X(k).toFixed(1)+','+Y(v).toFixed(1)).join(' ')+'"/>';
   if(S.ti!=null)s+='<line x1="'+X(S.ti)+'" x2="'+X(S.ti)+'" y1="'+T+'" y2="'+(Hh-Bm)+'" stroke="var(--acc)" stroke-width="2"/><circle cx="'+X(S.ti)+'" cy="'+Y(d[S.ti])+'" r="4.5" fill="var(--acc)"/>';
   for(let k=0;k<n;k+=3)s+='<rect data-syt="'+k+'" x="'+(X(k)-(Wd-L-R)/(n-1)*1.5)+'" y="'+T+'" width="'+((Wd-L-R)/(n-1)*3)+'" height="'+(Hh-T-Bm)+'" fill="transparent" style="cursor:pointer"><title>'+esc(W.fDH(F.t[k]))+': '+(d[k]>0?'+':'')+d[k].toFixed(1)+' hPa</title></rect>';
   return s+'</svg></div>'}
 function render(){const el=$('#a-syn');if(!el)return;const F=S.F;
   if(!F){el.innerHTML='<div class="card"><h2>Grosswetterlage</h2>'+(S.err?'<div class="box l1">Druckfeld nicht geladen: '+esc(S.err)+' <button data-syload="1">nochmal</button></div>':'<div class="note">'+(S.busy?'Lade Bodendruck über Europa …':'Wird beim Öffnen geladen.')+'</div>')+'</div>';return}
-  const k=S.ti,L=lage(k),days=[];for(let i=0;i<F.t.length;i++){const D=new Date(F.t[i]);if(D.getHours()===12)days.push(i)}
+  const k=S.ti,L=lage(k),days=[];for(let i=0;i<F.t.length;i++){const D=B.zparts(F.t[i]);if(D.h===12)days.push(i)}
   if(!$('#a-synmap')){el.innerHTML='<div class="card"><h2>Grosswetterlage <span id="a-synt" class="note"></span></h2><div id="a-synsum"></div><div id="a-synbtn" class="row" style="margin:6px 0"></div><div id="a-synmap" class="vmap synmap"></div><div class="note">Blau = hoher Druck, rot = tiefer Druck, Linien alle 4 hPa. Enge Linien = viel Wind.</div><h3>Föhn: Druckunterschied Süd − Nord</h3><div id="a-synf"></div><div class="note">Grün = ruhig, gelb = Föhn ab 4 hPa, rot = starker Föhn ab 8 hPa. Antippen = Zeitpunkt für die Karte.</div></div>';
     try{S.map=new window.VMap($('#a-synmap'),{eu:true});S.fitKey='';}catch(e){S.map=null}}
   if(S.map){const b=rideBox(),key=b?[b.minLat,b.maxLat,b.minLon,b.maxLon].map(x=>x.toFixed(2)).join(','):'eu';if(key!==S.fitKey){S.fitKey=key;try{S.map.fit(b||EU)}catch(e){}}}
   $('#a-synt').textContent='· '+W.fDH(L.t);
   $('#a-synsum').innerHTML='<div class="box l'+L.lv+'"><b>'+esc(L.name)+'</b> · Druck über den Alpen '+Math.round(L.pA)+' hPa'+(L.H?' · Hoch '+Math.round(L.H.p)+' hPa '+esc(area(L.H)):'')+(L.T?' · Tief '+Math.round(L.T.p)+' hPa '+esc(area(L.T)):'')+'<br>'+esc(L.why.join(' · '))+'</div>';
-  $('#a-synbtn').innerHTML=days.map(i=>'<button data-syt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(F.t[i]))+'</button>').join('')+'<span class="note">Uhrzeit:</span>'+[6,9,12,15,18].map(h=>{const base=k-((new Date(F.t[k]).getHours()));const i=clamp(base+h,0,F.t.length-1);return'<button data-syt="'+i+'"'+(i===k?' class="pri"':'')+'>'+h+' h</button>'}).join('');
+  $('#a-synbtn').innerHTML=days.map(i=>'<button data-syt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(F.t[i]))+'</button>').join('')+'<span class="note">Uhrzeit:</span>'+[6,9,12,15,18].map(h=>{const base=k-B.zparts(F.t[k]).h;const i=clamp(base+h,0,F.t.length-1);return'<button data-syt="'+i+'"'+(i===k?' class="pri"':'')+'>'+h+' h</button>'}).join('');
   $('#a-synf').innerHTML=foehnSvg();
   if(S.map){try{S.map.resize();S.map.setOverlay(overlay(k),null,'syn')}catch(e){}}
 }

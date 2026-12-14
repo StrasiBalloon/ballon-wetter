@@ -34,7 +34,56 @@ function pip(p,lat,lon){/* p: [[lon,lat],...] */let ins=false;for(let i=0,j=p.le
 const MODCOV={icon_d2:[43.2,58.0,-3.9,20.3],meteofrance_arome_france:[37.5,55.4,-12,16],icon_eu:[29.5,70.5,-23.5,62.5],meteofrance_arpege_europe:[20,72,-32,42]};
 /* deckt Modell id das Rechteck [Süd, Nord, West, Ost] ganz ab? */
 function modelCovers(id,b){const a=MODCOV[id];if(!a)return true;return b[0]>=a[0]&&b[1]<=a[1]&&b[2]>=a[2]&&b[3]<=a[3]}
-const TZ='Europe/Zurich';/* Anzeige der Uhrzeiten */
+const TZ='Europe/Zurich';/* Rückfall, wenn kein Startort bekannt ist */
+/* ---------- Anzeige-Zeitzone (Wunsch David 14.12.2026): alle Uhrzeiten in der Ortszeit des Startorts, im Profil wahlweise UTC.
+   Nur Anzeige und Eingabe – gerechnet wird weiter in UTC-Millisekunden. Z.site: Zone des Startorts der gerade gezeichneten Ansicht
+   (ST.ltz in app.js zeigt hierher), Z.fb: Rückfall (gewählte Fahrt im Ablauf), Z.utc: Profil «Zeiten anzeigen in: UTC».
+   Zone aus den Koordinaten: Open-Meteo liefert sie mit jedem Bodenwetter-Abruf (timezone=auto) – zoneAt nimmt den nächsten bekannten Ort. */
+const Z={utc:false,site:null,fb:null,pts:[]};
+const okTz=tz=>{if(!tz||typeof tz!=='string'||tz==='GMT')return false;try{new Intl.DateTimeFormat('en',{timeZone:tz});return true}catch(e){return false}};
+function zone(tz){if(Z.utc)return'UTC';if(okTz(tz))return tz;if(okTz(Z.site))return Z.site;let f=null;try{f=Z.fb&&Z.fb()}catch(e){}return okTz(f)?f:TZ}
+function zoneLearn(lat,lon,tz){if(!okTz(tz)||!isFinite(+lat)||!isFinite(+lon))return;if(Z.pts.some(p=>Math.abs(p[0]-lat)<1e-3&&Math.abs(p[1]-lon)<1e-3))return;Z.pts.push([+lat,+lon,tz]);if(Z.pts.length>400)Z.pts.shift()}
+/* Zone am Ort (Startplatz): eigene Angabe s.tz, sonst nächster bekannter Ort bis 150 km, sonst null */
+function zoneAt(s){if(!s)return null;if(okTz(s.tz))return s.tz;const la=+s.lat,lo=+s.lon;if(!isFinite(la)||!isFinite(lo))return null;let b=null,bd=150;
+  for(const p of Z.pts){const d=111*Math.hypot(p[0]-la,(p[1]-lo)*Math.cos(la*Math.PI/180));if(d<bd){bd=d;b=p[2]}}return b||zoneGuess(la,lo)}
+/* grober Rückfall ohne Abruf (bevor Open-Meteo die Zone geliefert hat): Europa nach Ländergruppen, USA nach Längengrad, sonst volle Stunden nach Längengrad */
+function zoneGuess(la,lo){if(la>34&&la<72&&lo>-11&&lo<41){if(lo<-6.2&&la<42.2&&la>36.8)return'Europe/Lisbon';if(la>49.8&&lo<1.8&&!(la<51.2&&lo>1.2))return la>51.4&&lo<-5.4&&la<55.4?'Europe/Dublin':'Europe/London';
+    if(lo>=20&&la>=59.6)return la>65.5&&lo<23.6?'Europe/Stockholm':la>69&&lo<28.5?'Europe/Oslo':'Europe/Helsinki';
+    if(lo>=21&&la>=53.9&&la<59.7)return'Europe/Riga';if(lo>=22&&la<48.3&&la>39.6)return lo<28.1&&la>41.2?'Europe/Bucharest':la<41.8?'Europe/Athens':'Europe/Sofia';
+    if(lo>=28&&la>=44)return'Europe/Kyiv';return'Europe/Zurich'}
+  if(la>24&&la<50&&lo>-125&&lo<-66){return lo>-87.5?'America/New_York':lo>-101?'America/Chicago':lo>-114.5?(la<37&&lo<-109?'America/Phoenix':'America/Denver'):'America/Los_Angeles'}
+  const h=Math.round(lo/15);return h===0?'UTC':'Etc/GMT'+(h>0?'-':'+')+Math.abs(h)}
+/* Zone einer Fahrt: eigene Angabe, Startplatz, erster Punkt des Wegs (mehrtägige Gasfahrt: immer die Zone des Startorts) */
+function zoneOf(r){if(!r)return null;if(okTz(r.tz))return r.tz;const s=r.site||{};return zoneAt(s)||(r.path&&r.path[0]&&zoneAt(r.path[0]))||(r.src&&r.src!==r?zoneOf(r.src):null)||(r.lat!=null?zoneAt(r):null)}
+/* f mit der Zone tz zeichnen (tz leer: bisherige Zone behalten) */
+function zrun(tz,f){const l=Z.site;Z.site=tz||l;try{return f()}finally{Z.site=l}}
+/* für Rechnung und Gruppierung (Wochenende, Tag einer Fahrt): Ortszeit des Startorts, nie UTC – die Profil-Einstellung ändert keine Ergebnisse */
+function zcalc(tz){return okTz(tz)?tz:okTz(Z.site)?Z.site:TZ}
+function zfmtC(t,o,tz){try{return new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:zcalc(tz)},o)).format(new Date(t))}catch(e){return''}}
+const fmtCache={};
+function zfmt(t,o,tz){const z=zone(tz),k=z+JSON.stringify(o||{});try{const f=fmtCache[k]||(fmtCache[k]=new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:z},o)));return f.format(new Date(t))}catch(e){return new Date(t).toISOString().slice(11,16)}}
+/* «14:55», bei UTC «14:55 Z» (bare: ohne Z, für Achsen) */
+function zhm(t,tz,bare){return zfmt(t,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'},tz)+(Z.utc&&!bare?' Z':'')}
+/* Stunde/Minute/Wochentag/Datum in der Anzeigezone (Ersatz für getHours() usw.) */
+function zparts(t,tz){const z=zone(tz);let P;try{P=new Intl.DateTimeFormat('en-GB',{timeZone:z,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',weekday:'short',hourCycle:'h23'}).formatToParts(new Date(t))}catch(e){const d=new Date(t);return{y:d.getUTCFullYear(),mo:d.getUTCMonth()+1,d:d.getUTCDate(),h:d.getUTCHours(),mi:d.getUTCMinutes(),s:d.getUTCSeconds(),wd:d.getUTCDay()}}
+  const g=k=>+(P.find(p=>p.type===k)||{}).value;return{y:g('year'),mo:g('month'),d:g('day'),h:g('hour')%24,mi:g('minute'),s:g('second'),wd:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf((P.find(p=>p.type==='weekday')||{}).value)}}
+/* Versatz der Zone zur Zeit t in ms */
+function zoff(t,tz){const p=zparts(t,tz);return Date.UTC(p.y,p.mo-1,p.d,p.h,p.mi,p.s)-Math.floor(t/1000)*1000}
+/* Eingabe lesen: Wandzeit (Jahr, Monat 1–12, Tag, Stunde, Minute) in der Anzeigezone → ms. Sommerzeit-Lücke: die Zeit danach */
+function zms(y,mo,d,h,mi,tz){const w=Date.UTC(y,mo-1,d,h||0,mi||0);const t=w-zoff(w,tz);return w-zoff(t,tz)}
+/* «2026-12-14» + «13:00» in der Anzeigezone → ms (NaN bei falscher Eingabe) */
+function zinput(ds,hm,tz){const a=/^(\d{4})-(\d\d)-(\d\d)$/.exec(String(ds||'')),b=/^(\d{1,2}):(\d\d)$/.exec(String(hm||'00:00'));return a&&b?zms(+a[1],+a[2],+a[3],+b[1],+b[2],tz):NaN}
+/* Tag (JJJJ-MM-TT) in der Anzeigezone */
+function zday(t,tz){const p=zparts(t,tz);return p.y+'-'+String(p.mo).padStart(2,'0')+'-'+String(p.d).padStart(2,'0')}
+/* Wandzeit «JJJJ-MM-TTTHH:MM» am Startort (Zone tz, nie die Anzeige-UTC) → ms – für Ortszeit-Texte der Wetterdaten (Sonnenaufgang usw.) */
+function zwall(s,tz){const m=/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(String(s||''));if(!m)return NaN;const u=Z.utc;Z.utc=false;try{return zms(+m[1],+m[2],+m[3],+m[4],+m[5],zcalc(tz))}finally{Z.utc=u}}
+/* Kurzname der Zone («MEZ», «MESZ», «WEZ», «GMT-7») zur Zeit t */
+function zabbr(t,tz){if(Z.utc)return'UTC';try{const P=new Intl.DateTimeFormat('de-CH',{timeZone:zone(tz),timeZoneName:'short'}).formatToParts(new Date(t||Date.now()));return(P.find(p=>p.type==='timeZoneName')||{}).value||''}catch(e){return''}}
+const devTz=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){return''}};
+/* gleiche Uhrzeiten wie das Gerät (Januar und Juli)? */
+const sameAsDev=z=>{const d=devTz();if(z===d)return true;try{return[Date.UTC(2026,0,15,12),Date.UTC(2026,6,15,12)].every(t=>new Intl.DateTimeFormat('en',{timeZone:z,hour:'2-digit',minute:'2-digit',day:'2-digit'}).format(t)===new Intl.DateTimeFormat('en',{timeZone:d||'UTC',hour:'2-digit',minute:'2-digit',day:'2-digit'}).format(t))}catch(e){return false}};
+/* einmal je Ansicht: «Zeiten: Ortszeit Lissabon, WEZ» bzw. «Zeiten: UTC»; leer, wenn die Zone die des Geräts ist */
+function zoneTxt(name,tz,t){const z=zone(tz);if(Z.utc)return'Zeiten: UTC';if(sameAsDev(z))return'';const a=zabbr(t,tz);return'Zeiten: Ortszeit'+(name?' '+String(name).split(' (')[0]:'')+(a?', '+a:'')}
 /* G-08: Bodenwetter und Profil je Ort in der Zeitzone des Ortes abfragen (Fenster, Sonnenauf-/-untergang, Abend). Für Plätze in der Schweiz ist das Europe/Zurich wie bisher. */
 const TZQ='auto';
 function qs(p){return Object.entries(p).filter(([k,v])=>v!==undefined&&v!==null).map(([k,v])=>k+'='+encodeURIComponent(v).replace(/%2C/g,',')).join('&')}
@@ -58,6 +107,7 @@ function extractJSON(v,d=0){
 function parseOM(j){
   return(Array.isArray(j)?j:[j]).map(r=>{
     const off=r.utc_offset_seconds||0,o={lat:r.latitude,lon:r.longitude,elev:r.elevation,h:r.hourly,daily:r.daily,prof:{},cprof:{},tz:r.timezone};
+    zoneLearn(r.latitude,r.longitude,r.timezone);
     o.t=r.hourly.time.map(s=>Date.parse(s+':00Z')-off*1000);
     o.hIdx={};r.hourly.time.forEach((s,i)=>o.hIdx[s]=i);
     return o;
@@ -890,4 +940,5 @@ function osmParseApi(j){
 root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
+Object.assign(root.B,{Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

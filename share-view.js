@@ -9,17 +9,17 @@ const TX={
     a0:'fahrbar',a1:'fahrbar mit Vorbehalt',a2:'nicht fahrbar',nd:'Daten fehlen',dist:'Strecke',dur:'Dauer',max:'Max. Höhe',area:'Landegebiet',map:'Karte',prof:'Vertikalprofil',
     msgs:'Ampel, Warnungen und Hinweise',none:'Keine Hinweise.',note:'Notiz des Piloten',data:'Stand der Daten',model:'Modell',run:'Lauf',calc:'Gerechnet am {d}',exp:'Link gültig bis {d}',
     ad:'Mit Balloon Manager geplant – 30 Tage testen',gone:'Diese geteilte Fahrt ist abgelaufen oder wurde zurückgezogen.',bad:'Der Link ist unvollständig.',err:'Die Fahrt lässt sich gerade nicht laden. Bitte später nochmals versuchen.',
-    alt:'Höhe (m)',gnd:'Gelände',kinds:{alpen:'Alpenüberquerung',weit:'Weit-/Nachtfahrt',eco:'Eco Flight',std:'Standardfahrt'}},
+    alt:'Höhe (m)',gnd:'Gelände',tz:'Zeiten: Ortszeit {s}',kinds:{alpen:'Alpenüberquerung',weit:'Weit-/Nachtfahrt',eco:'Eco Flight',std:'Standardfahrt'}},
   en:{tag:'Shared flight',snap:'Snapshot from {d} – not a current forecast. Decision and responsibility rest with the pilot.',start:'Launch',land:'Landing',by:'Planned by {p}',
     a0:'flyable',a1:'flyable with reservations',a2:'not flyable',nd:'data missing',dist:'Distance',dur:'Duration',max:'Max. altitude',area:'Landing area',map:'Map',prof:'Vertical profile',
     msgs:'Traffic light, warnings and notes',none:'No notes.',note:'Pilot’s note',data:'Data status',model:'Model',run:'Run',calc:'Calculated on {d}',exp:'Link valid until {d}',
     ad:'Planned with Balloon Manager – try it free for 30 days',gone:'This shared flight has expired or was withdrawn.',bad:'The link is incomplete.',err:'The flight cannot be loaded right now. Please try again later.',
-    alt:'Altitude (m)',gnd:'Terrain',kinds:{alpen:'Alpine crossing',weit:'Long-distance/night flight',eco:'Eco Flight',std:'Standard flight'}},
+    alt:'Altitude (m)',gnd:'Terrain',tz:'Times: local time {s}',kinds:{alpen:'Alpine crossing',weit:'Long-distance/night flight',eco:'Eco Flight',std:'Standard flight'}},
   fr:{tag:'Vol partagé',snap:'Instantané du {d} – pas une prévision actuelle. La décision et la responsabilité incombent au pilote.',start:'Décollage',land:'Atterrissage',by:'Planifié par {p}',
     a0:'volable',a1:'volable avec réserves',a2:'non volable',nd:'données manquantes',dist:'Distance',dur:'Durée',max:'Altitude max.',area:'Zone d’atterrissage',map:'Carte',prof:'Profil vertical',
     msgs:'Feu, avertissements et remarques',none:'Aucune remarque.',note:'Note du pilote',data:'État des données',model:'Modèle',run:'Run',calc:'Calculé le {d}',exp:'Lien valable jusqu’au {d}',
     ad:'Planifié avec Balloon Manager – 30 jours d’essai gratuit',gone:'Ce vol partagé a expiré ou a été retiré.',bad:'Le lien est incomplet.',err:'Le vol ne peut pas être chargé pour le moment. Réessaie plus tard.',
-    alt:'Altitude (m)',gnd:'Relief',kinds:{alpen:'Traversée des Alpes',weit:'Vol de distance/de nuit',eco:'Eco Flight',std:'Vol standard'}}}[L];
+    alt:'Altitude (m)',gnd:'Relief',tz:'Heures : heure locale {s}',kinds:{alpen:'Traversée des Alpes',weit:'Vol de distance/de nuit',eco:'Eco Flight',std:'Vol standard'}}}[L];
 const LOC={de:'de-CH',en:'en-GB',fr:'fr-CH'}[L];
 document.documentElement.lang=L;document.title=TX.tag+' – Balloon Manager';
 const $=s=>document.querySelector(s),root=$('#sv');$('#sv-tag').textContent=TX.tag;
@@ -40,7 +40,8 @@ function show(s){
   root.append(el('div','sv-snap',fill(TX.snap,{d:full(s.calc)})));
   root.append(el('h1','sv-h1',s.title));
   root.append(el('p','sv-sub',[TX.kinds[s.kind]||'',s.site,s.pilot?fill(TX.by,{p:s.pilot}):''].filter(Boolean).join(' · ')));
-  root.append(el('p','sv-sub',TX.start+' '+full(s.t0)+' · '+TX.land+' '+full(s.t1)+' ('+tz+')'));
+  root.append(el('p','sv-sub',TX.start+' '+full(s.t0)+' · '+TX.land+' '+full(s.t1)));
+  {let a='';try{a=(new Intl.DateTimeFormat(LOC,{timeZone:tz,timeZoneName:'short'}).formatToParts(s.t0).find(x=>x.type==='timeZoneName')||{}).value||''}catch(e){}root.append(el('p','note sv-tz',fill(TX.tz,{s:[String(s.site||'').split(' (')[0],a].filter(Boolean).join(', ')})))}
   const amp=el('div','sv-amp'),dot=el('span','sv-dot l'+s.lv);amp.append(dot,el('span',null,s.nd&&s.lv<2?TX.nd:TX['a'+s.lv]));root.append(amp);
   const k=el('div','sv-k'),kz=s.kz||{},tile=(a,b)=>{const d=el('div');d.append(el('small',null,a),el('b',null,b));k.append(d)};
   tile(TX.dist,kz.dist==null?'–':nf(kz.dist)+' km');tile(TX.dur,kz.dur==null?'–':Math.floor(kz.dur/60)+':'+String(Math.round(kz.dur%60)).padStart(2,'0')+' h');tile(TX.max,kz.maxAlt==null?'–':nf(kz.maxAlt)+' m');tile(TX.area,kz.land||'–');root.append(k);

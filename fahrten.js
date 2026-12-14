@@ -33,7 +33,7 @@ function snapOf(sel){
   const r=window.BWF&&window.BWF.DETget&&window.BWF.DETget(sel);if(!r||!r.path||r.path.length<2||!r.site)return null;
   const P=thin(r.path,1200),e=r.path[r.path.length-1],t1=(r.land&&r.land.t)||(r.end&&r.end.t)||e.t,alt=q=>q.alt!=null?q.alt:(q.ft||0)*0.3048,F=r.F||{};
   const msgs=boxes($(sel)).concat((r.warns||[]).map(x=>({l:1,x:String(x)})),(r.notes||[]).map(x=>({l:0,x:String(x)}))).filter(m=>!PRIV.test(m.x));
-  return{kind:SHK[sel],title:r.title||((r.site.n||'')+' '+fDT(r.t0)),site:r.site.n||'',tz:r.site.tz||B.TZ||'Europe/Zurich',t0:r.t0,t1,
+  return{kind:SHK[sel],title:r.title||((r.site.n||'')+' '+fDT(r.t0,zO(r))),site:r.site.n||'',tz:B.zcalc?B.zcalc(zO(r)):(zO(r)||B.TZ||'Europe/Zurich'),t0:r.t0,t1,
     pts:P.map(q=>{const g=q.g!=null?q.g:B.elev?B.elev(q.lat,q.lon):null;return[q.lat,q.lon,Math.round(alt(q)),q.t].concat(g!=null&&isFinite(g)?[Math.round(g)]:[])}),
     lv:r.lv==null?(r.ok?0:2):r.lv,nd:msgs.some(m=>/Daten fehlen|Geländedaten fehlen/i.test(m.x)),msgs,
     kz:{dist:Math.round(r.dflown||r.dist||0),dur:Math.round((t1-r.t0)/60000),maxAlt:Math.round(Math.max(...r.path.map(alt))),land:window.BWF.placeTxt?String(window.BWF.placeTxt(e.lat,e.lon)||''):''},
@@ -78,7 +78,7 @@ setTimeout(()=>load(0),2500);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LC=['#18864b','#e0a800','#cf2e22'],dot=l=>'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:'+LC[l]+';margin-right:6px;vertical-align:-1px"></span>';
 const good=s=>!!(s&&s.ok&&s.lv<2),lvOf=s=>!s||!s.ok?2:Math.min(2,s.lv||0),word=s=>lvOf(s)===2?'nicht fahrbar':s&&s.nd&&s.nd.length?'Daten fehlen ('+s.nd.join(', ')+')':lvOf(s)===1?'fahrbar mit Vorbehalt':'fahrbar';
-const hm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0')+' h',fDT=t=>new Date(t).toLocaleString('de-CH',{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+const hm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0')+' h',zO=r=>B.zoneOf?B.zoneOf(r):(r&&r.site&&r.site.tz)||null,fDT=(t,tz)=>!B.zfmt?new Date(t).toLocaleString('de-CH',{timeZone:tz||'Europe/Zurich'}):B.zfmt(t,{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'},tz||(typeof TV!=='undefined'&&TV.t?B.zoneOf(TV.t):null))+(B.Z.utc?' Z':'');
 const AIR=/Luftraum|CTR|TMA|CTA|Sperr|Gefahren|\bLS-?[RDP]|\bLI-?[RDP]|Zone/i;
 /* Vergleich zweier Fassungen → Zeilen {n, a, b, d, l} und Gesamt-Ampel */
 function compare(a,b){const rows=[],la=lvOf(a),lb=lvOf(b),pct=(x,y)=>x?Math.round((y-x)/x*100):0,sg=v=>(v>0?'+':'')+v;
@@ -148,13 +148,13 @@ function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.v
       if(!all.length)return;const pn=lines[lines.length-1].pts,p0=lines[0].pts,e1=pn[pn.length-1],e0=p0[p0.length-1],marks=[{lat:pn[0].lat,lon:pn[0].lon,label:'Start',color:'#18864b'},{lat:e1.lat,lon:e1.lon,label:'Landung neu',color:'#c0392b',kind:'land'}];
       if(lines.length>1)marks.push({lat:e0.lat,lon:e0.lon,label:'Landung gespeichert',color:'#8fa3b5',kind:'land'});
       const M=new window.VMap($('#trip-map'),{eu:true});M.setOverlay({lines,marks},window.boundsOf(all,0.3,0.2),'trip')}catch(err){}},300)}
-async function tvRun(){const t=TV.t;if(!t||TV.busy||t.locked)return;const A=window.BWA,S=W.SET,P=S.A,zd=x=>new Date(x).toLocaleDateString('sv',{timeZone:'Europe/Zurich'}),d=Math.round((Date.parse(zd(t.t0))-Date.parse(zd(Date.now())))/864e5);
+async function tvRun(){const t=TV.t;if(!t||TV.busy||t.locked)return;const A=window.BWA,S=W.SET,P=S.A,tzT=B.zoneOf(t),zd=x=>B.zday(x,tzT),d=Math.round((Date.parse(zd(t.t0))-Date.parse(zd(Date.now())))/864e5);
   if(d<0||t.t0<Date.now()){TV.msg='Die Startzeit ist vorbei.';return tvDraw()}if(d>7){TV.msg='Der Start liegt noch ausserhalb der Prognose (über 7 Tage) – später nochmals.';return tvDraw()}
   /* mit den Einstellungen der gespeicherten Fahrt rechnen – deine aktuellen Einstellungen danach unverändert zurücklegen */
   const keep={};SKEYS.forEach(k=>{keep[k]=S[k]===undefined?undefined:JSON.stringify(S[k])});
   const inPlace=(k,v)=>{if(S[k]&&typeof S[k]==='object'&&v&&typeof v==='object'){for(const q of Object.keys(S[k]))delete S[k][q];Object.assign(S[k],v)}else S[k]=v};
   TV.busy=true;TV.msg='Lade neustes Wetter und rechne neu … das dauert bis zu einer Minute.';tvDraw();let err='';
-  try{const ts=t.set||{},st=new Date(t.t0),day={when:'day',dayOff:d,days:d+1,tStart:String(st.getHours()).padStart(2,'0')+':'+String(Math.floor(st.getMinutes()/15)*15).padStart(2,'0')};let res,step;/* gleiche Startzeit wie gespeichert */
+  try{const ts=t.set||{},st=B.zparts(t.t0,tzT),day={when:'day',dayOff:d,days:d+1,tz:tzT||undefined,tStart:String(st.h).padStart(2,'0')+':'+String(Math.floor(st.mi/15)*15).padStart(2,'0')};let res,step;/* gleiche Startzeit wie gespeichert */
     ['th','hot','std','cloud','lift'].forEach(k=>{if(ts[k])S[k]=JSON.parse(JSON.stringify(ts[k]))});
     if(t.kind==='weit'){const F=S.far;if(ts.A&&ts.A.cat!=null)S.A.cat=ts.A.cat;Object.assign(F,JSON.parse(JSON.stringify(ts.far||{})),day,{mode:'weit'});
       if(t.site.id==='cust')F.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};else delete F.cust;
