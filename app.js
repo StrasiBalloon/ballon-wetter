@@ -850,7 +850,10 @@ document.addEventListener('click',e=>{if(!e.target||!e.target.closest)return;
 function renderRegion(){if(ST.surf&&ST.surf.length&&!ST.surf.some(x=>x.id===Q.site))Q.site=ST.surf.some(x=>x.id==='hasle')?'hasle':ST.surf[0].id;
   const lz=ST.ltz;ST.ltz=(S1(Q.site)||{}).tz||null;
   for(const f of[renderHead,renderTraj,renderFog,function renderMeteo(){if(window.BWM)window.BWM.region()},renderAtm,renderAir,renderRest,renderStations,renderStrasi])try{f()}catch(e){console.error(e);stat('Anzeigefehler ('+f.name+'): '+(e.message||e))}
-  ST.ltz=lz;const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
+  ST.ltz=lz;const o=$('#s-keys');if(o)o.innerHTML=outsideBox();flSync()}
+/* Geführter Ablauf (flow.js): Region meldet das gewählte Fenster; als «gewählte Fahrt» für den Reiter Wetter erst, wenn selbst gewählt (ST.winPick) */
+function flSync(){const F=window.BWFL;if(!F)return;try{const S=ST.surf&&S1(Q.site),e=S&&B.evalWin(S,Q.day||0,Q.win,SET.th);
+  F.sync('region',{res:ST.surf||null,hold:true,auto:!!ST.winPick,sel:e&&!e.past?{lv:e.lv,label:S.n.split(' (')[0]+', '+fDay(e.start)+' '+(Q.win==='am'?'Morgen':'Abend'),key:'r'+S.id+'|'+Q.day+'|'+Q.win}:null})}catch(x){}}
 function outsideBox(){return''}
 function renderFog(){const el=$('#r-fog');if(!el)return;if(!ST.surf||!window.BWFOG){el.innerHTML='';return}const S=S1(Q.site);
   try{el.innerHTML=S?window.BWFOG.html(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):''}catch(e){el.innerHTML='<div class="card"><h2>Nebel</h2><div class="box l1">Nebelauswertung fehlgeschlagen: '+esc(e.message||String(e))+'</div></div>'}}
@@ -879,26 +882,26 @@ function renderHead(){
   let h='';
   /* hat man unten ein anderes Fenster gewählt, zeigt die Kopfkarte dieses – das beste bleibt als Hinweis mit Knopf darunter */
   const sel=ST.winPick?all.find(x=>x.s.id===Q.site&&x.d===Q.day&&x.w===Q.win):null;
-  if(sel&&tal&&!(sel.s.id===tal.s.id&&sel.d===tal.d&&sel.w===tal.w)){h+='<div class="hero l'+sel.e.lv+'"><div class="big">Gewähltes Fenster: '+line(sel)+' '+lamp(sel.e.lv,0,sel.e.nd)+'</div><div class="note">Bodenwind max. '+rN(sel.e.wind)+' km/h, Böen '+rN(sel.e.gust)+' km/h, Niederschlag '+rN(sel.e.precip,1)+' mm'+(sel.e.why.length?' · '+esc(sel.e.why.join(', ')):' · keine Beanstandung im Modell')+
+  if(sel&&tal&&!(sel.s.id===tal.s.id&&sel.d===tal.d&&sel.w===tal.w)){h+='<div class="hero l'+sel.e.lv+' fl-res fl-hero"><div class="big">Gewähltes Fenster: '+line(sel)+' '+lamp(sel.e.lv,0,sel.e.nd)+'</div><div class="note">'+(sel.e.why.length?esc(sel.e.why.join(', ')):'keine Beanstandung im Modell')+
       '<br>'+(tal.e.lv<2?'Bestes Fenster: ':'Am wenigsten schlecht: ')+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Bestes Fenster anzeigen</button></div></div>'}
-  else if(tal){h+='<div class="hero l'+tal.e.lv+'"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv,0,tal.e.nd)+'</div><div class="note">Bodenwind max. '+rN(tal.e.wind)+' km/h, Böen '+rN(tal.e.gust)+' km/h, Niederschlag '+rN(tal.e.precip,1)+' mm'+(tal.e.why.length?' · '+esc(tal.e.why.join(', ')):' · keine Beanstandung im Modell')+
+  else if(tal){h+='<div class="hero l'+tal.e.lv+' fl-res fl-hero"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv,0,tal.e.nd)+'</div><div class="note">'+(tal.e.why.length?esc(tal.e.why.join(', ')):'keine Beanstandung im Modell')+
       (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
   {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+[...new Set(ST.surf.map(s=>s.grp||'Meine Startplätze'))].map(g=>'<optgroup label="'+esc(g)+'">'+ST.surf.filter(s=>(s.grp||'Meine Startplätze')===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label> <a href="profil.html#startplaetze" class="note">im Profil bearbeiten</a><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
-    const wz=Z?Z.wizard('region',[['Ballon',Z.load('reg')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button class="pri" data-wzgo="0" data-rshow="1">Fenster unten ansehen ↓</button>'):s2;
-    h='<div class="card">'+wz+'</div>'+h}
-  h+='<div class="card" id="r-wins"><div class="days">';
+    const wz=Z?Z.wizard('region',[['Ballon',Z.load('reg')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button type="button" class="pri" data-flgo="res">Fenster ansehen →</button>'):s2;
+    h='<div class="card fl-in">'+wz+'</div>'+h}
+  h+='<div class="card fl-res fl-list" id="r-wins"><h2>Fenster – Go/No-Go</h2><div class="days">';
   for(let d=0;d<nd;d++){if(!inReg(d)||['am','pm'].every(w=>{const e=B.evalWin(S,d,w,th);return!e||e.past}))continue;
     h+='<div class="day"><b>'+fDay(Date.parse(S.daily.time[d]+'T12:00:00Z'))+'</b> <span class="note">Sonne '+S.daily.sunrise[d].slice(11)+'–'+S.daily.sunset[d].slice(11)+(d>=4?' · Trend, nur grobe Modelle':'')+'</span>';
     for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);
       /* gewähltes Fenster: sagt das Nebelmodell «Startplatz im Nebel», ist das Fenster nie grün (Ampel und Nebelkarte widersprachen sich sonst) */
       if(e&&!e.past&&d===Q.day&&w===Q.win&&window.BWFOG&&window.BWFOG.siteNow){const fs=window.BWFOG.siteNow(S,e);if(fs&&fs.lv===2&&!fs.above){if(e.lv<1)e.lv=1;if(!e.why.some(x=>/im Nebel/.test(x)))e.why=e.why.concat(['Startplatz im Nebel laut Nebelmodell – siehe Nebel unten'])}}
       if(!e){h+='<div class="note" style="margin-top:6px">'+(w==='am'?'Morgen':'Abend')+': keine Daten</div>';continue}
-      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"><span><b>'+(w==='am'?'Morgen':'Abend')+' '+p2(e.hrs[0])+'–'+p2(e.hrs[e.hrs.length-1]+1)+'</b><small>'+rN(e.wind)+' / '+rN(e.gust)+' km/h aus '+B.rose(e.dir)+' · '+rN(e.precip,1)+' mm'+(e.vis!=null?' · Sicht '+(e.vis/1000).toFixed(0)+' km':'')+' · tiefe Wolken '+Math.round(e.cl||0)+'%'+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd)+' '+Math.round(e.drift.sp)+' km/h':'')+'</small>'+(e.why.length?'<small>'+esc(e.why.join(', '))+'</small>':'')+'</span>'+lamp(e.lv,e.past,e.nd)+'</button>'}
+      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"><span><b>'+(w==='am'?'Morgen':'Abend')+' '+p2(e.hrs[0])+'–'+p2(e.hrs[e.hrs.length-1]+1)+'</b><small>'+(e.why.length?esc(e.why.join(', ')):(e.lv?'Vorbehalt':'keine Beanstandung'))+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd):'')+'</small></span>'+lamp(e.lv,e.past,e.nd)+'</button>'}
     h+='</div>';
   }
   h+='</div>'+(S.mtn?'<div class="note" style="margin-top:6px">Bergstart: sicherer Sektor '+esc(S.mtn.ok||'')+(S.hzErr?' (Geländedaten fehlen)':'')+'</div>':'')+(S.mtn&&S.mtn.risk?'<div class="note"><b>Gefahrenrichtungen '+esc(S.n)+':</b> '+esc(S.mtn.risk)+(S.mtn.chk&&!(SET.mtn&&SET.mtn[S.id])?' · Sektor ist ein Vorschlag – bitte unter „Grenzwerte & Einstellungen“ prüfen.':'')+'</div>':'')+'</div>';
   try{const X=liftFor('region',1),R=X.R;if(X.WX){const c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
-    h+='<div class="box l'+c+' liftline"><b>Tragkraft</b> ('+esc(ballLbl(R.b))+', '+(1+R.pax.length)+' Pers., Wetter '+esc(X.WX.wx.n)+' '+fDH(X.WX.wx.t)+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg · <a href="#lift">Tragkraft</a></div>'}}catch(e){}
+    h+='<div class="box l'+c+' liftline fl-res fldet"><b>Tragkraft</b> ('+esc(ballLbl(R.b))+', '+(1+R.pax.length)+' Pers., Wetter '+esc(X.WX.wx.n)+' '+fDH(X.WX.wx.t)+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg · <a href="#lift">Tragkraft</a></div>'}}catch(e){}
   el.innerHTML=h;
 }
 /* Trajektorien + Modellvergleich */
@@ -922,7 +925,7 @@ function renderTraj0(){
   const prim=avail.find(m=>m.id===Q.model)||avail[0],P=ST.prof[S.id],hasP=P&&P.t&&t0<=P.t[P.t.length-1];
   const wind=prim?(a,b,z,t)=>B.windF(prim.F,a,b,z,t):hasP?(a,b,z,t)=>B.windS(P,t,z):null;
   const cmp=avail.length>=2?B.compare(avail,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur,4):null,av0=avail.filter(m=>m.id!=='strasi'),cmpV=av0.length>=2?(av0.length===avail.length?cmp:B.compare(av0,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur,4)):null;
-  let h='<h2>Trajektorien ab '+esc(S.n)+' · '+fDay(t0)+' '+fHM(t0)+'</h2>';
+  let h='<h2>Trajektorien ab '+esc(S.n)+' · '+fDay(t0)+' '+fHM(t0)+'</h2>',sbox='';
   /* Urteil zuerst */
   /* Urteil des Modellvergleichs steht im Knopf neben der Auswahl (Go / mit Einschränkungen) – kein eigener Hinweiskasten */
   if(cmpV){}
@@ -936,11 +939,11 @@ function renderTraj0(){
      '<label>Höhe <select data-q="cmpOff" data-num="1">'+cOffs.map(o=>'<option value="'+o+'"'+(o===Q.cmpOff?' selected':'')+'>+'+o+' m ü. Grund ('+Math.round(S.elev+10+o)+' m MSL)</option>').join('')+'</select></label>')+
     chip(c.ev.lv,c.ev.past,c.ev.nd)+'</div>';
   if(c.X&&c.S.strasi){const i=clamp(Math.round((c.t0-c.S.t[0])/3600000),0,c.S.t.length-1),hh=c.S.h,rw=c.S._raw.h,sp=hh.temperature_2m[i]-hh.dew_point_2m[i];
-    h+='<div class="box l0" style="margin-bottom:8px;border-left-color:#c2185b"><b>Strasi-Prognose '+fDay(c.t0)+' '+fHM(c.t0)+':</b> Bodenwind aus '+B.rose(hh.wind_direction_10m[i])+' ('+Math.round(hh.wind_direction_10m[i])+'°), <b>'+Math.round(hh.wind_speed_10m[i])+' | '+Math.round(hh.wind_gusts_10m[i])+' km/h</b>, '+hh.temperature_2m[i].toFixed(1)+' °C, Spread '+sp.toFixed(1)+B.DC+' <span class="note">· Modell roh: '+B.rose(rw.wind_direction_10m[i])+' '+Math.round(rw.wind_speed_10m[i])+' | '+Math.round(rw.wind_gusts_10m[i])+' km/h, '+rw.temperature_2m[i].toFixed(1)+' °C</span></div>'}
+    sbox='<div class="box l0" style="margin-bottom:8px;border-left-color:#c2185b"><b>Strasi-Prognose '+fDay(c.t0)+' '+fHM(c.t0)+':</b> Bodenwind aus '+B.rose(hh.wind_direction_10m[i])+' ('+Math.round(hh.wind_direction_10m[i])+'°), <b>'+Math.round(hh.wind_speed_10m[i])+' | '+Math.round(hh.wind_gusts_10m[i])+' km/h</b>, '+hh.temperature_2m[i].toFixed(1)+' °C, Spread '+sp.toFixed(1)+B.DC+' <span class="note">· Modell roh: '+B.rose(rw.wind_direction_10m[i])+' '+Math.round(rw.wind_speed_10m[i])+' | '+Math.round(rw.wind_gusts_10m[i])+' km/h, '+rw.temperature_2m[i].toFixed(1)+' °C</span></div>'}
   if(Q.view==='std'){const p=SET.std;h+='<div class="row" style="margin-bottom:8px">'+[['lowMin','Tief fahren','min'],['lowAgl','Höhe tief','m ü. Grund'],['top','Reisehöhe','m MSL'],['holdMin','oben bleiben','min'],['climb','Steigen','m/s'],['sink','Sinken','m/s']].map(x=>'<label>'+x[1]+' <input type="number" step="any" data-std="'+x[0]+'"'+(x[2].startsWith('m ')?' data-u="m"':'')+' value="'+p[x[0]]+'" style="width:64px">'+(x[2].startsWith('m ')?' '+x[2].slice(2):' '+x[2])+'</label>').join('')+'</div>'}
   /* Schichten-Baustein: eigener Platz im Karten-Raster (Handy: über der Karte, breit: rechts neben der Karte in Kartenhöhe) */
   const LAY=Q.view==='fan'&&wind&&window.BWLAY,ly=$('#r-lay'),cd=$('#r-trajcard');if(ly){ly.hidden=!LAY;if(cd)cd.classList.toggle('lyon',!!LAY);if(LAY&&!ly.querySelector('.lybox'))ly.innerHTML='<div class="lycard"><h3>'+esc('Schieb den Ballon durch die Schichten')+'</h3><div class="lybox"></div></div>'}
-  el.innerHTML=h;
+  el.innerHTML=h;{const sb=$('#r-sbox');if(sb)sb.innerHTML=sbox;else if(sbox)el.innerHTML+=sbox}
   /* Karte */
   if(window.BWSHR)window.BWSHR.std=null;
   let lines=[],leg='',foot='',out=false;const all=[{lat:S.lat,lon:S.lon}];

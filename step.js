@@ -47,14 +47,17 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.da
 
 /* ---------- Eingabe-Assistent: ein Schritt nach dem anderen, Fortschrittsbalken oben ---------- */
 const WZ={},WZT=['Ballon','Startplatz','Eckdaten','Zeitraum'];
-function wizard(id,parts,run){const n=parts.length,c=Math.min(WZ[id]||0,n-1);
-  let h='<div class="wz" data-wz="'+id+'"><div class="wzbar"><div class="wzfill" style="width:'+Math.round((c+1)/n*100)+'%"></div></div><div class="wzsteps">'+
-    parts.map((p,i)=>'<button type="button" class="wzst'+(i===c?' on':i<c?' done':'')+'" data-wzgo="'+i+'"><span class="stn">'+(i+1)+'</span>'+esc(p[0])+'</button>').join('')+'</div>';
-  parts.forEach((p,i)=>{h+='<div class="wzs" data-wzi="'+i+'"'+(i===c?'':' hidden')+'>'+p[1]+'<div class="row wznav">'+(i?'<button type="button" data-wzgo="'+(i-1)+'">← Zurück</button>':'')+(i<n-1?'<button type="button" class="pri" data-wzgo="'+(i+1)+'">Weiter →</button>':run)+'</div></div>'});
+/* Geführter Ablauf (flow.js): nach den Eingabeschritten folgen «Ergebnis» und «Wetter» – antippbar, sobald gerechnet ist */
+const WZN={};
+function wizard(id,parts,run){const n=parts.length,c=Math.min(WZ[id]||0,n-1),FLx=window.BWFL&&window.BWFL.FL[id],has=!!(FLx&&FLx.has);WZN[id]=parts.map(p=>p[0]);
+  let h='<div class="wz" data-wz="'+id+'"><div class="wzbar"><div class="wzfill" style="width:'+Math.round((c+1)/(n+2)*100)+'%"></div></div><div class="wzsteps">'+
+    parts.map((p,i)=>'<button type="button" class="wzst'+(i===c?' on':i<c?' done':'')+'" data-wzgo="'+i+'"><span class="stn">'+(i+1)+'</span>'+esc(p[0])+'</button>').join('')+
+    '<button type="button" class="wzst flx" data-flgo="res"'+(has?'':' disabled')+'><span class="stn">'+(n+1)+'</span>Ergebnis</button><button type="button" class="wzst flx" data-flgo="wx"'+(has?'':' disabled')+'><span class="stn">'+(n+2)+'</span>Wetter</button></div>';
+  parts.forEach((p,i)=>{h+='<div class="wzs" data-wzi="'+i+'"'+(i===c?'':' hidden')+'>'+p[1]+'<div class="row wznav">'+(i?'<button type="button" data-wzgo="'+(i-1)+'">← Zurück</button>':'')+(i<n-1?'<button type="button" class="pri" data-wzgo="'+(i+1)+'">Weiter →</button>':run+(has&&id!=='region'?'<button type="button" data-flgo="res">Ergebnis ansehen →</button>':''))+'</div></div>'});
   return h+'</div>'}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-wzgo]');if(!b)return;if(b.dataset.rshow){const r=document.querySelector('#r-wins');if(r)try{r.scrollIntoView({behavior:'smooth',block:'start'})}catch(_){}return}const w=b.closest('[data-wz]');if(!w)return;const id=w.dataset.wz,i=+b.dataset.wzgo;WZ[id]=i;
-  const S=w.querySelectorAll('[data-wzi]'),n=S.length;S.forEach(x=>{x.hidden=+x.dataset.wzi!==i});w.querySelectorAll('.wzst').forEach((x,k)=>{x.className='wzst'+(k===i?' on':k<i?' done':'')});
-  const f=w.querySelector('.wzfill');if(f)f.style.width=Math.round((i+1)/n*100)+'%';try{w.scrollIntoView({block:'nearest'})}catch(_){}});
+  const S=w.querySelectorAll('[data-wzi]'),n=S.length;S.forEach(x=>{x.hidden=+x.dataset.wzi!==i});w.querySelectorAll('.wzst[data-wzgo]').forEach((x,k)=>{x.className='wzst'+(k===i?' on':k<i?' done':'')});
+  const f=w.querySelector('.wzfill');if(f)f.style.width=Math.round((i+1)/(n+2)*100)+'%';try{w.scrollIntoView({block:'nearest'})}catch(_){}});
 /* Zeitraum: bestimmter Tag (mit wählbarer Startzeit) oder die nächsten 3, 5 oder 7 Tage */
 const WO=()=>({A:SET.A,far:SET.far,gas:SET.gas,eco:SET.eco,reg:SET.reg});
 function when(k){const o=WO()[k]||{},day=o.when==='day',dn=+o.daysN||(day?3:([3,5,7].includes(+o.days)?+o.days:3)),now=Date.now(),wd=['So','Mo','Di','Mi','Do','Fr','Sa'];
@@ -84,5 +87,5 @@ function stepGo(b){const sec=b.closest('section')||document;const el=stepTarget(
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('.pstep');if(b){e.preventDefault();stepGo(b)}});
 /* A-01: nur die Ballon-/Ladungs-Kästen neu zeichnen (z. B. wenn die Flotte aus dem Konto erst nach dem ersten Zeichnen feststeht) – Ergebnisse und offene Ansichten bleiben unberührt */
 function refresh(){document.querySelectorAll('[data-lskind]').forEach(el=>{const k=el.dataset.lskind;try{el.innerHTML=k==='gas'?gas():hot(k)}catch(e){}})}
-window.BWSTEP={refresh,stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',ecoMix,WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
+window.BWSTEP={WZN,refresh,stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',ecoMix,WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
 })();

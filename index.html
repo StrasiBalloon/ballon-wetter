@@ -388,6 +388,39 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 @media(min-width:900px){#r-trajcard.lyon{grid-template-columns:minmax(0,1fr) 290px;column-gap:14px;grid-template-areas:"t t" "m l" "f f"}#r-trajcard.lyon>#r-lay{display:flex;flex-direction:column;height:min(66vh,580px);min-height:330px}
 .lydet{margin:10px 0 4px;border:1px solid var(--line,#d6e1ec);border-radius:10px;padding:0 10px}.lydet>summary{cursor:pointer;padding:9px 0;font-weight:600;font-size:14px}.lydet[open]>summary{border-bottom:1px solid var(--line,#d6e1ec);margin-bottom:8px}.lydet .lybox{padding-bottom:8px}.lymiss{padding:4px 0 8px}.lyplanl{stroke:var(--acc,#008bd2);stroke-width:2;stroke-dasharray:2 3}.lyplant{fill:var(--acc,#008bd2)}.lyplx{fill:var(--acc,#008bd2);font-weight:700}.lygndl{stroke:#8a6136;stroke-width:2;stroke-dasharray:1 3}.lygnd .lytx{fill:#8a6136}@media(prefers-color-scheme:dark){.lygndl{stroke:#c9a06c}.lygnd .lytx{fill:#c9a06c}.lyplanl{stroke:var(--acc2,#7cc0f2)}.lyplant,.lyplx{fill:var(--acc2,#7cc0f2)}}@media(max-width:520px){.lydet .lywrap{flex-direction:column-reverse}.lydet .lysvgw{width:100%;max-width:none}}
 #r-lay .lycard{margin:0;display:flex;flex-direction:column;height:100%}#r-lay .lybox{flex:1;min-height:0;display:flex;flex-direction:column}#r-lay .lywrap{flex-direction:column-reverse;flex:1;min-height:0;gap:8px}#r-lay .lysvgw{width:100%;max-width:none;flex:1 1 0;min-height:0;position:relative}#r-lay .lyprof{position:absolute;inset:0;width:100%;height:100%}#r-trajcard.lyon>#r-lay{overflow:hidden}#r-lay .lyinfo{flex:none}}
+
+/* ---------- Geführter Ablauf (flow.js) ---------- */
+section[data-stage=in] .fl-res,section[data-stage=res] .fl-in{display:none!important}
+section[data-stage] [data-flbar]:empty,section[data-stage] [data-flnav]:empty{display:none}
+section[data-stage=res]:not([hidden]){display:flex;flex-direction:column}
+section[data-stage=res]>*,section[data-stage=res] .flhd>*{order:6;min-width:0}
+section[data-stage=res] .flhd{display:contents}
+section[data-stage=res]>.phead{order:0}section[data-stage=res]>[data-flbar]{order:1}section[data-stage=res] .fl-hero{order:2}section[data-stage=res] .flmap{order:3}section[data-stage=res] .fl-list{order:4}section[data-stage=res] .fldet{order:5}section[data-stage=res]>[data-flnav]{order:9}
+[data-flbar]{margin:0 0 8px}.wzst:disabled{opacity:.35}.wzst.flx{border-style:dashed}
+.flnav{justify-content:space-between;gap:8px;position:sticky;bottom:0;z-index:15;background:var(--bg);padding:8px 0 max(8px,env(safe-area-inset-bottom));margin:6px 0 0;border-top:1px solid var(--line)}
+.flnav .pri{flex:1 1 auto;max-width:360px;margin-left:auto;font-size:15px}
+.flwhy{font-size:12.5px}.top10 td .lamp{margin-right:4px}
+@media(max-width:640px){section[data-stage=res] .flmap .vmap{height:46vh}section[data-stage=res] .top10 td{white-space:normal}}
+@supports(height:100dvh){@media(max-width:640px){section[data-stage=res] .flmap .vmap{height:46dvh}}}
+@media(min-width:1000px){section[data-stage=res]:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:0 14px;align-items:start;grid-auto-flow:row dense}
+  section[data-stage=res]>*,section[data-stage=res] .flhd>*{grid-column:1/-1}section[data-stage=res] .fl-list{grid-column:1}section[data-stage=res] .flmap{grid-column:2;position:sticky;top:52px}}
+section[data-stage] .phead .psteps{display:none}section[data-stage=res] .phead{padding-top:10px;padding-bottom:10px}section[data-stage=res] .phead p{display:none}
+/* Rangliste am Handy als Karten: Ampel mit Grund oben, darunter Start | Landegebiet, Luftraum | Gas */
+@media(max-width:640px){.fl-list .top10c .top10 tr:first-child{display:none}.fl-list .top10c .tw{overflow:visible;background:var(--card)}
+  .fl-list .top10 tr.clk{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr);gap:4px 10px;padding:9px 6px;border-bottom:1px solid var(--line)}
+  .fl-list .top10 tr.clk td{border:0;padding:0;white-space:normal;background:none}.fl-list .top10 tr.clk td:first-child{grid-row:span 3}.fl-list .top10 tr.clk td:nth-child(2){grid-column:2/4}
+  .fl-list .top10 tr.clk td[data-h]:not(:nth-child(2))::before{content:attr(data-h);display:block;font-size:10.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+  .fl-list .top10 tr.clk.sel{background:var(--b1,#008bd2)}.fl-list .top10 tr.clk.sel td[data-h]::before{color:rgba(255,255,255,.85)}}
+/* Reiter Wetter: Kopf der gewählten Fahrt, Register, Einfärbung des Reiter-Knopfs in der Ampelfarbe */
+.wxhd{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-left:7px solid var(--mut);border-radius:var(--rad);padding:10px 12px;margin-bottom:10px}
+.wxhd.l0{border-left-color:#1fa35c}.wxhd.l1{border-left-color:#d9a300}.wxhd.l2{border-left-color:#cf2e22}.wxhd-t{display:flex;gap:8px;align-items:center;min-width:0}.wxnone{margin:0 0 10px}
+.wxreg{display:flex;gap:4px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px;scrollbar-width:none}.wxreg::-webkit-scrollbar{display:none}
+.wxreg button{flex:none;border-radius:99px;padding:6px 13px;font-weight:600;font-size:13px}.wxreg button.on{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
+#t-wetter[data-wxr] #wx-body [data-wxp]{display:none}
+#t-wetter[data-wxr=fahrt] #wx-body [data-wxp=fahrt],#t-wetter[data-wxr=hoehe] #wx-body [data-wxp=hoehe],#t-wetter[data-wxr=modelle] #wx-body [data-wxp=modelle],#t-wetter[data-wxr=lage] #wx-body [data-wxp=lage],#t-wetter[data-wxr=karte] #wx-body [data-wxp=karte],#t-wetter[data-wxr=stationen] #wx-body [data-wxp=stationen]{display:block}
+nav button.wxl0,nav button.wxl0.on{background:#1b7f45;color:#fff;border-bottom-color:#0f5a30}nav button.wxl1,nav button.wxl1.on{background:#f2c200;color:#1b1b1b;border-bottom-color:#a07f00}nav button.wxl2,nav button.wxl2.on{background:#c62a1f;color:#fff;border-bottom-color:#8c1a12}
+nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:#1b1b1b}
+
 </style>
 </head>
 <body>
@@ -403,7 +436,7 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 <div id="upsell" class="box l1" hidden></div>
 <nav id="tabs">
   <button data-tab="region" class="on"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><span>Region</span></button>
-  <button data-tab="wetter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><span>Wetterkarte</span></button>
+  <button data-tab="wetter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><span>Wetter</span></button>
   <button data-tab="alpen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 20 9 7l4 7 3-4 6 10z"/><path d="M8.2 8.6 9 7l1.3 2.4-1 .8z" fill="#fff" opacity=".85"/></svg><span>Alpenüberquerung</span></button>
   <button data-tab="weit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 17c3-6 7-9 12-10" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="m13 4 6 3-4 5z"/><circle cx="4" cy="18" r="2.2"/></svg><span>Weitfahrt</span></button>
   <button data-tab="eco"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19 13 11" stroke="#fff" stroke-width="1.6" opacity=".85"/></svg><span>Eco Flight</span></button>
@@ -416,44 +449,58 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 <main>
   <section id="t-region">
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><div class="ptx"><h1>Region</h1><p>Fenster, Trajektorien, Nebel.</p></div><ol class="psteps"><li><button type="button" class="pstep" data-go="#r-head">Startplatz und Fenster wählen</button></li><li><button type="button" class="pstep" data-go="#r-traj">Trajektorien prüfen</button></li><li><button type="button" class="pstep" data-go="#r-map|#r-traj">Karte und Details</button></li><li><button type="button" class="pstep" data-go="text:Tragkraft|#r-rest|#r-head">Tragkraft (automatisch)</button></li></ol></div>
-    <div id="r-head"></div>
-    <div id="r-fog"></div>
-    <div id="r-meteo"></div>
-    <div class="card lygrid0" id="r-trajcard"><div id="r-traj"></div><div id="r-lay" hidden></div><div id="r-map"></div><div id="r-foot"></div></div>
-    <div id="r-atm"></div>
-    <div id="r-strasi"></div>
-    <div id="r-rest"></div>
+    <div data-flbar="1"></div>
+    <div id="r-head" class="flhd"></div>
+    <div class="card lygrid0 fl-res flmap" id="r-trajcard"><div id="r-traj"></div><div id="r-map"></div><div id="r-foot"></div></div>
+    <div data-flnav="1" class="row flnav"></div>
   </section>
   <section id="t-wetter" hidden>
-    <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><div class="ptx"><h1>Wetterkarte</h1><p>Wind, Isobaren, Wolken und Regen – 72 Stunden, mit deiner Fahrt darauf.</p></div></div>
-    <div id="x-main"></div>
-    <div id="r-stn"></div>
+    <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><div class="ptx"><h1>Wetter</h1><p>Alle Wetterdetails deiner Fahrt – und die Wetterkarte.</p></div></div>
+    <div id="wx-head"></div>
+    <div id="wx-reg" class="wxreg" role="tablist" aria-label="Wetter"></div>
+    <div id="wx-body">
+      <div data-wxp="karte"><div id="x-main"></div></div>
+      <div data-wxsrc="alpen"><div id="wxd-a-detail"></div><div id="a-rest" data-wxp="hoehe"></div></div>
+      <div data-wxsrc="weit" hidden><div id="wxd-w-detail"></div></div>
+      <div data-wxsrc="eco" hidden><div id="wxd-e-detail2"></div></div>
+      <div data-wxsrc="gas" hidden><div id="wxd-g-detail"></div></div>
+      <div data-wxsrc="region" hidden><div id="r-meteo" data-wxp="fahrt"></div><div id="r-fog" data-wxp="fahrt"></div><div data-wxp="hoehe"><div id="r-lay" hidden></div></div><div id="r-rest" data-wxp="hoehe"></div><div id="r-atm" data-wxp="hoehe"></div><div id="r-sbox" data-wxp="modelle"></div><div id="r-strasi" data-wxp="modelle"></div></div>
+      <div data-wxp="lage"><div id="a-syn"></div></div>
+      <div data-wxp="stationen"><div id="r-stn"></div></div>
+    </div>
   </section>
   <section id="t-alpen" hidden>
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 20 9 7l4 7 3-4 6 10z"/><path d="M8.2 8.6 9 7l1.3 2.4-1 .8z" fill="#fff" opacity=".85"/></svg><div class="ptx"><h1>Alpenüberquerung</h1><p>Beste Startzeit und Route nach Italien.</p></div><ol class="psteps"><li><button type="button" class="pstep" data-go="#a-head">Startorte und Grenzen einstellen</button></li><li><button type="button" class="pstep" data-go="#a-run">berechnen</button></li><li><button type="button" class="pstep" data-go="#a-detail|#a-mapcard">Route, Profil, GPX</button></li><li><button type="button" class="pstep" data-go="text:Tragkraft|#a-detail|#a-head">Tragkraft (automatisch)</button></li></ol></div>
-    <div id="a-head"></div>
-    <div id="a-syn"></div>
-    <div class="card" id="a-mapcard"><h2 id="a-maptitle">Karte</h2><div id="a-map"></div><div id="a-foot"></div></div>
-    <div id="a-detail"></div>
-    <div id="a-rest"></div>
+    <div data-flbar="1"></div>
+    <div id="a-head" class="flhd"></div>
+    <div class="card fl-res flmap" id="a-mapcard"><h2 id="a-maptitle">Karte</h2><div id="a-map"></div><div id="a-foot"></div></div>
+    <div id="a-detail" class="fl-res fldet"></div>
+    <div id="a-air" class="fl-in"></div>
+    <div data-flnav="1" class="row flnav"></div>
   </section>
   <section id="t-weit" hidden>
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 17c3-6 7-9 12-10" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="m13 4 6 3-4 5z"/><circle cx="4" cy="18" r="2.2"/></svg><div class="ptx"><h1>Weitfahrt</h1><p>Möglichst weit – ab Hasle, in einem Land oder nachts.</p></div><ol class="psteps"><li><button type="button" class="pstep" data-go="#w-head">Programm wählen</button></li><li><button type="button" class="pstep" data-go="#w-run">berechnen</button></li><li><button type="button" class="pstep" data-go="#w-detail|#w-map">beste Fahrt, Karte, Details</button></li><li><button type="button" class="pstep" data-go="text:Tragkraft|#w-detail|#w-head">Tragkraft (automatisch)</button></li></ol></div>
-    <div id="w-head"></div>
-    <div class="card"><h2 id="w-maptitle">Karte</h2><div id="w-map"></div></div>
-    <div id="w-detail"></div><div id="w-replan"></div>
+    <div data-flbar="1"></div>
+    <div id="w-head" class="flhd"></div>
+    <div class="card fl-res flmap"><h2 id="w-maptitle">Karte</h2><div id="w-map"></div></div>
+    <div id="w-detail" class="fl-res fldet"></div><div id="w-replan" class="fl-res fldet"></div>
+    <div data-flnav="1" class="row flnav"></div>
   </section>
   <section id="t-eco" hidden>
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5 19c0-8 5-14 15-15-1 10-7 15-15 15z"/><path d="M5 19 13 11" stroke="#fff" stroke-width="1.6" opacity=".85"/></svg><div class="ptx"><h1>Eco Flight</h1><p>Meiste km pro kg Gas.</p></div><ol class="psteps"><li><button type="button" class="pstep" data-go="#e-head">Start und Zeit einstellen</button></li><li><button type="button" class="pstep" data-go="#e-run">berechnen</button></li><li><button type="button" class="pstep" data-go="#e-detail|#e-map">beste Fahrt, Profil, GPX</button></li><li><button type="button" class="pstep" data-go="text:Tragkraft|#e-detail|#e-head">Tragkraft (automatisch)</button></li></ol></div>
-    <div id="e-head"></div>
-    <div class="card"><h2 id="e-maptitle">Karte</h2><div id="e-map"></div></div>
-    <div id="e-detail"></div><div id="e-replan"></div>
+    <div data-flbar="1"></div>
+    <div id="e-head" class="flhd"></div>
+    <div class="card fl-res flmap"><h2 id="e-maptitle">Karte</h2><div id="e-map"></div></div>
+    <div id="e-detail" class="fl-res fldet"></div><div id="e-replan" class="fl-res fldet"></div>
+    <div data-flnav="1" class="row flnav"></div>
   </section>
   <section id="t-gas" hidden>
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="8.5" r="6.5"/><path d="M9.5 15h5l-1 3h-3z"/><rect x="9.5" y="19" width="5" height="3" rx=".8"/></svg><div class="ptx"><h1>Gasballon</h1><p>Langstrecke ab den Gas-Startplätzen Europas.</p></div><ol class="psteps"><li><button type="button" class="pstep" data-go="#g-head">Startplätze und Zeiten wählen</button></li><li><button type="button" class="pstep" data-go="#g-run">berechnen</button></li><li><button type="button" class="pstep" data-go="#g-detail|#g-map">Fahrten, Karte, Details</button></li><li><button type="button" class="pstep" data-go="text:Ballast|#g-detail|#g-head">Ballast unter Tragkraft</button></li></ol></div>
-    <div id="g-head"></div>
-    <div class="card"><h2 id="g-maptitle">Karte</h2><div id="g-map"></div><div class="note">Rot = gesperrt, orange = Aktivierung prüfen, blau = Freigabe.</div></div>
-    <div id="g-detail"></div><div id="g-replan"></div>
+    <div data-flbar="1"></div>
+    <div id="g-head" class="flhd"></div>
+    <div class="card fl-res flmap"><h2 id="g-maptitle">Karte</h2><div id="g-map"></div><div class="note">Rot = gesperrt, orange = Aktivierung prüfen, blau = Freigabe.</div></div>
+    <div id="g-detail" class="fl-res fldet"></div><div id="g-replan" class="fl-res fldet"></div>
+    <div data-flnav="1" class="row flnav"></div>
   </section>
   <section id="t-nach" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M4 18 9 11l4 4 7-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 18 9 13l4 2 7-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2.5" opacity=".7"/></svg><div class="ptx"><h1>Nachrechnen</h1><p>Echte Fahrten gegen die damalige Prognose.</p></div><ol class="psteps"><li><button type="button" class="pstep" data-go="#n-main">Fahrten wählen (Gordon Bennett 2026 oder eigenes GPX)</button></li><li><button type="button" class="pstep" data-go="text:Güte|#n-main">Prognose-Güte je Höhe</button></li><li><button type="button" class="pstep" data-go="text:nachgefahren|#n-main">echt, nachgefahren, Optimum</button></li><li><button type="button" class="pstep" data-go="#n-map|#n-main">Karte</button></li></ol></div><div id="n-main"></div><div class="card"><h2>Karte</h2><div id="n-map"></div></div></section>
   <section id="t-lift" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M9 6a3 3 0 1 1 6 0h-1.6a1.4 1.4 0 1 0-2.8 0z"/><path d="M6.2 8h11.6l2.6 13H3.6z"/><path d="M9.5 15.5h5" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg><div class="ptx"><h1>Tragkraft</h1><p>Ballon, Flaschen, Gewichte – Wetter automatisch.</p></div><ol class="psteps"><li><button type="button" class="pstep" data-go="text:Wetter|#l-main">Wetter aus dem Modell (automatisch)</button></li><li><button type="button" class="pstep" data-go="text:Ballon|#l-main">Ballon und Flaschen</button></li><li><button type="button" class="pstep" data-go="text:Besatzung|#l-main">Besatzung und Gewichte</button></li><li><button type="button" class="pstep" data-go="text:Ergebnis|text:Tragkraft|#l-main">Ergebnis prüfen</button></li></ol></div><div id="l-main"></div></section>
@@ -482,7 +529,7 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 <script src="cockpit.js"></script><script src="edit.js"></script>
 <script src="land.js"></script>
 <script src="log.js"></script><script src="sonde.js"></script><script src="sondeui.js"></script>
-<script src="step.js"></script>
+<script src="step.js"></script><script src="flow.js"></script>
 <script src="site.js"></script>
 <script src="synop.js"></script>
 <script src="meteo.js"></script>

@@ -57,6 +57,18 @@ for (const t of TABS) {
   const steps = await p.$$eval('section:not([hidden]) [data-wz] .wzst', b => b.length);
   for (let i = 1; i < steps; i++) { await p.evaluate(i => { const b = [...document.querySelectorAll('section:not([hidden]) [data-wz] .wzst')][i]; if (b) b.click() }, i); await p.waitForTimeout(200); const L = await scan('body'); if (L.length) report('Reiter ' + t + ' Schritt ' + (i + 1), L) }
 }
+/* Geführter Ablauf: Ergebnis-Stufe der Region (Fenster, Karte, Fortschrittsleiste, «Weiter → Wetter») und der eingefärbte Reiter Wetter mit Kopf und Registern */
+await p.evaluate(() => { const b = document.querySelector('#tabs button[data-tab="region"]'); if (b) b.click() }); await p.waitForTimeout(1500);
+await p.evaluate(() => { if (window.BWFL) window.BWFL.go('region', 'res') }); await p.waitForTimeout(600);
+ok(await p.evaluate(() => document.querySelector('#t-region').dataset.stage === 'res'), 'Region: Ergebnis-Stufe');
+report('Region Ergebnis', await scan('#t-region'));
+await p.evaluate(() => { const w = document.querySelector('#r-wins .win:not(.sel)'); if (w) w.click() }); await p.waitForTimeout(600);
+await p.evaluate(() => document.querySelector('#t-region [data-flnav] [data-flgo="wx"]').click()); await p.waitForTimeout(2000);
+const wxc = await p.evaluate(() => document.querySelector('#tabs button[data-tab="wetter"]').className);
+ok(/wxl[012]/.test(wxc), 'Reiter Wetter eingefärbt (' + wxc + ')');
+report('Reiter Wetter eingefärbt (Knopf)', await scan('#tabs'));
+for (const r of await p.$$eval('#wx-reg [data-wxr]', b => b.map(x => x.dataset.wxr))) { await p.evaluate(r => document.querySelector('#wx-reg [data-wxr="' + r + '"]').click(), r); await p.waitForTimeout(700); await p.evaluate(() => document.querySelectorAll('#t-wetter details').forEach(d => d.open = true)); report('Wetter Register ' + r, await scan('#t-wetter')) }
+if (SHOTS) await p.screenshot({ path: '/tmp/dunkel-wetter-fahrt.png' });
 /* Konto-Menü */
 await p.evaluate(() => { const b = document.querySelector('#acct-ic'); if (b) b.click() }); await p.waitForTimeout(300); report('Konto-Menü', await scan('#acct')); await p.keyboard.press('Escape');
 /* weitere Seiten */
