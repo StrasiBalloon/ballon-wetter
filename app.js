@@ -30,7 +30,7 @@ const MODELS=[['icon_d2','ICON-D2','#18864b'],['icon_eu','ICON-EU','#235fb5'],['
 /* E4: Modelle je Platz – Regionalmodelle nur, wo sie das Windfeld (±50 km) ganz abdecken (B.MODCOV); ohne ICON-D2/-EU dafür ICON global */
 const MODG=['icon_global','ICON global','#18864b'];
 function modelsAt(g){if(!g)return MODELS;const b=[g.lat-0.5,g.lat+0.5,g.lon-0.75,g.lon+0.75],L=MODELS.filter(m=>B.modelCovers(m[0],b));return L.some(m=>/^icon_/.test(m[0]))?L:[MODG].concat(L)}
-const FANCOL=['#444b55','#235fb5','#18864b','#b97a00','#d9641a','#cf2e22','#8e24aa','#5d2a86'];
+const FANCOL=(window.BWKW&&window.BWKW.FANCOL)||['#444b55','#235fb5','#18864b','#b97a00','#d9641a','#cf2e22','#8e24aa','#5d2a86'];
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k){try{localStorage.removeItem(k)}catch(e){}},
   keys(pre){const o=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(pre))o.push(k)}}catch(e){}return o},
   set(k,v){for(const pre of[null,'bw2c|','bw2o|']){if(pre)LS.keys(pre).forEach(LS.del);try{localStorage.setItem(k,v);return true}catch(e){}}return false}};
@@ -956,7 +956,7 @@ function renderTraj0(){
     const P=SET.std,gnd=(a,b)=>B.elev(a,b),srcs=avail.length?avail.map(m=>({n:m.n,c:m.c,w:(a,b,z,t)=>B.windF(m.F,a,b,z,t),F:m.F})):[{n:'Punktwind',c:'#444b55',w:wind}];
     const fl=srcs.map(s=>({s,p:B.flight(s.w,gnd,S.lat,S.lon,S.elev,t0,P)}));
     const tk=p=>{const o=[];let lp=0,nx=10;for(const q of p){if(q.ph!==lp){o.push({lat:q.lat,lon:q.lon,label:['','steigen','oben '+Math.round(q.alt)+' m','sinken'][q.ph]});lp=q.ph}else if(q.min>=nx){o.push({lat:q.lat,lon:q.lon,label:Math.round(q.min)+'′'});nx+=10}}return o};
-    lines=fl.map((f,i)=>({pts:f.p,color:f.s.c,width:3.2,label:f.s.n,ticks:i===0?tk(f.p):tk(f.p).map(t=>({lat:t.lat,lon:t.lon}))}));
+    lines=fl.map((f,i)=>({pts:f.p,color:f.s.c,width:3.2,label:f.s.n,kw:i===0?1:0,ticks:i===0?tk(f.p):tk(f.p).map(t=>({lat:t.lat,lon:t.lon}))}));
     fl.forEach(f=>{const e=f.p[f.p.length-1];if(f.s.F&&!f.s.F.single&&B.fieldOutside(f.s.F,e.lat,e.lon))out=true});
     leg=srcs.map(s=>'<span><i class="sw" style="background:'+s.c+'"></i>'+s.n+'</span>').join('')+'<span>○ = Phasenwechsel / 10-min-Marken</span>';
     let sep=0;const E=fl.map(f=>f.p[f.p.length-1]);for(let i=0;i<E.length;i++)for(let k=i+1;k<E.length;k++)sep=Math.max(sep,B.dist(E[i].lat,E[i].lon,E[k].lat,E[k].lon));
@@ -974,7 +974,7 @@ function renderTraj0(){
     if(fl.some(f=>f.p.nodem))foot+='<div class="box l2">Geländedaten fehlen auf dem Weg. Höhe über Grund und Landeort sind nicht geprüft.</div>';
   }else if(wind){
     lines=alts.map((z,i)=>{const p=B.traj(wind,S.lat,S.lon,z,t0,Q.dur);return{pts:p,z,color:FANCOL[i],width:3,label:Math.round(z)+' m',ticks:i===0?ticks(p):ticks(p).map(t=>({lat:t.lat,lon:t.lon}))}});
-    leg=alts.map((z,i)=>'<span><i class="sw" style="background:'+FANCOL[i]+'"></i>'+Math.round(z)+' m MSL (+'+offs[i]+' m)</span>').join('')+'<span>○ = 30-min-Marken</span>';
+    leg=alts.map((z,i)=>'<span><i class="sw" style="background:'+FANCOL[i]+'"></i>'+Math.round(z)+' m MSL (+'+offs[i]+' m)</span>').join('')+(LAY?'':'<span>○ = 30-min-Marken</span>');
     foot='<div class="note" style="margin-top:6px">Nach '+Q.dur+' min ('+(prim?prim.n+', räumliches Windfeld':'Punktwind am Startplatz')+'): '+lines.map((l,i)=>{const e=l.pts[l.pts.length-1],d=B.dist(S.lat,S.lon,e.lat,e.lon);return'+'+offs[i]+' m → '+d.toFixed(1)+' km'+(d>=1?' nach '+B.rose(B.bearing(S.lat,S.lon,e.lat,e.lon)):'')}).join(' · ')+'</div>';
   }
   lines.forEach(l=>{l.pts.forEach(p=>all.push(p));const e=l.pts[l.pts.length-1];if(prim&&!prim.F.single&&B.fieldOutside(prim.F,e.lat,e.lon))out=true});
@@ -983,8 +983,7 @@ function renderTraj0(){
   const bnds=window.boundsOf(all,0.07,0.3),paint=ls=>{if(mapR)mapR.setOverlay({lines:ls,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}].concat(FGo&&FGo.marks||[]),cells:FGo?FGo.cells:null,circle:FGo?FGo.circle:null},bnds,S.id+'|'+S.lat+(FGo?'|fog':''))};
   /* Schichten-Baustein: gewählte Höhe kräftig mit Zeitmarken, die übrigen Höhen als blasser Fächer; dieselbe Rechnung (B.traj, gleicher Wind, gleiche Dauer) */
   if(LAY){const pale=lines.map(l=>({pts:l.pts,z:l.z,color:l.color+'80',width:2,dash:[3,5],t0}));
-    const tl=p=>p.filter(q=>q.min>0&&q.min%30===0).map(q=>({lat:q.lat,lon:q.lon,label:fHM(t0+q.min*60000)}));
-    const sel=(z,p)=>({pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',ticks:tl(p),t0});
+    const sel=(z,p)=>({pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',kw:1,t0});
     const zMin=S.elev+10,zMax=S.elev+10+offs[offs.length-1],cl=cloudOpt(),sh=shearLim(),air=ST.air&&ST.air.zones?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat||{},2,zMax+500)):null;
     /* Gelände wie in der Rechnung: feines Alpen-Gelände (dem_alpen/, nur bei Bedarf und nur Kacheln, kein Wetterabruf) einmal je Startplatz nachladen, dann neu zeichnen */
     if(window.BWF&&window.BWF.alpAround&&ST.alpFor!==S.lat+','+S.lon){ST.alpFor=S.lat+','+S.lon;Promise.resolve(window.BWF.alpAround(S.lat,S.lon)).then(n=>{if(n&&ST.alpFor===S.lat+','+S.lon)renderTraj()}).catch(()=>{})}

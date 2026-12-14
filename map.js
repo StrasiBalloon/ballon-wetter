@@ -157,7 +157,7 @@ class VMap{
     h+='<div class="vm-lg">Karte</div>'+LDEF.filter(d=>!(d[0]==='wx'&&this._extra.length)&&(d[0]!=='nofly'||this.nofly)).map(d=>row('data-lk="'+d[0]+'"',LON(d[0]),LIC[d[0]]||'',d[1],d[2])).join('');
     pn.innerHTML=h;pn.querySelector('.vm-lc').onclick=e=>{e.stopPropagation();pn.hidden=true;const lb=this.host.querySelector('.vm-layb');if(lb)lb.setAttribute('aria-expanded','false')}}
   setOverlay(ov,bounds,fitKey){if(ov&&window.BWT&&window.BWI&&window.BWI.lang!=='de'){for(const l of ov.lines||[])if(l.label&&!l.__t){l.label=window.BWT(l.label);l.__t=1}for(const k of ov.marks||[])if(k.label&&!k.__t){k.label=window.BWT(k.label);k.__t=1}}
-    this.ov=ov||{lines:[],marks:[]};
+    this.ov=ov||{lines:[],marks:[]};if(window.BWKW)try{window.BWKW.onOverlay(this)}catch(e){}
     if(bounds){const v=this.bounds(),out=bounds.minLat<v.minLat||bounds.maxLat>v.maxLat||bounds.minLon<v.minLon||bounds.maxLon>v.maxLon;
       if(fitKey!==this._fitKey||out||this._pendFit){this._fitKey=fitKey;this.fit(bounds);return}this.fitB=bounds}
     this.draw();
@@ -209,6 +209,7 @@ class VMap{
   _tryGrab(h){try{return this.onRouteGrab(h)||null}catch(e){return null}}
   _hitAt(x,y){
     let best=null,bd=14;const v=this.view?this.view():null;
+    if(window.BWKW&&LON('route')){const k=window.BWKW.hit(this,x,y);if(k)return k}
     if(MD.stations&&MD.showSt!==false)for(const st of MD.stations){if(st.wind_mean==null)continue;const sx=this.X(st.lon),sy=this.Y(st.lat);if(sx<-20||sy<-20||sx>this.W+20||sy>this.H+20)continue;const d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'st',st,x:sx,y:sy}}}
     if(best)return best;bd=12;
     for(const l of this.ov.lines||[]){if(l.iso)continue;const p=l.pts||[];for(let i=0;i<p.length;i++){const sx=this.X(p[i].lon),sy=this.Y(p[i].lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'pt',l,i,x:sx,y:sy}}}}
@@ -223,6 +224,7 @@ class VMap{
     if(h.k==='st'){const st=h.st,age=Math.round((Date.now()/1000-(st.wind_ts||st.ts||0))/60),sp=st.temp!=null&&st.dewpoint!=null?st.temp-st.dewpoint:null;
       s='<b>'+es(st.name)+'</b> · '+f(st.height)+' m<br>Wind '+(st.wind_mean<2||st.wind_dir==null?'still':'aus '+B.rose(st.wind_dir)+' ('+f(st.wind_dir)+'°)')+' · <b>'+f(st.wind_mean)+' | '+f(st.gust)+' km/h</b><br>'+f(st.temp,1)+' °C · Spread '+f(sp,1)+' °C · '+f(st.humidity)+' % · QNH '+f(st.qnh)+'<br><span class="vm-dim">gemessen vor '+age+' min</span>'+
         (pinned?'<br><a href="https://ballonfrieden.ch/wetterstationen/#'+encodeURIComponent(st.abbr||'')+'" target="_blank" rel="noopener">Station mit Verlauf öffnen ↗</a>':'<br><span class="vm-dim">Klick: Link zur Station</span>')}
+    else if(h.k==='kw')s=window.BWKW.tip(h);
     else if(h.k==='pt'){const p=h.l.pts,q=p[h.i],a=p[Math.max(0,h.i-1)],b=p[Math.min(p.length-1,h.i+1)],tt=o=>o.t!=null?o.t:o.min!=null?o.min*60000:null,dt=tt(b)!=null&&tt(a)!=null?(tt(b)-tt(a))/1000:0;
       let len=0;for(let i=1;i<=h.i;i++)len+=B.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon);
       s='<b>'+es(h.l.label||'Trajektorie')+'</b>'+(q.t!=null?'<br>'+hm(q.t):'')+(q.min!=null?'<br>nach '+Math.round(q.min)+' min'+(h.l.t0?' · '+hm(h.l.t0+q.min*60000):''):'')+
@@ -277,7 +279,7 @@ class VMap{
   }
 
   /* ---------- Zeichnen ---------- */
-  draw(full){if(this.pin&&this.tip){const h=this.pin,o=h.k==='st'?h.st:h.k==='pt'?h.l.pts[h.i]:h.mk;if(!o||(h.k==='pt'&&!(this.ov.lines||[]).includes(h.l))){this.pin=null;this.tip.hidden=true}else{h.x=this.X(o.lon);h.y=this.Y(o.lat);this._showTip(h,null,true)}}if(this._raf)return;this._full=this._full||full;this._raf=requestAnimationFrame(()=>{this._raf=0;const f=this._full;this._full=false;try{this._draw(f)}catch(e){console.error(e)}})}
+  draw(full){if(this.pin&&this.tip){const h=this.pin,o=h.k==='st'?h.st:h.k==='pt'?h.l.pts[h.i]:h.k==='kw'?h.m:h.mk;if(!o||((h.k==='pt'||h.k==='kw')&&!(this.ov.lines||[]).includes(h.l))){this.pin=null;this.tip.hidden=true}else{h.x=this.X(o.lon);h.y=this.Y(o.lat);this._showTip(h,null,true)}}if(this._raf)return;this._full=this._full||full;this._raf=requestAnimationFrame(()=>{this._raf=0;const f=this._full;this._full=false;try{this._draw(f)}catch(e){console.error(e)}})}
   _relief(){
     const W=this.W,H=this.H,pad=0.2,rw=Math.round(clamp(W/1.7,200,560)),rh=Math.max(60,Math.round(rw*H/W));
     const a=this.inv(-W*pad,H*(1+pad)),b=this.inv(W*(1+pad),-H*pad),key=[a.lat.toFixed(4),a.lon.toFixed(4),b.lat.toFixed(4),b.lon.toFixed(4),rw,B.DEM.ver,dark()].join();
@@ -365,6 +367,7 @@ class VMap{
       for(const t of l.ticks||[]){const x=this.X(t.lon),y=this.Y(t.lat);cx.beginPath();cx.arc(x,y,3.6,0,7);cx.fillStyle='#fff';cx.fill();cx.strokeStyle=l.color||'#222';cx.lineWidth=1.6;cx.stroke();if(t.label)labs.push({t:t.label,x:x+6,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}
       if(l.label){const e=p[p.length-1];labs.push({t:l.label,x:this.X(e.lon)+7,y:this.Y(e.lat)-5,p:2,col:l.color||(dk?'#fff':'#111'),font:'700 12px system-ui,sans-serif',left:true})}
     }
+    if(window.BWKW&&LON('route'))try{window.BWKW.draw(this,cx,labs,dk)}catch(e){}
     /* Messstationen (aktuelle Werte): Pfeil = wohin der Wind weht, Farbe nach Ampel-Grenzwerten; ausgedünnt auf ein 30-px-Raster */
     if(MD.stations&&MD.showSt!==false&&LON('stn')){const th=MD.stTh||{wGo:8,wNo:15,gGo:15,gNo:25},seen=new Set(),now=Date.now()/1000;
       for(const st of MD.stations){if(st.lat<v.minLat||st.lat>v.maxLat||st.lon<v.minLon||st.lon>v.maxLon||st.wind_mean==null)continue;

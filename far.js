@@ -390,7 +390,7 @@ function matrix(rows,cols,cell){return'<div class="tw"><table class="mx"><tr><th
 function showPath(map,r,label,start,extra){
   if(!r||!r.path)return;const p=r.path.map(q=>Object.assign({},q));
   /* Sperrgebiet nur zeigen, wenn die Fahrt in die Nähe kommt */
-  map.setOverlay({lines:[{pts:p,colorFn:q=>altColor(q.alt),width:3.4,label,t0:r.t0}].concat(extra||[]),marks:[{lat:start.lat,lon:start.lon,label:'Start '+start.n.split(' (')[0]+' '+fHM(r.t0),color:'#18864b'},{lat:p[p.length-1].lat,lon:p[p.length-1].lon,label:'Landung '+fDH(p[p.length-1].t),color:'#c0392b',kind:'land'}]},window.boundsOf(p,0.3,0.2),'f'+label+r.t0);
+  map.setOverlay({lines:[{pts:p,colorFn:q=>altColor(q.alt),width:3.4,label,t0:r.t0,kw:1}].concat(extra||[]),marks:[{lat:start.lat,lon:start.lon,label:'Start '+start.n.split(' (')[0]+' '+fHM(r.t0),color:'#18864b'},{lat:p[p.length-1].lat,lon:p[p.length-1].lon,label:'Landung '+fDH(p[p.length-1].t),color:'#c0392b',kind:'land'}]},window.boundsOf(p,0.3,0.2),'f'+label+r.t0);
 }
 function weitHtml(){
   const P=SET.far,st=FG.weit;
@@ -1016,7 +1016,13 @@ function bindFar(){
     else if(t.dataset.gsite){const id=t.dataset.gsite;SET.gas.sites=GSITES.map(s=>s.id).filter(x=>x===id?t.checked:SET.gas.sites.includes(x));W.saveSet()}});
 }
 function bootFar(){
-  W.mapW=new window.VMap($('#w-map'));W.mapG=new window.VMap($('#g-map'),{eu:true});noflyLoad().then(j=>{if(j&&j.rows&&W.mapG){W.mapG.nofly=j;W.mapG._layUi&&W.mapG._layUi();W.mapG.draw&&W.mapG.draw()}});
+  W.mapW=new window.VMap($('#w-map'));W.mapG=new window.VMap($('#g-map'),{eu:true});
+  /* Karte: «Höhen vergleichen» (kartenwind.js) – nur mit dem Windfeld, das der Reiter schon geladen hat */
+  if(window.BWKW){const K=window.BWKW;
+    K.attach(W.mapW,()=>{const F=fieldFor('#w-detail');return F?{F,idx:(SET.far.mode==='ch'||SET.far.mode==='bw'?chIdx():FG.gas.idx)||null,cloud:W.cloudOpt(),shear:W.shearLim(),zMax:SET.far.maxAlt,maxMin:(SET.far.mode==='nacht'?14:8)*60}:null});
+    /* Gas: Höhenstufen wie die Gas-Rechnung (FAR.GLEV bis zur eingestellten Höchsthöhe), Luftraum und Wolken wie dort, keine Scherungsregel */
+    K.attach(W.mapG,()=>{const F=FG.gas.F;if(!F)return null;const mx=(SET.gas&&SET.gas.maxFt)||FAR.GAS0.maxFt||16000;
+      return{F,idx:FG.gas.idx||null,cloud:W.cloudOpt(),levels:FAR.GLEV.filter(f=>f<=mx).map(ft=>({z:Math.round(ft*FT),ft})),maxMin:72*60}})}noflyLoad().then(j=>{if(j&&j.rows&&W.mapG){W.mapG.nofly=j;W.mapG._layUi&&W.mapG._layUi();W.mapG.draw&&W.mapG.draw()}});
   W.pkRegister('far',{map:()=>W.mapW,cur:()=>SET.far.cust||null,set:(n,lat,lon)=>{SET.far.cust={n,lat,lon};SET.far.prog='weit';SET.far.mode=SET.far.mode==='nacht'?'nacht':'weit';SET.far.nSites=['cust'];FG.weit.res=null;FG.night.res=null},del:()=>{SET.far.cust=null;SET.far.nSites=(SET.far.nSites||[]).filter(x=>x!=='cust');if(!SET.far.nSites.length)SET.far.nSites=nSites().map(x=>x.id);FG.weit.res=null;FG.night.res=null},render:()=>{renderWeit();const c=wStart();if(W.mapW)W.mapW.setOverlay({lines:[],marks:[{lat:c.lat,lon:c.lon,label:'Start '+c.n,color:'#18864b'}]})}});
   W.mapW.fit({minLat:44,maxLat:51,minLon:2,maxLon:14});W.mapG.fit({minLat:36,maxLat:62,minLon:-10,maxLon:32});
   fetch('land.json').then(r=>r.json()).then(j=>{FAR.setLand(j);MD.setLand&&MD.setLand(j)}).catch(()=>{});
