@@ -16,7 +16,8 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   add('Klick',(cut(b.textContent,50)||b.tagName)+(dkey(b)?' ['+dkey(b)+']':'')+' · '+tabNow())},true);
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.tagName)return;const ty=(t.type||'').toLowerCase();if(ty==='password'||ty==='file')return add('Eingabe',(dkey(t)||ty)+(ty==='file'?' ('+(t.files?t.files.length:0)+' Datei)':''));
   const v=t.tagName==='SELECT'?t.value:ty==='checkbox'||ty==='radio'?(t.checked?'ein':'aus'):ty==='number'||ty==='range'||ty==='date'||ty==='time'?t.value:'(Text)';add('Eingabe',(dkey(t)||t.tagName)+' → '+v+' · '+tabNow())},true);
-window.addEventListener('error',e=>{lastErr=cut((e.message||'Fehler')+' @ '+String(e.filename||'').split('/').pop()+':'+(e.lineno||0),300);add('Fehler',lastErr)});
+/* «ResizeObserver loop …» ist ein harmloser Hinweis des Browsers (Grössenänderung erst im nächsten Bild verarbeitet), kein Programmfehler – wie in app.js nicht mitzählen */
+window.addEventListener('error',e=>{if(e&&/^ResizeObserver loop/.test(e.message||''))return;lastErr=cut((e.message||'Fehler')+' @ '+String(e.filename||'').split('/').pop()+':'+(e.lineno||0),300);add('Fehler',lastErr)});
 window.addEventListener('unhandledrejection',e=>{const r=e.reason;lastErr=cut((r&&(r.message||r.reason))||r,300);add('Fehler',lastErr)});
 /* fehlgeschlagene Abrufe: nur Server und Pfad, nie die Abfrage (dort können Schlüssel stehen) */
 const F0=window.fetch;window.fetch=function(u,o){const s=String(u&&u.url||u),m=(o&&o.method)||'GET';let nm=s;try{const x=new URL(s,location.href);nm=(x.origin===location.origin?'':x.hostname)+x.pathname;if(x.pathname==='/api/get'&&x.searchParams.get('url'))nm='/api/get → '+new URL(x.searchParams.get('url')).hostname}catch(_){}
