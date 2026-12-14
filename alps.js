@@ -316,7 +316,7 @@ function render0(){
     '<h3>Eigene OpenAir-Datei ergänzen</h3><div class="row"><input type="file" id="a-file" accept=".txt,.air,.openair"><button id="a-imp">Importieren</button><span class="note" id="a-impm"></span></div><textarea id="a-ta" placeholder="OpenAir-Text (Version 2 mit AY-Zeilen) hier einfügen …"></textarea>'+
     '<div class="note">Hart gesperrt: Verbotszonen, Malpensa, Linate, Bergamo. Klasse A wird ignoriert.</div></details>';
   hd.innerHTML=h;ft.innerHTML=f;if(rs)rs.innerHTML=rest;{const ax=$('#a-air');if(ax)ax.innerHTML=airS;else if(rs)rs.innerHTML+=airS}
-  if(window.BWFL)window.BWFL.sync('alpen',{res:A.res,busy:A.busy,sel:r?{lv:r.ok?r.lv:2,label:r.site.n.split(' (')[0]+', '+fDH(r.t0),key:'a'+r.i+'|'+r.t0}:null});document.querySelectorAll('#t-alpen [data-i]').forEach(el=>el.classList.toggle('sel',+el.dataset.i===A.sel));
+  if(window.BWFL)window.BWFL.sync('alpen',{res:A.res,busy:A.busy,sel:r?{lv:r.ok?r.lv:2,label:r.site.n.split(' (')[0]+', '+fDH(r.t0),key:'a'+r.i+'|'+r.t0,why:window.BWFL.reason(r,r.ok?r.lv:2)}:null});document.querySelectorAll('#t-alpen [data-i]').forEach(el=>el.classList.toggle('sel',+el.dataset.i===A.sel));
 }
 async function saveGPX(){
   const r=A.res&&A.res.find(x=>x.i===A.sel),m=$('#a-gpxm');if(!r)return;

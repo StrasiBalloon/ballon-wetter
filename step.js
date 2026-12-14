@@ -27,16 +27,18 @@ function hot(kind){
   try{const X=reg?W.liftFor('region',1):W.liftFor(eco?'eco':(W.liftKey&&['alpen','weit'].includes(W.liftKey())?W.liftKey():'weit')),R=X.R,c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
     h+='<div class="box l'+c+' stepsum">Startgewicht <b>'+Math.round(R.total)+'</b> / '+R.b.mtow+' kg · '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m · Gas '+Math.round(R.fuelL||0)+' l · <a href="#lift">Gewichte im Detail</a></div>'}catch(e){}
   return h}
-function gas(){const G=SET.gas,F=window.FAR,mb=F&&F.maxBallast?F.maxBallast(G):800,cur=+G.ballastKg||0,steps=rng(0,Math.max(mb,cur),25);if(!steps.includes(cur))steps.push(cur);steps.sort((a,b)=>a-b);
-  let h='<div class="grid2 stepgrid">'+
-    sel('gball','Ballon',(G.balloons||[]).map(x=>opt(x.id,G.ball,(x.reg?x.reg+' · ':'')+x.id+' · '+x.volume+' m³')).join(''))+
-    sel('crew','Personen an Bord',rng(1,4).map(x=>opt(x,G.crew)).join(''))+
+/* Gasballon: part 'b' = Ballast und Landereserve (Schritt Eckdaten), sonst Ballon und Besatzung (Schritt Ballon); ohne part beides */
+function gas(part){const G=SET.gas,F=window.FAR,mb=F&&F.maxBallast?F.maxBallast(G):800,cur=+G.ballastKg||0,steps=rng(0,Math.max(mb,cur),25);if(!steps.includes(cur))steps.push(cur);steps.sort((a,b)=>a-b);
+  const A=sel('gball','Ballon',(G.balloons||[]).map(x=>opt(x.id,G.ball,(x.reg?x.reg+' · ':'')+x.id+' · '+x.volume+' m³')).join(''))+
+    sel('crew','Personen an Bord',rng(1,4).map(x=>opt(x,G.crew)).join(''));
+  if(part==='a')return'<div class="grid2 stepgrid">'+A+'</div>';
+  let h='<div class="grid2 stepgrid">'+(part==='b'?'':A)+
     sel('ballast','Ballast beim Start (kg)',steps.map(x=>opt(x,cur,x+(x===mb?' (max.)':x>mb?' (zu viel)':''))).join(''))+
     sel('res','Landereserve (kg)',rng(10,80,5).map(x=>opt(x,G.reserveKg)).join(''))+'</div>';
   if(F&&F.mass0)h+='<div class="box l'+(cur>mb?2:0)+' stepsum">Startmasse <b>'+Math.round(F.mass0(G))+' kg</b> · Ballast max. '+mb+' kg · Verbrauch tief ≈ '+(F.mass0(G)*F.rateK(G)).toFixed(1)+' kg/h · <a href="#lift">Ballone verwalten</a></div>';
   return h}
 function rerender(){for(const f of[()=>W.renderRegion&&W.ST.surf&&W.renderRegion(),()=>window.BWA&&window.BWA.render(),()=>window.BWF&&window.BWF.renderWeit&&window.BWF.renderWeit(),()=>window.BWE&&window.BWE.render&&window.BWE.render(),()=>window.BWF&&window.BWF.renderGas&&window.BWF.renderGas(),()=>window.BWS&&window.BWS.render()])try{f()}catch(e){}}
-document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.ls)return;const k=t.dataset.ls,v=t.value,box=t.closest('[data-lskind]'),kind=box?box.dataset.lskind:'std';
+document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.ls)return;const k=t.dataset.ls,v=t.value,box=t.closest('[data-lskind]'),kind=box?(box.dataset.lskind==='gasb'?'gas':box.dataset.lskind):'std';
   if(kind==='gas'){const G=SET.gas;if(k==='gball'){G.ball=v;window.BWF&&window.BWF.gasApply&&window.BWF.gasApply()}else if(k==='crew')G.crew=+v;else if(k==='ballast')G.ballastKg=+v;else if(k==='res')G.reserveKg=+v;
     if(window.BWF&&window.BWF.gasReset)window.BWF.gasReset()}
   else if(kind==='eco'){const E=SET.eco,P=paxL(E.pax);if(k==='ball'){E.ball=v;E.wk=null;E.v70=null;E.xc={}}else if(k==='n'){const n=+v-1;while(P.length<n)P.push(80);P.length=n;E.pax=P.join(',')}else if(k==='wk')E.wk=+v;else if(k==='va')E.v70=+v;else if(k==='o2')E.o2=v==='1';
@@ -52,8 +54,8 @@ const WZN={};
 function wizard(id,parts,run){const n=parts.length,c=Math.min(WZ[id]||0,n-1),FLx=window.BWFL&&window.BWFL.FL[id],has=!!(FLx&&FLx.has);WZN[id]=parts.map(p=>p[0]);
   let h='<div class="wz" data-wz="'+id+'"><div class="wzbar"><div class="wzfill" style="width:'+Math.round((c+1)/(n+2)*100)+'%"></div></div><div class="wzsteps">'+
     parts.map((p,i)=>'<button type="button" class="wzst'+(i===c?' on':i<c?' done':'')+'" data-wzgo="'+i+'"><span class="stn">'+(i+1)+'</span>'+esc(p[0])+'</button>').join('')+
-    '<button type="button" class="wzst flx" data-flgo="res"'+(has?'':' disabled')+'><span class="stn">'+(n+1)+'</span>Ergebnis</button><button type="button" class="wzst flx" data-flgo="wx"'+(has?'':' disabled')+'><span class="stn">'+(n+2)+'</span>Wetter</button></div>';
-  parts.forEach((p,i)=>{h+='<div class="wzs" data-wzi="'+i+'"'+(i===c?'':' hidden')+'>'+p[1]+'<div class="row wznav">'+(i?'<button type="button" data-wzgo="'+(i-1)+'">← Zurück</button>':'')+(i<n-1?'<button type="button" class="pri" data-wzgo="'+(i+1)+'">Weiter →</button>':run+(has&&id!=='region'?'<button type="button" data-flgo="res">Ergebnis ansehen →</button>':''))+'</div></div>'});
+    '<button type="button" class="wzst flx" data-flgo="res"'+(has?'':' disabled')+'><span class="stn">'+(n+1)+'</span>Trajektorie</button><button type="button" class="wzst flx" data-flgo="wx"'+(has?'':' disabled')+'><span class="stn">'+(n+2)+'</span>Wetter</button></div>';
+  parts.forEach((p,i)=>{h+='<div class="wzs" data-wzi="'+i+'"'+(i===c?'':' hidden')+'>'+p[1]+'<div class="row wznav">'+(i?'<button type="button" data-wzgo="'+(i-1)+'">← Zurück</button>':'')+(i<n-1?'<button type="button" class="pri" data-wzgo="'+(i+1)+'">Weiter →</button>':run+(has&&id!=='region'?'<button type="button" data-flgo="res">Trajektorie ansehen →</button>':''))+'</div></div>'});
   return h+'</div>'}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-wzgo]');if(!b)return;if(b.dataset.rshow){const r=document.querySelector('#r-wins');if(r)try{r.scrollIntoView({behavior:'smooth',block:'start'})}catch(_){}return}const w=b.closest('[data-wz]');if(!w)return;const id=w.dataset.wz,i=+b.dataset.wzgo;WZ[id]=i;
   const S=w.querySelectorAll('[data-wzi]'),n=S.length;S.forEach(x=>{x.hidden=+x.dataset.wzi!==i});w.querySelectorAll('.wzst[data-wzgo]').forEach((x,k)=>{x.className='wzst'+(k===i?' on':k<i?' done':'')});
@@ -87,6 +89,6 @@ function stepGo(b){const sec=b.closest('section')||document;const el=stepTarget(
   const ol=b.closest('.psteps');if(ol)ol.querySelectorAll('li').forEach(li=>li.classList.toggle('on',li.contains(b)))}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('.pstep');if(b){e.preventDefault();stepGo(b)}});
 /* A-01: nur die Ballon-/Ladungs-Kästen neu zeichnen (z. B. wenn die Flotte aus dem Konto erst nach dem ersten Zeichnen feststeht) – Ergebnisse und offene Ansichten bleiben unberührt */
-function refresh(){document.querySelectorAll('[data-lskind]').forEach(el=>{const k=el.dataset.lskind;try{el.innerHTML=k==='gas'?gas():hot(k)}catch(e){}})}
-window.BWSTEP={WZN,refresh,stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas():hot(kind))+'</div>',ecoMix,WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
+function refresh(){document.querySelectorAll('[data-lskind]').forEach(el=>{const k=el.dataset.lskind;try{el.innerHTML=k==='gas'?gas('a'):k==='gasb'?gas('b'):hot(k)}catch(e){}})}
+window.BWSTEP={WZN,refresh,stepTarget,stepGo,load:kind=>'<div data-lskind="'+kind+'">'+(kind==='gas'?gas('a'):kind==='gasb'?gas('b'):hot(kind))+'</div>',ecoMix,WZ,wizard,when,rerender,head,hot,gas,box:(kind,n)=>'<div data-lskind="'+kind+'">'+head(n||1,kind==='gas'?'Ballon, Besatzung und Ballast':'Ballon, Besatzung und Gas')+(kind==='gas'?gas():hot(kind))+'</div>'};
 })();

@@ -167,7 +167,7 @@ function render0(){
   if(ST.err&&ST.res)h+='<div class="box l2 fl-res fl-hero">'+esc(ST.err)+'</div>';
   el.innerHTML=h;el.querySelectorAll('tr[data-ei]').forEach(x=>x.classList.toggle('sel',ST.sel!=null&&+x.dataset.ei===ST.sel));
   if(window.BWFL){const sl=ST.res&&(ST.sel!=null?ST.res.find(x=>x.i===ST.sel):null)||(ST.res||[]).filter(r=>r.ok&&!r.adjOf).sort((a,b)=>(a.spWarn?1:0)-(b.spWarn?1:0)||b.score-a.score)[0];
-    window.BWFL.sync('eco',{res:ST.res,busy:ST.busy,sel:sl&&sl.ok?{lv:sl.lv!=null?sl.lv:(sl.spWarn?1:0),label:(sl.site&&sl.site.n||E.name||'')+', '+fDH(sl.t0),key:'e'+sl.i+'|'+sl.t0}:null})}
+    window.BWFL.sync('eco',{res:ST.res,busy:ST.busy,sel:sl&&sl.ok?{lv:sl.lv!=null?sl.lv:(sl.spWarn?1:0),label:(sl.site&&sl.site.n||E.name||'')+', '+fDH(sl.t0),key:'e'+sl.i+'|'+sl.t0,why:window.BWFL.reason(sl,sl.lv!=null?sl.lv:(sl.spWarn?1:0))}:null})}
   if(ST.rp)detail(ST.rp,ST.rp.rpTitle);/* in der Luft neu geplant – bleibt, bis eine Fahrt gewählt oder neu gerechnet wird */
   else if(ST.sel!=null){const r=ST.res&&ST.res[ST.sel];if(r)detail(r)}
 }

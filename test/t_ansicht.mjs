@@ -43,7 +43,7 @@ const tab = (p, t) => p.evaluate(t => { const b = document.querySelector('#tabs 
 
 /* A-14 Tippflächen der Schrittchips auf dem Handy ≥ 40 px; A-23 «Bewegung reduzieren»: Ladebalken-Szene ohne laufende Animation */
 { const { ctx, p } = await page({ mobile: true, reduced: true }); await tab(p, 'alpen'); await p.waitForTimeout(800);
-  const h = await p.evaluate(() => [...document.querySelectorAll('#t-alpen [data-wz] .wzst, #t-alpen .pstep')].filter(b => b.getClientRects().length).map(b => Math.round(b.getBoundingClientRect().height)));
+  const h = await p.evaluate(() => [...document.querySelectorAll('#t-alpen [data-flbar] .wzst, #t-alpen .pstep')].filter(b => b.getClientRects().length).map(b => Math.round(b.getBoundingClientRect().height)));
   ok(h.length && Math.min(...h) >= 40, 'A-14 Schrittchips (geführter Ablauf) auf dem Handy mindestens 40 px hoch (' + h.join(', ') + ')');
   await tab(p, 'region'); await p.evaluate(() => { const b = document.querySelector('#t-region [data-reload],#reload,#r-reload'); if (b) b.click() }); await p.waitForTimeout(300);
   const an = await p.evaluate(() => document.getAnimations().filter(a => a.playState === 'running' && a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.bflight')).length);

@@ -397,6 +397,26 @@ section[data-stage=res]>*,section[data-stage=res] .flhd>*{order:6;min-width:0}
 section[data-stage=res] .flhd{display:contents}
 section[data-stage=res]>.phead{order:0}section[data-stage=res]>[data-flbar]{order:1}section[data-stage=res] .fl-hero{order:2}section[data-stage=res] .flmap{order:3}section[data-stage=res] .fl-list{order:4}section[data-stage=res] .fldet{order:5}section[data-stage=res]>[data-flnav]{order:9}
 [data-flbar]{margin:0 0 8px}.wzst:disabled{opacity:.35}.wzst.flx{border-style:dashed}
+/* Geführter Ablauf mit 9 Schritten (flow.js): eine Leiste, waagrecht scrollbar; die Leiste des Assistenten (step.js) ist darin aufgegangen */
+section[data-stage] [data-wz]>.wzbar,section[data-stage] [data-wz]>.wzsteps{display:none}
+.wzsteps.fl9{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px;scroll-snap-type:x proximity}.wzsteps.fl9::-webkit-scrollbar{display:none}
+.wzsteps.fl9 .wzst{flex:0 0 auto;scroll-snap-align:center}.wzsteps.fl9 .wzst.done .stn{background:#18864b;color:#fff}
+section[data-stage=art] .fl-in,section[data-stage=art] .fl-res,section[data-stage=air] .fl-in,section[data-stage=dec] .fl-in,section[data-stage=dec] .fl-res,section[data-stage=dec] .fl-air{display:none!important}
+section[data-stage=air] .fl-res:not(.flmap):not(.fldet){display:none!important}
+section[data-stage=air] .fldet .card>*:not(.fl-air),section[data-stage=air] .fldet>*:not(.card){display:none}
+section[data-stage=air] .fldet .card{padding-top:4px}
+section:not([data-stage=air]) .fl-air{display:none}
+section[data-stage=in] [data-flrec],section[data-stage=in] [data-flair],section[data-stage=in] [data-fldecbox]{display:none}
+#t-alpen[data-stage=in]:not([data-wzi="2"]) #a-air{display:none}
+section[data-stage=res] [data-flrec]{order:2}section[data-stage=res] .fl-hero{order:2}
+.flart h2{margin-top:0}.flartg{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:700px){.flartg{grid-template-columns:1fr 1fr}}
+.flartc{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;gap:2px 12px;text-align:left;padding:14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card,#fff);color:inherit;min-height:76px;cursor:pointer}
+.flartc svg{grid-row:1/3;width:40px;height:40px;color:#008bd2;align-self:center}.flartc b{font-size:17px}.flartc span{font-size:14px;color:var(--mut)}.flartc.on,.flartc:hover{border-color:#008bd2;box-shadow:0 0 0 2px rgba(0,139,210,.25)}
+.flrec .big{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.flrec .flairk{margin-top:8px}
+.fldect td{vertical-align:top}.fldect .linkb{background:none;border:0;padding:0;color:#008bd2;text-decoration:underline;font:inherit;cursor:pointer}
+.fldecq{font-weight:600;margin:12px 0 6px}.fldecb button{min-width:110px;font-size:17px;padding:10px 18px}.fldecb .flgo.on{background:#18864b;border-color:#18864b;color:#fff}.fldecb .flnogo.on{background:#cf2e22;border-color:#cf2e22;color:#fff}
+.fldeca{margin-top:10px;flex-wrap:wrap;gap:8px}.fldabs{margin:4px 0 0 18px;padding:0}
+#wx-flbar{margin:0 0 8px}#wx-flnav{margin-top:12px;justify-content:space-between}
 .flnav{justify-content:space-between;gap:8px;position:sticky;bottom:0;z-index:15;background:var(--bg);padding:8px 0 max(8px,env(safe-area-inset-bottom));margin:6px 0 0;border-top:1px solid var(--line)}
 .flnav .pri{flex:1 1 auto;max-width:360px;margin-left:auto;font-size:15px}
 .flwhy{font-size:12.5px}.top10 td .lamp{margin-right:4px}

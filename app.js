@@ -859,7 +859,7 @@ function renderRegion(){if(ST.surf&&ST.surf.length&&!ST.surf.some(x=>x.id===Q.si
   flSync();ST.ltz=lz;const o=$('#s-keys');if(o)o.innerHTML=outsideBox()}
 /* Geführter Ablauf (flow.js): Region meldet das gewählte Fenster; als «gewählte Fahrt» für den Reiter Wetter erst, wenn selbst gewählt (ST.winPick) */
 function flSync(){const F=window.BWFL;if(!F)return;try{const S=ST.surf&&S1(Q.site),e=S&&B.evalWin(S,Q.day||0,Q.win,SET.th);
-  F.sync('region',{res:ST.surf||null,hold:true,auto:!!ST.winPick,sel:e&&!e.past?{lv:e.lv,label:S.n.split(' (')[0]+', '+fDay(e.start)+' '+(Q.win==='am'?'Morgen':'Abend'),key:'r'+S.id+'|'+Q.day+'|'+Q.win,tz:B.zoneAt(S)||null}:null})}catch(x){}}
+  F.sync('region',{res:ST.surf||null,hold:true,auto:!!ST.winPick,sel:e&&!e.past?{lv:e.lv,label:S.n.split(' (')[0]+', '+fDay(e.start)+' '+(Q.win==='am'?'Morgen':'Abend'),key:'r'+S.id+'|'+Q.day+'|'+Q.win,tz:B.zoneAt(S)||null,why:e.why.length?e.why.join(', '):(e.lv?'Vorbehalt':'keine Beanstandung')}:null})}catch(x){}}
 function outsideBox(){return''}
 function renderFog(){const el=$('#r-fog');if(!el)return;if(!ST.surf||!window.BWFOG){el.innerHTML='';return}const S=S1(Q.site);
   try{el.innerHTML=S?window.BWFOG.html(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):''}catch(e){el.innerHTML='<div class="card"><h2>Nebel</h2><div class="box l1">Nebelauswertung fehlgeschlagen: '+esc(e.message||String(e))+'</div></div>'}}

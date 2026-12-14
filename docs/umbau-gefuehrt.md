@@ -40,3 +40,15 @@ ab 1000 px Liste links, Karte rechts.
 - Zone: Open-Meteo (`timezone=auto`) lernt sie je Ort; vorher grober Rückfall aus Koordinaten (`zoneGuess`). Mehrtägige Gasfahrt: immer die Zone des Startorts.
 - Rechnung unverändert in UTC-ms; Gruppierung (Tag, Wochenende) und Wetterdaten-Ortszeiten nie in UTC (`zcalc`, `zwall`). Feste Startzeit: Zone des Startorts, bei UTC als UTC.
 - Einmal je Ansicht «Zeiten: Ortszeit <Startort>, MEZ» bzw. «Zeiten: UTC», nur wenn die Zone nicht die Gerätezone ist.
+
+## Geführter Ablauf mit 9 Schritten (Auftrag C, 14.12.2026)
+
+Schritte: 1 Art · 2 Ballon · 3 Startplatz · 4 Eckdaten · 5 Zeitraum · 6 Trajektorie · 7 Wetter · 8 Luftraum · 9 Entscheidung (flow.js, eine Leiste je Reiter und im Reiter Wetter).
+
+- Stufen `section[data-stage]`: `art` (1), `in` (2–5, Assistent step.js, dessen eigene Leiste verborgen), `res` (6), `air` (8), `dec` (9); 7 = Reiter Wetter mit Leiste oben und «← Trajektorie» / «Weiter → Luftraum» unten.
+- Reiter oben = Abkürzung für Schritt 1. Art-Karte wählen: Zeitraum wird mitgenommen, Ballon teilen die Heissluft-Arten.
+- Region: ohne erledigte Einrichtung beginnt sie bei Schritt 1, sonst springt sie beim ersten Laden zur Trajektorie.
+- 6 Trajektorie: Systemempfehlung (Ampel, Go/No-Go, Grund) oben, Luftraum nur als Kurzhinweis. Die Luftraum-Teile des Fahrtdetails (far.js, `class="fl-air"`) erscheinen erst in 8.
+- 8 Luftraum: Ampel, Abdeckung (geprüfte Länder / ohne Daten), DABS-Zeilen aus «Sicherheit», Karte, Tabelle aller Lufträume der Fahrt.
+- 9 Entscheidung: Systemempfehlung = schlechteste der drei Zeilen; Pilotenwahl in `SET.flDec` (nur aktuelle Planung). Go: vorhandene Knöpfe (GPX, PDF, Cockpit, Teilen) + «Fahrt anpassen»; No-Go: «Andere Fahrt wählen».
+- Art filtert: Gas-Ballast und Landereserve im Schritt Eckdaten (step.js `gasb`), Nachtfahrt im Schritt Eckdaten (Weit), Luftraum-Einstellungen Alpen nur im Schritt Eckdaten.
