@@ -61,7 +61,10 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   hd.innerHTML=CUR?'<div class="wxhd l'+CUR.lv+'"><div class="wxhd-t">'+lampH(CUR.lv)+'<span><b>Wetter für:</b> '+esc(CUR.label||'')+' <span class="note">· '+esc(NAMES[CUR.tab]||'')+' · '+esc(LVT[CUR.lv]||'')+'</span></span></div><button type="button" data-flback="1">← zurück zur Rangliste</button></div>':
     '<div class="note wxnone">Noch keine Fahrt gewählt. Rechne in einem Fahrreiter und tippe «Weiter → Wetter».</div>';
   rg.innerHTML=L.map(x=>'<button type="button" role="tab" data-wxr="'+x[0]+'" aria-selected="'+(x[0]===WXR)+'"'+(x[0]===WXR?' class="on"':'')+'>'+esc(x[1])+'</button>').join('');
-  sx.dataset.wxr=WXR;wake(WXR)}
+  sx.dataset.wxr=WXR;wake(WXR);
+  /* Register «Modelle»: Modellvergleich erst jetzt rechnen (lädt die Felder der anderen Modelle einmal, danach Zwischenspeicher) */
+  if(WXR==='modelle'&&CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel&&window.BWF&&window.BWF.robust)try{window.BWF.robust(CFG[CUR.tab].sel)}catch(e){}
+  if(WXR==='modelle'&&s==='region'&&sx.dataset.mvr!=='1'&&window.BW&&window.BW.renderTraj){sx.dataset.mvr='1';setTimeout(()=>{try{window.BW.renderTraj()}catch(e){}},0)}else if(WXR!=='modelle')sx.dataset.mvr=''}
 /* sichtbar gewordene Karten/Grafiken neu ausmessen; Grosswetterlage erst beim Öffnen des Registers (kein Abruf beim Start) */
 function wake(p){setTimeout(()=>{try{if(p==='karte'&&window.BWX)window.BWX.render();if(p==='lage'&&window.BWSYN){const Y=window.BWSYN;if(Y.S.F)Y.render();else Y.load().then(()=>Y.render()).catch(()=>{});if(Y.S.map&&Y.S.map.resize)Y.S.map.resize()}
     window.dispatchEvent(new Event('resize'))}catch(e){}},40)}

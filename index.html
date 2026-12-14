@@ -81,7 +81,7 @@ textarea{width:100%;min-height:80px;font-family:ui-monospace,monospace;font-size
 .vm-att{position:absolute;left:0;bottom:0;background:rgba(255,255,255,.7);color:#222;font-size:9.5px;line-height:1.35;padding:1px 5px;border-radius:0 6px 0 0;max-width:calc(100% - 150px)}.vm-att a{color:#1c5a96;text-decoration:none}
 .vm-tip{position:absolute;z-index:4;max-width:270px;background:var(--card);color:var(--fg,inherit);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12.5px;line-height:1.45;box-shadow:0 3px 12px rgba(0,0,0,.3);pointer-events:none}
 .vm-tip.pin{pointer-events:auto;padding-right:26px}.vm-tip .vm-dim{opacity:.7;font-size:11.5px}.vm-tip .vm-x{position:absolute;top:2px;right:2px;width:22px;height:22px;padding:0;border:0;background:none;font-size:16px;cursor:pointer;color:inherit}
-.vm-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 2px}.kwf{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12.5px}.kwf[hidden],.kwf [hidden]{display:none}.kwf label{display:inline-flex;gap:5px;align-items:center;font-weight:600}.kwleg{color:var(--mut,#5d6b7a)}
+.vm-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 2px}.mvgl th:first-child,.mvgl td:first-child{position:sticky;left:0;z-index:1;background:var(--card,#fff);text-align:left;min-width:84px;max-width:118px;font-size:13px;line-height:1.25}.mvgl tr.mvsel>*{background:color-mix(in srgb,var(--card,#fff) 86%,#008bd2)}.mvgl tr.mvstr>th{border-left:3px solid #c2185b}.mvdev{background:rgba(185,122,0,.16);border-radius:4px;padding:0 3px;box-shadow:inset 0 -2px 0 rgba(185,122,0,.55)}@media(prefers-color-scheme:dark){.mvdev{background:rgba(230,184,74,.18);box-shadow:inset 0 -2px 0 rgba(230,184,74,.6)}}.mvgl table td{white-space:nowrap!important}.mvtag{display:inline-block;padding:0 6px;border-radius:8px;background:#005f94;color:#fff;font-weight:700}@media(prefers-color-scheme:dark){.mvtag{background:#7cc4f0;color:#0b1a26}}.mvleg{margin:4px 0 10px}.kwf{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:12.5px}.kwf[hidden],.kwf [hidden]{display:none}.kwf label{display:inline-flex;gap:5px;align-items:center;font-weight:600}.kwleg{color:var(--mut,#5d6b7a)}
 /* Wind & Wolken nach Höhe */
 .air{border-collapse:separate;border-spacing:0;width:auto}
 .air th,.air td{text-align:center;padding:2px 3px;min-width:44px;border-bottom:1px solid var(--line);font-size:11.5px}
@@ -467,7 +467,8 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
       <div data-wxsrc="weit" hidden><div id="wxd-w-detail"></div></div>
       <div data-wxsrc="eco" hidden><div id="wxd-e-detail2"></div></div>
       <div data-wxsrc="gas" hidden><div id="wxd-g-detail"></div></div>
-      <div data-wxsrc="region" hidden><div id="r-meteo" data-wxp="fahrt"></div><div id="r-fog" data-wxp="fahrt"></div><div data-wxp="hoehe"><div id="r-lay" hidden></div></div><div id="r-rest" data-wxp="hoehe"></div><div id="r-atm" data-wxp="hoehe"></div><div id="r-sbox" data-wxp="modelle"></div><div id="r-strasi" data-wxp="modelle"></div></div>
+      <div data-wxsrc="region" hidden><div id="r-meteo" data-wxp="fahrt"></div><div id="r-fog" data-wxp="fahrt"></div><div data-wxp="hoehe"><div id="r-lay" hidden></div></div><div id="r-rest" data-wxp="hoehe"></div><div id="r-atm" data-wxp="hoehe"></div><div id="r-mvgl" data-wxp="modelle"></div><div id="r-sbox" data-wxp="modelle"></div><div id="r-strasi" data-wxp="modelle"></div></div>
+      <div data-wxp="modelle"><div class="note" id="learn-note" hidden style="margin:8px 4px"></div></div>
       <div data-wxp="lage"><div id="a-syn"></div></div>
       <div data-wxp="stationen"><div id="r-stn"></div></div>
     </div>
@@ -513,12 +514,12 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
     <details class="card setx" id="set-sonde" hidden><summary><h2>Seilsonde</h2><span class="note">Messung am Seil gegen die Modelle (nur Admin)</span></summary><div id="sonde-main"></div></details>
     <details class="card setx" id="set-log" hidden><summary><h2>Log</h2><span class="note">Was wurde wann geändert (nur Admin)</span></summary><div id="log-main"></div></details></section>
 </main>
-<div class="note" id="learn-note" hidden style="margin:8px 12px"></div><footer class="bb"><img src="bm_logo.svg" alt="Balloon Manager"><div><b>Balloon Manager</b> · Wetter · Trajektorien · Flugplanung<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.<br>© <span id="cpy">2026</span> David Strasmann – alle Rechte vorbehalten.<br><a href="#" id="ds-open" style="font-size:11px;opacity:.75;color:inherit">datenstatus der wettermodelle</a><span data-fb-foot hidden> · <a href="#" data-fb="1" style="font-size:11px;color:inherit">Rückmeldung</a></span></div></footer>
+<footer class="bb"><img src="bm_logo.svg" alt="Balloon Manager"><div><b>Balloon Manager</b> · Wetter · Trajektorien · Flugplanung<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.<br>© <span id="cpy">2026</span> David Strasmann – alle Rechte vorbehalten.<br><a href="#" id="ds-open" style="font-size:11px;opacity:.75;color:inherit">datenstatus der wettermodelle</a><span data-fb-foot hidden> · <a href="#" data-fb="1" style="font-size:11px;color:inherit">Rückmeldung</a></span></div></footer>
 <script src="i18n.js"></script>
 <script src="net.js"></script><script src="scenes.js"></script><script src="tour.js"></script>
 <script src="oa.js"></script>
 <script src="core.js"></script>
-<script src="map.js"></script><script src="layers.js"></script><script src="kartenwind.js"></script>
+<script src="map.js"></script><script src="layers.js"></script><script src="kartenwind.js"></script><script src="modelle.js"></script>
 <script src="strasi.js"></script>
 <script src="farcore.js"></script>
 <script src="sites-tpl.js"></script><script src="fleet-tpl.js"></script><script src="app.js"></script>
