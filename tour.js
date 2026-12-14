@@ -135,11 +135,12 @@ function heads(){for(const sec of document.querySelectorAll('main section[id^="t
     const b=document.createElement('button');b.type='button';b.className='tour-q';b.title='Tutorial zu '+NAME[name];b.setAttribute('aria-label','Tutorial zu '+NAME[name]);b.textContent='?';b.onclick=e=>{e.stopPropagation();start(name)};h.appendChild(b)}}
 /* beim ersten Besuch eines Reiters einmal anbieten */
 let offered={};
-function offer(name){const o=LS.get();if(o.off||o[name]||offered[name]||st||!T[name])return;if(document.getElementById('ein-ask')){setTimeout(()=>offer(name),3000);return}offered[name]=1;
-  const t=document.createElement('div');t.className='tour-offer';t.innerHTML=name==='start'?'<span><b>Willkommen!</b> Rechne mit mir deine erste Fahrt – mit deinem Ballon und Startplatz (3 Minuten).</span>':'<span><b>Neu hier?</b> Kurze Tour zu «'+NAME[name]+'» (1 Minute).</span><button type="button" class="pri" data-o="go">Tour starten</button><button type="button" data-o="later">Später</button><button type="button" data-o="never" class="tour-skip">Nie mehr anbieten</button>';
+function offer(name){const o=LS.get();if(o.off||o[name]||o[name+'Off']||offered[name]||st||!T[name])return;if(document.getElementById('ein-ask')){setTimeout(()=>offer(name),3000);return}offered[name]=1;
+  const t=document.createElement('div');t.className='tour-offer';t.innerHTML=(name==='start'?'<span><b>Willkommen!</b> Rechne mit mir deine erste Fahrt – mit deinem Ballon und Startplatz (3 Minuten).</span>':'<span><b>Neu hier?</b> Kurze Tour zu «'+NAME[name]+'» (1 Minute).</span>')+'<button type="button" class="pri" data-o="go">Tour starten</button><button type="button" data-o="later">Später</button><button type="button" data-o="never" class="tour-skip">Nie mehr anbieten</button>';
   document.body.appendChild(t);const done=()=>t.remove();
   t.onclick=e=>{const b=e.target.closest&&e.target.closest('[data-o]');if(!b)return;const k=b.dataset.o,o2=LS.get();if(k==='go'){done();start(name)}else if(k==='never'){o2.off=1;LS.set(o2);done()}else{done()}};
-  if(name!=='start')setTimeout(done,20000)}
+  /* höchstens dreimal anbieten, nach 20 s von selbst weg (das Angebot darf nichts dauerhaft verdecken) */
+  {const o3=LS.get();o3['n_'+name]=(o3['n_'+name]||0)+1;if(o3['n_'+name]>=3)o3[name+'Off']=1;LS.set(o3)}setTimeout(done,20000)}
 function tick(){heads();const o=LS.get();const name=o.start||o.app?cur():'start';setTimeout(()=>offer(name),900)}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;if(t.closest('#tabs button[data-tab]'))setTimeout(tick,400);if(t.closest('[data-tour]')){e.preventDefault();const m=$('#acct-menu');if(m)m.hidden=true;start(t.closest('[data-tour]').dataset.tour||cur())}});
 window.BWTOUR={start,close,T,cur,reset(){LS.set({})}};
