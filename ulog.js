@@ -22,8 +22,8 @@ window.addEventListener('unhandledrejection',e=>{const r=e.reason;lastErr=cut((r
 /* fehlgeschlagene Abrufe: nur Server und Pfad, nie die Abfrage (dort können Schlüssel stehen) */
 const F0=window.fetch;window.fetch=function(u,o){const s=String(u&&u.url||u),m=(o&&o.method)||'GET';let nm=s;try{const x=new URL(s,location.href);nm=(x.origin===location.origin?'':x.hostname)+x.pathname;if(x.pathname==='/api/get'&&x.searchParams.get('url'))nm='/api/get → '+new URL(x.searchParams.get('url')).hostname}catch(_){}
   const t0=Date.now(),vis=document.visibilityState;return F0.apply(this,arguments).then(r=>{
-    /* erwartet, kein Fehler: E-Mail noch nicht bestätigt (die App wartet still) */
-    const exp=r.status===403&&r.headers&&r.headers.get('x-bm-code')==='verify';
+    /* erwartet, kein Fehler: E-Mail noch nicht bestätigt (die App wartet still); Schreibbremse des Einstellungs-Abgleichs (sync.js schickt nach 2,5 s selbst nochmals) */
+    const exp=(r.status===403&&r.headers&&r.headers.get('x-bm-code')==='verify')||(r.status===429&&nm==='/api/prefs');
     if(!r.ok&&!exp&&!/\/api\/(log|me|use)$/.test(nm))add('Abruf fehlgeschlagen',m+' '+nm+' → HTTP '+r.status+(r.headers&&r.headers.get('x-bw-sw')?' ('+r.headers.get('x-bw-sw')+')':''));
     /* «langsam» nur, wenn die Seite die ganze Zeit sichtbar war (im Hintergrund hält der Browser Antworten an) und nicht für Hintergrund-Meldungen */
     else if(Date.now()-t0>15000&&vis==='visible'&&document.visibilityState==='visible'&&!/\/api\/(log|use)$/.test(nm))add('Abruf langsam',m+' '+nm+' '+Math.round((Date.now()-t0)/1000)+' s');return r},
