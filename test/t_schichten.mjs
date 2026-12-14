@@ -1,4 +1,5 @@
-/* Schichten-Baustein (layers.js) in den übrigen Reitern: Weit/Nacht/Regionen (#w-detail), Alpen (#a-detail), Eco (#e-detail2), Wetterkarte, Nachrechnen, Live-Cockpit; Gas-Reiter bekommt keinen.
+/* Schichten-Baustein (layers.js) in den übrigen Reitern: Weit/Nacht/Regionen (#w-detail), Alpen (#a-detail), Eco (#e-detail2), Gas (#g-detail, mit Zeitschieber), Wetterkarte, Nachrechnen, Live-Cockpit.
+   Seit dem geführten Ablauf (flow.js) stehen die Wetterteile einer Fahrt im Reiter «Wetter», Register «Höhenwind»: Container #wxd-<detail> (z. B. #wxd-w-detail); das Fahrtdetail im Fahrreiter hat sie nicht mehr.
    Je Reiter: Fächer erscheint (standardmässig zu), zeigt die Fahrthöhe, löst beim Aufklappen KEINEN zusätzlichen Abruf aus; fehlen Daten: «Daten fehlen». Wetter erfunden (test/mock.js); Nachrechnen und Cockpit nur mit Attrappe (gesetzter Zustand, kein GPS/keine echte Spur).
    Mit --shots: Bilder Handy 390 px, hell und dunkel, /tmp/schichten-<reiter>-<hell|dunkel>.png. Aufruf: NODE_PATH=$(npm root -g) node test/t_schichten.mjs [--shots] */
 import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
@@ -28,23 +29,35 @@ async function open(vp, scheme) {
 let reqs = 0; const cnt = p => p.on('request', r => { if (/open-meteo|\/api\/get\?/.test(r.url())) reqs++ });
 const { ctx, p, errs } = await open({ width: 390, height: 844 }, 'light'); cnt(p);
 const tab = async (id) => { await p.evaluate(i => { location.hash = '#' + i }, id); await p.waitForTimeout(800) };
+/* Reiter «Wetter» mit der Fahrt des Reiters (Schritt 7 des Ablaufs) und Register «Höhenwind» */
+const wx = async (t, w) => { await p.evaluate(t => { window.BWFL.setCur({ tab: t, lv: 0, label: 'Testfahrt' }); window.BWFL.openWx() }, t); await p.waitForTimeout(500); await p.evaluate(() => { const b = document.querySelector('#wx-reg [data-wxr="hoehe"]'); if (b) b.click() }); await p.waitForTimeout(w || 800) };
+const WXD = { '#w-detail': '#wxd-w-detail', '#a-detail': '#wxd-a-detail', '#e-detail2': '#wxd-e-detail2', '#g-detail': '#wxd-g-detail' };
 const S = n => p.evaluate(n => { const h = document.querySelector(n); const d = h && h.querySelector('details.lydet'); return h ? { has: !!d, open: !!(d && d.open), svg: !!h.querySelector('svg.lyprof'), plan: !!h.querySelector('.lyplan'), txt: h.innerText, miss: !!h.querySelector('.lymiss') } : null }, n);
 const SHOT = async nm => { if (SHOTS) for (const sc of ['light', 'dark']) { await p.emulateMedia({ colorScheme: sc }); await p.waitForTimeout(300); const e = await p.$(nm.sel); if (e) { await e.scrollIntoViewIfNeeded(); await p.screenshot({ path: '/tmp/schichten-' + nm.n + '-' + (sc === 'light' ? 'hell' : 'dunkel') + '.png' }) } } await p.emulateMedia({ colorScheme: 'light' }) };
 /* Fahrten-Detail der Heissluft-Reiter und des Gas-Reiters */
 const route = (sel, kind) => p.evaluate(async ([sel, kind]) => { const t0 = Math.ceil((Date.now() + 2 * 3600e3) / 3600e3) * 3600e3, pts = []; for (let i = 0; i <= 12; i++) pts.push({ lat: 46.9585 + i * 0.012, lon: 7.465 + i * 0.02, t: t0 + i * 600e3, ft: 600 + Math.min(i, 4) * 1200 });
   const r = window.BWF.asRoute({ t0, path: pts }, 'Testfahrt', kind, { n: 'Testwiese', lat: 46.9585, lon: 7.465 }); await window.BWF.routeDetail(r, sel); return pts[4].ft * 0.3048 }, [sel, kind]);
-for (const [name, sel, tabId] of [['weit', '#w-detail', 'weit'], ['alpen', '#a-detail', 'alpen'], ['eco', '#e-detail2', 'eco']]) {
-  await tab(tabId); if (sel === '#e-detail2') await p.evaluate(() => { if (!document.querySelector('#e-detail2')) { const d = document.createElement('div'); d.id = 'e-detail2'; (document.querySelector('#e-detail') || document.querySelector('#t-eco')).appendChild(d) } });
-  const pz = await route(sel, 'hot'); for (let i = 0; i < 30 && !(await p.$(sel + ' .lyhost details')); i++) await p.waitForTimeout(500);
-  const a = await S(sel + ' .lyhost'); ok(a && a.has && !a.open && !a.svg, name + ': «Schichten: Wind je Höhe» ist da und standardmässig zu');
+for (const [name, det, tabId] of [['weit', '#w-detail', 'weit'], ['alpen', '#a-detail', 'alpen'], ['eco', '#e-detail2', 'eco']]) {
+  const sel = WXD[det];
+  await tab(tabId); if (det === '#e-detail2') await p.evaluate(() => { if (!document.querySelector('#e-detail2')) { const d = document.createElement('div'); d.id = 'e-detail2'; (document.querySelector('#e-detail') || document.querySelector('#t-eco')).appendChild(d) } });
+  const pz = await route(det, 'hot'); await wx(tabId); for (let i = 0; i < 30 && !(await p.$(sel + ' .lyhost details')); i++) await p.waitForTimeout(500);
+  const a = await S(sel + ' .lyhost'); ok(a && a.has && !a.open && !a.svg && await p.evaluate(s => !!document.querySelector(s).offsetParent, sel + ' .lyhost'), name + ': «Schichten: Wind je Höhe» ist im Reiter Wetter (Höhenwind) da, sichtbar und standardmässig zu');
   await p.waitForTimeout(2500); const r0 = reqs; await p.evaluate(s => document.querySelector(s + ' .lyhost summary').click(), sel); await p.waitForTimeout(1500);
   const b = await S(sel + ' .lyhost'); ok(b.open && b.svg && b.plan && /Fahrthöhe/.test(b.txt) && /Gelände unter der Linie/.test(b.txt) && !/NaN|undefined/.test(b.txt), name + ': Fächer zeigt Fahrthöhe (' + Math.round(pz) + ' m) und Gelände' + (b.svg ? '' : ' – ' + b.txt.slice(0, 80)));
   ok(reqs === r0, name + ': Aufklappen löst keinen Abruf aus (' + (reqs - r0) + ')');
   await SHOT({ sel: sel + ' .lyhost', n: name }) }
-await tab('gas'); await route('#g-detail', 'gas'); await p.waitForTimeout(3000); ok(!(await p.$('#g-detail .lyhost, #g-detail details.lydet')) && !!(await p.$('#g-detail .card')), 'Gas: Detail ohne Schichten');
+/* Gas: seit Commit 7a7587c auch mit Schichten (Höhenwind) und Zeitschieber über die Fahrtzeit; Fahrreiter selbst ohne Schichten */
+await tab('gas'); const pg = await route('#g-detail', 'gas'); await wx('gas', 1500); for (let i = 0; i < 30 && !(await p.$('#wxd-g-detail .lyhost details')); i++) await p.waitForTimeout(500);
+/* Gas: Schichten sind dort bewusst von Anfang an offen (far.js: mount(..., {open:true})), weil der Zeitschieber das Hauptbedienelement der mehrtägigen Fahrt ist */
+{ const a = await S('#wxd-g-detail .lyhost'); ok(a && a.has && a.open && a.svg && /Gelände unter der Linie/.test(a.txt) && !/NaN|undefined/.test(a.txt) && !(await p.$('#g-detail .lyhost, #g-detail details.lydet')) && !!(await p.$('#g-detail .card')) && !!(await p.$('#wxd-g-detail .gaslayt input[type=range]')), 'gas: «Schichten» im Reiter Wetter (Höhenwind) von Anfang an offen, Fächer zeigt Gelände, Zeitschieber da, im Fahrreiter nicht mehr' + (a && a.svg ? '' : ' – ' + (a && a.txt.slice(0, 80))));
+  /* Fahrthöhe hängt beim Gas am Zeitpunkt: Schieber auf den letzten Zeitpunkt (höchste Stelle der Testfahrt, ' + Math.round(pg) + ' m) → Marke «Fahrthöhe» */
+  const r1 = reqs; await p.evaluate(() => { const i = document.querySelector('#wxd-g-detail .gaslayt input[type=range]'); i.value = i.max; i.dispatchEvent(new Event('input', { bubbles: true })) }); await p.waitForTimeout(1200); const e = await S('#wxd-g-detail .lyhost');
+  ok(e.open && e.svg && e.plan && /Fahrthöhe/.test(e.txt) && !/NaN|undefined/.test(e.txt) && reqs === r1, 'gas: Zeitschieber ganz rechts: Fächer zeigt die Fahrthöhe (' + Math.round(pg) + ' m), ohne Abruf (' + (reqs - r1) + ')');
+  await p.waitForTimeout(2500); const r0 = reqs; await p.evaluate(() => { const s = document.querySelector('#wxd-g-detail .lyhost summary'); s.click() }); await p.waitForTimeout(500); const z = await S('#wxd-g-detail .lyhost'); await p.evaluate(() => document.querySelector('#wxd-g-detail .lyhost summary').click()); await p.waitForTimeout(1200); const b = await S('#wxd-g-detail .lyhost');
+  ok(!z.open && b.open && b.svg && reqs === r0, 'gas: Zu- und Aufklappen löst keinen Abruf aus (' + (reqs - r0) + ')') }
 /* Fehlen Daten: ruhiger Hinweis */
-await tab('weit'); await p.evaluate(async () => { const F = window.BWF, t0 = Date.now() + 3e6, r = F.asRoute({ t0, path: [{ lat: 10, lon: 10, t: t0, ft: 3000 }, { lat: 10.1, lon: 10.1, t: t0 + 36e5, ft: 3000 }] }, 'Ohne Daten', 'hot', { n: 'x' }); await F.routeDetail(r, '#w-detail') }); for (let i = 0; i < 20 && !(await p.$('#w-detail .lyhost details')); i++) await p.waitForTimeout(500);
-await p.evaluate(() => document.querySelector('#w-detail .lyhost summary').click()); await p.waitForTimeout(600); { const m = await S('#w-detail .lyhost'); ok(m && (m.miss ? /Daten fehlen/.test(m.txt) : m.svg), 'ohne Höhenwind/Gelände: «Daten fehlen» statt erfundener Werte (' + (m && m.txt.replace(/\n/g, ' ').slice(-70)) + ')') }
+await tab('weit'); await p.evaluate(async () => { const F = window.BWF, t0 = Date.now() + 3e6, r = F.asRoute({ t0, path: [{ lat: 10, lon: 10, t: t0, ft: 3000 }, { lat: 10.1, lon: 10.1, t: t0 + 36e5, ft: 3000 }] }, 'Ohne Daten', 'hot', { n: 'x' }); await F.routeDetail(r, '#w-detail') }); await wx('weit'); for (let i = 0; i < 20 && !(await p.$('#wxd-w-detail .lyhost details')); i++) await p.waitForTimeout(500);
+await p.evaluate(() => document.querySelector('#wxd-w-detail .lyhost summary').click()); await p.waitForTimeout(600); { const m = await S('#wxd-w-detail .lyhost'); ok(m && (m.miss ? /Daten fehlen/.test(m.txt) : m.svg), 'ohne Höhenwind/Gelände: «Daten fehlen» statt erfundener Werte (' + (m && m.txt.replace(/\n/g, ' ').slice(-70)) + ')') }
 /* Wetterkarte (Attrappe: kleines gesetztes Windfeld, weil das Mock-Wetter die Karte nicht lädt) */
 await tab('wetter'); await p.waitForTimeout(1500);
 { const a0 = await S('#x-lay'); ok(a0 && a0.has && !a0.open, 'Wetterkarte: Schichten da und zu (ohne Feld)'); await p.evaluate(() => document.querySelector('#x-lay summary').click()); await p.waitForTimeout(500); const m0 = await S('#x-lay'); ok(m0.miss && /Daten fehlen/.test(m0.txt), 'Wetterkarte ohne Windfeld: «Daten fehlen» (' + m0.txt.replace(/\n/g, ' ').slice(0, 70) + ')'); await p.evaluate(() => document.querySelector('#x-lay summary').click()) }

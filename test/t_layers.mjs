@@ -27,11 +27,17 @@ async function open(vp, scheme) {
   for (let i = 0; i < 240 && !(await p.evaluate(() => { const c = window.BW.trajCtx && window.BW.trajCtx(); return !!(c && c.avail.length && document.querySelector('#r-lay svg')) })); i++) await p.waitForTimeout(500);
   await p.waitForTimeout(1500); return { ctx, p, errs };
 }
+/* Geführter Ablauf (flow.js): Karte mit Fahrtlinie = Schritt 6 «Trajektorie» im Reiter Region; das Höhenprofil (#r-lay) liegt im Reiter «Wetter», Register «Höhenwind» (Schritt 7) */
+const toRes = async p => { await p.evaluate(() => window.BWFL.go('region', 'res')); await p.waitForTimeout(1200) };
+const toHoehe = async p => { await p.evaluate(() => window.BWFL.go('region', 'wx')); await p.waitForTimeout(600); await p.evaluate(() => { const b = document.querySelector('#wx-reg [data-wxr="hoehe"]'); if (b) b.click() }); await p.waitForTimeout(1200) };
 { const { ctx, p, errs } = await open({ width: 390, height: 844 }, 'light');
-  ok(!!(await p.$('#r-lay svg[role="slider"][tabindex="0"]')), 'Region: Schichten-Baustein mit Höhenprofil als Regler (bedienbar per Tastatur)');
-  const st = () => p.evaluate(() => { const s = window.BWLAY.state('region'), e = s.path[s.path.length - 1], ov = window.BW.mapR && window.BW.mapR.ov; return { z: s.z, e: [e.lat, e.lon], txt: s.root.innerText, now: +s.svg.getAttribute('aria-valuenow'), sel: ov && ov.lines.find(l => l.width > 4), pale: ov ? ov.lines.filter(l => l.dash).length : 0 } });
+  await toRes(p); const kwA = await p.evaluate(() => { const m = window.BW.mapR; m.draw(); const l = m.ov.lines.find(l => l.width > 4); return { vis: !!document.querySelector('#r-map').offsetParent, flag: l && l.kw, marks: window.BWKW.marks(l).map(k => k.lab), hit: (m._kwHit || []).length, ticks: !!(l && l.ticks) } });
+  ok(kwA.vis && kwA.flag === 1 && kwA.marks.length >= 2 && kwA.marks.every(t => /^\d\d:\d\d · /.test(t)) && kwA.hit === kwA.marks.length, 'Karte (Schritt Trajektorie): gewählte Linie trägt kartenwind-Schilder «hh:mm · Höhe · Richtung Stärke», gezeichnet ' + kwA.hit + ' von ' + kwA.marks.length + ' (' + kwA.marks.join(' | ') + ')');
+  await toHoehe(p);
+  ok(!!(await p.$('#r-lay svg[role="slider"][tabindex="0"]')) && await p.evaluate(() => { const r = document.querySelector('#r-lay svg').getBoundingClientRect(); return r.height > 150 && document.querySelector('#t-wetter').dataset.wxr === 'hoehe' }), 'Region: Schichten-Baustein mit Höhenprofil als Regler im Reiter Wetter, Register Höhenwind (bedienbar per Tastatur, sichtbar)');
+  const st = () => p.evaluate(() => { const s = window.BWLAY.state('region'), e = s.path[s.path.length - 1], ov = window.BW.mapR && window.BW.mapR.ov; return { z: s.z, e: [e.lat, e.lon], txt: s.root.innerText, now: +s.svg.getAttribute('aria-valuenow'), sel: ov && ov.lines.find(l => l.width > 4), kw: (() => { const m = window.BW.mapR, l = m && m.ov && m.ov.lines.find(l => l.width > 4); return l && window.BWKW ? { flag: l.kw, marks: window.BWKW.marks(l).map(k => k.lab), hit: (m._kwHit || []).length } : null })(), pale: ov ? ov.lines.filter(l => l.dash).length : 0 } });
   const a = await st();
-  ok(a.sel && Math.abs(a.sel.z - a.z) < 1 && a.pale === 8 && a.sel.ticks.length >= 2 && /\d\d:\d\d/.test(a.sel.ticks[0].label), 'Karte: gewählte Höhe kräftig mit Zeitmarken (' + a.sel.ticks.map(t => t.label).join(', ') + '), 8 Höhen als blasser Fächer');
+  ok(a.sel && Math.abs(a.sel.z - a.z) < 1 && a.pale === 8 && a.kw && a.kw.flag === 1 && a.kw.marks.length >= 2 && a.kw.marks.every(t => /^\d\d:\d\d · /.test(t)), 'Karte: gewählte Höhe kräftig, mit Zeitbeschriftungen (' + (a.kw && a.kw.marks.join(' | ')) + '), 8 Höhen als blasser Fächer')
   ok(/ICON-D2|ICON-EU|ECMWF|GFS/.test(a.txt) && /Lauf \d\d\.\d\d\. \d\dZ/.test(a.txt), 'Modellname und Laufzeit klein dabei');
   /* gleiche Zahlen wie der Fächer: Höhe +500 m über Grund */
   const cmpTxt = await p.evaluate(() => { const S = window.BWLAY.state('region'), c = S.c; window.BWLAY.setZ('region', c.elev + 10 + 500); return null });
@@ -76,10 +82,12 @@ async function open(vp, scheme) {
   await p.evaluate(() => { window.U.set({}); window.BW.renderRegion && window.BW.renderRegion() });
   ok(!errs.length, 'keine Skriptfehler' + (errs.length ? ': ' + errs[0] : ''));
   await ctx.close() }
-{ const { ctx, p } = await open({ width: 1440, height: 900 }, 'light'); const g = await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), m = r('#r-map'), l = r('#r-lay'), v = r('#r-lay svg'); return { m: [m.left, m.top, m.height], l: [l.left, l.top, l.height, v.height, v.bottom - l.bottom] } });
-  ok(g.l[0] > g.m[0] + 500 && Math.abs(g.l[1] - g.m[1]) < 40 && g.l[2] >= g.m[2] * 0.85 && g.l[3] >= g.m[2] * 0.5 && g.l[4] <= 1, 'breiter Bildschirm: Höhenprofil rechts neben der Karte in Kartenhöhe (Karte ' + Math.round(g.m[2]) + ' px, Spalte ' + Math.round(g.l[2]) + ' px, Profil ' + Math.round(g.l[3]) + ' px, ragt nicht heraus)'); await ctx.close() }
+{ const { ctx, p } = await open({ width: 1440, height: 900 }, 'light'); await toRes(p); const gm = await p.evaluate(() => { const m = document.querySelector('#r-map').getBoundingClientRect(); return [m.width, m.height] }); await toHoehe(p);
+  const g = await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), l = r('#r-lay'), v = r('#r-lay svg'); return { l: [l.left, l.top, l.height, v.height, v.bottom - l.bottom], vis: !!document.querySelector('#r-lay').offsetParent } });
+  console.log('   geom', JSON.stringify(gm), JSON.stringify(g));
+  ok(gm[0] > 500 && gm[1] > 250 && g.vis && g.l[3] >= 250 && g.l[4] <= 1, 'breiter Bildschirm: Karte im Schritt Trajektorie (' + Math.round(gm[0]) + '×' + Math.round(gm[1]) + ' px), Höhenprofil im Register Höhenwind sichtbar und gross genug (Spalte ' + Math.round(g.l[2]) + ' px, Profil ' + Math.round(g.l[3]) + ' px, ragt nicht heraus)'); await ctx.close() }
 if (SHOTS) for (const [nm, vp] of [['handy', { width: 390, height: 844 }], ['ipad', { width: 1180, height: 820 }], ['desktop', { width: 1440, height: 900 }]]) for (const sc of ['light', 'dark']) {
-  const { ctx, p } = await open(vp, sc); await p.evaluate(() => { const c = window.BWLAY.state('region').c; window.BWLAY.setZ('region', c.elev + 10 + 1200); const e = document.querySelector(innerWidth >= 900 ? '#r-trajcard' : '#r-lay'); if (e) e.scrollIntoView({ block: 'start' }); window.scrollBy(0, innerWidth >= 900 ? 60 : -70) }); await p.waitForTimeout(800);
+  const { ctx, p } = await open(vp, sc); await toHoehe(p); await p.evaluate(() => { const c = window.BWLAY.state('region').c; window.BWLAY.setZ('region', c.elev + 10 + 1200); const e = document.querySelector('#r-lay'); if (e) e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70) }); await p.waitForTimeout(800);
   await p.screenshot({ path: '/tmp/schichten-' + nm + '-' + (sc === 'light' ? 'hell' : 'dunkel') + '.png' }); await ctx.close() }
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Schichten-Tests fehlgeschlagen' : 'alle ' + n + ' Schichten-Tests bestanden'); process.exit(bad ? 1 : 0);
