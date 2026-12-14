@@ -32,7 +32,7 @@ const T={
     {t:'Region – die Fahrt am Startplatz',x:'Geführt in Schritten: Ballon, Startplatz, Eckdaten, Zeitraum – dann das Ergebnis mit Ampel und Karte. Das Wetter dazu steht im Reiter «Wetter».'},
     {s:'#t-region [data-wz]',fl:'in',t:'1 · Eingaben Schritt für Schritt',x:'Oben die Fortschrittsleiste: ein Tipp springt zu einem Schritt. Unten «← Zurück» und «Weiter →». Deine Eingaben bleiben beim Hin- und Herspringen erhalten.'},
     {s:'#r-wins',fl:'res',t:'2 · Fenster: Go oder No-Go',x:'Jede Kachel ist ein Morgen- oder Abendfenster mit Ampel nach deinen Grenzwerten und dem wichtigsten Grund. Grau mit Fragezeichen heisst: Daten fehlen. Tippe ein Fenster an.'},
-    {s:'#r-traj',fl:'res',t:'3 · Trajektorien',x:'Mehrere Wettermodelle rechnen den Weg des Ballons für verschiedene Fahrhöhen. Liegen die Linien nah beieinander, ist die Prognose sicherer.'},
+    {s:'#r-traj',fl:'res',t:'3 · Trajektorien',x:'Mehrere Wettermodelle rechnen den Weg des Ballons für verschiedene Fahrhöhen. Liegen die Linien nah beieinander, ist die Prognose sicherer. Die Ansicht «Standardfahrt» rechnet deine übliche Fahrt – einrichten oder aus nachgerechneten Fahrten lernen lassen im Profil.'},
     {s:'#r-map',fl:'res',t:'4 · Karte mit Lufträumen',x:'Ziehen verschiebt, + / − zoomt. Mit dem Ebenen-Knopf blendest du Lufträume, Stationen, Strassen und Stromleitungen ein oder aus.'},
     {s:'#t-region [data-flnav]',fl:'res',t:'5 · Weiter zum Wetter',x:'«Weiter → Wetter» zeigt alle Wetterdetails zu diesem Fenster: Tagesverlauf, Nebel, Wind je Höhe, Thermik, Modelle und Messstationen.'}],
   wetter:[

@@ -21,7 +21,7 @@ await A.p.click('[data-einx="later"]'); await A.p.reload(); await A.p.waitForTim
 /* 2 Ablauf */
 await A.p.goto(H + '/profil.html#einrichtung'); await A.p.waitForTimeout(1500);
 const vis = () => A.p.evaluate(() => [...document.querySelectorAll('main .card')].filter(c => !c.hidden).map(c => c.id).join(','));
-ok((await vis()) === 'pf-main,p-reg' && /1\/6 · Land und Sprache/.test(await A.p.textContent('#ein-bar')), 'Schritt 1: Land und Sprache (nur diese Abschnitte sichtbar)');
+ok((await vis()) === 'pf-main,p-reg' && /1\/7 · Land und Sprache/.test(await A.p.textContent('#ein-bar')), 'Schritt 1: Land und Sprache (nur diese Abschnitte sichtbar)');
 await A.p.selectOption('#pf [name=land]', 'US'); await A.p.click('[data-ein="next"]'); await A.p.waitForTimeout(800);
 let s = await S(A.p); ok((await vis()) === 'p-reg' && s.units && s.units.alt === 'ft' && s.units.wind === 'kt' && s.setup.step === 'units', 'Schritt 2: Einheiten mit Vorschlag für USA (ft/kt), Fortschritt gespeichert');
 await A.p.click('[data-ein="next"]'); ok((await vis()) === 'startplaetze', 'Schritt 3: Startplatz');
@@ -32,7 +32,9 @@ await A.p.click('[data-ein="next"]'); ok((await vis()) === 'grenzen', 'Schritt 5
 const th0 = (await S(A.p)).th; const vals = await A.p.evaluate(() => [...document.querySelectorAll('[data-th]')].map(i => i.closest('label').textContent + '=' + i.value).join(' | '));
 await A.p.fill('[data-th="wNo"]', '10'); await A.p.click('[data-ein="next"]'); await A.p.waitForTimeout(300); s = await S(A.p);
 ok(/Wind grün bis \(kt\)=7\.6/.test(vals) && Math.abs(s.th.wNo - 18.5) < 0.05 && Object.keys(th0 || {}).every(k => k === 'wNo' || s.th[k] === th0[k]), 'Grenzen in kt angezeigt (14 km/h = 7.6 kt); nur das geänderte Feld gespeichert (10 kt = 18.5 km/h), Rest unverändert');
-ok((await vis()) === 'ein-done' && s.setup.done > 0, 'Schritt 6: fertig, als erledigt gespeichert');
+ok((await vis()) === 'stdfahrt' && /6\/7 · Deine Standardfahrt/.test(await A.p.textContent('#ein-bar')), 'Schritt 6: Deine Standardfahrt (überspringbar)');
+await A.p.click('[data-ein="skip"]'); await A.p.waitForTimeout(300); s = await S(A.p);
+ok((await vis()) === 'ein-done' && s.setup.done > 0, 'Schritt 7: fertig, als erledigt gespeichert');
 await A.p.goto(H + '/'); await A.p.waitForTimeout(6000); ok(!(await A.p.$('#ein-ask')) && !(await A.p.$('#ein-hint')), 'nach der Einrichtung kein Angebot mehr');
 /* 3 wiederholbar */
 await A.p.goto(H + '/profil.html'); await A.p.waitForTimeout(1200); await A.p.click('[data-ein="start"]'); ok((await vis()) === 'pf-main,p-reg', 'unter «Mein Profil» jederzeit wiederholbar');

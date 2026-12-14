@@ -28,7 +28,7 @@ function clean(pts,ref){
     out.push(p)}
   /* Start = letzter Punkt vor der ersten Bewegung > 1 km, Landung = ab hier stillstehend */
   const o=ref||out[0];if(!o)return[];let i0=out.findIndex(p=>B.distG(o.lat,o.lon,p.lat,p.lon)>1);if(i0<0)return[];i0=Math.max(0,i0-1);
-  let r=out.slice(i0),k=r.length-1;const e=r[k];while(k>1&&B.distG(r[k].lat,r[k].lon,e.lat,e.lon)<1)k--;return r.slice(0,k+2)}
+  let r=out.slice(i0),k=r.length-1;const e=r[k];while(k>1&&B.distG(r[k].lat,r[k].lon,e.lat,e.lon)<1)k--;const res=r.slice(0,k+2);res.all=out;return res}/* .all: ganze bereinigte Spur mit Start- und Landephase (für die Standardfahrt) */
 function parseGPX(txt,name){const pts=[];const re=/<(?:trkpt|rtept|wpt)\b[^>]*?lat="([-\d.]+)"[^>]*?lon="([-\d.]+)"[^>]*>([\s\S]*?)<\/(?:trkpt|rtept|wpt)>/g;let m;
   while((m=re.exec(txt))){const e=/<ele>([-\d.]+)<\/ele>/.exec(m[3]),t=/<time>([^<]+)<\/time>/.exec(m[3]);if(!t)continue;pts.push({lat:+m[1],lon:+m[2],alt:e?+e[1]:null,t:Date.parse(t[1])})}
   /* Variante mit lon vor lat */
@@ -46,7 +46,7 @@ function parseIGC(txt,name){const d=/HFDTE(?:DATE:)?(\d\d)(\d\d)(\d\d)/.exec(txt
   const p=clean(pts);if(p.length<3)return null;return mkTrack(name.replace(/\.igc$/i,''),p)}
 function parseTrack(txt,name){return/\.igc$/i.test(name)||/^A\w{3}/.test(txt)?parseIGC(txt,name):/\.kml$/i.test(name)||/<kml[\s>]/i.test(txt)?parseKML(txt,name):parseGPX(txt,name)}
 function mkTrack(id,p){const a=p[0],e=p[p.length-1],al=p.filter(q=>q.alt!=null).map(q=>q.alt);
-  return{id,pts:p,t0:a.t,t1:e.t,dist:B.distG(a.lat,a.lon,e.lat,e.lon),maxAlt:al.length?Math.max(...al):null,avgAlt:al.length?al.reduce((s,x)=>s+x,0)/al.length:null}}
+  return{id,pts:p,all:p.all||null,t0:a.t,t1:e.t,dist:B.distG(a.lat,a.lon,e.lat,e.lon),maxAlt:al.length?Math.max(...al):null,avgAlt:al.length?al.reduce((s,x)=>s+x,0)/al.length:null}}
 async function loadGBR(){const j=await (await fetch('gbr2026.json')).json();
   return{name:j.event+' ab '+j.site.n,tracks:j.teams.map(t=>mkTrack(t.id,t.p.map(q=>({t:t.t0+q[0]*60000,lat:q[1],lon:q[2],alt:q[3]})))),note:j.quelle}}
 const at=(tr,t)=>{const p=tr.pts;if(t<=p[0].t)return p[0];for(let i=1;i<p.length;i++)if(p[i].t>=t){const a=p[i-1],b=p[i],f=(t-a.t)/Math.max(1,b.t-a.t);return{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f,t}}return p[p.length-1]};
@@ -122,6 +122,8 @@ async function run(){if(N.busy)return;N.busy=true;N.err='';N.res=null;N.sel=null
   try{let set;if(N.src==='gbr')set=await loadGBR();else{if(!N.gpx||!N.gpx.length)throw new Error('Bitte zuerst GPX-Dateien wählen');set={name:'Eigene Spuren',tracks:N.gpx}}
     const tracks=set.tracks.filter(t=>t.pts.length>=3);if(!tracks.length)throw new Error('Keine brauchbare Spur');
     const gas=tracks.some(t=>t.t1-t.t0>12*36e5);
+    /* Standardfahrt lernen (stdfahrt.js): nur eigene Heissluft-Spuren, 30–120 min; gespeichert werden nur Kennwerte, nie die Spur oder der Ort */
+    N.std=null;if(N.src!=='gbr'&&!gas&&window.BWSTD)try{N.std=window.BWSTD.learn(tracks.map(t=>({pts:t.all||t.pts})),(a,b)=>B.elev(a,b))}catch(e){N.std=null}
     if(W.newAct)W.newAct('nach');N.msg='Lade damalige Prognose ('+MODELS.find(m=>m[0]===N.model)[1]+') …';render();
     const F=await histField(tracks,N.model,gas);
     const out=[];let all=[];
@@ -159,12 +161,14 @@ function showMap(){const R=N.res;if(!R||!W.mapN)return;const r=R.out[N.sel];if(!
   if(r.opt&&r.opt.ok&&r.opt.path)lines.push({pts:r.opt.path,color:'#18864b',width:2.4,dash:[2,4],label:'Optimum Rechnung '+Math.round(r.opt.dist)+' km'});
   const others=R.out.filter((x,i)=>i!==N.sel).map(x=>({pts:x.tr.pts,color:'rgba(90,110,130,.45)',width:1.2}));
   W.mapN.setOverlay({lines:others.concat(lines),marks:[{lat:s.lat,lon:s.lon,label:'Start '+fDH(tr.t0),color:'#18864b'},{lat:e.lat,lon:e.lon,label:'Landung '+fDH(tr.t1),color:'#c0392b',kind:'land'}]},window.boundsOf(tr.pts.concat(r.rp.path),0.5,0.3),'n'+tr.id+N.model)}
+if(window.BWSTD)window.BWSTD.onChange(()=>{try{render()}catch(e){}});
 function render(){const el=$('#n-main');if(!el)return;
   let h='<div class="card"><h2><span class="stn">1</span>Fahrten wählen</h2><div class="grid2"><label>Spuren<select data-n="src"><option value="gbr"'+(N.src==='gbr'?' selected':'')+'>Gordon Bennett 2026 ab Gladbeck (23 Teams)</option><option value="gpx"'+(N.src==='gpx'?' selected':'')+'>Eigene GPX-Dateien</option></select></label>'+
     '<label>Modell der damaligen Prognose<select data-n="model">'+MODELS.map(m=>'<option value="'+m[0]+'"'+(N.model===m[0]?' selected':'')+'>'+esc(m[1])+'</option>').join('')+'</select></label></div>'+
     (N.src==='gpx'?'<div class="row" style="margin-top:8px"><input type="file" id="n-file" accept=".gpx,.kml,.igc,application/gpx+xml,application/vnd.google-earth.kml+xml" multiple> <span class="note">'+(N.gpx?N.gpx.length+' Spur(en) gelesen: '+N.gpx.map(t=>esc(t.id)+' '+Math.round(t.dist)+' km').join(', '):'GPX, KML, IGC oder die Aufzeichnung des Cockpits (GPX) – Heissluft oder Gas, mit Zeit und Höhe je Punkt')+'</span></div><p class="note">Dein Track hilft dem Strasi-Modell: gespeichert werden nur anonyme Vergleichswerte (echter gegen vorhergesagten Wind je Höhe), nicht die Spur. Höchstens 5 Dateien zu je 5 MB.</p>':'')+
     '<div class="row" style="margin-top:10px"><button class="pri" data-nrun="1"'+(N.busy?' disabled':'')+'>Nachrechnen</button><span class="note">'+esc(N.msg||'')+'</span></div>'+(N.err?'<div class="box l2">'+esc(N.err)+'</div>':'')+
     '<div class="note">GPS-Störungen werden gefiltert.</div></div>';
+  if(N.std&&window.BWSTD){const L=N.std,SD=window.BWSTD,ig=L.res.filter(x=>!x.ok);h+='<div class="card" id="n-std"><h3>Meine Standardfahrt</h3><div class="note">'+(L.added?L.added+' Fahrt'+(L.added>1?'en':'')+' für die Standardfahrt gelernt (nur Kennwerte).':SET.stdLearnOff===true?'Lernen ist ausgeschaltet (Profil).':'Nicht gelernt.')+(ig.length?' Nicht gezählt: '+ig.map(x=>esc(x.why)).join(', ')+'.':'')+' <a href="profil.html#stdfahrt">Profil</a></div>'+(SET.stdMode==='learn'&&SD.sugOpen()?SD.suggestHtml():'')+'</div>'}
   const R=N.res;
   if(R){const T=R.tot,cor=SET.corr&&SET.corr.on;
     h+='<div class="card"><h2><span class="stn">2</span>Wie gut war die Prognose? · '+esc(R.set.name)+'</h2><div class="tw"><table><tr><th>Höhe</th><th>Abschnitte (30 min)</th><th>Wind real gegenüber Modell</th><th>Richtung real gegenüber Modell</th><th>typische Richtungsabweichung</th><th>Vektorfehler (RMS)</th></tr>'+
