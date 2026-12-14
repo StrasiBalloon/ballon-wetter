@@ -421,6 +421,9 @@ section[data-stage] .phead .psteps{display:none}section[data-stage=res] .phead{p
 nav button.wxl0,nav button.wxl0.on{background:#1b7f45;color:#fff;border-bottom-color:#0f5a30}nav button.wxl1,nav button.wxl1.on{background:#f2c200;color:#1b1b1b;border-bottom-color:#a07f00}nav button.wxl2,nav button.wxl2.on{background:#c62a1f;color:#fff;border-bottom-color:#8c1a12}
 nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:#1b1b1b}
 
+/* Rückmeldung (feedback.js) */
+.fbov{position:fixed;inset:0;z-index:9995;background:rgba(8,22,44,.55);display:flex;align-items:flex-start;justify-content:center;padding:6vh 10px 10px;overflow:auto}.fbov[hidden]{display:none}
+.fbcard{max-width:520px;width:100%;margin:0}.fbcard textarea{font:inherit;font-size:15px;min-height:130px}.fbcnt{text-align:right;margin-top:2px}.fbtrip{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13.5px}.fbtrip[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -510,7 +513,7 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
     <details class="card setx" id="set-sonde" hidden><summary><h2>Seilsonde</h2><span class="note">Messung am Seil gegen die Modelle (nur Admin)</span></summary><div id="sonde-main"></div></details>
     <details class="card setx" id="set-log" hidden><summary><h2>Log</h2><span class="note">Was wurde wann geändert (nur Admin)</span></summary><div id="log-main"></div></details></section>
 </main>
-<div class="note" id="learn-note" hidden style="margin:8px 12px"></div><footer class="bb"><img src="bm_logo.svg" alt="Balloon Manager"><div><b>Balloon Manager</b> · Wetter · Trajektorien · Flugplanung<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.<br>© <span id="cpy">2026</span> David Strasmann – alle Rechte vorbehalten.<br><a href="#" id="ds-open" style="font-size:11px;opacity:.75;color:inherit">datenstatus der wettermodelle</a></div></footer>
+<div class="note" id="learn-note" hidden style="margin:8px 12px"></div><footer class="bb"><img src="bm_logo.svg" alt="Balloon Manager"><div><b>Balloon Manager</b> · Wetter · Trajektorien · Flugplanung<br>Planungshilfe – die Entscheidung über jede Fahrt liegt beim verantwortlichen Piloten.<br>© <span id="cpy">2026</span> David Strasmann – alle Rechte vorbehalten.<br><a href="#" id="ds-open" style="font-size:11px;opacity:.75;color:inherit">datenstatus der wettermodelle</a><span data-fb-foot hidden> · <a href="#" data-fb="1" style="font-size:11px;color:inherit">Rückmeldung</a></span></div></footer>
 <script src="i18n.js"></script>
 <script src="net.js"></script><script src="scenes.js"></script><script src="tour.js"></script>
 <script src="oa.js"></script>
@@ -534,6 +537,6 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
 <script src="synop.js"></script>
 <script src="meteo.js"></script>
 <script src="wxmap.js"></script>
-<script src="ulog.js"></script><script src="fahrten.js"></script><script src="track.js"></script><script src="live.js"></script><script src="units.js"></script><script src="konto.js"></script><script src="mina.js"></script><script src="sync.js"></script>
+<script src="ulog.js"></script><script src="feedback.js"></script><script src="fahrten.js"></script><script src="track.js"></script><script src="live.js"></script><script src="units.js"></script><script src="konto.js"></script><script src="mina.js"></script><script src="sync.js"></script>
 </body>
 </html>

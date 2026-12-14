@@ -83,6 +83,25 @@ for (const t of TABS) {
   await ev(() => document.querySelector('[data-flback]').click()); await p.waitForTimeout(800);
   ok(await ev(S => !document.querySelector(S).hidden && document.querySelector(S).dataset.stage === 'res', S), t + ': «← zurück zur Rangliste» führt zum Ergebnis');
 }
+/* Rückmeldung: Menü, Häkchen «aktuelle Fahrt», Senden; Admin (David) sieht sie als Text, ein anderer Nutzer nicht */
+if (!ARG.includes('--nofb')) {
+  await tab('region'); await ev(() => document.querySelector('#acct-ic').click()); await p.waitForTimeout(300);
+  ok(await ev(() => !!document.querySelector('#acct-menu [data-fb]')), 'Konto-Menü: Eintrag «Rückmeldung»');
+  await ev(() => document.querySelector('#acct-menu [data-fb]').click()); await p.waitForTimeout(400);
+  const XSS = '<img src=x onerror="window.__xss=1">Rangliste ist super – Test ' + Date.now();
+  await p.fill('#fb-txt', XSS); await ev(() => { const c = document.querySelector('#fb-trip'); if (c && !c.closest('[hidden]')) c.checked = true });
+  await shot('rueckmeldung');
+  await ev(() => document.querySelector('#fb-send').click()); await p.waitForTimeout(1200);
+  ok(/Danke/.test(await ev(() => document.querySelector('#fb-msg').textContent)), 'Rückmeldung gesendet');
+  const p3 = await (await br.newContext({ serviceWorkers: 'block', locale: 'de-CH', colorScheme: DARK ? 'dark' : 'light', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage();
+  await p3.goto(H + '/__login?u=fremd&to=admin.html'); await p3.waitForTimeout(1500);
+  ok(!(await p3.content()).includes('Rangliste ist super'), 'anderer Nutzer sieht die Rückmeldung nicht');
+  await p3.goto(H + '/__login?u=david&to=admin.html'); await p3.waitForTimeout(2500);
+  const ad = await p3.evaluate(() => ({ txt: (document.querySelector('#fb') || {}).textContent || '', xss: window.__xss, img: !!document.querySelector('#fb img') }));
+  ok(/Rangliste ist super/.test(ad.txt) && /onerror/.test(ad.txt) && !ad.xss && !ad.img, 'Admin sieht die Rückmeldung als Text (kein HTML ausgeführt)');
+  ok(/alpen|weit|eco|gas|region/.test(ad.txt), 'Admin sieht Reiter/Schritt und die mitgesendete Fahrt');
+  if (SHOTS) { await p3.evaluate(() => { const c = document.querySelector('#fbcard'); if (c) c.scrollIntoView() }); await p3.waitForTimeout(300); await p3.screenshot({ path: '/tmp/umbau-admin-rueckmeldungen' + (DARK ? '-dunkel' : '-hell') + '.png' }) }
+}
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Ablauf-Tests fehlgeschlagen' : 'alle ' + n + ' Ablauf-Tests bestanden'); process.exit(bad ? 1 : 0);

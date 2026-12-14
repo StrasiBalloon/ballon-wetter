@@ -69,6 +69,8 @@ ok(/wxl[012]/.test(wxc), 'Reiter Wetter eingefärbt (' + wxc + ')');
 report('Reiter Wetter eingefärbt (Knopf)', await scan('#tabs'));
 for (const r of await p.$$eval('#wx-reg [data-wxr]', b => b.map(x => x.dataset.wxr))) { await p.evaluate(r => document.querySelector('#wx-reg [data-wxr="' + r + '"]').click(), r); await p.waitForTimeout(700); await p.evaluate(() => document.querySelectorAll('#t-wetter details').forEach(d => d.open = true)); report('Wetter Register ' + r, await scan('#t-wetter')) }
 if (SHOTS) await p.screenshot({ path: '/tmp/dunkel-wetter-fahrt.png' });
+/* Rückmeldung */
+await p.evaluate(() => window.BWFB && window.BWFB.open()); await p.waitForTimeout(400); report('Rückmeldung', await scan('#fbbox')); await p.evaluate(() => window.BWFB && window.BWFB.close());
 /* Konto-Menü */
 await p.evaluate(() => { const b = document.querySelector('#acct-ic'); if (b) b.click() }); await p.waitForTimeout(300); report('Konto-Menü', await scan('#acct')); await p.keyboard.press('Escape');
 /* weitere Seiten */
