@@ -1,10 +1,10 @@
-/* Standardfahrt lernen (stdfahrt.js) mit erfundenen Spuren: 45-min-Spur → plausible Kennwerte; 20 min, 150 min und Spur mit Lücke werden ignoriert;
+/* Standardfahrt lernen (stdfahrt.js) mit erfundenen Spuren: 45-min-Spur (20 min tief auf 40 m über Grund) → plausible Kennwerte; tiefe Phase endet fest bei 50 m über Grund; 20 min, 150 min und Spur mit Lücke werden ignoriert;
    Vorschlag erst ab 3 Fahrten; nie stilles Überschreiben; «behalten» lässt die Werte gleich; «übernehmen» setzt nur die abweichenden Werte; höchstens 20 Fahrten.
    Aufruf: node test/t_stdfahrt.js */
 global.window = global; const store = {}; global.localStorage = { getItem: k => store[k] || null, setItem: (k, v) => { store[k] = String(v) } };
 require('../stdfahrt.js'); const S = window.BWSTD; let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FAIL', t) } else console.log('ok  ', t) };
 const G = 500;/* Gelände flach 500 m */
-function track(o) { o = Object.assign({ low: 20, lowAgl: 120, top: 2700, climb: 4, hold: 8, sink: 5, dt: 5, gapAt: null, extra: 0 }, o); const P = []; let t = Date.UTC(2026, 11, 10, 8), z = G; const add = (zz) => { P.push({ t, lat: 46.9, lon: 7.5, alt: zz + Math.sin(P.length) * 3 }); t += o.dt * 1000 };
+function track(o) { o = Object.assign({ low: 20, lowAgl: 40, top: 2700, climb: 4, hold: 8, sink: 5, dt: 5, gapAt: null, extra: 0 }, o); const P = []; let t = Date.UTC(2026, 11, 10, 8), z = G; const add = (zz) => { P.push({ t, lat: 46.9, lon: 7.5, alt: zz + Math.sin(P.length) * 3 }); t += o.dt * 1000 };
   while (z < G + o.lowAgl) { z = Math.min(G + o.lowAgl, z + 1.5 * o.dt); add(z) }
   for (let s = 0; s < o.low * 60; s += o.dt) add(G + o.lowAgl);
   while (z < o.top) { z = Math.min(o.top, z + o.climb * o.dt); add(z) }
@@ -19,7 +19,10 @@ const a = S.estimate(track({}), gnd), D = a.d;
 console.log('   45-min-Spur:', JSON.stringify(a));
 ok(a.ok && D >= 40 && D <= 50, '45-min-Spur gültig (' + D + ' min)');
 ok(Math.abs(a.lowMin - 20) <= 2, 'tief fahren ≈ 20 min (' + a.lowMin + ')');
-ok(Math.abs(a.lowAgl - 120) <= 20, 'Höhe tief ≈ 120 m über Grund (' + a.lowAgl + ')');
+ok(Math.abs(a.lowAgl - 40) <= 10, 'Höhe tief ≈ 40 m über Grund (' + a.lowAgl + ')');
+/* feste Grenze 50 m über Grund (Auftrag David 14.12.2026): wer «tief» auf 120 m fährt, hat keine tiefe Phase mehr – sie endet beim Durchsteigen von 50 m */
+{ const b = S.estimate(track({ lowAgl: 120 }), gnd); ok(b.ok && b.lowMin <= 1 && b.lowAgl >= 30 && b.lowAgl <= 50, 'tief auf 120 m: tiefe Phase endet bei 50 m über Grund (' + b.lowMin + ' min, ' + b.lowAgl + ' m)') }
+{ const b = S.estimate(track({ lowAgl: 50 }), gnd); ok(b.ok && Math.abs(b.lowMin - 20) <= 2, 'tief genau auf 50 m: zählt noch zur tiefen Phase (' + b.lowMin + ' min)') }
 ok(Math.abs(a.top - 2700) <= 100, 'Reisehöhe ≈ 2700 m (' + a.top + ')');
 ok(Math.abs(a.holdMin - 8) <= 3, 'oben bleiben ≈ 8 min (' + a.holdMin + ')');
 ok(Math.abs(a.climb - 4) <= 0.6 && Math.abs(a.sink - 5) <= 0.6, 'Steigen ≈ 4, Sinken ≈ 5 m/s (' + a.climb + ' / ' + a.sink + ')');
@@ -28,7 +31,7 @@ const s150 = S.estimate(track({ low: 60, hold: 30, extra: 45 }), gnd); ok(!s150.
 const sg = S.estimate(track({ gapAt: 0.5 }), gnd); ok(!sg.ok && /Lücke/.test(sg.why), 'Spur mit Lücke ignoriert (' + sg.why + ')');
 const sj = track({}); sj[200].alt += 900; const sjr = S.estimate(sj, gnd); ok(!sjr.ok, 'unplausibler Höhensprung ignoriert (' + sjr.why + ')');
 /* Lernen: Vorschlag ab 3, nie still überschreiben */
-store.bw2set = JSON.stringify({ std: { lowMin: 22, lowAgl: 120, top: 2750, holdMin: 8, climb: 4.5, sink: 5.5 }, stdMode: 'learn' });
+store.bw2set = JSON.stringify({ std: { lowMin: 22, lowAgl: 40, top: 2750, holdMin: 8, climb: 4.5, sink: 5.5 }, stdMode: 'learn' });
 const before = JSON.parse(store.bw2set).std;
 const mk = top => ({ pts: track({ top }) });
 let r = S.learn([mk(2400), { pts: track({ low: 5, hold: 2, top: 1500 }) }], gnd); ok(r.added === 1, 'learn: nur die gültige Spur gezählt (' + r.added + ')');

@@ -14,6 +14,8 @@ const FLD=[['lowMin','Tief fahren','Wie lange fährst du am Anfang tief?','min']
   ['top','Reisehöhe','Auf welche Höhe (über Meer) steigst du dann?','alt'],['holdMin','oben bleiben','Wie lange bleibst du oben?','min'],
   ['climb','Steigen','Wie schnell steigst du typisch?','m/s'],['sink','Sinken','Wie schnell sinkst du typisch?','m/s']];
 const MINR=3,MAXR=20;
+/* Ende der tiefen Phase: fest 50 m über Grund (60 s lang darüber) */
+const LOW_END=50;
 /* ---------- Speicher ---------- */
 function S(){if(root.BW&&root.BW.SET)return root.BW.SET;try{return JSON.parse(localStorage.getItem('bw2set')||'{}')||{}}catch(e){return{}}}
 function save(s){if(root.BW&&root.BW.SET&&root.BW.saveSet){root.BW.saveSet();return}try{localStorage.setItem('bw2set',JSON.stringify(s))}catch(e){}}
@@ -22,8 +24,8 @@ const std=s=>Object.assign({},STD0,s.std||{});
 /* ---------- Schätzung aus einer Spur ----------
    Regeln: 1) Spur 30–120 min, keine Lücke über 120 s, Höhen −100…7000 m, kein Höhensprung über 15 m/s → sonst verworfen (mit Grund).
    2) Höhe über 30 s geglättet (Median); Gelände je Punkt (B.elev), ohne Gelände: tiefster Punkt von Start/Landung.
-   3) Start = erster, Landung = letzter Punkt mit mehr als 30 m über Grund. Tiefe Phase = ab Start bis zum Beginn des Steigens, nach dem die Höhe
-      erstmals 60 s lang über max(350 m über Grund, Hälfte der Reisehöhe über Grund) liegt; «Höhe tief» = Median über Grund darin.
+   3) Start = erster, Landung = letzter Punkt mit mehr als 30 m über Grund. Tiefe Phase = ab Start bis die geglättete Höhe erstmals 60 s lang
+      über 50 m über Grund liegt (feste Grenze, Auftrag David 14.12.2026; dort beginnt das Steigen); «Höhe tief» = Median über Grund darin.
    4) Reisehöhe = 90-%-Wert der Höhe (über Meer) im Flug; «oben bleiben» = Zeit innerhalb 150 m unter der Reisehöhe.
    5) Steigen/Sinken = Median der 60-s-Vertikalgeschwindigkeiten über +0,5 bzw. unter −0,5 m/s (Ausreisser über 8 m/s verworfen).
    Gerundet: Zeit 1 min, Höhe tief 10 m, Reisehöhe 50 m, Steigen/Sinken 0,1 m/s. */
@@ -38,10 +40,8 @@ function estimate(pts,ground){const P=(pts||[]).filter(p=>p&&isFinite(p.t)&&isFi
   const gf=typeof ground==='function'?ground:null,g0=Math.min(P[0].alt,P[P.length-1].alt),G=P.map(p=>{const e=gf?gf(p.lat,p.lon):null;return e!=null&&isFinite(e)?e:g0});
   const A=H.map((h,i)=>h-G[i]);let i0=A.findIndex(a=>a>30),i1=A.length-1;while(i1>0&&A[i1]<=30)i1--;
   if(i0<0||i1-i0<10)return{ok:false,why:'kein Flug erkennbar'};
-  const FH=H.slice(i0,i1+1),top=pct(FH,0.9),topAgl=top-med(G.slice(i0,i1+1)),thr=Math.max(350,topAgl/2);
+  const FH=H.slice(i0,i1+1),top=pct(FH,0.9),thr=LOW_END;
   let iL=i1;for(let i=i0;i<=i1;i++){if(A[i]>thr){let k=i;while(k<=i1&&A[k]>thr&&P[k].t-P[i].t<60000)k++;if(k>i1||P[k].t-P[i].t>=60000){iL=i;break}}}
-  /* Beginn des Steigens: von dort zurück, solange es über 30 s mit mehr als 0,5 m/s steigt */
-  for(;;){let k=iL;while(k>i0&&P[iL].t-P[k].t<30000)k--;if(k<=i0||P[iL].t-P[k].t<20000||(H[iL]-H[k])/((P[iL].t-P[k].t)/1000)<=0.5)break;iL=k}
   const lowMin=(P[iL].t-P[i0].t)/60000,lowA=med(A.slice(i0,Math.max(i0+1,iL)));
   let hold=0;for(let i=i0+1;i<=i1;i++)if(H[i]>=top-150)hold+=(P[i].t-P[i-1].t)/60000;
   const vs=[];for(let i=i0,k=i0;i<=i1;i++){while(k<i1&&P[k].t-P[i].t<60000)k++;const dt=(P[k].t-P[i].t)/1000;if(dt>=30)vs.push((H[k]-H[i])/dt)}

@@ -62,10 +62,10 @@ await p.reload(); await p.waitForTimeout(6000);
 for (let i = 0; i < 60 && !(await ev(() => document.querySelector('#t-region').dataset.stage === 'res')); i++) await p.waitForTimeout(500);
 ok(!(await ev(() => !!document.querySelector('#r-stdoffer'))), 'Angebot erscheint nur einmal');
 /* 3. Lernen beim Nachrechnen: drei erfundene 45-min-Spuren, Reisehöhe 2400 m; Modus «lernen» → Vorschlag direkt */
-await ev(() => { const s = JSON.parse(localStorage.getItem('bw2set') || '{}'); s.stdMode = 'learn'; s.std = { lowMin: 22, lowAgl: 120, top: 2750, holdMin: 8, climb: 4.5, sink: 5.5, shear: 25 }; delete s.stdRuns; delete s.stdKeep; localStorage.setItem('bw2set', JSON.stringify(s)) });
+await ev(() => { const s = JSON.parse(localStorage.getItem('bw2set') || '{}'); s.stdMode = 'learn'; s.std = { lowMin: 22, lowAgl: 40, top: 2750, holdMin: 8, climb: 4.5, sink: 5.5, shear: 25 }; delete s.stdRuns; delete s.stdKeep; localStorage.setItem('bw2set', JSON.stringify(s)) });
 await p.reload(); await p.waitForTimeout(5000);
 const gpx = (day) => { const P = []; let t = Date.UTC(2026, 10, day, 7), z = 600, lat = 46.95, lon = 7.47; const add = zz => { P.push('<trkpt lat="' + lat.toFixed(5) + '" lon="' + lon.toFixed(5) + '"><ele>' + zz.toFixed(1) + '</ele><time>' + new Date(t).toISOString() + '</time></trkpt>'); t += 5000; lon += 0.00012 };
-  const G = 560; z = G; while (z < G + 120) { z += 7.5; add(z) } for (let s = 0; s < 20 * 60; s += 5) add(G + 120); while (z < 2400) { z = Math.min(2400, z + 20); add(z) } for (let s = 0; s < 8 * 60; s += 5) add(2400); while (z > G) { z = Math.max(G, z - 25); add(z) } for (let s = 0; s < 30; s += 5) add(G);
+  const G = 560; z = G; while (z < G + 40) { z += 7.5; add(z) } for (let s = 0; s < 20 * 60; s += 5) add(G + 40); while (z < 2400) { z = Math.min(2400, z + 20); add(z) } for (let s = 0; s < 8 * 60; s += 5) add(2400); while (z > G) { z = Math.max(G, z - 25); add(z) } for (let s = 0; s < 30; s += 5) add(G);
   return '<?xml version="1.0"?><gpx version="1.1" creator="test"><trk><name>T' + day + '</name><trkseg>' + P.join('') + '</trkseg></trk></gpx>' };
 await tab('nach');
 await ev(() => { const s = document.querySelector('select[data-n=src]'); s.value = 'gpx'; s.dispatchEvent(new Event('change', { bubbles: true })) }); await p.waitForTimeout(400);
