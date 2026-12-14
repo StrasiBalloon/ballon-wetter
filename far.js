@@ -927,16 +927,20 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
       h+='<div class="box l'+c+' liftline"><b>Tragkraft für diese Fahrt</b> ('+esc(R.b.id)+', '+(1+R.pax.length)+' Pers., '+esc(R.parts.join(', ')||'keine Flaschen')+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m (höchster Punkt) · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg'+(R.mtowOk?'':' <b>(über MTOW!)</b>')+' · <a href="#lift">Tragkraft</a></div>'}}
   /* Geführter Ablauf (flow.js): Wetterteile (x) stehen im Reiter «Wetter» (#wxd-…), im Fahrreiter bleiben Go/No-Go, Sicherheit, Luftraum, Gas/Ballast, Knöpfe */
   const WX=window.BWFL&&window.BWFL.wxEl?window.BWFL.wxEl(sel):null;let x='';
+  /* Gas: Zeitleiste «Was erwartet mich auf der Fahrt?» (gaswx.js) zuoberst im Register «Unterwegs» – aus wx, kein Abruf */
+  if(r.kind==='gas'&&wx&&window.BWGW)try{x+=window.BWGW.html(r,wx,{th:SET.th,cov:(SET.cloud&&SET.cloud.cov)||60,place:placeTxt})}catch(e){}
   const ts=tripSum(r,wx,sel);x+=ts;
   {const g=ts.match(/<tr><th>(?:Gas \(Propan\)|Ballast)<\/th>[\s\S]*?<\/td><\/tr>/);if(g&&WX)h+='<div class="box l'+(/Reserve unterschritten/.test(g[0])?2:0)+' tripgas"><div class="tw"><table class="kv">'+g[0]+'</table></div></div>'}
   let tabAir='';
   if(r.kind!=='gas')try{h+=airGapHtml(r)}catch(e){}
   if(wx)try{h+=safetyHtml(r,wx)}catch(e){}
   if(err)h+='<div class="box l1">Daten fehlen: Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
-  try{const F=r.F||fieldFor(sel);if(F){const y=routeExtra(r,F,{idx:r.idx||FG.gas.idx||chIdx(),noAlt:r.noAlt||!!window.BWED,ceil:r.ceil}).split('<!--TAB-->');x+=y[0];tabAir=y[1]||''}}catch(e){x+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}
+  try{const F=r.F||fieldFor(sel);if(F){const y=routeExtra(r,F,{idx:r.idx||FG.gas.idx||chIdx(),noAlt:r.noAlt||!!window.BWED,ceil:r.ceil}).split('<!--TAB-->');
+    /* routeExtra umschliesst beide Teile mit <div class="routex">: beim Aufteilen jeden Teil für sich schliessen, sonst landet die Karte «Höhenwind» in «Unterwegs» (verborgen) */
+    if(y.length>1&&/^<div class="routex">/.test(y[0])){x+=y[0]+'</div>';tabAir='<div class="routex">'+y[1]}else{x+=y[0];tabAir=y[1]||''}}}catch(e){x+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}
   if(wx)try{x+='<h3>Wetter unterwegs</h3><div class="chartx">'+wxSvg(r,wx)+'</div>'}catch(e){}
   try{const F=r.F||fieldFor(sel);if(F)x+=planHtml(r,F)}catch(e){}
-  let xh=(r.kind!=='gas'?'<div class="lyhost" data-lysel="'+sel+'"></div>':'')+tabAir;
+  let xh='<div class="lyhost" data-lysel="'+sel+'"></div>'+tabAir;
   if(wx){x+='<details class="more" data-open="rdWx"'+(ST.open.rdWx?' open':'')+'><summary>Wetter unterwegs – alle Werte (Tabelle)</summary><div class="tw"><table><tr><th>Zeit</th><th>Position</th><th>Höhe</th><th>Wind auf Fahrhöhe</th><th>Temp. auf Fahrhöhe</th><th>Wolken auf Fahrhöhe</th><th>Wolkenschichten</th><th>Inversionen</th><th>Nullgrad</th><th>Gewitter / Regen</th><th>Boden</th></tr>'+
     wx.map(w=>{if(!w)return'';const p=w.p,lay=[];let cur=null;w.lev.forEach(l=>{const cc=l.cc!=null?l.cc:0;if(cc>=40){if(cur&&l.z-cur.hi<900){cur.hi=l.z;cur.cc=Math.max(cur.cc,cc)}else{cur={lo:l.z,hi:l.z,cc};lay.push(cur)}}});
       const inC=w.lb&&((w.lb.cc||0)>=50||(w.lb.rh||0)>=97),st=w.cape>=800||(w.cape>=300&&w.pr>=0.5)?2:w.cape>=300||w.pr>=0.3?1:0;
@@ -959,20 +963,31 @@ function renderGasDetail(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   if(wx&&r._rob&&typeof setTimeout==='function')setTimeout(()=>{try{if(DET[sel]===r&&$('#rob-'+sel.slice(1)))robust(sel)}catch(e){}},30);
   if(window.BWED)setTimeout(()=>{try{window.BWED.mount(sel)}catch(e){}},0);
   if(wx&&window.BWL)setTimeout(()=>window.BWL.render(r,sel),0);
-  if(r.kind!=='gas')try{layRoute(r,wx,sel,WX||el)}catch(e){}
+  try{layRoute(r,wx,sel,WX||el)}catch(e){}
 }
-/* Schichten-Baustein (layers.js) im Fahrtdetail – nur Heissluft, nicht Gas. Daten: der Höhenwind entlang der Fahrt, den dieses Detail ohnehin geladen hat (wx); Gelände: B.elev wie die Rechnung */
+/* Schichten-Baustein (layers.js) im Fahrtdetail. Daten: der Höhenwind entlang der Fahrt, den dieses Detail ohnehin geladen hat (wx); Gelände: B.elev wie die Rechnung.
+   Heissluft: am höchsten Punkt der Fahrt. Gas (mehrtägig): Zeitpunkt mit einem Schieber über die Fahrtzeit wählbar (Rechenpunkte des Wetters, alle 3 h),
+   Höhenbereich bis zur obersten geladenen Druckfläche (500 hPa) – reine Darstellung, die Gas-Rechnung bleibt unverändert. */
+const LAYI={};
 function layRoute(r,wx,sel,el){const h=el&&el.querySelector('.lyhost');if(!h||!window.BWLAY||!r.path||!r.path.length)return;
-  BWLAY.mount(h,'lay'+sel.replace(/\W/g,''),()=>{
-    const pts=(wx||[]).filter(w=>w&&w.lev&&w.lev.length);if(!pts.length)return{miss:'Daten fehlen: kein Höhenwind entlang der Fahrt geladen.'};
-    const cr=r.path.reduce((b,p)=>p.ft>b.ft?p:b,r.path[0]),w=pts.reduce((b,x)=>Math.abs(x.p.t-cr.t)<Math.abs(b.p.t-cr.t)?x:b,pts[0]),g0=B.elev(cr.lat,cr.lon,false),el0=g0!=null?g0:(w.elev!=null?w.elev:null);
+  const gas=r.kind==='gas',pts=(wx||[]).filter(w=>w&&w.lev&&w.lev.length),id='lay'+sel.replace(/\W/g,'');
+  if(gas&&pts.length>1){const k=r.key||r.t0;if(!LAYI[sel]||LAYI[sel].k!==k)LAYI[sel]={k,i:0};let tb=h.previousElementSibling;
+    if(!tb||!tb.classList.contains('gaslayt')){tb=document.createElement('div');tb.className='gaslayt';h.parentNode.insertBefore(tb,h)}
+    const lab=i=>fDH(pts[i].p.t)+' · '+esc(placeTxt(pts[i].p.lat,pts[i].p.lon)),i0=Math.min(LAYI[sel].i,pts.length-1);
+    tb.innerHTML='<label class="gaslayr">'+esc(window.BWT?window.BWT('Zeitpunkt der Fahrt'):'Zeitpunkt der Fahrt')+' <input type="range" min="0" max="'+(pts.length-1)+'" step="1" value="'+i0+'" data-gaslay="'+sel+'" aria-label="Zeitpunkt"></label> <b class="gaslayl">'+lab(i0)+'</b>';
+    const inp=tb.querySelector('input');inp.addEventListener('input',()=>{LAYI[sel].i=+inp.value;tb.querySelector('.gaslayl').innerHTML=lab(+inp.value);h._lyT=0;BWLAY.mount(h,id,h._lyget,{minMs:0})})}
+  BWLAY.mount(h,id,()=>{
+    if(!pts.length)return{miss:'Daten fehlen: kein Höhenwind entlang der Fahrt geladen.'};
+    let cr,w;if(gas&&LAYI[sel]){w=pts[Math.min(LAYI[sel].i,pts.length-1)];cr=r.path.reduce((b,p)=>Math.abs(p.t-w.p.t)<Math.abs(b.t-w.p.t)?p:b,r.path[0])}
+    else{cr=r.path.reduce((b,p)=>p.ft>b.ft?p:b,r.path[0]);w=pts.reduce((b,x)=>Math.abs(x.p.t-cr.t)<Math.abs(b.p.t-cr.t)?x:b,pts[0])}
+    const g0=B.elev(cr.lat,cr.lon,false),el0=g0!=null?g0:(w.elev!=null?w.elev:null);
     if(el0==null)return{miss:'Daten fehlen: Gelände unbekannt.'};
     const L=[];if(w.w!=null&&w.wd10!=null)L.push({z:el0+10,ws:w.w,wd:w.wd10});for(const l of w.lev)if(l.ws!=null&&l.wd!=null&&l.z>el0+10)L.push({z:l.z,ws:l.ws,wd:l.wd});
     if(L.length<2)return{miss:'Daten fehlen: Höhenwind unvollständig.'};
-    const uv=L.map(l=>{const ms=l.ws/3.6,a=l.wd*Math.PI/180;return{z:l.z,u:-ms*Math.sin(a),v:-ms*Math.cos(a)}}),pz=cr.ft*FT,zMin=Math.ceil(uv[0].z/50)*50,top=uv[uv.length-1].z,zMax=Math.floor(Math.min(top,Math.max(pz+1500,zMin+2500))/50)*50;
+    const uv=L.map(l=>{const ms=l.ws/3.6,a=l.wd*Math.PI/180;return{z:l.z,u:-ms*Math.sin(a),v:-ms*Math.cos(a)}}),pz=cr.ft*FT,zMin=Math.ceil(uv[0].z/50)*50,top=uv[uv.length-1].z,zMax=Math.floor(Math.min(top,gas?Math.max(pz+2000,zMin+4000):Math.max(pz+1500,zMin+2500))/50)*50;
     if(!(zMax>zMin+250))return{miss:'Daten fehlen: zu wenige Höhenstufen.'};
     const wind=BWLAY.fromLevels(uv);
-    return{id:'lay'+sel.replace(/\W/g,''),lat:cr.lat,lon:cr.lon,elev:el0,t0:cr.t,dur:60,wind,model:{n:window.BWT?window.BWT('Wetter entlang der Fahrt (Bestes Modell)'):'Wetter entlang der Fahrt (Bestes Modell)'},zMin,zMax,z:clamp(pz,zMin,zMax),plan:{z:pz,label:'Fahrthöhe'},th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},fHM}});
+    return{id,lat:cr.lat,lon:cr.lon,elev:el0,t0:gas?w.p.t:cr.t,dur:gas?180:60,wind,model:{n:window.BWT?window.BWT('Wetter entlang der Fahrt (Bestes Modell)'):'Wetter entlang der Fahrt (Bestes Modell)'},zMin,zMax,z:clamp(pz,zMin,zMax),plan:{z:pz,label:'Fahrthöhe'},th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},fHM}},gas?{open:true}:undefined);
 }
 /* ausgewählte Fahrt in Tabellen und Übersicht markieren */
 function markSel(){/* Kopfkarte folgt der Auswahl in der Liste */
