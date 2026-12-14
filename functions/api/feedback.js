@@ -1,4 +1,4 @@
-import { J, DB, session, body, rnd, notify } from '../../lib/auth.js';
+import { J, DB, session, body, rnd } from '../../lib/auth.js';
 /* Rückmeldung an David (Wunsch 14.12.2026): kurzer Text (höchstens 2000 Zeichen) eines angemeldeten Nutzers. Automatisch dabei nur grobe Angaben
    zur Ansicht (Reiter, Schritt, App-Version, Gerätetyp, Sprache) – keine Wetterdaten, keine Orte; die aktuelle Fahrt nur mit ausdrücklichem Häkchen.
    Gespeichert als fb:<Zeit>:<Zufall> (365 Tage), Eigentümer in den Metadaten (Kontolöschung). Höchstens 10 je Konto und Tag.
@@ -22,6 +22,6 @@ export async function onRequestPost({ request, env }) {
   await kv.put('fb:' + id, JSON.stringify(rec), { expirationTtl: 365 * 86400, metadata: { e: s.email } });
   /* Zähler für die Statistik (ohne Inhalt, ohne Person) */
   try { const ck = 'stat:fb:' + day; await kv.put(ck, String((+(await kv.get(ck)) || 0) + 1), { expirationTtl: 400 * 86400 }) } catch (e) {}
-  try { await notify(env, 'Neue Rückmeldung', ['Eine neue Rückmeldung ist eingegangen.', 'Lesen in der Verwaltung unter «Rückmeldungen».']) } catch (e) {}
+  /* keine Hinweis-Mail: David liest Rückmeldungen nur in der Verwaltung (Entscheid 14.12.2026) */
   return J({ ok: true, id, left: FB_DAY - cnt - 1 });
 }

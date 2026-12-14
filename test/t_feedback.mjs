@@ -1,6 +1,6 @@
 /* Rückmeldung an David (functions/api/feedback.js, functions/api/admin/feedback.js, admin.html, feedback.js):
    senden, Admin sieht, Fremder nicht, Drosselung 10/Tag, Länge, nur erlaubte Angaben, Fahrt nur mit Häkchen, Text bleibt Text (XSS),
-   Hinweis-Mail ohne Inhalt und Versandfehler verhindern das Speichern nicht, Kontolöschung löscht eigene Rückmeldungen. Aufruf: node test/t_feedback.mjs */
+   keine Hinweis-Mail (nur Liste in der Verwaltung), Kontolöschung löscht eigene Rückmeldungen. Aufruf: node test/t_feedback.mjs */
 const R = new URL('..', import.meta.url).pathname;
 const reg = await import(R + 'functions/api/auth/register.js'), fb = await import(R + 'functions/api/feedback.js'), adm = await import(R + 'functions/api/admin/feedback.js'), A = await import(R + 'lib/auth.js');
 const store = new Map(), meta = new Map(), puts = [];
@@ -28,7 +28,7 @@ ok(rec.text === XSS, 'Text unverändert als Text gespeichert (keine Umwandlung)'
 ok(JSON.stringify(Object.keys(rec.ctx).sort()) === JSON.stringify(['dev', 'lang', 'step', 'tab', 'ver']) && !/46\.9|Rüegsau|wind/.test(JSON.stringify(rec.ctx) + JSON.stringify(rec.trip)), 'nur Reiter, Schritt, Version, Gerätetyp, Sprache – keine Orte, keine Wetterdaten');
 ok(rec.trip === null, 'Fahrt ohne Häkchen nicht gespeichert');
 ok(meta.get(key) && meta.get(key).e === 'anna@example.org', 'Eigentümer in den Metadaten (für die Kontolöschung)');
-ok(mails.length === 1 && !mails[0].subject.includes('Rangliste') && !mails[0].text.includes('Rangliste') && !/onerror/.test(mails[0].subject + mails[0].text), 'Hinweis-Mail an den Admin ohne Inhalt');
+ok(mails.length === 0, 'keine Hinweis-Mail – Rückmeldungen nur in der Verwaltung');
 r = await send(cA, { text: 'Mit Fahrt bitte', withTrip: true, trip: { label: 'Hasle, Di. 09:00', kind: 'alpen', lv: 1, path: [[46.9, 7.6]], wx: 3 } }); j = await r.json();
 { const t = JSON.parse(store.get('fb:' + j.id)).trip; ok(t && t.label === 'Hasle, Di. 09:00' && t.lv === 1 && !('path' in t) && !('wx' in t), 'mit Häkchen: nur Bezeichnung, Art und Ampel der Fahrt') }
 // Länge
