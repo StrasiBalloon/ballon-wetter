@@ -230,7 +230,7 @@ class VMap{
       s='<b>'+es(h.l.label||'Trajektorie')+'</b>'+(q.t!=null?'<br>'+hm(q.t):'')+(q.min!=null?'<br>nach '+Math.round(q.min)+' min'+(h.l.t0?' · '+hm(h.l.t0+q.min*60000):''):'')+
         (q.alt!=null?'<br>Höhe '+Math.round(q.alt)+' m MSL'+(q.g!=null?' · '+Math.max(0,Math.round(q.alt-q.g))+' m über Grund':''):'')+
         (dt>0?'<br>Fahrt '+f(B.dist(a.lat,a.lon,b.lat,b.lon)/dt*3600)+' km/h nach '+B.rose(B.bearing(a.lat,a.lon,b.lat,b.lon)):'')+
-        '<br>'+f(len,1)+' km ab Start · '+f(B.dist(p[0].lat,p[0].lon,q.lat,q.lon),1)+' km Luftlinie'+(q.tw?'<br>Gipfelwind '+f(q.tw)+' km/h · Überhöhung verlangt '+f(q.rq)+' m':'')+(q.wn&&q.wn.length?'<br>Zone: '+es(q.wn.join(', ')):'')+
+        '<br>'+f(len,1)+' km ab Start · '+f(B.dist(p[0].lat,p[0].lon,q.lat,q.lon),1)+' km Luftlinie'+(h.l.info?'<br>'+h.l.info:'')+(q.tw?'<br>Gipfelwind '+f(q.tw)+' km/h · Überhöhung verlangt '+f(q.rq)+' m':'')+(q.wn&&q.wn.length?'<br>Zone: '+es(q.wn.join(', ')):'')+
         '<br><span class="vm-dim">'+q.lat.toFixed(4)+'°N '+q.lon.toFixed(4)+'°E'+(function(){const e=B.elev(q.lat,q.lon);return e!=null?' · Gelände ≈ '+Math.round(e)+' m':''})()+'</span>'}
     else{s='<b>'+es(h.mk.label||'')+'</b><br><span class="vm-dim">'+h.mk.lat.toFixed(4)+'°N '+h.mk.lon.toFixed(4)+'°E</span>'+(pinned?'<br><a href="https://www.openstreetmap.org/?mlat='+h.mk.lat.toFixed(5)+'&mlon='+h.mk.lon.toFixed(5)+'#map=14/'+h.mk.lat.toFixed(5)+'/'+h.mk.lon.toFixed(5)+'" target="_blank" rel="noopener">Ort auf OpenStreetMap ↗</a>':'')}
     return(pinned?'<button data-x="1" aria-label="Schliessen" class="vm-x">×</button>':'')+s;

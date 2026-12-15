@@ -26,5 +26,30 @@ function html(rows,o){o=o||{};const ref=rows.find(r=>r.sel)||null,lamp=lv=>'<spa
     const cl=r.cl==null?MISS:'<span'+(ref&&ref.cl!=null&&Math.abs(r.cl-ref.cl)>=30&&!r.sel?' class="mvdev"':'')+'>'+Math.round(r.cl)+' %</span>';
     return'<tr class="'+(r.sel?'mvsel':'')+(r.strasi?' mvstr':'')+'"><th>'+esc(T(r.n))+(r.sel?' <small class="mvtag">'+T('Fahrt')+'</small>':'')+(r.note?'<br><small class="note">'+esc(r.note)+'</small>':'')+'</th><td>'+lamp(r.lv)+'</td><td>'+(r.g===undefined?'–':wCell(r.g,r.sel?null:ref&&ref.g))+'</td><td>'+(r.w===undefined?'–':wCell(r.w,r.sel?null:ref&&ref.w))+'</td><td>'+(r.land===undefined?'–':ld)+'</td><td>'+(r.cl===undefined?'–':cl)+'</td><td class="note">'+(r.run?esc(r.run):'–')+'</td></tr>'}).join('')+
     '</table></div><div class="note mvleg">'+T('Markiert: Modell der gewählten Fahrt')+' · <span class="mvdev">'+T('hervorgehoben')+'</span> = '+T('Richtung über 30° oder Stärke über 10 km/h anders')+(o.gas?' · '+T('Gas: Wind am Start auf der ersten Fahrthöhe'):'')+'</div>'}
-window.BWMV={fromField,html,wind,cloud};
+/* ---------- Karte im Register «Modelle» (Wunsch David 15.12.2026): je Modell die Bahn in den Modellfarben der Region-Karte, Start, Landepunkt
+   mit Schild «GFS 12 km», Legende; die Bahn der gewählten Fahrt kräftig, die anderen dünner. Antippen einer Linie: Modell, Landeort, Distanz, Wind auf
+   Fahrthöhe (map.js, l.info). Daten: was der Modellvergleich schon rechnet (Region: renderTraj, sonst far.js robust) – kein Abruf. ---------- */
+const MC={icon_d2:'#18864b',icon_eu:'#235fb5',icon_seamless:'#18864b',ICON:'#18864b',ecmwf_ifs025:'#cf2e22',ECMWF:'#cf2e22',gfs_seamless:'#b97a00',GFS:'#b97a00',mb:'#7b3fb5',strasi:'#c2185b',Strasi:'#c2185b',plan:'#008bd2'};
+const colOf=(id,n)=>MC[id]||MC[String(n||'').split(/[\s(-]/)[0]]||(/^ICON/.test(n)?MC.ICON:'#5b6573');
+const short=n=>String(n||'').replace(/\s*\(.*$/,'');
+const DATA={},MAPS={};
+/* key: 'region' oder Fahrtdetail-Selektor; cfg {start:{lat,lon,n}, tracks:[{id,n,pts:[{lat,lon,t,alt}],sel,d,land,w}]} */
+function set(key,cfg){DATA[key]=cfg;mount(key)}
+function hostOf(key){return document.querySelector('.mvmap[data-mvmap="'+key+'"]')}
+function mount(key){const H=hostOf(key),c=DATA[key];if(!H||!c||!window.VMap)return;if(!H.getClientRects().length)return;
+  let m=MAPS[key];if(!m||m.host!==H||!H.querySelector('canvas')){H.innerHTML='';m=MAPS[key]=new window.VMap(H,{eu:true});m._mvKey=''}
+  const tr=c.tracks.filter(x=>x.pts&&x.pts.length>1),lines=tr.map(x=>({pts:x.pts,color:x.col||colOf(x.id,x.n),width:x.sel?4.6:2.2,dash:x.strasi?[8,4]:null,label:short(x.n)+(x.sel?' · '+T('Fahrt'):''),
+      info:(x.land?esc(T('Landeort'))+': '+esc(x.land)+'<br>':'')+(x.d!=null?esc(T('Distanz'))+' '+fD(x.d)+'<br>':'')+(x.w?esc(T('Wind auf Fahrthöhe'))+' '+(x.w.ms<0.5?T('still'):B.rose(x.w.from)+' '+fW(x.w.ms)):'')}));
+  /* gewählte Fahrt zuletzt (oben) zeichnen */
+  lines.sort((a,b)=>a.width-b.width);
+  const marks=[{lat:c.start.lat,lon:c.start.lon,label:T('Start')+(c.start.n?' '+c.start.n:''),color:'#1b2733'}].concat(tr.map(x=>{const e=x.pts[x.pts.length-1];return{lat:e.lat,lon:e.lon,label:short(x.n)+(x.d!=null?' '+fD(x.d):''),color:x.col||colOf(x.id,x.n)}}));
+  let a=90,b=-90,cc=180,d=-180;for(const x of tr)for(const q of x.pts){if(q.lat<a)a=q.lat;if(q.lat>b)b=q.lat;if(q.lon<cc)cc=q.lon;if(q.lon>d)d=q.lon}
+  if(a>b){a=b=c.start.lat;cc=d=c.start.lon}const pad=Math.max(0.02,(b-a)*0.15),padL=Math.max(0.03,(d-cc)*0.15),bb={minLat:a-pad,maxLat:b+pad,minLon:cc-padL,maxLon:d+padL};
+  const fk=key+'|'+(c.key||'');m.resize();m.setOverlay({lines,marks},bb,fk);m._mvKey=fk}
+function mountAll(){for(const k in DATA)try{mount(k)}catch(e){}}
+/* Rahmen: Karte, Legende, darunter die Tabelle als einklappbare Zusammenfassung (standardmässig zu) */
+function card(key,title,tracks,tableHtml){const leg=tracks.filter(x=>x.pts&&x.pts.length>1).map(x=>'<span class="mvlg'+(x.sel?' on':'')+'"><i style="background:'+(x.col||colOf(x.id,x.n))+'"></i>'+esc(short(T(x.n)))+(x.d!=null?' <span class="note">'+fD(x.d)+'</span>':'')+'</span>').join('');
+  return'<h3>'+esc(title)+'</h3><div class="mvmap" data-mvmap="'+esc(key)+'"></div><div class="mvlegs">'+leg+'</div><div class="note">'+esc(T('Kräftig: Modell der gewählten Fahrt. Linie antippen: Landeort, Distanz, Wind.'))+'</div>'+
+    '<details class="mvtab"><summary>'+esc(T('Zusammenfassung als Tabelle'))+'</summary>'+tableHtml+'</details>'}
+window.BWMV={fromField,html,wind,cloud,set,mount,mountAll,card,colOf,DATA};
 })();

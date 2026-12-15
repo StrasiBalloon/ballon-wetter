@@ -160,7 +160,7 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   if(WXR==='modelle'&&CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel&&window.BWF&&window.BWF.robust)try{window.BWF.robust(CFG[CUR.tab].sel)}catch(e){}
   if(WXR==='modelle'&&s==='region'&&sx.dataset.mvr!=='1'&&window.BW&&window.BW.renderTraj){sx.dataset.mvr='1';setTimeout(()=>{try{window.BW.renderTraj()}catch(e){}},0)}else if(WXR!=='modelle')sx.dataset.mvr=''}
 /* sichtbar gewordene Karten/Grafiken neu ausmessen; Grosswetterlage erst beim Öffnen des Registers (kein Abruf beim Start) */
-function wake(p){setTimeout(()=>{try{if(p==='karte'&&window.BWX)window.BWX.render();if(p==='lage'&&window.BWSYN){const Y=window.BWSYN;if(Y.S.F)Y.render();else Y.load().then(()=>Y.render()).catch(()=>{});if(Y.S.map&&Y.S.map.resize)Y.S.map.resize()}
+function wake(p){setTimeout(()=>{try{if(p==='modelle'&&window.BWMV&&window.BWMV.mountAll)window.BWMV.mountAll();if(p==='karte'&&window.BWX)window.BWX.render();if(p==='lage'&&window.BWSYN){const Y=window.BWSYN;if(Y.S.F)Y.render();else Y.load().then(()=>Y.render()).catch(()=>{});if(Y.S.map&&Y.S.map.resize)Y.S.map.resize()}
     window.dispatchEvent(new Event('resize'))}catch(e){}},40)}
 function openWx(){WXR=null;const c=CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel;if(c&&window.BWX&&window.BWX.show)try{window.BWX.show(c)}catch(e){}
   QUIET=1;try{if(location.hash!=='#wetter')location.hash='wetter'}catch(e){}const b=$('#tabs button[data-tab="wetter"]');if(b&&!b.classList.contains('on'))b.click();QUIET=0;renderWx();
