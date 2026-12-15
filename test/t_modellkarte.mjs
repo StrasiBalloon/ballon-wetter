@@ -16,8 +16,9 @@ await ctx.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}'
 const OLD = Date.now() - 275.4 * 3600e3;
 await ctx.route(/api\.open-meteo\.com|historical-forecast/, r => { const u = r.request().url(); if (/meta\.json/.test(u)) return r.fulfill({ json: { last_run_initialisation_time: Math.floor(Date.now() / 864e5) * 86400 } }); try { return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }) } catch (e) { return r.fulfill({ status: 404, body: '{}' }) } });
 /* Zwischenserver: Gelände (elevation) und Statusdateien liegen dort lange – x-bw-t alt; Wetter frisch */
-await ctx.route(/\/api\/get\?/, r => { const u = new URL(r.request().url()).searchParams.get('url') || ''; const old = /elevation|meta\.json/.test(u), h = { 'x-bw-t': String(old ? OLD : Date.now() - 5 * 60000) };
+await ctx.route(/\/api\/get\?/, r => { const u = new URL(r.request().url()).searchParams.get('url') || ''; const old = /elevation|meta\.json|daily=temperature_2m_max/.test(u), h = { 'x-bw-t': String(old ? OLD : Date.now() - 5 * 60000) };
   if (/elevation/.test(u)) return r.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ elevation: [500] }) });
+  if (/daily=temperature_2m_max/.test(u) && !/hourly=/.test(u)) return r.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify({ latitude: 47, longitude: 7.7, elevation: 500, daily: { time: ['2026-12-15'], temperature_2m_max: [3] } }) });
   if (/open-meteo/.test(u) && !/ensemble|geocoding/.test(u)) { try { return r.fulfill({ headers: h, contentType: 'application/json', body: JSON.stringify(om(u)) }) } catch (e) {} } return r.fulfill({ status: 404, body: '{}' }) });
 await ctx.route(/\/api\/ping/, r => r.fulfill({ json: { ok: true } }));
 await ctx.route(/tile\.|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|google|gstatic|aviationweather/, r => r.abort());
@@ -26,8 +27,8 @@ const ev = (f, a) => p.evaluate(f, a), wait = ms => p.waitForTimeout(ms), stage 
 await p.goto(H + '/__login?u=thomas'); await wait(4000);
 await ev(() => { const b = document.querySelector('#ein-ask [data-einx="later"]'); if (b) b.click() });
 /* 0. Alter der Wetterdaten: Gelände/Status mit altem x-bw-t zählen nicht */
-const age = await ev(async () => { BWNET.mark(); await fetch('/api/get?url=' + encodeURIComponent('https://api.open-meteo.com/v1/elevation?latitude=47&longitude=7.7')); const a = BWNET.wx().t; await fetch('/api/get?url=' + encodeURIComponent('https://api.open-meteo.com/v1/forecast?latitude=47&longitude=7.7&hourly=wind_speed_10m&forecast_days=2')); return { a, b: BWNET.wx().t, now: Date.now() } });
-ok(age.a === 0 && age.b > 0 && (age.now - age.b) < 3600e3, 'Alter der Daten: Gelände (x-bw-t vor 275 h) zählt nicht, Wetter ' + Math.round((age.now - age.b) / 60000) + ' min alt');
+const age = await ev(async () => { BWNET.mark(); await fetch('/api/get?url=' + encodeURIComponent('https://api.open-meteo.com/v1/elevation?latitude=47&longitude=7.7')); await fetch('/api/get?url=' + encodeURIComponent('https://api.open-meteo.com/v1/forecast?latitude=47&longitude=7.7&daily=temperature_2m_max&forecast_days=1')); const a = BWNET.wx().t; await fetch('/api/get?url=' + encodeURIComponent('https://api.open-meteo.com/v1/forecast?latitude=47&longitude=7.7&hourly=wind_speed_10m&forecast_days=2')); return { a, b: BWNET.wx().t, now: Date.now() } });
+ok(age.a === 0 && age.b > 0 && (age.now - age.b) < 3600e3, 'Alter der Daten: Gelände und Geländeabfrage über die Prognose-API (x-bw-t vor 275 h) zählen nicht, Wetter ' + Math.round((age.now - age.b) / 60000) + ' min alt');
 await p.goto(H + '/profil.html#startplaetze'); await wait(1200);
 await p.setInputFiles('#ps-imp', { name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('name;lat;lon;elev_m;gruppe;favorit;berg\nGrünenmatt Test;47.0090;7.7250;640;Tal;0;0\nTestwiese;46.9585;7.4650;560;Tal;0;0\n') }); await wait(1200);
 await p.goto(H + '/#region'); await wait(3000);

@@ -427,7 +427,7 @@ const mem=new Map(),TTL=40*60000;
    Notfall-Obergrenze (ohne Netz/Quelle): Prognose 6 h, Messwerte 60 min – darüber gilt die Antwort als fehlend («Daten fehlen»).
    Wiederverwendete Antworten melden ihr Alter an BWNET (ältester Abruf einer Rechnung zählt). ttl 0 = nicht speichern.
    Grosse Antworten (≥ 700 KB, Windfelder) liegen in IndexedDB «bwom» (localStorage fasst sie nicht), mit Konto-Kennung, Grössengrenze und Aufräumen. */
-const WXK=u=>{try{const h=new URL(u).hostname;if(/(^|\.)ballonfrieden\.ch$|^aviationweather\.gov$/.test(h))return'obs';if(/open-meteo\.com$/.test(h)&&!/elevation|historical|archive/.test(u))return'wx'}catch(e){}return''};
+const WXK=u=>{try{const h=new URL(u).hostname;if(/(^|\.)ballonfrieden\.ch$|^aviationweather\.gov$/.test(h))return'obs';if(/open-meteo\.com$/.test(h)&&!/elevation|historical|archive|meta\.json/.test(u)&&!(/[?&]daily=temperature_2m_max(&|$)/.test(u)&&!/[?&]hourly=/.test(u)))return'wx'}catch(e){}return''};
 const WXTTL={wx:45*60000,obs:5*60000},WXSOS={wx:6*3600000,obs:3600000};
 const wxNoteC=(m,why)=>{try{if(m&&m.t>0&&window.BWNET&&BWNET.note)BWNET.note(m.t,why||m.s||null)}catch(e){}};
 const acct=()=>{try{return localStorage.getItem('bwAcct')||''}catch(e){return''}};
