@@ -99,20 +99,20 @@ function foehnSvg(){const F=S.F;if(!F)return'';const n=F.t.length,Wd=Math.max(56
   if(S.ti!=null)s+='<line x1="'+X(S.ti)+'" x2="'+X(S.ti)+'" y1="'+T+'" y2="'+(Hh-Bm)+'" stroke="var(--acc)" stroke-width="2"/><circle cx="'+X(S.ti)+'" cy="'+Y(d[S.ti])+'" r="4.5" fill="var(--acc)"/>';
   for(let k=0;k<n;k+=3)s+='<rect data-syt="'+k+'" x="'+(X(k)-(Wd-L-R)/(n-1)*1.5)+'" y="'+T+'" width="'+((Wd-L-R)/(n-1)*3)+'" height="'+(Hh-T-Bm)+'" fill="transparent" style="cursor:pointer"><title>'+esc(W.fDH(F.t[k]))+': '+(d[k]>0?'+':'')+d[k].toFixed(1)+' hPa</title></rect>';
   return s+'</svg></div>'}
+/* Register «Karte & Lage» (Wunsch David 15.12.2026): Karte und Grosswetterlage verschmolzen. Hier nur noch die Lage-Zeile (Lagetyp, Druck, Hoch/Tief,
+   Höhenströmung) und das Föhndiagramm; die Isobaren und H/T zeichnet die Wetterkarte (wxmap.js, Ebene «Druck») – eine Karte, eine Zeitwahl.
+   Die Zeile folgt dem Zeitpunkt der Wetterkarte (wxmap.js ruft setTime). */
 function render(){const el=$('#a-syn');if(!el)return;const F=S.F;
-  if(!F){el.innerHTML='<div class="card"><h2>Grosswetterlage</h2>'+(S.err?'<div class="box l1">Druckfeld nicht geladen: '+esc(S.err)+' <button data-syload="1">nochmal</button></div>':'<div class="note">'+(S.busy?'Lade Bodendruck über Europa …':'Wird beim Öffnen geladen.')+'</div>')+'</div>';return}
-  const k=S.ti,L=lage(k),days=[];for(let i=0;i<F.t.length;i++){const D=B.zparts(F.t[i]);if(D.h===12)days.push(i)}
-  if(!$('#a-synmap')){el.innerHTML='<div class="card"><h2>Grosswetterlage <span id="a-synt" class="note"></span></h2><div id="a-synsum"></div><div id="a-synbtn" class="row" style="margin:6px 0"></div><div id="a-synmap" class="vmap synmap"></div><div class="note">Blau = hoher Druck, rot = tiefer Druck, Linien alle 4 hPa. Enge Linien = viel Wind.</div><h3>Föhn: Druckunterschied Süd − Nord</h3><div id="a-synf"></div><div class="note">Grün = ruhig, gelb = Föhn ab 4 hPa, rot = starker Föhn ab 8 hPa. Antippen = Zeitpunkt für die Karte.</div></div>';
-    try{S.map=new window.VMap($('#a-synmap'),{eu:true});S.fitKey='';}catch(e){S.map=null}}
-  if(S.map){const b=rideBox(),key=b?[b.minLat,b.maxLat,b.minLon,b.maxLon].map(x=>x.toFixed(2)).join(','):'eu';if(key!==S.fitKey){S.fitKey=key;try{S.map.fit(b||EU)}catch(e){}}}
-  $('#a-synt').textContent='· '+W.fDH(L.t);
-  $('#a-synsum').innerHTML='<div class="box l'+L.lv+'"><b>'+esc(L.name)+'</b> · Druck über den Alpen '+Math.round(L.pA)+' hPa'+(L.H?' · Hoch '+Math.round(L.H.p)+' hPa '+esc(area(L.H)):'')+(L.T?' · Tief '+Math.round(L.T.p)+' hPa '+esc(area(L.T)):'')+'<br>'+esc(L.why.join(' · '))+'</div>';
-  $('#a-synbtn').innerHTML=days.map(i=>'<button data-syt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(F.t[i]))+'</button>').join('')+'<span class="note">Uhrzeit:</span>'+[6,9,12,15,18].map(h=>{const base=k-B.zparts(F.t[k]).h;const i=clamp(base+h,0,F.t.length-1);return'<button data-syt="'+i+'"'+(i===k?' class="pri"':'')+'>'+h+' h</button>'}).join('');
+  if(!F){el.innerHTML='<div class="synline">'+(S.err?'<div class="box l1">Grosswetterlage nicht geladen: '+esc(S.err)+' <button data-syload="1">nochmal</button></div>':'<div class="note">'+(S.busy?'Lade Grosswetterlage (Bodendruck über Europa) …':'Grosswetterlage wird beim Öffnen geladen.')+'</div>')+'</div>';return}
+  try{const X=window.BWX,Fd=X&&X.F&&X.F();if(Fd)S.ti=idxAt(Fd.t[X.M.ti])}catch(e){}
+  const k=S.ti,L=lage(k);
+  if(!$('#a-synsum'))el.innerHTML='<div class="synline"><div id="a-synsum"></div><details class="synf"><summary>Föhn: Druckunterschied Süd − Nord</summary><div id="a-synf"></div><div class="note">Grün = ruhig, gelb = Föhn ab 4 hPa, rot = starker Föhn ab 8 hPa. Antippen wählt den Zeitpunkt.</div></details></div>';
+  $('#a-synsum').innerHTML='<div class="box l'+L.lv+' synsum"><b>Grosswetterlage</b> <span class="note">'+esc(W.fDH(L.t))+'</span> · <b>'+esc(L.name)+'</b> · Druck über den Alpen '+Math.round(L.pA)+' hPa'+(L.H?' · Hoch '+Math.round(L.H.p)+' hPa '+esc(area(L.H)):'')+(L.T?' · Tief '+Math.round(L.T.p)+' hPa '+esc(area(L.T)):'')+'<br>'+esc(L.why.join(' · '))+'</div>';
   $('#a-synf').innerHTML=foehnSvg();
-  if(S.map){try{S.map.resize();S.map.setOverlay(overlay(k),null,'syn')}catch(e){}}
 }
-function setTime(t){if(!S.F)return;S.ti=idxAt(t);render()}
-document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-syt],[data-syload]');if(!b)return;if(b.dataset.syload){load(true);return}S.ti=+b.dataset.syt;render();
+function setTime(t){if(!S.F)return;const k=idxAt(t);if(k===S.ti&&$('#a-synsum'))return;S.ti=k;render()}
+/* Föhndiagramm antippen: Zeitpunkt für Lage-Zeile und Wetterkarte */
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-syt],[data-syload]');if(!b)return;if(b.dataset.syload){load(true);return}S.ti=+b.dataset.syt;render();try{const X=window.BWX,Fd=X&&X.F&&X.F();if(Fd&&S.F){X.setT(clamp(Math.round((S.F.t[S.ti]-Fd.t[0])/36e5),0,Fd.t.length-1))}}catch(_){}
   if(window.BWA&&window.BWA.render&&window.BWA.A&&window.BWA.A.res)try{window.BWA.render()}catch(_){}});
 window.BWSYN={fine,area,S,G,load,render,rideBox,lage,overlay,contours,centers,pAt,setTime,foehnSvg,idxAt};
 })();

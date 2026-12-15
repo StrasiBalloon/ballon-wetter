@@ -55,7 +55,8 @@ const persist=()=>{try{localStorage.setItem(LSk,JSON.stringify({lay:M.lay,op:M.o
 
 /* ---------- Fahrten: gerechnet (Detail in einem Reiter) oder gespeichert (Meine Fahrten, eigene Live-Fahrten) ---------- */
 const SEL=[['#a-detail','Alpenüberquerung'],['#w-detail','Weitfahrt'],['#g-detail','Gasballon'],['#e-detail2','Eco Flight']];
-const routes=()=>{const o=[];const g=window.BWF&&window.BWF.DETget;if(g)for(const[s,n]of SEL){const r=g(s);if(r&&r.path&&r.path.length>1)o.push({s,n,r})}return o};
+/* dazu die Region-Fahrt (app.js regionRide), damit «Fahrt einblenden» und der Ausschnitt auch in Region wirken */
+const routes=()=>{const o=[];const g=window.BWF&&window.BWF.DETget;if(g)for(const[s,n]of SEL){const r=g(s);if(r&&r.path&&r.path.length>1)o.push({s,n,r})}try{const rr=W.regionRide&&W.regionRide();if(rr)o.unshift({s:'region',n:'Region',r:rr})}catch(e){}return o};
 const curRoute=()=>{if(!M.route)return null;if(M.rides[M.route])return M.rides[M.route].r;const R=routes();return(R.find(x=>x.s===M.route)||{}).r||null};
 const rAlt=q=>q.alt!=null?q.alt:(q.ft||0)*FT;
 function posAt(r,t){const p=r.path;if(t<p[0].t||t>p[p.length-1].t)return null;for(let i=1;i<p.length;i++)if(p[i].t>=t){const a=p[i-1],b=p[i],w=(t-a.t)/Math.max(1,b.t-a.t);return{lat:a.lat+(b.lat-a.lat)*w,lon:a.lon+(b.lon-a.lon)*w,alt:rAlt(a)+(rAlt(b)-rAlt(a))*w}}return null}
@@ -294,15 +295,22 @@ function routeOpts(){const s=$('#x-route');if(!s)return;const R=routes(),SV=M.sa
   s.value=M.route}
 function modelOpts(){const s=$('#x-model');if(!s)return;const L=modelsFor(gridOf());if(!L.some(m=>m[0]===M.model))M.model='auto';s.innerHTML=L.map(m=>'<option value="'+m[0]+'">'+esc(m[1])+'</option>').join('');s.value=M.model}
 function draw(){const Fd=F();if(!Fd){layWx();return}const k=M.ti,sl=$('#x-sl');if(sl&&+sl.value!==k)sl.value=k;const tt=$('#x-time');if(tt)tt.textContent=W.fDH(Fd.t[k]);
+  try{if(window.BWSYN&&window.BWSYN.S.F)window.BWSYN.setTime(Fd.t[k])}catch(e){}
   const lv=$('#x-lev');if(lv)lv.value=M.auto&&curRoute()?'auto':M.lev;const ln=$('#x-levn');if(ln)ln.textContent=M.auto&&curRoute()?'→ '+hLab(ftOf(M.lev)):'';
   const busy=Object.keys(Fd.pend||{});const up=$('#x-up');if(up)up.textContent=busy.some(x=>x[0]==='L')?'Lade Höhenwind '+(Fd.model==='mb'?'(meteoblue, '+MBN*MBN+' Punkte) ':'')+'…':busy.length?'Lade Zusatzebene …':M.lay.radar&&M.radar?(M.radar.err||'Radar gemessen '+W.fHM(M.radar.t)+' (RainViewer)'):(Fd.tEnd>=0&&k>Fd.tEnd?'Dieses Modell reicht nur bis '+W.fDH(Fd.t[Fd.tEnd])+' – danach keine Werte.':'');
   const pi=$('#x-info');if(pi)pi.innerHTML=info(k);const bd=$('#x-badge');if(bd)bd.textContent=modelLabel(Fd)+' · '+hLab(ftOf(M.lev));
   const gi=$('#x-grid');if(gi)gi.textContent='Raster: ca. '+Math.round(Fd.d*111)+' km · Isobaren alle '+Fd.step+' hPa'+(Fd.d<=0.5?' · feines Regionalmodell, zeigt auch Täler und Schauer grob':'')+'.';
   const db=$('#x-days');if(db){const ds=[];for(let i=0;i<Fd.t.length;i++)if(window.B.zparts(Fd.t[i]).h===12)ds.push(i);db.innerHTML=ds.map(i=>'<button data-xt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(Fd.t[i]))+'</button>').join('')}
   if(M.tip)tipShow(M.tip.lat,M.tip.lon,M.tip.pin);
-  if(M.map)try{const r=curRoute(),G=gridOf(),fk=fkey(G)+'|'+(r?M.route+r.t0:''),bb=r?(()=>{let a=90,b=-90,c=180,d=-180;for(const q of r.path){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}const pl=G.fine?Math.max(0.35,(b-a)*0.4):3,po=G.fine?Math.max(0.5,(d-c)*0.4):4.5;return{minLat:a-pl,maxLat:b+pl,minLon:c-po,maxLon:d+po}})():!G.fine?box200():{minLat:Fd.lat0+2*Fd.d,maxLat:Fd.lat0+(Fd.ny-3)*Fd.d,minLon:Fd.lon0+2*Fd.dlon,maxLon:Fd.lon0+(Fd.nx-3)*Fd.dlon};
+  if(M.map)try{const r=curRoute(),G=gridOf(),fk=r?'route|'+M.route+'|'+(r.key||r.t0):fkey(G),bb=r?rideBB(r,G):!G.fine?box200():{minLat:Fd.lat0+2*Fd.d,maxLat:Fd.lat0+(Fd.ny-3)*Fd.d,minLon:Fd.lon0+2*Fd.dlon,maxLon:Fd.lon0+(Fd.nx-3)*Fd.dlon};
     if(fk!==M.fitKey){M.fitKey=fk;M.map.setOverlay(overlay(k),bb,fk)}else M.map.setOverlay(overlay(k))}catch(e){}
   flowSync();layWx()}
+/* Ausschnitt = Gebiet der Fahrt (Start bis Landung), zwei Zoomstufen hinaus: Kantenlänge ×4 um die Mitte (Regel David 13.12., für alle Fahrarten).
+   Sehr kurze Fahrten (Region) bekommen einen Mindestbereich von ca. 0.3° × 0.45°. Neu eingepasst nur bei anderer Fahrt – eigenes Zoomen bleibt. */
+function rideBB(r,G){let a=90,b=-90,c=180,d=-180;for(const q of r.path){if(!isFinite(q.lat)||!isFinite(q.lon))continue;a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
+  const cl=(a+b)/2,co=(c+d)/2,h=Math.max(b-a,0.3)*2,w=Math.max(d-c,0.45)*2,o={minLat:cl-h,maxLat:cl+h,minLon:co-w,maxLon:co+w};
+  /* begrenzt auf das geladene Wetterfeld (ausserhalb keine Werte), aber Start und Landung bleiben immer drin */
+  if(G&&G.fine){const B0=boxOf(G);o.minLat=Math.min(a,Math.max(o.minLat,B0[0]));o.maxLat=Math.max(b,Math.min(o.maxLat,B0[1]));o.minLon=Math.min(c,Math.max(o.minLon,B0[2]));o.maxLon=Math.max(d,Math.min(o.maxLon,B0[3]))}return o}
 /* Schichten-Baustein (layers.js): Wind je Höhe am gewählten Punkt und Zeitpunkt – nur aus den Höhenstufen, die die Karte schon geladen hat (kein Abruf) */
 function layWx(){const h=$('#x-lay');if(!h||!window.BWLAY)return;
   window.BWLAY.mount(h,'wxkarte',()=>{const Fd=F();if(!Fd)return{miss:'Daten fehlen: Karte noch nicht geladen.'};const k=M.ti,t=Fd.t[k],r=curRoute(),b=r&&posAt(r,t),q=M.pt||b;
@@ -371,5 +379,5 @@ document.addEventListener('change',e=>{const t=e.target;if(!t)return;
   else if(t.id==='x-key'){M.key=t.value;M.fitKey='';M.pt=null;load()}
   else if(t.id==='x-res'){M.res=+t.value;M.fitKey='';if(M.key==='eu')M.key='site';load()}
   else if(t.dataset&&t.dataset.xlay)setLay(t.dataset.xlay,t.checked)});
-window.BWX={LAYS,LGRP,MODS,HTS,PL,need,needLev,upper,image,ramp,RAMP,M,load,render,overlay,info,setT,setLev,setLay,show,routes,gridOf,windAt,at,F,posAt,levFor,levOf,ftOf,hLab,isaH,isaP,levelsFor,colAt,derive,covers,modelsFor,tipData,tipHtml,modelLabel,mbLevels,savedLoad,savedPick,pickRoute,FLW,flowSync,flowOK,spCol,fkey};
+window.BWX={rideBB,LAYS,LGRP,MODS,HTS,PL,need,needLev,upper,image,ramp,RAMP,M,load,render,overlay,info,setT,setLev,setLay,show,routes,gridOf,windAt,at,F,posAt,levFor,levOf,ftOf,hLab,isaH,isaP,levelsFor,colAt,derive,covers,modelsFor,tipData,tipHtml,modelLabel,mbLevels,savedLoad,savedPick,pickRoute,FLW,flowSync,flowOK,spCol,fkey};
 })();

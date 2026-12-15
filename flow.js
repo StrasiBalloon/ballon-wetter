@@ -138,7 +138,8 @@ function artPick(from,to){const S=BW().SET||{},a=S[(CFG[from]||{}).set],b=S[(CFG
   showTab(to);try{if(window.BWSTEP&&window.BWSTEP.rerender)window.BWSTEP.rerender()}catch(e){}go(to,f.stage,f.stage==='in'?Math.min(f.wzMax,0):null)}
 
 /* ---------- Reiter Wetter (Schritt 7) ---------- */
-const REG=[['fahrt','Unterwegs'],['hoehe','Höhenwind'],['modelle','Modelle'],['lage','Grosswetterlage'],['karte','Karte'],['stationen','Stationen']];
+/* «Karte» und «Grosswetterlage» sind ein Register «Karte & Lage» (Wunsch David 15.12.2026) */
+const REG=[['fahrt','Unterwegs'],['hoehe','Höhenwind'],['modelle','Modelle'],['karte','Karte & Lage'],['stationen','Stationen']];
 const src=()=>CUR?CUR.tab:'region';
 function wxEl(sel){return sel?document.getElementById('wxd-'+String(sel).replace(/^#/,'')):null}
 function hasP(p){const b=$('#wx-body');if(!b)return false;if(['karte','lage','stationen'].includes(p))return true;const s=src();
@@ -160,9 +161,9 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   if(WXR==='modelle'&&CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel&&window.BWF&&window.BWF.robust)try{window.BWF.robust(CFG[CUR.tab].sel)}catch(e){}
   if(WXR==='modelle'&&s==='region'&&sx.dataset.mvr!=='1'&&window.BW&&window.BW.renderTraj){sx.dataset.mvr='1';setTimeout(()=>{try{window.BW.renderTraj()}catch(e){}},0)}else if(WXR!=='modelle')sx.dataset.mvr=''}
 /* sichtbar gewordene Karten/Grafiken neu ausmessen; Grosswetterlage erst beim Öffnen des Registers (kein Abruf beim Start) */
-function wake(p){setTimeout(()=>{try{if(p==='modelle'&&window.BWMV&&window.BWMV.mountAll)window.BWMV.mountAll();if(p==='karte'&&window.BWX)window.BWX.render();if(p==='lage'&&window.BWSYN){const Y=window.BWSYN;if(Y.S.F)Y.render();else Y.load().then(()=>Y.render()).catch(()=>{});if(Y.S.map&&Y.S.map.resize)Y.S.map.resize()}
+function wake(p){setTimeout(()=>{try{if(p==='modelle'&&window.BWMV&&window.BWMV.mountAll)window.BWMV.mountAll();if(p==='karte'&&window.BWX){const X=window.BWX;/* andere Fahrt = anderer Ausschnitt: Feld dazu laden, sonst nur zeichnen */if(X.F&&!X.F()&&!X.M.busy)X.load();else X.render()}if(p==='karte'&&window.BWSYN){const Y=window.BWSYN;if(Y.S.F)Y.render();else Y.load().then(()=>Y.render()).catch(()=>{});if(Y.S.map&&Y.S.map.resize)Y.S.map.resize()}
     window.dispatchEvent(new Event('resize'))}catch(e){}},40)}
-function openWx(){WXR=null;const c=CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel;if(c&&window.BWX&&window.BWX.show)try{window.BWX.show(c)}catch(e){}
+function openWx(){WXR=null;const c=CUR&&(CUR.tab==='region'?'region':CFG[CUR.tab]&&CFG[CUR.tab].sel);if(c&&window.BWX&&window.BWX.show)try{window.BWX.show(c)}catch(e){}
   QUIET=1;try{if(location.hash!=='#wetter')location.hash='wetter'}catch(e){}const b=$('#tabs button[data-tab="wetter"]');if(b&&!b.classList.contains('on'))b.click();QUIET=0;renderWx();
   const s=$('#t-wetter');if(s)try{s.scrollIntoView({block:'start'})}catch(e){}}
 /* Reiter-Knopf «Wetter» in der Ampelfarbe der gewählten Fahrt */
