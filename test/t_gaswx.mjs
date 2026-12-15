@@ -72,8 +72,8 @@ ok(s1.split('|')[1] !== s2.split('|')[1], 'Zeitschieber wechselt den Zeitpunkt (
 await ev(() => { const g = document.querySelector('#wx-body [data-wxsrc="gas"] .gaslayt'); if (g) g.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70) }); await p.waitForTimeout(400); await shot('hoehenwind');
 const newCalls = CALLS.slice(n0).filter(u => /api\.open-meteo\.com\/v1\/forecast/.test(u) && /freezing_level_height/.test(u));
 ok(!newCalls.length, 'kein Zusatzabruf für Unterwegs/Höhenwind (' + newCalls.length + ')' + newCalls.map(u => u.slice(0, 200)).join(' | '));
-await ev(() => document.querySelector('#wx-reg [data-wxr="modelle"]').click()); await p.waitForTimeout(800);
-ok(await ev(() => { const e = document.querySelector('#learn-note'); return !e || e.hidden || !!e.getClientRects().length }), 'Lernmodell-Zeile unter «Modelle»');
+await ev(() => document.querySelector('#wx-reg [data-wxr="karte"]').click()); await p.waitForTimeout(800);
+ok(await ev(() => { const e = document.querySelector('#learn-note'); return !e || e.hidden || !!e.getClientRects().length }), 'Lernmodell-Zeile unter «Karte, Lage & Modelle»');
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Gas-Wetter-Tests fehlgeschlagen' : 'alle ' + n + ' Gas-Wetter-Tests bestanden'); process.exit(bad ? 1 : 0);

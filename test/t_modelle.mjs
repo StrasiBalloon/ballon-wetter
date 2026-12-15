@@ -1,4 +1,4 @@
-/* Register «Modelle» im Reiter Wetter (modelle.js), Handy 390 px: in jedem Fahrreiter dieselbe Vergleichstabelle (gleiche Spalten), Strasi-Zeile,
+/* Modelle im Register «Karte, Lage & Modelle» (früher eigenes Register «Modelle») im Reiter Wetter (modelle.js), Handy 390 px: in jedem Fahrreiter dieselbe Vergleichstabelle (gleiche Spalten), Strasi-Zeile,
    Zeile der gewählten Fahrt markiert, ohne Öffnen des Registers kein Abruf der Vergleichsmodelle, nach dem Öffnen einmal (Zwischenspeicher).
    Aufruf: NODE_PATH=$(npm root -g) node test/t_modelle.mjs [--shots] [--dark] [--tabs=alpen,gas]   Bilder: /tmp/modelle-*.png */
 import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
@@ -46,9 +46,9 @@ for (const t of TABS) {
   await ev(S => document.querySelector(S + ' [data-flnav] [data-flgo="wx"]').click(), S); await p.waitForTimeout(2500);
   for (const r of ['fahrt', 'hoehe']) { await ev(r => { const b = document.querySelector('#wx-reg [data-wxr="' + r + '"]'); if (b) b.click() }, r); await p.waitForTimeout(500) }
   const before = CALLS.slice(n0).filter(CMP);
-  ok(!before.length, t + ': ohne Öffnen von «Modelle» kein Abruf der Vergleichsmodelle' + (before.length ? ' – ' + before.map(u => u.slice(0, 90)).join(' | ') : ''));
+  ok(!before.length, t + ': ohne Öffnen von «Karte, Lage & Modelle» kein Abruf der Vergleichsmodelle' + (before.length ? ' – ' + before.map(u => u.slice(0, 90)).join(' | ') : ''));
   const n1 = CALLS.length;
-  ok(await ev(() => { const b = document.querySelector('#wx-reg [data-wxr="modelle"]'); if (b) b.click(); return !!b }), t + ': Register «Modelle» vorhanden');
+  ok(await ev(() => { const b = document.querySelector('#wx-reg [data-wxr="karte"]'), o = document.querySelector('#wx-reg [data-wxr="modelle"]'); if (b) b.click(); return !!b && !o && /Modelle/.test(b.textContent) }), t + ': Register «Karte, Lage & Modelle» vorhanden, kein eigenes «Modelle»');
   for (let i = 0; i < 120 && !(await ev(t => !!document.querySelector('#wx-body [data-wxsrc="' + t + '"] .mvgl table'), t)); i++) await p.waitForTimeout(500);
   const m = await ev(t => { const tb = document.querySelector('#wx-body [data-wxsrc="' + t + '"] .mvgl table'); if (!tb) return null; const vis = e => !!(e && e.getClientRects().length);
     return { vis: vis(tb), head: [...tb.querySelectorAll('tr:first-child th')].map(x => x.textContent), rows: tb.querySelectorAll('tr').length - 1, sel: tb.querySelectorAll('tr.mvsel').length, str: [...tb.querySelectorAll('tr.mvstr th')].map(x => x.textContent).join(''),
@@ -64,7 +64,7 @@ for (const t of TABS) {
   ok(!dup.length, t + ': Vergleichsmodelle nicht doppelt geladen (' + after.length + ' Abrufe beim Öffnen)');
   await ev(t => { const e = document.querySelector('#wx-body [data-wxsrc="' + t + '"] .mvgl'); if (e) e.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70) }, t); await p.waitForTimeout(400); await shot(t);
   /* zweites Öffnen: kein neuer Abruf */
-  const n2 = CALLS.length; await ev(() => document.querySelector('#wx-reg [data-wxr="fahrt"]').click()); await p.waitForTimeout(300); await ev(() => document.querySelector('#wx-reg [data-wxr="modelle"]').click()); await p.waitForTimeout(1500);
+  const n2 = CALLS.length; await ev(() => document.querySelector('#wx-reg [data-wxr="fahrt"]').click()); await p.waitForTimeout(300); await ev(() => document.querySelector('#wx-reg [data-wxr="karte"]').click()); await p.waitForTimeout(1500);
   ok(!CALLS.slice(n2).filter(CMP).filter(u => !/meta\.json/.test(u)).length, t + ': erneutes Öffnen ohne Abruf (Zwischenspeicher)');
   await ev(() => document.querySelector('[data-flback]').click()); await p.waitForTimeout(800);
 }

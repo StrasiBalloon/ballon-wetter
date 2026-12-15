@@ -774,7 +774,7 @@ async function robust0(sel){const r=DET[sel];let box=$('#rob-'+sel.slice(1));if(
       .concat(sr&&sr.e&&sr.e.pts?[{id:'strasi',n:'Strasi',strasi:1,pts:sr.e.pts,d:sr.d,land:sr.out?TT('verlässt das Windfeld'):placeTxt(sr.e.lat,sr.e.lon),w:srow.w}]:[]);
     mvTrk={start:{lat:l0.lat,lon:l0.lon,n:(r.site&&r.site.n||'').split(' (')[0]},tracks:trk,key:r.key||String(r.t0)};
     mv=MV.card?MV.card(sel,TT('Modelle im Vergleich'),trk,MV.html([plan,srow].concat(mrows),{gas})):'<h3>'+TT('Modelle im Vergleich')+'</h3>'+MV.html([plan,srow].concat(mrows),{gas})}}catch(e){mv=''}
-  box.innerHTML=mv+'<h3>Strasi-Modell und Steuerplan in anderen Modellen</h3>'+sb+robSvg(p,all,PC)+
+  box.innerHTML=mv+'<h3>Strasi-Modell und Steuerplan in anderen Modellen</h3>'+sb+(mvTrk?'':robSvg(p,all,PC))+
     '<div class="robbars">'+[{n:'Plan',d:D0,col:PC}].concat(all.filter(x=>x.d!=null)).map(x=>'<div class="rb"><span class="rbn" style="color:'+x.col+'">'+esc(x.n)+'</span><span class="rbt"><i style="width:'+Math.min(100,Math.round(x.d/mxd*100))+'%;background:'+x.col+'"></i></span><b>'+Math.round(x.d)+' km</b></div>').join('')+'</div>'+
     '<div class="tw"><table><tr><th>Modell</th><th>Endpunkt</th><th>Distanz</th><th>Abstand zum geplanten Landeort</th></tr><tr><td><b style="color:'+PC+'">Plan</b></td><td>'+placeTxt(le.lat,le.lon)+'</td><td><b>'+Math.round(D0)+' km</b></td><td>–</td></tr>'+
     all.map(x=>x.err?'<tr><td>'+esc(x.n)+'</td><td colspan="3" class="note">'+esc(x.err)+'</td></tr>':'<tr><td><b style="color:'+x.col+'">'+esc(x.n)+'</b></td><td>'+(x.out?'verlässt das Windfeld':placeTxt(x.e.lat,x.e.lon))+'</td><td>'+Math.round(x.d)+' km</td><td>'+Math.round(x.off)+' km</td></tr>').join('')+'</table></div>'+

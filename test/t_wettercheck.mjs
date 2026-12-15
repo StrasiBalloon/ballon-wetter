@@ -65,13 +65,17 @@ const toWx = async t => { await tab(t); await ev(t => BWFL.go(t, 'res'), t); awa
 const seeAll = async (checkFirst) => { const I = await info(); for (const x of I.chk.items) {
     if (checkFirst) { await ev(id => { const c = document.querySelector('[data-wxok="' + id + '"]'); if (c) c.click() }, x.id); await wait(200) }
     await ev(id => document.querySelector('[data-wxsee="' + id + '"]').click(), x.id); await wait(200);
-    const r = await ev(() => ({ reg: BWFL.reg(), fl: !!document.querySelector('#wx-body .wxflash, #wx-body.wxflash') })); ok(r.reg === x.reg && r.fl, '«ansehen» öffnet das Register «' + x.reg + '» und hebt es hervor (' + x.txt.slice(0, 40) + ')');
+    const r = await ev(r => { const f = document.querySelector('#wx-body .wxflash, #wx-body.wxflash'); return { reg: BWFL.reg(), fl: !!f, btn: !!document.querySelector('#wx-reg [data-wxr="' + r + '"]'), wxp: f && f.dataset ? f.dataset.wxp || '' : '' } }, x.reg);
+    ok(r.reg === x.reg && r.fl && r.btn && x.reg !== 'modelle' && (!x.el || r.wxp === x.el), '«ansehen» öffnet das Register «' + x.reg + '»' + (x.el ? ' (Teil «' + x.el + '»)' : '') + ' und hebt es hervor (' + x.txt.slice(0, 40) + ')' + (r.fl && (!x.el || r.wxp === x.el) ? '' : ' – ' + JSON.stringify(r)));
     await wait(300); await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), x.id); await wait(250) } };
 for (const [w, h, dark] of (opt('nur1920') ? [[1920, 1000, false]] : [[1920, 1000, false], [390, 844, true]])) {
   await p.setViewportSize({ width: w, height: h }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); await wait(300); const sc = w + ' ' + (dark ? 'dunkel' : 'hell');
   /* gelbe Fahrt */
   await toWx(Y);
   if (fakeY || !(await info()).chk.items.some(x => x.lv === 1)) { fakeY = true; await ev(sel => { const b = [...document.querySelectorAll(sel + ' .box')].find(x => /^\s*Sicherheit/.test(x.textContent)); if (b) { const ul = b.querySelector('ul') || b.appendChild(document.createElement('ul')); ul.insertAdjacentHTML('beforeend', '<li data-lv="1">Nebelgefahr am Start (Attrappe)</li>') } BWFL.renderWx() }, SEL[Y]); await wait(300) }
+  /* Modell-Punkt (Attrappe): führt seit der Verschmelzung (14:49) ins Register «Karte, Lage & Modelle», hervorgehoben wird der Modellteil unter der Karte */
+  await ev(sel => { const b = [...document.querySelectorAll(sel + ' .box')].find(x => /^\s*Sicherheit/.test(x.textContent)); if (b && !/Modelle uneinig/.test(b.textContent)) { const ul = b.querySelector('ul') || b.appendChild(document.createElement('ul')); ul.insertAdjacentHTML('beforeend', '<li data-lv="1">Modelle uneinig: grosse Streuung (Attrappe)</li>') } BWFL.renderWx() }, SEL[Y]); await wait(300);
+  { const it = (await info()).chk.items.find(x => /Modelle uneinig/.test(x.txt)); ok(!!it && it.reg === 'karte' && it.el === 'modelle', sc + ': Modell-Punkt zeigt auf «Karte, Lage & Modelle» (' + (it ? it.reg + '/' + it.el : 'fehlt') + ')') }
   const s0 = await sys(Y); let I = await info();
   ok(/wxl1/.test(I.cls) && I.chk.n >= 1 && !I.chk.red && /0 von \d+ geprüft/.test(I.txt), sc + ' · ' + Y + ' (gelb): Reiter gelb, Liste «Zu prüfen» mit ' + I.chk.n + ' Punkten: ' + I.chk.items.map(x => x.txt.slice(0, 30)).join(' | '));
   await ev(() => { const c = document.querySelector('[data-wxok]'); c.disabled = false; c.click() }); await wait(300); I = await info();

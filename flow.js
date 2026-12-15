@@ -174,7 +174,7 @@ const CHKREG=[[/Sauerstoff|Lee|Rotor|Kammwind|Höhe|Höhenwind|Scherung|Wolke|Ve
 const hsh=x=>{let h=0;for(const c of String(x))h=(h*31+c.charCodeAt(0))|0;return(h>>>0).toString(36)};
 let CHKNOTE='';
 function chkItems(){if(!CUR)return[];const t=CUR.tab,f=FL[t]||{},out=[],add=(lv,txt,reg)=>{txt=String(txt||'').replace(/\s+/g,' ').trim();if(!txt||!(lv>=1)||out.some(x=>x.txt===txt))return;
-    let r=reg;if(!r){const m=CHKREG.find(x=>x[0].test(txt));r=m?m[1]:'fahrt'}out.push({lv,txt,reg:r,id:hsh(txt)})};
+    let r=reg,el=null;if(!r){const m=CHKREG.find(x=>x[0].test(txt));r=m?m[1]:'fahrt'}if(r==='modelle'){r='karte';el='modelle'}out.push({lv,txt,reg:r,el,id:hsh(txt)})};
   if(t==='region'){const i=f.info;if(i&&i.lv>=1)String(i.why||'').split(/,\s+|\s·\s/).forEach(x=>add(i.lv,x))}
   else{const s=sec(t),b=s&&[...s.querySelectorAll((CFG[t].sel||'')+' .box')].find(x=>/^\s*Sicherheit/.test(x.textContent));
     if(b)b.querySelectorAll('li[data-lv]').forEach(li=>{if(!/^\s*DABS\s/.test(li.textContent))add(+li.dataset.lv,li.textContent)})}
@@ -194,15 +194,19 @@ function chkHtml(){if(!CUR)return'';const S=chkState();if(!S.n)return CUR.lv===0
     (S.red?'<div class="box l2 wxchkred">No-Go-Grund bleibt – Entscheidung liegt beim Piloten.</div>':S.done?'<div class="note wxchkdone">✓ Wetter geprüft – die Systemempfehlung bleibt unverändert.</div>':'')+
     '<div class="note">Haken gelten für diese Fahrt und diesen Datenstand.</div></div>'}
 function chkSee(id){const S=chkState(),x=S.L.find(q=>q.id===id);if(!x)return;S.c.seen[id]=1;chkSave();CHKNOTE='';WXR=x.reg;renderWx();paint0();
-  setTimeout(()=>{const b=$('#wx-body'),s=src(),el=b&&[...b.querySelectorAll('[data-wxp="'+x.reg+'"]')].find(e=>{const w=e.closest('[data-wxsrc]');return(!w||w.dataset.wxsrc===s)&&e.getClientRects().length})||b;
-    if(el){el.classList.add('wxflash');setTimeout(()=>el.classList.remove('wxflash'),1600);try{el.scrollIntoView({block:'start',behavior:'smooth'})}catch(e){}}},60)}
+  /* Teil im Register hervorheben (x.el: Unterteil, z. B. die Modelle unter der Karte); wird er beim ersten Öffnen neu gezeichnet, nochmals */
+  const fl=(scr)=>{const b=$('#wx-body'),s=src(),el=b&&[...b.querySelectorAll('[data-wxp="'+(x.el||x.reg)+'"]')].find(e=>{const w=e.closest('[data-wxsrc]');return(!w||w.dataset.wxsrc===s)&&e.getClientRects().length&&e.textContent.trim()})||b;
+    if(el){el.classList.add('wxflash');setTimeout(()=>el.classList.remove('wxflash'),1600);if(scr)try{el.scrollIntoView({block:'start',behavior:'smooth'})}catch(e){}}return el};
+  setTimeout(()=>{const e=fl(true);setTimeout(()=>{if(!e||!e.isConnected||!$('#wx-body .wxflash'))fl(false)},250)},60)}
 function chkOk(id,v){const S=chkState();if(!S.c.seen[id])return;if(v)S.c.ok[id]=1;else delete S.c.ok[id];chkSave();CHKNOTE='';renderWx();paint0()}
 /* Status für Schritt 9 und Tests */
-function chkInfo(){const S=chkState();return{n:S.n,ok:S.ok,red:S.red,done:S.done,items:S.L.map(x=>({id:x.id,lv:x.lv,txt:x.txt,reg:x.reg,seen:!!S.c.seen[x.id],ok:!!S.c.ok[x.id]}))}}
+function chkInfo(){const S=chkState();return{n:S.n,ok:S.ok,red:S.red,done:S.done,items:S.L.map(x=>({id:x.id,lv:x.lv,txt:x.txt,reg:x.reg,el:x.el,seen:!!S.c.seen[x.id],ok:!!S.c.ok[x.id]}))}}
 
 /* ---------- Reiter Wetter (Schritt 7) ---------- */
-/* «Karte» und «Grosswetterlage» sind ein Register «Karte & Lage» (Wunsch David 15.12.2026) */
-const REG=[['fahrt','Unterwegs'],['hoehe','Höhenwind'],['modelle','Modelle'],['karte','Karte & Lage'],['stationen','Stationen']];
+/* «Karte», «Grosswetterlage» und «Modelle» sind EIN Register «Karte, Lage & Modelle» mit einer Karte (Wunsch David 15.12.2026, 14:49).
+   Schlüssel bleibt 'karte'; alte Verweise auf 'modelle'/'lage' führen dorthin. Die Teile mit data-wxp="modelle" (Tabelle, Strasi, Lernmodell) stehen unter der Karte. */
+const REG=[['fahrt','Unterwegs'],['hoehe','Höhenwind'],['karte','Karte, Lage & Modelle'],['stationen','Stationen']];
+const regOf=r=>r==='modelle'||r==='lage'?'karte':r;
 const src=()=>CUR?CUR.tab:'region';
 function wxEl(sel){return sel?document.getElementById('wxd-'+String(sel).replace(/^#/,'')):null}
 function hasP(p){const b=$('#wx-body');if(!b)return false;if(['karte','lage','stationen'].includes(p))return true;const s=src();
@@ -210,7 +214,7 @@ function hasP(p){const b=$('#wx-body');if(!b)return false;if(['karte','lage','st
 function wxSlot(id,before){let e=$('#'+id);const sx=$('#t-wetter');if(!e&&sx){e=document.createElement('div');e.id=id;const r=before?$(before):null;if(r)sx.insertBefore(e,r);else sx.appendChild(e)}return e}
 function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$('#wx-body');if(!sx||!hd||!rg||!b)return;const s=src();
   b.querySelectorAll('[data-wxsrc]').forEach(e=>{e.hidden=e.dataset.wxsrc!==s});
-  const L=REG.filter(x=>hasP(x[0])).map(x=>x[0]==='fahrt'&&s==='region'?['fahrt','Start und Tag']:x);
+  WXR=WXR?regOf(WXR):WXR;const L=REG.filter(x=>hasP(x[0])).map(x=>x[0]==='fahrt'&&s==='region'?['fahrt','Start und Tag']:x);
   if(!WXR||!L.some(x=>x[0]===WXR))WXR=CUR?(L[0]||['karte'])[0]:'karte';
   if(CUR&&FL[CUR.tab])FL[CUR.tab].v[6]=1;
   const fb=wxSlot('wx-flbar','#wx-head'),fn=wxSlot('wx-flnav',null);
@@ -222,11 +226,11 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   const SN=CUR?chkState():null,seenR=r=>SN&&SN.L.some(x=>x.reg===r&&SN.c.seen[x.id]);
   rg.innerHTML=L.map(x=>'<button type="button" role="tab" data-wxr="'+x[0]+'" aria-selected="'+(x[0]===WXR)+'"'+(x[0]===WXR?' class="on"':'')+'>'+esc(x[1])+(seenR(x[0])?' <span class="wxseenb">gesehen ✓</span>':'')+'</button>').join('');
   sx.dataset.wxr=WXR;wake(WXR);paint0();
-  /* Register «Modelle»: Modellvergleich erst jetzt rechnen (lädt die Felder der anderen Modelle einmal, danach Zwischenspeicher) */
-  if(WXR==='modelle'&&CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel&&window.BWF&&window.BWF.robust)try{window.BWF.robust(CFG[CUR.tab].sel)}catch(e){}
-  if(WXR==='modelle'&&s==='region'&&sx.dataset.mvr!=='1'&&window.BW&&window.BW.renderTraj){sx.dataset.mvr='1';setTimeout(()=>{try{window.BW.renderTraj()}catch(e){}},0)}else if(WXR!=='modelle')sx.dataset.mvr=''}
+  /* Register «Karte, Lage & Modelle»: Modellvergleich erst jetzt rechnen (lädt die Felder der anderen Modelle einmal, danach Zwischenspeicher) */
+  if(WXR==='karte'&&CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel&&window.BWF&&window.BWF.robust)try{window.BWF.robust(CFG[CUR.tab].sel)}catch(e){}
+  if(WXR==='karte'&&CUR&&s==='region'&&sx.dataset.mvr!=='1'&&window.BW&&window.BW.renderTraj){sx.dataset.mvr='1';setTimeout(()=>{try{window.BW.renderTraj()}catch(e){}},0)}else if(WXR!=='karte')sx.dataset.mvr=''}
 /* sichtbar gewordene Karten/Grafiken neu ausmessen; Grosswetterlage erst beim Öffnen des Registers (kein Abruf beim Start) */
-function wake(p){setTimeout(()=>{try{if(p==='hoehe'&&window.BWLAY&&window.BWLAY.repaint)window.BWLAY.repaint();if(p==='stationen'&&window.BWSTN)window.BWSTN.load();if(p==='modelle'&&window.BWMV&&window.BWMV.mountAll)window.BWMV.mountAll();if(p==='karte'&&window.BWX){const X=window.BWX;/* andere Fahrt = anderer Ausschnitt: Feld dazu laden, sonst nur zeichnen */if(X.F&&!X.F()&&!X.M.busy)X.load();else X.render()}if(p==='karte'&&window.BWSYN){const Y=window.BWSYN;if(Y.S.F)Y.render();else Y.load().then(()=>Y.render()).catch(()=>{});if(Y.S.map&&Y.S.map.resize)Y.S.map.resize()}
+function wake(p){setTimeout(()=>{try{if(p==='hoehe'&&window.BWLAY&&window.BWLAY.repaint)window.BWLAY.repaint();if(p==='stationen'&&window.BWSTN)window.BWSTN.load();if(p==='karte'&&window.BWMV&&window.BWMV.mountAll)window.BWMV.mountAll();if(p==='karte'&&window.BWX){const X=window.BWX;/* andere Fahrt = anderer Ausschnitt: Feld dazu laden, sonst nur zeichnen */if(X.F&&!X.F()&&!X.M.busy)X.load();else X.render()}if(p==='karte'&&window.BWSYN){const Y=window.BWSYN;if(Y.S.F)Y.render();else Y.load().then(()=>Y.render()).catch(()=>{});if(Y.S.map&&Y.S.map.resize)Y.S.map.resize()}
     window.dispatchEvent(new Event('resize'))}catch(e){}},40)}
 function openWx(){WXR=null;const c=CUR&&(CUR.tab==='region'?'region':CFG[CUR.tab]&&CFG[CUR.tab].sel);if(c&&window.BWX&&window.BWX.show)try{window.BWX.show(c)}catch(e){}
   QUIET=1;try{if(location.hash!=='#wetter')location.hash='wetter'}catch(e){}const b=$('#tabs button[data-tab="wetter"]');if(b&&!b.classList.contains('on'))b.click();QUIET=0;renderWx();
@@ -252,7 +256,7 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.targe
   const g=t.closest('[data-flgo]');if(g&&!g.disabled){const s=g.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){e.preventDefault();FL[tab].user=1;go(tab,g.dataset.flgo,g.dataset.flstep!=null?+g.dataset.flstep:null)}return}
   const sw=t.closest('[data-wxsee]');if(sw){e.preventDefault();chkSee(sw.dataset.wxsee);return}
   const ck=t.closest('[data-wxok]');if(ck){if(ck.disabled){e.preventDefault();return}chkOk(ck.dataset.wxok,ck.checked);return}
-  const r=t.closest('[data-wxr]');if(r&&r.closest('#wx-reg')){WXR=r.dataset.wxr;renderWx();return}
+  const r=t.closest('[data-wxr]');if(r&&r.closest('#wx-reg')){WXR=regOf(r.dataset.wxr);renderWx();return}
   if(t.closest('[data-flback]')&&CUR){go(CUR.tab,'res');return}
   /* Assistent: Schritt gewechselt → Leiste nachführen */
   const wz=t.closest('[data-wzgo]');if(wz){const s=wz.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){FL[tab].user=1;setTimeout(()=>apply(tab),0)}}});

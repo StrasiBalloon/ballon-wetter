@@ -90,6 +90,11 @@ details.mvtab>summary::before{content:'▸ '}details.mvtab[open]>summary::before
 .mvgl th:first-child{white-space:normal;overflow-wrap:anywhere}
 /* zugeklappte Karten sehen nicht mehr leer aus: Pfeil vor dem Titel */
 details.card>summary::after{content:'▸';margin-left:10px;font-size:16px;font-weight:700;color:var(--acc2,#008bd2)}details.card[open]>summary::after{content:'▾'}
+/* Karte, Lage & Modelle (Wunsch David 15.12.2026, 14:49): eine Karte, Bedienleiste in zwei Gruppen, auf dem Handy einklappbar */
+.wxgrps{display:flex;flex-direction:column;gap:6px;margin:0 0 6px}details.wxgrp{border:1px solid var(--line);border-radius:10px;padding:2px 10px 6px;min-width:0}
+details.wxgrp>summary{display:block;list-style:none;cursor:pointer;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);padding:5px 0}
+details.wxgrp>summary::-webkit-details-marker{display:none}details.wxgrp>summary::before{content:'▸ ';color:var(--acc2,#008bd2)}details.wxgrp[open]>summary::before{content:'▾ '}
+details.wxgrp>summary .note{text-transform:none;letter-spacing:0;font-weight:400}#x-gmv .mvlegs{margin:2px 0 4px}.mvwrap h3{margin:4px 0 2px}
 /* Karte & Lage: Lage-Zeile über der Wetterkarte */
 .synline{margin:0 0 8px}.synline .synsum{margin:0 0 6px}details.synf>summary{display:block;width:auto;height:auto;border:0;border-radius:0;background:none;color:var(--acc2,#008bd2);font:600 13.5px/1.4 inherit;cursor:pointer;padding:4px 0}details.synf>summary::before{content:'▸ '}details.synf[open]>summary::before{content:'▾ '}
 /* Höhenwind: Karte neben den Schichten (breit: Profil links ca. 340 px, Karte rechts; schmal: Karte über dem Profil, ein/aus) */
@@ -488,7 +493,7 @@ nav button.wxok span::before{content:'✓ '}#wx-reg button.on .wxseenb{color:#ff
 .wxreg{display:flex;gap:4px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px;scrollbar-width:none}.wxreg::-webkit-scrollbar{display:none}
 .wxreg button{flex:none;border-radius:99px;padding:6px 13px;font-weight:600;font-size:13px}.wxreg button.on{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
 #t-wetter[data-wxr] #wx-body [data-wxp]{display:none}
-#t-wetter[data-wxr=fahrt] #wx-body [data-wxp=fahrt],#t-wetter[data-wxr=hoehe] #wx-body [data-wxp=hoehe],#t-wetter[data-wxr=modelle] #wx-body [data-wxp=modelle],#t-wetter[data-wxr=lage] #wx-body [data-wxp=lage],#t-wetter[data-wxr=karte] #wx-body [data-wxp=karte],#t-wetter[data-wxr=stationen] #wx-body [data-wxp=stationen]{display:block}
+#t-wetter[data-wxr=fahrt] #wx-body [data-wxp=fahrt],#t-wetter[data-wxr=hoehe] #wx-body [data-wxp=hoehe],#t-wetter[data-wxr=modelle] #wx-body [data-wxp=modelle],#t-wetter[data-wxr=lage] #wx-body [data-wxp=lage],#t-wetter[data-wxr=karte] #wx-body [data-wxp=karte],#t-wetter[data-wxr=karte] #wx-body [data-wxp=modelle],#t-wetter[data-wxr=stationen] #wx-body [data-wxp=stationen]{display:block}
 nav button.wxl0,nav button.wxl0.on{background:#1b7f45;color:#fff;border-bottom-color:#0f5a30}nav button.wxl1,nav button.wxl1.on{background:#f2c200;color:#1b1b1b;border-bottom-color:#a07f00}nav button.wxl2,nav button.wxl2.on{background:#c62a1f;color:#fff;border-bottom-color:#8c1a12}
 nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:#1b1b1b}
 

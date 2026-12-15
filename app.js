@@ -980,7 +980,7 @@ function renderTraj0(){
   el.innerHTML=h;{const sb=$('#r-sbox');if(sb)sb.innerHTML=sbox;else if(sbox)el.innerHTML+=sbox}
   /* Register «Modelle» (Reiter Wetter): eine Vergleichstabelle wie in den anderen Fahrreitern (modelle.js) – aus den geladenen Feldern, kein Abruf */
   {const mv=$('#r-mvgl');if(mv){let x='';try{const MV=window.BWMV;if(MV&&avail.length){const z=Q.layZ!=null?Q.layZ:S.elev+510,TH=SET.th||{},tm=t0+Q.dur*30000,
-      open=(()=>{const w=$('#t-wetter');return!!(w&&!w.hidden&&w.dataset.wxr==='modelle')})(),gl=g=>!g?null:g.ms*3.6>(+TH.wNo||15)?2:g.ms*3.6>(+TH.wGo||8)?1:0,RID={icon_d2:'icon_d2',icon_eu:'icon_eu',ecmwf_ifs025:'ecmwf_ifs025',gfs_seamless:'gfs_seamless'};
+      open=(()=>{const w=$('#t-wetter');return!!(w&&!w.hidden&&w.dataset.wxr==='karte')})(),gl=g=>!g?null:g.ms*3.6>(+TH.wNo||15)?2:g.ms*3.6>(+TH.wGo||8)?1:0,RID={icon_d2:'icon_d2',icon_eu:'icon_eu',ecmwf_ifs025:'ecmwf_ifs025',gfs_seamless:'gfs_seamless'};
       const rows=avail.map(m=>{const wf=(a,b,zz,t)=>B.windF(m.F,a,b,zz,t),pth=B.traj(wf,S.lat,S.lon,z,t0,Q.dur),e=pth[pth.length-1],d=B.dist(S.lat,S.lon,e.lat,e.lon),mid=pth[pth.length>>1]||e,
         g=MV.wind(m.F,S.lat,S.lon,S.elev+10,t0),w=MV.wind(m.F,mid.lat,mid.lon,z,tm),cl=MV.cloud(m.F,S.lat,S.lon,S.elev+500,t0);
         return{id:m.id,col:m.c,pts:pth,n:m.id==='strasi'?'Strasi (Bodenwind-Korrektur)':m.n,strasi:m.id==='strasi',sel:m===prim,lv:gl(g),g,w,cl,land:{txt:(d>=1?B.rose(B.bearing(S.lat,S.lon,e.lat,e.lon))+' ':'')+fHM(t0+Q.dur*60000),d},run:RID[m.id]&&(open||RUNS[RUNID[RID[m.id]]]!==undefined)?runTxt(RID[m.id]):null}});
@@ -989,7 +989,7 @@ function renderTraj0(){
       /* Karte der Modellbahnen (modelle.js), Tabelle darunter eingeklappt */
       const trk=rows.filter(r=>r.pts).map(r=>({id:r.id,n:r.n,col:r.col,strasi:r.strasi,sel:r.sel,pts:r.pts,d:r.land&&r.land.d,land:r.land&&r.land.txt,w:r.w}));
       x='<div class="card mvcard">'+(MV.card?MV.card('region',(window.BWT?BWT('Modelle im Vergleich'):'Modelle im Vergleich')+' · '+S.n.split(' (')[0]+' '+fHM(t0)+', '+Math.round(z)+' m, '+Q.dur+' min',trk,MV.html(rows,{region:true})):'<h3>'+esc('Modelle im Vergleich')+'</h3>'+MV.html(rows,{region:true}))+'</div>';
-      MV._reg={start:{lat:S.lat,lon:S.lon,n:S.n.split(' (')[0]},tracks:trk,key:S.id+'|'+t0+'|'+Math.round(z)+'|'+Q.dur}}}catch(e){x=''}if(mv.innerHTML!==x)mv.innerHTML=x;
+      MV._reg={start:{lat:S.lat,lon:S.lon,n:S.n.split(' (')[0]},t0,tracks:trk,key:S.id+'|'+t0+'|'+Math.round(z)+'|'+Q.dur}}}catch(e){x=''}if(mv.innerHTML!==x)mv.innerHTML=x;
     try{if(window.BWMV&&BWMV._reg&&BWMV.set)BWMV.set('region',BWMV._reg)}catch(e){}}}
   /* Karte */
   if(window.BWSHR)window.BWSHR.std=null;

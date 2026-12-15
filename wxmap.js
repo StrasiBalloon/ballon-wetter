@@ -220,6 +220,10 @@ function windAt(Fd,lev,k,lat,lon){const n=Fd.nx*Fd.ny,S=Fd.v[vk(lev,'speed')],Dd
   const sp=Math.hypot(u,v);return sp===sp?{sp,dir:(Math.atan2(u,v)*180/Math.PI+360)%360}:null}
 const slice=(Fd,v,k)=>{const n=Fd.nx*Fd.ny;return Fd.v[v].subarray(k*n,(k+1)*n)};
 const RM=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+/* Modellbahnen: Schlüssel der eingeblendeten Fahrt in BWMV.DATA ('region' oder Selektor des Fahrtdetails) */
+const MV=()=>window.BWMV;
+function mvKey(){const k=M.route,V=MV();return k&&V&&V.DATA&&V.DATA[k]?k:null}
+function mvOv(t){const k=mvKey();if(!k)return null;try{return MV().overlay(k,t)}catch(e){return null}}
 function overlay(k){let Fd=F();const ov={lines:[],marks:[],barbs:[],barbGap:46};if(!Fd)return ov;const L=M.lay;if(M.fr&&k===M.ti&&k<Fd.t.length-1){Fd=frame(Fd,k,M.fr);k=0}
   ov.images=[];ov.tiles=[];const img=(lay,v,rk)=>{if(L[lay]&&Fd.v[v])ov.images.push(image(Fd,lay,slice(Fd,v,k),RAMP[rk||lay]))};
   img('temp','temperature_2m');img('windc',vk(M.lev,'speed'));if(L.gust&&Fd.v.wind_gusts_10m)ov.images.push(image(Fd,'gust',slice(Fd,'wind_gusts_10m',k),RAMP.windc));
@@ -233,8 +237,11 @@ function overlay(k){let Fd=F();const ov={lines:[],marks:[],barbs:[],barbGap:46};
   /* Windpfeile – auch als ruhiger Ersatz für die Teilchen, wenn das System weniger Bewegung wünscht */
   if(L.wind||(L.flow&&RM())){const S=Fd.v[vk(M.lev,'speed')],Dd=Fd.v[vk(M.lev,'direction')],n=Fd.nx*Fd.ny;if(S&&Dd)for(let y=0;y<Fd.ny;y++)for(let x=0;x<Fd.nx;x++){const i=k*n+y*Fd.nx+x;if(S[i]===S[i])ov.barbs.push({lat:Fd.lat0+y*Fd.d,lon:Fd.lon0+x*Fd.dlon,sp:S[i],dir:Dd[i]})}
     if(S&&Dd&&M.map&&M.map.s>=60)for(let y=0;y<Fd.ny-1;y++)for(let x=0;x<Fd.nx-1;x++){const la=Fd.lat0+(y+0.5)*Fd.d,lo=Fd.lon0+(x+0.5)*Fd.dlon,w=windAt(Fd,M.lev,k,la,lo);if(w)ov.barbs.push({lat:la,lon:lo,sp:w.sp,dir:w.dir})}}
+  /* Modellbahnen der gewählten Fahrt (modelle.js) – eine Karte für Wetter-Ebenen und Modelle (Wunsch David 15.12.2026, 14:49) */
+  const mo=mvOv(Fd.t[k]);if(mo){for(const l of mo.lines)ov.lines.push(l);for(const q of mo.marks)ov.marks.push(q)}
   const r=curRoute();if(r){const t=Fd.t[k],p=r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:rAlt(q)})),b=posAt(r,t),e=r.path[r.path.length-1];ov.lines.push({pts:p,color:'#111',width:3.2,label:r.title||'Fahrt'});
-    ov.marks.push({lat:r.path[0].lat,lon:r.path[0].lon,label:'Start '+W.fHM(r.path[0].t),color:'#18864b'},{lat:e.lat,lon:e.lon,label:'Landung '+W.fHM(e.t),color:'#18864b',kind:'land'});
+    /* mit Modellbahnen tragen deren Schilder Start und Landeorte – keine doppelten Schilder */
+    if(!mo)ov.marks.push({lat:r.path[0].lat,lon:r.path[0].lon,label:'Start '+W.fHM(r.path[0].t),color:'#18864b'},{lat:e.lat,lon:e.lon,label:'Landung '+W.fHM(e.t),color:'#18864b',kind:'land'});
     if(b)ov.marks.push({lat:b.lat,lon:b.lon,label:'Ballon '+W.fHM(t)+' · '+Math.round(b.alt/100)*100+' m',color:'#e30613',kind:/Gas/.test(r.title||'')?'gas':'hot'})}
   if(M.pt)ov.marks.push({lat:M.pt.lat,lon:M.pt.lon,label:'Punkt',color:'#8e44ad',kind:'land'});
   return ov}
@@ -308,7 +315,12 @@ function routeOpts(){const s=$('#x-route');if(!s)return;const R=routes(),SV=M.sa
     (SV?(SV.length?'<optgroup label="Meine Fahrten (neueste '+SV.length+')">'+SV.map(x=>'<option value="'+esc(x.key)+'"'+(x.key===M.route?' selected':'')+'>'+esc(x.n+' · '+(x.t0&&W.fDH?W.fDH(x.t0):'')+' · '+x.typ+' · '+x.src)+'</option>').join('')+'</optgroup>':'<option disabled>keine gespeicherten Fahrten</option>'):'<option disabled>'+(M.savedBusy?'lade Meine Fahrten …':'Meine Fahrten: Auswahl öffnen lädt')+'</option>');
   s.value=M.route}
 function modelOpts(){const s=$('#x-model');if(!s)return;const L=modelsFor(gridOf());if(!L.some(m=>m[0]===M.model))M.model='auto';s.innerHTML=L.map(m=>'<option value="'+m[0]+'">'+esc(m[1])+'</option>').join('');s.value=M.model}
-function draw(){const Fd=F();if(!Fd){layWx();return}const k=M.ti,sl=$('#x-sl'),hv=k+M.fr;if(sl){const st=String(M.stepMin/60);if(sl.step!==st)sl.step=st;if(Math.abs(+sl.value-hv)>1e-6)sl.value=hv}const tt=$('#x-time');if(tt)tt.innerHTML=esc(W.fDH(tNow(Fd)))+(M.fr?' <span class="note wxint">'+esc(TT('zwischen den Modellstunden geglättet'))+'</span>':'');
+/* Gruppe «Modelle» der Bedienleiste: Schalter je Modell, Alle, Nur gewähltes, Mittel aus allen mit Streuung (modelle.js) */
+function mvCtl(){const el=$('#x-mv');if(!el)return;const k=mvKey(),V=MV();let h,st='';
+  if(k&&V&&V.ctl){h=V.ctl(k);try{const o=V.trOf(k);st=o?o.tr.length+'/'+o.all.length+(o.E?' · '+TT('Mittel'):''):''}catch(e){}}
+  else h='<div class="note">'+esc(TT(curRoute()?'Modellbahnen werden gerechnet …':'Modellbahnen: erst mit gewählter Fahrt.'))+'</div>';
+  if(el._h!==h){el._h=h;el.innerHTML=h}const s=$('#x-mvs');if(s&&s.textContent!==st)s.textContent=st}
+function draw(){const Fd=F();if(!Fd){layWx();mvCtl();return}const k=M.ti,sl=$('#x-sl'),hv=k+M.fr;if(sl){const st=String(M.stepMin/60);if(sl.step!==st)sl.step=st;if(Math.abs(+sl.value-hv)>1e-6)sl.value=hv}const tt=$('#x-time');if(tt)tt.innerHTML=esc(W.fDH(tNow(Fd)))+(M.fr?' <span class="note wxint">'+esc(TT('zwischen den Modellstunden geglättet'))+'</span>':'');
   try{if(window.BWSYN&&window.BWSYN.S.F)window.BWSYN.setTime(tNow(Fd))}catch(e){}
   const lv=$('#x-lev');if(lv)lv.value=M.auto&&curRoute()?'auto':M.lev;const ln=$('#x-levn');if(ln)ln.textContent=M.auto&&curRoute()?'→ '+hLab(ftOf(M.lev)):'';
   const busy=Object.keys(Fd.pend||{});const up=$('#x-up');if(up)up.textContent=busy.some(x=>x[0]==='L')?'Lade Höhenwind '+(Fd.model==='mb'?'(meteoblue, '+MBN*MBN+' Punkte) ':'')+'…':busy.length?'Lade Zusatzebene …':M.lay.radar&&M.radar?(M.radar.err||'Radar gemessen '+W.fHM(M.radar.t)+' (RainViewer)'):(Fd.tEnd>=0&&k>Fd.tEnd?'Dieses Modell reicht nur bis '+W.fDH(Fd.t[Fd.tEnd])+' – danach keine Werte.':'');
@@ -316,14 +328,16 @@ function draw(){const Fd=F();if(!Fd){layWx();return}const k=M.ti,sl=$('#x-sl'),h
   const gi=$('#x-grid');if(gi)gi.textContent='Raster: ca. '+Math.round(Fd.d*111)+' km · Isobaren alle '+Fd.step+' hPa'+(Fd.d<=0.5?' · feines Regionalmodell, zeigt auch Täler und Schauer grob':'')+'.';
   const db=$('#x-days');if(db){const ds=[];for(let i=0;i<Fd.t.length;i++)if(window.B.zparts(Fd.t[i]).h===12)ds.push(i);db.innerHTML=ds.map(i=>'<button data-xt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(Fd.t[i]))+'</button>').join('')}
   if(M.tip)tipShow(M.tip.lat,M.tip.lon,M.tip.pin);
-  if(M.map)try{const r=curRoute(),G=gridOf(),fk=r?'route|'+M.route+'|'+(r.key||r.t0)+(M.wide?'|w':''):fkey(G),bb=r?rideBB(r,G,M.wide):!G.fine?box200():{minLat:Fd.lat0+2*Fd.d,maxLat:Fd.lat0+(Fd.ny-3)*Fd.d,minLon:Fd.lon0+2*Fd.dlon,maxLon:Fd.lon0+(Fd.nx-3)*Fd.dlon};
-    if(fk!==M.fitKey){M.fitKey=fk;M.map.setOverlay(overlay(k),bb,fk)}else M.map.setOverlay(overlay(k))}catch(e){}
+  if(M.map)try{const r=curRoute(),G=gridOf(),mo=r?mvOv(tNow(Fd)):null,fk=r?'route|'+M.route+'|'+(r.key||r.t0)+(M.wide?'|w':'')+(mo?'|'+mo.key:''):fkey(G),bb=r?rideBB(r,G,M.wide,mo&&mo.pts):!G.fine?box200():{minLat:Fd.lat0+2*Fd.d,maxLat:Fd.lat0+(Fd.ny-3)*Fd.d,minLon:Fd.lon0+2*Fd.dlon,maxLon:Fd.lon0+(Fd.nx-3)*Fd.dlon};
+    if(fk!==M.fitKey){M.fitKey=fk;M.map.setOverlay(overlay(k),bb,fk)}else M.map.setOverlay(overlay(k));
+    const V=MV(),mk=mvKey();if(V&&V.MAPS){for(const x in V.MAPS)if(V.MAPS[x]===M.map&&x!==mk)delete V.MAPS[x];if(mk){V.MAPS[mk]=M.map;M.map._mvEns=mo?mo.E:null}}}catch(e){}
+  mvCtl();
   {const iw=$('#x-isow'),r=curRoute();if(iw){const sm=r&&M.lay.iso&&(M.wide||isoSmall(M.map&&M.map.bounds()));iw.hidden=!sm;iw.innerHTML=sm?(M.wide?'<button type="button" class="lnk" data-xwide="0">'+esc(TT('Ausschnitt der Fahrt'))+'</button>':'<span class="note">'+esc(TT('Isobaren:'))+'</span> <button type="button" class="lnk" data-xwide="1">'+esc(TT('grösseren Ausschnitt zeigen'))+'</button>'):''}}
   flowSync();layWx()}
 /* Ausschnitt = Gebiet der Fahrt (Start bis Landung; Region: Bereich der Trajektorien) mit etwas Rand (Korrektur David 15.12. 07:43: «Die Karte muss
    entsprechend der Fahrt gezoomt sein», keine Mindestgrösse). Rand: 20 % je Seite, mindestens ca. 1.5 km. Auf Wunsch («Isobaren: grösseren Ausschnitt
    zeigen») zwei Zoomstufen hinaus (Kantenlänge ×4, Regel der Grosswetterlage). Neu eingepasst nur bei anderer Fahrt – eigenes Zoomen bleibt. */
-function rideBB(r,G,wide){let a=90,b=-90,c=180,d=-180;for(const q of r.path){if(!isFinite(q.lat)||!isFinite(q.lon))continue;a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
+function rideBB(r,G,wide,xp){let a=90,b=-90,c=180,d=-180;for(const q of xp&&xp.length?r.path.concat(xp):r.path){if(!isFinite(q.lat)||!isFinite(q.lon))continue;a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
   const cl=(a+b)/2,co=(c+d)/2,k=Math.max(0.3,Math.cos(cl*Math.PI/180));let o;
   if(wide){const h=(b-a)*2,w=(d-c)*2;o={minLat:cl-Math.max(h,0.15),maxLat:cl+Math.max(h,0.15),minLon:co-Math.max(w,0.15/k),maxLon:co+Math.max(w,0.15/k)}}
   else{const pl=Math.max((b-a)*0.2,0.0135),po=Math.max((d-c)*0.2,0.0135/k);o={minLat:a-pl,maxLat:b+pl,minLon:c-po,maxLon:d+po}}
@@ -348,18 +362,20 @@ function tipShow(lat,lon,pin){const el=$('#x-tip'),m=M.map,Fd=F();if(!el||!m||!F
   const x=m.X(lon),y=m.Y(lat),w=el.offsetWidth||230,h=el.offsetHeight||110;let L=x+16,T=y+16;if(L+w>m.W-6)L=x-w-16;if(T+h>m.H-6)T=y-h-16;el.style.left=Math.max(4,L)+'px';el.style.top=Math.max(4,T)+'px';M.tip={lat,lon,pin:!!pin}}
 function tipHide(){const el=$('#x-tip');if(el)el.hidden=true;M.tip=null}
 function render(){const el=$('#x-main');if(!el)return;const Fd=F();
-  if(!$('#x-map')){el.innerHTML='<div class="card wxc"><div class="wxbar">'+
+  if(!$('#x-map')){el.innerHTML='<div class="card wxc"><div class="wxgrps"><details class="wxgrp" id="x-gwx"><summary>'+esc(TT('Wetter-Ebenen'))+'</summary><div class="wxbar">'+
       '<label class="wxf">Modell<select id="x-model"></select></label>'+
       '<div class="wxf"><span class="wxl">Höhe <small>ft über Meer · ab 7000 ft Flugfläche</small></span><div class="wxstep"><button type="button" data-xh="-1" aria-label="tiefer">−</button><select id="x-lev" aria-label="Höhe"><option value="auto">wie der Ballon</option>'+HTS.map(f=>'<option value="'+levOf(f)+'">'+hLab(f)+'</option>').join('')+'</select><button type="button" data-xh="1" aria-label="höher">+</button><button type="button" id="x-hadd" class="sec" title="Diese Höhe zum Vergleich im Tooltip behalten (höchstens '+MAXH+')">＋ vergleichen</button></div><div id="x-hs" class="wxhs"></div></div>'+
       '<label class="wxf">Fahrt einblenden<select id="x-route"></select></label>'+
       '<details class="wxmore"><summary>Ausschnitt</summary><div class="grid2"><label>Ausschnitt<select id="x-key"><option value="eu">Europa (Übersicht, ca. 165 km)</option><option value="site">fein um den Startplatz (ca. 25 km)</option><option value="route">fein um die Fahrt</option></select></label><label>Feinheit<select id="x-res"><option value="0.25">ca. 28 km (550 km breit)</option><option value="0.125">ca. 14 km (280 km breit)</option><option value="0.0625">ca. 7 km (140 km breit)</option></select></label></div></details></div>'+
       '<div class="wxlay2">'+LGRP.map(g=>'<div class="lyg"><span class="lyh">'+g[0]+'</span>'+g[1].map(k=>{const l=LAYS.find(x=>x[0]===k),i=LINF[k];return'<label class="lyc'+(l[3]==='s'?' sf':'')+'" data-tip="'+esc('<b>'+l[1]+'</b><br>'+i[2]+(l[3]==='s'?'<br><i>Farbfläche – ersetzt die andere Farbfläche.</i>':''))+'"><input type="checkbox" data-xlay="'+k+'"'+(M.lay[k]?' checked':'')+'><span class="lyb"><svg viewBox="0 0 24 24" aria-hidden="true">'+i[1]+'</svg>'+i[0]+'</span></label>'}).join('')+'</div>').join('')+
-      '<label class="wxop" title="Deckkraft der Farbfläche">Deckkraft <input type="range" id="x-op" min="0.2" max="1" step="0.05" value="'+M.op+'"></label></div><div class="row" style="margin:2px 0"><span class="note" id="x-levn"></span><span class="note" id="x-up"></span></div>'+
+      '<label class="wxop" title="Deckkraft der Farbfläche">Deckkraft <input type="range" id="x-op" min="0.2" max="1" step="0.05" value="'+M.op+'"></label></div></details>'+
+      '<details class="wxgrp" id="x-gmv"><summary>'+esc(TT('Modelle'))+' <span class="note" id="x-mvs"></span></summary><div id="x-mv"></div></details></div><div class="row" style="margin:2px 0"><span class="note" id="x-levn"></span><span class="note" id="x-up"></span></div>'+
       '<div id="x-msg"></div><div class="row wxtime"><button id="x-play" class="pri">▶ Abspielen</button><button data-xstep="-1" id="x-prev">◀</button><b id="x-time"></b><button data-xstep="1" id="x-next">▶</button>'+
       '<label class="wxsm">'+esc(TT('Schritt'))+' <select id="x-stepw">'+[15,30,60].map(m=>'<option value="'+m+'"'+(m===M.stepMin?' selected':'')+'>'+(m<60?m+' min':'1 h')+'</option>').join('')+'</select></label><label class="wxsm">'+esc(TT('Tempo'))+' <select id="x-speed">'+[[0.5,'langsam'],[1,'mittel'],[2,'schnell']].map(o=>'<option value="'+o[0]+'"'+(o[0]===M.speed?' selected':'')+'>'+esc(TT(o[1]))+'</option>').join('')+'</select></label><span id="x-days" class="row"></span></div>'+
       '<input type="range" id="x-sl" min="0" max="'+(HRS-1)+'" step="'+(M.stepMin/60)+'" value="0" style="width:100%" aria-label="Zeitpunkt">'+
       '<div id="x-isow" class="row" hidden></div><div id="x-map" class="vmap wxmap"></div><div class="legend" id="x-leg"></div>'+
       '<div class="note" id="x-grid"></div><div id="x-info"></div><div id="x-lay"></div></div>';
+    {const nar=(window.innerWidth||1200)<700;for(const id of['#x-gwx','#x-gmv']){const d=$(id);if(d)d.open=!nar}}
     try{M.map=new window.VMap($('#x-map'),{eu:true});M.map.fit(box200());M.map.onMark=q=>{M.pt={lat:q.lat,lon:q.lon};tipShow(q.lat,q.lon,true);draw()};
       const host=$('#x-map'),cv=host.querySelector('canvas');
       /* Zeichenfläche der Teilchen direkt über der Karte, unter Knöpfen und Hinweisen; Klicks gehen durch */
@@ -403,5 +419,5 @@ document.addEventListener('change',e=>{const t=e.target;if(!t)return;
   else if(t.id==='x-key'){M.key=t.value;M.fitKey='';M.pt=null;load()}
   else if(t.id==='x-res'){M.res=+t.value;M.fitKey='';if(M.key==='eu')M.key='site';load()}
   else if(t.dataset&&t.dataset.xlay)setLay(t.dataset.xlay,t.checked)});
-window.BWX={frame,setPos,tNow,rideBB,LAYS,LGRP,MODS,HTS,PL,need,needLev,upper,image,ramp,RAMP,M,load,render,overlay,info,setT,setLev,setLay,show,routes,gridOf,windAt,at,F,posAt,levFor,levOf,ftOf,hLab,isaH,isaP,levelsFor,colAt,derive,covers,modelsFor,tipData,tipHtml,modelLabel,mbLevels,savedLoad,savedPick,pickRoute,FLW,flowSync,flowOK,spCol,fkey};
+window.BWX={mvKey,mvOv,mvCtl,draw,frame,setPos,tNow,rideBB,LAYS,LGRP,MODS,HTS,PL,need,needLev,upper,image,ramp,RAMP,M,load,render,overlay,info,setT,setLev,setLay,show,routes,gridOf,windAt,at,F,posAt,levFor,levOf,ftOf,hLab,isaH,isaP,levelsFor,colAt,derive,covers,modelsFor,tipData,tipHtml,modelLabel,mbLevels,savedLoad,savedPick,pickRoute,FLW,flowSync,flowOK,spCol,fkey};
 })();

@@ -214,7 +214,7 @@ class VMap{
     if(best)return best;bd=12;
     for(const l of this.ov.lines||[]){if(l.iso)continue;const p=l.pts||[];for(let i=0;i<p.length;i++){const sx=this.X(p[i].lon),sy=this.Y(p[i].lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'pt',l,i,x:sx,y:sy}}}}
     if(best)return best;bd=14;
-    for(const mk of this.ov.marks||[]){if(mk.kind==='hl')continue;const sx=this.X(mk.lon),sy=this.Y(mk.lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'mk',mk,x:sx,y:sy}}}
+    for(const mk of this.ov.marks||[]){if(mk.kind==='hl'||mk.kind==='dot')continue;const sx=this.X(mk.lon),sy=this.Y(mk.lat),d=Math.hypot(sx-x,sy-y);if(d<bd){bd=d;best={k:'mk',mk,x:sx,y:sy}}}
     return best;
   }
   _tipHtml(h,pinned){
@@ -381,6 +381,8 @@ class VMap{
     for(const m of this.ov.marks||[]){if(m.kind==='hl'?!WX:!LON('mark'))continue;const x=this.X(m.lon),y=this.Y(m.lat);
       if(m.kind==='hl'){const c=m.hl==='H'?'#1f5fbf':'#c0392b';cx.font='800 26px system-ui,sans-serif';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle=dk?'rgba(0,0,0,.75)':'rgba(255,255,255,.9)';cx.strokeText(m.hl,x,y+9);cx.fillStyle=c;cx.fillText(m.hl,x,y+9);cx.font='700 12px system-ui,sans-serif';cx.strokeText(m.label,x,y+24);cx.fillText(m.label,x,y+24);cx.textAlign='left';continue}
       if((m.kind==='hot'||m.kind==='gas')&&balloonDraw(cx,x,y,m.kind,m.color)){labs.push({t:m.label,x:x+15,y:y-14,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true});continue}
+      /* Marker zur gewählten Zeit auf einer Modellbahn (Karte, Lage & Modelle): kleiner Punkt ohne Schild */
+      if(m.kind==='dot'){cx.beginPath();cx.arc(x,y,5,0,7);cx.fillStyle=m.color||'#111';cx.fill();cx.strokeStyle=dk?'#111':'#fff';cx.lineWidth=2;cx.stroke();if(m.label)labs.push({t:m.label,x:x+8,y:y+4,p:2,col:dk?'#fff':'#111',font:'600 11px system-ui,sans-serif',left:true});continue}
       cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
       /* Modellschilder (rob, z. B. «GFS 198 km») kommen in die Kollisionsliste: bei Enge weglassen, Antippen zeigt sie */
       labs.push({t:m.label,x:x+11,y:y+4,p:m.rob?2:0,col:dk?'#fff':'#111',font:(m.rob?'600 11.5px':'700 12.5px')+' system-ui,sans-serif',left:true})}

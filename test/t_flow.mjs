@@ -83,7 +83,7 @@ for (const t of TABS) {
     ok(!dup.length && !rt.length, t + ': Wechsel zum Wetter ohne Zusatzabruf der Fahrt (' + nw.length + ' neue Abrufe für Wetterkarte/Stationen, keiner doppelt, kein Wetter entlang der Fahrt)' + (dup.length + rt.length ? ' – ' + dup.concat(rt).map(u => u.slice(0, 120)).join(' | ') : '')) }
   await shot(t + '-wetter');
   if (t === 'alpen') await hshot('wetter', '#t-wetter #wx-head', 330);
-  for (const r of ['fahrt', 'hoehe', 'modelle']) { const has = await ev(r => { const b = document.querySelector('#wx-reg [data-wxr="' + r + '"]'); if (b) b.click(); return !!b }, r); if (has) { await p.waitForTimeout(600); if (t === 'alpen') await shot(t + '-wetter-' + r) } }
+  for (const r of ['fahrt', 'hoehe', 'karte']) { const has = await ev(r => { const b = document.querySelector('#wx-reg [data-wxr="' + r + '"]'); if (b) b.click(); return !!b }, r); if (has) { await p.waitForTimeout(600); if (t === 'alpen') await shot(t + '-wetter-' + r) } }
   /* zurück zur Rangliste */
   await ev(() => document.querySelector('[data-flback]').click()); await p.waitForTimeout(800);
   ok(await ev(S => !document.querySelector(S).hidden && document.querySelector(S).dataset.stage === 'res', S), t + ': «← zurück zur Rangliste» führt zum Ergebnis');
