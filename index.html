@@ -414,6 +414,9 @@ section[data-stage=art] .fl-in,section[data-stage=art] .fl-res,section[data-stag
 section[data-stage=air] .fl-res:not(.flmap):not(.fldet):not(.fl-safe){display:none!important}
 section[data-stage=air] .fldet .card>*:not(.fl-air),section[data-stage=air] .fldet>*:not(.card){display:none}
 section[data-stage=air] .liftline b{display:inline!important}
+/* Vertikalprofil in Schritt 8: volle Breite, nichts ragt über den Rand (Chips brechen um, Text bricht um, Bild scrollt waagrecht in seinem Rahmen) */
+.flprof{min-width:0;max-width:100%}.flprof .row{flex-wrap:wrap}.flprof .note{overflow-wrap:anywhere;min-width:0}.flprof .xlbar{flex-wrap:wrap}.flprof .chartx{max-width:100%}.flprof .chartx>svg{min-height:300px}
+section[data-stage=air] .fldet,section[data-stage=air] .fldet .card{min-width:0;max-width:100%;box-sizing:border-box}
 section[data-stage=air] .fldet .card{padding-top:4px}
 section:not([data-stage=air]) .fl-air{display:none}
 section[data-stage=in] [data-flrec],section[data-stage=in] [data-flair],section[data-stage=in] [data-fldecbox]{display:none}

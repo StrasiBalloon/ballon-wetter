@@ -176,7 +176,8 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.targe
   const ar=t.closest('[data-flart]');if(ar){const s=ar.closest('section[id^="t-"]');e.preventDefault();artPick(s?s.id.slice(2):'region',ar.dataset.flart);return}
   const dc=t.closest('[data-fldec]');if(dc){const s=dc.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){decSet(tab,decOf(tab)===dc.dataset.fldec?null:dc.dataset.fldec);apply(tab)}return}
   const px=t.closest('[data-flpx]');if(px){const s=px.closest('section[id^="t-"]'),tab=s&&s.id.slice(2),b=tab&&FL[tab].px&&FL[tab].px[+px.dataset.flpx];if(b){go(tab,'res');setTimeout(()=>b.click(),60)}return}
-  if(t.closest('[data-fledit]')){const s=t.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab){go(tab,'res');setTimeout(()=>{const d=sec(tab).querySelector((CFG[tab].sel||'')+' h3');if(d)try{d.scrollIntoView({block:'start'})}catch(x){}},60)}return}
+  /* «Fahrt anpassen»: die Bearbeitung steht mit dem Vertikalprofil in Schritt 8 Luftraum */
+  if(t.closest('[data-fledit]')){const s=t.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab){go(tab,'air');setTimeout(()=>{const d=sec(tab).querySelector((CFG[tab].sel||'')+' .flprof');if(d)try{d.scrollIntoView({block:'start'})}catch(x){}},60)}return}
   if(t.closest('[data-flother]')){const s=t.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab){go(tab,'res');setTimeout(()=>{const l=sec(tab).querySelector('.fl-list');if(l)try{l.scrollIntoView({block:'start'})}catch(x){}},60)}return}
   const g=t.closest('[data-flgo]');if(g&&!g.disabled){const s=g.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){e.preventDefault();FL[tab].user=1;go(tab,g.dataset.flgo,g.dataset.flstep!=null?+g.dataset.flstep:null)}return}
   const r=t.closest('[data-wxr]');if(r&&r.closest('#wx-reg')){WXR=r.dataset.wxr;renderWx();return}

@@ -642,7 +642,7 @@ function profPills(r,X,Y,hOf){
   return out.map(o=>{const t=Math.round(o.z/10)*10+' m',w=t.length*6.6+14,x=X(o.h),y=Y(o.z/FT);return'<g pointer-events="none"><rect x="'+(x-w/2).toFixed(1)+'" y="'+(y-10).toFixed(1)+'" width="'+w.toFixed(1)+'" height="19" rx="9.500" fill="#fff" stroke="#7b1fa2" stroke-width="1.600"/><text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#1b2733">'+t+'</text></g>'}).join('')
 }
 function profSvg(r,wx,air,ed){
-  const Wd=940,Hh=448,L=54,Rm=12,Tp=12,Bt=76,gasK=r.kind==='gas',hrs=Math.max(gasK?6:1,(r.land.t-r.t0)/3600000),mx=Math.max(...r.path.map(p=>p.ft)),top=Math.max(r.topFt||0,gasK?Math.max(12000,Math.ceil((mx+3000)/2000)*2000):Math.max(5000,Math.ceil((mx+2000)/1000)*1000)),pw=Wd-L-Rm,ph=Hh-Tp-Bt;
+  const Wd=940,Hh=430,L=54,Rm=12,Tp=12,Bt=58,gasK=r.kind==='gas',hrs=Math.max(gasK?6:1,(r.land.t-r.t0)/3600000),mx=Math.max(...r.path.map(p=>p.ft)),top=Math.max(r.topFt||0,gasK?Math.max(12000,Math.ceil((mx+3000)/2000)*2000):Math.max(5000,Math.ceil((mx+2000)/1000)*1000)),pw=Wd-L-Rm,ph=Hh-Tp-Bt;
   const X=h=>L+pw*Math.max(0,Math.min(1,h/hrs)),Y=ft=>Tp+ph*(1-Math.max(0,Math.min(1,ft/top))),hOf=t=>(t-r.t0)/3600000;
   let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;font:11px system-ui,sans-serif'+(ed&&ed.edit?';touch-action:none;cursor:ns-resize':'')+'" role="img" aria-label="Vertikalprofil der Fahrt"><defs><linearGradient id="bmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc3ea"/><stop offset="1" stop-color="#e6f1fb"/></linearGradient><linearGradient id="bmTerr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa35a"/><stop offset="1" stop-color="#b6cf84"/></linearGradient></defs><rect x="'+L+'" y="'+Tp+'" width="'+pw+'" height="'+ph+'" fill="url(#bmSky)"/>';
   const TR=profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph);
@@ -670,7 +670,8 @@ function profSvg(r,wx,air,ed){
   {const rp=r.path.map(p=>X(hOf(p.t)).toFixed(1)+','+Y(p.ft).toFixed(1)).join(' ');s+='<polyline fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" points="'+rp+'"/><polyline fill="none" stroke="#8e24aa" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" points="'+rp+'"><title>Fahrweg (Höhe über Zeit)</title></polyline>'+(ed&&ed.edit?'':profPills(r,X,Y,hOf))}
   s+=TR.km||'';
   if(ed)s+=ed({X,Y,hOf,L,pw,Tp,ph,top,Wd,Hh,Rm,hrs});
-  s+='<text x="'+L+'" y="'+(Hh-17)+'">Dunkelgrau = in Wolken (ab '+((SET.cloud&&SET.cloud.cov)||60)+' %), hellgrau = einzelne Wolken · orange gestrichelt = Inversion (Zahl = wie viel wärmer oben, je dunkler desto stärker) · blau gestrichelt = Nullgradgrenze · dunkel hinterlegt = Nacht</text><text x="'+L+'" y="'+(Hh-4)+'">Kästen = Lufträume (durchgezogen: in Fahrhöhe, gestrichelt: unter-/überfahren) · Maus darauf oder antippen zeigt Klasse, Grenzen, Funkstelle und Frequenz · Streifen unten: grün ruhig, gelb Schauer, rot Gewitter</text></svg>';
+  /* Legende als Text unter dem Bild (bricht um, statt rechts abgeschnitten im SVG) */
+  s+='</svg><div class="note proflg">Dunkelgrau = in Wolken (ab '+((SET.cloud&&SET.cloud.cov)||60)+' %), hellgrau = einzelne Wolken · orange gestrichelt = Inversion (Zahl = wie viel wärmer oben, je dunkler desto stärker) · blau gestrichelt = Nullgradgrenze · dunkel hinterlegt = Nacht<br>Kästen = Lufträume (durchgezogen: in Fahrhöhe, gestrichelt: unter-/überfahren) · Maus darauf oder antippen zeigt Klasse, Grenzen, Funkstelle und Frequenz · Streifen unten: grün ruhig, gelb Schauer, rot Gewitter</div>';
   return s;
 }
 /* ---------- Höhenprofil (wie Alpenüberquerung) und Wind & Wolken nach Höhe entlang der Fahrt – für Weitfahrt, Nacht, Regionen, Eco, Gas ---------- */
@@ -922,7 +923,8 @@ function renderGasDetail0(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   el=el||$('#g-detail');if(!el)return;const f0=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0),ftr=m=>Math.round(m/FT/100)*100;
   let h='<div class="card"><h2>'+esc(r.title||('Fahrt '+fDH(r.t0)))+'</h2><div class="row" style="justify-content:space-between"><div class="note">Start '+fDH(r.t0)+' · Landung '+fDH(r.land.t)+' · '+Math.round(r.dist)+' km · Dauer '+hm(r.land.t-r.t0)+'</div><button class="pri" data-gpxd="'+sel+'">⬇ GPX speichern</button></div><div class="note" data-gpxm="'+sel+'"></div>';
   {let E='';try{const F=r.F||fieldFor(sel);if(F&&window.BWED)E=window.BWED.section(r,F,sel,{idx:r.idx||FG.gas.idx||chIdx(),ceil:r.ceil||(sel==='#a-detail'?SET.A.ceil:null),wx,air,xl:XLAB?xlBar():'',xlc:XLAB?xlCls():''})}catch(e){}
-   h+=E||('<h3>Vertikalprofil</h3>'+(XLAB?xlBar():'')+'<div class="chartx xlwrap'+(XLAB?xlCls():'')+'">'+profSvg(r,wx,air)+'</div>')}
+   /* Vertikalprofil mit Lufträumen (und «Fahrt bearbeiten») gehört zu Schritt 8 Luftraum (Wunsch David 15.12.2026): class fl-air, volle Breite unter der Karte, Luftraum-Liste direkt darunter */
+   h+='<div class="fl-air flprof">'+(E||('<h3>Vertikalprofil</h3>'+(XLAB?xlBar():'')+'<div class="chartx xlwrap'+(XLAB?xlCls():'')+'">'+profSvg(r,wx,air)+'</div>'))+'</div>'}
   if(r.kind!=='gas'){const lk=sel==='#a-detail'?'alpen':sel==='#e-detail2'?'eco':sel==='#w-detail'?'weit':null,w0=wx&&wx.find(x=>x&&x.t2!=null);
     if(lk&&w0){const el0=w0.elev!=null?w0.elev:(B.elev(r.path[0].lat,r.path[0].lon)||400),prof=[[el0,w0.t2]].concat(w0.lev.filter(l=>l.z>el0+100&&l.z<9000).map(l=>[Math.round(l.z),l.T]));
       W.liftSet(lk,{n:(r.title||'Fahrt').split(' · ')[0]+' ab '+((r.site&&r.site.n)||placeTxt(r.path[0].lat,r.path[0].lon)),t:r.t0,lat:r.path[0].lat,lon:r.path[0].lon,prof,qnh:w0.qnh?Math.round(w0.qnh):1013,maxAlt:Math.max(...r.path.map(q=>q.ft*FT)),dur:(r.land.t-r.t0)/36e5,src:'Modell der Berechnung am Startpunkt'})}
