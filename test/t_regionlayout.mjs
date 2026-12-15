@@ -40,9 +40,16 @@ const geo = p => p.evaluate(() => {
     lift: ll ? { w: L.width, l: L.left, r: L.right, top: L.top + scrollY, sw: ll.scrollWidth, cw: ll.clientWidth, txt: ll.textContent } : null,
     wins: W ? { top: W.top + scrollY, w: W.width } : null, rec: rec ? rec.top + scrollY : null, hero: hero ? hero.top + scrollY : null,
     sites: si ? { top: SI.top + scrollY, w: SI.width, n: si.querySelectorAll('.sitec').length, lamps: si.querySelectorAll('.sitec .lamp').length, best: si.querySelectorAll('.sitec.best').length, sel: si.querySelectorAll('.sitec.sel').length, txt: si.textContent, over: [...si.querySelectorAll('.sitec')].some(b => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > S.right + 1) } : null,
-    nSurf: (BW.ST.surf || []).length, pos: getComputedStyle(document.querySelector('#r-wins')).position };
+    nSurf: (BW.ST.surf || []).length };
 });
 
+const clipCheck = () => { const sec = document.querySelector('#t-region'), clipped = [];
+  for (const e of sec.querySelectorAll('*')) { if (!e.getClientRects().length) continue; const cs = getComputedStyle(e); if (e.closest('.vmap,.tw,.chartx,.wzsteps,svg,canvas,select,.phead')) continue;
+    const ov = cs.overflowY, ovx = cs.overflowX; if (e.scrollHeight > e.clientHeight + 2 && (ov === 'hidden' || ov === 'clip') && e.textContent.trim()) clipped.push((e.id || e.className || e.tagName) + '↕');
+    if ((ov === 'auto' || ov === 'scroll') && e.scrollHeight > e.clientHeight + 2 && /fl-list|r-wins|days/.test(e.className + ' ' + e.id)) clipped.push((e.id || e.className) + ' (eigener Scrollbereich)') }
+  const W = [...document.querySelectorAll('#r-wins .win')], L = W[W.length - 1], r = L && L.getBoundingClientRect(), H = document.documentElement.scrollHeight;
+  let ok1 = !!L; for (let a = L && L.parentElement; a && a !== document.body; a = a.parentElement) { const A = a.getBoundingClientRect(), cs = getComputedStyle(a); if (cs.overflowY !== 'visible' && (r.bottom > A.bottom + 1 || r.top < A.top - 1)) ok1 = false }
+  return { lastOk: ok1 && r.bottom + scrollY <= H + 1, clipped } };
 /* 1. Tablet quer 1180×820, dunkel (wie Davids iPad) */
 { const { ctx, p, ERR, CALLS } = await open({ width: 1180, height: 820 }, true, 'thomas');
   ok(await p.evaluate(() => document.querySelector('#t-region').dataset.stage) === 'res', 'Tablet quer: Region in Schritt 6 Trajektorie');
@@ -53,12 +60,16 @@ const geo = p => p.evaluate(() => {
   ok(g.sites && g.sites.top < g.wins.top && g.sites.w > g.secW * 0.9, 'Vergleich volle Breite, oberhalb der Fensterliste');
   ok(g.lift && g.lift.w > g.secW * 0.9 && g.lift.r <= g.secR + 1 && g.lift.sw <= g.lift.cw + 1, 'Tragkraft-Hinweis volle Breite, nichts abgeschnitten (' + (g.lift ? Math.round(g.lift.w) + ' von ' + Math.round(g.secW) + ' px' : 'fehlt') + ')');
   ok(g.lift && g.rec != null && g.lift.top > g.rec && g.lift.top < (g.hero || 1e9) && g.lift.top < g.wins.top, 'Tragkraft-Hinweis oben bei der Empfehlung (vor «Bestes Fenster» und Fensterliste)');
-  ok(g.pos === 'sticky', 'Fensterliste links klebend (position ' + g.pos + ')');
-  ok(g.docW <= g.vw, 'kein seitliches Überlaufen (' + g.docW + ' ≤ ' + g.vw + ')');
-  /* keine leere Fläche: am Ende der langen rechten Spalte ist die Fensterliste noch im Bild */
+  /* Bild David 07:38: nichts abgeschnitten – Fensterliste in voller Länge über volle Breite, darunter die Karte */
+  const cut = await p.evaluate(clipCheck);
+  ok(cut.lastOk && !cut.clipped.length, 'Tablet quer: letzte Fensterkarte vollständig erreichbar, kein Inhalt abgeschnitten' + (cut.clipped.length ? ' (' + cut.clipped.slice(0, 4).join(', ') + ')' : ''));
+  ok(g.wins.w > g.secW * 0.9 && await p.evaluate(() => document.querySelector('#r-wins').getBoundingClientRect().bottom <= document.querySelector('#r-trajcard').getBoundingClientRect().top + 1), 'Fensterliste volle Breite über der Karte');
+  const wr = await p.evaluate(() => [...document.querySelectorAll('#r-wins .win small'), ...document.querySelectorAll('#r-sites .sitec small'), document.querySelector('#t-region .fl-hero .note')].filter(Boolean).map(x => x.textContent));
+  ok(wr.length && wr.every(t => !/\d+(?:[.,]\d+)?\s*(km\/h|mm|km|°C|%)/.test(t.replace(/Fahrt nach.*/, ''))), 'Fenster-Gründe ohne Wetterzahlen (z. B. «' + wr.find(t => /[a-z]/.test(t) && !/keine Beanstandung/.test(t)) + '»)');
+  ok(await p.evaluate(() => /\d+\s*kg/.test(document.querySelector('#t-region .liftline').textContent)), 'Tragkraft-Zeile behält ihre Zahlen (kg)');
+  const ww = await p.evaluate(() => BW.whyW(['Bodenwind 16 km/h', 'Nebel-/Hochnebelgefahr (Taupunktabstand 0.0 °C)', 'Niederschlag 1.5 mm', 'Sicht 3.8 km', 'Böen 30 km/h', 'Gewitterneigung (CAPE 400 J/kg)']));
+  ok(ww === 'Bodenwind, Nebelgefahr, Niederschlag, Sicht, Böen, Gewitter', 'Kürzung der Fenster-Gründe: «' + ww + '»');
   await p.evaluate(() => { const f = document.querySelector('#r-foot'); window.scrollTo(0, f.getBoundingClientRect().bottom + scrollY - innerHeight + 80) }); await p.waitForTimeout(300);
-  const vis = await p.evaluate(() => { const w = document.querySelector('#r-wins').getBoundingClientRect(); return { top: w.top, bot: w.bottom, h: innerHeight } });
-  ok(vis.bot > 120 && vis.top < vis.h - 120, 'unten bei der Trajektorien-Tabelle: Fensterliste noch sichtbar (keine leere Fläche links)');
   if (SHOTS) await p.screenshot({ path: '/tmp/region-tablet-quer-dunkel-unten.png' });
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(300); if (SHOTS) await p.screenshot({ path: '/tmp/region-tablet-quer-dunkel.png' });
   /* Antippen einer Kachel wählt den Startplatz: Trajektorien-Kopf und Auswahl folgen; kein zusätzlicher Wetterabruf durchs Zeichnen */
@@ -115,6 +126,7 @@ for (const [vp, dark, nm, file] of [[{ width: 390, height: 844 }, false, 'thomas
   ok(g.sites && g.sites.n === g.nSurf && !g.sites.over, file + ': Startplatz-Kacheln vollständig (' + (g.sites && g.sites.n) + ')');
   ok(g.lift && g.lift.r <= g.vw + 1 && g.lift.sw <= g.lift.cw + 1, file + ': Tragkraft-Hinweis vollständig lesbar');
   ok(g.docW <= g.vw, file + ': kein seitliches Überlaufen (' + g.docW + ' ≤ ' + g.vw + ')');
+  const cc = await p.evaluate(clipCheck); ok(cc.lastOk && !cc.clipped.length, file + ': letzte Fensterkarte erreichbar, nichts abgeschnitten' + (cc.clipped.length ? ' (' + cc.clipped.slice(0, 4).join(', ') + ')' : ''));
   if (SHOTS) { await p.evaluate(() => { const e = document.querySelector('#t-region [data-flrec]'); window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 60) }); await p.waitForTimeout(300); await p.screenshot({ path: '/tmp/' + file + '.png' }) }
   ok(!ERR.length, file + ': keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
   await ctx.close() }
