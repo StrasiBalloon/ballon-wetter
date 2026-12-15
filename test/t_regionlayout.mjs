@@ -23,6 +23,11 @@ async function open(view, dark, nm) {
   await ctx.route(/\/api\/ping/, r => r.fulfill({ json: { ok: true } }));
   await ctx.route(/tile\.|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|google|gstatic|aviationweather/, r => r.abort());
   const p = await ctx.newPage(), ERR = []; p.on('pageerror', e => ERR.push(String(e))); p.on('dialog', d => d.dismiss());
+  /* laufende Datenabrufe (Wetter und Gelände), für den Ruhezustand vor und nach dem Antippen */
+  const PEND = new Set(), dat = q => /open-meteo|historical-forecast|\/api\/get\?/.test(q.url()); p.on('request', q => { if (dat(q)) PEND.add(q) }); p.on('requestfinished', q => PEND.delete(q)); p.on('requestfailed', q => PEND.delete(q));
+  /* Neuladen bricht laufende Abrufe der alten Seite ab, ohne dass immer «requestfailed» kommt: beim Seitenwechsel neu zählen */
+  p.on('framenavigated', f => { if (f === p.mainFrame()) PEND.clear() });
+  p.idle = async (ms = 1200, max = 60000) => { const t0 = Date.now(); let q0 = 0; while (Date.now() - t0 < max) { if (!PEND.size) { if (!q0) q0 = Date.now(); if (Date.now() - q0 >= ms) return true } else q0 = 0; await p.waitForTimeout(100) } p.busy = [...PEND].map(q => q.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 2000)); return false };
   await p.goto(H + '/__login?u=' + nm); await p.waitForTimeout(4000);
   await p.evaluate(() => { const b = document.querySelector('#ein-ask [data-einx="later"]'); if (b) b.click() });
   await p.goto(H + '/profil.html#startplaetze'); await p.waitForTimeout(1200);
@@ -73,12 +78,17 @@ const clipCheck = () => { const sec = document.querySelector('#t-region'), clipp
   if (SHOTS) await p.screenshot({ path: '/tmp/region-tablet-quer-dunkel-unten.png' });
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(300); if (SHOTS) await p.screenshot({ path: '/tmp/region-tablet-quer-dunkel.png' });
   /* Antippen einer Kachel wählt den Startplatz: Trajektorien-Kopf und Auswahl folgen; kein zusätzlicher Wetterabruf durchs Zeichnen */
+  /* Zählung (Testfehler 15.12.2026: 2 bis 27 Abrufe je Lauf): vorher Ruhezustand abwarten – das Gelände am Startplatz (far.js ensureDemLocal, bis 27 Abrufe
+     /v1/elevation) lädt seit dem ersten Laden im Hintergrund und fiel je nach Takt in das Zählfenster. Gezählt werden nur Wetterabrufe; Gelände und Laufzeit-Status nicht. */
+  const tI = Date.now(), idle0 = await p.idle(1200, 90000); console.log('   Ruhe vor dem Antippen nach', Math.round((Date.now() - tI) / 1000), 's');
+  const WXU = u => !/\/v1\/elevation|meta\.json/.test(u);
   const c0 = CALLS.length, other = await p.evaluate(() => { const b = [...document.querySelectorAll('#r-sites .sitec')].find(x => !x.classList.contains('sel') && !/Testberg/.test(x.textContent)); return b ? b.dataset.site : null });
-  await p.locator('#r-sites .sitec[data-site="' + other + '"]').tap(); await p.waitForTimeout(1500);
+  await p.locator('#r-sites .sitec[data-site="' + other + '"]').tap(); await p.waitForTimeout(1500); const idle1 = await p.idle();
   const after = await p.evaluate(o => ({ q: BW.Q.site, sel: (document.querySelector('#r-sites .sitec.sel') || {}).dataset?.site, head: document.querySelector('#r-traj h2').textContent, n: (BW.ST.surf.find(s => s.id === o) || {}).n }), other);
   ok(after.q === other && after.sel === other && after.head.includes(after.n.split(' (')[0]), 'Kachel angetippt: Startplatz «' + after.n + '» gewählt, Trajektorien ab dort');
-  const nw = CALLS.slice(c0), nl = await p.evaluate(o => { const s = BW.ST.surf.find(x => x.id === o); return s.lat }, other);
-  ok(nw.every(u => u.includes('latitude=' + nl)) && nw.length <= 2, 'Antippen lädt nur, was die Startplatzwahl auch bisher lud (Profil/Windfelder des neuen Startplatzes: ' + nw.length + ')');
+  const all = CALLS.slice(c0), nw = all.filter(WXU), nl = await p.evaluate(o => { const s = BW.ST.surf.find(x => x.id === o); return s.lat }, other);
+  ok(idle0 && idle1, 'Ruhezustand vor und nach dem Antippen erreicht (keine laufenden Abrufe)' + (idle0 && idle1 ? '' : ' – ' + (idle0 ? 'nachher' : 'vorher') + ' noch offen: ' + (p.busy || []).join(' | ').slice(-700)));
+  ok(nw.every(u => u.includes('latitude=' + nl)) && nw.length <= 2, 'Antippen lädt nur, was die Startplatzwahl auch bisher lud (Wetterabrufe für den neuen Startplatz: ' + nw.length + (all.length > nw.length ? ', dazu ' + (all.length - nw.length) + ' Gelände/Status' : '') + ')' + (nw.length > 2 || !nw.every(u => u.includes('latitude=' + nl)) ? ' – ' + nw.map(u => u.slice(0, 90)).join(' | ') : ''));
   const c1 = CALLS.length; await p.evaluate(() => BW.renderRegion()); await p.waitForTimeout(800);
   ok(CALLS.length === c1, 'Zeichnen des Vergleichs: kein Abruf');
   /* Tragkraft-Zeile vollständig («Tragkraft» und Zahl mit kg) in Schritt 6 und 8; Bug 15.12.: in Schritt 8 blendete «.fldet>*:not(.card)» die fetten Teile aus */
