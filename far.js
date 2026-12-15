@@ -16,6 +16,8 @@ if(!SET.gas.bittAdded){SET.gas.bittAdded=1;if(!SET.gas.sites.includes('bitterfel
 if(!SET.gas.stgAdded){SET.gas.stgAdded=1;if(!SET.gas.sites.includes('stuttgart'))SET.gas.sites.push('stuttgart')}
 if(!SET.gas.goal)SET.gas.goal='dist';
 const GSITES=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80},{id:'stuttgart',n:'Stuttgart (Cannstatter Wasen)',lat:48.7935,lon:9.2197,elev0:225}];
+/* Gas-Startplätze: feste Liste und – falls auf der Karte gewählt – der eigene (SET.gas.cust, id «cust»); ohne eigenen genau die feste Liste (Rechnung unverändert) */
+const gSites=()=>{const c=SET.gas&&SET.gas.cust;if(!c||!isFinite(+c.lat)||!isFinite(+c.lon))return GSITES;const e=c.elev!=null?+c.elev:B.elev(+c.lat,+c.lon,false);return GSITES.concat([{id:'cust',n:String(c.n||'Eigener Startplatz'),lat:+c.lat,lon:+c.lon,elev0:e!=null&&isFinite(e)?e:0}])};
 const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={renderWeit:(...a)=>renderWeit(...a),renderGas:(...a)=>renderGas(...a),tripSum,gasApply,robust,dabsItems,safety,prefetch:async()=>{await weitField();for(const m of['ch','fr','de'])await fineField(m);if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},prefetchWeit:async()=>{await weitField();const m=SET.far.mode;if(isReg(m))await fineField(m)},prefetchGas:async()=>{if(!FG.gas.F)FG.gas.F=await grid(GGRID,GPL,false)},grid,showPath,isReg:m=>['ch','fr','de','bw'].includes(m),nSites,airTip,FG,runMode,runNacht,runRegion,runWeit,runGas,renderWeit,renderGas,GSITES,gasDetail,airAlong,loadAirEU,markSel,routeDetail,asRoute};
 
 /* ---------- Daten ---------- */
@@ -285,10 +287,12 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     st.msg='Lade Lufträume Europa …';renderGas();await loadAirEU();
     if(!st.F)st.F=await grid(GGRID,GPL,false);const F=st.F;
     if(!st.surf){st.msg='Lade Startwetter …';renderGas();const P0=B.parseOM(await W.om(B.urlSurface(GSITES)));st.surf={};GSITES.forEach((s,i)=>{if(P0[i])st.surf[s.id]=P0[i]})}
+    /* eigener Gas-Startplatz (auf der Karte gewählt, weltweit): Startwetter einmal je Ort nachladen */
+    {const c=gSites().find(x=>x.id==='cust');if(c&&st.surfC!==c.lat+','+c.lon){st.surfC=c.lat+','+c.lon;try{const P1=B.parseOM(await W.om(B.urlSurface([c])));if(P1[0])st.surf.cust=P1[0];else delete st.surf.cust}catch(e){delete st.surf.cust}}}
     const G=SET.gas,now=Date.now(),jobs=[];
     /* Startzeiten automatisch je Startort: Sonnenuntergang, Nacht (Sonnenuntergang + 4 h) und Sonnenaufgang (30 min davor) */
     if(!G.slots||!G.slots.length)G.slots=['ss','night','sr'];
-    for(const s of GSITES.filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){if(G.when==='day'&&d!==(+G.dayOff||0))continue;const su=B.sunTimes(now+d*864e5,s.lat,s.lon,true),q=900000,rd=t=>Math.round(t/q)*q;
+    for(const s of gSites().filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){if(G.when==='day'&&d!==(+G.dayOff||0))continue;const su=B.sunTimes(now+d*864e5,s.lat,s.lon,true),q=900000,rd=t=>Math.round(t/q)*q;
       const FX=W.startFix&&W.startFix(G,d,now,(st.surf[s.id]||{}).tz||B.zoneAt(s)),cand=FX?[['fix',FX]]:[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
       for(const[k,tl]of cand)if((k==='fix'||G.slots.includes(k))&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
@@ -449,12 +453,12 @@ function progHtml(m){
       'Ganze Fahrt innerhalb '+RNAME[m]+', Landung bis '+P.sunBuf+' min vor Sonnenuntergang.'})+'</div>';
   return h;
 }
-function renderGas(){const st=FG.gas,q=st.res&&(st.sel!=null?st.res[st.sel]:st.res[0]);return B.zrun(B.zoneOf(q)||B.zoneAt(GSITES.find(s=>(SET.gas.sites||[])[0]===s.id)),renderGas0)}
+function renderGas(){const st=FG.gas,q=st.res&&(st.sel!=null?st.res[st.sel]:st.res[0]);return B.zrun(B.zoneOf(q)||B.zoneAt(gSites().find(s=>(SET.gas.sites||[])[0]===s.id)),renderGas0)}
 function renderGas0(){
   const el=$('#g-head'),G=SET.gas,st=FG.gas;if(!el)return;
   const num=(k,l,s)=>'<label>'+l+'<input type="number" data-gas="'+k+'"'+(k==='maxFt'?' data-u="ft"':'')+' step="'+s+'" value="'+G[k]+'"></label>';
   const Z=window.BWSTEP;
-  const s2='<div class="row" style="margin-bottom:8px">'+GSITES.map(s=>'<label><input type="checkbox" data-gsite="'+s.id+'"'+(G.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>'+
+  const s2='<div class="row" style="margin-bottom:8px">'+gSites().map(s=>'<label><input type="checkbox" data-gsite="'+s.id+'"'+(G.sites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>'+W.pickBox('gas')+
     '<div class="lblx">Startzeiten<span class="slots">'+Object.keys(SLOTN).map(k=>'<label class="slot"><input type="checkbox" data-gslot="'+k+'"'+((G.slots||[]).includes(k)?' checked':'')+'> '+SLOTN[k]+'</label>').join('')+'</span></div>';
   const s3='<div class="grid2 stepgrid"><label>Leistungsfahrt-Ziel<select data-ggoal="1"><option value="dist"'+(G.goal!=='dur'?' selected':'')+'>Strecke (weiteste)</option><option value="dur"'+(G.goal==='dur'?' selected':'')+'>Zeit (längste Dauer)</option></select></label>'+num('maxH','Fahrzeit max. (h)',1)+num('maxFt','Max. Höhe (ft)',500)+'</div>'+
     '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('minH','Fahrzeit mind. (h)',1)+num('goodH','Fahrzeit Ziel (h)',1)+num('moonMin','Mond mind. (%)',5)+'</div></details>';
@@ -1052,7 +1056,7 @@ function bindFar(){
     else if(t.dataset.gas){const v=+t.value;if(v===v)SET.gas[t.dataset.gas]=v;W.saveSet()}
     else if(t.dataset.gslot){const k=t.dataset.gslot;SET.gas.slots=Object.keys(SLOTN).filter(x=>x===k?t.checked:(SET.gas.slots||[]).includes(x));W.saveSet()}
     else if(t.dataset.gweek){SET.gas.weekend=t.checked;W.saveSet()}
-    else if(t.dataset.gsite){const id=t.dataset.gsite;SET.gas.sites=GSITES.map(s=>s.id).filter(x=>x===id?t.checked:SET.gas.sites.includes(x));W.saveSet()}});
+    else if(t.dataset.gsite){const id=t.dataset.gsite;SET.gas.sites=gSites().map(s=>s.id).filter(x=>x===id?t.checked:SET.gas.sites.includes(x));W.saveSet()}});
 }
 function bootFar(){
   W.mapW=new window.VMap($('#w-map'));W.mapG=new window.VMap($('#g-map'),{eu:true});
@@ -1062,6 +1066,8 @@ function bootFar(){
     /* Gas: Höhenstufen wie die Gas-Rechnung (FAR.GLEV bis zur eingestellten Höchsthöhe), Luftraum und Wolken wie dort, keine Scherungsregel */
     K.attach(W.mapG,()=>{const F=FG.gas.F;if(!F)return null;const mx=(SET.gas&&SET.gas.maxFt)||FAR.GAS0.maxFt||16000;
       return{F,idx:FG.gas.idx||null,cloud:W.cloudOpt(),levels:FAR.GLEV.filter(f=>f<=mx).map(ft=>({z:Math.round(ft*FT),ft})),maxMin:72*60}})}noflyLoad().then(j=>{if(j&&j.rows&&W.mapG){W.mapG.nofly=j;W.mapG._layUi&&W.mapG._layUi();W.mapG.draw&&W.mapG.draw()}});
+  W.pkRegister('gas',{map:()=>W.mapG,cur:()=>SET.gas.cust||null,set:(n,lat,lon)=>{SET.gas.cust={n,lat,lon};if(!(SET.gas.sites||[]).includes('cust'))SET.gas.sites=(SET.gas.sites||[]).concat(['cust']);FG.gas.res=null;FG.gas.sel=null},
+    del:()=>{SET.gas.cust=null;SET.gas.sites=(SET.gas.sites||[]).filter(x=>x!=='cust');if(!SET.gas.sites.length)SET.gas.sites=[GSITES[0].id];FG.gas.res=null;FG.gas.sel=null},render:()=>renderGas()});
   W.pkRegister('far',{map:()=>W.mapW,cur:()=>SET.far.cust||null,set:(n,lat,lon)=>{SET.far.cust={n,lat,lon};SET.far.prog='weit';SET.far.mode=SET.far.mode==='nacht'?'nacht':'weit';SET.far.nSites=['cust'];FG.weit.res=null;FG.night.res=null},del:()=>{SET.far.cust=null;SET.far.nSites=(SET.far.nSites||[]).filter(x=>x!=='cust');if(!SET.far.nSites.length)SET.far.nSites=nSites().map(x=>x.id);FG.weit.res=null;FG.night.res=null},render:()=>{renderWeit();const c=wStart();if(W.mapW)W.mapW.setOverlay({lines:[],marks:[{lat:c.lat,lon:c.lon,label:'Start '+c.n,color:'#18864b'}]})}});
   W.mapW.fit({minLat:44,maxLat:51,minLon:2,maxLon:14});W.mapG.fit({minLat:36,maxLat:62,minLon:-10,maxLon:32});
   fetch('land.json').then(r=>r.json()).then(j=>{FAR.setLand(j);MD.setLand&&MD.setLand(j)}).catch(()=>{});
