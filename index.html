@@ -393,22 +393,32 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 section[data-stage=in] .fl-res,section[data-stage=res] .fl-in{display:none!important}
 section[data-stage] [data-flbar]:empty,section[data-stage] [data-flnav]:empty{display:none}
 section[data-stage=res]:not([hidden]){display:flex;flex-direction:column}
-section[data-stage=res]>*,section[data-stage=res] .flhd>*{order:6;min-width:0}
+section[data-stage=res]>*,section[data-stage=res] .flhd>*{order:7;min-width:0}
 section[data-stage=res] .flhd{display:contents}
-section[data-stage=res]>.phead{order:0}section[data-stage=res]>[data-flbar]{order:1}section[data-stage=res] .fl-hero{order:2}section[data-stage=res] .flmap{order:3}section[data-stage=res] .fl-list{order:4}section[data-stage=res] .fldet{order:5}section[data-stage=res]>[data-flnav]{order:9}
+section[data-stage=res]>.phead{order:0}section[data-stage=res]>[data-flbar]{order:1}section[data-stage=res] .fl-safe{order:2}section[data-stage=res] .fl-hero,section[data-stage=res] .fl-sites{order:3}section[data-stage=res] .flmap{order:4}section[data-stage=res] .fl-list{order:5}section[data-stage=res] .fldet{order:6}section[data-stage=res]>[data-flnav]{order:9}
+/* Sicherheitshinweise (Tragkraft) immer volle Breite und vollständig lesbar; Startplätze im Vergleich als Kacheln (Region, Schritt Trajektorie) */
+.liftline{overflow-wrap:anywhere;white-space:normal;max-width:100%;box-sizing:border-box}
+.sitesg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}.fl-sites h2{margin:0 0 8px}.fl-sites h2 .note{font-weight:400}
+.sitec{display:flex;align-items:flex-start;gap:8px;text-align:left;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--card,#fff);color:inherit;cursor:pointer;min-height:44px;font:inherit}
+.sitec>.lamp{flex:none;margin-top:2px}.sitec>span{min-width:0}.sitec small{display:block;color:var(--mut);font-size:12.5px;overflow-wrap:anywhere}.sitec .chip{font-size:11px;padding:0 6px;margin-left:4px}
+.sitec.sel{border-color:#008bd2;box-shadow:0 0 0 2px rgba(0,139,210,.3)}.sitec.best:not(.sel){border-color:#18864b}
+@media(max-width:640px){.sitesg{grid-template-columns:1fr 1fr}.sitec{padding:7px 8px}}@media(max-width:360px){.sitesg{grid-template-columns:1fr}}
 [data-flbar]{margin:0 0 8px}.wzst:disabled{opacity:.35}.wzst.flx{border-style:dashed}
 /* Geführter Ablauf mit 9 Schritten (flow.js): eine Leiste, waagrecht scrollbar; die Leiste des Assistenten (step.js) ist darin aufgegangen */
 section[data-stage] [data-wz]>.wzbar,section[data-stage] [data-wz]>.wzsteps{display:none}
-.wzsteps.fl9{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px;scroll-snap-type:x proximity}.wzsteps.fl9::-webkit-scrollbar{display:none}
+.wzsteps.fl9{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:5px 4px 6px;scroll-snap-type:x proximity;scroll-padding-inline:4px}
+/* Radio-Knöpfe im Zeitraum auf die Textmitte (Wunsch David 15.12.2026) */
+.whbox label.slot{display:inline-flex;flex-direction:row;align-items:center;gap:6px;line-height:1.25;margin:0}.whbox label.slot input{margin:0;align-self:center}.wzsteps.fl9::-webkit-scrollbar{display:none}
 .wzsteps.fl9 .wzst{flex:0 0 auto;scroll-snap-align:center}.wzsteps.fl9 .wzst.done .stn{background:#18864b;color:#fff}
 section[data-stage=art] .fl-in,section[data-stage=art] .fl-res,section[data-stage=air] .fl-in,section[data-stage=dec] .fl-in,section[data-stage=dec] .fl-res,section[data-stage=dec] .fl-air{display:none!important}
-section[data-stage=air] .fl-res:not(.flmap):not(.fldet){display:none!important}
+section[data-stage=air] .fl-res:not(.flmap):not(.fldet):not(.fl-safe){display:none!important}
 section[data-stage=air] .fldet .card>*:not(.fl-air),section[data-stage=air] .fldet>*:not(.card){display:none}
+section[data-stage=air] .liftline b{display:inline!important}
 section[data-stage=air] .fldet .card{padding-top:4px}
 section:not([data-stage=air]) .fl-air{display:none}
 section[data-stage=in] [data-flrec],section[data-stage=in] [data-flair],section[data-stage=in] [data-fldecbox]{display:none}
 #t-alpen[data-stage=in]:not([data-wzi="2"]) #a-air{display:none}
-section[data-stage=res] [data-flrec]{order:2}section[data-stage=res] .fl-hero{order:2}
+section[data-stage=res] [data-flrec]{order:2}
 .flart h2{margin-top:0}.flartg{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:700px){.flartg{grid-template-columns:1fr 1fr}}
 .flartc{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;gap:2px 12px;text-align:left;padding:14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card,#fff);color:inherit;min-height:76px;cursor:pointer}
 .flartc svg{grid-row:1/3;width:40px;height:40px;color:#008bd2;align-self:center}.flartc b{font-size:17px}.flartc span{font-size:14px;color:var(--mut)}.flartc.on,.flartc:hover{border-color:#008bd2;box-shadow:0 0 0 2px rgba(0,139,210,.25)}
@@ -423,7 +433,9 @@ section[data-stage=res] [data-flrec]{order:2}section[data-stage=res] .fl-hero{or
 @media(max-width:640px){section[data-stage=res] .flmap .vmap{height:46vh}section[data-stage=res] .top10 td{white-space:normal}}
 @supports(height:100dvh){@media(max-width:640px){section[data-stage=res] .flmap .vmap{height:46dvh}}}
 @media(min-width:1000px){section[data-stage=res]:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:0 14px;align-items:start;grid-auto-flow:row dense}
-  section[data-stage=res]>*,section[data-stage=res] .flhd>*{grid-column:1/-1}section[data-stage=res] .fl-list{grid-column:1}section[data-stage=res] .flmap{grid-column:2;position:sticky;top:52px}}
+  section[data-stage=res]>*,section[data-stage=res] .flhd>*{grid-column:1/-1}section[data-stage=res] .fl-list{grid-column:1}section[data-stage=res] .flmap{grid-column:2;position:sticky;top:52px}
+  /* Region: rechts die lange Trajektorien-Karte mit Tabelle, links die Fensterliste klebend und für sich scrollbar – keine leere Fläche links */
+  #t-region[data-stage=res] .flmap{position:static}#t-region[data-stage=res] .fl-list{position:sticky;top:60px;max-height:calc(100vh - 140px);overflow:auto;overscroll-behavior:contain}}
 section[data-stage] .phead .psteps{display:none}section[data-stage=res] .phead{padding-top:10px;padding-bottom:10px}section[data-stage=res] .phead p{display:none}
 /* Rangliste am Handy als Karten: Ampel mit Grund oben, darunter Start | Landegebiet, Luftraum | Gas */
 @media(max-width:640px){.fl-list .top10c .top10 tr:first-child{display:none}.fl-list .top10c .tw{overflow:visible;background:var(--card)}

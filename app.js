@@ -894,6 +894,12 @@ function renderHead(){
       '<br>'+(tal.e.lv<2?'Bestes Fenster: ':'Am wenigsten schlecht: ')+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Bestes Fenster anzeigen</button></div></div>'}
   else if(tal){h+='<div class="hero l'+tal.e.lv+' fl-res fl-hero"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv,0,tal.e.nd)+'</div><div class="note">'+(tal.e.why.length?esc(tal.e.why.join(', ')):'keine Beanstandung im Modell')+
       (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
+  /* Startplätze im Vergleich (Wunsch David 15.12.2026, aus dem Reiter Wetter hierher): alle Startplätze für das gewählte Fenster mit Ampel und kurzem Grund,
+     der beste markiert; Antippen wählt den Startplatz. Nur die geladenen Bodendaten (ST.surf) – kein Abruf, keine Wetterwerte (die stehen im Reiter Wetter). */
+  {const L=ST.surf.map(s=>({s,e:B.evalWin(s,Q.day||0,Q.win,th)})).filter(x=>x.e&&!x.e.past).sort((a,b)=>(a.s.g==='Tal'?0:1)-(b.s.g==='Tal'?0:1)||a.e.lv-b.e.lv||a.e.wind-b.e.wind);
+    if(L.length>1){const lo=Math.min.apply(null,L.map(x=>x.e.lv)),best=L.find(x=>x.e.lv===lo),why=e=>{const w=e.why[0]||(e.lv?'Vorbehalt':'keine Beanstandung');return w.length>48?w.slice(0,46)+'…':w};
+      h+='<div class="card fl-res fl-sites" id="r-sites"><h2>'+esc('Startplätze')+' <span class="note">· '+fDay(L[0].e.start)+' '+(Q.win==='am'?'Morgen':'Abend')+'</span></h2><div class="sitesg">'+
+        L.map(x=>'<button type="button" class="sitec l'+x.e.lv+(x.s.id===Q.site?' sel':'')+(x===best?' best':'')+'" data-site="'+esc(x.s.id)+'"'+(x.s.id===Q.site?' aria-pressed="true"':'')+'>'+lamp(x.e.lv,x.e.past,x.e.nd)+'<span><b>'+esc(x.s.n.split(' (')[0])+'</b>'+(x.s.g==='Berg'?' <span class="note">'+esc('Berg')+'</span>':'')+(x===best?' <span class="chip l0">'+esc('bester')+'</span>':'')+'<small>'+esc(why(x.e))+(x.e.why.length>1?' +'+(x.e.why.length-1):'')+'</small></span></button>').join('')+'</div></div>'}}
   {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+[...new Set(ST.surf.map(s=>s.grp||'Meine Startplätze'))].map(g=>'<optgroup label="'+esc(g)+'">'+ST.surf.filter(s=>(s.grp||'Meine Startplätze')===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label> <a href="profil.html#startplaetze" class="note">im Profil bearbeiten</a><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
     const wz=Z?Z.wizard('region',[['Ballon',Z.load('reg')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button type="button" class="pri" data-flgo="res">Fenster ansehen →</button>'):s2;
     h='<div class="card fl-in">'+wz+'</div>'+h}
@@ -909,7 +915,7 @@ function renderHead(){
   }
   h+='</div>'+(S.mtn?'<div class="note" style="margin-top:6px">Bergstart: sicherer Sektor '+esc(S.mtn.ok||'')+(S.hzErr?' (Geländedaten fehlen)':'')+'</div>':'')+(S.mtn&&S.mtn.risk?'<div class="note"><b>Gefahrenrichtungen '+esc(S.n)+':</b> '+esc(S.mtn.risk)+(S.mtn.chk&&!(SET.mtn&&SET.mtn[S.id])?' · Sektor ist ein Vorschlag – bitte unter „Grenzwerte & Einstellungen“ prüfen.':'')+'</div>':'')+'</div>';
   try{const X=liftFor('region',1),R=X.R;if(X.WX){const c=R.surplus>=50&&R.mtowOk?0:R.surplus>=0&&R.mtowOk?1:2;
-    h+='<div class="box l'+c+' liftline fl-res fldet"><b>Tragkraft</b> ('+esc(ballLbl(R.b))+', '+(1+R.pax.length)+' Pers., Wetter '+esc(X.WX.wx.n)+' '+fDH(X.WX.wx.t)+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg · <a href="#lift">Tragkraft</a></div>'}}catch(e){}
+    h+='<div class="box l'+c+' liftline fl-res fl-safe"><b>Tragkraft</b> ('+esc(ballLbl(R.b))+', '+(1+R.pax.length)+' Pers., Wetter '+esc(X.WX.wx.n)+' '+fDH(X.WX.wx.t)+'): '+(R.surplus>=0?'Überschuss <b>'+Math.round(R.surplus)+' kg</b>':'es fehlen <b>'+Math.round(-R.surplus)+' kg</b>')+' auf '+X.o.hmax+' m · max. Fahrthöhe '+(R.hMaxOk==null?'–':R.hMaxOk+' m')+' · Startgewicht '+Math.round(R.total)+' / '+R.b.mtow+' kg · <a href="#lift">Tragkraft</a></div>'}}catch(e){}
   el.innerHTML=h;
 }
 /* Trajektorien + Modellvergleich */
@@ -1094,11 +1100,8 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest||!t.clo
   if(t.closest('[data-reset]')){SET.th=Object.assign({},B.TH0);saveSet();if(ST.surf)renderRegion();thRe()}});
 function renderRest(){
   const el=$('#r-rest');if(!ST.surf){el.innerHTML='';return}
-  const th=SET.th,ev0=B.evalWin(S1(Q.site),Q.day||0,Q.win,th);
   let h='<div id="r-air"></div>';
-  if(ev0){h+='<details class="card" data-open="sites"'+(ST.open.sites?' open':'')+'><summary>Alle Startplätze im Vergleich · '+fDay(ev0.start)+' '+(Q.win==='am'?'Morgen':'Abend')+'</summary><div class="tw"><table><tr><th>Ort</th><th>Höhe</th><th>Urteil</th><th>Wind / Böen 10 m</th><th>Niederschlag</th><th>Sicht</th><th>Tiefe Wolken</th><th>Taupunktabstand</th><th>Fahrt (Berg)</th><th>Hinweise</th></tr>'+
-    ST.surf.map(s=>({s,e:B.evalWin(s,Q.day||0,Q.win,th)})).filter(x=>x.e).sort((a,b)=>(a.s.g==='Tal'?0:1)-(b.s.g==='Tal'?0:1)||a.e.lv-b.e.lv||a.e.wind-b.e.wind).map(x=>'<tr class="clk'+(x.s.id===Q.site?' sel':'')+'" data-site="'+x.s.id+'"><td>'+esc(x.s.n)+(x.s.g==='Berg'?' <span class="note">(Berg)</span>':'')+'</td><td>'+Math.round(x.s.elev)+' m</td><td>'+chip(x.e.lv,x.e.past,x.e.nd)+'</td><td>'+rN(x.e.wind)+' / '+rN(x.e.gust)+' km/h '+B.rose(x.e.dir)+'</td><td>'+rN(x.e.precip,1)+' mm</td><td>'+(x.e.vis!=null?(x.e.vis/1000).toFixed(0)+' km':'–')+'</td><td>'+Math.round(x.e.cl||0)+'%</td><td>'+(x.e.spread!=null?x.e.spread.toFixed(1)+B.DC:'–')+'</td><td>'+(x.e.drift?'nach '+B.rose(x.e.drift.hd)+' '+Math.round(x.e.drift.sp)+' km/h':'–')+'</td><td>'+esc(x.e.why.join(', ')||'–')+'</td></tr>').join('')+
-    '</table></div><div class="note">Zeile antippen = Startplatz wechseln.</div></details>'}
+  /* «Alle Startplätze im Vergleich» steht seit 15.12.2026 in der Trajektorie (#r-sites, renderHead) */
   el.innerHTML=h;renderAir();
 }
 function bindRegion(){
@@ -1122,7 +1125,7 @@ function bindRegion(){
   el.addEventListener('click',e=>{
     const w=e.target.closest('.win');if(w){ST.winPick=1;Q.day=+w.dataset.d;Q.win=w.dataset.w;Q.hour=null;renderRegion();return}
     const g=e.target.closest('[data-go]');if(g){const a=g.dataset.go.split('|');Q.site=a[0];Q.day=+a[1];Q.win=a[2];Q.hour=null;renderRegion();ensureSite();$('#r-traj').scrollIntoView({behavior:'smooth',block:'start'});return}
-    const r=e.target.closest('tr[data-site]');if(r){Q.site=r.dataset.site;Q.hour=null;renderRegion();ensureSite();return}
+    const r=e.target.closest('tr[data-site],.sitec[data-site]');if(r){Q.site=r.dataset.site;Q.hour=null;renderRegion();ensureSite();return}
     if(e.target.closest('#mbsave')||e.target.closest('#mbdel')){
       const del=!!e.target.closest('#mbdel'),k=($('#mbkey').value||'').trim();
       if(del){delete SET.mbKey}else{if(k)SET.mbKey=k;SET.mbDomain=$('#mbdom').value;SET.mbGrid=+$('#mbgrid').value}
