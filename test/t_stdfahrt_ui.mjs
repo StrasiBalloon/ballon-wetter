@@ -61,6 +61,22 @@ if (off1) { await ev(() => document.querySelector('#r-stdoffer').scrollIntoView(
 await p.reload(); await p.waitForTimeout(6000);
 for (let i = 0; i < 60 && !(await ev(() => document.querySelector('#t-region').dataset.stage === 'res')); i++) await p.waitForTimeout(500);
 ok(!(await ev(() => !!document.querySelector('#r-stdoffer'))), 'Angebot erscheint nur einmal');
+/* 2b. Wunsch David 15.12.2026: in der Trajektorie keine Eingabefelder der Standardfahrt, nur eine Zeile mit Link ins Profil */
+await ev(() => { BW.Q.view = 'std'; BW.renderRegion() }); await p.waitForTimeout(600);
+const tl = await ev(() => { const r = document.querySelector('#t-region'), l = document.querySelector('#r-stdline'); return { inp: r.querySelectorAll('input[data-std], input[data-stdf]').length, line: l ? l.textContent : '', link: !!(l && l.querySelector('a[href="profil.html#stdfahrt"]')), lines: r.querySelectorAll('#r-stdline').length, h: l ? l.getBoundingClientRect().height : 0 } });
+ok(tl.inp === 0, 'Trajektorie (Ansicht Standardfahrt): keine Eingabefelder der Standardfahrt (' + tl.inp + ')');
+ok(tl.lines === 1 && tl.link && /Standardfahrt/.test(tl.line) && /22 min/.test(tl.line) && /ändern/.test(tl.line), 'Trajektorie: eine Zeile «' + tl.line.trim() + '» mit Link ins Profil');
+ok(tl.h > 0 && tl.h < 60, 'die Zeile ist klein (' + Math.round(tl.h) + ' px hoch)');
+await ev(() => document.querySelector('#r-stdline').scrollIntoView({ block: 'center' })); await shot('trajektorie-zeile');
+/* Bearbeiten im Profil: alle sechs Felder; geänderter Wert erscheint danach in der Zeile, Rechnung nutzt SET.std */
+await p.goto(H + '/profil.html#stdfahrt'); await p.waitForTimeout(1500);
+const pf = await ev(() => [...document.querySelectorAll('#stdfahrt [data-stdf]')].map(i => i.dataset.stdf));
+ok(JSON.stringify(pf) === JSON.stringify(['lowMin', 'lowAgl', 'top', 'holdMin', 'climb', 'sink']), 'Profil: Karte Standardfahrt mit allen sechs Feldern (' + pf.join(', ') + ')');
+await ev(() => { const r = document.querySelector('input[name=stdway][value=own]'); if (r) r.click(); const i = document.querySelector('#stdfahrt [data-stdf=lowMin]'); i.value = '17'; document.querySelector('#std-ok').click() }); await p.waitForTimeout(600);
+ok((await SETG()).std.lowMin === 17, 'Profil: «Tief fahren» 17 min gespeichert');
+await p.goto(H + '/#region'); await p.waitForTimeout(5000);
+await ev(() => { BW.Q.view = 'std'; BW.renderRegion() }); await p.waitForTimeout(600);
+ok(await ev(() => BW.SET.std.lowMin === 17 && /17 min/.test((document.querySelector('#r-stdline') || {}).textContent || '')), 'Trajektorie zeigt den im Profil geänderten Wert (17 min)');
 /* 3. Lernen beim Nachrechnen: drei erfundene 45-min-Spuren, Reisehöhe 2400 m; Modus «lernen» → Vorschlag direkt */
 await ev(() => { const s = JSON.parse(localStorage.getItem('bw2set') || '{}'); s.stdMode = 'learn'; s.std = { lowMin: 22, lowAgl: 40, top: 2750, holdMin: 8, climb: 4.5, sink: 5.5, shear: 25 }; delete s.stdRuns; delete s.stdKeep; localStorage.setItem('bw2set', JSON.stringify(s)) });
 await p.reload(); await p.waitForTimeout(5000);

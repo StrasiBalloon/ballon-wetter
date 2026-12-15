@@ -951,7 +951,8 @@ function renderTraj0(){
     chip(c.ev.lv,c.ev.past,c.ev.nd)+'</div>';
   if(c.X&&c.S.strasi){const i=clamp(Math.round((c.t0-c.S.t[0])/3600000),0,c.S.t.length-1),hh=c.S.h,rw=c.S._raw.h,sp=hh.temperature_2m[i]-hh.dew_point_2m[i];
     sbox='<div class="box l0" style="margin-bottom:8px;border-left-color:#c2185b"><b>Strasi-Prognose '+fDay(c.t0)+' '+fHM(c.t0)+':</b> Bodenwind aus '+B.rose(hh.wind_direction_10m[i])+' ('+Math.round(hh.wind_direction_10m[i])+'°), <b>'+Math.round(hh.wind_speed_10m[i])+' | '+Math.round(hh.wind_gusts_10m[i])+' km/h</b>, '+hh.temperature_2m[i].toFixed(1)+' °C, Spread '+sp.toFixed(1)+B.DC+' <span class="note">· Modell roh: '+B.rose(rw.wind_direction_10m[i])+' '+Math.round(rw.wind_speed_10m[i])+' | '+Math.round(rw.wind_gusts_10m[i])+' km/h, '+rw.temperature_2m[i].toFixed(1)+' °C</span></div>'}
-  if(Q.view==='std'){const p=SET.std;h+='<div class="row" style="margin-bottom:8px">'+[['lowMin','Tief fahren','min'],['lowAgl','Höhe tief','m ü. Grund'],['top','Reisehöhe','m MSL'],['holdMin','oben bleiben','min'],['climb','Steigen','m/s'],['sink','Sinken','m/s']].map(x=>'<label>'+x[1]+' <input type="number" step="any" data-std="'+x[0]+'"'+(x[2].startsWith('m ')?' data-u="m"':'')+' value="'+p[x[0]]+'" style="width:64px">'+(x[2].startsWith('m ')?' '+x[2].slice(2):' '+x[2])+'</label>').join('')+'</div>'+'<div class="note" style="margin:-4px 0 8px"><a href="profil.html#stdfahrt">'+esc('Standardfahrt einrichten oder aus deinen Fahrten lernen')+'</a></div>'}
+  /* Standardfahrt: Werte nur im Profil bearbeiten (Wunsch David 15.12.2026) – hier eine Zeile mit Link */
+  if(Q.view==='std'){const p=SET.std,n=x=>String(+(+x).toFixed(1));h+='<div class="note stdline" id="r-stdline">'+esc('Standardfahrt')+': '+n(p.lowMin)+' min '+esc('tief')+' ('+n(p.lowAgl)+' m ü. Grund) · '+n(p.top)+' m MSL · '+n(p.holdMin)+' min '+esc('oben')+' · ↑ '+n(p.climb)+' / ↓ '+n(p.sink)+' m/s – <a href="profil.html#stdfahrt">'+esc('ändern')+'</a></div>'}
   /* Schichten-Baustein: eigener Platz im Karten-Raster (Handy: über der Karte, breit: rechts neben der Karte in Kartenhöhe) */
   const LAY=Q.view==='fan'&&wind&&window.BWLAY,ly=$('#r-lay'),cd=$('#r-trajcard');if(ly){ly.hidden=!LAY;if(cd)cd.classList.toggle('lyon',!!LAY);if(LAY&&!ly.querySelector('.lybox'))ly.innerHTML='<div class="lycard"><h3>'+esc('Schieb den Ballon durch die Schichten')+'</h3><div class="lybox"></div></div>'}
   el.innerHTML=h;{const sb=$('#r-sbox');if(sb)sb.innerHTML=sbox;else if(sbox)el.innerHTML+=sbox}
@@ -1115,7 +1116,6 @@ function bindRegion(){
     if(t.dataset.q){const k=t.dataset.q;Q[k]=t.dataset.num?+t.value:t.value;if(k==='site'){Q.hour=null;renderRegion();ensureSite()}else{renderTraj();renderAir()}}
     else if(t.id==='strasiuse'){SET.useStrasi=t.checked;saveSet();applyStrasi();renderRegion()}
     else if(t.id==='stnshow'){SET.showSt=t.checked;saveSet();window.MapData.showSt=t.checked;window.MapData.redraw()}
-    else if(t.dataset.std){const v=parseFloat(t.value);if(v===v&&v>0){SET.std[t.dataset.std]=v;saveSet();renderTraj()}}
     else if(t.dataset.th){const v=parseFloat(t.value);if(v===v){SET.th[t.dataset.th]=v;saveSet();renderHead();renderTraj();renderRest()}}
     else if(t.dataset.wald){const v=parseFloat(t.value);const i=+t.dataset.wald;if(v===v&&(i===0?(v>45.5&&v<48):(v>5.9&&v<10.6))){SET.wald[+t.dataset.wald]=v;saveSet();ST.fields={};loadRegion()}}
     else if(t.dataset.auto){MD.auto=SET.auto=t.checked;saveSet();if(mapR)mapR.details(false)}});
