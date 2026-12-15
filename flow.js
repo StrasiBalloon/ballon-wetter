@@ -13,6 +13,25 @@ const BW=()=>window.BW||W;
 const CFG={region:{sec:'#t-region',sel:null,map:()=>BW().mapR,set:'reg'},alpen:{sec:'#t-alpen',sel:'#a-detail',map:()=>BW().mapA,set:'A'},weit:{sec:'#t-weit',sel:'#w-detail',map:()=>BW().mapW,set:'far'},
   eco:{sec:'#t-eco',sel:'#e-detail2',map:()=>BW().mapE,set:'eco'},gas:{sec:'#t-gas',sel:'#g-detail',map:()=>BW().mapG,set:'gas'}};
 const NAMES={region:'Region',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon'};
+/* Letzte Planung (Präzisierung David 15.12.2026, 08:10): beim App-Start «Letzte Planung fortsetzen → Art · Startplatz · Tag/Zeit» über den Art-Karten.
+   Antippen setzt dort fort (gleiche Art, gleicher Schritt, gewählte Fahrt; Ergebnis aus dem Speicher, sonst neu gerechnet mit denselben Eingaben).
+   Direktwahl einer Art: Planung neu ab Schritt 2 – Zeitraum zurück auf Standard, gewählte Fahrt und Pilotenentscheid zurückgesetzt, Wetter-Reiter neutral;
+   Grundeinstellungen (Ballon, Startplätze, Standardfahrt, Einheiten, Grenzwerte) bleiben. Die letzte Planung bleibt, bis eine neue gerechnet ist (SET.flLast). */
+let START=!/[&=]|tour/.test(String((typeof location!=='undefined'&&location.hash)||''));
+const lastOf=()=>{const S=BW().SET||{};return S.flLast&&S.flLast.tab&&FL[S.flLast.tab]?S.flLast:null};
+function lastSet(t,st){const f=FL[t],S=BW().SET;if(!S||!f||!f.info)return;const L=S.flLast;
+  if(!L||L.key!==f.info.key||L.tab!==t){S.flLast={tab:t,st:st||'res',key:f.info.key,label:(NAMES[t]||t)+' · '+(f.info.label||''),at:Date.now()}}else{L.st=st||L.st}try{BW().saveSet()}catch(e){}}
+const RUNB={alpen:'#a-run',weit:'#w-run',eco:'#e-run',gas:'#g-run'};
+/* Region: gewähltes Fenster (Schlüssel r<Startplatz>|<Tag>|<Morgen/Abend>) wiederherstellen */
+function regWin(L){const m=/^r(.+)\|(-?\d+)\|(am|pm)$/.exec(L&&L.key||'');const W0=BW();if(!m||!W0.Q||!W0.ST)return;W0.Q.site=m[1];W0.Q.day=+m[2];W0.Q.win=m[3];W0.Q.hour=null;W0.ST.winPick=1;try{W0.renderRegion()}catch(e){}}
+function resume(){const L=lastOf();START=false;if(!L)return;const t=L.tab,f=FL[t];f.art=true;f.user=1;if(t==='region'&&f.has)regWin(L);
+  if(f.has){go(t,['res','air','dec'].includes(L.st)?L.st:'res');return}
+  if(t==='region'){f.pend=L.st||'res';showTab('region');f.stage='in';apply('region');return}
+  /* Ergebnis nicht mehr im Speicher (nach Neustart): mit denselben Eingaben neu rechnen und das kurz sagen */
+  f.note=T0('Neu gerechnet mit denselben Eingaben.');go(t,'in',3);setTimeout(()=>{const b=sec(t)&&sec(t).querySelector(RUNB[t]);if(b&&!b.disabled)b.click()},60)}
+function fresh(to){START=false;const S=BW().SET||{},c=CFG[to],P=c&&S[c.set];
+  if(P){P.when='days';P.dayOff=0;if(to==='region')delete P.tStart}
+  try{decSet(to,null)}catch(e){}const f=FL[to];f.v={};f.wzMax=0;if(to==='region'&&BW().ST)BW().ST.winPick=0;CUR=null;try{BW().saveSet()}catch(e){}paint()}
 /* Schritt 1: Art – grosse Karten mit Symbol und einem Satz */
 const ART=[['region','Standardfahrt Region','Deine übliche Fahrt ab deinen Startplätzen, mit Fenstern und Trajektorien.','M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z'],
   ['alpen','Alpenüberquerung','Über die Alpen nach Italien, mit Höhe, Sauerstoff und Lufträumen.','M2 20 9 7l4 7 3-4 6 10z'],
@@ -62,12 +81,12 @@ function navHtml(t){const st=FL[t].stage;
   if(st==='air')return'<button type="button" data-fl9="6">← Wetter</button><button type="button" class="pri" data-fl9="8">Weiter → Entscheidung</button>';
   if(st==='dec')return'<button type="button" data-fl9="7">← Luftraum</button>';return''}
 /* Schritt 1 */
-function artHtml(t){return'<div class="card flart"><h2>Welche Fahrt planst du?</h2><div class="flartg">'+ART.map(a=>'<button type="button" class="flartc'+(a[0]===t&&FL[t].art?' on':'')+'" data-flart="'+a[0]+'"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="'+a[3]+'"/></svg><b>'+esc(a[1])+'</b><span>'+esc(a[2])+'</span>'+(FL[a[0]]&&FL[a[0]].has?'<em class="flcont">'+esc(T0('Letzte Planung fortsetzen →'))+'</em>':'')+'</button>').join('')+'</div></div>'}
+function artHtml(t){const L=START&&lastOf();return'<div class="card flart">'+(L?'<button type="button" class="pri flresume" data-flresume="1">'+esc(T0('Letzte Planung fortsetzen →'))+' <span>'+esc(L.label||NAMES[L.tab]||'')+'</span></button><div class="note">'+esc(T0('Oder eine Art wählen – dann beginnt die Planung neu.'))+'</div>':'')+'<h2>Welche Fahrt planst du?</h2><div class="flartg">'+ART.map(a=>'<button type="button" class="flartc'+(a[0]===t&&FL[t].art?' on':'')+'" data-flart="'+a[0]+'"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="'+a[3]+'"/></svg><b>'+esc(a[1])+'</b><span>'+esc(a[2])+'</span>'+'</button>').join('')+'</div></div>'}
 const T0=x=>window.BWT?window.BWT(x):x;
 /* Schritt 6: Systemempfehlung oben, Kurzhinweis Luftraum */
 function recHtml(t){const f=FL[t],i=f.info;if(!i)return'';const a=airOf(t),why=recWhy(t);
   return'<div class="hero l'+i.lv+' flrec"><div class="big">'+lampH(i.lv)+' Empfehlung: <b>'+esc(DECT[i.lv]||'')+'</b></div>'+(why?'<div>'+esc(why)+'</div>':'')+
-    '<div class="note">Empfehlung – prüfe Wetter und Luftraum, dann entscheidest du.</div>'+
+    (f.note?'<div class="note flnote">'+esc(f.note)+'</div>':'')+'<div class="note">Empfehlung – prüfe Wetter und Luftraum, dann entscheidest du.</div>'+
     (a.n!=null?'<button type="button" class="flairk" data-fl9="7">'+(a.n?a.n+' Lufträume berührt'+(a.inn?', '+a.inn+' in Fahrhöhe':''):'Keine Lufträume berührt')+' → Schritt Luftraum</button>':'')+'</div>'}
 /* Schritt 8: alles zum Luftraum der gewählten Fahrt gesammelt */
 function airHtml(t){const a=airOf(t),r=a.r,cov=r&&r._airCov||{},isGas=t==='gas';
@@ -113,16 +132,17 @@ function refresh(){for(const t in CFG)if(vis(t)&&FL[t].stage!=='in')try{apply(t)
 /* o.hold (Region): Daten laden von selbst – beim ersten Laden nur dann zur Trajektorie, wenn die Einrichtung erledigt ist, sonst durch die Schritte */
 function sync(t,o){const f=FL[t];if(!f)return;o=o||{};const has=!!(o.res&&(!Array.isArray(o.res)||o.res.length)),fresh=o.res!==f.seen,first=!f.ever;
   if(has)f.seen=o.res;else if(!o.hold)f.seen=o.res;f.has=has;f.info=has&&o.sel?Object.assign({tz:(window.B&&B.Z&&B.Z.site)||null},o.sel):null;
-  /* Region lädt im Hintergrund; der Ablauf springt NIE von selbst weiter (Wunsch David 15.12.2026: Start der App immer bei «Art») */
-  if(o.hold){if(has&&first)f.ever=1}
+  /* Region lädt im Hintergrund; der Ablauf springt NIE von selbst weiter (Wunsch David 15.12.2026: Start der App immer bei «Art») – ausser «Letzte Planung fortsetzen» wartet darauf */
+  if(o.hold){if(has&&first)f.ever=1;if(has&&f.pend){const p=f.pend;f.pend=0;setTimeout(()=>{if(t==='region')regWin(lastOf());go(t,['res','air','dec'].includes(p)?p:'res')},0)}}
   else{if(fresh){if(has&&!o.busy&&!o.keep)f.stage='res';else if(!has&&f.stage!=='art')f.stage='in'}
     if(!has&&['res','air','dec'].includes(f.stage))f.stage='in'}
   if(CUR&&CUR.tab===t){if(f.info)CUR=Object.assign({tab:t},f.info);else if(!has)CUR=null}
   if(f.info&&o.auto!==false&&((fresh&&!o.keep)||vis(t)&&(!CUR||CUR.tab!==t||CUR.key!==f.info.key)))CUR=Object.assign({tab:t},f.info);
+  if(!o.hold&&has&&fresh&&!o.busy&&f.info)lastSet(t,'res');
   apply(t);paint()}
 function showTab(t){if(vis(t))return;const b=$('#tabs button[data-tab="'+t+'"]');QUIET=1;try{location.hash=t}catch(e){}if(b){b.hidden=false;b.click()}QUIET=0}
 let QUIET=0;
-function go(t,st,step){const f=FL[t];if(!f)return;
+function go(t,st,step){const f=FL[t];if(!f)return;if(['res','air','dec'].includes(st)&&f.has&&f.info)lastSet(t,st);
   if(['res','wx','air','dec'].includes(st)&&!f.has){st='in';step=3;f.hint=1}
   if(st==='wx'){if(f.info)CUR=Object.assign({tab:t},f.info);openWx();return}
   if(st!=='art')f.art=true;showTab(t);f.stage=st;apply(t);
@@ -131,10 +151,11 @@ function go(t,st,step){const f=FL[t];if(!f)return;
   const s=sec(t);if(s)try{s.scrollIntoView({block:'start'})}catch(e){}}
 /* Schritt k (0–8) im Reiter t */
 /* f.user: der Nutzer hat selbst einen Schritt gewählt – dann springt der Ablauf beim Laden der Daten nicht mehr von selbst weiter */
-function go9(t,k){if(FL[t])FL[t].user=1;if(k===0)return go(t,'art');if(k<5)return go(t,'in',k-1);if(k===5)return go(t,'res');if(k===6)return go(t,'wx');if(k===7)return go(t,'air');return go(t,'dec')}
+function go9(t,k){START=false;if(FL[t])FL[t].user=1;if(k===0)return go(t,'art');if(k<5)return go(t,'in',k-1);if(k===5)return go(t,'res');if(k===6)return go(t,'wx');if(k===7)return go(t,'air');return go(t,'dec')}
 /* Art wählen: Eingaben, die zur neuen Art passen, mitnehmen (Zeitraum; Ballon teilen sich die Heissluft-Arten ohnehin) */
 const WHK=['when','dayOff','days','daysN','tStart'];
-function artPick(from,to){const S=BW().SET||{},a=S[(CFG[from]||{}).set],b=S[(CFG[to]||{}).set];
+function artPick(from,to){if(START){fresh(to);const f=FL[to];f.art=true;f.user=1;showTab(to);try{if(window.BWSTEP&&window.BWSTEP.rerender)window.BWSTEP.rerender()}catch(e){}go(to,'in',0);return}
+  const S=BW().SET||{},a=S[(CFG[from]||{}).set],b=S[(CFG[to]||{}).set];
   if(a&&b&&a!==b&&from!==to)for(const k of WHK)if(a[k]!==undefined&&!(to==='region'&&k==='tStart'))b[k]=a[k];try{BW().saveSet()}catch(e){}
   const f=FL[to];f.art=true;if(f.stage==='art'||!f.has)f.stage=f.has?'res':'in';
   showTab(to);try{if(window.BWSTEP&&window.BWSTEP.rerender)window.BWSTEP.rerender()}catch(e){}go(to,f.stage,f.stage==='in'?Math.min(f.wzMax,0):null)}
@@ -174,8 +195,9 @@ function paint(){const b=$('#tabs button[data-tab="wetter"]');if(b){b.classList.
 const vis2=q=>{const e=$(q);return!!(e&&!e.hidden)};
 
 document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.target:null;if(!t)return;
-  const tb=t.closest('#tabs button[data-tab]');if(tb&&!QUIET){const k=tb.dataset.tab;if(FL[k]){const f=FL[k];f.art=true;if(f.stage==='art')setTimeout(()=>{f.stage=f.has?'res':'in';apply(k)},0)}return}
+  const tb=t.closest('#tabs button[data-tab]');if(tb&&!QUIET){START=false;const k=tb.dataset.tab;if(FL[k]){const f=FL[k];f.art=true;if(f.stage==='art')setTimeout(()=>{f.stage=f.has?'res':'in';apply(k)},0)}return}
   const n9=t.closest('[data-fl9]');if(n9){const s=n9.closest('section[id^="t-"]'),tab=n9.dataset.fltab||(s&&s.id.slice(2));if(tab&&FL[tab]){e.preventDefault();go9(tab,+n9.dataset.fl9)}return}
+  if(t.closest('[data-flresume]')){e.preventDefault();resume();return}
   const ar=t.closest('[data-flart]');if(ar){const s=ar.closest('section[id^="t-"]');e.preventDefault();artPick(s?s.id.slice(2):'region',ar.dataset.flart);return}
   const dc=t.closest('[data-fldec]');if(dc){const s=dc.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){decSet(tab,decOf(tab)===dc.dataset.fldec?null:dc.dataset.fldec);apply(tab)}return}
   const px=t.closest('[data-flpx]');if(px){const s=px.closest('section[id^="t-"]'),tab=s&&s.id.slice(2),b=tab&&FL[tab].px&&FL[tab].px[+px.dataset.flpx];if(b){go(tab,'res');setTimeout(()=>b.click(),60)}return}
@@ -207,10 +229,9 @@ function gasCell(r,lk){const g=gasNeed(r,lk);if(!g)return'<span class="note">–
 /* Start der App (Neuladen, installierte App, Rückkehr mit Neuladen): IMMER Schritt 1 «Art» – die Startseite (Wunsch David 15.12.2026, 07:47).
    Ausnahme nur ausdrückliche Links mit Ziel (z. B. …#region&tour aus der Anleitung, Ziel-Parameter aus Benachrichtigungen: Hash mit «&» oder «=»);
    ein nackter Hash wie #region oder #wetter vom letzten Besuch zählt nicht. Eingaben und gewählte Fahrt bleiben erhalten. */
-const EXPL=/[&=]|tour/.test(String(location.hash||''));
-function startArt(){if(EXPL)return;const f=FL.region;if(f.user)return;f.stage='art';
+function startArt(){if(!START)return;const f=FL.region;if(f.user)return;f.stage='art';
   const cur=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);if(!cur||cur.id!=='t-region')showTab('region');apply('region')}
 setTimeout(()=>{try{startArt()}catch(e){}},0);
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('load',()=>setTimeout(()=>{try{startArt()}catch(e){}},30),{once:true});
-window.BWFL={sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR};
+window.BWFL={resume,lastOf,start:()=>START,sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR};
 })();

@@ -35,7 +35,7 @@ await p.goto(H + '/#region'); await wait(4000);
 await ev(() => { BW.SET.setup = Object.assign({}, BW.SET.setup, { done: Date.now() }); BW.saveSet() });
 await p.reload(); await wait(6000);
 ok(await stage() === 'art', 'Ausgangslage: Einrichtung erledigt, App startet bei «Art» (Wunsch David 07:47)');
-await tap('#t-region [data-flart="region"]'); await wait(800);
+await tap('#t-region [data-flart="region"]'); await wait(800); await ev(() => BWFL.go('region', 'res')); await wait(300);
 
 /* A. Hauptfall (iPad am Morgen): Speicher leer, Netz langsam, «Art» antippen, solange die Region lädt */
 await clearWx(); SLOW = 5000; await p.reload(); await wait(1500);

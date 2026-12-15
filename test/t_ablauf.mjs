@@ -42,7 +42,7 @@ await shot('1-art');
 await ev(() => { const S = BW.SET; S.reg = Object.assign(S.reg || {}, { when: 'day', dayOff: 2 }); S.A.when = 'days'; S.A.dayOff = 0 });
 await ev(() => document.querySelector('#t-region [data-flart="alpen"]').click()); await wait(1200);
 ok(!(await ev(() => document.querySelector('#t-alpen').hidden)) && await stage('alpen') === 'in' && (await bar('alpen')).on === 1, 'Art «Alpenüberquerung» gewählt: Reiter Alpen, Schritt 2 Ballon');
-ok(await ev(() => BW.SET.A.when === 'day' && +BW.SET.A.dayOff === 2), 'Wechsel der Art behält den Zeitraum (Bestimmter Tag, +2)');
+ok(await ev(() => BW.SET.A.when === 'days' && +BW.SET.A.dayOff === 0), 'Art beim App-Start gewählt: neue Planung, Zeitraum auf Standard (Präzisierung David 08:10; früher: Zeitraum der vorherigen Art übernommen)');
 ok((await bar('alpen')).done[0], 'Schritt 1 abgehakt');
 /* 2. Reiter-Abkürzung: Eco antippen → Schritt 1 gilt als beantwortet */
 await tab('eco'); ok(await stage('eco') === 'in' && (await bar('eco')).done[0] && (await bar('eco')).on >= 1, 'Reiter-Abkürzung Eco: Schritt 1 übersprungen, Eingaben ab Schritt 2');
@@ -118,9 +118,32 @@ if (await stage('gas') === 'res') await flow('gas', 'gas');
 await ev(() => { BW.SET.setup = Object.assign({}, BW.SET.setup, { done: Date.now() }); BW.saveSet() }); await p.goto(H + '/#region'); await p.reload(); await wait(7000);
 ok(await stage('region') === 'art' && (await bar('region')).on === 0, 'Region mit erledigter Einrichtung: Start der App bei Schritt 1 «Art» (Wunsch David 15.12., früher direkt Trajektorie)');
 for (const hsh of ['#wetter', '#alpen']) { await p.goto(H + '/' + hsh); await p.reload(); await wait(5000); ok(await ev(() => !document.querySelector('#t-region').hidden) && await stage('region') === 'art', 'Neuladen mit ' + hsh + ': Startseite «Art»') }
-ok(await ev(() => document.querySelector('#t-region [data-flart="region"] .flcont') !== null), 'Art-Karte «Standardfahrt Region» mit «Letzte Planung fortsetzen →»');
+/* Präzisierung David 08:10: «Letzte Planung fortsetzen» (letzte = Gasfahrt aus Abschnitt 6) oder neu */
+const L0 = await ev(() => { const b = document.querySelector('#t-region [data-flresume]'); return b ? b.textContent : '' });
+ok(/Letzte Planung fortsetzen/.test(L0) && /Gasballon · /.test(L0), 'Start: Knopf «' + L0.trim() + '»');
+await ev(() => document.querySelector('#t-region [data-flresume]').click());
+for (let i = 0; i < 600 && await stage('gas') !== 'res'; i++) await wait(500); await wait(1500);
+ok(await ev(() => !document.querySelector('#t-gas').hidden) && await stage('gas') === 'res' && /Neu gerechnet mit denselben Eingaben/.test(await ev(() => document.querySelector('#t-gas [data-flrec]').textContent)), 'Fortsetzen: Gasballon, Ergebnis nicht im Speicher → mit denselben Eingaben neu gerechnet, kurz gesagt');
+/* Region als letzte Planung: Fenster wählen, Trajektorie; Neustart → Fortsetzen öffnet denselben Schritt mit derselben Fahrt */
+await ev(() => document.querySelector('#tabs button[data-tab="region"]').click()); await wait(800);
+await ev(() => { const w = [...document.querySelectorAll('#t-region .win')][1]; if (w) w.click() }); await wait(500); await ev(() => BWFL.go('region', 'res')); await wait(300);
+const k1 = await ev(() => BWFL.FL.region.info && BWFL.FL.region.info.key);
+await ev(() => BWFL.go9('region', 7)); await wait(400);
+await p.reload(); await wait(1500);
+const L1 = await ev(() => { const b = document.querySelector('#t-region [data-flresume]'); return b ? b.textContent : '' });
+ok(/Region · /.test(L1), 'nach neuer Planung zeigt der Knopf die neue: «' + L1.trim() + '»');
+await ev(() => document.querySelector('#t-region [data-flresume]').click()); for (let i = 0; i < 30 && await stage('region') !== 'air'; i++) await wait(500);
+ok(await stage('region') === 'air' && await ev(() => BWFL.FL.region.info && BWFL.FL.region.info.key) === k1, 'Fortsetzen: gleicher Schritt (Luftraum) und gleiche Fahrt (' + k1 + ')');
+/* Direktwahl einer Art: neu ab Schritt 2, Zeitraum Standard, keine gewählte Fahrt, Wetter neutral */
+await ev(() => { BW.SET.reg.when = 'day'; BW.SET.reg.dayOff = 2; BW.SET.flDec = { k: 'x', v: 'go' }; BW.saveSet() });
+await p.reload(); await wait(6000);
 await ev(() => document.querySelector('#t-region [data-flart="region"]').click()); await wait(800);
-ok(await stage('region') === 'res', 'dieselbe Art gewählt: weiter in der Trajektorie');
+const nw = await ev(() => ({ st: document.querySelector('#t-region').dataset.stage, wzi: document.querySelector('#t-region').dataset.wzi, when: BW.SET.reg.when, off: BW.SET.reg.dayOff, cur: BWFL.cur(), dec: BW.SET.flDec || null, wx: /wxl\d/.test(document.querySelector('#tabs button[data-tab="wetter"]').className), pick: BW.ST.winPick }));
+ok(nw.st === 'in' && nw.wzi === '0', 'Art direkt gewählt: Planung neu bei Schritt 2 (' + nw.st + ', ' + nw.wzi + ')');
+ok(nw.when === 'days' && +nw.off === 0 && !nw.cur && !nw.dec && !nw.wx && !nw.pick, 'neu: Zeitraum Standard, keine gewählte Fahrt, kein Pilotenentscheid, Wetter-Reiter neutral');
+ok(await ev(() => BW.fleet().length > 0 && BW.ST.surf && BW.ST.surf.length > 0), 'Grundeinstellungen (Ballon, Startplätze) bleiben');
+await ev(() => BWFL.go('region', 'res')); await wait(500);
+ok(await stage('region') === 'res', 'danach weiter zur Trajektorie wie gewohnt');
 /* 7a. Fehler vom 15.12. (David): in der Trajektorie auf «Art» tippen – Region muss bei Schritt 1 bleiben */
 await ev(() => { const b = document.querySelector('#t-region [data-fl9="0"]'); if (b) b.click() }); await wait(4000);
 ok(await stage('region') === 'art', 'Region: aus der Trajektorie auf «Art» getippt – bleibt bei Schritt 1');
