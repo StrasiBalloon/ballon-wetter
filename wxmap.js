@@ -51,7 +51,10 @@ const M={F:{},key:'eu',busy:false,err:'',note:'',ti:0,lev:'10',hs:['10'],auto:tr
   saved:null,savedBusy:false,rides:{},perf:{calls:0,mbCalls:0,loadMs:0,fps:0},tip:null};
 if(saved0.model&&modOf(saved0.model)[0]===saved0.model)M.model=saved0.model;
 if(Array.isArray(saved0.hs)&&saved0.hs.length){M.hs=saved0.hs.filter(l=>HTS.includes(ftOf(l))).slice(0,MAXH);if(!M.hs.length)M.hs=['10'];M.lev=M.hs[0]}
-const persist=()=>{try{localStorage.setItem(LSk,JSON.stringify({lay:M.lay,op:M.op,model:M.model,hs:M.hs}))}catch(e){}};
+/* Zeitschritt 15/30/60 min (Standard 30) und Abspieltempo 0.5×/1×/2× (Wunsch David 15.12.2026), gemerkt; M.fr = Bruchteil der Stunde */
+M.stepMin=[15,30,60].includes(+saved0.stepMin)?+saved0.stepMin:30;M.speed=[0.5,1,2].includes(+saved0.speed)?+saved0.speed:1;M.fr=0;
+const persist=()=>{try{localStorage.setItem(LSk,JSON.stringify({lay:M.lay,op:M.op,model:M.model,hs:M.hs,stepMin:M.stepMin,speed:M.speed}))}catch(e){};try{if(W.SET){W.SET.wxStep={min:M.stepMin,speed:M.speed};W.saveSet&&W.saveSet()}}catch(e){}};
+try{const ws=W.SET&&W.SET.wxStep;if(ws){if([15,30,60].includes(+ws.min))M.stepMin=+ws.min;if([0.5,1,2].includes(+ws.speed))M.speed=+ws.speed}}catch(e){}
 
 /* ---------- Fahrten: gerechnet (Detail in einem Reiter) oder gespeichert (Meine Fahrten, eigene Live-Fahrten) ---------- */
 const SEL=[['#a-detail','Alpenüberquerung'],['#w-detail','Weitfahrt'],['#g-detail','Gasballon'],['#e-detail2','Eco Flight']];
@@ -198,6 +201,17 @@ function image(Fd,key,a,R){const f=8,Wp=(Fd.nx-1)*f+1,Hp=(Fd.ny-1)*f+1,lat1=Fd.l
     for(let i=0;i<Wp;i++){const fx=Math.min(i/f,Fd.nx-1.0001),ix=fx|0,wx=fx-ix,v=a[iy*Fd.nx+ix]*(1-wy)*(1-wx)+a[iy*Fd.nx+ix+1]*(1-wy)*wx+a[(iy+1)*Fd.nx+ix]*wy*(1-wx)+a[(iy+1)*Fd.nx+ix+1]*wy*wx,c=ramp(R,v),o=(j*Wp+i)*4;
       if(c&&c[4]>0){dt[o]=c[1];dt[o+1]=c[2];dt[o+2]=c[3];dt[o+3]=Math.round(c[4]*255)}}}
   cx.putImageData(im,0,0);return{cv,lat0:Fd.lat0,lat1,lon0:Fd.lon0,lon1:Fd.lon0+(Fd.nx-1)*Fd.dlon,alpha:M.op}}
+/* Zwischen zwei Modellstunden linear (nur Anzeige): Werte je Gitterpunkt; Wind als u/v-Komponenten, nicht als Richtung. Kein Abruf, Rechnung unverändert. */
+const FRC={key:'',F:null};
+function frame(Fd,k,fr){const key=Fd.at+'|'+Fd.model+'|'+k+'|'+fr+'|'+Object.keys(Fd.v).length;if(FRC.key===key)return FRC.F;const n=Fd.nx*Fd.ny,v={},R=Math.PI/180;
+  for(const kk in Fd.v){const A=Fd.v[kk];if(!A||A.length<(k+2)*n||/direction/.test(kk))continue;const o=new Float32Array(n);for(let i=0;i<n;i++){const a=A[k*n+i],b=A[(k+1)*n+i];o[i]=a===a&&b===b?a+(b-a)*fr:a}v[kk]=o}
+  for(const kk in Fd.v){if(!/direction/.test(kk))continue;const D=Fd.v[kk],S=Fd.v[kk.replace('direction','speed')];if(!D||!S||D.length<(k+2)*n)continue;const od=new Float32Array(n),os=new Float32Array(n);
+    for(let i=0;i<n;i++){const s0=S[k*n+i],s1=S[(k+1)*n+i],d0=D[k*n+i]*R,d1=D[(k+1)*n+i]*R;if(!(s0===s0&&s1===s1&&d0===d0&&d1===d1)){od[i]=D[k*n+i];os[i]=s0;continue}
+      const u=-(s0*Math.sin(d0))*(1-fr)-(s1*Math.sin(d1))*fr,w=-(s0*Math.cos(d0))*(1-fr)-(s1*Math.cos(d1))*fr;os[i]=Math.hypot(u,w);od[i]=((Math.atan2(-u,-w)/R)+360)%360}
+    v[kk]=od;v[kk.replace('direction','speed')]=os}
+  FRC.key=key;FRC.F=Object.assign({},Fd,{t:[Fd.t[k]+fr*36e5],v,interp:true});return FRC.F}
+const tNow=Fd=>Fd.t[M.ti]+(M.fr&&M.ti<Fd.t.length-1?M.fr*36e5:0);
+function setPos(h){const Fd=F();if(!Fd)return;h=clamp(h,0,Fd.t.length-1);const k=Math.floor(h+1e-9),fr=Math.round((h-k)*4)/4;M.fr=k>=Fd.t.length-1?0:fr;setT(k,true)}
 const vk=(lev,w)=>lev==='10'?'wind_'+w+'_10m':/^h\d+$/.test(lev)?'wind_'+w+'_'+lev:'wind_'+w+'_'+lev+'hPa';
 function at(Fd,v,k,lat,lon){const a=Fd.v[v];if(!a)return null;const n=Fd.nx*Fd.ny,fy=(lat-Fd.lat0)/Fd.d,fx=(lon-Fd.lon0)/Fd.dlon;if(fy<0||fx<0||fy>Fd.ny-1||fx>Fd.nx-1)return null;
   const iy=Math.min(Fd.ny-2,fy|0),ix=Math.min(Fd.nx-2,fx|0),wy=fy-iy,wx=fx-ix,g=(y,x)=>a[k*n+y*Fd.nx+x];const r=g(iy,ix)*(1-wy)*(1-wx)+g(iy,ix+1)*(1-wy)*wx+g(iy+1,ix)*wy*(1-wx)+g(iy+1,ix+1)*wy*wx;return r===r?r:null}
@@ -206,7 +220,7 @@ function windAt(Fd,lev,k,lat,lon){const n=Fd.nx*Fd.ny,S=Fd.v[vk(lev,'speed')],Dd
   const sp=Math.hypot(u,v);return sp===sp?{sp,dir:(Math.atan2(u,v)*180/Math.PI+360)%360}:null}
 const slice=(Fd,v,k)=>{const n=Fd.nx*Fd.ny;return Fd.v[v].subarray(k*n,(k+1)*n)};
 const RM=()=>!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
-function overlay(k){const Fd=F(),ov={lines:[],marks:[],barbs:[],barbGap:46};if(!Fd)return ov;const L=M.lay;
+function overlay(k){let Fd=F();const ov={lines:[],marks:[],barbs:[],barbGap:46};if(!Fd)return ov;const L=M.lay;if(M.fr&&k===M.ti&&k<Fd.t.length-1){Fd=frame(Fd,k,M.fr);k=0}
   ov.images=[];ov.tiles=[];const img=(lay,v,rk)=>{if(L[lay]&&Fd.v[v])ov.images.push(image(Fd,lay,slice(Fd,v,k),RAMP[rk||lay]))};
   img('temp','temperature_2m');img('windc',vk(M.lev,'speed'));if(L.gust&&Fd.v.wind_gusts_10m)ov.images.push(image(Fd,'gust',slice(Fd,'wind_gusts_10m',k),RAMP.windc));
   img('ch','cloud_cover_high');img('cm','cloud_cover_mid');img('cl','cloud_cover_low');img('cloud','cloud_cover');img('vis','visibility');img('cape','cape');img('rain','precipitation');
@@ -244,7 +258,7 @@ function info(k){const Fd=F();if(!Fd)return'';const t=Fd.t[k],r=curRoute(),b=r&&
   if(b)h+=line('Ballon um '+W.fHM(t)+' auf '+Math.round(b.alt/100)*100+' m',b.lat,b.lon);else if(r&&!/ausserhalb/.test(h))h+='<div class="note">Die Fahrt läuft von '+esc(W.fDH(r.path[0].t))+' bis '+esc(W.fDH(r.path[r.path.length-1].t))+' – Zeit dorthin schieben, dann zeigt die Karte den Ballon.</div>';
   if(M.pt)h+=line('Gewählter Punkt',M.pt.lat,M.pt.lon);else h+='<div class="note">Karte antippen = Werte am Punkt.</div>';
   return h}
-function setT(k){const Fd=F();if(!Fd)return;M.ti=clamp(k,0,Fd.t.length-1);const r=curRoute(),b=r&&posAt(r,Fd.t[M.ti]);if(M.auto&&b){const l=levFor(b.alt);if(l!==M.lev)setLev(l,true)}FLW.uvKey='';draw()}
+function setT(k,keep){const Fd=F();if(!Fd)return;if(!keep)M.fr=0;M.ti=clamp(k,0,Fd.t.length-1);const r=curRoute(),b=r&&posAt(r,tNow(Fd));if(M.auto&&b){const l=levFor(b.alt);if(l!==M.lev)setLev(l,true)}FLW.uvKey='';draw()}
 /* Höhe wählen: ersetzt die Haupthöhe in der Vergleichsliste */
 function setLev(l,auto){if(!auto)M.auto=false;const i=M.hs.indexOf(M.lev);if(!M.hs.includes(l)){if(i>=0)M.hs[i]=l;else M.hs.unshift(l)}M.lev=l;M.hs=[...new Set(M.hs)].slice(0,MAXH);persist();needLev(l);FLW.uvKey='';hsDraw();draw()}
 function box200(){let c=null;try{const q=W.Q&&W.Q.site;c=q==='cust'?W.SET.cust:(typeof W.sites==='function'?W.sites():Array.isArray(W.sites)?W.sites:[]).find(x=>x.id===q)}catch(e){}if(!c||!isFinite(c.lat))c=W.HASLE&&isFinite(W.HASLE.lat)?W.HASLE:{lat:47.02,lon:7.65};
@@ -294,23 +308,30 @@ function routeOpts(){const s=$('#x-route');if(!s)return;const R=routes(),SV=M.sa
     (SV?(SV.length?'<optgroup label="Meine Fahrten (neueste '+SV.length+')">'+SV.map(x=>'<option value="'+esc(x.key)+'"'+(x.key===M.route?' selected':'')+'>'+esc(x.n+' · '+(x.t0&&W.fDH?W.fDH(x.t0):'')+' · '+x.typ+' · '+x.src)+'</option>').join('')+'</optgroup>':'<option disabled>keine gespeicherten Fahrten</option>'):'<option disabled>'+(M.savedBusy?'lade Meine Fahrten …':'Meine Fahrten: Auswahl öffnen lädt')+'</option>');
   s.value=M.route}
 function modelOpts(){const s=$('#x-model');if(!s)return;const L=modelsFor(gridOf());if(!L.some(m=>m[0]===M.model))M.model='auto';s.innerHTML=L.map(m=>'<option value="'+m[0]+'">'+esc(m[1])+'</option>').join('');s.value=M.model}
-function draw(){const Fd=F();if(!Fd){layWx();return}const k=M.ti,sl=$('#x-sl');if(sl&&+sl.value!==k)sl.value=k;const tt=$('#x-time');if(tt)tt.textContent=W.fDH(Fd.t[k]);
-  try{if(window.BWSYN&&window.BWSYN.S.F)window.BWSYN.setTime(Fd.t[k])}catch(e){}
+function draw(){const Fd=F();if(!Fd){layWx();return}const k=M.ti,sl=$('#x-sl'),hv=k+M.fr;if(sl){const st=String(M.stepMin/60);if(sl.step!==st)sl.step=st;if(Math.abs(+sl.value-hv)>1e-6)sl.value=hv}const tt=$('#x-time');if(tt)tt.innerHTML=esc(W.fDH(tNow(Fd)))+(M.fr?' <span class="note wxint">'+esc(TT('zwischen den Modellstunden geglättet'))+'</span>':'');
+  try{if(window.BWSYN&&window.BWSYN.S.F)window.BWSYN.setTime(tNow(Fd))}catch(e){}
   const lv=$('#x-lev');if(lv)lv.value=M.auto&&curRoute()?'auto':M.lev;const ln=$('#x-levn');if(ln)ln.textContent=M.auto&&curRoute()?'→ '+hLab(ftOf(M.lev)):'';
   const busy=Object.keys(Fd.pend||{});const up=$('#x-up');if(up)up.textContent=busy.some(x=>x[0]==='L')?'Lade Höhenwind '+(Fd.model==='mb'?'(meteoblue, '+MBN*MBN+' Punkte) ':'')+'…':busy.length?'Lade Zusatzebene …':M.lay.radar&&M.radar?(M.radar.err||'Radar gemessen '+W.fHM(M.radar.t)+' (RainViewer)'):(Fd.tEnd>=0&&k>Fd.tEnd?'Dieses Modell reicht nur bis '+W.fDH(Fd.t[Fd.tEnd])+' – danach keine Werte.':'');
   const pi=$('#x-info');if(pi)pi.innerHTML=info(k);const bd=$('#x-badge');if(bd)bd.textContent=modelLabel(Fd)+' · '+hLab(ftOf(M.lev));
   const gi=$('#x-grid');if(gi)gi.textContent='Raster: ca. '+Math.round(Fd.d*111)+' km · Isobaren alle '+Fd.step+' hPa'+(Fd.d<=0.5?' · feines Regionalmodell, zeigt auch Täler und Schauer grob':'')+'.';
   const db=$('#x-days');if(db){const ds=[];for(let i=0;i<Fd.t.length;i++)if(window.B.zparts(Fd.t[i]).h===12)ds.push(i);db.innerHTML=ds.map(i=>'<button data-xt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(Fd.t[i]))+'</button>').join('')}
   if(M.tip)tipShow(M.tip.lat,M.tip.lon,M.tip.pin);
-  if(M.map)try{const r=curRoute(),G=gridOf(),fk=r?'route|'+M.route+'|'+(r.key||r.t0):fkey(G),bb=r?rideBB(r,G):!G.fine?box200():{minLat:Fd.lat0+2*Fd.d,maxLat:Fd.lat0+(Fd.ny-3)*Fd.d,minLon:Fd.lon0+2*Fd.dlon,maxLon:Fd.lon0+(Fd.nx-3)*Fd.dlon};
+  if(M.map)try{const r=curRoute(),G=gridOf(),fk=r?'route|'+M.route+'|'+(r.key||r.t0)+(M.wide?'|w':''):fkey(G),bb=r?rideBB(r,G,M.wide):!G.fine?box200():{minLat:Fd.lat0+2*Fd.d,maxLat:Fd.lat0+(Fd.ny-3)*Fd.d,minLon:Fd.lon0+2*Fd.dlon,maxLon:Fd.lon0+(Fd.nx-3)*Fd.dlon};
     if(fk!==M.fitKey){M.fitKey=fk;M.map.setOverlay(overlay(k),bb,fk)}else M.map.setOverlay(overlay(k))}catch(e){}
+  {const iw=$('#x-isow'),r=curRoute();if(iw){const sm=r&&M.lay.iso&&(M.wide||isoSmall(M.map&&M.map.bounds()));iw.hidden=!sm;iw.innerHTML=sm?(M.wide?'<button type="button" class="lnk" data-xwide="0">'+esc(TT('Ausschnitt der Fahrt'))+'</button>':'<span class="note">'+esc(TT('Isobaren:'))+'</span> <button type="button" class="lnk" data-xwide="1">'+esc(TT('grösseren Ausschnitt zeigen'))+'</button>'):''}}
   flowSync();layWx()}
-/* Ausschnitt = Gebiet der Fahrt (Start bis Landung), zwei Zoomstufen hinaus: Kantenlänge ×4 um die Mitte (Regel David 13.12., für alle Fahrarten).
-   Sehr kurze Fahrten (Region) bekommen einen Mindestbereich von ca. 0.3° × 0.45°. Neu eingepasst nur bei anderer Fahrt – eigenes Zoomen bleibt. */
-function rideBB(r,G){let a=90,b=-90,c=180,d=-180;for(const q of r.path){if(!isFinite(q.lat)||!isFinite(q.lon))continue;a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
-  const cl=(a+b)/2,co=(c+d)/2,h=Math.max(b-a,0.3)*2,w=Math.max(d-c,0.45)*2,o={minLat:cl-h,maxLat:cl+h,minLon:co-w,maxLon:co+w};
+/* Ausschnitt = Gebiet der Fahrt (Start bis Landung; Region: Bereich der Trajektorien) mit etwas Rand (Korrektur David 15.12. 07:43: «Die Karte muss
+   entsprechend der Fahrt gezoomt sein», keine Mindestgrösse). Rand: 20 % je Seite, mindestens ca. 1.5 km. Auf Wunsch («Isobaren: grösseren Ausschnitt
+   zeigen») zwei Zoomstufen hinaus (Kantenlänge ×4, Regel der Grosswetterlage). Neu eingepasst nur bei anderer Fahrt – eigenes Zoomen bleibt. */
+function rideBB(r,G,wide){let a=90,b=-90,c=180,d=-180;for(const q of r.path){if(!isFinite(q.lat)||!isFinite(q.lon))continue;a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
+  const cl=(a+b)/2,co=(c+d)/2,k=Math.max(0.3,Math.cos(cl*Math.PI/180));let o;
+  if(wide){const h=(b-a)*2,w=(d-c)*2;o={minLat:cl-Math.max(h,0.15),maxLat:cl+Math.max(h,0.15),minLon:co-Math.max(w,0.15/k),maxLon:co+Math.max(w,0.15/k)}}
+  else{const pl=Math.max((b-a)*0.2,0.0135),po=Math.max((d-c)*0.2,0.0135/k);o={minLat:a-pl,maxLat:b+pl,minLon:c-po,maxLon:d+po}}
   /* begrenzt auf das geladene Wetterfeld (ausserhalb keine Werte), aber Start und Landung bleiben immer drin */
   if(G&&G.fine){const B0=boxOf(G);o.minLat=Math.min(a,Math.max(o.minLat,B0[0]));o.maxLat=Math.max(b,Math.min(o.maxLat,B0[1]));o.minLon=Math.min(c,Math.max(o.minLon,B0[2]));o.maxLon=Math.max(d,Math.min(o.maxLon,B0[3]))}return o}
+/* Isobaren auf kleinem Ausschnitt kaum aussagekräftig: Hinweis, der nur auf Antippen hinauszoomt */
+const TT=x=>window.BWT?window.BWT(x):x;
+const isoSmall=b=>b&&(b.maxLat-b.minLat)<1.2;
 /* Schichten-Baustein (layers.js): Wind je Höhe am gewählten Punkt und Zeitpunkt – nur aus den Höhenstufen, die die Karte schon geladen hat (kein Abruf) */
 function layWx(){const h=$('#x-lay');if(!h||!window.BWLAY)return;
   window.BWLAY.mount(h,'wxkarte',()=>{const Fd=F();if(!Fd)return{miss:'Daten fehlen: Karte noch nicht geladen.'};const k=M.ti,t=Fd.t[k],r=curRoute(),b=r&&posAt(r,t),q=M.pt||b;
@@ -334,9 +355,10 @@ function render(){const el=$('#x-main');if(!el)return;const Fd=F();
       '<details class="wxmore"><summary>Ausschnitt</summary><div class="grid2"><label>Ausschnitt<select id="x-key"><option value="eu">Europa (Übersicht, ca. 165 km)</option><option value="site">fein um den Startplatz (ca. 25 km)</option><option value="route">fein um die Fahrt</option></select></label><label>Feinheit<select id="x-res"><option value="0.25">ca. 28 km (550 km breit)</option><option value="0.125">ca. 14 km (280 km breit)</option><option value="0.0625">ca. 7 km (140 km breit)</option></select></label></div></details></div>'+
       '<div class="wxlay2">'+LGRP.map(g=>'<div class="lyg"><span class="lyh">'+g[0]+'</span>'+g[1].map(k=>{const l=LAYS.find(x=>x[0]===k),i=LINF[k];return'<label class="lyc'+(l[3]==='s'?' sf':'')+'" data-tip="'+esc('<b>'+l[1]+'</b><br>'+i[2]+(l[3]==='s'?'<br><i>Farbfläche – ersetzt die andere Farbfläche.</i>':''))+'"><input type="checkbox" data-xlay="'+k+'"'+(M.lay[k]?' checked':'')+'><span class="lyb"><svg viewBox="0 0 24 24" aria-hidden="true">'+i[1]+'</svg>'+i[0]+'</span></label>'}).join('')+'</div>').join('')+
       '<label class="wxop" title="Deckkraft der Farbfläche">Deckkraft <input type="range" id="x-op" min="0.2" max="1" step="0.05" value="'+M.op+'"></label></div><div class="row" style="margin:2px 0"><span class="note" id="x-levn"></span><span class="note" id="x-up"></span></div>'+
-      '<div id="x-msg"></div><div class="row wxtime"><button id="x-play" class="pri">▶ Abspielen</button><button data-xstep="-1">◀ 1 h</button><b id="x-time"></b><button data-xstep="1">1 h ▶</button><span id="x-days" class="row"></span></div>'+
-      '<input type="range" id="x-sl" min="0" max="'+(HRS-1)+'" step="1" value="0" style="width:100%" aria-label="Stunde">'+
-      '<div id="x-map" class="vmap wxmap"></div><div class="legend" id="x-leg"></div>'+
+      '<div id="x-msg"></div><div class="row wxtime"><button id="x-play" class="pri">▶ Abspielen</button><button data-xstep="-1" id="x-prev">◀</button><b id="x-time"></b><button data-xstep="1" id="x-next">▶</button>'+
+      '<label class="wxsm">'+esc(TT('Schritt'))+' <select id="x-stepw">'+[15,30,60].map(m=>'<option value="'+m+'"'+(m===M.stepMin?' selected':'')+'>'+(m<60?m+' min':'1 h')+'</option>').join('')+'</select></label><label class="wxsm">'+esc(TT('Tempo'))+' <select id="x-speed">'+[[0.5,'langsam'],[1,'mittel'],[2,'schnell']].map(o=>'<option value="'+o[0]+'"'+(o[0]===M.speed?' selected':'')+'>'+esc(TT(o[1]))+'</option>').join('')+'</select></label><span id="x-days" class="row"></span></div>'+
+      '<input type="range" id="x-sl" min="0" max="'+(HRS-1)+'" step="'+(M.stepMin/60)+'" value="0" style="width:100%" aria-label="Zeitpunkt">'+
+      '<div id="x-isow" class="row" hidden></div><div id="x-map" class="vmap wxmap"></div><div class="legend" id="x-leg"></div>'+
       '<div class="note" id="x-grid"></div><div id="x-info"></div><div id="x-lay"></div></div>';
     try{M.map=new window.VMap($('#x-map'),{eu:true});M.map.fit(box200());M.map.onMark=q=>{M.pt={lat:q.lat,lon:q.lon};tipShow(q.lat,q.lon,true);draw()};
       const host=$('#x-map'),cv=host.querySelector('canvas');
@@ -354,22 +376,24 @@ function render(){const el=$('#x-main');if(!el)return;const Fd=F();
   if(M.map)try{M.map.resize()}catch(e){}
   draw()}
 function stop(){if(M.play){clearInterval(M.play);M.play=null;const b=$('#x-play');if(b)b.textContent='▶ Abspielen'}}
-function show(sel){M.route=sel;M.auto=true;M.key='route';M.pt=null;M.fitKey='';const r=curRoute(),Fd=F();if(r&&Fd)M.ti=clamp(Math.round((r.path[0].t-Fd.t[0])/36e5),0,Fd.t.length-1);try{location.hash='wetter'}catch(e){}}
-async function pickRoute(v){M.note='';if(v&&!routes().some(x=>x.s===v)&&!M.rides[v]){const r=await savedPick(v);if(!r){M.route='';render();return}}M.route=v;M.fitKey='';const r=curRoute(),Fd=F();
+function show(sel){M.wide=false;M.route=sel;M.auto=true;M.key='route';M.pt=null;M.fitKey='';const r=curRoute(),Fd=F();if(r&&Fd)M.ti=clamp(Math.round((r.path[0].t-Fd.t[0])/36e5),0,Fd.t.length-1);try{location.hash='wetter'}catch(e){}}
+async function pickRoute(v){M.note='';M.wide=false;if(v&&!routes().some(x=>x.s===v)&&!M.rides[v]){const r=await savedPick(v);if(!r){M.route='';render();return}}M.route=v;M.fitKey='';const r=curRoute(),Fd=F();
   if(r&&Fd){M.auto=true;const t0=r.path[0].t;if(t0>=Fd.t[0]&&t0<=Fd.t[Fd.t.length-1])setT(clamp(Math.round((t0-Fd.t[0])/36e5),0,Fd.t.length-1));else{const l=levFor(r.path.reduce((a,q)=>Math.max(a,rAlt(q)),0)/2);setLev(l,true)}}
   if(r&&M.key!=='eu'){M.key='route';await load()}else render()}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;const go=t.closest('[data-wxshow]');if(go){show(go.dataset.wxshow);return}
+  const xw=t.closest('[data-xwide]');if(xw){M.wide=xw.dataset.xwide==='1';draw();return}
   if(!t.closest('#t-wetter'))return;
   if(t.closest('[data-xtipx]')){tipHide();M.pt=null;draw();return}
-  if(t.closest('#x-play')){if(M.play){stop();return}const Fd=F();if(!Fd)return;t.closest('#x-play').textContent='❚❚ Pause';M.play=setInterval(()=>{const Fd2=F();if(!Fd2||$('#t-wetter').hidden){stop();return}const r=curRoute();let a=0,b=(Fd2.tEnd>=0?Fd2.tEnd:Fd2.t.length-1);if(r){a=clamp(Math.floor((r.path[0].t-Fd2.t[0])/36e5)-2,0,b);b=clamp(Math.ceil((r.path[r.path.length-1].t-Fd2.t[0])/36e5)+2,a+1,b)}setT(M.ti>=b?a:M.ti+1)},650);return}
-  const st=t.closest('[data-xstep]');if(st){stop();setT(M.ti+ +st.dataset.xstep);return}
+  if(t.closest('#x-play')){if(M.play){stop();return}const Fd=F();if(!Fd)return;t.closest('#x-play').textContent='❚❚ Pause';M.play=setInterval(()=>{const Fd2=F();if(!Fd2||$('#t-wetter').hidden){stop();return}const r=curRoute();let a=0,b=(Fd2.tEnd>=0?Fd2.tEnd:Fd2.t.length-1);if(r){a=clamp(Math.floor((r.path[0].t-Fd2.t[0])/36e5)-2,0,b);b=clamp(Math.ceil((r.path[r.path.length-1].t-Fd2.t[0])/36e5)+2,a+1,b)}const h=M.ti+M.fr,q=M.stepMin/60;setPos(h>=b?a:h+q)},Math.round(650*M.stepMin/60/M.speed)+120);return}
+  const st=t.closest('[data-xstep]');if(st){stop();setPos(M.ti+M.fr+(+st.dataset.xstep)*M.stepMin/60);return}
   const xt=t.closest('[data-xt]');if(xt){stop();setT(+xt.dataset.xt);return}
   const xh=t.closest('[data-xh]');if(xh){const i=HTS.indexOf(ftOf(M.lev)),j=clamp(i+ +xh.dataset.xh,0,HTS.length-1);if(j!==i)setLev(levOf(HTS[j]));return}
   if(t.closest('#x-hadd')){if(M.hs.length<MAXH){const i=HTS.indexOf(ftOf(M.lev)),cand=[i+3,i-3,i+5,i+1].map(j=>HTS[clamp(j,0,HTS.length-1)]).map(levOf).find(l=>!M.hs.includes(l));if(cand){M.hs.push(cand);needLev(cand);persist();hsDraw();draw()}}return}
   const hs=t.closest('[data-xhs]');if(hs){M.auto=false;M.lev=hs.dataset.xhs;needLev(M.lev);FLW.uvKey='';persist();hsDraw();draw();return}
   const hr=t.closest('[data-xhrm]');if(hr){M.hs=M.hs.filter(l=>l!==hr.dataset.xhrm);persist();hsDraw();draw();return}
   if(t.closest('[data-xload]')){load(true);return}});
-document.addEventListener('input',e=>{const t=e.target;if(t&&t.id==='x-sl'){stop();setT(+t.value)}else if(t&&t.id==='x-op'){M.op=+t.value;persist();draw()}});
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='x-stepw'){M.stepMin=+t.value;persist();const h=M.ti+M.fr,q=M.stepMin/60;setPos(Math.round(h/q)*q)}else if(t&&t.id==='x-speed'){M.speed=+t.value;persist();if(M.play){stop();const b=$('#x-play');if(b)b.click()}}});
+document.addEventListener('input',e=>{const t=e.target;if(t&&t.id==='x-sl'){stop();setPos(+t.value)}else if(t&&t.id==='x-op'){M.op=+t.value;persist();draw()}});
 /* «Fahrt einblenden»: gespeicherte Fahrten erst beim Öffnen der Auswahl laden */
 for(const ev of['focusin','pointerdown'])document.addEventListener(ev,e=>{const t=e.target;if(t&&t.id==='x-route'&&!M.saved&&!M.savedBusy){savedLoad();routeOpts()}},true);
 document.addEventListener('change',e=>{const t=e.target;if(!t)return;
@@ -379,5 +403,5 @@ document.addEventListener('change',e=>{const t=e.target;if(!t)return;
   else if(t.id==='x-key'){M.key=t.value;M.fitKey='';M.pt=null;load()}
   else if(t.id==='x-res'){M.res=+t.value;M.fitKey='';if(M.key==='eu')M.key='site';load()}
   else if(t.dataset&&t.dataset.xlay)setLay(t.dataset.xlay,t.checked)});
-window.BWX={rideBB,LAYS,LGRP,MODS,HTS,PL,need,needLev,upper,image,ramp,RAMP,M,load,render,overlay,info,setT,setLev,setLay,show,routes,gridOf,windAt,at,F,posAt,levFor,levOf,ftOf,hLab,isaH,isaP,levelsFor,colAt,derive,covers,modelsFor,tipData,tipHtml,modelLabel,mbLevels,savedLoad,savedPick,pickRoute,FLW,flowSync,flowOK,spCol,fkey};
+window.BWX={frame,setPos,tNow,rideBB,LAYS,LGRP,MODS,HTS,PL,need,needLev,upper,image,ramp,RAMP,M,load,render,overlay,info,setT,setLev,setLay,show,routes,gridOf,windAt,at,F,posAt,levFor,levOf,ftOf,hLab,isaH,isaP,levelsFor,colAt,derive,covers,modelsFor,tipData,tipHtml,modelLabel,mbLevels,savedLoad,savedPick,pickRoute,FLW,flowSync,flowOK,spCol,fkey};
 })();

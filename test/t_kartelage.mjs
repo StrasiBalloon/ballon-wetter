@@ -41,7 +41,14 @@ const geo = () => ev(() => { const m = BWX.M.map, b = m.bounds(), r = (BWX.route
 let g = await geo();
 ok(g.route === 'region' && g.sel === 'region', 'Region: Fahrt eingeblendet («Fahrt einblenden» = ' + g.sel + ')');
 ok(g.inS && g.inE, 'Region: Ausschnitt enthält Start und Landung');
-ok(Math.min(g.w / g.bw, g.h / g.bh) <= 1.3 && g.w >= g.bw * 0.95 && g.h >= g.bh * 0.95 && g.w < 10, 'Region: Ausschnitt = Fahrtgebiet nach zwei Zoomstufen, an das Kartenformat angepasst (' + g.w.toFixed(2) + '° × ' + g.h.toFixed(2) + '°, Ziel ' + g.bw.toFixed(2) + '° × ' + g.bh.toFixed(2) + '°)');
+ok(Math.min(g.w / g.bw, g.h / g.bh) <= 1.3 && g.w >= g.bw * 0.95 && g.h >= g.bh * 0.95 && g.h < 0.5, 'Region: Ausschnitt = Fahrtgebiet mit Rand (Korrektur 07:43), an das Kartenformat angepasst (' + g.w.toFixed(2) + '° × ' + g.h.toFixed(2) + '°, Ziel ' + g.bw.toFixed(2) + '° × ' + g.bh.toFixed(2) + '°)');
+const rv = await ev(() => { const m = BWX.M.map, b = m.bounds(), L = (m.ov.lines || []).find(l => !l.iso && l.width === 3.2); return !!L && L.pts.filter(q => q.lat > b.minLat && q.lat < b.maxLat && q.lon > b.minLon && q.lon < b.maxLon).length >= L.pts.length * 0.9 });
+ok(rv, 'Region: gewählte Fahrt als Linie eingeblendet und im Ausschnitt sichtbar');
+const hint = await ev(() => { const e = document.querySelector('#x-isow'); return e && !e.hidden ? e.textContent : '' });
+ok(/grösseren Ausschnitt/.test(hint), 'kleiner Ausschnitt: Hinweis «Isobaren: grösseren Ausschnitt zeigen»');
+const b0 = await ev(() => BWX.M.map.bounds()); await ev(() => document.querySelector('[data-xwide="1"]').click()); await wait(500); const b1 = await ev(() => BWX.M.map.bounds());
+ok((b1.maxLat - b1.minLat) > (b0.maxLat - b0.minLat) * 2.5, 'Antippen zoomt hinaus (×' + ((b1.maxLat - b1.minLat) / (b0.maxLat - b0.minLat)).toFixed(1) + ')');
+g = await geo();
 ok(g.iso > 0, 'Isobaren gezeichnet (' + g.iso + ' Linien), auch mit ausgeschalteter Karten-Ebene «Wetter-Ebenen»');
 const sy = await ev(() => ({ html: (document.querySelector('[data-wxp="karte"] #a-syn') || {}).textContent || '', maps: document.querySelectorAll('#t-wetter .synmap').length, above: (() => { const a = document.querySelector('#a-syn'), x = document.querySelector('#x-main'); return !!(a && x && a.getBoundingClientRect().bottom <= x.getBoundingClientRect().top + 1) })() }));
 ok(/Grosswetterlage/.test(sy.html) && sy.maps === 0 && sy.above, 'Lage-Zeile über der Wetterkarte, keine zweite Karte');
@@ -58,6 +65,22 @@ await ev(() => { const m = BWX.M.map; m.zoomAt(m.W / 2, m.H / 2, 2); m.draw() })
 await ev(() => document.querySelector('[data-xstep="1"]').click()); await wait(600); const z2 = await ev(() => BWX.M.map.bounds());
 ok(Math.abs(z1.minLat - z2.minLat) < 1e-9 && Math.abs(z1.maxLat - z2.maxLat) < 1e-9, 'eigener Zoom bleibt beim Zeitwechsel');
 if (SHOTS) { await ev(() => { BWX.M.fitKey = ''; BWX.render() }); await wait(800); await ev(() => { const e = document.querySelector('#a-syn'); window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 120) }); await wait(500); await p.screenshot({ path: '/tmp/kartelage-region-tablet-dunkel.png' }); await p.screenshot({ path: '/tmp/grosswetter-region-tablet-dunkel.png' }) }
+/* Zeitschritt 15/30/60 min, Tempo, Interpolation (Wunsch David 07:42) */
+ok(await ev(() => BWX.M.stepMin === 30 && document.querySelector('#x-stepw').value === '30'), 'Zeitschritt Standard 30 min');
+const cS = CALLS.length;
+await ev(() => { const s = document.querySelector('#x-stepw'); s.value = '15'; s.dispatchEvent(new Event('change', { bubbles: true })) }); await wait(300);
+const t0 = await ev(() => BWX.tNow(BWX.F())); await ev(() => document.querySelector('#x-next').click()); await wait(300); const t1 = await ev(() => BWX.tNow(BWX.F()));
+ok(t1 - t0 === 15 * 60000, 'Schritt 15 min: Pfeil springt um ' + (t1 - t0) / 60000 + ' min');
+const sl = await ev(() => { const s = document.querySelector('#x-sl'); return { step: +s.step, n: Math.round((+s.max - +s.min) / +s.step) + 1 } });
+ok(sl.step === 0.25 && sl.n === 72 * 4 - 3, 'Schieber rastet auf 15 min ein (' + sl.n + ' Stufen)');
+const ip = await ev(() => { const Fd = BWX.F(), k = BWX.M.ti, fr = 0.5, I = BWX.frame(Fd, k, fr), n = Fd.nx * Fd.ny, P = Fd.v.pressure_msl, S = Fd.v.wind_speed_10m; let okP = true, okS = true;
+  for (let i = 0; i < n; i += 37) { const a = P[k * n + i], b = P[(k + 1) * n + i], v = I.v.pressure_msl[i]; if (!(v >= Math.min(a, b) - 1e-3 && v <= Math.max(a, b) + 1e-3)) okP = false; const sa = S[k * n + i], sb = S[(k + 1) * n + i], sv = I.v.wind_speed_10m[i]; if (!(sv <= Math.max(sa, sb) + 1e-3)) okS = false }
+  return { okP, okS, note: /geglättet/.test(document.querySelector('#x-time').textContent) } });
+ok(ip.okP && ip.okS, 'zwischen den Stunden: Druck zwischen den Stundenwerten, Wind über u/v (nie stärker als die Stundenwerte)');
+ok(ip.note, 'Zwischenzeitpunkt dezent gekennzeichnet («zwischen den Modellstunden geglättet»)');
+await ev(() => { const s = document.querySelector('#x-speed'); s.value = '2'; s.dispatchEvent(new Event('change', { bubbles: true })) }); await wait(200);
+ok(await ev(() => BW.SET.wxStep && BW.SET.wxStep.min === 15 && BW.SET.wxStep.speed === 2 && JSON.parse(localStorage.getItem('bw2wx')).stepMin === 15), 'Schrittweite und Tempo in den Einstellungen gemerkt');
+ok(CALLS.length === cS, 'Zeitschritte ohne Zusatzabruf (' + (CALLS.length - cS) + ')');
 /* zweites Öffnen: keine neuen Lage-Abrufe */
 const c1 = CALLS.length; await ev(() => document.querySelector('#wx-reg [data-wxr="modelle"]').click()); await wait(400); await ev(() => document.querySelector('#wx-reg [data-wxr="karte"]').click()); await wait(1500);
 ok(CALLS.slice(c1).filter(u => /pressure_msl/.test(u) && /latitude=34/.test(u)).length === 0, 'erneutes Öffnen: Lage nicht doppelt geladen');
@@ -73,7 +96,7 @@ await ev(() => document.querySelector('#g-run').click()); for (let i = 0; i < 60
 await openKL('gas'); await wait(1000);
 g = await geo(); console.log('   Gas:', JSON.stringify({ route: g.route, sel: g.sel, cur: await ev(() => BWFL.cur() && BWFL.cur().tab), key: await ev(() => BWX.M.key), F: await ev(() => !!BWX.F()), err: await ev(() => BWX.M.err) }));
 ok(g.route === '#g-detail' && g.inS && g.inE, 'Gas: Fahrt eingeblendet, Ausschnitt enthält Start und Landung');
-ok(Math.min(g.w / g.bw, g.h / g.bh) <= 1.3 && g.w >= g.bw * 0.95 && g.h >= g.bh * 0.95, 'Gas: Ausschnitt nicht grösser als Fahrtgebiet nach zwei Zoomstufen (' + g.w.toFixed(1) + '° × ' + g.h.toFixed(1) + '°)');
+ok(Math.min(g.w / g.bw, g.h / g.bh) <= 1.3 && g.w >= g.bw * 0.95 && g.h >= g.bh * 0.95, 'Gas: Fahrtgebiet mit Rand – Ausschnitt nicht grösser als Fahrtgebiet nach zwei Zoomstufen (' + g.w.toFixed(1) + '° × ' + g.h.toFixed(1) + '°)');
 ok(g.iso > 0, 'Gas: Isobaren gezeichnet (' + g.iso + ')');
 if (SHOTS) { await ev(() => { const e = document.querySelector('#a-syn'); window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 120) }); await wait(600); await p.screenshot({ path: '/tmp/grosswetter-gas-tablet-dunkel.png' }); await p.screenshot({ path: '/tmp/kartelage-gas-tablet-dunkel.png' }) }
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
