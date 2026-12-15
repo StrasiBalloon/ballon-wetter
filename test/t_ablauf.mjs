@@ -134,6 +134,7 @@ const L1 = await ev(() => { const b = document.querySelector('#t-region [data-fl
 ok(/Region · /.test(L1), 'nach neuer Planung zeigt der Knopf die neue: «' + L1.trim() + '»');
 await ev(() => document.querySelector('#t-region [data-flresume]').click()); for (let i = 0; i < 30 && await stage('region') !== 'air'; i++) await wait(500);
 ok(await stage('region') === 'air' && await ev(() => BWFL.FL.region.info && BWFL.FL.region.info.key) === k1, 'Fortsetzen: gleicher Schritt (Luftraum) und gleiche Fahrt (' + k1 + ')');
+{ await p.reload(); await wait(6000); const b0 = await bar('region'); ok(b0.done.slice(1, 9).every(x => !x), 'App-Start (Seite neu geöffnet): keine grünen Haken bei Schritt 2–9 (David 15.12. 14:14) – ' + b0.done.join(',')) }
 /* Direktwahl einer Art: neu ab Schritt 2, Zeitraum Standard, keine gewählte Fahrt, Wetter neutral */
 await ev(() => { BW.SET.reg.when = 'day'; BW.SET.reg.dayOff = 2; BW.SET.flDec = { k: 'x', v: 'go' }; BW.saveSet() });
 await p.reload(); await wait(6000);

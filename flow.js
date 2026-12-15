@@ -71,7 +71,7 @@ function wxOf(t){const f=FL[t];if(t==='region')return{lv:f.info?f.info.lv:null,w
 function recWhy(t){const i=FL[t].info||{};return i.why||''}
 
 /* ---------- Leiste mit 9 Schritten ---------- */
-function done(t,k){const f=FL[t],st=f.stage;if(k===0)return f.art||st!=='art';if(k<5)return(f.has&&!f.np)||f.wzMax>k-1;if(k<8)return!!f.v[k];return!!decOf(t)}
+function done(t,k){const f=FL[t],st=f.stage;if(START&&k>0)return false;/* App-Start: noch keine Planung gewählt – keine Haken (David 15.12.) */if(k===0)return f.art||st!=='art';if(k<5)return(f.has&&!f.np)||f.wzMax>k-1;if(k<8)return!!f.v[k];return!!decOf(t)}
 function cur(t){const st=FL[t].stage;return st==='art'?0:st==='in'?1+wzIdx(t):st==='res'?5:st==='air'?7:st==='dec'?8:5}
 function barHtml(t,c){const N=STEPS.length;c=c==null?cur(t):c;
   return'<div class="wzbar"><div class="wzfill" style="width:'+Math.round((c+1)/N*100)+'%"></div></div><div class="wzsteps fl9">'+
