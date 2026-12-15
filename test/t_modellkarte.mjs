@@ -38,9 +38,9 @@ await ev(() => { const w = document.querySelector('#t-region .win'); if (w) w.cl
 await ev(() => document.querySelector('#t-region [data-flgo="wx"]').click()); await wait(1200);
 await ev(() => document.querySelector('#wx-reg [data-wxr="modelle"]').click()); await wait(2500);
 const chk = key => ev(key => { const h = document.querySelector('.mvmap[data-mvmap="' + key + '"]'), c = BWMV.DATA[key], card = h && h.closest('.card,[id^="rob-"]'), m = h && [...MapData.maps].find(x => x.host === h);
-  const L = m && m.ov ? m.ov.lines : [], K = m && m.ov ? m.ov.marks : [], det = card && card.querySelector('details.mvtab');
+  const L = m && m.ov ? m.ov.lines.filter(l => !l.ens) : [], K = m && m.ov ? m.ov.marks : [], det = card && card.querySelector('details.mvtab');
   return { host: !!h, vis: !!(h && h.getClientRects().length && h.getBoundingClientRect().height > 250), canvas: !!(h && h.querySelector('canvas')), n: L.length, tr: c ? c.tracks.filter(x => x.pts && x.pts.length > 1).length : -1,
-    sel: L.filter(l => l.width > 4).length, thin: L.filter(l => l.width < 3).length, cols: L.map(l => l.color), labels: K.map(k => k.label), leg: card ? card.querySelectorAll('.mvlg').length : 0, det: !!det, open: det ? det.open : null, tab: !!(det && det.querySelector('.mvgl table')), info: L.every(l => /Landeort/.test(l.info || '') && /Distanz/.test(l.info || '')) } }, key);
+    sel: L.filter(l => l.width > 4).length, thin: L.filter(l => l.width < 3).length, cols: L.map(l => l.color), labels: K.map(k => k.label), leg: card ? card.querySelectorAll('.mvlg:not(.mvens)').length : 0, det: !!det, open: det ? det.open : null, tab: !!(det && det.querySelector('.mvgl table')), info: L.every(l => /Landeort/.test(l.info || '') && /Distanz/.test(l.info || '')) } }, key);
 const rg = await chk('region');
 ok(rg.host && rg.vis && rg.canvas, 'Region: Register «Modelle» zeigt eine Karte');
 ok(rg.n === rg.tr && rg.n >= 3 && rg.sel === 1 && rg.thin === rg.n - 1, 'Region: je Modell eine Bahn (' + rg.n + '), Modell der Fahrt kräftig, andere dünner');
@@ -48,6 +48,26 @@ ok(rg.cols.includes('#18864b') && rg.cols.includes('#cf2e22') && rg.cols.include
 console.log('   Schilder:', rg.labels.join(' / ')); ok(rg.labels.some(l => /^Start/.test(l)) && rg.labels.some(l => /^GFS\s[\d.,'\s]+km$/.test(l)), 'Region: Start und Landeschilder («' + rg.labels.filter(l => /GFS/.test(l))[0] + '»)');
 ok(rg.leg === rg.n && rg.info, 'Region: Legende je Modell; Antippen zeigt Landeort, Distanz, Wind');
 ok(rg.det && rg.open === false && rg.tab, 'Region: Tabelle als einklappbare Zusammenfassung, standardmässig zu');
+/* Auswahl (Wunsch David 07:41): Modelle ein/aus, Alle, Nur gewähltes, Mittel aus allen mit Streuung – nur Ansicht */
+const lv0 = await ev(() => JSON.stringify([BWFL.FL.region.info && BWFL.FL.region.info.lv, (document.querySelector('#t-region [data-flrec]') || {}).textContent]));
+const mv = () => ev(() => { const m = BWMV.MAPS.region, L = m.ov.lines, card = document.querySelector('#r-mvgl .mvcard'); return { cols: L.filter(l => !l.ens).map(l => l.color), ens: L.filter(l => l.ens === 1).length, circ: L.some(l => l.ens === 2), E: m._mvEns ? { d: m._mvEns.d, sp: m._mvEns.spread, k: m._mvEns.k, e: m._mvEns.pts[m._mvEns.pts.length - 1] } : null,
+  ends: L.filter(l => !l.ens).map(l => l.pts[l.pts.length - 1]), gfsRow: [...card.querySelectorAll('.mvgl tr')].filter(r => /^GFS/.test((r.querySelector('th') || {}).textContent || '')).map(r => r.hidden)[0], spTxt: card.querySelector('.mvspread').textContent, pressed: [...card.querySelectorAll('[data-mvt]')].map(b => b.dataset.mvt + ':' + b.getAttribute('aria-pressed')) } });
+let A = await mv();
+ok(A.ens === 2 && A.E && A.E.k === A.ends.length, '«Mittel aus allen» eingeblendet (aus ' + (A.E && A.E.k) + ' Modellen)');
+const inside = A.E && A.E.e.lat >= Math.min(...A.ends.map(e => e.lat)) - 1e-9 && A.E.e.lat <= Math.max(...A.ends.map(e => e.lat)) + 1e-9 && A.E.e.lon >= Math.min(...A.ends.map(e => e.lon)) - 1e-9 && A.E.e.lon <= Math.max(...A.ends.map(e => e.lon)) + 1e-9;
+ok(inside, 'mittlerer Landepunkt liegt zwischen den Landepunkten');
+const spMax = await ev(E => { let m = 0; const L = BWMV.MAPS.region.ov.lines.filter(l => !l.ens); for (const a of L) { const e = a.pts[a.pts.length - 1]; m = Math.max(m, B.dist(E.lat, E.lon, e.lat, e.lon)) } return m }, A.E.e);
+ok(A.E && Math.abs(A.E.sp - spMax) < 1e-6 && /Streuung/.test(A.spTxt), 'Streuung = grösster Abstand eines Landepunkts vom Mittel (' + A.E.sp.toFixed(2) + ' km), Satz «' + A.spTxt + '»');
+await ev(() => document.querySelector('#r-mvgl [data-mvt="GFS"]').click()); await wait(400); let B1 = await mv();
+ok(!B1.cols.includes('#b97a00') && B1.gfsRow === true && B1.pressed.includes('GFS:false'), 'GFS ausgeschaltet: weg aus Karte und Tabelle');
+ok(B1.E && B1.E.k === A.E.k - 1, 'Mittel aus den eingeschalteten Modellen (' + B1.E.k + ')');
+await ev(() => document.querySelector('#wx-reg [data-wxr="hoehe"]').click()); await wait(400); await ev(() => document.querySelector('#wx-reg [data-wxr="modelle"]').click()); await wait(2000);
+B1 = await mv(); ok(!B1.cols.includes('#b97a00') && await ev(() => BW.SET.mvOff && BW.SET.mvOff.GFS === 1), 'Auswahl bleibt nach Registerwechsel und ist in den Einstellungen gemerkt');
+await ev(() => document.querySelector('[data-mvonly]').click()); await wait(400); B1 = await mv();
+ok(B1.cols.length === 1 && B1.ens === 0, '«Nur gewähltes»: nur das Modell der Fahrt');
+await ev(() => document.querySelector('#r-mvgl [data-mvall]').click()); await wait(400); B1 = await mv();
+ok(B1.cols.length === A.cols.length && B1.ens === 2, '«Alle»: wieder alle Modelle und das Mittel');
+ok(await ev(() => JSON.stringify([BWFL.FL.region.info && BWFL.FL.region.info.lv, (document.querySelector('#t-region [data-flrec]') || {}).textContent])) === lv0, 'Rechnung und Ampel unverändert');
 /* Tabelle aufklappen: Ampel der Strasi-Zeile überlappt den Text nicht */
 await ev(() => { const d = document.querySelector('#r-mvgl details.mvtab'); d.open = true }); await wait(300);
 const ov = await ev(() => { const tr = document.querySelector('#r-mvgl tr.mvstr'); if (!tr) return null; const th = tr.querySelector('th').getBoundingClientRect(), l = tr.querySelector('.lamp'); if (!l) return { none: 1 }; const L = l.getBoundingClientRect(); return { thR: th.right, lL: L.left } });
