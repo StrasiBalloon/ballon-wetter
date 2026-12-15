@@ -54,12 +54,12 @@ S = await SETG(); ok(S.std.top === 2400 && S.stdMode === 'learn' && await ev(() 
 /* 2. bestehendes Konto: einmaliges Angebot in Region */
 await ev(() => { const s = JSON.parse(localStorage.getItem('bw2set') || '{}'); delete s.stdMode; delete s.stdOffer; s.setup = { done: Date.now() }; localStorage.setItem('bw2set', JSON.stringify(s)) });
 await p.goto(H + '/#region'); await p.waitForTimeout(6000);
-for (let i = 0; i < 60 && !(await ev(() => document.querySelector('#t-region').dataset.stage === 'res')); i++) await p.waitForTimeout(500);
+for (let i = 0; i < 60 && !(await ev((() => { const f = BWFL.FL.region; if (f.has && document.querySelector('#t-region').dataset.stage !== 'res') { const b = document.querySelector('#t-region [data-flart="region"]'); if (b) b.click(); else BWFL.go('region', 'res') } return document.querySelector('#t-region').dataset.stage === 'res' }))); i++) await p.waitForTimeout(500);
 const off1 = await ev(() => { const e = document.querySelector('#r-stdoffer'); return !!(e && e.getClientRects().length) && /profil\.html#stdfahrt/.test(e.innerHTML) });
 ok(off1, 'bestehendes Konto: dezentes Angebot in Region (Link ins Profil, keine Sperre)');
 if (off1) { await ev(() => document.querySelector('#r-stdoffer').scrollIntoView({ block: 'center' })); await shot('angebot') }
 await p.reload(); await p.waitForTimeout(6000);
-for (let i = 0; i < 60 && !(await ev(() => document.querySelector('#t-region').dataset.stage === 'res')); i++) await p.waitForTimeout(500);
+for (let i = 0; i < 60 && !(await ev((() => { const f = BWFL.FL.region; if (f.has && document.querySelector('#t-region').dataset.stage !== 'res') { const b = document.querySelector('#t-region [data-flart="region"]'); if (b) b.click(); else BWFL.go('region', 'res') } return document.querySelector('#t-region').dataset.stage === 'res' }))); i++) await p.waitForTimeout(500);
 ok(!(await ev(() => !!document.querySelector('#r-stdoffer'))), 'Angebot erscheint nur einmal');
 /* 2b. Wunsch David 15.12.2026: in der Trajektorie keine Eingabefelder der Standardfahrt, nur eine Zeile mit Link ins Profil */
 await ev(() => { BW.Q.view = 'std'; BW.renderRegion() }); await p.waitForTimeout(600);

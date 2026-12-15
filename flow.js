@@ -62,7 +62,8 @@ function navHtml(t){const st=FL[t].stage;
   if(st==='air')return'<button type="button" data-fl9="6">← Wetter</button><button type="button" class="pri" data-fl9="8">Weiter → Entscheidung</button>';
   if(st==='dec')return'<button type="button" data-fl9="7">← Luftraum</button>';return''}
 /* Schritt 1 */
-function artHtml(t){return'<div class="card flart"><h2>Welche Fahrt planst du?</h2><div class="flartg">'+ART.map(a=>'<button type="button" class="flartc'+(a[0]===t&&FL[t].art?' on':'')+'" data-flart="'+a[0]+'"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="'+a[3]+'"/></svg><b>'+esc(a[1])+'</b><span>'+esc(a[2])+'</span></button>').join('')+'</div></div>'}
+function artHtml(t){return'<div class="card flart"><h2>Welche Fahrt planst du?</h2><div class="flartg">'+ART.map(a=>'<button type="button" class="flartc'+(a[0]===t&&FL[t].art?' on':'')+'" data-flart="'+a[0]+'"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="'+a[3]+'"/></svg><b>'+esc(a[1])+'</b><span>'+esc(a[2])+'</span>'+(FL[a[0]]&&FL[a[0]].has?'<em class="flcont">'+esc(T0('Letzte Planung fortsetzen →'))+'</em>':'')+'</button>').join('')+'</div></div>'}
+const T0=x=>window.BWT?window.BWT(x):x;
 /* Schritt 6: Systemempfehlung oben, Kurzhinweis Luftraum */
 function recHtml(t){const f=FL[t],i=f.info;if(!i)return'';const a=airOf(t),why=recWhy(t);
   return'<div class="hero l'+i.lv+' flrec"><div class="big">'+lampH(i.lv)+' Empfehlung: <b>'+esc(DECT[i.lv]||'')+'</b></div>'+(why?'<div>'+esc(why)+'</div>':'')+
@@ -112,7 +113,8 @@ function refresh(){for(const t in CFG)if(vis(t)&&FL[t].stage!=='in')try{apply(t)
 /* o.hold (Region): Daten laden von selbst – beim ersten Laden nur dann zur Trajektorie, wenn die Einrichtung erledigt ist, sonst durch die Schritte */
 function sync(t,o){const f=FL[t];if(!f)return;o=o||{};const has=!!(o.res&&(!Array.isArray(o.res)||o.res.length)),fresh=o.res!==f.seen,first=!f.ever;
   if(has)f.seen=o.res;else if(!o.hold)f.seen=o.res;f.has=has;f.info=has&&o.sel?Object.assign({tz:(window.B&&B.Z&&B.Z.site)||null},o.sel):null;
-  if(o.hold){if(has&&first){f.ever=1;if(SETUP()&&!f.user&&(f.stage==='art'||f.boot)){f.art=true;f.stage='res'}f.boot=0}}
+  /* Region lädt im Hintergrund; der Ablauf springt NIE von selbst weiter (Wunsch David 15.12.2026: Start der App immer bei «Art») */
+  if(o.hold){if(has&&first)f.ever=1}
   else{if(fresh){if(has&&!o.busy&&!o.keep)f.stage='res';else if(!has&&f.stage!=='art')f.stage='in'}
     if(!has&&['res','air','dec'].includes(f.stage))f.stage='in'}
   if(CUR&&CUR.tab===t){if(f.info)CUR=Object.assign({tab:t},f.info);else if(!has)CUR=null}
@@ -202,6 +204,13 @@ function gasCell(r,lk){const g=gasNeed(r,lk);if(!g)return'<span class="note">–
 
 /* Startstufe der Region: ohne erledigte Einrichtung beginnt der Ablauf bei Schritt 1 */
 /* mit erledigter Einrichtung: während des ersten Ladens die Eingaben, danach direkt die Trajektorie */
-setTimeout(()=>{try{const f=FL.region;if(SETUP()&&f.stage==='art'&&!f.ever){f.stage='in';f.art=true;f.boot=1}apply('region')}catch(e){}},0);
+/* Start der App (Neuladen, installierte App, Rückkehr mit Neuladen): IMMER Schritt 1 «Art» – die Startseite (Wunsch David 15.12.2026, 07:47).
+   Ausnahme nur ausdrückliche Links mit Ziel (z. B. …#region&tour aus der Anleitung, Ziel-Parameter aus Benachrichtigungen: Hash mit «&» oder «=»);
+   ein nackter Hash wie #region oder #wetter vom letzten Besuch zählt nicht. Eingaben und gewählte Fahrt bleiben erhalten. */
+const EXPL=/[&=]|tour/.test(String(location.hash||''));
+function startArt(){if(EXPL)return;const f=FL.region;if(f.user)return;f.stage='art';
+  const cur=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);if(!cur||cur.id!=='t-region')showTab('region');apply('region')}
+setTimeout(()=>{try{startArt()}catch(e){}},0);
+if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('load',()=>setTimeout(()=>{try{startArt()}catch(e){}},30),{once:true});
 window.BWFL={sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR};
 })();

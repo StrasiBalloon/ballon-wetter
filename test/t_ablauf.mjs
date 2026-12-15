@@ -116,7 +116,11 @@ ok(await stage('gas') === 'res', 'Gas gerechnet: Schritt 6 Trajektorie');
 if (await stage('gas') === 'res') await flow('gas', 'gas');
 /* 7. Region mit erledigter Einrichtung: lädt von selbst und springt direkt in Schritt 6 Trajektorie */
 await ev(() => { BW.SET.setup = Object.assign({}, BW.SET.setup, { done: Date.now() }); BW.saveSet() }); await p.goto(H + '/#region'); await p.reload(); await wait(7000);
-ok(await stage('region') === 'res' && (await bar('region')).on === 5, 'Region mit erledigter Einrichtung: direkt Schritt 6 Trajektorie');
+ok(await stage('region') === 'art' && (await bar('region')).on === 0, 'Region mit erledigter Einrichtung: Start der App bei Schritt 1 «Art» (Wunsch David 15.12., früher direkt Trajektorie)');
+for (const hsh of ['#wetter', '#alpen']) { await p.goto(H + '/' + hsh); await p.reload(); await wait(5000); ok(await ev(() => !document.querySelector('#t-region').hidden) && await stage('region') === 'art', 'Neuladen mit ' + hsh + ': Startseite «Art»') }
+ok(await ev(() => document.querySelector('#t-region [data-flart="region"] .flcont') !== null), 'Art-Karte «Standardfahrt Region» mit «Letzte Planung fortsetzen →»');
+await ev(() => document.querySelector('#t-region [data-flart="region"]').click()); await wait(800);
+ok(await stage('region') === 'res', 'dieselbe Art gewählt: weiter in der Trajektorie');
 /* 7a. Fehler vom 15.12. (David): in der Trajektorie auf «Art» tippen – Region muss bei Schritt 1 bleiben */
 await ev(() => { const b = document.querySelector('#t-region [data-fl9="0"]'); if (b) b.click() }); await wait(4000);
 ok(await stage('region') === 'art', 'Region: aus der Trajektorie auf «Art» getippt – bleibt bei Schritt 1');

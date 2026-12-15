@@ -29,7 +29,7 @@ async function open(view, dark, nm) {
   await p.setInputFiles('#ps-imp', { name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) }); await p.waitForTimeout(1200);
   await p.goto(H + '/#region'); await p.waitForTimeout(3000);
   await p.evaluate(() => { BW.SET.setup = Object.assign({}, BW.SET.setup, { done: Date.now() }); BW.saveSet() });
-  await p.reload(); for (let i = 0; i < 40 && !(await p.evaluate(() => document.querySelector('#t-region').dataset.stage === 'res' && !!document.querySelector('#r-sites'))); i++) await p.waitForTimeout(500);
+  await p.reload(); for (let i = 0; i < 40 && !(await p.evaluate(() => (() => { const f = BWFL.FL.region; if (f.has && document.querySelector('#t-region').dataset.stage !== 'res') { const b = document.querySelector('#t-region [data-flart="region"]'); if (b) b.click(); else BWFL.go('region', 'res') } return document.querySelector('#t-region').dataset.stage === 'res' })() && !!document.querySelector('#r-sites'))); i++) await p.waitForTimeout(500);
   await p.waitForTimeout(2500);
   return { ctx, p, ERR, CALLS };
 }

@@ -33,7 +33,7 @@ await p.goto(H + '/profil.html#startplaetze'); await wait(1200);
 await p.setInputFiles('#ps-imp', { name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('name;lat;lon;elev_m;gruppe;favorit;berg\nGrünenmatt Test;47.0090;7.7250;640;Tal;0;0\nTestwiese;46.9585;7.4650;560;Tal;0;0\n') }); await wait(1200);
 await p.goto(H + '/#region'); await wait(3000);
 await ev(() => { BW.SET.setup = Object.assign({}, BW.SET.setup, { done: Date.now() }); BW.saveSet() }); await p.goto(H + '/#region'); await p.reload();
-for (let i = 0; i < 40 && await stage('region') !== 'res'; i++) await wait(500); await wait(3000);
+for (let i = 0; i < 40 && !(await ev((() => { const f = BWFL.FL.region; if (f.has && document.querySelector('#t-region').dataset.stage !== 'res') { const b = document.querySelector('#t-region [data-flart="region"]'); if (b) b.click(); else BWFL.go('region', 'res') } return document.querySelector('#t-region').dataset.stage === 'res' }))); i++) await wait(500); await wait(3000);
 await ev(() => { const w = document.querySelector('#t-region .win'); if (w) w.click() }); await wait(600);
 await ev(() => document.querySelector('#t-region [data-flgo="wx"]').click()); await wait(1200);
 await ev(() => document.querySelector('#wx-reg [data-wxr="modelle"]').click()); await wait(2500);
