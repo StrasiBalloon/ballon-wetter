@@ -2,11 +2,12 @@
    Zwischenserver für das Ballon-Wetter-Tool. Holt Wetterdaten serverseitig, speichert sie für alle Nutzer
    zwischen (KV-Namespace „CACHE“) und hängt Schlüssel aus den Umgebungsvariablen an – die Schlüssel stehen
    nie im Browser und nie im Repository.
-   Erlaubte Quellen: Open-Meteo, meteoblue, ballonfrieden.ch. */
-const ALLOW = [/^aviationweather\.gov$/, /^api\.open-meteo\.com$/, /^ensemble-api\.open-meteo\.com$/, /^customer-api\.open-meteo\.com$/, /^(customer-)?historical-forecast-api\.open-meteo\.com$/, /(^|\.)ballonfrieden\.ch$/, /^overpass-api\.de$/, /^overpass\.kumi\.systems$/, /^overpass\.osm\.ch$/, /^my\.meteoblue\.com$/, /^(customer-)?geocoding-api\.open-meteo\.com$/, /^www\.meteoblue\.com$/];
+   Erlaubte Quellen: Open-Meteo, meteoblue, ballonfrieden.ch, aviationweather.gov, MeteoSchweiz Open Data (data.geo.admin.ch). */
+const ALLOW = [/^aviationweather\.gov$/, /^data\.geo\.admin\.ch$/, /^api\.open-meteo\.com$/, /^ensemble-api\.open-meteo\.com$/, /^customer-api\.open-meteo\.com$/, /^(customer-)?historical-forecast-api\.open-meteo\.com$/, /(^|\.)ballonfrieden\.ch$/, /^overpass-api\.de$/, /^overpass\.kumi\.systems$/, /^overpass\.osm\.ch$/, /^my\.meteoblue\.com$/, /^(customer-)?geocoding-api\.open-meteo\.com$/, /^www\.meteoblue\.com$/];
 
 function ttlFor(u) {
   const h = u.hostname, p = u.pathname;
+  if (h === 'data.geo.admin.ch') return /meta_stations/.test(p) ? 7 * 86400 : 5 * 60; // MeteoSchweiz: Stationsliste 1 Woche, 10-min-Werte 5 min
   if (/historical-forecast-api/.test(h)) return 30 * 86400;                // vergangene Prognosen ändern sich nicht
   if (/geocoding-api/.test(h) || (h === 'www.meteoblue.com' && /\/server\/search\//.test(p))) return 30 * 86400; // Ortssuche
   if (/overpass/.test(h)) return 7 * 86400;                                 // Landnutzung ändert sich selten
@@ -32,7 +33,7 @@ const RLM = new Map(), INFLIGHT = new Map(); export const _rlReset = () => { RLM
    Unveränderliches (Gelände, damalige Prognosen, Ortssuche, Landnutzung; Frist ≥ 1 Tag): die Frist selbst. */
 export function freshOf(u, ttl) {
   if (ttl >= 86400) return { ttl, swr: ttl, sos: ttl, keep: ttl };
-  if (/(^|\.)ballonfrieden\.ch$|^aviationweather\.gov$/.test(u.hostname)) return { ttl, swr: ttl, sos: 3600, keep: 3600 };
+  if (/(^|\.)ballonfrieden\.ch$|^aviationweather\.gov$|^data\.geo\.admin\.ch$/.test(u.hostname)) return { ttl, swr: ttl, sos: 3600, keep: 3600 };
   return { ttl, swr: 2 * ttl, sos: 6 * 3600, keep: 6 * 3600 };
 }
 export async function onRequest(ctx) {

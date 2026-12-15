@@ -46,7 +46,7 @@ const T={
     {s:'#x-lev',wxr:'karte',t:'Höhe',x:'GND bis FL200 in 1000-ft-Schritten: mit − und + oder direkt wählen. Bis 6000 ft Höhe über Meer, ab 7000 ft Flugfläche. «＋ vergleichen» behält bis zu drei Höhen für die Werte am Punkt. Mit einer eingeblendeten Fahrt folgt die Höhe der Fahrhöhe.'},
     {s:'.wxlay2',wxr:'karte',t:'Ebenen',x:'Strömung, Windpfeile, Böen, Isobaren, Wolken nach Stockwerk, Regen, Radar, Nebel, Gewitter, Temperatur. Kombinierbar: eine Farbfläche (gestrichelter Rand) plus beliebig Linien und Symbole; die Deckkraft stellst du mit dem Regler ein.'},
     {s:'#x-play',wxr:'karte',t:'Abspielen',x:'Lässt die Stunden laufen. Mit «◀ 1 h» und «1 h ▶» gehst du schrittweise, der Schieber darunter springt direkt zu einer Stunde.'},
-    {s:'#r-stn',wxr:'stationen',t:'Messwerte jetzt',x:'Gemessener Wind der Stationen um deinen Startplatz – der Abgleich zwischen Prognose und Wirklichkeit vor dem Start. Ampel nach deinen Grenzwerten. METAR und TAF entlang der Fahrt stehen ebenfalls hier.'}],
+    {s:'#r-stn',wxr:'stationen',t:'Messwerte jetzt',x:'Gemessener Wind der Stationen um den Start deiner Fahrt, weltweit: METAR der Flugplätze, in der Schweiz dazu Ballonteam Frieden und MeteoSchweiz. Spalte «Quelle», Ampel nach deinen Grenzwerten, grau = älter als 60 min. METAR und TAF entlang der Fahrt stehen ebenfalls hier.'}],
   alpen:[
     {t:'Alpenüberquerung',x:'Sucht Tage und Startzeiten, an denen ein Heissluftballon über die Alpen kommt – mit Fahrhöhe, Sauerstoff, Lufträumen und Landung im Süden.'},
     {s:'#t-alpen [data-wz]',fl:'in',t:'1 · Eingaben Schritt für Schritt',x:'Ballon, Startplatz (Gebirge, Startorte), Eckdaten (Höhe, Fahrzeit, Modell) und Zeitraum. Mailänder Lufträume und Sperrgebiete werden automatisch gemieden.'},

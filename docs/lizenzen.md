@@ -18,7 +18,8 @@ Offen: Plan-Name, Laufzeit und Abrufgrenzen des Open-Meteo-Plans sowie der genau
 | Open-Meteo (Prognose, Ensemble, Gelände, Ortssuche, Modell-Status, historische Prognosen) | Wind, Wetter, Gelände, Geokodierung, Wetterarchiv | Browser über `/api/get` (`app.js`, `far.js`, `alps.js`, `synop.js`, `wxmap.js`, `site.js`, `profil-sites.js`); Server `functions/api/get.js`; Archiv `tools/wxarch.js`, `tools/headless.js` | `OM_KEY` (Server und GitHub-Läufe) |
 | meteoblue | Zusatzmodell Schweiz | `/api/get`, Hostliste in `functions/_middleware.js` | `MB_KEY` |
 | ballonfrieden.ch | Messstationen (MeteoSchweiz, DWD, GeoSphere, Météo-France, Südtirol) | `app.js` (Abschnitt Messstationen), über `/api/get` | keine |
-| aviationweather.gov | METAR und TAF | `metar.js`, über `/api/get` | keine |
+| aviationweather.gov | METAR und TAF | `metar.js`, `stationen.js` (Register «Stationen» weltweit), über `/api/get` | keine |
+| MeteoSchweiz Open Data (SwissMetNet, data.geo.admin.ch) | 10-min-Messwerte der Schweiz als Ergänzung/Rückfall zu ballonfrieden.ch | `stationen.js`, über `/api/get` (nur Stationsliste und `*_t_now.csv`) | keine; kostenlos, kommerzielle Nutzung erlaubt, Pflicht-Quellenangabe «Quelle: MeteoSchweiz» (steht unter der Stationstabelle und in `agb.html`) |
 | openAIP | Lufträume (CH, IT, AT, Europa für Gas) | `airspace.json`, `airspace_eu.json`, erzeugt von `tools/luftraum.js` (Lauf `luftraum.yml`, täglich); Parser `oa.js`. Der Browser lädt keine Live-Daten von openAIP. | keine |
 | OpenStreetMap über Overpass | Landnutzung für den Landeraum | `land.js`, über `/api/get` (Abfrage wird serverseitig gebaut, `lib/getlist.js`) | keine |
 | Kartenkacheln (OpenTopoMap, OpenStreetMap, swisstopo, EOX Sentinel-2) | Hintergrundkarte | `map.js` (`TILE`), direkt vom Browser | keine |
@@ -61,3 +62,11 @@ Offen: Ob der Rückfall (Punkt 2) für Kunden der bezahlten App lizenzrechtlich 
 2. Schriftliche openAIP-Bestätigung sicher ablegen. Prüfen, ob «Quelle austauschbar» eine technische Vorgabe ist (Luftraum liegt heute in zwei Dateien, `tools/luftraum.js` ist die einzige Stelle).
 3. Lizenzen der übrigen Dienste klären (siehe Abschnitt 2, «Offen»).
 4. Entscheiden, ob der direkte Rückfall im Browser bleibt.
+
+## Messstationen weltweit – geprüft und nicht genommen (15.12.2026)
+
+- **AWEKAS:** private Stationen, Qualität schwankt, API-Bedingungen unklar – bei Bedarf Lizenz anfragen.
+- **global-weather.net:** Anzeige-Seite ohne API.
+- **Google Weather API:** aufbereitete Modell-/KI-Werte statt Messungen, kostenpflichtig, Google-Bedingungen.
+- **dwd.api.bund.dev:** inoffizielle Hülle um die DWD-App-Schnittstelle; Deutschland ist über METAR abgedeckt.
+- **WMO WIS2:** offiziell und weltweit, aber BUFR/MQTT – später prüfen.

@@ -27,13 +27,14 @@ const appUrls = [
   'https://geocoding-api.open-meteo.com/v1/search?name=Hasle&count=8&language=de&format=json', 'https://www.meteoblue.com/de/server/search/query3?query=Hasle&itemsPerPage=10&apikey=@server',
   'https://ballonfrieden.ch/wetterstationen/api.php?a=latest', 'https://ballonfrieden.ch/wetterstationen/api.php?a=series&s=BER&from=1',
   'https://aviationweather.gov/api/data/metar?bbox=46,7,47,8&format=json', 'https://aviationweather.gov/api/data/taf?bbox=46,7,47,8&format=json',
+  'https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv', 'https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ber/ogd-smn_ber_t_now.csv',
   'https://customer-api.open-meteo.com/v1/forecast?latitude=47&longitude=7&apikey=eigener'
 ].concat(OVP.map(u => u + '?data=' + encodeURIComponent(landQuery([46.95, 7.55, 47.05, 7.7]))));
 /* jede Adresse im Browser-Code, die über den Zwischenserver gehen kann, muss in der Positivliste stehen (Pfad ohne Abfrage) */
 const SRC = fs.readdirSync(R).filter(f => /\.js$/.test(f) && f !== 'sw.js').map(f => [f, fs.readFileSync(R + f, 'utf8')]);
-const HOSTS = /https:\/\/((customer-)?(api|ensemble-api|historical-forecast-api|geocoding-api)\.open-meteo\.com|my\.meteoblue\.com|www\.meteoblue\.com\/[a-z]{2}\/server|ballonfrieden\.ch\/wetterstationen\/api|aviationweather\.gov\/api\/data\/|overpass[a-z.-]*\/api)[^'"`?\s+]*/g;
+const HOSTS = /https:\/\/((customer-)?(api|ensemble-api|historical-forecast-api|geocoding-api)\.open-meteo\.com|my\.meteoblue\.com|www\.meteoblue\.com\/[a-z]{2}\/server|ballonfrieden\.ch\/wetterstationen\/api|aviationweather\.gov\/api\/data\/|data\.geo\.admin\.ch\/ch\.meteoschweiz\.ogd-smn\/|overpass[a-z.-]*\/api)[^'"`?\s+]*/g;
 const lits = new Set(); for (const [f, s] of SRC) for (const m of s.matchAll(HOSTS)) lits.add(m[0]);
-const litFix = u => u.endsWith('/api/data/') ? u + 'metar' : u.endsWith('/data/') ? u + 'dwd_icon_d2/static/meta.json' : u;
+const litFix = u => u.endsWith('ogd-smn/') ? u + 'ogd-smn_meta_stations.csv' : u.endsWith('/api/data/') ? u + 'metar' : u.endsWith('/data/') ? u + 'dwd_icon_d2/static/meta.json' : u;
 const notOk = [...lits].map(litFix).filter(u => !GL.pathOk(new URL(u)));
 ok(lits.size >= 10 && !notOk.length, 'alle ' + lits.size + ' Abruf-Adressen im Browser-Code stehen in der Positivliste' + (notOk.length ? ': fehlt ' + notOk.join(' ') : ''));
 reset(); let allOk = true;
@@ -50,6 +51,8 @@ reset();
 { const { r } = await run('https://my.meteoblue.com/packages/basic-1h?lat=47&lon=7&apikey=@server'); ok(r.status === 403 && !calls.length, 'meteoblue-Paket, das die App nicht nutzt → 403, kein Abruf mit Server-Schlüssel') }
 { const { r } = await run('https://api.open-meteo.com/v1/archive?latitude=47&longitude=7'); ok(r.status === 403 && !calls.length, 'Open-Meteo-Pfad ausserhalb der Liste → 403') }
 { const { r } = await run('https://aviationweather.gov/cgi-bin/x'); ok(r.status === 403 && !calls.length, 'aviationweather ausserhalb /api/data/metar|taf → 403') }
+{ const { r } = await run('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ber/ogd-smn_ber_t_historical_2020-2029.csv'); ok(r.status === 403 && !calls.length, 'MeteoSchweiz: nur Stationsliste und «t_now»-Dateien, grosse Archivdateien → 403') }
+{ const { r } = await run('https://data.geo.admin.ch/ch.swisstopo.irgendwas/x.csv'); ok(r.status === 403 && !calls.length, 'data.geo.admin.ch ausserhalb MeteoSchweiz-Stationen → 403') }
 /* ---------- 3 Overpass nur serverseitig gebaut ---------- */
 { const { r } = await run('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent('[out:json];node(1,2,3,4);out;')); ok(r.status === 403 && !calls.length, 'freie Overpass-Abfrage → 403') }
 { const big = landQuery([40, 0, 50, 10]); const { r } = await run('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(big)); ok(r.status === 403 && !calls.length, 'Overpass-Landeraum mit riesigem Ausschnitt → 403') }
