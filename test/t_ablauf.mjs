@@ -117,6 +117,14 @@ if (await stage('gas') === 'res') await flow('gas', 'gas');
 /* 7. Region mit erledigter Einrichtung: lädt von selbst und springt direkt in Schritt 6 Trajektorie */
 await ev(() => { BW.SET.setup = Object.assign({}, BW.SET.setup, { done: Date.now() }); BW.saveSet() }); await p.goto(H + '/#region'); await p.reload(); await wait(7000);
 ok(await stage('region') === 'res' && (await bar('region')).on === 5, 'Region mit erledigter Einrichtung: direkt Schritt 6 Trajektorie');
+/* 7a. Fehler vom 15.12. (David): in der Trajektorie auf «Art» tippen – Region muss bei Schritt 1 bleiben */
+await ev(() => { const b = document.querySelector('#t-region [data-fl9="0"]'); if (b) b.click() }); await wait(4000);
+ok(await stage('region') === 'art', 'Region: aus der Trajektorie auf «Art» getippt – bleibt bei Schritt 1');
+/* 7b. Fehler vom 15.12. (David): Klick auf «Art», solange Region noch lädt – danach darf der Ablauf NICHT von selbst in die Trajektorie springen */
+await p.route(/\/api\/get\?/, async r => { await new Promise(z => setTimeout(z, 4000)); return r.fallback() });
+await p.reload(); await wait(1200); await ev(() => { const b = document.querySelector('#t-region [data-fl9="0"]'); if (b) b.click() }); await wait(9000);
+ok(await stage('region') === 'art', 'Region: «Art» während des Ladens gewählt – bleibt bei Schritt 1, kein Sprung in die Trajektorie');
+await p.unroute(/\/api\/get\?/);
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Ablauf-Tests (9 Schritte) fehlgeschlagen' : 'alle ' + n + ' Ablauf-Tests (9 Schritte) bestanden'); process.exit(bad ? 1 : 0);

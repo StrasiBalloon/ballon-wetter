@@ -110,7 +110,7 @@ function refresh(){for(const t in CFG)if(vis(t)&&FL[t].stage!=='in')try{apply(t)
 /* o.hold (Region): Daten laden von selbst – beim ersten Laden nur dann zur Trajektorie, wenn die Einrichtung erledigt ist, sonst durch die Schritte */
 function sync(t,o){const f=FL[t];if(!f)return;o=o||{};const has=!!(o.res&&(!Array.isArray(o.res)||o.res.length)),fresh=o.res!==f.seen,first=!f.ever;
   if(has)f.seen=o.res;else if(!o.hold)f.seen=o.res;f.has=has;f.info=has&&o.sel?Object.assign({tz:(window.B&&B.Z&&B.Z.site)||null},o.sel):null;
-  if(o.hold){if(has&&first){f.ever=1;if(SETUP()&&(f.stage==='art'||f.boot)){f.art=true;f.stage='res'}f.boot=0}}
+  if(o.hold){if(has&&first){f.ever=1;if(SETUP()&&!f.user&&(f.stage==='art'||f.boot)){f.art=true;f.stage='res'}f.boot=0}}
   else{if(fresh){if(has&&!o.busy&&!o.keep)f.stage='res';else if(!has&&f.stage!=='art')f.stage='in'}
     if(!has&&['res','air','dec'].includes(f.stage))f.stage='in'}
   if(CUR&&CUR.tab===t){if(f.info)CUR=Object.assign({tab:t},f.info);else if(!has)CUR=null}
@@ -126,7 +126,8 @@ function go(t,st,step){const f=FL[t];if(!f)return;
   if(st==='res'||st==='air'){const m=CFG[t].map&&CFG[t].map();if(m&&m.resize)setTimeout(()=>{try{m.resize()}catch(e){}},30)}
   const s=sec(t);if(s)try{s.scrollIntoView({block:'start'})}catch(e){}}
 /* Schritt k (0–8) im Reiter t */
-function go9(t,k){if(k===0)return go(t,'art');if(k<5)return go(t,'in',k-1);if(k===5)return go(t,'res');if(k===6)return go(t,'wx');if(k===7)return go(t,'air');return go(t,'dec')}
+/* f.user: der Nutzer hat selbst einen Schritt gewählt – dann springt der Ablauf beim Laden der Daten nicht mehr von selbst weiter */
+function go9(t,k){if(FL[t])FL[t].user=1;if(k===0)return go(t,'art');if(k<5)return go(t,'in',k-1);if(k===5)return go(t,'res');if(k===6)return go(t,'wx');if(k===7)return go(t,'air');return go(t,'dec')}
 /* Art wählen: Eingaben, die zur neuen Art passen, mitnehmen (Zeitraum; Ballon teilen sich die Heissluft-Arten ohnehin) */
 const WHK=['when','dayOff','days','daysN','tStart'];
 function artPick(from,to){const S=BW().SET||{},a=S[(CFG[from]||{}).set],b=S[(CFG[to]||{}).set];
@@ -175,11 +176,11 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.targe
   const px=t.closest('[data-flpx]');if(px){const s=px.closest('section[id^="t-"]'),tab=s&&s.id.slice(2),b=tab&&FL[tab].px&&FL[tab].px[+px.dataset.flpx];if(b){go(tab,'res');setTimeout(()=>b.click(),60)}return}
   if(t.closest('[data-fledit]')){const s=t.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab){go(tab,'res');setTimeout(()=>{const d=sec(tab).querySelector((CFG[tab].sel||'')+' h3');if(d)try{d.scrollIntoView({block:'start'})}catch(x){}},60)}return}
   if(t.closest('[data-flother]')){const s=t.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab){go(tab,'res');setTimeout(()=>{const l=sec(tab).querySelector('.fl-list');if(l)try{l.scrollIntoView({block:'start'})}catch(x){}},60)}return}
-  const g=t.closest('[data-flgo]');if(g&&!g.disabled){const s=g.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){e.preventDefault();go(tab,g.dataset.flgo,g.dataset.flstep!=null?+g.dataset.flstep:null)}return}
+  const g=t.closest('[data-flgo]');if(g&&!g.disabled){const s=g.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){e.preventDefault();FL[tab].user=1;go(tab,g.dataset.flgo,g.dataset.flstep!=null?+g.dataset.flstep:null)}return}
   const r=t.closest('[data-wxr]');if(r&&r.closest('#wx-reg')){WXR=r.dataset.wxr;renderWx();return}
   if(t.closest('[data-flback]')&&CUR){go(CUR.tab,'res');return}
   /* Assistent: Schritt gewechselt → Leiste nachführen */
-  const wz=t.closest('[data-wzgo]');if(wz){const s=wz.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab])setTimeout(()=>apply(tab),0)}});
+  const wz=t.closest('[data-wzgo]');if(wz){const s=wz.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){FL[tab].user=1;setTimeout(()=>apply(tab),0)}}});
 
 /* ---------- Bausteine der Rangliste: Ampel mit kurzem Grund, Luftraum, Gas ---------- */
 const KMH=/\s*\d+(?:[.,]\d+)?(?:\s*[|/]\s*\d+(?:[.,]\d+)?)?\s*km\/h/g;
