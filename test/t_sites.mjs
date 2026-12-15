@@ -43,9 +43,16 @@ ok(sel[0] === 'Hügelwiese' && sel.length === 4 && await A.p.$('a[href="profil.h
 /* 6 zweites Gerät: dieselben Plätze aus dem Konto */
 const B = await dev('thomas'); await B.p.waitForTimeout(7000); const LB = await sitesOf(B.p); ok(LB && LB.length === 4 && LB[0].n === 'Hügelwiese', 'zweites Gerät: dieselben Startplätze aus dem Konto');
 /* 7 Team-Konto: Vorlage Blaser vorbelegt */
-const T = await dev('fremd'); await T.p.waitForTimeout(6000); const LT = await sitesOf(T.p); ok(LT && LT.some(s => s.tpl === 'blaser' && s.n === 'Ballonwiese Blaser (Hasle)') && LT.length === 12, 'Team-Konto: Vorlage «Blaser Ballooning Team» vorbelegt (12 Plätze)');
+const T = await dev('fremd'); await T.p.waitForTimeout(6000); const LT = await sitesOf(T.p); ok(LT && LT.some(s => s.tpl === 'blaser' && s.n === 'Ballonwiese Blaser (Hasle)') && LT.length === 14 && LT.some(s => s.id === 'zollbrueck') && LT.some(s => s.id === 'raebloch'), 'Team-Konto: Vorlage «Blaser Ballooning Team» vorbelegt (14 Plätze inkl. Zollbrück, Räbloch)');
 /* 8 Migration eines bestehenden Geräts (Davids Bestand): bisherige Plätze + Favoriten + eigener Startplatz bleiben */
 const D = await dev('david', { bw2set: JSON.stringify({ wald: [47.17, 7.77], favs: [{ n: 'Meine Wiese', lat: 47.1, lon: 7.7, elev: 650 }], cust: { n: 'Spezialplatz', lat: 46.5, lon: 8.1 } }) }); await D.p.waitForTimeout(7000);
-const LD = await sitesOf(D.p); ok(LD && LD.length === 14 && LD.find(s => s.id === 'waldhaus').lat === 47.17 && LD.some(s => s.n === 'Meine Wiese' && s.fav) && LD.some(s => s.n === 'Spezialplatz'), 'Migration: 12 Vorlage-Plätze (Waldhaus mit eigenen Koordinaten), Favorit und eigener Startplatz übernommen – nichts verloren');
+const LD = await sitesOf(D.p); ok(LD && LD.length === 16 && LD.find(s => s.id === 'waldhaus').lat === 47.17 && LD.some(s => s.n === 'Meine Wiese' && s.fav) && LD.some(s => s.n === 'Spezialplatz'), 'Migration: 14 Vorlage-Plätze (Waldhaus mit eigenen Koordinaten), Favorit und eigener Startplatz übernommen – nichts verloren');
+/* 9 Bestätigte Lagen (David 15.12.2026): alte Vorlage-Koordinaten werden ersetzt, selbst geänderte bleiben, Zollbrück/Räbloch kommen dazu */
+{ const old = [{ id: 'waldhaus', n: 'Waldhaus', lat: 47.16161, lon: 7.76475, tpl: 'blaser' }, { id: 'gruenenmatt', n: 'Grünenmatt', lat: 47.00899, lon: 7.7234, tpl: 'blaser' }, { id: 'weyer', n: 'Weyer (Weier i.E.)', lat: 47.06242, lon: 7.75061, tpl: 'blaser' }, { id: 'affoltern', n: 'Affoltern i.E.', lat: 47.06, lon: 7.70, tpl: 'blaser' }, { id: 'thun', n: 'Thun', lat: 46.758, lon: 7.628, tpl: 'blaser' }];
+  const M = await dev('david', { bw2set: JSON.stringify({ fleetTpl: 'blaser', wald: [47.16161, 7.76475], sites: old }) }); await M.p.waitForTimeout(6000);
+  const L = await sitesOf(M.p), g = id => L && L.find(s => s.id === id);
+  ok(g('waldhaus') && Math.abs(g('waldhaus').lat - 47.00582) < 1e-4 && Math.abs(g('gruenenmatt').lon - 7.73237) < 1e-4 && Math.abs(g('weyer').lat - 47.06314) < 1e-4 && g('thun').n === 'Flugplatz Thun' && Math.abs(g('thun').lon - 7.60013) < 1e-4, 'bestätigte Lagen: alte Vorlage-Koordinaten ersetzt (Waldhaus, Grünenmatt, Weyer, Flugplatz Thun)');
+  ok(g('affoltern') && g('affoltern').lat === 47.06 && g('affoltern').lon === 7.70, 'selbst geänderte Koordinaten (Affoltern) bleiben');
+  ok(g('zollbrueck') && g('raebloch') && Math.abs(g('raebloch').lat - 46.82093) < 1e-4, 'Zollbrück und Räbloch ergänzt'); }
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Startplatz-Tests fehlgeschlagen' : 'alle ' + n + ' Startplatz-Tests bestanden'); process.exit(bad ? 1 : 0);

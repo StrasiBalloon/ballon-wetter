@@ -51,7 +51,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   ok(globalThis.B.DEM.grids.length>=2&&MD.zones.length>40&&MD.L.mw.length>100&&MD.labels.length>3000,'Dateien geladen: DEM '+globalThis.B.DEM.grids.length+', CTR/MIL '+MD.zones.length+', Autobahn-Linien '+MD.L.mw.length+', Beschriftungen '+MD.labels.length);
   ok(MD.zones.every(z=>z.z.k==='CTR'||z.z.k==='MIL'),'Karte zeigt nur CTR + Flughafenzonen');
   const n0=calls.length;console.log('Abrufe beim Öffnen (Region):',n0,calls.map(u=>u.includes('models=')?u.match(/models=([a-z0-9_]+)/)[1]:u.includes('daily')?'surface':u.includes('elevation')?'elev':u.includes('overpass')?'osm':'profile').join(','));
-  ok(calls.slice(0,n0).filter(u=>!/past_days=3|a=series|ensemble-api|a=latest/.test(u)).length<=8,'Region: ≤ 8 Abrufe beim Öffnen');
+  {const R0=calls.slice(0,n0).filter(u=>!/past_days=3|a=series|ensemble-api|a=latest/.test(u)),EL=R0.filter(u=>/\/v1\/elevation/.test(u));ok(R0.length-EL.length<=8,'Region: ≤ 8 Wetter-Abrufe beim Öffnen ('+(R0.length-EL.length)+')');ok(EL.length<=4,'Region: ≤ 4 Gelände-Abrufe beim Öffnen (30 Tage zwischengespeichert; je Bergstartplatz ein Profil) ('+EL.length+')')}
   ok(/Bestes Fenster|Kein fahrbares/.test($('#r-head').innerHTML),'Kopf: bestes Fenster zuerst');
   ok(($('#r-head').innerHTML.match(/class="win/g)||[]).length>=6,'Tageskacheln mit Fenstern');
   ok(!/Modelle einig|Modelle uneinig/.test($('#r-traj').innerHTML),'Trajektorienkarte: kein eigener Hinweiskasten zum Modellvergleich');

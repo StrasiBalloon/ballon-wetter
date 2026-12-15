@@ -34,7 +34,7 @@ const FANCOL=(window.BWKW&&window.BWKW.FANCOL)||['#444b55','#235fb5','#18864b','
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k){try{localStorage.removeItem(k)}catch(e){}},
   keys(pre){const o=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(pre))o.push(k)}}catch(e){}return o},
   set(k,v){for(const pre of[null,'bw2c|','bw2o|']){if(pre)LS.keys(pre).forEach(LS.del);try{localStorage.setItem(k,v);return true}catch(e){}}return false}};
-const SET=Object.assign({th:Object.assign({},B.TH0),wald:[47.16161,7.76475],auto:true,A:{ceil:6000,maxH:6,sunBuf:30,fogBase:200,clr:300,margin:2,desc:2.5,flatMax:350,step:60,model:'best_match',cat:Object.fromEntries(B.CATS.map(c=>[c[0],c[2]]))}},(()=>{try{return JSON.parse(LS.get('bw2set'))||{}}catch(e){return{}}})());
+const SET=Object.assign({th:Object.assign({},B.TH0),wald:[47.00582,7.70335],auto:true,A:{ceil:6000,maxH:6,sunBuf:30,fogBase:200,clr:300,margin:2,desc:2.5,flatMax:350,step:60,model:'best_match',cat:Object.fromEntries(B.CATS.map(c=>[c[0],c[2]]))}},(()=>{try{return JSON.parse(LS.get('bw2set'))||{}}catch(e){return{}}})());
 SET.th=Object.assign({},B.TH0,SET.th);
 SET.reg=Object.assign({when:'days',days:7,daysN:7},SET.reg);
 const inReg=d=>SET.reg.when==='day'?d===(+SET.reg.dayOff||0):d<(+SET.reg.days||7);
@@ -156,6 +156,14 @@ function initSites(me){let fl=false;if(SET.fleetTpl==null){const pre0=window.__b
   if(Array.isArray(SET.sites))return fl;const pre=window.__bwPre,had=!pre||pre.s!=null;
   if(!me&&!had)return false;/* neues Gerät: erst mit dem Konto entscheiden */
   SET.sites=(had||(me&&(me.team||me.admin)))?SITE_TPL().concat(legacySites()):[];saveSet();return true}
+/* Startplätze der Blaser-Vorlage: von David bestätigte Lagen (15.12.2026). Einmalig: unveränderte alte Vorlage-Koordinaten ersetzen (selbst geänderte bleiben), neue Plätze Zollbrück und Räbloch bei der Blaser-Vorlage ergänzen. */
+(function(){const OLD={waldhaus:[47.16161,7.76475],gruenenmatt:[47.00899,7.7234],affoltern:[47.06496,7.73395],weyer:[47.06242,7.75061],thun:[46.758,7.628]},
+  T={};(window.SITES_TPL_BLASER||[]).forEach(s=>T[s.id]=s);const eq=(a,b)=>Math.abs(+a-b)<1e-4;let ch=false;
+  if(Array.isArray(SET.wald)&&eq(SET.wald[0],OLD.waldhaus[0])&&eq(SET.wald[1],OLD.waldhaus[1])&&T.waldhaus){SET.wald=[T.waldhaus.lat,T.waldhaus.lon];ch=true}
+  if(Array.isArray(SET.sites)){SET.sites.forEach(s=>{const o=s&&OLD[s.id],n=s&&T[s.id];if(o&&n&&eq(s.lat,o[0])&&eq(s.lon,o[1])){s.lat=n.lat;s.lon=n.lon;if(s.id==='thun'&&s.n==='Thun')s.n=n.n;if('elev' in s)s.elev=null;ch=true}});
+    if(SET.fleetTpl==='blaser'&&!SET.sitesV15)['zollbrueck','raebloch'].forEach(id=>{const n=T[id];if(n&&!SET.sites.some(s=>s&&s.id===id)){SET.sites.push({id:n.id,n:n.n,lat:n.lat,lon:n.lon,elev:null,berg:n.g==='Berg',grp:n.g==='Berg'?'Berge / Voralpen':'Tal (Vorlage Blaser Ballooning Team)',tpl:'blaser'});ch=true}});
+    if(!SET.sitesV15){SET.sitesV15=1;ch=true}}
+  if(ch)try{saveSet()}catch(e){}})();
 initSites(null);
 /* sobald das Konto bekannt ist: neues Gerät → Vorlage (Team/Admin) oder leer; danach Region neu */
 (function waitMe(n){const K=window.BWK,me=K&&K.me&&K.me();if(me&&me.login){if(initSites(me)&&ST){ST.surf=null;try{loadRegion()}catch(e){}/* A-01: Flotte steht erst jetzt fest – Ballonauswahl in Alpen, Weit, Eco neu zeichnen */try{window.BWSTEP&&window.BWSTEP.refresh()}catch(e){}}setTimeout(()=>setupOffer(me),2500);setTimeout(legacyHint,3000);return}if((n||0)<60)setTimeout(()=>waitMe((n||0)+1),250)})();
@@ -1101,7 +1109,7 @@ function thBox(){const th=SET.th,ic=k=>'<svg class="thi" viewBox="0 0 24 24" ari
     '<div class="row" style="margin-top:8px"><button data-reset="th">Auf Standard zurücksetzen</button></div>'+
     '<details class="more" data-open="thx"'+(ST.open.thx?' open':'')+'><summary>Weitere Einstellungen: Bergstartplätze, Waldhaus, Karte</summary>'+
     '<h3>Bergstartplätze – fahrbare Fahrtrichtung</h3><div class="note">Erlaubte Fahrtrichtung (wohin), von–bis in Grad.</div>'+(ST.surf?'<div class="tw"><table><tr><th>Startplatz</th><th>von °</th><th>bis °</th><th>fahrbar</th><th></th></tr>'+ST.surf.filter(x=>x.g==='Berg'&&x.mtn).map(x=>'<tr><td>'+esc(x.n)+'</td><td><input type="number" min="0" max="359" data-mtn="'+x.id+'|0" value="'+x.mtn.sec[0]+'" style="width:70px"></td><td><input type="number" min="0" max="359" data-mtn="'+x.id+'|1" value="'+x.mtn.sec[1]+'" style="width:70px"></td><td>'+B.rose(x.mtn.sec[0])+' – '+B.rose(x.mtn.sec[1])+' · '+esc(x.mtn.ok||'')+'</td><td>'+(SET.mtn&&SET.mtn[x.id]?'<button data-mtnreset="'+x.id+'">Vorschlag</button>':x.mtn.chk?'<span class="note">Vorschlag</span>':'')+'</td></tr>').join('')+'</table></div>':'<div class="note">Wird angezeigt, sobald die Wetterdaten geladen sind.</div>')+
-    '<h3>Startplatz Waldhaus (Lage unsicher – bitte prüfen)</h3><div class="row"><label>Breite °N <input type="number" step="0.0001" data-wald="0" value="'+SET.wald[0]+'" style="width:110px"></label><label>Länge °E <input type="number" step="0.0001" data-wald="1" value="'+SET.wald[1]+'" style="width:110px"></label></div>'+
+    '<h3>Startplatz Waldhaus</h3><div class="row"><label>Breite °N <input type="number" step="0.0001" data-wald="0" value="'+SET.wald[0]+'" style="width:110px"></label><label>Länge °E <input type="number" step="0.0001" data-wald="1" value="'+SET.wald[1]+'" style="width:110px"></label></div>'+
     '<h3>Karte</h3><div class="row"><label><input type="checkbox" data-auto="1"'+(MD.auto?' checked':'')+'> Kartendetails (OSM, feines Relief) beim Hineinzoomen automatisch laden</label></div></details></div>';
   return h}
 const thRe=()=>{try{window.BWS&&window.BWS.render()}catch(e){}};
