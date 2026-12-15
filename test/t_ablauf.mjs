@@ -142,6 +142,9 @@ const nw = await ev(() => ({ st: document.querySelector('#t-region').dataset.sta
 ok(nw.st === 'in' && nw.wzi === '0', 'Art direkt gewählt: Planung neu bei Schritt 2 (' + nw.st + ', ' + nw.wzi + ')');
 ok(nw.when === 'days' && +nw.off === 0 && !nw.cur && !nw.dec && !nw.wx && !nw.pick, 'neu: Zeitraum Standard, keine gewählte Fahrt, kein Pilotenentscheid, Wetter-Reiter neutral');
 ok(await ev(() => BW.fleet().length > 0 && BW.ST.surf && BW.ST.surf.length > 0), 'Grundeinstellungen (Ballon, Startplätze) bleiben');
+{ const b1 = await bar('region'); ok(b1.done.slice(1, 9).every(x => !x), 'neue Planung: keine grünen Haken bei Schritt 2–9 (Fehler David 15.12. 08:59) – ' + b1.done.join(','));
+  await ev(() => { const w = document.querySelector('#t-region [data-wz] .wzst[data-wzgo="1"]'); if (w) w.click() }); await wait(500);
+  const b2 = await bar('region'); ok(b2.done[1] && !b2.done[3], 'nach Weitergehen: erledigter Schritt «Ballon» bekommt seinen Haken, spätere nicht – ' + b2.done.join(',')) }
 await ev(() => BWFL.go('region', 'res')); await wait(500);
 ok(await stage('region') === 'res', 'danach weiter zur Trajektorie wie gewohnt');
 /* 7a. Fehler vom 15.12. (David): in der Trajektorie auf «Art» tippen – Region muss bei Schritt 1 bleiben */

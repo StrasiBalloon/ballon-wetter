@@ -31,7 +31,7 @@ function resume(){const L=lastOf();START=false;if(!L)return;const t=L.tab,f=FL[t
   f.note=T0('Neu gerechnet mit denselben Eingaben.');go(t,'in',3);setTimeout(()=>{const b=sec(t)&&sec(t).querySelector(RUNB[t]);if(b&&!b.disabled)b.click()},60)}
 function fresh(to){START=false;const S=BW().SET||{},c=CFG[to],P=c&&S[c.set];
   if(P){P.when='days';P.dayOff=0;if(to==='region')delete P.tStart}
-  try{decSet(to,null)}catch(e){}const f=FL[to];f.v={};f.wzMax=0;if(to==='region'&&BW().ST)BW().ST.winPick=0;CUR=null;try{BW().saveSet()}catch(e){}paint()}
+  try{decSet(to,null)}catch(e){}const f=FL[to];f.v={};f.wzMax=0;f.np=1;/* neue Planung: keine Haken, bis der Nutzer die Schritte selbst durchgeht */if(to==='region'&&BW().ST)BW().ST.winPick=0;CUR=null;try{BW().saveSet()}catch(e){}paint()}
 /* Schritt 1: Art – grosse Karten mit Symbol und einem Satz */
 const ART=[['region','Standardfahrt Region','Deine übliche Fahrt ab deinen Startplätzen, mit Fenstern und Trajektorien.','M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z'],
   ['alpen','Alpenüberquerung','Über die Alpen nach Italien, mit Höhe, Sauerstoff und Lufträumen.','M2 20 9 7l4 7 3-4 6 10z'],
@@ -71,7 +71,7 @@ function wxOf(t){const f=FL[t];if(t==='region')return{lv:f.info?f.info.lv:null,w
 function recWhy(t){const i=FL[t].info||{};return i.why||''}
 
 /* ---------- Leiste mit 9 Schritten ---------- */
-function done(t,k){const f=FL[t],st=f.stage;if(k===0)return f.art||st!=='art';if(k<5)return f.has||f.wzMax>k-1;if(k<8)return!!f.v[k];return!!decOf(t)}
+function done(t,k){const f=FL[t],st=f.stage;if(k===0)return f.art||st!=='art';if(k<5)return(f.has&&!f.np)||f.wzMax>k-1;if(k<8)return!!f.v[k];return!!decOf(t)}
 function cur(t){const st=FL[t].stage;return st==='art'?0:st==='in'?1+wzIdx(t):st==='res'?5:st==='air'?7:st==='dec'?8:5}
 function barHtml(t,c){const N=STEPS.length;c=c==null?cur(t):c;
   return'<div class="wzbar"><div class="wzfill" style="width:'+Math.round((c+1)/N*100)+'%"></div></div><div class="wzsteps fl9">'+
@@ -142,7 +142,7 @@ function sync(t,o){const f=FL[t];if(!f)return;o=o||{};const has=!!(o.res&&(!Arra
   apply(t);paint()}
 function showTab(t){if(vis(t))return;const b=$('#tabs button[data-tab="'+t+'"]');QUIET=1;try{location.hash=t}catch(e){}if(b){b.hidden=false;b.click()}QUIET=0}
 let QUIET=0;
-function go(t,st,step){const f=FL[t];if(!f)return;if(['res','air','dec'].includes(st)&&f.has&&f.info)lastSet(t,st);
+function go(t,st,step){const f=FL[t];if(!f)return;if(st==='res'&&f.has)f.np=0;if(['res','air','dec'].includes(st)&&f.has&&f.info)lastSet(t,st);
   if(['res','wx','air','dec'].includes(st)&&!f.has){st='in';step=3;f.hint=1}
   if(st==='wx'){if(f.info)CUR=Object.assign({tab:t},f.info);openWx();return}
   if(st!=='art')f.art=true;showTab(t);f.stage=st;apply(t);
