@@ -1003,11 +1003,20 @@ function layRoute(r,wx,sel,el){const h=el&&el.querySelector('.lyhost');if(!h||!w
     const uv=L.map(l=>{const ms=l.ws/3.6,a=l.wd*Math.PI/180;return{z:l.z,u:-ms*Math.sin(a),v:-ms*Math.cos(a)}}),pz=cr.ft*FT,zMin=Math.ceil(uv[0].z/50)*50,top=uv[uv.length-1].z,zMax=Math.floor(Math.min(top,gas?Math.max(pz+2000,zMin+4000):Math.max(pz+1500,zMin+2500))/50)*50;
     if(!(zMax>zMin+250))return{miss:'Daten fehlen: zu wenige Höhenstufen.'};
     const wind=BWLAY.fromLevels(uv);
-    /* Karte neben den Schichten: Fahrt blass, Fächer der Höhen ab dem Profilpunkt blass, gewählte Höhe kräftig (layers.js paintMap) – aus demselben Wind, kein Abruf */
-    const t0l=gas?w.p.t:cr.t,durl=gas?180:60,route={pts:r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:q.ft*FT})),color:'#5b657380',width:2.4,label:r.title||'Fahrt'},
-      fan=[0,0.25,0.5,0.75,1].map(f=>{const z=Math.round((zMin+(zMax-zMin)*f)/50)*50;return{pts:B.traj(wind,cr.lat,cr.lon,z,t0l,durl,5),z,color:'#008bd280',width:2,dash:[3,5],t0:t0l,label:Math.round(z)+' m'}}),
-      onPick=(z,p)=>{try{BWLAY.paintMap(h,id,{lines:[route].concat(fan,[{pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',kw:1,t0:t0l,sel:1}]),marks:[{lat:cr.lat,lon:cr.lon,label:gas?fDH(t0l):'Profilpunkt',color:'#18864b'}],start:cr,key:id+'|'+t0l})}catch(e){}};
-    return{onPick,id,lat:cr.lat,lon:cr.lon,elev:el0,t0:gas?w.p.t:cr.t,dur:gas?180:60,wind,model:{n:window.BWT?window.BWT('Wetter entlang der Fahrt (Bestes Modell)'):'Wetter entlang der Fahrt (Bestes Modell)'},zMin,zMax,z:clamp(pz,zMin,zMax),plan:{z:pz,label:'Fahrthöhe'},th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},fHM}},gas?{open:true}:undefined);
+    /* Höhe ändern = ganze Fahrt mit dieser Höhe (Wunsch David 15.12.2026 14:18): ab dem echten Start der gewählten Fahrt, mit der Steigrate der Einstellungen
+       auf die Höhe, dann bis zum Ende der geplanten Fahrtdauer – im zeitabhängigen Windfeld des Reiters (ohne Feld: Höhenwind entlang der Fahrt).
+       Karte: diese Bahn kräftig mit Windpfeilen und Zeitschildern, Landepunkt mit Schild; geplante Fahrt blass, übrige Höhen als blasser Fächer über die ganze Fahrt.
+       Nur Anzeige, kein Abruf: Rechnung und Ampel der gewählten Fahrt bleiben. */
+    const F0=r.F||fieldFor(sel),wF=F0?((a,b,z,t)=>{let x=null;try{x=B.windF(F0,a,b,z,t)}catch(e){}return x&&isFinite(x[0])?x:wind(a,b,z,t)}):wind;
+    const st=r.path[0],en=r.path[r.path.length-1],gS=B.elev(st.lat,st.lon,false),eS=gS!=null?gS:el0,t0l=st.t;
+    let aidx=null;try{aidx=r.idx||FG.gas.idx||chIdx()}catch(e){}
+    const full={lat:st.lat,lon:st.lon,elev:eS,alt0:eS+5,t0:st.t,dur:Math.max(10,Math.round((en.t-st.t)/60000)),climb:+(SET.th&&SET.th.mRateNo)||3,wind:wF,idx:aidx,
+      plan:{end:en,dist:r.dist!=null?r.dist:B.dist(st.lat,st.lon,en.lat,en.lon)},place:(a,b)=>placeTxt(a,b),fT:fDH};
+    const route={pts:r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:q.ft*FT})),color:'#5b657380',width:2.4,label:(r.title||'Fahrt')+' (geplant)'},
+      fan=[0,0.25,0.5,0.75,1].map(f=>{const z=Math.round((zMin+(zMax-zMin)*f)/50)*50;return{pts:BWLAY.pathFull(full,z),z,color:'#008bd270',width:2,dash:[3,5],t0:t0l,label:Math.round(z)+' m'}}),
+      onPick=(z,p)=>{try{const e=p[p.length-1],d=B.dist(st.lat,st.lon,e.lat,e.lon);BWLAY.paintMap(h,id,{lines:[route].concat(fan,[{pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',kw:1,t0:t0l,sel:1}]),
+        marks:[{lat:st.lat,lon:st.lon,label:'Start '+fDH(t0l),color:'#18864b'},{lat:e.lat,lon:e.lon,label:'Landung '+fHM(e.t)+' · '+Math.round(d)+' km',color:'#c62828'}],start:st,key:id+'|'+t0l})}catch(e){}};
+    return{onPick,id,full,lat:cr.lat,lon:cr.lon,elev:el0,t0:gas?w.p.t:cr.t,dur:gas?180:60,wind,model:{n:window.BWT?window.BWT('Wetter entlang der Fahrt (Bestes Modell)'):'Wetter entlang der Fahrt (Bestes Modell)'},zMin,zMax,z:clamp(pz,zMin,zMax),plan:{z:pz,label:'Fahrthöhe'},th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},fHM}},{open:true});/* offen: im Register «Höhenwind» stehen Schichten und Karte nebeneinander (Wunsch David 15.12.2026) */
 }
 /* ausgewählte Fahrt in Tabellen und Übersicht markieren */
 function markSel(){/* Kopfkarte folgt der Auswahl in der Liste */

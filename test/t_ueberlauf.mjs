@@ -5,7 +5,8 @@
    (b) kein Text-Element überdeckt eine Karte (.vmap, .leaflet-container), die es nicht enthält – geprüft an mehreren Scroll-Stellen (klebende Karte).
        Ausgenommen die unten klebende Leiste «← Zurück / Weiter →» (.flnav): sie ist Bedienleiste wie die Reiterleiste oben.
    (c) kein Element mit Inhalt ist abgeschnitten (scrollHeight/scrollWidth grösser als sichtbar bei overflow hidden/clip).
-   Register Höhenwind: ab 1180 px Schichten und Karte nebeneinander (oben bündig ±10 px, Karte rechts, breiter als 50 %, mind. so hoch), bei 390/820 untereinander.
+   Register Höhenwind: ab 1180 px Schichten und Karte nebeneinander (oben und unten bündig ±10 px, Profil so hoch wie die Karte, Karte rechts, breiter als 50 %),
+   bei 390/820 untereinander (Karte oben, Profil mindestens 400 px hoch).
    Wetter erfunden (test/mock.js), Kartenkacheln gesperrt, Landeraum (OpenStreetMap) als Attrappe: eine grosse Wiese mit Feldweg um den Landeort.
    Aufruf: NODE_PATH=$(npm root -g) node test/t_ueberlauf.mjs [--tabs=weit,alpen] [--w=1920,390] [--hell|--dunkel] [--shots]
    Bilder (--shots): /tmp/ueberlauf-<reiter>-<breite>.png, /tmp/ueberlauf-hoehenwind-<reiter>-<breite>.png */
@@ -113,8 +114,8 @@ const report = (r, where) => { const L = [...r.A.map(x => '(a) ' + x), ...r.B.ma
   ok(!L.length, where + (L.length ? ': ' + L.length + ' Befunde\n      ' + L.slice(0, 8).join('\n      ') : ': nichts ragt über, nichts abgeschnitten, Karte frei')) };
 const HW = () => { const c = [...document.querySelectorAll('#t-wetter .lycard')].find(x => x.getClientRects().length); if (!c) return null;
   const pr = c.querySelector('.lyhost') || c.querySelector('.lybox'), mp = c.querySelector('.lymap'); if (!pr || !mp || !mp.getClientRects().length) return { nomap: true };
-  const C = c.getBoundingClientRect(), P = (c.querySelector('.lybox') || pr).getBoundingClientRect(), Q = pr.getBoundingClientRect(), Mr = mp.getBoundingClientRect();
-  return { dt: Math.round(Mr.top - Q.top), right: Mr.left >= Q.right - 1, wide: Mr.width > C.width * 0.5, tall: Mr.height >= P.height - 2, below: Mr.bottom <= Q.top + 1, mw: Math.round(Mr.width), cw: Math.round(C.width), ph: Math.round(P.height), mh: Math.round(Mr.height) } };
+  const C = c.getBoundingClientRect(), sv = c.querySelector('svg.lyprof'), P = (sv || c.querySelector('.lybox') || pr).getBoundingClientRect(), Q = P, Mr = mp.getBoundingClientRect();
+  return { dt: Math.round(Mr.top - Q.top), right: Mr.left >= Q.right - 1, wide: Mr.width > C.width * 0.5, tall: Math.abs(Mr.height - P.height) <= 10 && Math.abs(Mr.bottom - P.bottom) <= 10, ph420: P.height >= 400, below: Mr.bottom <= Q.top + 1, mw: Math.round(Mr.width), cw: Math.round(C.width), ph: Math.round(P.height), mh: Math.round(Mr.height) } };
 
 for (const w of WIDTHS) for (const dark of SCHEMES) {
   await p.setViewportSize({ width: w, height: HGT[w] || 900 }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); await wait(300);
@@ -131,8 +132,8 @@ for (const w of WIDTHS) for (const dark of SCHEMES) {
       if (g === 'hoehe') { const h = await ev(HW);
         if (!h) ok(false, t + ' · Höhenwind · ' + sc + ': keine Schichten-Ansicht');
         else if (h.nomap) ok(false, t + ' · Höhenwind · ' + sc + ': keine Karte neben den Schichten');
-        else if (w >= 1000) ok(Math.abs(h.dt) <= 10 && h.right && h.wide && h.tall, t + ' · Höhenwind · ' + sc + ': Schichten und Karte nebeneinander (Versatz ' + h.dt + ' px, Karte ' + h.mw + ' von ' + h.cw + ' px, Höhe ' + h.mh + '/' + h.ph + ' px)');
-        else ok(h.below, t + ' · Höhenwind · ' + sc + ': Karte über den Schichten');
+        else if (w >= 1000) ok(Math.abs(h.dt) <= 10 && h.right && h.wide && h.tall, t + ' · Höhenwind · ' + sc + ': Schichten und Karte nebeneinander, gleich hoch (Versatz ' + h.dt + ' px, Karte ' + h.mw + ' von ' + h.cw + ' px, Höhe ' + h.mh + '/' + h.ph + ' px)');
+        else ok(h.below && h.ph420, t + ' · Höhenwind · ' + sc + ': Karte über den Schichten, Profil ' + h.ph + ' px hoch');
         if (SHOTS && !dark && [1920, 390].includes(w)) { await ev(() => { const e = [...document.querySelectorAll('#t-wetter .lycard')].find(x => x.getClientRects().length); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 70) }); await wait(300); await p.screenshot({ path: '/tmp/ueberlauf-hoehenwind-' + t + '-' + w + '.png' }); await ev(() => window.scrollTo(0, 0)) } } }
     await step(t, 7); await wait(1000); report(await scan(), t + ' · Schritt 8 Luftraum · ' + sc);
     await step(t, 8); await wait(800); report(await scan(), t + ' · Schritt 9 Entscheidung · ' + sc);

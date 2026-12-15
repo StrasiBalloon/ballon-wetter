@@ -55,10 +55,11 @@ await ev(() => document.querySelector('#t-gas [data-flnav] [data-flgo="wx"]').cl
 await ev(() => document.querySelector('#wx-reg [data-wxr="hoehe"]').click()); await wait(3000);
 const gid = await ev(() => Object.keys(BWLAY.LM).find(k => /g.?detail/.test(k)));
 a = gid ? await st(gid, '.lyhost') : {}; ok(gid && a.vis && a.side && a.selZ != null, 'Gas: Karte neben den Schichten (' + gid + ')');
-const t1 = await ev(id => { const L = BWLAY.LM[id].ov.marks[0]; return L.label }, gid);
+/* Zusatz David 14:18: der Zeitschieber wählt das Windbild (Profil), die Bahn bleibt die ganze Fahrt ab dem echten Start */
+const g1 = await ev(id => ({ mk: BWLAY.LM[id].ov.marks[0].label, prof: (document.querySelector('#t-wetter .lycard .lymodel') || {}).textContent || '' }), gid);
 await ev(() => { const i = document.querySelector('[data-gaslay]'); if (i) { i.value = String(Math.min(+i.max, 3)); i.dispatchEvent(new Event('input', { bubbles: true })) } }); await wait(800);
-const t2 = await ev(id => BWLAY.LM[id].ov.marks[0].label, gid);
-ok(t1 !== t2, 'Gas: Zeitschieber über die Fahrt → Karte zeigt die Lage zum gewählten Zeitpunkt (' + t1 + ' → ' + t2 + ')');
+const g2 = await ev(id => ({ mk: BWLAY.LM[id].ov.marks[0].label, prof: (document.querySelector('#t-wetter .lycard .lymodel') || {}).textContent || '' }), gid);
+ok(g1.prof !== g2.prof && g1.mk === g2.mk && /^Start /.test(g2.mk), 'Gas: Zeitschieber wählt das Windbild (' + g1.prof.slice(-12) + ' → ' + g2.prof.slice(-12) + '), die Bahn bleibt ab dem Start (' + g2.mk + ')');
 if (SHOTS) { await ev(id => { const e = BWLAY.LM[id].host; window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 160) }, gid); await wait(500); await p.screenshot({ path: '/tmp/hoehenwind-karte-gas-tablet-dunkel.png' }) }
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();
