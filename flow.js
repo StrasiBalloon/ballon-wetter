@@ -36,7 +36,8 @@ const trip=t=>{try{const c=CFG[t];return c&&c.sel&&window.BWF&&window.BWF.DETget
 const wzIdx=t=>{const s=sec(t),e=s&&s.querySelector('[data-wz] [data-wzi]:not([hidden])');return e?+e.dataset.wzi:0};
 
 /* ---------- Luftraum der gewählten Fahrt (aus dem Fahrtdetail: r._air, r._airCov) ---------- */
-function airOf(t){const r=trip(t);if(t==='region'){const el=$('#r-air');return{n:null,inn:0,hard:[],lv:0,why:el&&el.textContent.trim()?'siehe Lufträume am Startplatz':'keine Angaben',r:null}}
+/* Region: Lufträume entlang der gezeichneten Trajektorien und im Umkreis des Startplatzes (app.js regionAir, ohne Abruf) */
+function airOf(t){const r=trip(t);if(t==='region'){let x=null;try{x=BW().regionAir&&BW().regionAir()}catch(e){}return x?{n:x.n,inn:x.inn,hard:x.hard,lv:x.lv,why:x.why,r:null,html:x.html}:{n:null,inn:0,hard:[],lv:1,why:'Lufträume nicht geprüft',r:null}}
   if(!r||!r._air)return{n:null,inn:0,hard:[],lv:1,why:'Lufträume nicht geprüft',r};
   const A=r._air,inn=A.filter(a=>a.inside),hard=inn.filter(a=>a.sev==='hard'),warn=inn.filter(a=>a.sev==='warn'),cov=r._airCov||{},gap=!!(cov.miss&&cov.miss.length||cov.unknown);
   const lv=hard.length?2:(inn.length||gap)?1:0;
@@ -70,6 +71,7 @@ function recHtml(t){const f=FL[t],i=f.info;if(!i)return'';const a=airOf(t),why=r
 /* Schritt 8: alles zum Luftraum der gewählten Fahrt gesammelt */
 function airHtml(t){const a=airOf(t),r=a.r,cov=r&&r._airCov||{},isGas=t==='gas';
   let h='<div class="card flairp"><h2>'+lampH(a.lv)+' Luftraum</h2><div class="box l'+a.lv+'">'+esc(a.why)+'</div>';
+  if(t==='region'&&a.html)h+=a.html;
   if(t!=='region'){h+='<div class="note">'+(isGas?'Lufträume nur DE, FR, AT, NL, BE, PL, CZ, DK, CH, IT (Europa-Datei); Länder ohne Daten selbst prüfen.':
       cov.seen&&cov.seen.length?'Lufträume geprüft für: '+esc(cov.seen.join(', '))+(cov.miss&&cov.miss.length?' · ohne Daten: '+esc(cov.miss.join(', ')):''):'Lufträume CH, IT, AT, DE, FR, NL, BE, PL, CZ, DK; andere Länder selbst prüfen.')+'</div>';
     const s=sec(t),D=s?[...s.querySelectorAll((CFG[t].sel||'')+' .box li')].map(x=>x.textContent.trim()).filter(x=>/^DABS /.test(x)):[];

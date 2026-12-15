@@ -77,6 +77,15 @@ const geo = p => p.evaluate(() => {
   await p.locator('#t-region [data-flbar] [data-fl9="7"]').tap(); await p.waitForTimeout(1200);
   const lt8 = await liftTxt();
   ok(await p.evaluate(() => document.querySelector('#t-region').dataset.stage) === 'air' && lt8 && /^Tragkraft/.test(lt8.trim()) && /(Überschuss|es fehlen) \d+ kg auf/.test(lt8), 'Schritt 8: Tragkraft-Zeile vollständig («' + (lt8 || '').slice(0, 70) + '»)');
+  /* Schritt 8 Region: Lufträume der Trajektorien und im Umkreis, keine Standardfahrt-Felder */
+  const a8 = await p.evaluate(() => { const c = document.querySelector('#t-region .flairp'); return c ? { txt: c.textContent, tbl: !!c.querySelector('.rairt'), near: !!c.querySelector('.rairn'), inp: document.querySelectorAll('#t-region input[data-std]').length, map: !!document.querySelector('#t-region #r-map').getClientRects().length, lamps: c.querySelectorAll('.lamp').length } : null });
+  ok(a8 && !/siehe Lufträume am Startplatz/.test(a8.txt) && /Lufträume entlang der gezeichneten Trajektorien/.test(a8.txt) && (a8.tbl || /Keine Lufträume entlang/.test(a8.txt)), 'Schritt 8 Region: Lufträume entlang der Trajektorien statt «siehe Lufträume am Startplatz»');
+  ok(a8 && a8.near && /Im Umkreis des Startplatzes/.test(a8.txt) && /Hochspannung/.test(a8.txt), 'Schritt 8 Region: Lufträume und Hochspannungsleitungen im Umkreis des Startplatzes');
+  ok(a8 && a8.map && a8.inp === 0, 'Schritt 8 Region: Karte mit Trajektorien sichtbar, keine Standardfahrt-Felder');
+  /* mit erfundenem Luftraum über dem Startplatz: Liste, Ampel, Zeit */
+  const fake = await p.evaluate(() => { const S = BW.ST.surf.find(s => s.id === BW.Q.site), d = 0.05, z = { n: 'TEST CTR', cl: 'D', ty: 'CTR', k: 'CTR', f: 0, c: 3000, fa: 1, ca: 0, b: [S.lat - d, S.lat + d, S.lon - d, S.lon + d], pts: [[S.lon - d, S.lat - d], [S.lon + d, S.lat - d], [S.lon + d, S.lat + d], [S.lon - d, S.lat + d]], cc: 'CH', st: 'TEST TOWER', fq: '120.000' };
+    const Z0 = MapData.zonesAll; MapData.zonesAll = Z0.concat([z]); const x = BW.regionAir(); MapData.zonesAll = Z0; return { n: x.n, lv: x.lv, why: x.why, row: /TEST CTR/.test(x.html) && /TEST TOWER/.test(x.html) && /\d\d:\d\d–\d\d:\d\d/.test(x.html) } });
+  ok(fake.n >= 1 && fake.lv === 1 && fake.row, 'Region-Luftraum: erfundene CTR über dem Start erkannt (Ampel gelb, Zeile mit Zeit und Funk: ' + fake.why + ')');
   if (SHOTS) { await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(300); await p.screenshot({ path: '/tmp/region-luftraum-tablet-quer-dunkel.png' }) }
   /* 9er-Leiste: aktiver Chip mit Rahmen vollständig im sichtbaren Bereich (Bug 15.12.: oben abgeschnitten) – jeder Schritt */
   for (const k of [0, 4, 5, 7, 8]) { await p.evaluate(k => { const b = document.querySelector('#t-region [data-flbar] [data-fl9="' + k + '"]'); if (b) b.click() }, k); await p.waitForTimeout(300);
