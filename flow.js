@@ -105,13 +105,14 @@ function decHtml(t){const f=FL[t],i=f.info;if(!i)return'<div class="card"><div c
   const tr={lv:i.lv,why:recWhy(t)},wx=wxOf(t),a=airOf(t),sys=Math.max(tr.lv||0,wx.lv||0,a.lv||0),d=decOf(t);
   const row=(n,k,x)=>'<tr><td>'+lampH(x.lv)+'</td><td><button type="button" class="linkb" data-fl9="'+k+'">'+n+'</button></td><td>'+esc(x.why||'–')+'</td><td>'+(f.v[k]?'angesehen':'<b>nicht angesehen</b>')+'</td></tr>';
   let h='<div class="card fldec"><div class="hero l'+sys+'"><div class="big">'+lampH(sys)+' Systemempfehlung: <b>'+esc(DECT[sys])+'</b></div><div class="note">'+esc(i.label||'')+'</div></div>'+
-    '<div class="tw"><table class="fldect"><tr><th></th><th>Teil</th><th>wichtigster Grund</th><th>angesehen</th></tr>'+row('Trajektorie',5,tr)+row('Wetter',6,wx)+row('Luftraum',7,a)+'</table></div>'+
+    '<div class="tw"><table class="fldect"><tr><th></th><th>Teil</th><th>wichtigster Grund</th><th>angesehen</th></tr>'+row('Trajektorie',5,tr)+row('Wetter',6,Object.assign({},wx,{why:(wx.why||'–')+chkTxt(t)}))+row('Luftraum',7,a)+'</table></div>'+
     '<p class="fldecq">Die Entscheidung liegt beim verantwortlichen Piloten.</p><div class="row fldecb"><button type="button" class="flgo'+(d==='go'?' on':'')+'" data-fldec="go" aria-pressed="'+(d==='go')+'">Go</button><button type="button" class="flnogo'+(d==='nogo'?' on':'')+'" data-fldec="nogo" aria-pressed="'+(d==='nogo')+'">No-Go</button></div>';
   if(d==='go'){const s=sec(t),B0=s?[...s.querySelectorAll((CFG[t].sel||'#r-foot')+' button')].filter(b=>/Teilen|PDF|GPX|Cockpit|anpassen/i.test(b.textContent)&&!b.disabled):[];
     h+='<div class="row fldeca">'+B0.map((b,k)=>'<button type="button" data-flpx="'+k+'">'+esc(b.textContent.trim())+'</button>').join('')+(t!=='region'?'<button type="button" data-fledit="1">Fahrt anpassen</button>':'')+(B0.length?'':'<span class="note">Teilen, Briefing/PDF, GPX und Cockpit stehen bei der gewählten Fahrt (Schritt Trajektorie).</span>')+'</div>';FL[t].px=B0}
   else if(d==='nogo')h+='<div class="row fldeca"><button type="button" class="pri" data-flother="1">Andere Fahrt wählen</button></div>';
   return h+'</div>'}
 
+function chkTxt(t){if(!CUR||CUR.tab!==t)return'';try{const S=chkState();return S.n?' · '+(S.ok===S.n?'geprüft: '+S.ok+'/'+S.n:'nicht alle geprüft ('+S.ok+'/'+S.n+')'):''}catch(e){return''}}
 /* ---------- Stufe anwenden ---------- */
 function slot(s,attr,before){let e=s.querySelector('['+attr+']');if(!e){e=document.createElement('div');e.setAttribute(attr,'1');const ref=s.querySelector(before);if(ref&&ref.nextSibling)s.insertBefore(e,ref.nextSibling);else s.appendChild(e)}return e}
 function apply(t){const s=sec(t);if(!s)return;const f=FL[t];s.dataset.stage=f.stage;s.dataset.wzi=String(wzIdx(t));if(f.stage==='in')f.wzMax=Math.max(f.wzMax,wzIdx(t));
@@ -127,10 +128,12 @@ function apply(t){const s=sec(t);if(!s)return;const f=FL[t];s.dataset.stage=f.st
 /* aktuellen Schritt in der waagrecht scrollbaren Leiste sichtbar machen (ohne die Seite zu verschieben) */
 function barScroll(b){if(!b)return;const o=b.querySelector('.wzst.on');if(!o)return;const x=o.offsetLeft-(b.clientWidth-o.offsetWidth)/2;b.scrollLeft=Math.max(0,x)}
 /* nach dem Zeichnen eines Fahrtdetails (Luftraum, Sicherheit, Knöpfe sind dann da) die sichtbare Stufe nachführen */
-function refresh(){for(const t in CFG)if(vis(t)&&FL[t].stage!=='in')try{apply(t)}catch(e){}}
+function refresh(){for(const t in CFG)if(vis(t)&&FL[t].stage!=='in')try{apply(t)}catch(e){}try{paint0()}catch(e){}}
 /* Nach jedem Zeichnen eines Reiters: o.res = Ergebnisliste (neue Liste = neu gerechnet → Trajektorie zeigen), o.sel = {lv,label,key,why} der gewählten Fahrt */
 /* o.hold (Region): Daten laden von selbst – beim ersten Laden nur dann zur Trajektorie, wenn die Einrichtung erledigt ist, sonst durch die Schritte */
 function sync(t,o){const f=FL[t];if(!f)return;o=o||{};const has=!!(o.res&&(!Array.isArray(o.res)||o.res.length)),fresh=o.res!==f.seen,first=!f.ever;
+  /* neue Rechnung (eine neue Ergebnisliste nach einer früheren): Haken «Zu prüfen» dieses Reiters zurücksetzen */
+  if(has&&fresh&&!o.hold){f.resN=(f.resN||0)+1;const S=BW().SET;if(f.resN>1&&S&&S.wxChk&&S.wxChk.t===t)S.wxChk.k=''}
   if(has)f.seen=o.res;else if(!o.hold)f.seen=o.res;f.has=has;f.info=has&&o.sel?Object.assign({tz:(window.B&&B.Z&&B.Z.site)||null},o.sel):null;
   /* Region lädt im Hintergrund; der Ablauf springt NIE von selbst weiter (Wunsch David 15.12.2026: Start der App immer bei «Art») – ausser «Letzte Planung fortsetzen» wartet darauf */
   if(o.hold){if(has&&first)f.ever=1;if(has&&f.pend){const p=f.pend;f.pend=0;setTimeout(()=>{if(t==='region')regWin(lastOf());go(t,['res','air','dec'].includes(p)?p:'res')},0)}}
@@ -160,6 +163,43 @@ function artPick(from,to){if(START){fresh(to);const f=FL[to];f.art=true;f.user=1
   const f=FL[to];f.art=true;if(f.stage==='art'||!f.has)f.stage=f.has?'res':'in';
   showTab(to);try{if(window.BWSTEP&&window.BWSTEP.rerender)window.BWSTEP.rerender()}catch(e){}go(to,f.stage,f.stage==='in'?Math.min(f.wzMax,0):null)}
 
+/* ---------- Wetter geführt: «Zu prüfen» (Wunsch David 15.12.2026 14:21) ----------
+   Jeder kritische Punkt der gewählten Fahrt aus Wetter/Sicherheit (Kasten «Sicherheit» des Fahrtdetails, je Punkt mit Ampel; Region: Gründe des Fensters)
+   – dieselben Gründe, die die Ampel gelb/rot machen; erklärt keiner davon die Ampel der Fahrt, steht ihr Grund als eigener Punkt da. «ansehen» öffnet das
+   passende Register und hebt es kurz hervor, erst danach lässt sich abhaken. Reiter: alle gelben abgehakt und kein roter → grün «Wetter geprüft»;
+   rote Punkte bleiben rot («No-Go-Grund bleibt – Entscheidung liegt beim Piloten»). Die Systemempfehlung ändert sich nie.
+   Haken gelten für diese Fahrt und diesen Datenstand (Schlüssel: Reiter, Fahrt, Punkte; neue Rechnung setzt zurück), gespeichert in SET.wxChk. */
+const CHKREG=[[/Sauerstoff|Lee|Rotor|Kammwind|Höhe|Höhenwind|Scherung|Wolke|Vereisung|Inversion|Nullgrad|Turbulenz/i,'hoehe'],[/Gewitter|CAPE|Front|Lage|Niederschlag|Regen|Schnee|Föhn|Isobar|Druck/i,'karte'],
+  [/METAR|TAF|Station|Messung/i,'stationen'],[/Modell|Streuung|Unsicher/i,'modelle']];
+const hsh=x=>{let h=0;for(const c of String(x))h=(h*31+c.charCodeAt(0))|0;return(h>>>0).toString(36)};
+let CHKNOTE='';
+function chkItems(){if(!CUR)return[];const t=CUR.tab,f=FL[t]||{},out=[],add=(lv,txt,reg)=>{txt=String(txt||'').replace(/\s+/g,' ').trim();if(!txt||!(lv>=1)||out.some(x=>x.txt===txt))return;
+    let r=reg;if(!r){const m=CHKREG.find(x=>x[0].test(txt));r=m?m[1]:'fahrt'}out.push({lv,txt,reg:r,id:hsh(txt)})};
+  if(t==='region'){const i=f.info;if(i&&i.lv>=1)String(i.why||'').split(/,\s+|\s·\s/).forEach(x=>add(i.lv,x))}
+  else{const s=sec(t),b=s&&[...s.querySelectorAll((CFG[t].sel||'')+' .box')].find(x=>/^\s*Sicherheit/.test(x.textContent));
+    if(b)b.querySelectorAll('li[data-lv]').forEach(li=>{if(!/^\s*DABS\s/.test(li.textContent))add(+li.dataset.lv,li.textContent)})}
+  const mx=out.reduce((m,x)=>Math.max(m,x.lv),0);if(CUR.lv>=1&&mx<CUR.lv)add(CUR.lv,CUR.why||(CUR.lv>1?'No-Go':'Vorbehalt'),'fahrt');
+  return out}
+function chkKey(L){return CUR?CUR.tab+'|'+(CUR.key||'')+'|'+L.map(x=>x.id).join('.'):''}
+function chkGet(L){const S=BW().SET||{},k=chkKey(L);let c=S.wxChk;if(!c||c.k!==k){if(c&&L.length&&!CHKNOTE&&(Object.keys(c.seen||{}).length||Object.keys(c.ok||{}).length))CHKNOTE=String(c.k0||'').indexOf(CUR.tab+'|'+(CUR.key||'')+'|')===0?'Haken zurückgesetzt: neue Rechnung bzw. neue Wetterdaten.':'Haken zurückgesetzt: andere Fahrt.';
+    c={k,k0:k,t:CUR&&CUR.tab,seen:{},ok:{}};if(L.length){S.wxChk=c;try{BW().saveSet()}catch(e){}}}return c}
+function chkState(){const L=chkItems(),c=chkGet(L),red=L.some(x=>x.lv>=2),n=L.length,ok=L.filter(x=>c.ok[x.id]).length;return{L,c,red,n,ok,done:n>0&&ok===n&&!red}}
+function chkSave(){try{BW().saveSet()}catch(e){}}
+function chkHtml(){if(!CUR)return'';const S=chkState();if(!S.n)return CUR.lv===0?'<div class="card wxchk"><div class="note">Zu prüfen: keine kritischen Punkte bei dieser Fahrt.</div></div>':'';
+  const regN=Object.fromEntries(REG.map(x=>[x[0],x[1]]));
+  return'<div class="card wxchk'+(S.done?' wxchk-ok':'')+'"><h3>Zu prüfen <span class="note wxchkn">'+S.ok+' von '+S.n+' geprüft</span></h3>'+(CHKNOTE?'<div class="note wxchkr">'+esc(CHKNOTE)+'</div>':'')+
+    '<ul class="wxchkl">'+S.L.map(x=>{const se=!!S.c.seen[x.id],ok=!!S.c.ok[x.id];return'<li class="l'+x.lv+(ok?' ok':'')+'" data-wxchk="'+x.id+'">'+lampH(x.lv)+'<span class="wxct">'+esc(x.txt)+'</span>'+
+      '<span class="wxca"><button type="button" class="lnk" data-wxsee="'+x.id+'">ansehen'+(regN[x.reg]?' ('+esc(x.reg==='fahrt'&&src()==='region'?'Start und Tag':regN[x.reg])+')':'')+'</button>'+(se?'<span class="wxseen">gesehen ✓</span>':'')+
+      '<label class="wxok"><input type="checkbox" data-wxok="'+x.id+'"'+(ok?' checked':'')+(se?'':' disabled title="erst ansehen"')+'> abgehakt</label></span></li>'}).join('')+'</ul>'+
+    (S.red?'<div class="box l2 wxchkred">No-Go-Grund bleibt – Entscheidung liegt beim Piloten.</div>':S.done?'<div class="note wxchkdone">✓ Wetter geprüft – die Systemempfehlung bleibt unverändert.</div>':'')+
+    '<div class="note">Haken gelten für diese Fahrt und diesen Datenstand.</div></div>'}
+function chkSee(id){const S=chkState(),x=S.L.find(q=>q.id===id);if(!x)return;S.c.seen[id]=1;chkSave();CHKNOTE='';WXR=x.reg;renderWx();paint0();
+  setTimeout(()=>{const b=$('#wx-body'),s=src(),el=b&&[...b.querySelectorAll('[data-wxp="'+x.reg+'"]')].find(e=>{const w=e.closest('[data-wxsrc]');return(!w||w.dataset.wxsrc===s)&&e.getClientRects().length})||b;
+    if(el){el.classList.add('wxflash');setTimeout(()=>el.classList.remove('wxflash'),1600);try{el.scrollIntoView({block:'start',behavior:'smooth'})}catch(e){}}},60)}
+function chkOk(id,v){const S=chkState();if(!S.c.seen[id])return;if(v)S.c.ok[id]=1;else delete S.c.ok[id];chkSave();CHKNOTE='';renderWx();paint0()}
+/* Status für Schritt 9 und Tests */
+function chkInfo(){const S=chkState();return{n:S.n,ok:S.ok,red:S.red,done:S.done,items:S.L.map(x=>({id:x.id,lv:x.lv,txt:x.txt,reg:x.reg,seen:!!S.c.seen[x.id],ok:!!S.c.ok[x.id]}))}}
+
 /* ---------- Reiter Wetter (Schritt 7) ---------- */
 /* «Karte» und «Grosswetterlage» sind ein Register «Karte & Lage» (Wunsch David 15.12.2026) */
 const REG=[['fahrt','Unterwegs'],['hoehe','Höhenwind'],['modelle','Modelle'],['karte','Karte & Lage'],['stationen','Stationen']];
@@ -178,8 +218,10 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   if(fn){fn.className='row flnav';fn.innerHTML=CUR?'<button type="button" data-flback="1">← Trajektorie</button><button type="button" class="pri" data-fl9="7" data-fltab="'+esc(CUR.tab)+'">Weiter → Luftraum</button>':''}
   hd.innerHTML=CUR?'<div class="wxhd l'+CUR.lv+'"><div class="wxhd-t">'+lampH(CUR.lv)+'<span><b>Wetter für:</b> '+esc(CUR.label||'')+' <span class="note">· '+esc(NAMES[CUR.tab]||'')+' · '+esc(LVT[CUR.lv]||'')+'</span></span></div><button type="button" data-flback="1">← zurück zur Rangliste</button></div>':
     '<div class="note wxnone">Noch keine Fahrt gewählt. Rechne in einem Fahrreiter und tippe «Weiter → Wetter».</div>';
-  rg.innerHTML=L.map(x=>'<button type="button" role="tab" data-wxr="'+x[0]+'" aria-selected="'+(x[0]===WXR)+'"'+(x[0]===WXR?' class="on"':'')+'>'+esc(x[1])+'</button>').join('');
-  sx.dataset.wxr=WXR;wake(WXR);
+  {const ck=wxSlot('wx-chk','#wx-reg');if(ck){const h=chkHtml();if(ck.innerHTML!==h)ck.innerHTML=h}}
+  const SN=CUR?chkState():null,seenR=r=>SN&&SN.L.some(x=>x.reg===r&&SN.c.seen[x.id]);
+  rg.innerHTML=L.map(x=>'<button type="button" role="tab" data-wxr="'+x[0]+'" aria-selected="'+(x[0]===WXR)+'"'+(x[0]===WXR?' class="on"':'')+'>'+esc(x[1])+(seenR(x[0])?' <span class="wxseenb">gesehen ✓</span>':'')+'</button>').join('');
+  sx.dataset.wxr=WXR;wake(WXR);paint0();
   /* Register «Modelle»: Modellvergleich erst jetzt rechnen (lädt die Felder der anderen Modelle einmal, danach Zwischenspeicher) */
   if(WXR==='modelle'&&CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel&&window.BWF&&window.BWF.robust)try{window.BWF.robust(CFG[CUR.tab].sel)}catch(e){}
   if(WXR==='modelle'&&s==='region'&&sx.dataset.mvr!=='1'&&window.BW&&window.BW.renderTraj){sx.dataset.mvr='1';setTimeout(()=>{try{window.BW.renderTraj()}catch(e){}},0)}else if(WXR!=='modelle')sx.dataset.mvr=''}
@@ -190,8 +232,11 @@ function openWx(){WXR=null;const c=CUR&&(CUR.tab==='region'?'region':CFG[CUR.tab
   QUIET=1;try{if(location.hash!=='#wetter')location.hash='wetter'}catch(e){}const b=$('#tabs button[data-tab="wetter"]');if(b&&!b.classList.contains('on'))b.click();QUIET=0;renderWx();
   const s=$('#t-wetter');if(s)try{s.scrollIntoView({block:'start'})}catch(e){}}
 /* Reiter-Knopf «Wetter» in der Ampelfarbe der gewählten Fahrt */
-function paint(){const b=$('#tabs button[data-tab="wetter"]');if(b){b.classList.remove('wxl0','wxl1','wxl2');if(CUR&&CUR.lv!=null)b.classList.add('wxl'+CUR.lv);b.title=CUR?'Wetter für: '+(CUR.label||''):''}
-  if(vis2('#t-wetter'))renderWx()}
+function paint0(){const b=$('#tabs button[data-tab="wetter"]');if(!b)return;b.classList.remove('wxl0','wxl1','wxl2','wxok');const sp=b.querySelector('span');if(sp&&!sp.dataset.t0)sp.dataset.t0=sp.textContent;
+  let lv=CUR&&CUR.lv!=null?CUR.lv:null,ok=false;if(lv!=null&&lv>=1){try{const S=chkState();if(S.done){lv=0;ok=true}else if(S.red)lv=2}catch(e){}}
+  if(lv!=null)b.classList.add('wxl'+lv);if(ok)b.classList.add('wxok');if(sp)sp.textContent=ok?T0('Wetter geprüft'):sp.dataset.t0;
+  b.title=CUR?'Wetter für: '+(CUR.label||'')+(ok?' – alle Punkte geprüft':''):''}
+function paint(){paint0();if(vis2('#t-wetter'))renderWx()}
 const vis2=q=>{const e=$(q);return!!(e&&!e.hidden)};
 
 document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.target:null;if(!t)return;
@@ -205,6 +250,8 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.targe
   if(t.closest('[data-fledit]')){const s=t.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab){go(tab,'air');setTimeout(()=>{const d=sec(tab).querySelector((CFG[tab].sel||'')+' .flprof');if(d)try{d.scrollIntoView({block:'start'})}catch(x){}},60)}return}
   if(t.closest('[data-flother]')){const s=t.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab){go(tab,'res');setTimeout(()=>{const l=sec(tab).querySelector('.fl-list');if(l)try{l.scrollIntoView({block:'start'})}catch(x){}},60)}return}
   const g=t.closest('[data-flgo]');if(g&&!g.disabled){const s=g.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){e.preventDefault();FL[tab].user=1;go(tab,g.dataset.flgo,g.dataset.flstep!=null?+g.dataset.flstep:null)}return}
+  const sw=t.closest('[data-wxsee]');if(sw){e.preventDefault();chkSee(sw.dataset.wxsee);return}
+  const ck=t.closest('[data-wxok]');if(ck){if(ck.disabled){e.preventDefault();return}chkOk(ck.dataset.wxok,ck.checked);return}
   const r=t.closest('[data-wxr]');if(r&&r.closest('#wx-reg')){WXR=r.dataset.wxr;renderWx();return}
   if(t.closest('[data-flback]')&&CUR){go(CUR.tab,'res');return}
   /* Assistent: Schritt gewechselt → Leiste nachführen */
@@ -233,5 +280,5 @@ function startArt(){if(!START)return;const f=FL.region;if(f.user)return;f.stage=
   const cur=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);if(!cur||cur.id!=='t-region')showTab('region');apply('region')}
 setTimeout(()=>{try{startArt()}catch(e){}},0);
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('load',()=>setTimeout(()=>{try{startArt()}catch(e){}},30),{once:true});
-window.BWFL={resume,lastOf,start:()=>START,sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR};
+window.BWFL={resume,lastOf,start:()=>START,sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR,chk:chkInfo};
 })();

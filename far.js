@@ -895,7 +895,7 @@ async function airZonesFor(ccs){airWorldLoad();for(let i=0;i<40&&AW.st<2;i++)awa
     if(!AWZ[cc])AWZ[cc]=fetch('luftraum/'+cc.toLowerCase()+'.json').then(r=>r.ok?r.json():null).then(j=>j?airDecode(j).zones:[]).catch(()=>[]);const z=await AWZ[cc];if(!z.length)miss.push(cc);zones.push(...z)}
   return{zones,miss}}
 function safetyHtml(r,wx){const s=safety(r,wx);if(!s.length)return'<div class="box l0" style="margin:8px 0"><b>Sicherheit:</b> keine Hinweise.</div>';
-  const lv=Math.max(...s.map(x=>x[0]));return'<div class="box l'+lv+'" style="margin:8px 0"><b>Sicherheit</b><ul style="margin:4px 0 0 18px;padding:0">'+s.map(x=>'<li>'+esc(x[1])+'</li>').join('')+'</ul><div class="note">DABS '+(dabsItems().meta&&dabsItems().meta.length?dabsItems().meta.map(m=>m.date+' V'+m.version).join(', '):'nicht geladen')+'. Ersetzt nicht das offizielle Briefing.</div></div>'}
+  const lv=Math.max(...s.map(x=>x[0]));return'<div class="box l'+lv+'" style="margin:8px 0"><b>Sicherheit</b><ul style="margin:4px 0 0 18px;padding:0">'+s.map(x=>'<li data-lv="'+x[0]+'">'+esc(x[1])+'</li>').join('')+'</ul><div class="note">DABS '+(dabsItems().meta&&dabsItems().meta.length?dabsItems().meta.map(m=>m.date+' V'+m.version).join(', '):'nicht geladen')+'. Ersetzt nicht das offizielle Briefing.</div></div>'}
 /* Kurzbericht der Fahrt: Start, Wetter, Höhe und Fahrt (Ø, min, max), Landung, Gas bzw. Ballast gesamt und je Drittel */
 function tripSum(r,wx,sel){try{
   const P=r.path,n=P.length;if(n<2)return'';const Z=p=>p.alt!=null?p.alt:(p.ft||0)*FT,T0=P[0].t,T1=P[n-1].t,dur=(T1-T0)/36e5;if(!(dur>0))return'';

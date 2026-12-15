@@ -476,6 +476,15 @@ section[data-stage] .phead .psteps{display:none}section[data-stage=res] .phead{p
 /* Reiter Wetter: Kopf der gewählten Fahrt, Register, Einfärbung des Reiter-Knopfs in der Ampelfarbe */
 .wxhd{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-left:7px solid var(--mut);border-radius:var(--rad);padding:10px 12px;margin-bottom:10px}
 .wxhd.l0{border-left-color:#1fa35c}.wxhd.l1{border-left-color:#d9a300}.wxhd.l2{border-left-color:#cf2e22}.wxhd-t{display:flex;gap:8px;align-items:center;min-width:0}.wxnone{margin:0 0 10px}
+/* Wetter geführt: «Zu prüfen» (Wunsch David 15.12.2026) */
+.wxchk{margin:0 0 10px;padding:10px 12px}.wxchk h3{margin:0 0 6px;font-size:15px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.wxchkl{list-style:none;margin:0;padding:0}.wxchkl li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 0;border-top:1px solid var(--line)}
+.wxchkl li:first-child{border-top:0}.wxchkl .wxct{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.wxchkl li.ok .wxct{color:var(--mut)}
+.wxca{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}.wxok{display:inline-flex;gap:5px;align-items:center;font-size:13px}.wxok input:disabled+*{opacity:.5}
+.wxseen,.wxseenb{color:#1b7f45;font-size:12px;font-weight:650;white-space:nowrap}@media(prefers-color-scheme:dark){.wxseen,.wxseenb{color:#6fd39a}}
+.wxchk-ok{border-left:6px solid #1fa35c}.wxflash{animation:wxflash 1.6s ease-out}@keyframes wxflash{0%,40%{box-shadow:0 0 0 4px rgba(0,139,210,.65)}100%{box-shadow:0 0 0 0 rgba(0,139,210,0)}}
+@media(prefers-reduced-motion:reduce){.wxflash{animation:none;outline:3px solid rgba(0,139,210,.65)}}
+nav button.wxok span::before{content:'✓ '}#wx-reg button.on .wxseenb{color:#fff}
 .wxreg{display:flex;gap:4px;overflow-x:auto;margin:0 0 10px;padding-bottom:2px;scrollbar-width:none}.wxreg::-webkit-scrollbar{display:none}
 .wxreg button{flex:none;border-radius:99px;padding:6px 13px;font-weight:600;font-size:13px}.wxreg button.on{background:var(--acc);border-color:var(--acc);color:var(--accfg)}
 #t-wetter[data-wxr] #wx-body [data-wxp]{display:none}
