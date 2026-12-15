@@ -951,7 +951,7 @@ function renderGasDetail0(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
     if(y.length>1&&/^<div class="routex">/.test(y[0])){x+=y[0]+'</div>';tabAir='<div class="routex">'+y[1]}else{x+=y[0];tabAir=y[1]||''}}}catch(e){x+='<div class="note">Profil nicht darstellbar: '+esc(String(e&&e.message||e).slice(0,80))+'</div>'}
   if(wx)try{x+='<h3>Wetter unterwegs</h3><div class="chartx">'+wxSvg(r,wx)+'</div>'}catch(e){}
   try{const F=r.F||fieldFor(sel);if(F)x+=planHtml(r,F)}catch(e){}
-  let xh='<div class="lyhost" data-lysel="'+sel+'"></div>'+tabAir;
+  let xh='<div class="lycard lyfar"><div class="lyhost" data-lysel="'+sel+'"></div></div>'+tabAir;
   if(wx){x+='<details class="more" data-open="rdWx"'+(ST.open.rdWx?' open':'')+'><summary>Wetter unterwegs – alle Werte (Tabelle)</summary><div class="tw"><table><tr><th>Zeit</th><th>Position</th><th>Höhe</th><th>Wind auf Fahrhöhe</th><th>Temp. auf Fahrhöhe</th><th>Wolken auf Fahrhöhe</th><th>Wolkenschichten</th><th>Inversionen</th><th>Nullgrad</th><th>Gewitter / Regen</th><th>Boden</th></tr>'+
     wx.map(w=>{if(!w)return'';const p=w.p,lay=[];let cur=null;w.lev.forEach(l=>{const cc=l.cc!=null?l.cc:0;if(cc>=40){if(cur&&l.z-cur.hi<900){cur.hi=l.z;cur.cc=Math.max(cur.cc,cc)}else{cur={lo:l.z,hi:l.z,cc};lay.push(cur)}}});
       const inC=w.lb&&((w.lb.cc||0)>=50||(w.lb.rh||0)>=97),st=w.cape>=800||(w.cape>=300&&w.pr>=0.5)?2:w.cape>=300||w.pr>=0.3?1:0;
@@ -999,7 +999,11 @@ function layRoute(r,wx,sel,el){const h=el&&el.querySelector('.lyhost');if(!h||!w
     const uv=L.map(l=>{const ms=l.ws/3.6,a=l.wd*Math.PI/180;return{z:l.z,u:-ms*Math.sin(a),v:-ms*Math.cos(a)}}),pz=cr.ft*FT,zMin=Math.ceil(uv[0].z/50)*50,top=uv[uv.length-1].z,zMax=Math.floor(Math.min(top,gas?Math.max(pz+2000,zMin+4000):Math.max(pz+1500,zMin+2500))/50)*50;
     if(!(zMax>zMin+250))return{miss:'Daten fehlen: zu wenige Höhenstufen.'};
     const wind=BWLAY.fromLevels(uv);
-    return{id,lat:cr.lat,lon:cr.lon,elev:el0,t0:gas?w.p.t:cr.t,dur:gas?180:60,wind,model:{n:window.BWT?window.BWT('Wetter entlang der Fahrt (Bestes Modell)'):'Wetter entlang der Fahrt (Bestes Modell)'},zMin,zMax,z:clamp(pz,zMin,zMax),plan:{z:pz,label:'Fahrthöhe'},th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},fHM}},gas?{open:true}:undefined);
+    /* Karte neben den Schichten: Fahrt blass, Fächer der Höhen ab dem Profilpunkt blass, gewählte Höhe kräftig (layers.js paintMap) – aus demselben Wind, kein Abruf */
+    const t0l=gas?w.p.t:cr.t,durl=gas?180:60,route={pts:r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:q.ft*FT})),color:'#5b657380',width:2.4,label:r.title||'Fahrt'},
+      fan=[0,0.25,0.5,0.75,1].map(f=>{const z=Math.round((zMin+(zMax-zMin)*f)/50)*50;return{pts:B.traj(wind,cr.lat,cr.lon,z,t0l,durl,5),z,color:'#008bd280',width:2,dash:[3,5],t0:t0l,label:Math.round(z)+' m'}}),
+      onPick=(z,p)=>{try{BWLAY.paintMap(h,id,{lines:[route].concat(fan,[{pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',kw:1,t0:t0l,sel:1}]),marks:[{lat:cr.lat,lon:cr.lon,label:gas?fDH(t0l):'Profilpunkt',color:'#18864b'}],start:cr,key:id+'|'+t0l})}catch(e){}};
+    return{onPick,id,lat:cr.lat,lon:cr.lon,elev:el0,t0:gas?w.p.t:cr.t,dur:gas?180:60,wind,model:{n:window.BWT?window.BWT('Wetter entlang der Fahrt (Bestes Modell)'):'Wetter entlang der Fahrt (Bestes Modell)'},zMin,zMax,z:clamp(pz,zMin,zMax),plan:{z:pz,label:'Fahrthöhe'},th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},fHM}},gas?{open:true}:undefined);
 }
 /* ausgewählte Fahrt in Tabellen und Übersicht markieren */
 function markSel(){/* Kopfkarte folgt der Auswahl in der Liste */

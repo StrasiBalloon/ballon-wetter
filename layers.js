@@ -82,7 +82,21 @@ function mount(host,id,get,o){if(!host)return;o=o||{};host._lyget=get;host._lymi
     if(!c.id)c.id=id;window.BWLAY.render(box,c)};
   if(!d){host.innerHTML='<details class="lydet"><summary>'+T(o.title||'Schichten: Wind je Höhe')+'</summary><div class="lybox"></div></details>';d=host.querySelector('details.lydet');d.open=!!o.open;d.addEventListener('toggle',()=>{if(d.open)go()});if(d.open)go();return}
   if(d.open&&(!host._lyT||Date.now()-host._lyT>=host._lymin))go()}
-window.BWLAY={mount,fromLevels,render,setZ:(id,z)=>{const s=ST[id];if(s&&s.c)setZ(s.c,z)},state:id=>ST[id]};
+/* Karte neben den Schichten (Register «Höhenwind», Wunsch David 15.12.2026): eigene Karte je Schichten-Ansicht – Start, die Bahn der gewählten Höhe
+   kräftig (Windpfeile/Schilder über kw), die übrigen Höhen blass als Fächer, Zeitmarken, Lufträume. Linie in der Karte antippen → Profil auf diese Höhe.
+   Breit: Profil links (ca. 340 px), Karte rechts; schmal: Karte über dem Profil, mit «Karte ein/aus». Kein Abruf: Linien kommen aus der Rechnung. */
+const LM={};
+function mapFor(box,id){const card=box.closest('.lycard')||box.parentNode;if(!card)return null;let g=card.querySelector('.lymapw');
+  if(!g){g=document.createElement('div');g.className='lymapw';g.innerHTML='<button type="button" class="lnk lymaptg" data-lymaptg="1" aria-pressed="true">'+(window.BWT?window.BWT('Karte ein/aus'):'Karte ein/aus')+'</button><div class="vmap lymap" data-lymap="'+id+'"></div>';card.classList.add('lywithmap');card.appendChild(g)}
+  const h=g.querySelector('.lymap');let m=LM[id];if(!m||m.host!==h||!h.querySelector('canvas')){try{m=LM[id]=new window.VMap(h,{eu:true});m._fk=''}catch(e){return null}}
+  m.onLinePick=l=>{if(l&&l.z!=null&&!l.sel){window.BWLAY.setZ(id,l.z);return true}return false};return m}
+const LMP={};
+function repaint(){for(const id in LMP)try{const x=LMP[id];if(x.box.isConnected)paintMap(x.box,id,x.o)}catch(e){}}
+function paintMap(box,id,o){if(!box||!window.VMap)return;LMP[id]={box,o};const m=mapFor(box,id);if(!m||!m.host.getClientRects().length)return;
+  const all=[];for(const l of o.lines)for(const q of l.pts)all.push(q);if(o.start)all.push(o.start);const b=window.boundsOf?window.boundsOf(all,0.07,0.15):null,fk=o.key||'';
+  m.resize();m.setOverlay({lines:o.lines,marks:o.marks||[]},b,fk)}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-lymaptg]');if(!b)return;const g=b.closest('.lymapw'),on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on?'true':'false');g.classList.toggle('lyoff',!on);if(on){const h=g.querySelector('.lymap'),m=LM[h.dataset.lymap];if(m)setTimeout(()=>{m.resize();m.draw()},30)}});
+window.BWLAY={repaint,paintMap,LM,mount,fromLevels,render,setZ:(id,z)=>{const s=ST[id];if(s&&s.c)setZ(s.c,z)},state:id=>ST[id]};
 /* setZ von aussen (Tests, Echtlauf) braucht den Kontext */
-const r0=render;window.BWLAY.render=(root,c)=>{const o=r0(root,c);if(ST[c&&c.id])ST[c.id].c=c;return o};
+const r0=render;window.BWLAY.render=(root,c)=>{const o=r0(root,c);if(ST[c&&c.id])ST[c.id].c=c;/* Fahrreiter: Karte neben den Schichten gleich zeichnen (Region zeichnet selbst) */if(o&&c&&c.onPick&&c.id!=='region')try{c.onPick(o.z,o.path)}catch(e){}return o};
 })();
