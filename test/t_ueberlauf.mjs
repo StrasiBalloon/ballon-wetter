@@ -5,6 +5,7 @@
    (b) kein Text-Element überdeckt eine Karte (.vmap, .leaflet-container), die es nicht enthält – geprüft an mehreren Scroll-Stellen (klebende Karte).
        Ausgenommen die unten klebende Leiste «← Zurück / Weiter →» (.flnav): sie ist Bedienleiste wie die Reiterleiste oben.
    (c) kein Element mit Inhalt ist abgeschnitten (scrollHeight/scrollWidth grösser als sichtbar bei overflow hidden/clip).
+   Ergebnis-Tabelle (Rangliste) ab 1180 px ohne waagrechten Scrollbedarf (scrollWidth ≤ clientWidth + 2).
    Register Höhenwind: ab 1180 px Schichten und Karte nebeneinander (oben und unten bündig ±10 px, Profil so hoch wie die Karte, Karte rechts, breiter als 50 %),
    bei 390/820 untereinander (Karte oben, Profil mindestens 400 px hoch).
    Wetter erfunden (test/mock.js), Kartenkacheln gesperrt, Landeraum (OpenStreetMap) als Attrappe: eine grosse Wiese mit Feldweg um den Landeort.
@@ -123,6 +124,9 @@ for (const w of WIDTHS) for (const dark of SCHEMES) {
   for (const t of TABS) { if (!READY[t]) continue;
     await tab(t); await ev(t => BWFL.go(t, 'res'), t); await wait(900);
     report(await scan(), t + ' · Schritt 6 Trajektorie · ' + sc);
+    /* Ergebnis-Tabelle (Spalten nach Inhalt, Wunsch David 15.12.2026, 14:52): ab 1180 px ohne waagrechten Scrollbedarf in ihrer Spalte */
+    if (w >= 1180 && t !== 'region') { const tw = await ev(t => { const x = document.querySelector('#t-' + t + ' .fl-list .top10c .tw'); return x ? { sw: x.scrollWidth, cw: x.clientWidth, tw: x.querySelector('table').getBoundingClientRect().width } : null }, t);
+      ok(tw && tw.sw <= tw.cw + 2, t + ' · Ergebnis-Tabelle · ' + sc + ': ohne waagrechtes Scrollen (' + (tw ? tw.sw + ' / ' + tw.cw + ' px' : 'keine Tabelle') + ')') }
     if (SHOTS && !dark && [1920, 1180, 390].includes(w)) { await ev(t => { const e = document.querySelector('#t-' + t + ' .fldet .card') || document.querySelector('#t-' + t + ' .flmap'); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 70) }, t); await wait(300); await p.screenshot({ path: '/tmp/ueberlauf-' + t + '-' + w + '.png' }); await ev(() => window.scrollTo(0, 0)) }
     await step(t, 6); await wait(1200);
     const regs = await ev(() => [...document.querySelectorAll('#wx-reg [data-wxr]')].map(b => b.dataset.wxr));

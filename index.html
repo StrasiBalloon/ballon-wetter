@@ -463,7 +463,7 @@ section[data-stage=res] [data-flrec]{order:2}
 .flwhy{font-size:12.5px}.top10 td .lamp{margin-right:4px}
 @media(max-width:640px){section[data-stage=res] .flmap .vmap{height:46vh}section[data-stage=res] .top10 td{white-space:normal}}
 @supports(height:100dvh){@media(max-width:640px){section[data-stage=res] .flmap .vmap{height:46dvh}}}
-@media(min-width:1000px){section[data-stage=res]:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:0 14px;align-items:start;grid-auto-flow:row dense}
+@media(min-width:1000px){section[data-stage=res]:not([hidden]){display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:0 14px;align-items:start;grid-auto-flow:row dense}
   section[data-stage=res]>*,section[data-stage=res] .flhd>*{grid-column:1/-1}section[data-stage=res] .fl-list{grid-column:1}section[data-stage=res] .flmap{grid-column:2;position:sticky;top:52px}
   /* Fahrtdetail und «Neu planen in der Luft» in der linken Spalte (Bild David 15.12. 14:16): volle Breite lagen sie unter der klebenden Karte – Tabellen und Felder liefen unter die Karte */
   section[data-stage=res]:not(#t-region) .fldet{grid-column:1}
@@ -472,11 +472,25 @@ section[data-stage=res] [data-flrec]{order:2}
   #t-region[data-stage=res] .flmap{grid-column:1/-1;position:static}#t-region[data-stage=res] .fl-list{grid-column:1/-1;position:static;max-height:none;overflow:visible}}
 @media(min-width:700px){#t-region[data-stage=res] .fl-list{order:3}}
 section[data-stage] .phead .psteps{display:none}section[data-stage=res] .phead{padding-top:10px;padding-bottom:10px}section[data-stage=res] .phead p{display:none}
+/* Ergebnis-Ranglisten: Spalten nach Inhalt, nur Kurzgrund (Go/No-Go) und Landegebiet brechen um; Zahnrad «Spalten» (spalten.js, Wunsch David 15.12.2026, 14:52) */
+.top10c h2{flex-wrap:wrap}.top10c h2 .t10h{flex:1 1 auto;min-width:0}
+table.top10{font-size:12px}table.top10 th,table.top10 td{width:1%;white-space:nowrap;padding:5px 4px;vertical-align:top}table.top10 th{position:relative;vertical-align:bottom;white-space:normal;overflow-wrap:normal}
+table.top10 .cw{width:auto;white-space:normal}table.top10 td.c-go{min-width:7em}table.top10 td.c-go .cc{overflow-wrap:anywhere}table.top10 td.c-land{min-width:5.5em}table.top10 td.c-land .cc{overflow-wrap:anywhere}table.top10 td.c-rk{padding-left:2px}
+table.top10 .cwf .cc{overflow:hidden;text-overflow:ellipsis}table.top10 .cwf:not(.cw){min-width:0}table.top10 .cwf.cw{min-width:0}
+table.top10 .sn{display:inline-block;max-width:7.5em;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.colrz{position:absolute;top:0;right:0;width:9px;height:100%;cursor:col-resize;touch-action:none;z-index:2}.colrz::after{content:'';position:absolute;right:0;top:22%;bottom:22%;width:2px;border-radius:1px;background:var(--line)}
+th:hover>.colrz::after,.colrzing .colrz::after{background:var(--acc)}body.colrzing{cursor:col-resize;user-select:none}
+.colgear{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;padding:4px 10px;min-height:32px;border-radius:99px}.colgear svg{width:17px;height:17px}
+.colgear[aria-expanded=true]{background:var(--acc);color:var(--accfg);border-color:var(--acc)}
+.colpan{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 8px;background:var(--card)}.collist{list-style:none;margin:6px 0;padding:0}
+.collist li{display:flex;align-items:center;gap:8px;padding:4px 2px;border-bottom:1px solid var(--line);font-size:13px}.collist li label{flex:1 1 auto;display:flex;align-items:center;gap:6px;min-width:0}
+.colgrip{cursor:grab;touch-action:none;font-size:16px;line-height:1;color:var(--mut);padding:4px 4px;user-select:none}.coldrag{opacity:.55}.coltgt{box-shadow:inset 0 3px 0 var(--acc)}.coltgte{box-shadow:inset 0 -3px 0 var(--acc)}
+.colmv{display:inline-flex;gap:4px}.colmv button{min-width:34px;min-height:32px;padding:2px 8px}.colwx{font-size:11.5px}
 /* Rangliste am Handy als Karten: Ampel mit Grund oben, darunter Start | Landegebiet, Luftraum | Gas */
 @media(max-width:640px){.fl-list .top10c .top10 tr:first-child{display:none}.fl-list .top10c .tw{overflow:visible;background:var(--card)}
   .fl-list .top10 tr.clk{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr);gap:4px 10px;padding:9px 6px;border-bottom:1px solid var(--line)}
-  .fl-list .top10 tr.clk td{border:0;padding:0;white-space:normal;background:none}.fl-list .top10 tr.clk td:first-child{grid-row:span 3}.fl-list .top10 tr.clk td:nth-child(2){grid-column:2/4}
-  .fl-list .top10 tr.clk td[data-h]:not(:nth-child(2))::before{content:attr(data-h);display:block;font-size:10.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
+  .fl-list .top10 tr.clk td{border:0;padding:0;white-space:normal;background:none;width:auto}.fl-list .top10 tr.clk td.c-rk{grid-row:span 5;order:-2}.fl-list .top10 tr.clk td.c-go{grid-column:2/4;order:-1}.fl-list .top10 .cc{width:auto!important}
+  .fl-list .top10 tr.clk td[data-h]:not(.c-go)::before{content:attr(data-h);display:block;font-size:10.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.03em}
   .fl-list .top10 tr.clk.sel{background:var(--b1,#008bd2)}.fl-list .top10 tr.clk.sel td[data-h]::before{color:rgba(255,255,255,.85)}}
 /* Reiter Wetter: Kopf der gewählten Fahrt, Register, Einfärbung des Reiter-Knopfs in der Ampelfarbe */
 .wxhd{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-left:7px solid var(--mut);border-radius:var(--rad);padding:10px 12px;margin-bottom:10px}
@@ -594,7 +608,7 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
 <script src="net.js"></script><script src="scenes.js"></script><script src="tour.js"></script>
 <script src="oa.js"></script>
 <script src="core.js"></script>
-<script src="map.js"></script><script src="layers.js"></script><script src="kartenwind.js"></script><script src="stdfahrt.js"></script><script src="modelle.js"></script><script src="gaswx.js"></script>
+<script src="map.js"></script><script src="layers.js"></script><script src="kartenwind.js"></script><script src="stdfahrt.js"></script><script src="modelle.js"></script><script src="spalten.js"></script><script src="gaswx.js"></script>
 <script src="strasi.js"></script>
 <script src="farcore.js"></script>
 <script src="sites-tpl.js"></script><script src="fleet-tpl.js"></script><script src="app.js"></script>

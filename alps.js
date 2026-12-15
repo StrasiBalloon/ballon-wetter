@@ -269,7 +269,8 @@ function render0(){
       (!hok&&RES.some(x=>!x.ok&&x.alt)?(x=>'<br><b>'+esc(altTxt(x))+'</b> – Start '+esc(x.site.n)+' '+fDH(x.t0)+'. Wetter am Landeort wird beim Neurechnen geprüft. '+altBtn(x))(RES.filter(x=>!x.ok&&x.alt).sort((a,b)=>a.alt.ceil-b.alt.ceil||b.alt.dflown-a.alt.dflown)[0]):'')+
       (isB||!okL[0]?'':'<br>Bestes Fenster: Start '+esc(bB.site.n)+' '+fDH(bB.t0)+' – in der Liste antippen')+'<br>'+RES.filter(x=>x.ok&&x.lv===0).length+' grün, '+RES.filter(x=>x.ok&&x.lv===1).length+' gelb, '+RES.filter(x=>!(x.ok&&x.lv<2)).length+' rot · '+RES.length+' Starts, '+nOk+(gebId()==='alpen'?' erreichen Italien.':' erreichen das Zielgebiet.')+(RES.some(x=>x.nb)?' '+RES.filter(x=>x.nb).length+' nicht beurteilbar (Gelände grob).':'')+'</div></div></div>';}
     {const FLx=window.BWFL;h+='<div class="fl-res fl-list">'+window.BWF.top10({all:RES,title:'Alpenüberquerungen',rankTxt:'bestes Wetter, dann weiteste Strecke',rows:okL,valid:okV,attr:x=>'data-i="'+x.i+'"',
-      cols:[['Go/No-Go',x=>FLx?FLx.ampel(x):lamp(x.lv)],['Start',x=>esc(x.site.n)+'<br><span class="note">'+fDH(x.t0)+'</span>'],['Landegebiet',x=>esc(nearPlace(x.end.lat,x.end.lon))+'<br><span class="note">'+fHM(x.end.t)+' · '+Math.round(x.dflown)+' km</span>'],['Luftraum',x=>FLx?FLx.air(x):(x.warns.length?x.warns.length+'×':'–')],['Gas reicht',x=>FLx?FLx.gasCell(x,'alpen'):'–']],
+      tab:'alpen',cols:window.BWF.rankCols({lk:'alpen',site:x=>x.site.n,t0:x=>x.t0,end:x=>x.end,dist:x=>x.dflown,dur:x=>x.end&&x.end.t?x.end.t-x.t0:null,place:nearPlace,
+        air:x=>FLx?FLx.air(x,true):(x.warns.length?x.warns.length+'×':'–'),go:x=>FLx?FLx.ampel(x):lamp(x.lv)}),
       note:lamp(0)+' Go · '+lamp(1)+' mit Vorbehalt · '+lamp(2)+' No-Go. Wetterwerte im Reiter «Wetter».'})+'</div>'}
     }
   }

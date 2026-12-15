@@ -161,7 +161,8 @@ function render0(){
     const okE=ST.res.filter(r=>window.BWF.goodR(r)).sort((a,b)=>b.score-a.score);
     const FLx=window.BWFL,lvE=r=>r.lv!=null?r.lv:(r.spWarn?1:0);
     h+='</div><div class="fl-res fl-list">'+window.BWF.top10({all:ST.res,title:'Eco Flight (Luftlinie pro kg Gas)',rankTxt:'meiste km pro kg Gas',rows:okE,attr:r=>'data-ei="'+r.i+'"',
-      cols:[['Go/No-Go',r=>FLx?FLx.ampel(Object.assign({},r,{notes:(r.notes||[]).concat(r.spWarn?[B.spWarnTxt(r.spWarn)]:[])}),lvE(r)):''],['Start',r=>fDH(r.t0)+'<br><span class="note"><b>'+r.kmkg.toFixed(2)+' km/kg</b></span>'],['Landegebiet',r=>esc(window.BWF.placeTxt(r.end.lat,r.end.lon))+'<br><span class="note">'+fDH(r.end.t)+' · '+f0(r.dist)+' km · '+hm(r.dur)+'</span>'],['Luftraum',r=>FLx?FLx.air(r):'–'],['Gas reicht',r=>(r.fuelLeft>=0?'ja':'<b>nein</b>')+' <span class="note">'+f0(r.kg)+' kg, Rest '+f0(r.fuelLeft)+' l'+(r.byFuel?' · Ende durch Gas':'')+'</span>']],
+      tab:'eco',cols:window.BWF.rankCols({lk:'eco',t0:r=>r.t0,end:r=>r.end,dist:r=>r.dist,dur:r=>r.dur,go:r=>FLx?FLx.ampel(Object.assign({},r,{notes:(r.notes||[]).concat(r.spWarn?[B.spWarnTxt(r.spWarn)]:[])}),lvE(r)):'',
+        gas:r=>(r.fuelLeft>=0?'ja':'<b>nein</b>')+' <span class="note" title="'+f0(r.kg)+' kg'+(r.byFuel?' · Ende durch Gas':'')+'">'+f0(r.fuelLeft)+' l</span>',kmkg:r=>'<b>'+r.kmkg.toFixed(2)+'</b>'}),
       note:'Landung bis '+E.sunBuf+' min vor Sonnenuntergang, nie in die Nacht. Verbrauch an eurer Referenzfahrt geeicht. Wetterwerte im Reiter «Wetter».'})+'</div>';
   }
   if(ST.err&&ST.res)h+='<div class="box l2 fl-res fl-hero">'+esc(ST.err)+'</div>';

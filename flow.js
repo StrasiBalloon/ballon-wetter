@@ -267,13 +267,16 @@ function reason(r,lv){let s=!r.ok?(r.why||(r.notes||[])[0]||'keine zulässige La
   s=String(s).replace(KMH,'').replace(/\(\s*\)/g,'').replace(/\s{2,}/g,' ').trim();return s.length>64?s.slice(0,62)+'…':s}
 function ampel(r,lv){lv=lv==null?(r.lv!=null?r.lv:r.spWarn?1:0):lv;const n=(r.notes||[]).length;
   return lampH(lv)+' <span class="flwhy">'+esc(reason(r,lv))+(n>1?' <span class="note">+'+(n-1)+'</span>':'')+'</span>'}
-function air(r){const w=r.warns||[];return w.length?'<span class="chip l1">'+w.length+'×</span> <span class="note">'+esc(String(w[0]).slice(0,40))+(w.length>1?' …':'')+'</span>':'<span class="note">frei</span>'}
+/* k: knapp für die Rangliste (Spalten aufs Minimum, Wunsch David 15.12.2026, 14:52) – ganzer Text als Hinweis beim Darüberfahren */
+function air(r,k){const w=r.warns||[];if(!w.length)return'<span class="note">frei</span>';const a=k?String(w[0]).split(/\s+/).slice(0,2).join(' '):String(w[0]),n=k?11:40;
+  return'<span class="chip l1"'+(k?' title="'+esc(w.map(String).join(' · '))+'"':'')+'>'+w.length+'×</span> <span class="note">'+esc(a.length>n?a.slice(0,n-1)+'…':a)+(w.length>1&&!k?' …':'')+'</span>'}
 const Z=q=>q.alt!=null?q.alt:(q.ft||0)*0.3048;
 /* Gas für die Heissluft-Fahrt grob (Standardatmosphäre) – genau mit dem Wetter entlang der Fahrt im Detail («Zusammenfassung» im Reiter Wetter) */
 function gasNeed(r,lk){try{const X=BW().liftFor&&BW().liftFor(lk),R=X&&X.R,E=window.BWE;if(!R||!E||!E.rateLh||!(R.fuelL>0))return null;const P=r.path||[];let tot=0;
   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],dt=(b.t-a.t)/36e5;if(!(dt>0))continue;const z=(Z(a)+Z(b))/2,q=E.rateLh(15-6.5*z/1000,z,R.total,R.b.vol);if(q&&q.lh>0)tot+=q.lh*dt}
   const S=BW().SET||{},res=R.fuelL*((S.hot&&S.hot.res)||20)/100;return{tot,left:R.fuelL-tot,ok:R.fuelL-tot>=res,res}}catch(e){return null}}
-function gasCell(r,lk){const g=gasNeed(r,lk);if(!g)return'<span class="note">–</span>';return g.ok?'ja <span class="note">≈ '+Math.round(g.left)+' l übrig</span>':g.left>=0?'<b>knapp</b> <span class="note">Reserve unterschritten</span>':'<b>nein</b> <span class="note">≈ '+Math.round(-g.left)+' l fehlen</span>'}
+function gasCell(r,lk,k){const g=gasNeed(r,lk);if(!g)return'<span class="note">–</span>';
+  if(k)return g.ok?'ja <span class="note">≈ '+Math.round(g.left)+' l</span>':g.left>=0?'<b title="Reserve unterschritten">knapp</b>':'<b>nein</b> <span class="note">−'+Math.round(-g.left)+' l</span>';return g.ok?'ja <span class="note">≈ '+Math.round(g.left)+' l übrig</span>':g.left>=0?'<b>knapp</b> <span class="note">Reserve unterschritten</span>':'<b>nein</b> <span class="note">≈ '+Math.round(-g.left)+' l fehlen</span>'}
 
 /* Startstufe der Region: ohne erledigte Einrichtung beginnt der Ablauf bei Schritt 1 */
 /* mit erledigter Einrichtung: während des ersten Ladens die Eingaben, danach direkt die Trajektorie */
