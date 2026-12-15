@@ -70,3 +70,5 @@ Offen: Ob der Rückfall (Punkt 2) für Kunden der bezahlten App lizenzrechtlich 
 - **Google Weather API:** aufbereitete Modell-/KI-Werte statt Messungen, kostenpflichtig, Google-Bedingungen.
 - **dwd.api.bund.dev:** inoffizielle Hülle um die DWD-App-Schnittstelle; Deutschland ist über METAR abgedeckt.
 - **WMO WIS2:** offiziell und weltweit, aber BUFR/MQTT – später prüfen.
+- **OpenWindMap:** nicht eingebunden – Community License schliesst die Kombination mit nicht-offenen Quellen (z. B. Ballonteam Frieden) aus.
+- **EUMETNET MeteoGate (E-SOH) und Windy Stations:** von David am 15.12.2026 gewünscht, noch nicht eingebunden. Offen: Lizenz der MeteoGate-Beobachtungsdaten (in den gelesenen Seiten nur «CC BY 4.0» für die Dokumentation, nicht für die Daten) sowie bei Windy die Endpunkte für Stationen im Umkreis, das Feld für die offene Lizenz je Station und die Bedingungen der «Aggregator Open Data Licence» (aus der Sandbox nicht lesbar). Schlüssel kämen nur aus der Cloudflare-Umgebung (`METEOGATE_KEY`, `WINDY_KEY`), nie ins Repository.

@@ -70,7 +70,7 @@ Stand: 12.12.2026. Das ist ein Plan, noch kein Umbau. Version 3.0 geht erst live
   - DABS, Schweizer Sperrflächen, Jagdbann und Landeverbote erscheinen nur in der Schweiz.
 - **Grundkarte:** Kachelkarte weltweit; die Vektor-Grundkarte (`basemap*`, `osm_ch`) bleibt nur für CH/EU.
 - **Messwerte:** METAR weltweit über aviationweather.gov. SYNOP und Stationen nur, soweit die Quelle reicht, sonst ausblenden.
-  Umgesetzt 15.12.2026 (`stationen.js`): Register «Stationen» für jeden Startort – Schweiz: ballonfrieden.ch (Hauptquelle) und MeteoSchweiz SwissMetNet (Ergänzung/Rückfall), überall METAR; 60 km, sonst bis 150 km. Nicht genommen: AWEKAS, global-weather.net, Google Weather API, dwd.api.bund.dev, WMO WIS2 (Gründe in `docs/lizenzen.md`).
+  Umgesetzt 15.12.2026 (`stationen.js`): Register «Stationen» für jeden Startort – Schweiz: ballonfrieden.ch (Hauptquelle) und MeteoSchweiz SwissMetNet (Ergänzung/Rückfall), überall METAR; 60 km, sonst bis 150 km. Nicht genommen: AWEKAS, global-weather.net, Google Weather API, dwd.api.bund.dev, WMO WIS2 (Gründe in `docs/lizenzen.md`). OpenWindMap: nicht eingebunden – Community License schliesst die Kombination mit nicht-offenen Quellen (z. B. Ballonteam Frieden) aus. MeteoGate und Windy Stations: gewünscht, offen (siehe `docs/lizenzen.md`).
 - **Zeit und Ort:**
   - Zeitzone und Sonnenauf-/untergang am Startplatz; Datumsformat nach Sprache.
   - Tests für Südhalbkugel und Datumsgrenze (±180°) in Rechnung und Karte.
