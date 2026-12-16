@@ -14,6 +14,7 @@ async function direct(url) {
     try { r = await realFetch(u, { headers: { 'user-agent': 'BalloonManager-Watch' }, signal: AbortSignal.timeout(+process.env.FETCH_MS || 90000) }) } catch (e) { ne = e }
     if (r && r.ok) { try { return await r.text() } catch (e) { ne = e } }
     const retry = ne ? true : [429, 500, 502, 503, 504].includes(r.status);
+    if (ne) (globalThis.__netErr = globalThis.__netErr || []).push({ code: String(ne.name === 'TimeoutError' ? 'Timeout' : (ne.cause && ne.cause.code) || ne.name || '?').replace(/[^\w]/g, ''), path: u.pathname.replace(/[^\w/]/g, ''), len: u.href.length, pts: (u.searchParams.get('latitude') || '').split(',').length, try: i });
     if (i >= 3 || !retry) throw new Error(ne ? 'Netzfehler ' + u.hostname + ' (' + String(ne.name === 'TimeoutError' ? 'Zeitüberschreitung' : (ne.cause && ne.cause.code) || ne.message || ne).slice(0, 60) + ')' : 'HTTP ' + r.status + ' ' + u.hostname);
     await new Promise(z => setTimeout(z, 4000 * (i + 1))) }
 }

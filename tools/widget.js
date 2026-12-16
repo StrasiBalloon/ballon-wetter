@@ -26,7 +26,7 @@ const ndCount = list => { const m = {}; for (const x of list) for (const f of x 
   console.log('Widgets aktiv: ' + todo.length);
   /* DIAGNOSE (vorübergehend): Probe-Konto ohne Speicher – alle 5 Arten, Grundeinstellungen, Vorlage-Startplätze, nichts wird abgelegt */
   for (const [e, c0] of todo.slice()) todo.push([e, { kinds: KINDS.filter(k => !(c0.kinds || []).includes(k)), days: c0.days, kh: 'probe', probe: 'acct' }]);
-  todo.push(['(probe)', { kinds: KINDS.slice(), days: 3, kh: 'probe', probe: 'def' }]);
+  todo.unshift(['(probe)', { kinds: ['eco', 'region', 'alpen', 'weit', 'gas'], days: 3, kh: 'probe', probe: 'def' }]);
   const H = await boot({ wait: 4000 }), { W, B, A } = H, BWF = globalThis.BWF, BWE = globalThis.BWE;
   const OBJ = { A: W.SET.A, far: W.SET.far, eco: W.SET.eco, gas: W.SET.gas || (W.SET.gas = {}) }, DEF = {}; for (const k in OBJ) DEF[k] = clone(OBJ[k]);
   const BASE = clone(W.SET); for (const k in OBJ) delete BASE[k];
@@ -56,6 +56,7 @@ const ndCount = list => { const m = {}; for (const x of list) for (const f of x 
         else if (k === 'eco') { setObj('eco', Object.assign({}, span, { mode: 'days' })); st = BWE.ST; st.busy = false; await BWE.run() }
         else if (k === 'gas') { setObj('gas', span); st = BWF.FG.gas; st.busy = false; await BWF.runGas() }
         if (st.err) throw new Error(st.err);
+        if (globalThis.__netErr && globalThis.__netErr.length) { console.log('    Netz (wiederholt): ' + globalThis.__netErr.length + ' – ' + [...new Set(globalThis.__netErr.map(x => x.code))].join(',')); globalThis.__netErr = [] }
         { const rr = st.res || [];
           const hist = a => { const m = {}; for (const x of a) m[x] = (m[x] || 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => k + ' ×' + v).join(' | ') };
           console.log('  ' + k + ': Ergebnisse ' + rr.length + ', ok ' + rr.filter(r => r && r.ok).length + ', lv ' + hist(rr.map(r => r && require('./widgetcalc.js').lvOf(r))) + ', Bahn>1 ' + rr.filter(r => r && r.path && r.path.length > 1).length + ', nd: ' + (ndCount(rr.map(r => r && require('./watchsum.js').ndOf(r))) || '–'));
@@ -63,7 +64,7 @@ const ndCount = list => { const m = {}; for (const x of list) for (const f of x 
         return { at, cells: resCells(B, st.res, N) } };
       for (let t = 0; ; t++) {
         try { out.kinds[k] = await calc(); break }
-        catch (e) { console.log('  ' + k + ': FEHLER ' + errOf(e));
+        catch (e) { console.log('  ' + k + ': FEHLER ' + errOf(e)); console.log('    Netz: ' + (globalThis.__netErr || []).slice(-6).map(x => x.code + ' ' + x.path + ' L' + x.len + ' P' + x.pts + ' #' + x.try).join(' | '));
           if (t < 1) { await new Promise(z => setTimeout(z, +process.env.RETRY_MS || 20000)); continue }
           fail++; out.kinds[k] = { at, cells: [], err: 'Rechnung fehlgeschlagen: ' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 120) }; break } }
     }
