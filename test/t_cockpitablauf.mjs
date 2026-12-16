@@ -101,6 +101,10 @@ ok(CR.norm('+41 00 000 00 00') === '41000000000' && CR.norm('0041 00 000 00 00')
   const f = await P({ action: 'flown', id: a.id, fl: { t0: now, t1: now + 2 * 36e5, dist: 23.4, maxAlt: 1800, n: 900, dev: 4.2, end: { lat: 47.12345678, lon: 7.9 }, pts: [[1, 2]], tel: '+41 00 000 00 00' } });
   L = (await (await fetch(H + '/api/trips', { headers: { cookie: ck } })).json()).trips; t = L.find(x => x.id === a.id);
   ok(f.ok && t.flown && t.flown.dist === 23.4 && t.flown.dev === 4.2 && t.flown.end.lat === 47.1235 && !t.flown.pts && !t.flown.tel && !t.cancel && !t.watch, 'gefahren: nur Kurzwerte (Strecke, Höhe, Landung gerundet, Abstand zum Plan), keine Spur, keine fremden Felder');
+  { const pts = Array.from({ length: 2000 }, (_, i) => ({ lat: 46.99612 + i * 1e-4, lon: 7.66 + i * 2e-4, t: now + i * 3000, alt: 600 + (i % 50) })), e = C.encTrk(pts), d = C.decTrk(e);
+    ok(d.length === 800 && Math.abs(d[0].lat - 46.99612) < 1e-6 && d[799].t === Math.round(pts[1999].t / 1000) * 1000 && e.length < 24000 && C.decTrk('1,2;x').length === 0, 'Spur kompakt: höchstens 800 Punkte, verlustarm (1e-5°, s, m), ' + e.length + ' Zeichen; kaputte Eingabe → leer');
+    const f2 = await P({ action: 'flown', id: a.id, trk: e, fl: { t0: now, t1: now + 36e5, dist: 5 } }), g = await (await fetch(H + '/api/trips?trk=' + a.id, { headers: { cookie: ck } })).json();
+    ok(f2.ok && f2.flown.trk === true && g.trk === e && (await P({ action: 'flown', id: a.id, trk: 'x;y', fl: { t0: now, t1: now + 36e5 } })).error, 'gefahren mit Spur: im Konto abgelegt (eigener Eintrag), abrufbar; ungültige Spur abgelehnt') }
   ok((await P({ action: 'flown', id: a.id, fl: { t0: now - 9 * 864e5 } })).error && (await P({ action: 'flown', id: a.id, fl: {} })).error, 'gefahren: unsinnige Zeiten abgelehnt');
   srv.kill() }
 console.log(bad ? bad + ' von ' + n + ' Cockpit-Ablauf-Tests fehlgeschlagen' : 'alle ' + n + ' Cockpit-Ablauf-Tests bestanden'); process.exit(bad ? 1 : 0);

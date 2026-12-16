@@ -2,7 +2,8 @@ import { J, DB, session, body, rnd, sendMail, logEv, tooMany } from '../../lib/a
 /* Nachgerechnete Fahrten (echte Spur gegen damalige Prognose) je Nutzer: nach:<email>:<id>.
    Gespeichert werden nur die Vergleichswerte je Abschnitt (Höhe, Zeit, echte und vorhergesagte Geschwindigkeit und Richtung) und die Zusammenfassung – nicht die Spur selbst.
    Aus allen gespeicherten Nachrechnungen lernt einmal pro Woche das Strasi-Modell (GitHub-Aktion «Lernen»). Der Nutzer bekommt sein Ergebnis per E-Mail.
-   POST { name, model, gas, tot, bands, tracks:[{id,t0,t1,dist,seg:[[z,t,as,ms,ah,mh],…]}] } · GET → eigene Nachrechnungen (ohne Abschnitte) */
+   POST { name, model, gas, tot, bands, tracks:[{id,t0,t1,dist,seg:[[z,t,as,ms,ah,mh],…]}] } · GET → eigene Nachrechnungen (ohne Abschnitte)
+   Löschen: POST ?id=<id> mit Kopf «x-bm-action: del» (ohne Körper, damit der Grössen- und Ratenschutz der Sendungen nicht greift) */
 const f1 = v => isFinite(+v) ? Math.round(+v * 10) / 10 : null;
 const MN = { icon_d2: 'ICON-D2', icon_eu: 'ICON-EU', ecmwf_ifs025: 'ECMWF', gfs_seamless: 'GFS', mb: 'meteoblue', strasi: 'Strasi' }, CMP = Object.keys(MN).concat(['icon_seamless']);
 /* Modellvergleich je Modell { n, k, dd, ve, mae, src: 'archiv'|'om' } – nur bekannte Modelle, nur Zahlen */
@@ -17,6 +18,9 @@ export async function onRequestGet({ request, env }) {
 }
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+  /* einzeln löschen (Meine Fahrten): nur der eigene Eintrag (Schlüssel mit der eigenen Adresse) */
+  if ((request.headers.get('x-bm-action') || '') === 'del') { const id = String(new URL(request.url).searchParams.get('id') || '').replace(/[^\w]/g, '').slice(0, 20); if (!id || !(await DB(env).get('nach:' + s.email + ':' + id))) return J({ error: true, reason: 'Nicht gefunden' }, 404);
+    await DB(env).delete('nach:' + s.email + ':' + id); return J({ ok: true, deleted: true }) }
   /* Missbrauchsschutz: höchstens 512 KB je Sendung, 10 Sendungen in 15 min, 30 je Tag; gleiche Spur ersetzt den alten Eintrag (siehe unten) */
   if (+(request.headers.get('content-length') || 0) > 512 * 1024) return J({ error: true, code: 'big', reason: 'Zu viele Daten auf einmal – bitte weniger Spuren je Nachrechnung.' }, 413);
   if (await tooMany(env, 'nach:' + s.email, 10)) return J({ error: true, code: 'limit', reason: 'Zu viele Nachrechnungen in kurzer Zeit – bitte 15 Minuten warten.' }, 429);

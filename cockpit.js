@@ -135,7 +135,10 @@ function landed(fx,c){c=c||AIR0.hot;const L=c.land,g=goodFx(fx,c);if(g.length<3)
 /* Hintergrund: wie lange fehlte das GPS? → Hinweis beim Zurückkommen (ab 15 s) */
 function gapTxt(hidAt,now,lastFixT){if(!hidAt)return'';const g=now-hidAt;if(g<15000)return'';const m=Math.round(g/60000),gs=m<1?Math.round(g/1000)+' s':m+' min';
   return'Die App war '+gs+' im Hintergrund – in dieser Zeit hat das Handy keine Position aufgezeichnet'+(lastFixT&&now-lastFixT>30000?' (letzter GPS-Punkt vor '+(Math.round((now-lastFixT)/60000)||1)+' min)':'')+'. Die Spur hat dort eine Lücke. Cockpit offen und Bildschirm an lassen.'}
-root.BWC={lay:()=>layCk(),livePt,liveKeep,liveAck,liveCap,vsFactor,sampleQ,wMedian,angN,hdg,enu,median,windSamples,bandAdd,devLevel,compare,corrFrom,corrText,crossTrack,vario,motion,recKeep,trackStats,thin,ahead,AIR0,airCfg,groundOf,liftoff,landed,gapTxt};
+/* Spur kompakt für das Konto (functions/api/trips.js «flown»): erster Punkt absolut, dann Differenzen «lat,lon,t,alt;…» in 1e-5°, s, m; höchstens 800 Punkte */
+function encTrk(pts){const P=thin((pts||[]).filter(p=>p&&isFinite(p.lat)&&isFinite(p.lon)&&isFinite(p.t)),800);let a=[0,0,0,0];return P.map(p=>{const v=[Math.round(p.lat*1e5),Math.round(p.lon*1e5),Math.round(p.t/1000),Math.round(p.alt!=null&&isFinite(p.alt)?p.alt:0)],d=v.map((x,i)=>x-a[i]);a=v;return d.join(',')}).join(';')}
+function decTrk(s){const out=[];if(!s||typeof s!=='string')return out;let a=[0,0,0,0];for(const q of s.split(';')){const d=q.split(',').map(Number);if(d.length!==4||d.some(x=>!isFinite(x)))return[];a=a.map((x,i)=>x+d[i]);out.push({lat:a[0]/1e5,lon:a[1]/1e5,t:a[2]*1000,alt:a[3]})}return out}
+root.BWC={lay:()=>layCk(),livePt,liveKeep,liveAck,liveCap,vsFactor,sampleQ,wMedian,angN,hdg,enu,median,windSamples,bandAdd,devLevel,compare,corrFrom,corrText,crossTrack,vario,motion,recKeep,trackStats,thin,ahead,encTrk,decTrk,AIR0,airCfg,groundOf,liftoff,landed,gapTxt};
 
 /* ---------- Oberfläche ---------- */
 if(typeof document==='undefined'||typeof document.createElement!=='function'||typeof document.addEventListener!=='function')return;
@@ -342,7 +345,7 @@ function finish(){const r=S.rec;if(!r)return null;r.on=false;r.t1=r.pts.length?r
     plan:pl?thin(pl,200).map(p=>({lat:+(+p.lat).toFixed(5),lon:+(+p.lon).toFixed(5),t:p.t,alt:p.alt!=null?Math.round(p.alt):null})):null,dev:pe?+(distM(pe,le)/1000).toFixed(1):null};
   let L=ls.get(LTR,[]);if(!Array.isArray(L))L=[];L=[tr].concat(L.filter(x=>x&&x.id!==tr.id)).slice(0,20);while(L.length&&!ls.set(LTR,L))L.pop();S.last=tr;S.done=tr;save();updBadge();
   if(tr.trip)flown(tr);try{root.BWMF&&root.BWMF.reload&&root.BWMF.reload()}catch(e){}return tr}
-async function flown(tr){try{const r=await fetch('/api/trips',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'flown',id:tr.trip,fl:{t0:tr.t0,t1:tr.t1,dist:tr.dist,maxAlt:tr.maxAlt,n:tr.pts.length,dev:tr.dev,end:{lat:tr.pts[tr.pts.length-1].lat,lon:tr.pts[tr.pts.length-1].lon}}})});const j=await r.json();tr.sent=!!j.ok}catch(e){tr.sent=false}
+async function flown(tr){try{const r=await fetch('/api/trips',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'flown',id:tr.trip,trk:encTrk(tr.pts),fl:{t0:tr.t0,t1:tr.t1,dist:tr.dist,maxAlt:tr.maxAlt,n:tr.pts.length,dev:tr.dev,end:{lat:tr.pts[tr.pts.length-1].lat,lon:tr.pts[tr.pts.length-1].lon}}})});const j=await r.json();tr.sent=!!j.ok}catch(e){tr.sent=false}
   try{root.BWMF&&root.BWMF.reload&&root.BWMF.reload()}catch(e){}}
 const doneTxt=tr=>'Fahrt gespeichert: '+nf(tr.dist,1)+' km, '+hmm(tr.t1-tr.t0)+' h'+(tr.dev!=null?', Landung '+nf(tr.dev,1)+' km vom Plan':'')+'. Sie steht in «Meine Fahrten» unter «Gefahren».';
 /* Fahrt beenden (Landung bestätigt oder von Hand): Aufzeichnung abschliessen und – falls live – auch die Live-Fahrt */
@@ -516,5 +519,5 @@ document.addEventListener('click',e=>{const t=e.target;const b=t&&t.closest&&t.c
 {const r=S.rec;if(r&&r.on){const l=r.pts[r.pts.length-1],tl=l?l.t:r.t0;if(Date.now()-tl<30*60000)setTimeout(()=>open(''),1500);else finish()}else if(S.arm)setTimeout(()=>open(''),1500)}
 /* Stand für «Meine Fahrten»: läuft eine Fahrt (Cockpit offen, bereit oder Aufzeichnung)? */
 function state(){return{open:S.open,arm:S.arm,rec:!!(S.rec&&S.rec.on),t0:S.rec&&S.rec.on?S.rec.t0:null,trip:S.trip?S.trip.id:null,title:S.trip?S.trip.title:S.rec&&S.rec.title||'',live:!!LV.on}}
-root.BWC.open=open;root.BWC.close=close;root.BWC.start=start;root.BWC.state=state;root.BWC.finish=finish;root.BWC.endFlight=endFlight;root.BWC.replan=replan;root.BWC.crewLink=crewLink;root.BWC.tracks=()=>{const L=ls.get(LTR,[]);return Array.isArray(L)?L:[]};root.BWC.S=S;
+root.BWC.flown=flown;root.BWC.open=open;root.BWC.close=close;root.BWC.start=start;root.BWC.state=state;root.BWC.finish=finish;root.BWC.endFlight=endFlight;root.BWC.replan=replan;root.BWC.crewLink=crewLink;root.BWC.tracks=()=>{const L=ls.get(LTR,[]);return Array.isArray(L)?L:[]};root.BWC.delTrack=id=>{const L=root.BWC.tracks().filter(x=>x&&x.id!==id&&x.trip!==id);ls.set(LTR,L);if(S.last&&(S.last.id===id||S.last.trip===id))S.last=null;if(S.done&&(S.done.id===id||S.done.trip===id))S.done=null;return L.length};root.BWC.S=S;
 })();
