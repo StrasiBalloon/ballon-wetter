@@ -1,9 +1,9 @@
 /* Ergebnis-Ranglisten mit frei anpassbaren Spalten (Wunsch David 15.12.2026, 14:52; spalten.js, far.js rankCols).
    Standard # · Strecke · Dauer · Go/No-Go · Start · Landegebiet · Luftraum · Gas/Ballast (· km/kg); Zahnrad «Spalten»: ein/aus (# und Go/No-Go fest),
-   Reihenfolge per Ziehen (Maus) und ↑/↓, Breite per Ziehen am Spaltenrand (Maus und Finger), gemerkt in SET.cols je Reiter (bleibt nach Neuladen),
+   Reihenfolge per Ziehen (Maus) und ↑/↓, Breite per Ziehen am Spaltenrand (Maus und Finger), gemerkt einmal für alle Reiter in SET.cols.all (bleibt nach Neuladen, gilt in Alpen, Weit, Eco und Gas),
    «Standard wiederherstellen»; keine Überläufe bei 390/1180/1920, hell und dunkel; ab 1180 px ohne waagrechtes Scrollen.
    Wetter erfunden (test/mock.js), Kartenkacheln gesperrt. Aufruf: NODE_PATH=$(npm root -g) node test/t_spalten.mjs [--shots] [--tabs=eco,gas]
-   Bilder (--shots): /tmp/spalten-<reiter>-<breite>-<hell|dunkel>.png */
+   Bilder (--shots): /tmp/spalten2-<reiter>-<breite>-<hell|dunkel>.png */
 import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
 const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
 globalThis.window = globalThis; require(R + 'core.js'); const mock = require(R + 'test/mock.js'), M = mock.make((la, lo, z) => ({ sp: z < 1200 ? 9 : z < 3000 ? 28 : 45, dir: z < 1500 ? 300 : 340 }), { elev: () => 500 });
@@ -65,11 +65,21 @@ for (const t of TABS) { if (!READY[t]) continue; await tab(t); await ev(t => BWF
   ok(JSON.stringify(h) === JSON.stringify(exp), t + ': Standardreihenfolge ' + h.join(' · '));
   const c = await cells(t, 'dist'), d = await cells(t, 'dur');
   ok(c.length > 0 && c.every(i => i === 1) && d.every(i => i === 2), t + ': Strecke und Dauer in jeder Zeile an zweiter und dritter Stelle (' + c.length + ' Zeilen)');
-  const ws = await ev(t => { const tb = document.querySelector('#t-' + t + ' table.top10'), r = tb.querySelector('tr.clk'); return [...r.children].map(x => (x.dataset.col || 'rk') + ':' + getComputedStyle(x).whiteSpace) }, t);
-  ok(ws.every(x => /^(go|land):normal$/.test(x) || /:nowrap$/.test(x)) && ws.filter(x => /normal$/.test(x)).length === 2, t + ': nur Kurzgrund und Landegebiet brechen um (' + ws.join(' ') + ')');
+  const ws = await ev(t => { const tb = document.querySelector('#t-' + t + ' table.top10'), r = tb.querySelector('tr.clk'); return [...r.children].filter(x => !x.hidden).map(x => (x.dataset.col || 'rk') + ':' + getComputedStyle(x).whiteSpace) }, t);
+  ok(ws.every(x => /^land:normal$/.test(x) || /:nowrap$/.test(x)) && ws.filter(x => /normal$/.test(x)).length === 1, t + ': nur das Landegebiet bricht um (' + ws.join(' ') + ')');
+  /* Inhalt (Wunsch David 16.12.2026, 07:12): Go/No-Go und Gas nur Ampel, Start nur Datum und Zeit, Landegebiet ein Ort */
+  const C = await ev(t => [...document.querySelectorAll('#t-' + t + ' table.top10 tr.clk:not([hidden])')].map(r => { const g = k => r.querySelector('td[data-col="' + k + '"]'), go = g('go'), gs = g('gas'), st = g('start'), ld = g('land'), lb = x => x && x.querySelector('[aria-label]');
+    return { goTxt: go.textContent.trim(), goLamp: !!go.querySelector('.lamp'), goAria: lb(go) ? lb(go).getAttribute('aria-label') : '', goTitle: lb(go) ? lb(go).title : '', gasTxt: gs.textContent.trim(), gasLamp: !!gs.querySelector('.lamp'), gasAria: lb(gs) ? lb(gs).getAttribute('aria-label') : '',
+      start: st.textContent.trim(), land: ld.textContent.trim(), landTip: (ld.querySelector('[title]') || {}).title || '' } }), t);
+  ok(C.length && C.every(c => c.goTxt === '' && c.goLamp && /^(Go|mit Vorbehalt|No-Go): \S/.test(c.goAria) && c.goTitle === c.goAria), t + ': Go/No-Go nur Ampel, Grund im Hinweis und aria-label («' + (C[0] || {}).goAria + '»)');
+  ok(C.every(c => /^\S+\. \d\d\.\d\d\. \d\d:\d\d( Z)?$/.test(c.start)), t + ': Start nur Datum und Zeit («' + (C[0] || {}).start + '»)');
+  ok(C.every(c => !/°[NE]/.test(c.land) && /\D/.test(c.land) && /°N .*°E/.test(c.landTip)), t + ': Landegebiet als Ort, Koordinaten nur im Hinweis («' + C.map(c => c.land).slice(0, 3).join('», «') + '»)');
+  ok(C.every(c => c.gasTxt === '' && c.gasLamp && /: (ja|knapp|nein) \(/.test(c.gasAria) && /\d/.test(c.gasAria)), t + ': ' + (t === 'gas' ? 'Ballast' : 'Gas') + ' reicht nur Ampel, Menge im Hinweis («' + (C[0] || {}).gasAria + '»)');
+  const hid = await ev(t => [...document.querySelectorAll('#t-' + t + ' table.top10 tr:first-child th[hidden]')].map(x => x.dataset.col), t);
+  ok(hid.length >= 6 && ['site', 'landt', 'maxalt', 'spd', 'dir', 'o2', 'fog'].every(k => hid.includes(k)), t + ': Zusatzspalten standardmässig ausgeblendet (' + hid.join(', ') + ')');
 }
 /* Bedienung am Beispiel Eco (und Gas für Reiter-Trennung) */
-const T0 = TABS.includes('eco') && READY.eco ? 'eco' : TABS.find(t => READY[t]);
+const T0 = TABS.includes('alpen') && READY.alpen ? 'alpen' : TABS.includes('eco') && READY.eco ? 'eco' : TABS.find(t => READY[t]);
 await tab(T0); await ev(t => BWFL.go(t, 'res'), T0); await wait(800);
 await ev(t => document.querySelector('#t-' + t + ' [data-colgear]').click(), T0); await wait(300);
 const pan = await ev(t => { const p = document.querySelector('#t-' + t + ' .colpan'); if (!p) return null; return { li: [...p.querySelectorAll('li')].map(l => l.dataset.colk), dis: [...p.querySelectorAll('input[data-colvis]')].filter(i => i.disabled).map(i => i.dataset.colvis), up: p.querySelectorAll('[data-colmv][data-d="-1"]').length, grip: p.querySelectorAll('[data-colgrip]').length, reset: !!p.querySelector('[data-colreset]') } }, T0);
@@ -77,7 +87,7 @@ ok(pan && pan.li[0] === 'dist' && pan.up === pan.li.length && pan.grip === pan.l
 ok(pan && JSON.stringify(pan.dis) === '["go"]' && !pan.li.includes('rk'), T0 + ': «Go/No-Go» nicht ausblendbar, «#» steht fest vorne');
 /* Go/No-Go erzwungen abwählen: bleibt sichtbar */
 await ev(t => { const i = document.querySelector('#t-' + t + ' input[data-colvis="go"]'); i.disabled = false; i.checked = false; i.dispatchEvent(new Event('change', { bubbles: true })) }, T0); await wait(200);
-ok((await hdr(T0)).includes('Go/No-Go') && await ev(t => !((BW.SET.cols || {})[t] || {}).h || !BW.SET.cols[t].h.go, T0), T0 + ': Go/No-Go bleibt sichtbar, auch wenn das Häkchen erzwungen entfernt wird');
+ok((await hdr(T0)).includes('Go/No-Go') && await ev(t => !((BW.SET.cols || {}).all || {}).h || !BW.SET.cols.all.h.go, T0), T0 + ': Go/No-Go bleibt sichtbar, auch wenn das Häkchen erzwungen entfernt wird');
 /* Ausblenden: Luftraum */
 await ev(t => { const i = document.querySelector('#t-' + t + ' input[data-colvis="air"]'); i.click() }, T0); await wait(200);
 ok(!(await hdr(T0)).includes('Luftraum'), T0 + ': «Luftraum» ausgeblendet');
@@ -102,10 +112,15 @@ const wd0 = await wOf('dur');
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); for (let k = 1; k <= 6; k++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + k * 40 / 6, y }] }); await wait(30) }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(250) }
 const wd1 = await wOf('dur'); ok(Math.abs(wd1 - wd0 - 40) <= 4, T0 + ': Breite «Dauer» mit dem Finger gezogen: ' + wd0 + ' → ' + wd1 + ' px');
-const S1 = await ev(t => JSON.stringify(BW.SET.cols[t]), T0); console.log('   SET.cols.' + T0 + ' =', S1);
+const S1 = await ev(t => JSON.stringify(BW.SET.cols.all), T0); console.log('   SET.cols.' + T0 + ' =', S1);
 /* anderer Reiter unberührt */
 const other = TABS.find(t => t !== T0 && READY[t]);
-if (other) ok(await ev(t => !(BW.SET.cols || {})[t], other), other + ': eigene Einstellung, von ' + T0 + ' unberührt');
+const vk = t => ev(t => [...document.querySelectorAll('#t-' + t + ' table.top10 tr:first-child th')].filter(x => !x.hidden).map(x => x.dataset.col || 'rk'), t);
+const same = async (o, tag) => { await tab(o); await ev(t => BWFL.go(t, 'res'), o); await wait(600); const a = await vk(T0x), b = await vk(o), ws = await ev(t => { const x = document.querySelector('#t-' + t + ' table.top10 th[data-col="dist"] .cc'); return x ? Math.round(x.getBoundingClientRect().width) : -1 }, o);
+  ok(JSON.stringify(a.filter(k => b.includes(k) || !['kmkg'].includes(k)).filter(k => k !== 'kmkg')) === JSON.stringify(b.filter(k => k !== 'kmkg')) && Math.abs(ws - W1x) <= 2, o + ': gleiche Spalten wie ' + T0x + ' (gemeinsame Einstellung' + tag + '): ' + b.join(',') + ' · Strecke ' + ws + ' px') };
+const T0x = T0, W1x = w1;
+for (const o of TABS.filter(t => t !== T0 && READY[t])) await same(o, '');
+await tab(T0); await ev(t => BWFL.go(t, 'res'), T0); await wait(400);
 /* Neuladen: Einstellungen bleiben (SET, gespeichert mit dem Konto) */
 await p.reload(); await wait(2500); await tab(T0); await ev(t => BWFL.go(t, 'res'), T0); await wait(600);
 const ensure = async t => { await tab(t); await ev(t => BWFL.go(t, 'res'), t); await wait(600); if (await ev(t => !!document.querySelector('#t-' + t + ' table.top10'), t)) return;
@@ -114,13 +129,38 @@ for (const t of TABS) if (READY[t] && t !== T0) await ensure(t);
 await ensure(T0);
 const h2 = await hdr(T0), w2 = await wOf('dist'), wd2 = await wOf('dur');
 ok(JSON.stringify(h2) === JSON.stringify(h1) && Math.abs(w2 - w1) <= 1 && Math.abs(wd2 - wd1) <= 1, T0 + ': nach dem Neuladen gleiche Spalten, Reihenfolge und Breiten (' + h2.join(' · ') + '; ' + w2 + '/' + wd2 + ' px)');
-ok(await ev(t => JSON.stringify(BW.SET.cols[t]), T0) === S1, T0 + ': in den Einstellungen gespeichert (SET.cols)');
+ok(await ev(t => JSON.stringify(BW.SET.cols.all).replace(/,"t":\d+/, ''), T0) === S1.replace(/,"t":\d+/, ''), T0 + ': in den Einstellungen gespeichert (SET.cols.all)');
+for (const o of TABS.filter(t => t !== T0 && READY[t])) await same(o, ', nach Neuladen');
+await tab(T0); await ev(t => BWFL.go(t, 'res'), T0); await wait(400);
 /* Standard wiederherstellen */
 await ev(t => document.querySelector('#t-' + t + ' [data-colgear]').click(), T0); await wait(200);
 await ev(t => document.querySelector('#t-' + t + ' [data-colreset]').click(), T0); await wait(250);
 const h3 = await hdr(T0), w3 = await wOf('dist');
-ok(JSON.stringify(h3) === JSON.stringify(STD.concat([T0 === 'gas' ? 'Ballast reicht' : 'Gas reicht'], T0 === 'eco' ? ['km/kg'] : [])) && Math.abs(w3 - w0) <= 2 && await ev(t => !(BW.SET.cols || {})[t], T0), T0 + ': «Standard wiederherstellen» – Reihenfolge, Sichtbarkeit und Breite wie zu Beginn (' + h3.join(' · ') + ')');
+ok(JSON.stringify(h3) === JSON.stringify(STD.concat([T0 === 'gas' ? 'Ballast reicht' : 'Gas reicht'], T0 === 'eco' ? ['km/kg'] : [])) && Math.abs(w3 - w0) <= 2 && await ev(t => !(BW.SET.cols || {}).all, T0), T0 + ': «Standard wiederherstellen» – Reihenfolge, Sichtbarkeit und Breite wie zu Beginn (' + h3.join(' · ') + ')');
 await ev(t => { const b = document.querySelector('#t-' + t + ' .colgear[aria-expanded="true"]'); if (b) b.click() }, T0); await wait(200);
+/* «Fertig», Klick daneben und Esc schliessen das Bedienfeld (Fehler David 16.12.2026, 07:12) */
+const panOpen = t => ev(t => [document.querySelectorAll('#t-' + t + ' .colpan').length, document.querySelector('#t-' + t + ' .colgear').getAttribute('aria-expanded')].join('|'), t);
+await p.locator('#t-' + T0 + ' .colgear').click(); await wait(250); ok(await panOpen(T0) === '1|true', T0 + ': Zahnrad öffnet das Bedienfeld');
+await p.locator('#t-' + T0 + ' .colpan input[data-colvis="site"]').click(); await wait(250);
+ok((await hdr(T0)).includes('Startplatz') && await ev(t => BW.SET.cols.all.h.site === 0, T0), T0 + ': Zusatzspalte «Startplatz» eingeblendet (gespeichert als h.site = 0)');
+await p.locator('#t-' + T0 + ' .colpan [data-coldone]').click(); await wait(250); ok(await panOpen(T0) === '0|false', T0 + ': «Fertig» schliesst das Bedienfeld');
+await p.locator('#t-' + T0 + ' .colgear').click(); await wait(250); await p.locator('#t-' + T0 + ' .colpan input[data-colvis="site"]').click(); await wait(250);
+ok(!(await hdr(T0)).includes('Startplatz') && await ev(t => !(BW.SET.cols || {}).all, T0), T0 + ': wieder ausgeblendet – Einstellung leer wie Standard');
+await p.locator('#t-' + T0 + ' .colpan [data-colmv="dur"][data-d="1"]').click(); await wait(200); ok(await panOpen(T0) === '1|true', T0 + ': ↓ im Bedienfeld lässt es offen');
+await p.locator('#t-' + T0 + ' .colpan [data-colreset]').click(); await wait(200);
+await p.locator('#t-' + T0 + ' .fl-list .t10h').first().click(); await wait(250); ok(await panOpen(T0) === '0|false', T0 + ': Klick daneben schliesst das Bedienfeld');
+await p.locator('#t-' + T0 + ' .colgear').click(); await wait(250); await p.keyboard.press('Escape'); await wait(250); ok(await panOpen(T0) === '0|false', T0 + ': Esc schliesst das Bedienfeld');
+/* Antippen der Ampel: kleines Fenster mit dem Grund; nochmals antippen schliesst */
+{ const lp = p.locator('#t-' + T0 + ' table.top10 tr.clk:not([hidden]) td[data-col="go"] [data-cpop]').first(), al = await lp.getAttribute('aria-label'); await lp.click(); await wait(200);
+  const pw = await ev(() => { const d = document.querySelector('.cpopw'); return d ? d.textContent : null }); ok(pw === al, T0 + ': Antippen der Ampel zeigt den Grund («' + pw + '»)');
+  await lp.click(); await wait(150); ok(await ev(() => !document.querySelector('.cpopw')), T0 + ': nochmals antippen schliesst') }
+/* Alte Einstellung ohne Zusatzspalten: bleibt gültig, neue Spalten ausgeblendet hinten angehängt */
+await ev(t => { BW.SET.cols = { alpen: { o: ['air', 'dist'], h: {}, w: {}, t: 1 }, [t]: { o: ['dist', 'start', 'dur', 'go', 'land', 'air', 'gas'], h: { air: 1 }, w: {}, t: 2 } }; BW.saveSet() }, T0);
+await p.reload(); await wait(2500); await ensure(T0);
+{ const h4 = await hdr(T0), all = await ev(t => [...document.querySelectorAll('#t-' + t + ' table.top10 tr:first-child th')].map(x => x.dataset.col || 'rk'), T0);
+  ok(JSON.stringify(h4.slice(0, 4)) === JSON.stringify(['#', 'Strecke', 'Start', 'Dauer']) && !h4.includes('Luftraum') && !h4.includes('Startplatz') && all.indexOf('site') > all.indexOf('gas'), T0 + ': alte Einstellung respektiert, neue Spalten aus und hinten (' + all.join(',') + ')') }
+ok(await ev(() => JSON.stringify(Object.keys(BW.SET.cols))) === '["all"]', T0 + ': alte Einstellungen je Reiter einmalig zusammengeführt (die zuletzt geänderte gewinnt)');
+await ev(t => { BW.SET.cols = {}; BW.saveSet(); for (const k in BWCOL.DEF) BWCOL.applyDom(k) }, T0); for (const t of TABS) if (READY[t]) await ensure(t);
 /* Überläufe und Ansichten: 390 / 1180 / 1920, hell und dunkel */
 for (const w of [1920, 1440, 1180, 390]) for (const dark of [false, true]) { await p.setViewportSize({ width: w, height: { 390: 844, 1180: 820, 1440: 900, 1920: 1000 }[w] }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); await wait(300);
   for (const t of TABS) { if (!READY[t]) continue; await tab(t); await ev(t => BWFL.go(t, 'res'), t); await wait(700);
@@ -132,8 +172,10 @@ for (const w of [1920, 1440, 1180, 390]) for (const dark of [false, true]) { awa
     if (w >= 1180) ok(r.sw <= r.cw + 2 && r.doc && !r.out.length && r.gear, sc + ': Tabelle passt in ihre Spalte, kein waagrechtes Scrollen (' + r.sw + '/' + r.cw + ' px)' + (r.out.length ? ' – ragt: ' + r.out.join(',') : ''));
     else ok(r.card && r.goTop && r.doc && !r.out.length && r.gear, sc + ': Kartenansicht, Go/No-Go oben, nichts ragt über');
     ok(r.fg !== r.bg, sc + ': Text sichtbar (Farbe ' + r.fg + ' auf ' + r.bg + ')');
-    if (SHOTS && ['eco', 'gas'].includes(t) && [1920, 390].includes(w)) { if (w === 1920 && !dark) { await ev(t => document.querySelector('#t-' + t + ' [data-colgear]').click(), t); await wait(200) }
-      await ev(t => { const e = document.querySelector('#t-' + t + ' .fl-list'); window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 70) }, t); await wait(300); await p.screenshot({ path: '/tmp/spalten-' + t + '-' + w + '-' + (dark ? 'dunkel' : 'hell') + '.png' });
+    if (SHOTS && ((t === 'weit' && w === 1920 && !dark) || (t === 'gas' && w === 1180 && dark) || (t === 'weit' && w === 390 && !dark) || (['eco', 'gas'].includes(t) && [1920, 390].includes(w)))) { if (w === 1920 && !dark) { await ev(t => document.querySelector('#t-' + t + ' [data-colgear]').click(), t); await wait(200) }
+      await ev(t => { const e = document.querySelector('#t-' + t + ' .fl-list'); window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 70) }, t); await wait(300); await p.screenshot({ path: '/tmp/spalten2-' + t + '-' + w + '-' + (dark ? 'dunkel' : 'hell') + '.png' });
+      if (t === 'weit' && w === 1920 && !dark) { await ev(() => { const st = document.createElement('style'); st.id = 'shotcss'; st.textContent = '*{position:static!important}.flnav,#tabs,header{display:none!important}'; document.head.appendChild(st) }); await wait(200);
+        await p.locator('#t-weit .fl-list .top10c').screenshot({ path: '/tmp/spalten2-hilfe.png' }); await ev(() => document.getElementById('shotcss').remove()); await wait(200) }
       await ev(t => { const b = document.querySelector('#t-' + t + ' .colgear[aria-expanded="true"]'); if (b) b.click() }, t); await wait(150) } } }
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();

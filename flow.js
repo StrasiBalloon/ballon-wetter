@@ -265,8 +265,12 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.targe
 const KMH=/\s*\d+(?:[.,]\d+)?(?:\s*[|/]\s*\d+(?:[.,]\d+)?)?\s*km\/h/g;
 function reason(r,lv){let s=!r.ok?(r.why||(r.notes||[])[0]||'keine zulässige Landung'):((r.notes||[]).find(x=>x&&!/^Fahrt gekürzt/.test(x))||(r.notes||[])[0]||(lv?'Vorbehalt':'keine Beanstandung'));
   s=String(s).replace(KMH,'').replace(/\(\s*\)/g,'').replace(/\s{2,}/g,' ').trim();return s.length>64?s.slice(0,62)+'…':s}
+/* Rangliste: nur der Ampelpunkt (Wunsch David 16.12.2026, 07:12) – Kurzgrund beim Darüberfahren (title) und beim Antippen (kleines Fenster, cpop),
+   vollständig im Fahrtdetail; aria-label = Ampel und Grund */
+const LVW=['Go','mit Vorbehalt','No-Go'];
+function cpop(lv,lab,tip){const tt=lab+(tip?(/:/.test(lab)?' ('+tip+')':': '+tip):'');return'<span class="cpop" tabindex="0" role="img" data-cpop="1" title="'+esc(tt)+'" aria-label="'+esc(tt)+'">'+lampH(lv)+'</span>'}
 function ampel(r,lv){lv=lv==null?(r.lv!=null?r.lv:r.spWarn?1:0):lv;const n=(r.notes||[]).length;
-  return lampH(lv)+' <span class="flwhy">'+esc(reason(r,lv))+(n>1?' <span class="note">+'+(n-1)+'</span>':'')+'</span>'}
+  return cpop(lv,T0(LVW[lv]||LVW[2]),reason(r,lv)+(n>1?' (+'+(n-1)+')':''))}
 /* k: knapp für die Rangliste (Spalten aufs Minimum, Wunsch David 15.12.2026, 14:52) – ganzer Text als Hinweis beim Darüberfahren */
 function air(r,k){const w=r.warns||[];if(!w.length)return'<span class="note">frei</span>';const a=k?String(w[0]).split(/\s+/).slice(0,2).join(' '):String(w[0]),n=k?11:40;
   return'<span class="chip l1"'+(k?' title="'+esc(w.map(String).join(' · '))+'"':'')+'>'+w.length+'×</span> <span class="note">'+esc(a.length>n?a.slice(0,n-1)+'…':a)+(w.length>1&&!k?' …':'')+'</span>'}
@@ -275,8 +279,18 @@ const Z=q=>q.alt!=null?q.alt:(q.ft||0)*0.3048;
 function gasNeed(r,lk){try{const X=BW().liftFor&&BW().liftFor(lk),R=X&&X.R,E=window.BWE;if(!R||!E||!E.rateLh||!(R.fuelL>0))return null;const P=r.path||[];let tot=0;
   for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],dt=(b.t-a.t)/36e5;if(!(dt>0))continue;const z=(Z(a)+Z(b))/2,q=E.rateLh(15-6.5*z/1000,z,R.total,R.b.vol);if(q&&q.lh>0)tot+=q.lh*dt}
   const S=BW().SET||{},res=R.fuelL*((S.hot&&S.hot.res)||20)/100;return{tot,left:R.fuelL-tot,ok:R.fuelL-tot>=res,res}}catch(e){return null}}
+/* Gas reicht: k (Rangliste) = nur Ampel – grün reicht mit Reserve (SET.hot.res), gelb Reserve unterschritten, rot reicht nicht; Menge im Hinweis */
 function gasCell(r,lk,k){const g=gasNeed(r,lk);if(!g)return'<span class="note">–</span>';
-  if(k)return g.ok?'ja <span class="note">≈ '+Math.round(g.left)+' l</span>':g.left>=0?'<b title="Reserve unterschritten">knapp</b>':'<b>nein</b> <span class="note">−'+Math.round(-g.left)+' l</span>';return g.ok?'ja <span class="note">≈ '+Math.round(g.left)+' l übrig</span>':g.left>=0?'<b>knapp</b> <span class="note">Reserve unterschritten</span>':'<b>nein</b> <span class="note">≈ '+Math.round(-g.left)+' l fehlen</span>'}
+  if(k)return cpop(g.ok?0:g.left>=0?1:2,T0('Gas reicht')+': '+T0(g.ok?'ja':g.left>=0?'knapp':'nein'),g.left>=0?'≈ '+Math.round(g.left)+' l '+T0('übrig')+', '+T0('Reserve')+' '+Math.round(g.res)+' l':'≈ '+Math.round(-g.left)+' l '+T0('fehlen'));
+  return g.ok?'ja <span class="note">≈ '+Math.round(g.left)+' l übrig</span>':g.left>=0?'<b>knapp</b> <span class="note">Reserve unterschritten</span>':'<b>nein</b> <span class="note">≈ '+Math.round(-g.left)+' l fehlen</span>'}
+/* Antippen eines Ampelpunkts in der Rangliste: Grund in einem kleinen Fenster (Handy hat kein «Darüberfahren»); wählt die Zeile nicht aus (Rest der Zeile antippen);
+   schliesst bei Klick daneben, nochmals Antippen, Esc, Fenstergrösse */
+let POP=null;const popX=()=>{if(POP){POP.remove();POP=null}};
+document.addEventListener('click',e=>{const c=e.target&&e.target.closest&&e.target.closest('[data-cpop]');if(!c){popX();return}
+  e.stopPropagation();const same=POP&&POP._src===c;popX();if(same)return;const d=document.createElement('div');d.className='cpopw';d.setAttribute('role','tooltip');d.textContent=c.getAttribute('aria-label')||'';d._src=c;document.body.appendChild(d);POP=d;
+  const b=c.getBoundingClientRect(),w=d.offsetWidth;d.style.left=Math.max(6,Math.min(innerWidth-w-6,b.left+b.width/2-w/2))+'px';d.style.top=(b.bottom+6+scrollY)+'px'},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')popX();else if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.dataset&&e.target.dataset.cpop){e.preventDefault();e.target.click()}});
+window.addEventListener('resize',popX);
 
 /* Startstufe der Region: ohne erledigte Einrichtung beginnt der Ablauf bei Schritt 1 */
 /* mit erledigter Einrichtung: während des ersten Ladens die Eingaben, danach direkt die Trajektorie */
@@ -287,5 +301,5 @@ function startArt(){if(!START)return;const f=FL.region;if(f.user)return;f.stage=
   const cur=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);if(!cur||cur.id!=='t-region')showTab('region');apply('region')}
 setTimeout(()=>{try{startArt()}catch(e){}},0);
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('load',()=>setTimeout(()=>{try{startArt()}catch(e){}},30),{once:true});
-window.BWFL={resume,lastOf,start:()=>START,sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR,chk:chkInfo};
+window.BWFL={resume,lastOf,start:()=>START,sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,cpop,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR,chk:chkInfo};
 })();

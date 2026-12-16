@@ -7,8 +7,8 @@ Alle Wetterdetails stehen im Reiter «Wetter» (früher «Wetterkarte»). Gefüh
 
 1. **Eingaben** – der bestehende Assistent (step.js): Ballon → Startplatz → Eckdaten → Zeitraum. Unverändert, Eingaben bleiben beim Hin- und Herspringen.
 2. **Ergebnis** – nach «Rechnen» automatisch: Ampel (Go/No-Go) der gewählten Fahrt, Rangliste (`top10`, höchstens 2 Fenster je Tag und Startplatz),
-   Karte mit Route und Lufträumen. Antippen wählt aus, Karte und Luftraum folgen. Je Eintrag nur: Ampel mit kurzem Grund, Start, Landegebiet,
-   Luftraum, Gas reicht (Gasballon: Ballast reicht). Darunter die gewählte Fahrt: Sicherheit, Datenlücken, Luftraum, Gelände, Landeraum,
+   Karte mit Route und Lufträumen. Antippen wählt aus, Karte und Luftraum folgen. Je Eintrag nur: Ampel (Grund beim Darüberfahren/Antippen), Start (Datum, Zeit), Landegebiet (Ort),
+   Luftraum, Gas reicht als Ampel (Gasballon: Ballast reicht). Darunter die gewählte Fahrt: Sicherheit, Datenlücken, Luftraum, Gelände, Landeraum,
    Teilen, Fahrt anpassen, GPX, Cockpit.
 3. **Wetter** – «Weiter → Wetter» öffnet den Reiter Wetter mit genau dieser Fahrt.
 
@@ -52,3 +52,12 @@ Schritte: 1 Art · 2 Ballon · 3 Startplatz · 4 Eckdaten · 5 Zeitraum · 6 Tra
 - 8 Luftraum: Ampel, Abdeckung (geprüfte Länder / ohne Daten), DABS-Zeilen aus «Sicherheit», Karte, Tabelle aller Lufträume der Fahrt.
 - 9 Entscheidung: Systemempfehlung = schlechteste der drei Zeilen; Pilotenwahl in `SET.flDec` (nur aktuelle Planung). Go: vorhandene Knöpfe (GPX, PDF, Cockpit, Teilen) + «Fahrt anpassen»; No-Go: «Andere Fahrt wählen».
 - Art filtert: Gas-Ballast und Landereserve im Schritt Eckdaten (step.js `gasb`), Nachtfahrt im Schritt Eckdaten (Weit), Luftraum-Einstellungen Alpen nur im Schritt Eckdaten.
+
+## Ranglisten-Spalten (Auftrag A, 16.12.2026)
+
+- Go/No-Go und Gas/Ballast reicht nur als Ampel (flow.js `cpop`: title, aria-label, Antippen zeigt ein kleines Fenster). Grund vollständig im Fahrtdetail.
+- Start = Datum und Zeit; Landegebiet = Ort aus der eingebauten Ortsliste der Karte (far.js `landName`, MapData-Orte, kein Abruf), Koordinaten im Hinweis.
+- Gas reicht: grün ≥ Reserve (Heissluft SET.hot.res %, Eco SET.eco.reserve %, Gas SET.gas.reserveKg), gelb zwischen 0 und Reserve, rot < 0.
+- Zusatzspalten standardmässig aus: Startplatz, Landung, max. Höhe, Ø Geschw., Richtung, Sauerstoff, Sicht/Nebel Start; Alpen: vor Sonnenuntergang;
+  Nacht: Mond, vor Sonnenuntergang; Eco: Gas verbraucht, Gas übrig, Ø Verbrauch, Ende durch; Gas: Ballast am Ende, Nacht, Meer, Länder.
+- Spalteneinstellung einmal für alle Reiter (SET.cols.all); alte Einstellungen je Reiter werden einmalig übernommen (zuletzt geänderte gewinnt).
