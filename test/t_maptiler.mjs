@@ -32,10 +32,10 @@ const viaMw = (p, o = {}, env = ENV) => mw.onRequest({ request: new Request(H0 +
   ok(/\(\[\?&\]\)key=\[\^&#\]\*&\?\/g/.test(net) && /path==='\/api\/maptiler'/.test(net) && /log\|me\|use\|maptiler/.test(ul), 'net.js kürzt key= aus Adressen und zeigt den Schlüsselabruf nicht an; ulog.js protokolliert ihn nicht');
   ok(!/api\.maptiler\.com\/[^'"]*key=[A-Za-z0-9]{8,}/.test(m) && /\?key=\{k\}/.test(m) && /\/256\/\{z\}\/\{x\}\/\{y\}\./.test(m) && !/@2x\./.test(m), 'map.js: Kachel-Adressen mit Platzhalter {k}, 256 px ohne @2x (eine Kachel = ein Abruf)') }
 
-/* 3 Browser: Testseite mit core.js + net.js + map.js und einer Karte über der Schweiz */
+/* 3 Browser: Testseite mit core.js + net.js + map.js und einer Karte über dem Schwarzwald (ausserhalb der Schweiz: seit der Automatik wäre über der Schweiz die Landeskarte aktiv – dafür t_kartenwahl.mjs) */
 const { chromium } = require('playwright');
 const css = fs.readFileSync(R + 'index.html', 'utf8').split('\n').filter(l => /^\.vm|^\.vmap|^:root|^@media \(prefers-color-scheme: dark\)\{:root/.test(l)).join('\n');
-const PAGE = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{margin:0;font-family:system-ui;background:#fff}' + css + '#m{height:420px}</style></head><body><div id="m"></div><script src="core.js"></script><script src="net.js"></script><script src="map.js"></script><script>window.M=new VMap(document.getElementById("m"));M.fit({minLat:46.8,maxLat:47.1,minLon:7.4,maxLon:8.0})</script></body></html>';
+const PAGE = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{margin:0;font-family:system-ui;background:#fff}' + css + '#m{height:420px}</style></head><body><div id="m"></div><script src="core.js"></script><script src="net.js"></script><script src="map.js"></script><script>window.M=new VMap(document.getElementById("m"));M.fit({minLat:47.8,maxLat:48.1,minLon:8.0,maxLon:8.6})</script></body></html>';
 let env = ENV; const MIME = { '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.html': 'text/html; charset=utf-8' };
 const srv = http.createServer(async (q, s) => { try { const u = new URL(q.url, 'http://localhost'); const p = u.pathname;
   if (p === '/__mt.html') { s.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return s.end(PAGE) }
@@ -65,7 +65,7 @@ async function open(o = {}) {
 }
 /* 3a mit Schlüssel, angemeldet, hell */
 { const T = await open(), s = await T.st(), u0 = T.mt[0] || '';
-  ok(s.base === 'mt' && s.sel === 'mt' && s.opts[0] === 'mt' && s.opts.includes('mtsat') && ['topo', 'osm', 'sat', 'swiss', 'vec', 'swissimg'].every(k => s.opts.includes(k)), 'mit Schlüssel: Standard ist MapTiler-Topo; alle bisherigen Grundkarten bleiben wählbar (' + s.opts.join(', ') + ')');
+  ok(s.base === 'mt' && s.sel === 'auto' && s.opts[0] === 'auto' && s.opts.includes('mt') && s.opts.includes('mtsat') && ['topo', 'osm', 'sat', 'swiss', 'vec', 'swissimg'].every(k => s.opts.includes(k)), 'mit Schlüssel: Standard ist «Automatisch», ausserhalb der Schweiz MapTiler-Topo; alle bisherigen Grundkarten bleiben wählbar (' + s.opts.join(', ') + ')');
   ok(T.mt.length > 0 && T.mt.every(u => /^https:\/\/api\.maptiler\.com\/maps\/outdoor-v4\/256\/\d+\/\d+\/\d+\.png\?key=/.test(u) && new URL(u).searchParams.get('key') === KEY), 'Kachel-Adresse: https://api.maptiler.com/maps/outdoor-v4/256/{z}/{x}/{y}.png?key=… (' + T.mt.length + ' Kacheln für 800×560 px)');
   ok(!T.other.some(u => /opentopomap/.test(u)), 'keine OpenTopoMap-Kacheln umsonst geladen, während der Schlüssel unterwegs war');
   ok(/© MapTiler/.test(s.att) && /© OpenStreetMap-Mitwirkende/.test(s.att) && s.osm === true, 'Attribution «© MapTiler © OpenStreetMap-Mitwirkende» sichtbar (Links auf maptiler.com/copyright und openstreetmap.org/copyright), kein doppeltes «© OSM»: «' + s.att.split('·')[0].trim() + '»');

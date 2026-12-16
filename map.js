@@ -76,41 +76,61 @@ const dark=()=>window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').mat
    lo: Zoomstufe ohne Retina-Zuschlag (spart auf Handy und Retina-Bildschirm drei Viertel der Abrufe, Kacheln etwas weicher). */
 const mtU=(id,ext)=>'https://api.maptiler.com/maps/'+id+'/256/{z}/{x}/{y}.'+ext+'?key={k}';
 const MTATT='<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">© MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a> · ';
-const TILE={mt:{n:'Topografie (MapTiler) – Standard',u:mtU('outdoor-v4','png'),ud:mtU('outdoor-v4-dark','png'),max:18,mt:1,lo:1,atth:MTATT},
-  topo:{n:'Topografie (OpenTopoMap)',u:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,att:'© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'},
+const TILE={mt:{n:'Topografie (MapTiler)',sh:'MapTiler',u:mtU('outdoor-v4','png'),ud:mtU('outdoor-v4-dark','png'),max:18,mt:1,lo:1,atth:MTATT},
+  topo:{n:'Topografie (OpenTopoMap)',sh:'OpenTopoMap',u:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,att:'© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'},
   osm:{n:'Strassenkarte (OpenStreetMap)',u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',max:19,att:'© OpenStreetMap-Mitwirkende'},
-  sat:{n:'Satellit (Sentinel-2)',u:'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',max:14,att:'Sentinel-2 cloudless 2020 von EOX (Copernicus-Daten)',labels:true,keep:['border']},
-  swiss:{n:'Landeskarte Schweiz (swisstopo)',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',max:18,att:'© swisstopo',box:[45.6,48,5.7,10.7]},
-  mtsat:{n:'Satellit (MapTiler)',u:mtU('satellite-v4','jpg'),max:18,mt:1,lo:1,atth:MTATT,labels:true,keep:['border']},
-  vec:{n:'Vektor (schnell, offline)'},
-  swissimg:{n:'Luftbild Schweiz (swisstopo)',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',max:19,att:'© swisstopo',labels:true,box:[45.6,48,5.7,10.7]}};
+  sat:{n:'Satellit (Sentinel-2)',sh:'Sentinel-2',u:'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',max:14,att:'Sentinel-2 cloudless 2020 von EOX (Copernicus-Daten)',labels:true,keep:['border']},
+  swiss:{n:'Landeskarte Schweiz (swisstopo)',sh:'Landeskarte swisstopo',noosm:1,u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',max:18,att:'© swisstopo',box:[45.6,48,5.7,10.7]},
+  mtsat:{n:'Satellit (MapTiler)',sh:'MapTiler Satellit',u:mtU('satellite-v4','jpg'),max:18,mt:1,lo:1,atth:MTATT,labels:true,keep:['border']},
+  vec:{n:'Vektor (schnell, offline)',sh:'Vektor'},
+  swissimg:{n:'Luftbild Schweiz (swisstopo)',sh:'Luftbild swisstopo',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',max:19,att:'© swisstopo',labels:true,box:[45.6,48,5.7,10.7]}};
 const TC=new Map();let tOk=0,tFail=0,mOk=0,mFail=0;
-/* Grundkarte: ausdrücklich gewählte Karte (bwBase) bleibt; sonst MapTiler, sobald ein Schlüssel da ist, sonst OpenTopoMap wie bisher */
-{let b0=null;try{b0=localStorage.getItem('bwBase')}catch(e){}MD.baseSet=!!(b0&&TILE[b0]);MD.base=MD.baseSet?b0:'topo'}if(typeof Image==='undefined')MD.base='vec';
+/* Grundkarte «Automatisch» (Standard): Ansicht überwiegend in der Schweiz und nah genug gezoomt → Landeskarte swisstopo (Luftbild bei «Satellit automatisch»),
+   sonst MapTiler (ohne Schlüssel OpenTopoMap bzw. Sentinel-2). Eine Karte je Ansicht, nie gemischt. Nachtmodus: immer MapTiler dunkel.
+   Eigene Wahl geht vor: bwBase wird nur geschrieben, wenn der Nutzer in der Auswahl selbst etwas wählt (MD.setTiles) – ein vorhandener gültiger Eintrag ist
+   also immer eine Wahl und bleibt; fehlt er (oder ist er unbekannt), gilt «Automatisch». «Automatisch» selbst wird als 'auto' bzw. 'autosat' gespeichert.
+   Schweizer Umriss: luftraum/laender.json (Natural Earth 1:50m Admin 0, gemeinfrei, auf 0,01° vereinfacht), Ring der Schweiz, 126 Punkte lon,lat. */
+const CHR=[9.524,47.524,9.626,47.467,9.609,47.392,9.528,47.271,9.484,47.173,9.488,47.062,9.62,47.057,9.845,47.007,9.878,46.938,9.997,46.885,10.133,46.852,10.18,46.862,10.349,46.985,10.415,46.964,10.455,46.899,10.398,46.665,10.438,46.619,10.431,46.55,10.272,46.565,10.196,46.621,10.087,46.6,10.038,46.483,10.046,46.448,10.082,46.421,10.11,46.363,10.145,46.254,10.128,46.238,10.081,46.228,10.041,46.238,9.939,46.362,9.884,46.368,9.639,46.296,9.529,46.306,9.481,46.349,9.428,46.482,9.304,46.496,9.26,46.475,9.251,46.287,9.203,46.219,9.022,46.051,9.003,46.015,8.999,45.983,9.047,45.876,9.024,45.846,8.954,45.83,8.904,45.862,8.885,45.919,8.778,45.996,8.827,46.061,8.819,46.077,8.642,46.111,8.458,46.246,8.438,46.283,8.443,46.403,8.423,46.446,8.371,46.445,8.232,46.341,8.096,46.271,8.082,46.256,8.127,46.188,8.125,46.161,7.993,46.016,7.788,45.922,7.539,45.978,7.328,45.912,7.129,45.88,7.056,45.904,7.021,45.926,6.954,46.017,6.772,46.165,6.817,46.275,6.784,46.314,6.767,46.369,6.776,46.407,6.758,46.416,6.578,46.437,6.429,46.431,6.322,46.394,6.235,46.333,6.224,46.319,6.273,46.252,6.199,46.193,6.087,46.147,5.971,46.151,5.97,46.215,6.096,46.279,6.123,46.379,6.06,46.428,6.161,46.611,6.41,46.755,6.439,46.926,6.456,46.948,6.667,47.027,6.688,47.058,6.952,47.267,7.001,47.339,6.921,47.361,6.9,47.394,6.968,47.453,7.053,47.489,7.136,47.49,7.203,47.433,7.266,47.426,7.42,47.455,7.495,47.547,7.616,47.593,7.698,47.57,7.927,47.564,8.094,47.576,8.198,47.607,8.454,47.596,8.559,47.624,8.567,47.652,8.452,47.652,8.413,47.663,8.403,47.688,8.436,47.731,8.51,47.767,8.573,47.776,8.618,47.766,8.728,47.7,8.793,47.717,8.831,47.704,8.881,47.656,9.183,47.671,9.524,47.524];
+const CH_IN=0.6,CH_OUT=0.4,CH_ZIN=9,CH_ZOUT=8.5;
+const chBB=(()=>{let a=90,b=-90,c=180,d=-180;for(let i=0;i<CHR.length;i+=2){c=Math.min(c,CHR[i]);d=Math.max(d,CHR[i]);a=Math.min(a,CHR[i+1]);b=Math.max(b,CHR[i+1])}return[a,b,c,d]})();
+function chIn(lon,lat){if(lat<chBB[0]||lat>chBB[1]||lon<chBB[2]||lon>chBB[3])return false;let r=false;for(let i=0,j=CHR.length-2;i<CHR.length;j=i,i+=2){const xi=CHR[i],yi=CHR[i+1],xj=CHR[j],yj=CHR[j+1];if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)r=!r}return r}
+MD.chIn=chIn;
+const AUTO={auto:{n:'Automatisch'},autosat:{n:'Satellit automatisch'}};
+{let b0=null;try{b0=localStorage.getItem('bwBase')}catch(e){}
+  MD.baseSet=!!(b0&&TILE[b0]);MD.pick=MD.baseSet?b0:(b0==='autosat'?'autosat':'auto');MD.auto=MD.baseSet?0:(MD.pick==='autosat'?'sat':'map');MD.noCH=false;
+  MD.base=MD.baseSet?b0:'topo'}
+if(typeof Image==='undefined'){MD.base='vec';MD.auto=0}
 const MT={key:'',wait:false};MD.MT=MT;
+/* Karte ausserhalb der Schweiz im Automatik-Betrieb: MapTiler, solange ein Schlüssel da ist oder noch unterwegs, sonst OpenTopoMap bzw. Sentinel-2 */
+const autoOut=()=>(MT.key||MT.wait)?(MD.auto==='sat'?'mtsat':'mt'):(MD.auto==='sat'?'sat':'topo');
 const mtCut=u=>String(u||'').replace(/([?&])key=[^&#]*/g,'$1key=…');MD.mtCut=mtCut;
 /* Schlüssel übernehmen (leer = keiner): ohne Schlüssel zurück auf OpenTopoMap bzw. Sentinel-2 – nur für diese Sitzung, die Wahl im Browser bleibt */
-function mtSet(k){k=typeof k==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(k)?k:'';MT.wait=false;if(k){MT.key=k;if(!MD.baseSet&&MD.base==='topo')MD.base='mt'}
+function mtSet(k){k=typeof k==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(k)?k:'';MT.wait=false;if(k)MT.key=k;
+  if(MD.auto)MD.base=autoOut();
   else if(!MT.key&&TILE[MD.base]&&TILE[MD.base].mt)MD.base=MD.base==='mtsat'?'sat':'topo';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}
 MD.mtSet=mtSet;
 if(MD.base!=='vec'&&typeof fetch==='function'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)){
-  if(!MD.baseSet)MD.base='mt';MT.wait=true;
+  MT.wait=true;if(MD.auto)MD.base=autoOut();
   /* höchstens 4 s warten (so lange zeigt die Karte nur den Hintergrund, damit keine zweite Kachelquelle umsonst lädt) */
   const to=setTimeout(()=>{if(MT.wait)mtSet('')},4000);
   fetch('/api/maptiler',{cache:'no-store',credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(j=>{clearTimeout(to);mtSet(j&&j.key)}).catch(()=>{clearTimeout(to);mtSet('')})}
+else if(MD.auto)MD.base=autoOut();
 else if(TILE[MD.base]&&TILE[MD.base].mt)MD.base=MD.base==='mtsat'?'sat':'topo';
+let sOk=0,sFail=0;
 function tileImg(url,mt){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:false,bad:false};TC.set(url,t);if(TC.size>(window.matchMedia&&matchMedia('(pointer:coarse)').matches?240:900)){const k0=TC.keys().next().value;TC.delete(k0)}
-  t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;if(mt)mOk++;else tOk++;MD.redraw()};
+  t.img.crossOrigin='anonymous';const sw=!mt&&/geo\.admin\.ch/.test(url);t.img.onload=()=>{t.ok=true;if(mt)mOk++;else{tOk++;if(sw)sOk++}MD.redraw()};
   /* MapTiler nicht erreichbar oder Schlüssel abgelehnt: auf OpenTopoMap bzw. Sentinel-2 wechseln (Meldung ohne Adresse – dort stünde der Schlüssel) */
   t.img.onerror=()=>{t.bad=true;if(mt){mFail++;if(mFail>=6&&mOk===0&&TILE[MD.base]&&TILE[MD.base].mt){MD.base=MD.base==='mtsat'?'sat':'topo';MD.tileErr='MapTiler-Karte nicht erreichbar – '+TILE[MD.base].n+' aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}return}
+    /* Automatik: swisstopo nicht erreichbar → ohne Landeskarte weiter (MapTiler bzw. OpenTopoMap), nicht gleich Vektorkarte */
+    if(sw&&MD.auto){if(!MD.noCH&&++sFail>=6&&sOk===0){MD.noCH=true;MD.tileErr='Landeskarte swisstopo nicht erreichbar – '+TILE[MD.base].n+' aktiv.';MD.maps.forEach(m=>{m._ck='';m._baseUi&&m._baseUi()});MD.redraw()}return}
     tFail++;if(tFail>=8&&tOk===0&&MD.base!=='vec'){MD.base='vec';MD.tileErr='Kartenkacheln nicht erreichbar – Vektorkarte aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}};
   t.img.src=url;return t}
-MD.setTiles=b=>{if(!TILE[b]||(TILE[b].mt&&!MT.key))return;MD.base=b;MD.baseSet=true;MD.tileErr='';tFail=0;mFail=0;try{localStorage.setItem('bwBase',b)}catch(e){}MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()};
+MD.setTiles=b=>{const A=b==='auto'||b==='autosat';if(!A&&(!TILE[b]||(TILE[b].mt&&!MT.key)))return;MD.pick=b;MD.baseSet=!A;MD.auto=A?(b==='auto'?'map':'sat'):0;MD.base=A?autoOut():b;MD.noCH=false;sFail=0;MD.tileErr='';tFail=0;mFail=0;MD.maps.forEach(m=>{m._ck='';m._ch=false});try{localStorage.setItem('bwBase',b)}catch(e){}MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()};
 /* Auswahl der Grundkarte: MapTiler-Einträge nur mit Schlüssel */
 /* Platzhalter, solange der Schlüssel noch unterwegs ist: nur Hintergrund, keine Kacheln, keine grossen Vektordaten */
 const MTW={wait:1};
-const baseKeys=()=>Object.keys(TILE).filter(k=>!TILE[k].mt||MT.key);
-const baseOpts=()=>baseKeys().map(k=>'<option value="'+k+'">'+TILE[k].n+'</option>').join('');
+const baseKeys=()=>['auto','autosat'].concat(Object.keys(TILE).filter(k=>!TILE[k].mt||MT.key));
+const baseOpts=()=>baseKeys().map(k=>'<option value="'+k+'">'+(AUTO[k]||TILE[k]).n+'</option>').join('');
 MD.TILE=TILE;
 const LAYERS=[
  ['range',0,'fill','rgba(140,120,70,.09)','rgba(200,170,120,.08)'],['urban',0,'fill','rgba(200,125,115,.30)'],['resid',1500,'fill','rgba(205,170,160,.45)'],['forest',1500,'fill','rgba(96,150,84,.38)'],['glacier',0,'fill','rgba(235,245,255,.75)'],
@@ -141,7 +161,7 @@ class VMap{
     this.opt=opt||{};this.host=host;host.classList.add('vmap');
     host.innerHTML='<canvas></canvas><div class="vm-ctl"><button data-lay="1" class="vm-layb" title="Ebenen ein- und ausblenden" aria-label="Ebenen" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z" fill="currentColor" opacity=".85"/><path d="m2 12 10 5 10-5M2 16l10 5 10-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button data-z="i" title="Hineinzoomen" aria-label="Hineinzoomen">+</button><button data-z="o" title="Herauszoomen" aria-label="Herauszoomen">−</button><button data-z="r" title="Auf Inhalt zurücksetzen" aria-label="Zurücksetzen">⟲</button></div><div class="vm-stat"></div><div class="vm-hint" hidden></div><div class="vm-tip" hidden></div><select class="vm-base" title="Grundkarte" aria-label="Grundkarte">'+baseOpts()+'</select><div class="vm-terr" hidden></div><div class="vm-att"><span class="vm-tatt"></span><span class="vm-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · </span><a href="#" class="vm-srcl">Quellen</a><span class="vm-srcx" hidden><br>© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)</span></div>';
     {const a=host.querySelector('.vm-srcl');if(a)a.onclick=e=>{e.preventDefault();e.stopPropagation();const x=host.querySelector('.vm-srcx');x.hidden=!x.hidden;a.textContent=x.hidden?'Quellen':'schliessen'}}
-    {const sb=host.querySelector('.vm-base');if(sb){sb.value=MD.base;sb.onchange=()=>MD.setTiles(sb.value);for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])sb.addEventListener(ev,e=>e.stopPropagation())}}
+    {const sb=host.querySelector('.vm-base');if(sb){sb.value=MD.pick;sb.onchange=()=>MD.setTiles(sb.value);for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])sb.addEventListener(ev,e=>e.stopPropagation())}}
     this._extra=[];if(typeof host.appendChild==='function'&&host.querySelector('.vm-layb')){const pn=document.createElement('div');pn.className='vm-lay';pn.hidden=true;host.appendChild(pn);this._lay=pn;const lb=host.querySelector('.vm-layb');
       for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])pn.addEventListener(ev,e=>e.stopPropagation());
       lb.addEventListener('pointerdown',e=>e.stopPropagation());lb.onclick=e=>{e.preventDefault();e.stopPropagation();pn.hidden=!pn.hidden;lb.setAttribute('aria-expanded',pn.hidden?'false':'true');if(!pn.hidden)this._layUi()};
@@ -165,7 +185,16 @@ class VMap{
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const xx=((x%n)+n)%n,url=U.replace('{s}',T.sub?T.sub[(xx+y)%T.sub.length]:'').replace('{z}',z).replace('{x}',xx).replace('{y}',y).replace('{k}',MT.key),t=tileImg(url,T.mt);
       const px=this.X(x/n*360-180),py=(cy-(180-y/n*360))*s+H/2;if(t.ok)cx.drawImage(t.img,Math.floor(px),Math.floor(py),Math.ceil(sz)+1,Math.ceil(sz)+1)}
     cx.globalAlpha=1}
-  _baseUi(){const sel=this.host.querySelector('.vm-base');if(sel){if(sel.options&&sel.options.length!==baseKeys().length)sel.innerHTML=baseOpts();if(sel.value!==MD.base)sel.value=MD.base}const a=this.host.querySelector('.vm-tatt');if(a){const T=TILE[MD.base];if(T&&T.atth)a.innerHTML=T.atth;else a.textContent=T&&T.att?T.att+' · ':''}const o=this.host.querySelector('.vm-osm');if(o){const T=TILE[MD.base];o.hidden=!!(T&&T.atth)}const e=this.host.querySelector('.vm-terr');if(e){e.textContent=MD.tileErr||'';e.hidden=!MD.tileErr}}
+  /* Anteil der sichtbaren Fläche innerhalb der Schweiz (Raster 20×14 über die Bildfläche, gleiche Bildpunkt-Flächen) */
+  _chShare(){const nx=20,ny=14;let n=0;for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const p=this.inv((i+.5)/nx*this.W,(j+.5)/ny*this.H);if(chIn(p.lon,p.lat))n++}return n/(nx*ny)}
+  /* Grundkarte dieser Ansicht: Wahl des Nutzers, sonst Automatik mit Hysterese (Schweiz ab >60 % und Zoom ≥9, zurück erst bei <40 % oder Zoom <8,5) */
+  _eff(){if(!MD.auto)return MD.base;const o=MD.base;if(MD.noCH||!(o==='mt'||o==='topo'||o==='mtsat'||o==='sat'))return o;const sat=MD.auto==='sat';if(!sat&&dark())return o;
+    if(this.W<50||this.H<50)return this._ch?(sat?'swissimg':'swiss'):o;
+    const k=this.c.lat+'|'+this.c.lon+'|'+this.s+'|'+this.W+'|'+this.H;
+    if(k!==this._ck){this._ck=k;const z=Math.log2(this.s*360/256);let ch=!!this._ch;if(z<(ch?CH_ZOUT:CH_ZIN))ch=false;else{const f=this._chShare();ch=ch?f>CH_OUT:f>CH_IN}this._ch=ch}
+    return this._ch?(sat?'swissimg':'swiss'):o}
+  _baseUi(){const sel=this.host.querySelector('.vm-base');if(sel){if(sel.options&&sel.options.length!==baseKeys().length)sel.innerHTML=baseOpts();if(sel.value!==MD.pick)sel.value=MD.pick;const cur=this._bk||MD.base;for(const op of sel.options||[]){const k=op.value,t=AUTO[k]?AUTO[k].n+(k===MD.pick&&TILE[cur]?': '+TILE[cur].sh:''):null;if(t&&op.textContent!==t)op.textContent=t}}
+    const bk=this._bk||MD.base,a=this.host.querySelector('.vm-tatt');if(a){const T=TILE[bk];if(T&&T.atth)a.innerHTML=T.atth;else a.textContent=T&&T.att?T.att+' · ':''}const o=this.host.querySelector('.vm-osm');if(o){const T=TILE[bk];o.hidden=!!(T&&(T.atth||T.noosm))}const e=this.host.querySelector('.vm-terr');if(e){e.textContent=MD.tileErr||'';e.hidden=!MD.tileErr}}
   X(lon){return(lon-this.c.lon)*this.s+this.W/2}
   Yq(y){return(this._cy-y)*this.s+this.H/2}
   Y(lat){return(my(this.c.lat)-my(lat))*this.s+this.H/2}
@@ -327,7 +356,8 @@ class VMap{
   }
   _path(f,close){const q=f.q,cx=this.cx,s=this.s,cl=this.c.lon,cy=this._cy,hw=this.W/2,hh=this.H/2;cx.moveTo((q[1]-cl)*s+hw,(cy-q[0])*s+hh);for(let i=2;i<q.length;i+=2)cx.lineTo((q[i+1]-cl)*s+hw,(cy-q[i])*s+hh);if(close)cx.closePath()}
   _draw(full){
-    const TB0=TILE[MD.base],TB=TB0&&TB0.mt&&!MT.key?(MT.wait?MTW:null):TB0&&TB0.u&&(!TB0.box||(this.c.lat>TB0.box[0]-1&&this.c.lat<TB0.box[1]+1&&this.c.lon>TB0.box[2]-1.5&&this.c.lon<TB0.box[3]+1.5))?TB0:null;
+    const bk=this._eff();if(bk!==this._bk){this._bk=bk;this._baseUi()}
+    const TB0=TILE[bk],TB=TB0&&TB0.mt&&!MT.key?(MT.wait?MTW:null):TB0&&TB0.u&&(!TB0.box||(this.c.lat>TB0.box[0]-1&&this.c.lat<TB0.box[1]+1&&this.c.lon>TB0.box[2]-1.5&&this.c.lon<TB0.box[3]+1.5))?TB0:null;
     const cx=this.cx,W=this.W,H=this.H,s=this.s,dk=dark()&&(!TB||!TB.u);if(!this.dpr)return;
     /* T-01: grosse Vektordaten (Europa, OSM Schweiz) erst laden, wenn eine sichtbare Karte sie zeichnet (Vektorkarte, Satellit/Luftbild mit Beschriftung, ausserhalb der Kacheln) */
     if(MD.wantVec&&W>0&&(!TB||TB.labels||TB.keep)){const f=MD.wantVec;MD.wantVec=null;try{f()}catch(e){}}
