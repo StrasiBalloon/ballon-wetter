@@ -29,7 +29,7 @@ function render(){css();close();const e=document.createElement('div');e.id='wsel
     h+='<p class="note" data-wsstand>'+(D.at?esc(T('Stand'))+' '+esc(hm(D.at))+' · ':'')+esc(T('vorberechnet, ohne Strasi-Bodenkorrektur – die Rechnung im Reiter kann leicht abweichen.'))+'</p>';
     if(!D.on)h+='<p class="note">'+esc(T('Widget noch nicht eingerichtet: «Mein Profil» → Widget.'))+' <a href="profil.html#widget">'+esc(T('Einrichten'))+'</a></p>';
     if(!L.length)h+='<p class="note">'+esc(T('Noch keine Ampeln – die erste Vorberechnung läuft alle 3 Stunden.'))+'</p>';
-    let k0='';L.forEach((x,i)=>{if(x.k!==k0){k0=x.k;h+='<div class="wsk">'+esc(T(NAME[x.k]||x.k))+'</div>'}
+    let k0='';L.forEach((x,i)=>{if(x.k!==k0){k0=x.k;h+='<div class="wsk">'+esc(T(NAME[x.k]||x.k))+'</div>'+(x.err?'<p class="note" data-wserr="'+esc(x.k)+'">'+esc(x.err)+'</p>':'')}
       h+='<button type="button" class="wsi" data-wsi="'+i+'">'+lamp(x.c)+'<span><b>'+esc(dayTxt(x.d))+' · '+esc(T(x.w==='am'?'Morgen':'Abend'))+'</b>'+(x.site?' <span class="note">'+esc(x.site)+(x.t0?' '+esc(hm(x.t0)):'')+'</span>':'')+(x.why?'<small>'+esc(x.why)+'</small>':'')+'</span></button>'})}
   e.innerHTML=h+'</div>';document.body.appendChild(e)}
 async function load(){D=null;render();

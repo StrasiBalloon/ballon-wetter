@@ -44,22 +44,28 @@ const ndCount = list => { const m = {}; for (const x of list) for (const f of x 
     for (const k of kinds) {
       const at = Date.now();
       if (!tabOk(plan, k)) { out.kinds[k] = { at, cells: [], err: 'nicht im Paket' }; continue }
-      try {
-        let cells;
-        if (k === 'region') { W.ST.surf = null; await W.loadSurface(); cells = regionCells(B, W.ST.surf || [], W.SET.th, N); out.kinds[k] = { at, cells, note: 'ohne Strasi-Bodenkorrektur' };
+      /* Rechnung einer Art; ein Fehler (meist Netz) wird einmal nach kurzer Pause wiederholt, erst dann gilt die Art als fehlgeschlagen */
+      const calc = async () => {
+        if (k === 'region') { W.ST.surf = null; await W.loadSurface(); const cells = regionCells(B, W.ST.surf || [], W.SET.th, N);
           { const sf = W.ST.surf || [], rs = require('./widgetcalc.js').regSites(sf), nds = []; let nw = 0; for (const S of rs) for (let d = 0; d < ((S.daily && S.daily.time) || []).length; d++) for (const w of ['am', 'pm']) { const e = B.evalWin(S, d, w, W.SET.th); if (e && !e.past) { nw++; if (e.nd && e.nd.length) nds.push(e.nd) } }
             console.log('  region: Startplätze ' + sf.length + ', davon gewählt ' + rs.length + ', Gruppen ' + [...new Set(sf.map(x => x.g))].map(g => String(g).replace(/[^\w]/g, '').slice(0, 4)).join('/') + ', Tage ' + ((rs[0] && rs[0].daily && rs[0].daily.time) || []).length + ', Fenster ' + nw + ', nd: ' + (ndCount(nds) || '–') + ', th ' + Object.keys(W.SET.th || {}).length + ' Felder') }
-          continue }
-        if (k === 'alpen') { setObj('A', span); A.A.busy = false; await A.run(); if (A.A.err) throw new Error(A.A.err); cells = resCells(B, A.A.res, N) }
-        else if (k === 'weit') { setObj('far', Object.assign({}, span, { mode: 'weit' })); const st = BWF.weitSt(); st.busy = false; await BWF.runWeit(); if (st.err) throw new Error(st.err); cells = resCells(B, st.res, N) }
-        else if (k === 'eco') { setObj('eco', Object.assign({}, span, { mode: 'days' })); const st = BWE.ST; st.busy = false; await BWE.run(); if (st.err) throw new Error(st.err); cells = resCells(B, st.res, N) }
-        else if (k === 'gas') { setObj('gas', span); const st = BWF.FG.gas; st.busy = false; await BWF.runGas(); if (st.err) throw new Error(st.err); cells = resCells(B, st.res, N) }
-        out.kinds[k] = { at, cells };
-        { const R = k === 'alpen' ? A.A.res : k === 'weit' ? BWF.weitSt().res : k === 'eco' ? BWE.ST.res : BWF.FG.gas.res; const rr = R || [];
+          return { at, cells, note: 'ohne Strasi-Bodenkorrektur' } }
+        let st;
+        if (k === 'alpen') { setObj('A', span); st = A.A; st.busy = false; await A.run() }
+        else if (k === 'weit') { setObj('far', Object.assign({}, span, { mode: 'weit' })); st = BWF.weitSt(); st.busy = false; await BWF.runWeit() }
+        else if (k === 'eco') { setObj('eco', Object.assign({}, span, { mode: 'days' })); st = BWE.ST; st.busy = false; await BWE.run() }
+        else if (k === 'gas') { setObj('gas', span); st = BWF.FG.gas; st.busy = false; await BWF.runGas() }
+        if (st.err) throw new Error(st.err);
+        { const rr = st.res || [];
           const hist = a => { const m = {}; for (const x of a) m[x] = (m[x] || 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => k + ' ×' + v).join(' | ') };
-          console.log('  ' + k + ': Ergebnisse ' + rr.length + ', ok ' + rr.filter(r => r && r.ok).length + ', lv ' + hist(rr.map(r => r && r.lv)) + ', Bahn>1 ' + rr.filter(r => r && r.path && r.path.length > 1).length + ', t0 ' + rr.filter(r => r && r.t0).length + ', adj ' + rr.filter(r => r && r.adjOf).length + ', nd: ' + (ndCount(rr.map(r => r && require('./watchsum.js').ndOf(r))) || '–'));
+          console.log('  ' + k + ': Ergebnisse ' + rr.length + ', ok ' + rr.filter(r => r && r.ok).length + ', lv ' + hist(rr.map(r => r && require('./widgetcalc.js').lvOf(r))) + ', Bahn>1 ' + rr.filter(r => r && r.path && r.path.length > 1).length + ', nd: ' + (ndCount(rr.map(r => r && require('./watchsum.js').ndOf(r))) || '–'));
           console.log('    Gründe: ' + hist(rr.map(r => safeMsg(r && (r.why || (r.warns || [])[0]) || '-').slice(0, 60)))) }
-      } catch (e) { console.log('  ' + k + ': FEHLER ' + errOf(e)); fail++; out.kinds[k] = { at, cells: [], err: 'Rechnung fehlgeschlagen: ' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 120) } }
+        return { at, cells: resCells(B, st.res, N) } };
+      for (let t = 0; ; t++) {
+        try { out.kinds[k] = await calc(); break }
+        catch (e) { console.log('  ' + k + ': FEHLER ' + errOf(e));
+          if (t < 1) { await new Promise(z => setTimeout(z, +process.env.RETRY_MS || 20000)); continue }
+          fail++; out.kinds[k] = { at, cells: [], err: 'Rechnung fehlgeschlagen: ' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 120) }; break } }
     }
     if (!c.probe) await kv.put('wgd:' + email, out, 3 * 86400); else console.log('  (Probe, nicht gespeichert)');
     console.log('Widget ' + n + ': ' + kinds.length + ' Art(en), ' + Object.values(out.kinds).reduce((a, x) => a + x.cells.length, 0) + ' Fenster' + Object.entries(out.kinds).map(([kk, x]) => ' [' + kk + ' ' + ['g', 'y', 'r', 'n'].map(c => c + (x.cells || []).filter(z => z.c === c).length).join(' ') + (x.err ? ' Fehler' : '') + ']').join(''));

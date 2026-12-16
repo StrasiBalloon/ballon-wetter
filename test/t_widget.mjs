@@ -54,7 +54,7 @@ fs.writeFileSync(pre, `const mock=require(${JSON.stringify(R + 'test/mock.js')})
 globalThis.__fetchText=async url=>{if(/overpass|ballonfrieden|ensemble-api|past_days=3/.test(url))throw new Error('im Test nicht verfügbar');
   const M=mock.make(wx,{elev:()=>500}),j=M(url),d=Math.floor((Date.now()-Date.UTC(2026,10,30))/864e5)*864e5;
   (Array.isArray(j)?j:[j]).forEach(o=>{if(o.hourly)o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.sunrise.map(s=>new Date(Date.parse(s+'Z')+d).toISOString().slice(0,16));o.daily.sunset=o.daily.sunset.map(s=>new Date(Date.parse(s+'Z')+d).toISOString().slice(0,16))}});return JSON.stringify(j)};`);
-fs.writeFileSync(KV, JSON.stringify({ 'wgc:a@example.org': JSON.stringify({ kinds: ['region', 'weit'], days: 3, kh: 'h1' }), 'u:a@example.org': JSON.stringify({ team: true }),
+fs.writeFileSync(KV, JSON.stringify({ 'wgc:a@example.org': JSON.stringify({ kinds: ['region', 'weit', 'eco'], days: 3, kh: 'h1' }), 'u:a@example.org': JSON.stringify({ team: true }),
   'wgc:s@example.org': JSON.stringify({ kinds: ['region', 'alpen'], days: 2, kh: 'h2' }), 'u:s@example.org': JSON.stringify({ plan: 'std' }), 'wgc:off@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: null }) }));
 let out = ''; try { out = execFileSync('node', ['-r', pre, R + 'tools/widget.js'], { env: Object.assign({}, process.env, { KV_FILE: KV }), encoding: 'utf8', timeout: 300000 }) } catch (e) { out = (e.stdout || '') + (e.stderr || '') }
 console.log(out.trim().split('\n').map(l => '    | ' + l).join('\n'));
@@ -62,6 +62,10 @@ const K = JSON.parse(fs.readFileSync(KV, 'utf8')), DA = K['wgd:a@example.org'] &
 ok(/Widgets aktiv: 2/.test(out) && !K['wgd:off@example.org'] && !/example\.org|bmw_/.test(out), 'nur Konten mit Schlüssel gerechnet; Protokoll ohne Adressen und Schlüssel');
 ok(DA && DA.kinds.region.cells.length >= 3 && DA.kinds.region.cells.every(c => 'gyrn'.includes(c.c) && /^\d{4}-\d\d-\d\d$/.test(c.d) && ['am', 'pm'].includes(c.w)) && DA.kinds.region.note === 'ohne Strasi-Bodenkorrektur', 'Region: ' + (DA ? DA.kinds.region.cells.map(c => c.d.slice(5) + c.w + ':' + c.c).join(' ') : '–'));
 ok(DA && DA.kinds.weit && (DA.kinds.weit.cells.length > 0 || DA.kinds.weit.err), 'Weitfahrt gerechnet: ' + (DA && DA.kinds.weit ? (DA.kinds.weit.err || DA.kinds.weit.cells.map(c => c.d.slice(5) + c.w + ':' + c.c).join(' ')) : '–'));
+ok(DA && DA.kinds.eco && !DA.kinds.eco.err && DA.kinds.eco.cells.length > 0 && DA.kinds.eco.cells.some(c => c.c === 'g' || c.c === 'y'), 'Eco: Fahrten ohne eigene Stufe lv wie im Reiter gewertet (spWarn → gelb, sonst grün), nicht alle rot: ' + (DA && DA.kinds.eco ? (DA.kinds.eco.err || DA.kinds.eco.cells.map(c => c.d.slice(5) + c.w + ':' + c.c).join(' ')) : '–'));
+{ const wc = require(R + 'tools/widgetcalc.js'), t = Date.now() + 864e5, P2 = [{ lat: 47, lon: 7.7 }, { lat: 47.1, lon: 7.8 }], site = { n: 'X', tz: 'Europe/Zurich' };
+  const col = r => (wc.resCells({}, [Object.assign({ t0: t, site, path: P2 }, r)], 3)[0] || {}).c;
+  ok(col({ ok: true }) === 'g' && col({ ok: true, spWarn: true }) === 'y' && col({ ok: true, lv: 2 }) === 'r' && col({ ok: false, why: 'x' }) === 'r' && col({ ok: true, lv: 0, sv: { nd: ['wind'] } }) === 'n', 'Ampel aus Ergebnissen: ohne lv wie eco.js (spWarn ? gelb : grün), lv 2 oder keine Fahrt rot, fehlende Werte grau') }
 ok(DS && DS.kinds.alpen.err === 'nicht im Paket' && !DS.kinds.alpen.cells.length && DS.kinds.region.cells.length > 0, 'Startwiese: Alpen grau «nicht im Paket», keine erfundene Ampel; Region gerechnet');
 /* gleiche Ampel wie die App: dieselbe Bodenwetter-Attrappe, Fensterliste der App (B.evalWin + lamp-Regel) gegen die Zellen */
 { globalThis.window = globalThis; require(R + 'core.js'); const B = globalThis.B, mock = require(R + 'test/mock.js'), wc = require(R + 'tools/widgetcalc.js'), { SITES_TPL_BLASER } = (() => { const w = {}; vm.runInNewContext(fs.readFileSync(R + 'sites-tpl.js', 'utf8'), { window: w, globalThis: w }); return w })();
@@ -103,6 +107,11 @@ try {
   { const E0 = WL.compact({ kinds: ['region', 'alpen'], days: 5 }, null, Date.now()), r = [];
     for (const fam of ['small', 'medium', 'large']) r.push(await S({ param: KEY, fam, data: E0 }));
     ok(r.every(s => s.allTexts.includes('Noch keine Ampeln') && s.allTexts.includes('Ampeln folgen nach der ersten Vorberechnung.') && s.lamps === 0 && !s.issues.length), 'alle Ampeln grau (noch keine Vorberechnung): schöner Leerzustand statt grauem Raster, in allen Grössen') }
+  { const F0 = WL.compact({ kinds: ['alpen'], days: 3 }, { at: Date.now(), kinds: { alpen: { at: Date.now(), cells: [], err: 'Rechnung fehlgeschlagen: Hasle 47.1' } } }, Date.now()), P0 = WL.compact({ kinds: ['alpen'], days: 3 }, { at: Date.now(), kinds: { alpen: { cells: [], err: 'nicht im Paket' } } }, Date.now()), r = [];
+    for (const fam of ['small', 'medium', 'large']) r.push(await S({ param: KEY, fam, data: F0 }));
+    const p = await S({ param: KEY, fam: 'medium', data: P0 });
+    ok(F0.rows[0].f === 1 && !P0.rows[0].f && !/Hasle|47|fehlgeschlagen/.test(JSON.stringify(F0.rows)) && r.every(s => s.allTexts.includes('Ampeln konnten nicht berechnet werden') && s.allTexts.some(t => /In der App öffnen/.test(t)) && !s.allTexts.includes('Noch keine Ampeln') && s.lamps === 0 && !s.issues.length) && p.allTexts.includes('Noch keine Ampeln'),
+      'Art fehlgeschlagen: «Ampeln konnten nicht berechnet werden – in der App öffnen» statt «Noch keine Ampeln» (Schnittstelle nur Kennzeichen, kein Grund); «nicht im Paket» bleibt Leerzustand') }
   { const r = []; for (const fam of ['small', 'medium', 'large']) r.push(await S({ param: '', fam, data: null }));
     ok(r.every(s => !s.req.length && s.allTexts.includes('Widget einrichten') && s.allTexts.some(t => /Skript mit Schlüssel kopieren/.test(t)) && !s.issues.length), 'ohne Schlüssel: kein Abruf, Hinweis «Widget einrichten … Skript mit Schlüssel kopieren»') }
   { const o = { param: '', inWidget: false, typed: KEY }; const s = await S(o); ok(s.alert && s.kcSet === KEY && s.req.length === 1, 'erster Start in Scriptable ohne Schlüssel: Schlüssel eingeben, im Schlüsselbund ablegen') }
@@ -150,10 +159,11 @@ try {
   const viaKey = await p.evaluate(async k => { const r = await fetch('/api/widget', { headers: { 'x-bm-widget': k } }); return [r.status, await r.json()] }, par);
   ok(viaKey[0] === 200 && viaKey[1].rows.map(r => r.a).join() === 'R,W' && viaKey[1].days.length === 2, 'Widget-Abruf mit dem neuen Schlüssel: Region und Weit, 2 Tage');
   /* Vorberechnete Region-Ampeln (aus Teil 2, gleiche Wetter-Attrappe) für dieses Konto ablegen, dann #widget öffnen */
-  const cells = DA.kinds.region.cells; await p.evaluate(async d => { await fetch('/__kv?k=' + encodeURIComponent('wgd:fremd@example.org'), { method: 'POST', body: JSON.stringify(d) }) }, { at: Date.now(), kinds: { region: { at: Date.now(), cells, note: 'ohne Strasi-Bodenkorrektur' } } });
+  const cells = DA.kinds.region.cells; await p.evaluate(async d => { await fetch('/__kv?k=' + encodeURIComponent('wgd:fremd@example.org'), { method: 'POST', body: JSON.stringify(d) }) }, { at: Date.now(), kinds: { region: { at: Date.now(), cells, note: 'ohne Strasi-Bodenkorrektur' }, weit: { at: Date.now(), cells: [], err: 'Rechnung fehlgeschlagen: Windfeld fehlt' } } });
   await p.goto(HB + '/#widget'); await p.waitForSelector('#wsel .wsi', { timeout: 20000 });
   const items = await p.locator('#wsel .wsi').count(), stand = await p.locator('[data-wsstand]').textContent();
   ok(items === 2 * 2 * 2 && /Stand \d\d:\d\d/.test(stand) && /ohne Strasi-Bodenkorrektur/.test(stand), 'Auswahl #widget: ' + items + ' Fenster (Region und Weit × 2 Tage × Morgen/Abend), «Stand hh:mm, ohne Strasi-Bodenkorrektur»');
+  ok(await p.locator('#wsel [data-wserr="weit"]').textContent() === 'Rechnung fehlgeschlagen: Windfeld fehlt' && !(await p.locator('#wsel [data-wserr="region"]').count()), 'Auswahl #widget: fehlgeschlagene Art zeigt den Grund unter ihrem Namen');
   const L = await p.evaluate(() => window.BWWSEL.data.list), i = L.findIndex(x => x.k === 'region' && x.sid && x.c !== 'n' && Date.parse(x.d + 'T23:00:00') > Date.now());
   ok(i >= 0, 'mindestens ein gerechnetes Region-Fenster in der Auswahl');
   if (i >= 0) { const x = L[i]; await p.locator('#wsel .wsi').nth(i).click(); await p.waitForTimeout(400);

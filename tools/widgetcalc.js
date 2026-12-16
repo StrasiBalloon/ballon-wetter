@@ -21,14 +21,16 @@ function regionCells(B, surf, th, N, now) {
         if (!o || RANK[c] < RANK[o.c] || (RANK[c] === RANK[o.c] && e.start < o.t0)) out.set(k, { d: date, w, c, site: String(S.n || '').split(' (')[0], sid: S.id, t0: e.start, why: e.nd && e.nd.length && e.lv < 2 ? 'Daten fehlen: ' + e.nd.join(', ') : why(e.why) }) } } }
   return [...out.values()].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.w < b.w ? -1 : 1);
 }
+/* Stufe eines Ergebnisses wie im Reiter: Eco legt keine Stufe lv ab, dort gilt lv = spWarn ? 1 : 0 (eco.js lvE); ohne Fahrt (ok false) Rot */
+const lvOf = r => r.lv != null ? r.lv : r.ok ? (r.spWarn ? 1 : 0) : 2;
 /* Übrige Arten: Ergebnisse (je Startzeit) → Zelle Tag × Fenster (Morgen = Start vor 12 Uhr Ortszeit des Startplatzes, sonst Abend), je Zelle das beste */
 function resCells(B, res, N, now) {
   now = now || Date.now(); const out = new Map();
   for (const r of res || []) { if (!r || !r.t0 || r.adjOf) continue;
     const tz = (r.site && (r.site.tz || (B.zoneAt && B.zoneAt(r.site)))) || 'Europe/Zurich', date = zday(r.t0, tz);
     if (date < zday(now, tz) || date > zday(now + (N - 1) * 864e5, tz)) continue;
-    const w = zhour(r.t0, tz) < 12 ? 'am' : 'pm', ok = !!(r.ok && r.lv < 2 && r.path && r.path.length > 1), nd = ndOf(r), c = ok ? colorOf(r.lv, nd) : 'r', k = date + w, o = out.get(k);
+    const lv = lvOf(r), w = zhour(r.t0, tz) < 12 ? 'am' : 'pm', ok = !!(r.ok && lv < 2 && r.path && r.path.length > 1), nd = ndOf(r), c = ok ? colorOf(lv, nd) : 'r', k = date + w, o = out.get(k);
     if (!o || RANK[c] < RANK[o.c] || (RANK[c] === RANK[o.c] && r.t0 < o.t0)) out.set(k, { d: date, w, c, site: r.site ? String(r.site.n || '').split(' (')[0] : '', sid: r.site && r.site.id, t0: r.t0, why: c === 'n' ? 'Daten fehlen: ' + nd.join(', ') : ok ? why(r.notes) : why([r.why].concat(r.warns || []).filter(Boolean)) }) }
   return [...out.values()].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.w < b.w ? -1 : 1);
 }
-module.exports = { colorOf, regionCells, resCells, regSites, zday };
+module.exports = { colorOf, regionCells, resCells, regSites, zday, lvOf };

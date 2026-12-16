@@ -25,18 +25,21 @@ const TX = {
   de: { days: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], win: ['Morgen', 'Abend'], today: 'Heute', best: 'Beste Chance', none: 'Keine Chance', soon: 'in den nächsten Tagen',
     stand: 'Stand', arts: { region: 'Region', alpen: 'Alpen', weit: 'Weit', eco: 'Eco', gas: 'Gas' }, leg: ['Gut', 'Knapp', 'Nein', 'Keine Daten'],
     emptyT: 'Noch keine Ampeln', emptyX: 'Ampeln folgen nach der ersten Vorberechnung.',
+    failT: 'Ampeln konnten nicht berechnet werden', failX: 'In der App öffnen – dort steht der Grund.',
     keyT: 'Widget einrichten', keyX: 'Balloon Manager → Mein Profil → Widget → «Skript mit Schlüssel kopieren».',
     badT: 'Schlüssel gilt nicht mehr', badX: 'Im Profil das Skript mit Schlüssel neu kopieren.',
     offT: 'Keine Verbindung', offX: 'Tippen öffnet Balloon Manager.', ask: 'Widget-Schlüssel aus «Mein Profil → Widget» einfügen', cancel: 'Abbrechen', when: (d, w) => d + ' ' + w },
   en: { days: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], win: ['Morning', 'Evening'], today: 'Today', best: 'Best chance', none: 'No chance', soon: 'in the coming days',
     stand: 'As of', arts: { region: 'Region', alpen: 'Alps', weit: 'Distance', eco: 'Eco', gas: 'Gas' }, leg: ['Go', 'Marginal', 'No-go', 'No data'],
     emptyT: 'No lights yet', emptyX: 'Lights follow after the first pre-calculation.',
+    failT: 'Lights could not be calculated', failX: 'Open the app to see why.',
     keyT: 'Set up the widget', keyX: 'Balloon Manager → My profile → Widget → “Copy script with key”.',
     badT: 'Key no longer valid', badX: 'Copy the script with key again in your profile.',
     offT: 'No connection', offX: 'Tap to open Balloon Manager.', ask: 'Paste the widget key from “My profile → Widget”', cancel: 'Cancel', when: (d, w) => d + ' ' + w.toLowerCase() },
   fr: { days: ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'], win: ['Matin', 'Soir'], today: 'Auj.', best: 'Meilleure chance', none: 'Aucune chance', soon: 'les prochains jours',
     stand: 'État', arts: { region: 'Région', alpen: 'Alpes', weit: 'Distance', eco: 'Eco', gas: 'Gaz' }, leg: ['Bon', 'Limite', 'Non', 'Sans données'],
     emptyT: 'Pas encore de feux', emptyX: 'Les feux suivent après le premier calcul.',
+    failT: 'Les feux n’ont pas pu être calculés', failX: 'Ouvrir l’app pour voir la raison.',
     keyT: 'Configurer le widget', keyX: 'Balloon Manager → Mon profil → Widget → « Copier le script avec la clé ».',
     badT: 'Clé plus valable', badX: 'Recopier le script avec la clé dans le profil.',
     offT: 'Pas de connexion', offX: 'Toucher pour ouvrir Balloon Manager.', ask: 'Coller la clé du widget de « Mon profil → Widget »', cancel: 'Annuler', when: (d, w) => d + ' ' + w.toLowerCase() }
@@ -269,7 +272,7 @@ function build(R, k) {
   if (!k) state = ['key.fill', X.keyT, X.keyX];
   else if (R && R.bad) state = ['exclamationmark.triangle.fill', X.badT, X.badX];
   else if (!j) state = ['wifi.slash', X.offT, X.offX];
-  else if (isEmpty(j)) state = ['bal', X.emptyT, X.emptyX];
+  else if (isEmpty(j)) state = j.rows && j.rows.some(r => r.f) ? ['exclamationmark.triangle.fill', X.failT, X.failX] : ['bal', X.emptyT, X.emptyX];
   if (state) {
     header(w, j, R, small); w.addSpacer();
     note(w, state[0], state[1], state[2], small ? 'small' : FAM === 'large');
