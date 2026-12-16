@@ -105,10 +105,16 @@ function bar(){if(!MF.trips)return'';const G=groups(MF.trips,tracks(),state(),Da
   const t=G.heute[0];if(!t)return'';return'<div class="mf-todaybar"><b>Heute '+esc(hm(t.t0,z(t)))+' '+esc(t.site&&t.site.n||'')+'</b><span class="note">'+esc(t.title)+'</span><button type="button" class="pri" data-mfck="'+esc(t.id)+'">→ Cockpit starten</button></div>'}
 function paintBar(){document.querySelectorAll('[data-fltoday]').forEach(el=>{const h=bar();if(el.innerHTML!==h)el.innerHTML=h})}
 
+/* meteoblue-Momentaufnahme (wxsnap.js, Einhängepunkt laut docs/wetterarchiv.md): beim Beobachten und beim Cockpit-Start die meteoblue-Zeilen ablegen,
+   die die App für die Fahrtgruppe ohnehin geladen hat (BW.ST.fields[…].mbRows) – die Gruppe, deren Gitter dem Startplatz am nächsten liegt (höchstens 1°).
+   Kein zusätzlicher Abruf; ohne mbRows oder ohne Berechtigung passiert nichts (BWSNAP antwortet 403 und hört auf). */
+function mbSnap(id,t){try{const S=root.BWSNAP,F=root.BW&&root.BW.ST&&root.BW.ST.fields;if(!S||!S.save||!F||!id||!t||!t.site||!(t.t0<t.t1))return false;let best=null,bd=1e9;
+    for(const k in F){const m=F[k]&&F[k].mbRows;if(!m||!m.lats||!m.lats.length||!m.lons||!m.lons.length||!m.rows)continue;const d=Math.hypot(m.lats[m.lats.length>>1]-t.site.lat,m.lons[m.lons.length>>1]-t.site.lon);if(d<bd){bd=d;best=m}}
+    if(!best||bd>1)return false;S.save(id,{t0:t.t0,t1:t.t1,lats:best.lats,lons:best.lons,rows:best.rows});return true}catch(e){return false}}
 /* ---------- Bedienung ---------- */
 function planOf(t){const P=root.BWP;if(!P||!P.dec)return null;try{const vs=t.vers&&t.vers.length?t.vers:[],src=(vs.length&&vs[vs.length-1].path)||t.path;return src?P.dec(src):null}catch(e){return null}}
 function cockpit(id){const c=C();if(!c||!c.start)return;if(!id){c.start({});return}const t=(MF.trips||[]).find(x=>x.id===id);if(!t){MF.msg='Fahrt nicht gefunden – bitte aktualisieren.';render();return}
-  c.start({trip:t.id,title:t.title,site:t.site&&t.site.n||'',t0:t.t0,kind:t.kind,plan:planOf(t)});render();paintBar()}
+  mbSnap(t.id,t);c.start({trip:t.id,title:t.title,site:t.site&&t.site.n||'',t0:t.t0,kind:t.kind,plan:planOf(t)});render();paintBar()}
 async function action(b){const a=b.dataset.mfa,id=b.dataset.id;if(a==='del'&&!confirm('Diese Fahrt endgültig löschen?'))return;if(a==='cancel'&&b.dataset.on==='1'&&!confirm('Fahrt absagen? Die Überwachung wird ausgeschaltet.'))return;
   try{const j=await post('/api/trips',{action:a,id,on:b.dataset.on==='1'});MF.msg=j.ok?(j.deleted?'Gelöscht (Fahrtag vorbei).':a==='cancel'&&b.dataset.on==='1'?'Abgesagt.':'Gespeichert.'):(j.reason||'Fehler')}catch(e){MF.msg='Server nicht erreichbar'}load()}
 async function delAcct(e){e.preventDefault();if(!confirm('Konto wirklich endgültig löschen?'))return;try{const j=await post('/api/auth/delete',{passwort:e.target.passwort.value});if(j.ok){alert('Dein Konto ist gelöscht.');location.href='/login.html'}else{MF.msg=j.reason||'Fehler';e.target.passwort.value='';render()}}catch(_){MF.msg='Server nicht erreichbar';render()}}
@@ -134,5 +140,5 @@ if(typeof document!=='undefined'&&document.addEventListener){
   setInterval(()=>{if(me()&&Date.now()-MF.at>5*60000)load()},60000);setInterval(()=>{render();paintBar()},30000);
   /* von aussen (alte Seite fahrten.html, E-Mail): #fahrten&… → Reiter öffnen, sobald die App steht */
   if(/^#fahrten/.test(location.hash||''))setTimeout(()=>{const b=document.querySelector('#tabs button[data-tab="fahrten"]');if(b)b.click()},1800)}
-root.BWMF={stageOf,groups,count,bar,load,reload:()=>{MF.at=0;return load()},render,show:()=>{render();if(MF.shr==null)loadMore()},cockpit,MF,planOf};
+root.BWMF={mbSnap,stageOf,groups,count,bar,load,reload:()=>{MF.at=0;return load()},render,show:()=>{render();if(MF.shr==null)loadMore()},cockpit,MF,planOf};
 })();

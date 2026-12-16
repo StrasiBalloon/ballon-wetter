@@ -68,7 +68,10 @@ const bar = await ev(() => { const b = document.querySelector('#t-region [data-f
 ok(bar && /^Heute \d\d:\d\d Hasle/.test(bar.txt) && bar.btn, 'Startseite: Leiste «' + (bar && bar.txt.slice(0, 60)) + '»');
 
 /* ---------- 4 Cockpit starten: Startliste, Crew-Link ---------- */
+await ev(() => { window.__snap = []; if (window.BWSNAP) window.BWSNAP.save = (id, o) => { window.__snap.push([id, o]); return Promise.resolve(true) }; BW.ST.fields.__t = { m: {}, mbRows: { lats: [46.996], lons: [7.66], rows: [[{ run: 'x' }]] } } });
 await ev(() => document.querySelector('#t-region [data-fltoday] [data-mfck]').click()); await wait(1200);
+ok(await ev(id => window.__snap.length === 1 && window.__snap[0][0] === id && window.__snap[0][1].t0 < window.__snap[0][1].t1, ids.a), 'Cockpit-Start legt die meteoblue-Momentaufnahme ab (BWSNAP.save mit Fahrt und Start/Ende)');
+await ev(() => { delete BW.ST.fields.__t });
 const pre = await ev(() => { const L = [...document.querySelectorAll('#ck-pre .ck-prel > li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()); const a = [...document.querySelectorAll('#ck-crew a[data-crewsend]')].map(x => ({ k: x.dataset.crewsend, h: x.getAttribute('href') }));
   return { open: !document.querySelector('#cockpit').hidden, L, a, sba: !!document.querySelector('#ck-pre .ck-sba input[disabled]'), rec: document.querySelector('#ck-recst').textContent, arm: BWC.S.arm, trip: BWC.S.trip && BWC.S.trip.id, plan: BWC.S.plan && BWC.S.plan.path.length } });
 ok(pre.open && pre.trip === ids.a && pre.plan > 10, 'Cockpit offen mit dem Plan der Fahrt von heute');

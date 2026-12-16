@@ -66,6 +66,16 @@ ok(CR.norm('+41 00 000 00 00') === '41000000000' && CR.norm('0041 00 000 00 00')
   const G2 = MF.groups([T('heute')], [], { arm: true, trip: null }, now); ok(G2.spontan.length === 1 && G2.spontan[0].run && MF.count(G2) === 2, 'Cockpit ohne Plan bereit → Spontanfahrt unter Heute, zählt mit');
   ok(MF.stageOf(T('x', { t0: Date.UTC(2026, 11, 17, 22, 30) }), now, {}) === 'heute' && MF.stageOf(T('x', { t0: Date.UTC(2026, 11, 17, 23, 30) }), now, {}) === 'beob', 'Fahrtag in der Zeit des Startplatzes: 22:30 UTC = 23:30 in Hasle (heute), 23:30 UTC = 00:30 am nächsten Tag (nicht heute)') }
 
+/* ---------- meteoblue-Momentaufnahme beim Beobachten und Cockpit-Start (wxsnap.js) ---------- */
+{ const calls = []; globalThis.BWSNAP = { save: (id, o) => { calls.push([id, o]); return Promise.resolve(true) } };
+  const rows = [[{ run: 'x' }]], t = { site: { lat: 46.996, lon: 7.66 }, t0: 1000, t1: 5000 };
+  globalThis.BW = { ST: { fields: { a: { m: {} }, b: { mbRows: { lats: [52], lons: [9], rows } }, c: { mbRows: { lats: [46.7, 47, 47.3], lons: [7.2, 7.65, 8.1], rows } } } } };
+  const r1 = MF.mbSnap('abc', t); ok(r1 && calls.length === 1 && calls[0][0] === 'abc' && calls[0][1].lats[1] === 47 && calls[0][1].t0 === 1000 && calls[0][1].t1 === 5000 && calls[0][1].rows === rows, 'Momentaufnahme: mbRows der nächsten Fahrtgruppe mit Start/Ende an BWSNAP.save');
+  globalThis.BW = { ST: { fields: { a: { m: {} }, b: { mbRows: { lats: [52], lons: [9], rows } } } } };
+  const r2 = MF.mbSnap('abc', t); globalThis.BW = { ST: { fields: {} } }; const r3 = MF.mbSnap('abc', t);
+  ok(!r2 && !r3 && calls.length === 1, 'ohne mbRows (oder nur weit weg) passiert nichts');
+  ok(/BWMF\.mbSnap\(j\.id,trip\)/.test(fs.readFileSync(R + 'fahrten.js', 'utf8')) && /mbSnap\(t\.id,t\);c\.start/.test(fs.readFileSync(R + 'meine.js', 'utf8')), 'eingehängt beim «Fahrt beobachten» (fahrten.js) und beim Cockpit-Start (meine.js)');
+  delete globalThis.BWSNAP; delete globalThis.BW }
 /* ---------- Erinnerung am Vorabend / Fahrtag ---------- */
 { const { remindOf } = require(R + 'tools/watchsum.js'), t0 = Date.UTC(2026, 11, 18, 7), t = { watch: true, t0, title: 'Weitfahrt ab Hasle', site: { n: 'Hasle' }, sum: { ok: true, lv: 0, dist: 60, maxAlt: 1500 } };
   const eve = remindOf(t, Date.UTC(2026, 11, 17, 17, 23), 'https://example.org'), mor = remindOf(t, Date.UTC(2026, 11, 17, 5, 23), 'https://example.org');

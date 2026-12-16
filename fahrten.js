@@ -19,6 +19,7 @@ async function save(sel){const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.t
       set:JSON.parse(JSON.stringify(set)),sum:sumOf(r),path:window.BWP.enc(r)};
     say('Speichere …');const j=await post('/api/trips',{action:'save',watch:true,trip});
     if(!j.ok)return say(j.reason||'Speichern nicht möglich');
+    try{window.BWMF&&window.BWMF.mbSnap&&window.BWMF.mbSnap(j.id,trip)}catch(_){}/* meteoblue-Momentaufnahme (wxsnap.js), nur mit geladenen mbRows */
     if(msg)msg.innerHTML=(adj?'Deine angepasste Fahrt wird beobachtet:':'Die Fahrt wird beobachtet:')+' Sie wird alle 12 Stunden neu gerechnet; bei einer wesentlichen Änderung bekommst du eine E-Mail. Am Fahrtag startest du dort das Cockpit. <a href="#fahrten" data-mfgo="1">In Meine Fahrten ansehen</a>';try{window.BWMF&&window.BWMF.reload()}catch(_){}}
   catch(e){say('Server nicht erreichbar')}}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-tripsave]');if(b){save(b.dataset.tripsave)}});
