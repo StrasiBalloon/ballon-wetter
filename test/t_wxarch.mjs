@@ -21,11 +21,16 @@ function mbResp(u) { const la = +u.searchParams.get('lat'), lo = +u.searchParams
   for (let t = t0; t < t0 + d * 864e5; t += 36e5) time.push(t / 1000); const D = { time };
   for (const p of B.PL_MB) { D['windspeedprofile_' + p + '_mb'] = time.map(t => wind(la, lo, p, t * 1000).sp); D['winddirectionprofile_' + p + '_mb'] = time.map(t => wind(la, lo, p, t * 1000).dr); D['heightprofile_' + p + '_mb'] = time.map(() => wind(la, lo, p, 0).z) }
   return { metadata: { latitude: la, longitude: lo, height: 480, modelrun_utc: new Date(t0).toISOString().slice(0, 16).replace('T', ' ') }, data_1h: D } }
+/* Metadaten: Open-Meteo-Name → jüngster Lauf (Sekunden, wie bei Open-Meteo); metaOff = Modelle ohne Antwort */
+const META = {}, metaOff = new Set(); let metaCalls = 0, fail429 = 0; const setMeta = (init, avail) => { for (const k of ['dwd_icon_d2', 'dwd_icon_eu', 'ecmwf_ifs025', 'ncep_gfs025']) META[k] = { last_run_initialisation_time: init / 1000, last_run_availability_time: (avail == null ? init + 90 * 6e4 : avail) / 1000, update_interval_seconds: 10800 } };
+const SL = []; const sleepF = async ms => { SL.push(ms) };
 const fetcher = async url => { const u = new URL(url);
-  if (/open-meteo/.test(u.hostname)) { calls.om++; if (failOM && failOM(u)) { calls.omFail++; return new Response('x', { status: 502 }) } return new Response(JSON.stringify(omResp(u)), { status: 200 }) }
+  if (/open-meteo/.test(u.hostname) && /^\/data\//.test(u.pathname)) { metaCalls++; const k = u.pathname.split('/')[2]; if (metaOff.has(k) || !META[k]) return new Response('x', { status: 404 }); return new Response(JSON.stringify(META[k]), { status: 200 }) }
+  if (/open-meteo/.test(u.hostname)) { if (fail429 > 0) { fail429--; calls.omFail++; return new Response('x', { status: 429 }) } calls.om++; if (failOM && failOM(u)) { calls.omFail++; return new Response('x', { status: 502 }) } return new Response(JSON.stringify(omResp(u)), { status: 200 }) }
   if (/meteoblue/.test(u.hostname)) { calls.mb++; return new Response(JSON.stringify(mbResp(u)), { status: 200 }) }
   return new Response('nein', { status: 404 }) };
-let NOW = Date.parse('2026-12-10T05:20:00Z');
+let NOW = Date.parse('2026-12-10T05:20:00Z'); const H = x => Date.parse('2026-12-10T' + x + ':00Z'); setMeta(H('00:00'));
+let puts = 0; const put0 = kvT.put; kvT.put = async (...a) => { puts++; return put0(...a) };
 
 /* 1 Verdichten: Hin und zurück */
 { const Bk = A.blank('2026-12-10', 'icon_eu', 'alp'), npts = Bk.nla * Bk.nlo, t = [Date.parse('2026-12-10T06:00:00Z')], pts = [];
@@ -41,24 +46,31 @@ let NOW = Date.parse('2026-12-10T05:20:00Z');
   ok(Math.abs(A.cell(Bk, 5, 0, 0).v - 5) < 0.3 && Math.abs(A.cell(Bk, 18, 0, 0).v - 10) < 0.3 && w2 === 12, 'Stunden-Regel: 05 UTC behält die Prognose von 02 UTC, 18 UTC nimmt die frischere von 12 UTC (12–23 UTC ersetzt)') }
 
 /* 3 Lauf mit Attrappen: alle Modelle und Gebiete, meteoblue, Index, Ablaufdatum */
-const env = { MB_KEY: 'attrappe', WXA_OM_CAP: '100000', WXA_MB_CAP: '80', WXA_MB_RUNS: '1' };
-let c1 = await T.run({ env, kv: kvT, fetch: fetcher, now: NOW });
+const env = { MB_KEY: 'attrappe', WXA_OM_CAP: '100000', WXA_MB_CAP: '80', WXA_MB_RUNS: '1', OM_KEY: 'attrappe' };
+puts = 0; let c1 = await T.run({ env, kv: kvT, fetch: fetcher, now: NOW, sleep: sleepF }); const putsFirst = puts;
 const idx1 = await kvT.get(A.IDX), d1 = '2026-12-10', d2 = '2026-12-11';
 ok(c1.fehler === 0 && c1.bloecke === 16 && c1.mb === 72 && Object.keys(idx1.d[d1]).length === 8 && Object.keys(idx1.d[d2]).length === 8, 'Lauf: 8 Modell-Gebiete × 2 Tage geschrieben, meteoblue 72 Abrufe (Zähler im Index)');
 ok(idx1.d[d1]['icon_eu|alp'].n === 24 && idx1.d[d2]['ecmwf_ifs025|eu'].n === 24 && ttl.get(A.bkey(d1, 'icon_d2', 'alp')) === A.TTL, 'Index: 24 Stunden je Block belegt; jeder Block mit Ablaufdatum (' + A.TTL / 86400 + ' Tage)');
 const perDay = Object.values(idx1.d[d1]).reduce((s, x) => s + x.b, 0); ok(perDay > 1e5 && perDay < 8e6, 'Grösse je Tag gemessen: ' + Math.round(perDay / 1024) + ' KB (alle Modelle) → 30 Tage ≈ ' + Math.round(perDay * 30 / 1048576) + ' MB');
+ok(c1.neu === 7 && c1.unveraendert === 0 && metaCalls === 4 && Object.values(idx1.runs).every(x => x.run === H('00:00')) && A.unpack(await kvT.get(A.bkey(d1, 'icon_d2', 'alp'))).run[9] === H('00:00') / 6e4, 'Neue Läufe: 4 Metadaten-Abfragen (je Modell eine), 7 Modell-Gebiete geholt, Modelllauf je Stunde im Block vermerkt');
+ok(putsFirst === 16 + 1, 'Schreibvorgänge im ersten Lauf: 16 Blöcke + 1 Index = ' + putsFirst);
 console.log('     Open-Meteo gewichtet je Lauf: ' + c1.om + ' · meteoblue je Tag: ' + c1.mb);
-/* 4 Wiederholung: idempotent, meteoblue nur einmal je Tag */
-const omBefore = calls.mb; ver = 2; NOW += 6 * 36e5; let c2 = await T.run({ env, kv: kvT, fetch: fetcher, now: NOW });
+/* 4 Kein neuer Modelllauf → nichts holen, nichts schreiben; neuer Lauf → nur dieser, meteoblue nur einmal je Tag */
+{ const om0 = calls.om, mb0 = calls.mb; puts = 0; NOW += 36e5; const c2 = await T.run({ env, kv: kvT, fetch: fetcher, now: NOW, sleep: sleepF });
+  ok(c2.neu === 0 && c2.unveraendert === 8 && calls.om === om0 && calls.mb === mb0 && puts === 0 && c2.bloecke === 0, 'Stündlicher Lauf ohne neuen Modelllauf: 0 Abrufe, 0 Schreibvorgänge (auch kein Index), 8 Modell-Gebiete «unverändert»') }
+ver = 2; setMeta(H('06:00')); NOW = H('11:20'); puts = 0; const mbBefore = calls.mb; let c3a = await T.run({ env, kv: kvT, fetch: fetcher, now: NOW, sleep: sleepF }), putsRun = puts;
 const idx2 = await kvT.get(A.IDX);
-ok(c2.mb === 0 && calls.mb === omBefore && idx2.mb[d1] === 72 && c2.uebersprungen === 1 && idx2.d[d1]['icon_eu|alp'].n === 24 && [...mem.keys()].filter(k => k.startsWith('wxa:2026')).length === 16, 'Zweiter Lauf: keine doppelten Blöcke, meteoblue an diesem Tag nicht nochmals (Deckel Läufe/Tag)');
-{ const Bk = A.unpack(await kvT.get(A.bkey(d1, 'icon_eu', 'alp'))); ok(Bk.at[4] === Math.round((NOW - 6 * 36e5) / 60000) && Bk.at[20] === Math.round(NOW / 60000), 'Zweiter Lauf: vergangene Stunden behalten den ersten Abruf, kommende Stunden den neuen') }
+ok(c3a.neu === 7 && c3a.mb === 0 && calls.mb === mbBefore && idx2.mb[d1] === 72 && idx2.d[d1]['icon_eu|alp'].n === 24 && [...mem.keys()].filter(k => k.startsWith('wxa:2026-12')).length === 16 && putsRun === 15, 'Neuer Lauf (06 UTC): 7 Modell-Gebiete neu, 14 Blöcke + 1 Index = ' + putsRun + ' Schreibvorgänge, keine doppelten Blöcke, meteoblue an diesem Tag nicht nochmals');
+{ const Bk = A.unpack(await kvT.get(A.bkey(d1, 'icon_eu', 'alp'))); ok(Bk.at[4] === Math.round(H('05:20') / 60000) && Bk.at[20] === Math.round(NOW / 60000) && Bk.run[4] === H('00:00') / 6e4 && Bk.run[20] === H('06:00') / 6e4, 'Stunden-Regel im Lauf: vergangene Stunden behalten den ersten Abruf (Lauf 00 UTC), kommende Stunden den neuen (Lauf 06 UTC)') }
+/* Modelllauf gerade erst bereit (weniger als 10 min) → warten */
+{ setMeta(H('09:00'), H('12:15')); const om0 = calls.om; NOW = H('12:20'); const c = await T.run({ env: { OM_KEY: 'x' }, kv: kvT, fetch: fetcher, now: NOW, sleep: sleepF }); ok(c.neu === 0 && calls.om === om0, 'Modelllauf vor weniger als 10 min bereit → noch nicht holen (nächster stündlicher Lauf holt ihn)');
+  NOW = H('12:30'); const c4 = await T.run({ env: { OM_KEY: 'x', WXA_OM_CAP: '100000' }, kv: kvT, fetch: fetcher, now: NOW, sleep: sleepF }); ok(c4.neu === 7, 'Zehn Minuten später: Lauf wird geholt') }
 /* 5 Deckel Open-Meteo und fehlender meteoblue-Schlüssel */
-{ const m2 = new Map([...mem]); const c3 = await T.run({ env: { WXA_OM_CAP: '2500' }, kv: kvT, fetch: fetcher, now: NOW + 36e5 }); ok(c3.om <= 2500 && c3.uebersprungen >= 6 && c3.mb === 0, 'Deckel: höchstens 2500 gewichtete Open-Meteo-Abrufe (' + c3.om + '), Rest übersprungen; ohne MB_KEY kein meteoblue') }
+{ setMeta(H('12:00')); NOW = H('14:30'); const c3 = await T.run({ env: { WXA_OM_CAP: '2500', OM_KEY: 'x' }, kv: kvT, fetch: fetcher, now: NOW, sleep: sleepF }); ok(c3.om <= 2500 && c3.uebersprungen >= 5 && c3.mb === 0, 'Deckel: höchstens 2500 gewichtete Open-Meteo-Abrufe (' + c3.om + '), Rest übersprungen; ohne MB_KEY kein meteoblue') }
 /* 6 Fehler eines Teils: übrige Blöcke werden geschrieben, der fehlerhafte nicht halb */
-{ failOM = u => u.searchParams.get('models') === 'gfs_seamless'; const before = (await kvT.get(A.bkey(d2, 'gfs_seamless', 'alp'))).at.slice(); ver = 3;
-  const c4 = await T.run({ env: { WXA_OM_CAP: '100000' }, kv: kvT, fetch: fetcher, now: NOW + 2 * 36e5 }); failOM = null;
-  const after = (await kvT.get(A.bkey(d2, 'gfs_seamless', 'alp'))).at; ok(c4.fehler === 2 && JSON.stringify(before) === JSON.stringify(after) && c4.bloecke === 10, 'Teilausfall (GFS): 2 Fehler gezählt, GFS-Block unverändert, alle anderen geschrieben') }
+{ failOM = u => u.searchParams.get('models') === 'gfs_seamless'; const before = (await kvT.get(A.bkey(d2, 'gfs_seamless', 'alp'))).at.slice(); ver = 3; setMeta(H('15:00')); NOW = H('17:30');
+  const c4 = await T.run({ env: { WXA_OM_CAP: '100000', OM_KEY: 'x' }, kv: kvT, fetch: fetcher, now: NOW, sleep: sleepF }); failOM = null;
+  const after = (await kvT.get(A.bkey(d2, 'gfs_seamless', 'alp'))).at; ok(c4.fehler === 2 && c4.http[502] >= 2 && JSON.stringify(before) === JSON.stringify(after) && c4.bloecke === 10, 'Teilausfall (GFS): 2 Fehler gezählt, GFS-Block unverändert, alle anderen geschrieben') }
 
 /* 7 Lesen für «Nachrechnen»: Open-Meteo-Format, direkt in buildField */
 const box = { la0: 46.8, la1: 47.1, lo0: 7.3, lo1: 7.9, t0: Date.parse('2026-12-10T07:00:00Z'), t1: Date.parse('2026-12-10T09:30:00Z') };
@@ -74,9 +86,27 @@ const rb = await A.readBox(kvF, box, NOW);
 { const g = await A.readBox(kvF, { la0: 52, la1: 53, lo0: 4, lo1: 6, t0: box.t0, t1: box.t1 }, NOW); ok(g.icon_d2.miss === 'gebiet' && g.mb.miss === 'gebiet' && g.icon_eu.reg === 'eu' && g.icon_eu.rows, 'Ausserhalb der Schweiz: ICON-D2 und meteoblue nicht im Gebiet, ICON-EU/ECMWF/GFS aus dem Europa-Gitter') }
 { const g = await A.readBox(kvF, box, NOW + 32 * 864e5); ok(Object.values(g).every(x => x.miss === 'alt'), 'Älter als 30 Tage → nicht aus dem Archiv') }
 /* 9 rollierendes Löschen */
-{ const L = Date.parse('2027-01-10T05:00:00Z'); await T.run({ env: { WXA_OM_CAP: '0' }, kv: kvT, fetch: fetcher, now: L }); const ix = await kvT.get(A.IDX);
+{ const L = Date.parse('2027-01-10T05:00:00Z'); await T.run({ env: { WXA_OM_CAP: '0' }, kv: kvT, fetch: fetcher, now: L, sleep: sleepF }); const ix = await kvT.get(A.IDX);
   ok(!ix.d[d1] && ix.d[d2] && !mem.has(A.bkey(d1, 'icon_eu', 'alp')) && mem.has(A.bkey(d2, 'icon_eu', 'alp')) && !ix.mb[d1], 'Rollierend: Tag älter als 30 Tage aus Index und Speicher gelöscht, jüngere bleiben');
-  const c5 = await T.run({ env: { WXA_OM_CAP: '0' }, kv: kvT, fetch: fetcher, now: L }); ok(c5.geloescht === 0 && c5.fehler === 0, 'Löschen nochmals: nichts mehr zu tun (idempotent)') }
+  const c5 = await T.run({ env: { WXA_OM_CAP: '0' }, kv: kvT, fetch: fetcher, now: L, sleep: sleepF }); ok(c5.geloescht === 0 && c5.fehler === 0, 'Löschen nochmals: nichts mehr zu tun (idempotent)') }
+/* 9b Ohne Metadaten, Bremse, 429, Tagesdeckel, meteoblue-Stunde */
+{ mem.clear(); metaOff.add('dwd_icon_d2'); metaOff.add('dwd_icon_d2_native'); metaOff.add('dwd_icon_eu'); metaOff.add('dwd_icon_eu_native'); metaOff.add('ecmwf_ifs025'); metaOff.add('ncep_gfs025'); const T0 = H('08:00');
+  const e = { OM_KEY: 'x', WXA_OM_CAP: '100000' }; let c = await T.run({ env: e, kv: kvT, fetch: fetcher, now: T0, sleep: sleepF }), x = await kvT.get(A.IDX);
+  ok(c.ohneMeta === 7 && c.neu === 7 && x.runs['icon_d2|alp'].run === 0, 'Metadaten nicht erreichbar: Ersatz = Abruf, aber nur wenn der letzte vor mehr als 6 h war (erster Lauf holt)');
+  c = await T.run({ env: e, kv: kvT, fetch: fetcher, now: T0 + 2 * 36e5, sleep: sleepF }); ok(c.neu === 0 && c.unveraendert === 7, 'Ohne Metadaten: nach 2 h nicht nochmals');
+  c = await T.run({ env: e, kv: kvT, fetch: fetcher, now: T0 + 7 * 36e5, sleep: sleepF }); ok(c.neu === 7, 'Ohne Metadaten: nach 7 h wieder (Ersatz alle 6 h)');
+  metaOff.clear(); setMeta(H('06:00')) }
+{ mem.clear(); SL.length = 0; const t = [H('09:00')]; const clk = () => t[0], sl = async ms => { SL.push(ms); t[0] += ms };
+  const c = await T.run({ env: { WXA_OM_CAP: '100000', WXA_OM_DAY: '100000' }, kv: kvT, fetch: fetcher, now: H('09:00'), sleep: sl, clock: clk }); const waits = SL.filter(m => m > 1000);
+  ok(c.neu === 7 && waits.length >= 6, 'Ohne OM_KEY: Bremse auf höchstens 450 gewichtete Abrufe je Minute (' + waits.length + ' Pausen, ' + Math.round(waits.reduce((a, b) => a + b, 0) / 1000) + ' s Wartezeit)');
+  mem.clear(); SL.length = 0; await T.run({ env: { OM_KEY: 'x', WXA_OM_CAP: '100000' }, kv: kvT, fetch: fetcher, now: H('09:00'), sleep: sl, clock: clk }); ok(SL.length === 0, 'Mit OM_KEY keine Bremse') }
+{ mem.clear(); SL.length = 0; fail429 = 1; const c = await T.run({ env: { OM_KEY: 'x', WXA_OM_CAP: '100000' }, kv: kvT, fetch: fetcher, now: H('09:00'), sleep: sleepF }); ok(c.neu === 7 && c.fehler === 0 && c.http[429] === 1 && SL.includes(65000), '429 (Minutengrenze): 65 s warten, dann nochmals – Lauf gelingt, Statuscode nur als Zähler') }
+{ mem.clear(); const c = await T.run({ env: { OM_KEY: 'x', WXA_OM_CAP: '100000', WXA_OM_DAY: '2500' }, kv: kvT, fetch: fetcher, now: H('09:00'), sleep: sleepF }), x = await kvT.get(A.IDX); ok(x.om['2026-12-10'] <= 2500 && c.uebersprungen >= 5, 'Tagesdeckel WXA_OM_DAY: höchstens 2500 gewichtete Abrufe am Tag (' + x.om['2026-12-10'] + ')') }
+{ mem.clear(); const e = { MB_KEY: 'x', OM_KEY: 'x', WXA_OM_CAP: '0' }; let c = await T.run({ env: e, kv: kvT, fetch: fetcher, now: H('03:00'), sleep: sleepF }); ok(c.mb === 0, 'meteoblue vor 05 UTC nicht (Nachtlauf von meteoblue noch nicht da)');
+  c = await T.run({ env: e, kv: kvT, fetch: fetcher, now: H('05:10'), sleep: sleepF }); ok(c.mb === 72, 'meteoblue ab 05 UTC: ein Lauf'); c = await T.run({ env: e, kv: kvT, fetch: fetcher, now: H('06:10'), sleep: sleepF }); ok(c.mb === 0, 'meteoblue am selben Tag nicht nochmals') }
+{ mem.clear(); const T0 = H('09:00'), e = { OM_KEY: 'x', WXA_OM_CAP: '100000' }; await T.run({ env: e, kv: kvT, fetch: fetcher, now: T0, sleep: sleepF }); let w = 0; const put1 = kvT.put; kvT.put = async (...a) => { w++; return put1(...a) };
+  let day = 0; for (let h = 1; h <= 24; h++) { if (h % 3 === 0) { setMeta(H('06:00') + h * 36e5 - 36e5); } const c = await T.run({ env: e, kv: kvT, fetch: fetcher, now: T0 + h * 36e5 + 2e5, sleep: sleepF }); day += c.neu } kvT.put = put1;
+  ok(day === 8 * 7 && w <= 8 * 15 + 4, 'Tagesbilanz (8 neue Läufe, stündlich geprüft): ' + w + ' Schreibvorgänge in 24 Stunden (Grenze Cloudflare Free: 1000/Tag)') }
 /* 10 Schnittstelle: Status nur für den Betreiber, sonst wie ein unbekannter Pfad; Lesen nur angemeldet */
 { const E = { CACHE: kvF, AUTH: 'on', ADMIN: 'admin@example.org' };
   for (const [em] of [['admin@example.org'], ['p@example.org']]) await kvF.put('u:' + em, JSON.stringify({ email: em, vorname: 'X', name: 'Y', pv: 0, ver: true }));

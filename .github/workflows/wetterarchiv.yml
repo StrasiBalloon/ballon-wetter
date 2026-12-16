@@ -1,12 +1,13 @@
-# Wetterarchiv: legt alle 6 Stunden die Prognosen aller Modelle (ICON-D2, ICON-EU, ECMWF, GFS, meteoblue) verdichtet im Cloudflare-Speicher ab,
-# 30 Tage rollierend (tools/wxarch.js, docs/wetterarchiv.md). «Nachrechnen» vergleicht damit eigene Spuren gegen jedes Modell.
+# Wetterarchiv: prüft stündlich, ob ein Modell (ICON-D2, ICON-EU, ECMWF, GFS) einen NEUEN Lauf hat, und legt nur dann dessen Prognose verdichtet
+# im Cloudflare-Speicher ab (meteoblue: 1 Lauf am Tag), 30 Tage rollierend (tools/wxarch.js, docs/wetterarchiv.md).
+# «Nachrechnen» vergleicht damit eigene Spuren gegen jedes Modell.
 # ZEITPLAN NOCH AUS – wird erst nach «freigeben» eingeschaltet (Zeilen unter «schedule» entkommentieren). Bis dahin nur von Hand startbar.
 # Braucht die Secrets CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID; OM_KEY (Open-Meteo-Kundenschlüssel) und MB_KEY (meteoblue) sind freiwillig –
 # ohne MB_KEY fehlt meteoblue im Archiv. Kosten-Deckel siehe env unten. Das Protokoll enthält nur Zähler und Dauer.
 name: Wetterarchiv
 on:
   # schedule:
-  #   - cron: '17 1,7,13,19 * * *'   # alle 6 Stunden, kurz nach den Hauptläufen der Modelle
+  #   - cron: '17 * * * *'   # stündlich zur Minute 17; der Lauf holt nur, was einen neuen Modelllauf hat
   workflow_dispatch:
 concurrency:
   group: wetterarchiv
@@ -30,6 +31,9 @@ jobs:
           OM_KEY: ${{ secrets.OM_KEY }}
           MB_KEY: ${{ secrets.MB_KEY }}
           WXA_OM_CAP: '9000'
+          WXA_OM_DAY: '40000'
+          WXA_OM_PERMIN: '450'
           WXA_MB_CAP: '80'
           WXA_MB_RUNS: '1'
+          WXA_MB_HOUR: '5'
         run: node tools/wxarch.js
