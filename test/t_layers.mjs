@@ -39,12 +39,22 @@ const toHoehe = async p => { await p.evaluate(() => window.BWFL.go('region', 'wx
   const a = await st();
   ok(a.sel && Math.abs(a.sel.z - a.z) < 1 && a.pale === 8 && a.kw && a.kw.flag === 1 && a.kw.marks.length >= 2 && a.kw.marks.every(t => /^\d\d:\d\d · /.test(t)), 'Karte: gewählte Höhe kräftig, mit Zeitbeschriftungen (' + (a.kw && a.kw.marks.join(' | ')) + '), 8 Höhen als blasser Fächer')
   ok(/ICON-D2|ICON-EU|ECMWF|GFS/.test(a.txt) && /Lauf \d\d\.\d\d\. \d\dZ/.test(a.txt), 'Modellname und Laufzeit klein dabei');
-  /* gleiche Zahlen wie der Fächer: Höhe +500 m über Grund */
-  const cmpTxt = await p.evaluate(() => { const S = window.BWLAY.state('region'), c = S.c; window.BWLAY.setZ('region', c.elev + 10 + 500); return null });
-  await p.waitForTimeout(300); const b = await st(), foot = await p.$eval('#r-foot', e => e.innerText), m = foot.match(/\+500 m → ([\d.]+)\s*km/), mine = b.txt.match(/min → ([\d.]+)\s*km/);
-  console.log('   ', JSON.stringify(b.txt.slice(-160)));ok(m && mine && m[1] === mine[1], 'eine Wahrheit: auf +500 m dieselbe Distanz wie die bisherige Höhenauswahl (' + (m && m[1]) + ' km = ' + (mine && mine[1]) + ' km)');
-  const tr = await p.evaluate(() => { const c = window.BW.trajCtx(), s = window.BWLAY.state('region'), m = c.avail[0], w = (a, b, z, t) => window.B.windF(m.F, a, b, z, t), q = window.B.traj(w, c.S.lat, c.S.lon, s.z, c.t0, window.BW.Q.dur), e = q[q.length - 1], f = s.path[s.path.length - 1]; return Math.abs(e.lat - f.lat) + Math.abs(e.lon - f.lon) });
-  ok(tr < 1e-9, 'Fahrtlinie = B.traj mit Modellwind und Dauer des Reiters (Abweichung ' + tr + ')');
+  /* Seit 7137b18 (Wunsch David 15.12.2026 14:18) zeigt der Baustein die GANZE Fahrt mit der gewählten Höhe: ab dem echten Start mit der Steigrate auf die Höhe,
+     dann konstant bis zum Ende der Fahrtdauer im zeitabhängigen Windfeld des Reiters. Der Fächer «+500 m → … km» (konstante Höhe ab Start) ist damit bewusst
+     eine andere Grösse. Eine Wahrheit heisst jetzt: derselbe Modellwind wie die Trajektorien des Reiters, Text = gezeichnete Linie, Linie = unabhängig nachgerechnet. */
+  await p.evaluate(() => { const S = window.BWLAY.state('region'), c = S.c; window.BWLAY.setZ('region', c.elev + 10 + 500) });
+  await p.waitForTimeout(400); const b = await st();
+  const one = await p.evaluate(() => { const s = window.BWLAY.state('region'), F = s.c.full, X = window.BW.trajCtx(), m = X.avail[0], e = s.path[s.path.length - 1]; let dw = 0;
+    for (let i = 0; i < s.path.length; i += 5) { const q = s.path[i], a = F.wind(q.lat, q.lon, q.alt, q.t), w = window.B.windF(m.F, q.lat, q.lon, q.alt, q.t); dw = Math.max(dw, Math.hypot(a[0] - w[0], a[1] - w[1])) }
+    const d = window.B.dist(F.lat, F.lon, e.lat, e.lon); return { dw, d: d.toFixed(1), txt: s.root.querySelector('[data-ly="d"]').textContent, start: F.lat === X.S.lat && F.lon === X.S.lon && F.t0 === X.t0 && F.dur === window.BW.Q.dur } });
+  console.log('   ', JSON.stringify(one.txt)); ok(one.start && one.dw < 1e-9 && one.txt.replace(/[\u00a0\u202f]/g, ' ').includes('die ganze Fahrt: ' + one.d + ' km'), 'eine Wahrheit: ganze Fahrt ab Start und Dauer des Reiters, mit dessen Modellwind; Text = Linie (' + one.d + ' km, Wind-Abweichung ' + one.dw + ')');
+  const tr = await p.evaluate(() => { const X = window.BW.trajCtx(), s = window.BWLAY.state('region'), F = s.c.full, m = X.avail[0], w = (a, b, z, t) => window.B.windF(m.F, a, b, z, t), z = s.z;
+    /* unabhängig nachgerechnet: Steigen mit F.climb in 60-s-Schritten, danach B.traj auf konstanter Höhe bis zum Ende der Fahrtdauer */
+    const end = X.t0 + window.BW.Q.dur * 60000, cl = Math.max(0.3, +F.climb || 3); let lat = X.S.lat, lon = X.S.lon, alt = F.alt0 != null ? F.alt0 : F.elev, t = X.t0;
+    while (t < end && Math.abs(alt - z) > 1) { const v = w(lat, lon, alt, t), n = window.B.advance(lat, lon, v[0], v[1], 60); lat = n[0]; lon = n[1]; alt = alt < z ? Math.min(z, alt + cl * 60) : Math.max(z, alt - cl * 60); t += 60000 }
+    const rest = Math.max(0, (end - t) / 60000); if (rest >= 1) { const q = window.B.traj(w, lat, lon, z, t, rest, rest > 600 ? 4 : 2), e = q[q.length - 1]; lat = e.lat; lon = e.lon }
+    const f = s.path[s.path.length - 1]; return Math.abs(lat - f.lat) + Math.abs(lon - f.lon) });
+  ok(tr < 1e-9, 'Fahrtlinie = Steigen mit der Steigrate, dann B.traj mit Modellwind bis zum Ende der Dauer des Reiters (Abweichung ' + tr + ')');
   /* Tastatur */
   await p.focus('#r-lay svg'); for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowUp'); await p.keyboard.press('Shift+ArrowUp'); await p.waitForTimeout(300);
   const c = await st(); ok(c.z === b.z + 450 && c.now === Math.round(c.z) && (c.e[0] !== b.e[0] || c.e[1] !== b.e[1]) && Math.abs(c.sel.z - c.z) < 1, 'Tastatur: 4× ↑ und Umschalt+↑ = +450 m, Linie und Karte wechseln');
@@ -61,7 +71,7 @@ const toHoehe = async p => { await p.evaluate(() => window.BWFL.go('region', 'wx
   ok(bl.some(x => /cloud/.test(x)) && bl.filter(x => /cloud/.test(x)).every(x => +x.split(':')[0] >= 1200 && +x.split(':')[0] <= 3000), 'Wolkenregel an: gesperrte Schichten nur um die Wolkenschicht (800 hPa) (' + bl.filter(x => /cloud/.test(x)).length + ' Schichten, ' + bl.find(x => /cloud/.test(x)) + ' …)');
   /* Grenze: knapp unter, in und knapp über der gesperrten Zone – Text, Schraffur und unabhängige Bewertung (B.cloudBlock entlang B.traj) stimmen überein */
   const edge = await p.evaluate(async () => { const s = window.BWLAY.state('region'), c = s.c, cz = s.bands.filter(b => b.why.includes('cloud')).map(b => b.z), lo = Math.min(...cz), hi = Math.max(...cz), out = [];
-    for (const z of [lo - 50, lo, (lo + hi) / 2 - ((lo + hi) / 2 - c.zMin) % 50, hi, hi + 50]) { window.BWLAY.setZ('region', z); const t = s.root.querySelector('[data-ly="why"]'), txt = t.hidden ? '' : t.textContent;
+    for (const z of [lo - 50, lo, (lo + hi) / 2 - ((lo + hi) / 2 - c.zMin) % 50, hi, hi + 50]) { window.BWLAY.setZ('region', z); /* Bahn und Text seit 7137b18 gedrosselt (150 ms) */ await new Promise(r => setTimeout(r, 250)); const t = s.root.querySelector('[data-ly="why"]'), txt = t.hidden ? '' : t.textContent;
       const path = window.B.traj(c.wind, c.lat, c.lon, s.z, c.t0, c.dur), ref = path.some(p => window.B.cloudBlock(c.F, p.lat, p.lon, null, s.z, c.t0 + p.min * 60000, c.cloud));
       const my = +s.mk.getAttribute('transform').match(/translate\(0 ([\d.]+)/)[1], hatch = [...s.svg.querySelectorAll('rect.lyband')].some(r => { const y = +r.getAttribute('y'), h = +r.getAttribute('height'); return my >= y - 0.01 && my <= y + h + 0.01 });
       /* gesperrt: schraffierter Rahmen umschliesst den ganzen Ballon (Hülle und Korb), frei: kein Rahmen */
@@ -78,7 +88,7 @@ const toHoehe = async p => { await p.evaluate(() => window.BWFL.go('region', 'wx
   ok((await p.evaluate(() => window.BWLAY.state('region').bands.length)) === 0, 'ohne Regeln: nichts gesperrt (keine eigene Bewertung)');
   /* Einheiten */
   await p.evaluate(() => { window.U.set({ alt: 'ft', wind: 'kt', dist: 'NM' }); window.BW.renderRegion && window.BW.renderRegion() }); await p.waitForTimeout(800);
-  const u = await st(); const ro = u.txt.split('\n').filter(l => /→|°|Grund/.test(l)).join(' | '); ok(/\sft/.test(ro) && /\skt/.test(ro) && /\sNM/.test(ro), 'Einheiten des Nutzers: ft, kt, NM (' + ro + ')');
+  const u = await st(); const ro = u.txt.split('\n').filter(l => /→|°|Grund|die ganze Fahrt/.test(l)).join(' | '); ok(/\sft/.test(ro) && /\skt/.test(ro) && /\sNM/.test(ro), 'Einheiten des Nutzers: ft, kt, NM (' + ro + ')');
   await p.evaluate(() => { window.U.set({}); window.BW.renderRegion && window.BW.renderRegion() });
   ok(!errs.length, 'keine Skriptfehler' + (errs.length ? ': ' + errs[0] : ''));
   await ctx.close() }

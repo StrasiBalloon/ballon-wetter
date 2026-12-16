@@ -41,8 +41,12 @@ for (const [name, det, tabId] of [['weit', '#w-detail', 'weit'], ['alpen', '#a-d
   const sel = WXD[det];
   await tab(tabId); if (det === '#e-detail2') await p.evaluate(() => { if (!document.querySelector('#e-detail2')) { const d = document.createElement('div'); d.id = 'e-detail2'; (document.querySelector('#e-detail') || document.querySelector('#t-eco')).appendChild(d) } });
   const pz = await route(det, 'hot'); await wx(tabId); for (let i = 0; i < 30 && !(await p.$(sel + ' .lyhost details')); i++) await p.waitForTimeout(500);
-  const a = await S(sel + ' .lyhost'); ok(a && a.has && !a.open && !a.svg && await p.evaluate(s => !!document.querySelector(s).offsetParent, sel + ' .lyhost'), name + ': «Schichten: Wind je Höhe» ist im Reiter Wetter (Höhenwind) da, sichtbar und standardmässig zu');
-  await p.waitForTimeout(2500); const r0 = reqs; await p.evaluate(s => document.querySelector(s + ' .lyhost summary').click(), sel); await p.waitForTimeout(1500);
+  /* Seit 7137b18 ist das Register «Höhenwind» die Ansicht der Schichten (so hoch wie die Karte daneben): dort gleich offen (far.js mount {open:true}) */
+  const a = await S(sel + ' .lyhost'); ok(a && a.has && a.open && a.svg && await p.evaluate(s => !!document.querySelector(s).offsetParent, sel + ' .lyhost'), name + ': «Schichten: Wind je Höhe» ist im Reiter Wetter (Höhenwind) da, sichtbar und dort gleich offen');
+  /* zu- und wieder aufklappen: zeichnet aus den vorhandenen Daten neu */
+  await p.waitForTimeout(2500); const r0 = reqs; await p.evaluate(s => document.querySelector(s + ' .lyhost summary').click(), sel); await p.waitForTimeout(300);
+  ok((await S(sel + ' .lyhost')).open === false, name + ': Schichten lassen sich zuklappen');
+  await p.evaluate(s => document.querySelector(s + ' .lyhost summary').click(), sel); await p.waitForTimeout(1500);
   const b = await S(sel + ' .lyhost'); ok(b.open && b.svg && b.plan && /Fahrthöhe/.test(b.txt) && /Gelände unter der Linie/.test(b.txt) && !/NaN|undefined/.test(b.txt), name + ': Fächer zeigt Fahrthöhe (' + Math.round(pz) + ' m) und Gelände' + (b.svg ? '' : ' – ' + b.txt.slice(0, 80)));
   ok(reqs === r0, name + ': Aufklappen löst keinen Abruf aus (' + (reqs - r0) + ')');
   await SHOT({ sel: sel + ' .lyhost', n: name }) }
