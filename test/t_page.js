@@ -19,8 +19,9 @@ const store=new Map([['bw2set',JSON.stringify({src:'firecrawl',srcV:2})]]);/* Z�
 globalThis.location={hash:''};globalThis.addEventListener=()=>{};
 globalThis.fetch=async f=>({ok:true,json:async()=>JSON.parse(fs.readFileSync('../'+f,'utf8'))});
 const calls=[];let failOvp=false;
-globalThis.CHKDIR=(name,F,paths)=>{const B0=globalThis.B;let n=0,bad=0,mx=0,ex='';for(const P of paths){if(!P||P.length<2)continue;for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k];const d=B0.dist(a.lat,a.lon,b.lat,b.lon);if(d<0.3)continue;
-   const za=a.alt!=null?a.alt:(a.ft||0)*0.3048,zb=b.alt!=null?b.alt:(b.ft||0)*0.3048,w=B0.windF(F,(a.lat+b.lat)/2,(a.lon+b.lon)/2,(za+zb)/2,(a.t+b.t)/2);if(!w||Math.hypot(w[0],w[1])<1)continue;
+/* atEnd: Höhe des Abschnitts = Zielhöhe (Gasballon: gasSim fährt den ganzen Schritt auf der neuen Höhe, Sprünge wie Prallhöhe am Morgen oder Abendentscheid) */
+globalThis.CHKDIR=(name,F,paths,atEnd)=>{const B0=globalThis.B;let n=0,bad=0,mx=0,ex='';for(const P of paths){if(!P||P.length<2)continue;for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k];const d=B0.dist(a.lat,a.lon,b.lat,b.lon);if(d<0.3)continue;
+   const za=a.alt!=null?a.alt:(a.ft||0)*0.3048,zb=b.alt!=null?b.alt:(b.ft||0)*0.3048,w=B0.windF(F,(a.lat+b.lat)/2,(a.lon+b.lon)/2,atEnd?zb:(za+zb)/2,(a.t+b.t)/2);if(!w||Math.hypot(w[0],w[1])<1)continue;
    const hw=(Math.atan2(w[0],w[1])*180/Math.PI+360)%360,hb=B0.bearing(a.lat,a.lon,b.lat,b.lon),df=Math.abs(((hb-hw+540)%360)-180);n++;if(df>mx){mx=df;ex='(Kurs '+Math.round(hb)+'°, Wind nach '+Math.round(hw)+'°)'}if(df>45)bad++}}
   return{n,bad,mx,ex,txt:'Richtung '+name+': '+n+' Abschnitte, '+bad+' gegen den Wind (>45°), grösste Abweichung '+Math.round(mx)+'° '+ex}};
 const wx=(la,lo,z,k)=>({sp:z<1200?9:z<3000?35:65,dir:((z<1200?300:z<3000?352:20)+12*Math.sin((k||0)/5)+(lo-8)*6+360)%360});
@@ -298,7 +299,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   {const W0=globalThis.BW;document.querySelector('#donatebox').hidden=true;W0.donateBox(true);const d=document.querySelector('#donatebox').innerHTML;
    ok(!document.querySelector('#donate').textContent,'Spendenknopf ausgebaut')}
   {const F0=globalThis.BWF;let c=CHKDIR('Weitfahrt',F0.FG.weit.F,(F0.FG.weit.res||[]).filter(F0.goodR).map(x=>x.path));ok(c.n>20&&c.bad===0,c.txt);
-   c=CHKDIR('Gasballon',F0.FG.gas.F,(F0.FG.gas.res||[]).filter(x=>x.ok).map(x=>x.path));ok(c.n>20&&c.bad===0,c.txt)}
+   c=CHKDIR('Gasballon',F0.FG.gas.F,(F0.FG.gas.res||[]).filter(x=>x.ok).map(x=>x.path),true);ok(c.n>20&&c.bad===0,c.txt)}
   {const W0=globalThis.BW;const m=W0.meanWind(z=>z<1000?[10,0]:[0,10],500,1500,0);
    const L1=W0.uniLayer(z=>[10,1],400,3000,0),L2=W0.uniLayer(z=>z<1000?[10,0]:[-10,0],400,3000,0),L3=W0.uniLayer(z=>[Math.sin(z/150)*10,Math.cos(z/150)*10],400,3000,0);
    const wd=document.querySelector('#w-detail').innerHTML+document.querySelector('#r-rest').innerHTML;

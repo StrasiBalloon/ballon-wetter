@@ -1,6 +1,8 @@
 /* Gasballon bleibt bitgleich zu main (Entscheid Eigentümer): gasSim, Gas-Startwetter (evalHour mit nd:false) und das Strasi-Mischfeld
    des Gasballons (corrTwice) werden mit core.js/farcore.js aus origin/main und aus der Arbeitskopie gerechnet und verglichen.
-   Ohne git/origin/main wird der Test übersprungen. Aufruf: node test/t_gasgleich.js */
+   Ohne git/origin/main wird der Test übersprungen. Aufruf: node test/t_gasgleich.js
+   Seit 16.12.2026 rechnet der Gasballon nach Temperatur (farcore gasSimT). Die alte Rechnung bleibt als interne Rückfallebene (opt.thermo===false,
+   kein Benutzerschalter) und wird hier weiter bitgleich zu main geprüft; Temperaturmodell: test/t_gastemp.js. */
 const fs=require('fs'),vm=require('vm'),path=require('path'),{execFileSync}=require('child_process'),R=path.join(__dirname,'..'),mock=require('./mock.js');
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 let main;try{main=f=>execFileSync('git',['show','origin/main:'+f],{cwd:R,encoding:'utf8',maxBuffer:64e6})}catch(e){}
@@ -14,7 +16,7 @@ const t0=Date.UTC(2026,10,30,17),W=[['West 40',()=>({sp:40,dir:260})],['Süd 30 
 const J=x=>JSON.stringify(x,(k,v)=>typeof v==='number'&&!isFinite(v)?String(v):v);
 for(const [nm,w] of W)for(const corr of [false,true]){
   const go=C=>{Object.assign(C.B.CORR,corr?{k:1.15,dd:8,on:true}:{k:1,dd:0,on:false});const F=field(C,w);const o={};
-    o.lp=J([[47.02,7.66],[48.42,10.93]].map(q=>C.FAR.gasSim(F,q[0],q[1],t0,{forbid:[]},{K:40})));const g=C.FAR.gasSim(F,51.57,6.99,t0,{forbid:[]},{K:40});o.gl=J(g);o.ok=(g.ok?1:0)+JSON.parse(o.lp).filter(x=>x.ok).length;
+    o.lp=J([[47.02,7.66],[48.42,10.93]].map(q=>C.FAR.gasSim(F,q[0],q[1],t0,{forbid:[]},{K:40,thermo:false})));const g=C.FAR.gasSim(F,51.57,6.99,t0,{forbid:[]},{K:40,thermo:false});o.gl=J(g);o.ok=(g.ok?1:0)+JSON.parse(o.lp).filter(x=>x.ok).length;
     const Fb={blend:[{F,share:0.6,corr:{b:[{k:1.3,dd:12}]}},{F,share:0.4}],elev:500,near:{lat:47.02,lon:7.66},bucket:()=>0,lats:F.lats,lons:F.lons,tv0:F.tv0,tv1:F.tv1,single:false,corrTwice:true};
     o.bl=J([0,600,1500,3000].map(z=>C.B.windF(Fb,47.1,7.8,z,t0+3*36e5)))+J(C.B.replay(Fb,47.02,7.66,[{t0,t1:t0+6*36e5,z:1500}],t0+6*36e5));return o};
   const a=go(A),b=go(Bn);ok(a.lp===b.lp&&a.gl===b.gl&&a.bl===b.bl,'Gas «'+nm+'», Korrektur '+(corr?'an':'aus')+': gasSim (Hasle, Augsburg, Gladbeck; '+b.ok+' mit Landung) und Gas-Mischfeld bitgleich zu main');

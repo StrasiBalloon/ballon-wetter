@@ -199,9 +199,11 @@ function buildField(rows,lats,lons,pl){
       F.cl[iy][ix]=cb}
     /* Lufttemperatur je Höhe (Eco Flight): bodennah aus temperature_2m/80m/120m/180m, darüber aus temperature_<p>hPa */
     if(pl.some(q=>S.h['temperature_'+q+'hPa'])){F.tt=F.tt||[];F.tt[iy]=F.tt[iy]||[];const tb2=new Int16Array(nh*NZ),el=S.elev||0;
+      /* F.ttv[i]=0: zu dieser Stunde fehlt an mindestens einem Punkt das Temperaturprofil (Datenlücke) – die Gas-Rechnung fällt dann ehrlich zurück */
+      if(!F.ttv)F.ttv=new Uint8Array(nh).fill(1);
       for(let i=0;i<nh;i++){const pts=[];for(const a of [2,80,120,180]){const v=S.h['temperature_'+a+'m'];if(v&&v[i]!=null)pts.push([el+a,v[i]])}
         const top=pts.length?pts[pts.length-1][0]:el;for(const q of pl){const g=S.h['geopotential_height_'+q+'hPa'],c=S.h['temperature_'+q+'hPa'];if(g&&c&&g[i]!=null&&c[i]!=null&&g[i]>top+50)pts.push([g[i],c[i]])}
-        if(pts.length){pts.sort((a,b)=>a[0]-b[0]);for(let k=0;k<NZ;k++)tb2[i*NZ+k]=Math.round(scal(pts,k*DZ)*10)}}
+        if(pts.length<2)F.ttv[i]=0;if(pts.length){pts.sort((a,b)=>a[0]-b[0]);for(let k=0;k<NZ;k++)tb2[i*NZ+k]=Math.round(scal(pts,k*DZ)*10)}}
       F.tt[iy][ix]=tb2}
   })});
   let a=-1,b=-1;for(let i=0;i<nh;i++)if(F.valid[i]){if(a<0)a=i;b=i}
@@ -262,6 +264,18 @@ function tempF(F,lat,lon,z,t){
     const v=(h,kk)=>cb[h*NZ+kk];const lo=v(ih,k)*(1-wh)+v(h1,k)*wh,hi=v(ih,k+1)*(1-wh)+v(h1,k+1)*wh;c+=wab*(lo*(1-wk)+hi*wk);W+=wab}
   return W?c/W/10:null;
 }
+/* Temperatursäule (Gasballon, 16.12.2026): an festem Ort und Zeitpunkt einmal die Zelle und Zeitgewichte rechnen;
+   liefert z → °C wie tempF (bis auf Rundung), NaN wo keine Werte. null ohne F.tt. Je 100-m-Stufe zwischengespeichert. */
+function tempCol(F,lat,lon,t){if(F.blend)F=F.blend[0].F;if(!F.tt)return null;
+  const ny=F.lats.length,nx=F.lons.length;
+  const fy=ny>1?clamp((lat-F.lats[0])/(F.lats[1]-F.lats[0]),0,ny-1.001):0,iy=fy|0,wy=fy-iy;
+  const fx=nx>1?clamp((lon-F.lons[0])/(F.lons[1]-F.lons[0]),0,nx-1.001):0,ix=fx|0,wx=fx-ix;
+  const fh=clamp((t-F.t0)/3600000,0,F.nh-1.001),ih=fh|0,wh=fh-ih,h0=ih*NZ,h1=Math.min(ih+1,F.nh-1)*NZ;
+  const y1=Math.min(iy+1,ny-1),x1=Math.min(ix+1,nx-1),C=[];let W=0;
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++){const wab=(a?wy:1-wy)*(b?wx:1-wx);if(!wab)continue;const row=F.tt[a?y1:iy];const cb=row&&row[b?x1:ix];if(!cb)continue;C.push(wab,cb);W+=wab}
+  if(!W)return z=>NaN;const n=C.length,w0=1-wh,iW=1/(W*10);
+  const A=[],at=k=>{let c=A[k];if(c!==undefined)return c;c=0;for(let i=0;i<n;i+=2){const cb=C[i+1];c+=C[i]*(cb[h0+k]*w0+cb[h1+k]*wh)}return A[k]=c*iW};
+  return z=>{const zk=clamp(z/DZ,0,NZ-1.001),k=zk|0,wk=zk-k;return at(k)*(1-wk)+at(k+1)*wk}}
 function cloudF(F,lat,lon,z,t){
   if(F.blend)F=F.blend[0].F;if(!F.cl)return 0;
   const ny=F.lats.length,nx=F.lons.length;
@@ -996,7 +1010,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});

@@ -73,7 +73,7 @@ else{const OLD=mk(git);
       const sites=[[46.545,6.64,600],[46.758,7.628,560],[47.0177,7.6636,570],[46.974,8.42,450],[47.262,9.125,640],[46.7335,12.2205,1220],[47.4335,13.518,1057]];
       o.alp=J(sites.flatMap(([la,lo,el],k)=>[0,3].map(h=>{const r=B.simulate({climb:3,pot:k%2?pot:undefined,cloud:{cov:k%3?70:60,thru:200},shear:k%3?40:0,F,lat:la,lon:lo,elev:el,t0:t0+h*36e5,maxH:k%2?9:5,ceil:k%2?7000:6000,clr:k%2?150:300,wk:k%2?5:15,margin:1,desc:2.5,sunSet:t0+(k%2?14:10)*36e5,sunBuf:20,K:110,plain:pl,idx});delete r.SP;return r})));
       o.weit=J([[47.0177,7.6636,570],[47.4,8.5,420],[46.2,6.15,400]].map(([la,lo,el])=>FAR.longSim(F,la,lo,el,t0+36e5,{maxH:6,maxAlt:4000,clr:300,tLand:t0+9*36e5,sunBuf:20,K:40,idx,cloud:{cov:70,thru:200},shear:35})));
-      o.gas=J([[47.02,7.66,60],[46.2,6.15,70],[47.4,8.5,101]].map(q=>FAR.gasSim(F,q[0],q[1],t0,{forbid:[]},{K:30,cloud:{cov:q[2],thru:200}})));
+      o.gas=J([[47.02,7.66,60],[46.2,6.15,70],[47.4,8.5,101]].map(q=>FAR.gasSim(F,q[0],q[1],t0,{forbid:[]},{K:30,thermo:false,cloud:{cov:q[2],thru:200}})));
       const E=C.BWE;o.eco=E&&E.ecoSim?J([[46.904,6.355,840],[47.0177,7.6636,570]].map(([la,lo,el])=>{const r=E.ecoSim(F,{lat:la,lon:lo,elev:el,t0:t0+36e5,tLand:t0+8*36e5,maxAlt:3000,clr:150,fuelL:400,resL:60,m0:1300,V:3400,K:30,cloud:{cov:70,thru:200},shear:35});if(r)delete r.SP;return r})):'–';
       return o};
     const a=run(OLD),b=run(NEW),okA=JSON.parse(b.alp).filter(r=>r.ok).length,okW=JSON.parse(b.weit).filter(r=>r.ok).length,okG=JSON.parse(b.gas).filter(r=>r.ok).length;

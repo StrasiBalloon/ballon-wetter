@@ -24,11 +24,14 @@ const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={rankCols:
 const FINEW=!(window.claude&&window.claude.use),rngW=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
 const WGRID=FINEW?{lats:rngW(43.5,51.5,0.5),lons:rngW(2,14,0.75)}:{lats:[43.5,44.5,45.5,46.5,47.5,48.5,49.5,50.5,51.5],lons:[2,3.5,5,6.5,8,9.5,11,12.5,14]},WPL=[950,925,900,850,800,700,600];
 /* Gasballon-Feld Europa: auf der eigenen Seite 1,5° × 2° (17 × 22 Punkte), im Claude-Artefakt grob 3° × 3,5° */
-const GGRID=FINEW?{lats:rngW(38,62,1.5),lons:rngW(-10,32,2)}:{lats:[38,41,44,47,50,53,56,59,62],lons:[-10,-6.5,-3,0.5,4,7.5,11,14.5,18,21.5,25,28.5,32]},GPL=[950,925,850,700,600,500];
+const GGRID=FINEW?{lats:rngW(38,62,1.5),lons:rngW(-10,32,2)}:{lats:[38,41,44,47,50,53,56,59,62],lons:[-10,-6.5,-3,0.5,4,7.5,11,14.5,18,21.5,25,28.5,32]},GPL=[1000,975,950,925,900,850,800,700,600,500];
+/* Gas: Temperatur je Druckfläche und bodennah, damit die Rechnung Prallhöhe, Sonnenuntergang und Inversionen kennt (Vorschlag 16.12.2026). Nur das Gas-Feld
+   der Rechnung (ohne Modellangabe); der Modellvergleich spielt nur den Weg nach und lädt keine Temperatur. */
+const GTV=['temperature_2m','temperature_80m','temperature_120m','temperature_180m'].concat(GPL.map(p=>'temperature_'+p+'hPa'));
 async function grid(G,pl,agl,extra,fd,model,label,noCloud){
   const lab=label||(G===GGRID?'Gasballon':G===WGRID?'Weitfahrt':G===CGRID?'Weitfahrt Schweiz':G===RGRID.fr?'Weitfahrt Frankreich':G===RGRID.de?'Weitfahrt Deutschland':'');
   const rows=[];for(let y=0;y<G.lats.length;y+=3){const la=G.lats.slice(y,y+3),pts=[];for(const a of la)for(const b of G.lons)pts.push([a,b]);
-    const vars=(agl?B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat():[]).concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa'].concat(noCloud?[]:['cloud_cover_'+p+'hPa'])).flat()).concat(extra||[]);
+    const vars=(agl?B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat():[]).concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa'].concat(noCloud?[]:['cloud_cover_'+p+'hPa'])).flat()).concat(extra||(G===GGRID&&!model?GTV:[]));
     const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'}),undefined,lab));
     if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig'};for(let k=0;k<la.length;k++)rows.push(S.slice(k*G.lons.length,(k+1)*G.lons.length))}
   return B.buildField(rows,G.lats,G.lons,pl);
@@ -298,7 +301,7 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){const j=jobs[i];st.msg='Berechne '+j.s.n+' '+fDH(j.t)+' ('+(i+1)+' von '+jobs.length+') …';if(i%2===0){renderGas();await yieldUI()}
       if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';renderGas();await yieldUI();const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=FAR.gasPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000)}
-      let r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[j.s.id]});
+      let r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[j.s.id],goal:G.goal});
       try{if(gasBlocked(r)){st.msg='Fahrt endet an der Red PZ – prüfe Umfahrung West und Ost ('+j.s.n+' '+fDH(j.t)+') …';renderGas();await yieldUI();r=gasTactics(F,j,r,POT,st)}}catch(e){}
       r.i=i;r.site=j.s;r.slot=j.slot;r.we=isWeekend(j.t);judgeGas(r,st.surf[j.s.id]);res.push(r)}
     st.res=res;st.sel=null;st.msg='';
@@ -311,7 +314,7 @@ function gasBlocked(r){if(!r||!r.ok||!FAR.NOFLY||!(SET.gas.forbid||[]).includes(
 const TACT=[{id:'w',n:'westlich um Kaliningrad (über die Ostsee)',set:{walls:[[53.4,56.25,17.2,26.6]]}},{id:'e',n:'östlich an Kaliningrad vorbei (Korridor Suwałki–Litauen, an der engsten Stelle rund 45 km breit)',set:{nfBuf:4,walls:[[54.45,58.6,13.5,19.4]]},must:p=>p.some(q=>q.lat>=54&&q.lat<=55.7&&q.lon>=22.3&&q.lon<=25.5)}];
 function gasTactics(F,j,r0,POT,st){const G=SET.gas,alts=[];let best=r0;
   for(const T of TACT){const Gs=Object.assign({},G,T.set),pk=j.s.id+'|'+T.id;if(!POT[pk]&&!globalThis.NOPOT)POT[pk]=FAR.gasPot(F,j.s.lat,j.s.lon,j.t,Math.min(F.tv1,j.t+(+G.maxH||72)*36e5),Gs,G.maxFt||16000);
-    const r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,Gs,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[pk]});
+    const r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,Gs,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[pk],goal:G.goal});
     if(!r.ok||(T.must&&!T.must(r.path))){alts.push(T.n.split(' (')[0]+': keine Fahrt gefunden');continue}
     alts.push(T.n.split(' (')[0]+': '+Math.round(r.dist)+' km in '+Math.round(r.dur/36e5)+' h');if(gMet(r)>gMet(best)*1.03){best=r;best.tactic=T.n;best.tacId=T.id}}
   best.tacAlt='Fahrt endete an der Red PZ ('+Math.round(r0.dist)+' km). Umfahrungen geprüft – '+alts.join('; ');return best}
@@ -619,7 +622,7 @@ function xlExtra(wx,G){const{X,Y,hOf,hrs,top,Tp,ph}=G,C=wx.map((w,k)=>{if(!w)ret
     '<g data-xl="ice">'+ice+'</g><g data-xl="temp">'+temp+'</g><g data-xl="shear">'+shear+'</g><g data-xl="rain">'+rain+'</g><g data-xl="wind">'+wind+'</g>'}
 /* Gasballon: Ballast grob beim Durchsteigen einer Inversion – die Luft wird um dT wärmer und damit leichter, das Gas zieht verzögert nach;
    Auftriebsverlust ≈ Gesamtmasse × dT / T (Kelvin) */
-function invBal(dT,Tlo){try{const G=Object.assign({},FAR.GAS0,SET.gas),M=FAR.mass0?FAR.mass0(G):900;return Math.max(1,Math.round(M*dT/((Tlo!=null?Tlo:0)+273.15)))}catch(e){return Math.max(1,Math.round(900*dT/273))}}
+function invBal(dT,Tlo){try{const G=Object.assign({},FAR.GAS0,SET.gas),M=FAR.mass0?FAR.mass0(G):900;return Math.max(1,Math.round(FAR.invBal(M,dT,Tlo)))}catch(e){return Math.max(1,Math.round(900*dT/273))}}
 /* Gelände unter der Fahrt, fein abgetastet (alle ~1,5 km), mit Orten, Bergen und Pässen entlang des Weges und einer Kilometerachse */
 function profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph){
   const p=r.path,cum=[0];for(let i=1;i<p.length;i++)cum.push(cum[i-1]+B.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon));
@@ -657,7 +660,7 @@ function profSvg(r,wx,air,ed){
   if(wx)wx.forEach((w,k)=>{if(!w)return;const h0=k?hOf((wx[k-1]?wx[k-1].p.t:w.p.t)+(w.p.t-(wx[k-1]?wx[k-1].p.t:w.p.t))/2):0,nx=wx[k+1],h1=nx?hOf(w.p.t+(nx.p.t-w.p.t)/2):hrs;
     w.lev.forEach((l,j)=>{const a=j?(w.lev[j-1].z+l.z)/2:l.z-150,b=j<w.lev.length-1?(l.z+w.lev[j+1].z)/2:l.z+400,cc=l.cc!=null?l.cc:(l.rh>=97?80:0);if(cc>=15){const cov=(SET.cloud&&SET.cloud.cov)||60,dense=cc>=cov,tip='<b>Wolken '+Math.round(cc)+' %</b>'+(dense?' – gilt als <b>in Wolken</b> (ab '+cov+' %)':'')+'<br>'+ftm(a)+' – '+ftm(b)+'<br>'+fHM(r.t0+h0*36e5)+'–'+fHM(r.t0+h1*36e5);s+='<rect data-xl="cloud" x="'+X(h0)+'" y="'+Y(b/FT)+'" width="'+Math.max(1,X(h1)-X(h0))+'" height="'+Math.max(1,Y(a/FT)-Y(b/FT))+'" fill="'+(dense?'#4b5563':'#8b95a3')+'" fill-opacity="'+(0.18+0.72*Math.pow(cc/100,1.3)).toFixed(2)+'"'+(dense?' stroke="#374151" stroke-width=".6"':'')+' data-tip="'+esc(tip)+'"/>'}});
     w.inv.forEach(v=>{const st=v.dT>=3?2:v.dT>=1?1:0,col=['#f0a35e','#e67e22','#c0392b'][st],wd=Math.max(1,X(h1)-X(h0)),yh=Y(v.hi/FT),hh=Math.max(2,Y(v.lo/FT)-yh),
-        bal=invBal(v.dT,v.Tlo),tip='<b>'+(v.ground?'Bodeninversion':'Inversion')+' '+['schwach','mässig','stark'][st]+': +'+v.dT.toFixed(1)+B.DC+'</b><br>von '+(v.Tlo!=null?v.Tlo.toFixed(1)+' °C':'?')+' unten auf '+(v.Thi!=null?v.Thi.toFixed(1)+' °C':'?')+' oben<br>'+ftm(v.lo)+' – '+ftm(v.hi)+(gasK?'<br>Darunter ruhig und wenig Ballast; beim Durchsteigen grob '+bal+' kg Ballast':'<br>Darunter oft ruhige Luft, darüber mehr Wind');
+        bal=invBal(v.dT,v.Tlo),tip='<b>'+(v.ground?'Bodeninversion':'Inversion')+' '+['schwach','mässig','stark'][st]+': +'+v.dT.toFixed(1)+B.DC+'</b><br>von '+(v.Tlo!=null?v.Tlo.toFixed(1)+' °C':'?')+' unten auf '+(v.Thi!=null?v.Thi.toFixed(1)+' °C':'?')+' oben<br>'+ftm(v.lo)+' – '+ftm(v.hi)+(gasK?'<br>Oben drauf stabil, wenig Ballast; Aufstieg durch die Schicht grob '+bal+' kg':'<br>Darunter oft ruhige Luft, darüber mehr Wind');
       s+='<rect data-xl="inv" x="'+X(h0)+'" y="'+yh+'" width="'+wd+'" height="'+hh+'" fill="'+col+'" fill-opacity="'+[0.06,0.12,0.2][st]+'" pointer-events="all" stroke="'+col+'" stroke-width="'+[1.1,1.8,2.6][st]+'" stroke-dasharray="4 2" data-tip="'+esc(tip)+'"/>';
       if(wd>=26&&hh>=9)s+='<text data-xl="inv" x="'+(X(h0)+wd/2).toFixed(1)+'" y="'+(yh+Math.min(hh/2+4,14)).toFixed(1)+'" text-anchor="middle" font-size="10" font-weight="700" fill="'+col+'" pointer-events="none">+'+v.dT.toFixed(1)+'°</text>'});
     if(w.fz!=null)s+='<line data-xl="fz" x1="'+X(h0)+'" x2="'+X(h1)+'" y1="'+Y(w.fz/FT)+'" y2="'+Y(w.fz/FT)+'" stroke="#1f6fd1" stroke-width="2" stroke-dasharray="6 3" data-tip="'+esc('<b>Nullgradgrenze</b> '+ftm(w.fz))+'"/>';
@@ -914,7 +917,7 @@ function tripSum(r,wx,sel){try{
   const addT=(a,b,val)=>{for(const q of thirds){const o=Math.max(0,Math.min(b,q.b)-Math.max(a,q.a));if(o>0)q.v+=val*o/(b-a)}};
   let gas='';
   if(r.kind==='gas'){if(P[0].M!=null&&P[n-1].M!=null){for(const g of seg)if(g.a.M!=null&&g.b.M!=null)addT(g.a.t,g.b.t,Math.max(0,g.a.M-g.b.M));const tot=thirds.reduce((s,q)=>s+q.v,0);
-      gas='<tr><th>Ballast</th><td>gesamt <b>'+f0(tot)+' kg</b> · je Drittel '+thirds.map(q=>q.v.toFixed(0)+' kg ('+(q.v/min3).toFixed(2)+' kg/min)').join(' · ')+'</td></tr>'}}
+      gas='<tr><th>Ballast</th><td>gesamt <b>'+f0(tot)+' kg</b> · je Drittel '+thirds.map(q=>q.v.toFixed(0)+' kg ('+(q.v/min3).toFixed(2)+' kg/min)').join(' · ')+(FAR.gasNote?FAR.gasNote(r,fDH):'')+'</td></tr>'}}
   else{const lk=sel==='#a-detail'?'alpen':sel==='#e-detail2'?'eco':sel==='#w-detail'?'weit':null;
     try{const X=lk&&W.liftFor(lk),R=X&&X.R;if(R&&window.BWE&&window.BWE.rateLh){let miss=0;
       for(const g of seg){const q=window.BWE.rateLh(Tat(g.zm,(g.a.t+g.b.t)/2),g.zm,R.total,R.b.vol);if(q&&q.lh>0)addT(g.a.t,g.b.t,q.lh*g.dt);else miss++}
@@ -963,7 +966,7 @@ function renderGasDetail0(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
     wx.map(w=>{if(!w)return'';const p=w.p,lay=[];let cur=null;w.lev.forEach(l=>{const cc=l.cc!=null?l.cc:0;if(cc>=40){if(cur&&l.z-cur.hi<900){cur.hi=l.z;cur.cc=Math.max(cur.cc,cc)}else{cur={lo:l.z,hi:l.z,cc};lay.push(cur)}}});
       const inC=w.lb&&((w.lb.cc||0)>=50||(w.lb.rh||0)>=97),st=w.cape>=800||(w.cape>=300&&w.pr>=0.5)?2:w.cape>=300||w.pr>=0.3?1:0;
       return'<tr><td>'+fDH(p.t)+'</td><td>'+esc(placeTxt(p.lat,p.lon))+(FAR.isLand(p.lat,p.lon)===false?' <b>(Meer)</b>':'')+'</td><td>'+Math.round(p.ft/100)*100+' ft</td><td>'+(w.lb&&w.lb.ws!=null?f0(w.lb.ws)+' km/h aus '+B.rose(w.lb.wd):'–')+'</td><td>'+(w.lb?f0(w.lb.T,1)+' °C':'–')+'</td><td>'+(w.lb?(inC?'<b>in Wolken</b> ':'')+f0(w.lb.cc)+' %':'–')+'</td><td>'+(lay.length?lay.map(l=>ftr(l.lo)+'–'+ftr(l.hi)+' ft ('+Math.round(l.cc)+' %)').join('<br>'):'keine')+'</td><td>'+(w.inv.length?w.inv.map(v=>'+'+v.dT.toFixed(1)+' K bei '+ftr(v.lo)+'–'+ftr(v.hi)+' ft'+(p.ft*FT>=v.lo-150&&p.ft*FT<=v.hi+150?' <b>(Fahrhöhe)</b>':'')).join('<br>'):'keine')+'</td><td>'+(w.fz!=null?ftr(w.fz)+' ft':'–')+'</td><td>'+lamp(st)+' CAPE '+f0(w.cape)+(w.pr?', '+f0(w.pr,1)+' mm/h':'')+'</td><td>'+(w.t2!=null?f0(w.t2,0)+' °C · ':'')+'Wind '+f0(w.w)+(w.wd10!=null?' aus '+B.rose(w.wd10):'')+' | Böen '+f0(w.gu)+' km/h'+(w.vis!=null&&w.vis<3000?', Sicht '+f0(w.vis/1000,1)+' km':'')+'</td></tr>'}).join('')+'</table></div>'+
-    '<div class="note">Wetter: Open-Meteo (Bestes Modell), je Wegpunkt zur Durchfahrtszeit. Inversion = Temperatur nimmt zwischen zwei Druckflächen mit der Höhe zu (Auflösung grob, ca. 300–600 m). Unter einer Inversion fährt ein Gasballon ruhig und braucht wenig Ballast, beim Durchsteigen kostet sie Ballast. Wolken auf Fahrhöhe = Bedeckungsgrad der Modellschicht; Vereisung bei Wolken unter der Nullgradgrenze beachten.</div></details>'}
+    '<div class="note">Wetter: Open-Meteo (Bestes Modell), je Wegpunkt zur Durchfahrtszeit. Inversion = Temperatur nimmt zwischen zwei Druckflächen mit der Höhe zu (Auflösung grob, ca. 300–600 m). Oben auf einer Inversion (Oberkante mind. 150 m über Grund) liegt ein Gasballon stabil und braucht wenig Ballast. Das Durchsteigen kostet einmalig rund M·dT/T Ballast. Wolken auf Fahrhöhe = Bedeckungsgrad der Modellschicht; Vereisung bei Wolken unter der Nullgradgrenze beachten.</div></details>'}
   h+='<div class="row" style="margin:8px 0"><button data-brief="'+sel+'">Fahrtbriefing als PDF</button>'+((sel==='#a-detail'||sel==='#e-detail2'||(sel==='#g-detail'&&FG.gas.res&&FG.gas.sel!=null)||(sel==='#w-detail'&&(SET.far.mode||'weit')==='weit'&&FG.weit.res&&FG.weit.sel!=null))&&window.BWK&&window.BWK.me&&window.BWK.me()&&window.BWK.me().feat?'<button data-tripsave="'+sel+'">Fahrt beobachten</button>':'')+((sel==='#a-detail'||sel==='#e-detail2'||sel==='#w-detail')&&window.BWK&&window.BWK.me&&window.BWK.me()?'<button data-share="'+sel+'">Teilen</button>':'')+'<button data-cockpit="'+sel+'">Cockpit</button>'+(window.BWK&&window.BWK.me&&window.BWK.me()&&window.BWK.me().track?'<button data-livestart="'+sel+'" class="pri" title="Live-Fahrt mit diesem Plan starten: das Cockpit öffnet sich und sendet">▶ Fahrt starten</button>':'')+'<button data-wxshow="'+sel+'">Auf der Wetterkarte zeigen</button><button data-crew="'+sel+'">Link für die Crew</button><span class="note" id="crew-'+sel.slice(1)+'"></span></div>';
   let xm=wx?'<div id="rob-'+sel.slice(1)+'"><div class="note">Modellvergleich und Strasi-Modell: werden beim Öffnen dieses Registers gerechnet …</div></div>':'';
   h+='<div id="land-'+sel.slice(1)+'"></div>';
