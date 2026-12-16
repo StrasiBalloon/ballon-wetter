@@ -1,0 +1,46 @@
+import { J, DB, session, body, sha, rnd, norm } from '../../lib/auth.js';
+import { blocked, strike } from '../../lib/track.js';
+import { okCfg, compact, choices, png, cfgKey, keyKey, datKey, KEY_RE } from '../../lib/widget.js';
+/* Widget für den Startbildschirm (lib/widget.js). Zwei Zugänge:
+   1) Mit Widget-Schlüssel (Scriptable, KWGT – ohne Anmelde-Cookie): GET ?k=<Schlüssel>[&fmt=png&l=de|en|fr&t=dark|light] → nur die Ampeln (kompakt) bzw. ein Bild.
+      Der Schlüssel erlaubt NUR das Lesen der Ampeln. Er wird nie gespeichert (nur sein SHA-256) und nie protokolliert. Falsche Schlüssel werden je Adresse gebremst,
+      gültige je Schlüssel (höchstens RATE Abrufe in 15 min).
+   2) Mit Sitzung (App): GET → Einstellungen, ob ein Schlüssel besteht, und die Auswahl für #widget; POST { act:'cfg', kinds, days } | { act:'key' } (neuer Schlüssel,
+      wird genau einmal zurückgegeben; der alte gilt sofort nicht mehr) | { act:'revoke' }. */
+export const RATE = 60;
+const NOCACHE = { 'cache-control': 'private, no-store' };
+async function byKey(request, env, url) {
+  const kv = DB(env), ip = request.headers.get('cf-connecting-ip') || 'x', k = String(url.searchParams.get('k') || request.headers.get('x-bm-widget') || '').trim();
+  if (await blocked(kv, 'wgbad', ip)) return J({ error: true, code: 'locked' }, 429, { 'retry-after': '900' });
+  const h = KEY_RE.test(k) ? await sha(k) : '', rec = h ? await kv.get(keyKey(h), { type: 'json' }).catch(() => null) : null;
+  const cfg = rec && rec.email ? await kv.get(cfgKey(rec.email), { type: 'json' }).catch(() => null) : null;
+  if (!rec || !cfg || cfg.kh !== h) { await strike(kv, 'wgbad', ip); return J({ error: true, code: 'key' }, 401, NOCACHE) }
+  /* je Schlüssel gebremst (Widget aktualisiert ohnehin höchstens alle 15–30 min) */
+  { const rk = 'try:wgk:' + h, now = Date.now(); const a = ((await kv.get(rk, { type: 'json' }).catch(() => null)) || []).filter(t => now - t < 900000);
+    if (a.length >= RATE) return J({ error: true, code: 'limit' }, 429, { 'retry-after': '600' }); a.push(now); await kv.put(rk, JSON.stringify(a.slice(-RATE)), { expirationTtl: 900 }).catch(() => {}) }
+  const dat = await kv.get(datKey(rec.email), { type: 'json' }).catch(() => null), j = compact(cfg, dat, Date.now(), url.origin);
+  if (url.searchParams.get('fmt') === 'png') return new Response(await png(j, { lang: url.searchParams.get('l'), theme: url.searchParams.get('t'), scale: url.searchParams.get('s') }), { headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=300', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' } });
+  return J(j, 200, { 'cache-control': 'private, max-age=300', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' });
+}
+export async function onRequestGet({ request, env }) {
+  if (!DB(env)) return J({ error: true, code: 'store' }, 503);
+  const url = new URL(request.url);
+  if (url.searchParams.has('k') || request.headers.has('x-bm-widget')) return byKey(request, env, url);
+  const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+  if (s.u && s.u.ver === false) return J({ error: true, code: 'verify', reason: 'Bitte zuerst die E-Mail-Adresse bestätigen' }, 403);
+  const kv = DB(env), e = norm(s.email), c = await kv.get(cfgKey(e), { type: 'json' }).catch(() => null), cfg = okCfg(c || {}), dat = await kv.get(datKey(e), { type: 'json' }).catch(() => null);
+  return J({ cfg, on: !!(c && c.kh), kAt: c && c.kh ? c.kAt || 0 : 0, at: dat && dat.at || 0, list: choices(cfg, dat), now: Date.now() }, 200, NOCACHE);
+}
+export async function onRequestPost({ request, env }) {
+  if (!DB(env)) return J({ error: true, code: 'store' }, 503);
+  const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
+  if (s.u && s.u.ver === false) return J({ error: true, code: 'verify', reason: 'Bitte zuerst die E-Mail-Adresse bestätigen' }, 403);
+  const kv = DB(env), e = norm(s.email), b = await body(request), now = Date.now();
+  const old = (await kv.get(cfgKey(e), { type: 'json' }).catch(() => null)) || {}, next = Object.assign({}, old, okCfg(b.act === 'cfg' ? b : old), { at: now });
+  let key = '';
+  if (b.act === 'key') { if (old.kh) await kv.delete(keyKey(old.kh)); key = 'bmw_' + rnd(16); next.kh = await sha(key); next.kAt = now; await kv.put(keyKey(next.kh), JSON.stringify({ email: e, at: now })) }
+  else if (b.act === 'revoke') { if (old.kh) await kv.delete(keyKey(old.kh)); next.kh = null; next.kAt = 0 }
+  else if (b.act !== 'cfg') return J({ error: true, code: 'act', reason: 'Unbekannte Aktion' }, 400);
+  await kv.put(cfgKey(e), JSON.stringify(next));
+  return J(Object.assign({ ok: true, cfg: okCfg(next), on: !!next.kh, kAt: next.kAt || 0 }, key ? { key } : {}), 200, NOCACHE);
+}

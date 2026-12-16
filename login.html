@@ -31,5 +31,5 @@ BMForm.fillLand(document.querySelector('#f-reg [name=land]'),'CH');{const pk=new
 $('#f-reg').onsubmit=async e=>{e.preventDefault();const j=await post('/api/auth/register',e.target);if(!j.ok)return msg(j.reason||'Das hat nicht geklappt – bitte nochmals versuchen.');if(!j.me)return msg('Fast geschafft: Bitte schau in dein E-Mail-Postfach. Hast du schon ein Konto, melde dich an oder setze das Passwort zurück.','ok');location.href=back()};
 $('#f-fg').onsubmit=async e=>{e.preventDefault();const j=await post('/api/auth/forgot',e.target);if(!j.ok)return msg(j.reason||'Fehler');
   msg(j.mail?'Wenn es ein Konto mit dieser Adresse gibt, ist der Link jetzt unterwegs. Schau auch im Spam-Ordner nach.':'Anfrage gespeichert. Der E-Mail-Versand ist noch nicht eingerichtet – der Betreiber sieht deine Anfrage und schickt dir den Link.','ok')};
-fetch('/api/me').then(r=>r.json()).then(j=>{if(j.auth===false)msg('Auf dieser Adresse läuft die Anmeldung über Cloudflare – hier gibt es nichts zu tun.','note');else if(j.login)location.href=back()}).catch(()=>{});
+fetch('/api/me').then(r=>r.json()).then(j=>{if(j.auth===false){if(back()!=='/')location.href=back();else msg('Auf dieser Adresse läuft die Anmeldung über Cloudflare – hier gibt es nichts zu tun.','note')}else if(j.login)location.href=back()}).catch(()=>{});
 </script></body></html>

@@ -8,9 +8,10 @@ import { tabOk } from '../lib/plans.js';
 const TABJS = { '/alps.js': 'alpen', '/eco.js': 'eco' };
 /* track/ingest: Geräte senden mit Geräte-Token ohne Sitzung – der Endpunkt prüft selbst (Token oder Sitzung).
    track/view: Ansichts-Link einer einzelnen Fahrt ohne Konto – nur mit gültigem Schlüssel, liefert nur Spur und Bordwerte dieser Fahrt.
+   widget: Ampeln für das Widget auf dem Startbildschirm – ohne Sitzung nur mit gültigem Widget-Schlüssel und nur lesend; mit Sitzung die eigenen Einstellungen (functions/api/widget.js).
    shared: geteilte Momentaufnahme einer geplanten Fahrt ohne Konto – nur mit gültiger Kennung, nur diese Fahrt (functions/api/shared.js); share.html und share-view.js sind statisch.
    Die Ansichtsseite track.html und ihre Skripte, Stile und Kartendaten sind statische Dateien und laufen laut _routes.json gar nicht durch diesen Türsteher. */
-const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/remind|track\/ingest|track\/view|shared)$/;
+const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/remind|track\/ingest|track\/view|shared|widget)$/;
 async function inner(ctx) {
   const { request, env, next } = ctx, data = ctx.data && typeof ctx.data === 'object' ? ctx.data : null;
   if (!enabled(env, request.url)) {
@@ -58,7 +59,7 @@ async function inner(ctx) {
    Bremse: je IP und Instanz höchstens BURST Anfragen an /api/ in 10 s (ohne Sprache/Browserkennung weniger) – drosselt statt sperrt.
    Sicherheitsköpfe: nosniff, Referrer, Rahmen, Berechtigungen, HSTS, noindex für alles ausser der Einstiegsseite, CSP zuerst nur meldend. */
 const DENY = /^\/(docs|test|tools|lib|functions|server-php|\.github|\.git)(\/|$)|^\/(README\.md|CLAUDE\.md|EINRICHTUNG-BALLOONMANAGER\.md|LIESMICH\.txt|package\.json|package-lock\.json|schluessel\.js|dem-build\.html|wrangler\.toml)$/;
-export const APP = /^\/(app|far|farcore|alps|alpw|strasi|setup|eco|nach|fog|praxis|cockpit|edit|land|step|flow|feedback|kartenwind|stdfahrt|wxsnap|modelle|spalten|gaswx|site|synop|meteo|wxmap|fahrten|live|scenes|metar|stationen|oa|net|tour|ulog|log|konto|i18n|sonde|sondeui|sync|units|sites-tpl|profil-sites|fleet-tpl|profil-balloons|profil-setup|maker-tpl|mina|layers|crew|meine|webcam)\.js$|^\/i18n\.json$/;
+export const APP = /^\/(app|far|farcore|alps|alpw|strasi|setup|eco|nach|fog|praxis|cockpit|edit|land|step|flow|feedback|kartenwind|stdfahrt|wxsnap|modelle|spalten|gaswx|site|synop|meteo|wxmap|fahrten|live|scenes|metar|stationen|oa|net|tour|ulog|log|konto|i18n|sonde|sondeui|sync|units|sites-tpl|profil-sites|fleet-tpl|profil-balloons|profil-setup|maker-tpl|mina|layers|crew|meine|webcam|widgetsel|profil-widget)\.js$|^\/i18n\.json$/;
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://www.sandbox.paypal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://*.open-meteo.com https://api.rainviewer.com https://ballonfrieden.ch https://my.meteoblue.com https://www.paypal.com https://www.sandbox.paypal.com; media-src 'self'; worker-src 'self'; frame-src 'self' https://www.paypal.com https://www.sandbox.paypal.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://www.paypal.com https://www.sandbox.paypal.com";
 export async function notFound(env, url) {
   let body = 'Not Found'; try { if (env && env.ASSETS) { const r = await env.ASSETS.fetch(new Request(new URL('/404.html', url))); if (r.ok) body = await r.text() } } catch (e) {}

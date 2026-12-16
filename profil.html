@@ -41,10 +41,11 @@
 <button type="submit">Speichern</button>
 </form>
 <div id="msg" class="msg" role="status"></div>
+<div class="card" id="widget"><h2>Widget</h2><p class="note">Ampeln deiner Fahrten auf dem Startbildschirm von iPhone und Android – ohne App Store.</p><div id="wg-ed"></div><p class="note" id="wg-m" role="status"></p></div>
 <div class="card"><h2>Meine Daten und Sicherheit</h2><p class="note">Alles zu deinem Konto als JSON-Datei. Einzelne Fahrten als GPX/KML im Fenster der Fahrt.</p>
 <p><a class="btn" href="/api/auth/export" download>Meine Daten herunterladen</a> <button type="button" class="sec" id="p-outall">Auf allen Geräten abmelden</button></p>
 <p class="note">Konto löschen: <a href="/#fahrten">Meine Fahrten</a>, ganz unten · <a href="datenschutz.html">Datenschutz</a></p></div></main>
-<script src="i18n.js"></script><script src="konto-form.js"></script><script src="units.js"></script><script src="sites-tpl.js"></script><script src="fleet-tpl.js"></script><script src="maker-tpl.js"></script><script src="sync.js"></script><script src="profil-sites.js"></script><script src="profil-balloons.js"></script><script src="stdfahrt.js"></script><script src="profil-setup.js"></script><script src="crew.js"></script>
+<script src="i18n.js"></script><script src="konto-form.js"></script><script src="units.js"></script><script src="sites-tpl.js"></script><script src="fleet-tpl.js"></script><script src="maker-tpl.js"></script><script src="sync.js"></script><script src="profil-sites.js"></script><script src="profil-balloons.js"></script><script src="stdfahrt.js"></script><script src="profil-setup.js"></script><script src="profil-widget.js"></script><script src="crew.js"></script>
 <script>
 const TT=s=>window.BWT?BWT(s):s,LOC=()=>({en:'en-GB',fr:'fr-CH'})[window.BWI&&BWI.lang]||'de-CH',$=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},f=$('#pf');
 let OWN='',ME=null;function fill(me){f.vorname.value=me.vorname||'';f.name.value=me.name||'';f.tel.value=me.tel||'';f.ort.value=me.ort||'';f.plz.value=me.plz||'';BMForm.fillLand(f.land,me.land||'',true);f.strasse.value=me.strasse||'';f.uname.value=me.uname||'';OWN=(me.uname||'').toLowerCase();
