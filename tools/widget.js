@@ -25,14 +25,15 @@ const ndCount = list => { const m = {}; for (const x of list) for (const f of x 
   const todo = []; for (const k of await kv.list('wgc:')) { const c = await kv.get(k); if (c && c.kh) todo.push([k.slice(4), c]) }
   console.log('Widgets aktiv: ' + todo.length);
   /* DIAGNOSE (vorübergehend): Probe-Konto ohne Speicher – alle 5 Arten, Grundeinstellungen, Vorlage-Startplätze, nichts wird abgelegt */
-  todo.push(['(probe)', { kinds: KINDS.slice(), days: 3, kh: 'probe', probe: true }]);
+  for (const [e, c0] of todo.slice()) todo.push([e, { kinds: KINDS.filter(k => !(c0.kinds || []).includes(k)), days: c0.days, kh: 'probe', probe: 'acct' }]);
+  todo.push(['(probe)', { kinds: KINDS.slice(), days: 3, kh: 'probe', probe: 'def' }]);
   const H = await boot({ wait: 4000 }), { W, B, A } = H, BWF = globalThis.BWF, BWE = globalThis.BWE;
   const OBJ = { A: W.SET.A, far: W.SET.far, eco: W.SET.eco, gas: W.SET.gas || (W.SET.gas = {}) }, DEF = {}; for (const k in OBJ) DEF[k] = clone(OBJ[k]);
   const BASE = clone(W.SET); for (const k in OBJ) delete BASE[k];
   let n = 0, fail = 0;
   for (const [email, c] of todo) { n++;
     const kinds = [...new Set((c.kinds || ['region']).filter(k => KINDS.includes(k)))], N = Math.max(1, Math.min(5, Math.round(+c.days || 3)));
-    let u = null, P = null; if (c.probe) u = { team: true }; else { try { u = await kv.get('u:' + email) } catch (e) {} try { P = await kv.get('pref:' + email) } catch (e) {} }
+    let u = null, P = null; if (c.probe === 'def') u = { team: true }; else { try { u = await kv.get('u:' + email) } catch (e) {} try { P = await kv.get('pref:' + email) } catch (e) {} }
     const plan = planOfU(u, email), f = (P && P.f) || {}, us = {}; for (const k in f) if (k.startsWith('set.') && f[k] && f[k].v != null) us[k.slice(4)] = f[k].v;
     /* Einstellungen des Kontos: Objekte der Reiter an Ort und Stelle (die Reiter halten Verweise darauf), übrige Felder ersetzen */
     for (const k of Object.keys(W.SET)) if (!(k in OBJ)) delete W.SET[k]; Object.assign(W.SET, clone(BASE), clone(Object.fromEntries(Object.entries(us).filter(([k]) => !(k in OBJ)))));
@@ -55,7 +56,9 @@ const ndCount = list => { const m = {}; for (const x of list) for (const f of x 
         else if (k === 'gas') { setObj('gas', span); const st = BWF.FG.gas; st.busy = false; await BWF.runGas(); if (st.err) throw new Error(st.err); cells = resCells(B, st.res, N) }
         out.kinds[k] = { at, cells };
         { const R = k === 'alpen' ? A.A.res : k === 'weit' ? BWF.weitSt().res : k === 'eco' ? BWE.ST.res : BWF.FG.gas.res; const rr = R || [];
-          console.log('  ' + k + ': Ergebnisse ' + rr.length + ', ok ' + rr.filter(r => r && r.ok).length + ', nd: ' + (ndCount(rr.map(r => r && require('./watchsum.js').ndOf(r))) || '–')) }
+          const hist = a => { const m = {}; for (const x of a) m[x] = (m[x] || 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => k + ' ×' + v).join(' | ') };
+          console.log('  ' + k + ': Ergebnisse ' + rr.length + ', ok ' + rr.filter(r => r && r.ok).length + ', lv ' + hist(rr.map(r => r && r.lv)) + ', Bahn>1 ' + rr.filter(r => r && r.path && r.path.length > 1).length + ', t0 ' + rr.filter(r => r && r.t0).length + ', adj ' + rr.filter(r => r && r.adjOf).length + ', nd: ' + (ndCount(rr.map(r => r && require('./watchsum.js').ndOf(r))) || '–'));
+          console.log('    Gründe: ' + hist(rr.map(r => safeMsg(r && (r.why || (r.warns || [])[0]) || '-').slice(0, 60)))) }
       } catch (e) { console.log('  ' + k + ': FEHLER ' + errOf(e)); fail++; out.kinds[k] = { at, cells: [], err: 'Rechnung fehlgeschlagen: ' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 120) } }
     }
     if (!c.probe) await kv.put('wgd:' + email, out, 3 * 86400); else console.log('  (Probe, nicht gespeichert)');
