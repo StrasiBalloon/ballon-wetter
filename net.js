@@ -239,7 +239,7 @@ function calcPc(){let pc=null,msg='';const now=Date.now();for(const k in CALC){c
 function paint(){tm=0;const e=el();if(!e)return;if(!e.hidden)place();const c=calcPc();clearTimeout(calcT);
   if(c){clearTimeout(hideT);bar(e,c.pc,'busy',c.msg+(RUN.size?'\nLädt '+(done+1)+' von '+burst:''));calcT=setTimeout(sched,1000);return}
   if(!RUN.size){if(!burst)return;
-    bar(e,100,bad?'idle bad':'idle','✓ '+done+' Abruf'+(done===1?'':'e')+' geladen'+(bad?' · '+bad+' fehlgeschlagen':''));
+    bar(e,100,bad?'idle bad':'idle','✓ geladen'+(bad?' · teilweise fehlgeschlagen':''));
     clearTimeout(hideT);hideT=setTimeout(()=>{if(!RUN.size&&!calcPc())burst=done=bad=0},bad?4000:1900);return}
   clearTimeout(hideT);
   bar(e,Math.max(4,Math.min(97,done/Math.max(1,burst)*100)),'busy'+(bad?' bad':''),'Lädt '+(done+1)+' von '+burst+'\n'+LOG.slice(-15).join('\n'));

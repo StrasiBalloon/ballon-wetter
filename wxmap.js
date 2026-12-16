@@ -387,8 +387,7 @@ function render(){const el=$('#x-main');if(!el)return;const Fd=F();
   if(M.route&&!M.rides[M.route]&&!routes().some(x=>x.s===M.route))M.route='';
   routeOpts();modelOpts();hsDraw();legend();
   $('#x-key').value=M.key;{const xr=$('#x-res');if(xr)xr.value=String(M.res)}
-  const calls=Math.ceil(gridOf().ny/4);
-  $('#x-msg').innerHTML=(M.note?'<div class="note">'+esc(M.note)+'</div>':'')+(M.err?'<div class="box l1">Wetterkarte nicht geladen: '+esc(M.err)+' <button data-xload="1">nochmal</button></div>':M.busy?'<div class="note">Lade Wetterfeld ('+calls+' Abrufe) …</div>':!Fd?'<div class="note">Noch nicht geladen. <button data-xload="1">Wetterkarte laden</button></div>':'');
+  $('#x-msg').innerHTML=(M.note?'<div class="note">'+esc(M.note)+'</div>':'')+(M.err?'<div class="box l1">Wetterkarte nicht geladen: '+esc(M.err)+' <button data-xload="1">nochmal</button></div>':M.busy?'<div class="note">Lade Wetterfeld …</div>':!Fd?'<div class="note">Noch nicht geladen. <button data-xload="1">Wetterkarte laden</button></div>':'');
   if(M.map)try{M.map.resize()}catch(e){}
   draw()}
 function stop(){if(M.play){clearInterval(M.play);M.play=null;const b=$('#x-play');if(b)b.textContent='▶ Abspielen'}}

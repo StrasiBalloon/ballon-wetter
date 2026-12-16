@@ -331,7 +331,7 @@ class VMap{
     if(wv<=0.05&&!inCH(mid.lat,mid.lon)){const dl=0.012,dn=0.016,y0=Math.floor(v.minLat/dl),y1=Math.floor(v.maxLat/dl),x0=Math.floor(v.minLon/dn),x1=Math.floor(v.maxLon/dn);
       if((y1-y0+1)*(x1-x0+1)<=9)for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const k='it/'+y+'/'+x;if(MD.tiles.has(k)||MD.pend.has(k))continue;itN++;extra.push([k,()=>MD.loader.osmIt([+(x*dn).toFixed(4),+(y*dl).toFixed(4),+((x+1)*dn).toFixed(4),+((y+1)*dl).toFixed(4)]).then(d=>({lv:'it',d}))])}}
     const run=manual?jobs.concat(extra):(MD.auto?jobs:[]),rest=manual?0:(MD.auto?extra.length:jobs.length+extra.length);
-    this.more.hidden=!rest;if(rest)this.more.textContent='Kartendetails für diesen Ausschnitt laden ('+rest+' Abruf'+(rest>1?'e':'')+')';
+    this.more.hidden=!rest;if(rest)this.more.textContent='Kartendetails für diesen Ausschnitt laden';
     for(const j of run){const key=j[0];MD.pend.set(key,1);MD.setStatus();
       j[1]().then(r=>{MD.pend.delete(key);if(r&&r.d)MD.addTile(key,r.lv,r.d);else MD.tiles.set(key,1);MD.setStatus();MD.redraw(key.startsWith('dem'))})
         .catch(e=>{MD.pend.delete(key);MD.failed.set(key,Date.now());MD.setStatus('Kartendetails nicht ladbar ('+((e&&(e.message||e.code))||'Fehler')+') – Basiskarte bleibt.')})}

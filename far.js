@@ -84,7 +84,7 @@ function startEval(S,t){return S?B.evalHour(S,t,SET.th):null}
 /* ---------- Weitfahrt (Heissluft ab Hasle oder eigenem Startplatz) ---------- */
 const wStart=()=>{const c=SET.far.cust;return c&&isFinite(+c.lat)&&isFinite(+c.lon)?{id:'cust',n:c.n||'Eigener Startplatz',lat:+c.lat,lon:+c.lon,elev0:Math.round(B.elev(+c.lat,+c.lon)!=null?B.elev(+c.lat,+c.lon):(c.elev!=null?c.elev:500))}:Object.assign({n:'Hasle'},HASLE)};
 async function runWeit(){W.newAct&&W.newAct('runWeit');
-  const st=FG.weit;if(st.busy)return;st.busy=true;st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa (3 Abrufe) …';renderWeit();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
+  const st=FG.weit;if(st.busy)return;st.busy=true;st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa …';renderWeit();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
   try{
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
@@ -202,7 +202,7 @@ async function demEast(){try{if(window.BWA&&window.BWA.ensureDemEast)await windo
 function chIdx(){return ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,SET.far.maxAlt+500)):null}
 
 async function runNacht(){W.newAct&&W.newAct('runNacht');
-  const st=FG.night;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld (3 Abrufe) …';renderWeit();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
+  const st=FG.night;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld …';renderWeit();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
   try{
     const F=await weitField();if(!ST.surf)await W.loadSurface();
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
@@ -237,7 +237,7 @@ function judgeNight(r,S){
 }
 
 async function runRegion(m){W.newAct&&W.newAct('runRegion');
-  const st=FG[m];if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Landesgrenzen und Windfeld ('+Math.ceil(RGRID[m].lats.length/3)+' Abrufe) …';renderWeit();
+  const st=FG[m];if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Landesgrenzen und Windfeld …';renderWeit();
   try{
     const GZ=await grenzen(),rings=GZ[m];if(!rings||!rings.length)throw new Error('Landesgrenze fehlt');
     const inside=(la,lo)=>rings.some(r=>B.pip(r,la,lo));
@@ -285,7 +285,7 @@ function judgeRegion(r,m){
 
 /* ---------- Gasballon ---------- */
 async function runGas(){W.newAct&&W.newAct('runGas');
-  const st=FG.gas;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Europa (3 Abrufe) …';renderGas();
+  const st=FG.gas;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Europa …';renderGas();
   try{
     if(!FAR.LAND.j)throw new Error('Land/Meer-Daten (land.json) nicht geladen – Seite neu öffnen.');
     if((SET.gas.forbid||[]).includes('GB')&&!FAR.NOFLY){st.msg='Lade Red PZ …';renderGas();await noflyLoad()}

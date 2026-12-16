@@ -155,7 +155,7 @@ function gebBox(){const id=gebId();if(id==='alpen')return'';const D=GEBD[id];
   return'<div class="box l1"><b>Für dieses Gebirge sind noch keine Fachregeln hinterlegt – nur Gelände, Wind und Luftraum.</b> Es gelten deine eigenen Einstellungen. Hauptkamm aus dem Gelände abgeleitet, ungeprüft. Seen werden nicht erkannt.'+
     (A.gebMiss&&A.gebMiss.length?'<br><b>Keine Luftraumdaten für '+esc(A.gebMiss.join(', '))+' – Luftraum selbst prüfen.</b>':'')+'</div>'}
 async function run(){if(gebId()!=='alpen')return runGeb();W.newAct&&W.newAct('alpen');
-  if(A.busy)return;A.busy=true;A.res=null;A.err='';A.msg='Lade Windfeld (7 Abrufe) …';render();
+  if(A.busy)return;A.busy=true;A.res=null;A.err='';A.msg='Lade Windfeld …';render();
   try{
     if(!B.DEM.grids.length)throw new Error('Geländedaten (dem.json) nicht geladen – Seite neu öffnen.');
     if(!ST.air)throw new Error('Luftraumdaten (airspace.json) nicht geladen – Berechnung ohne Luftraum wäre irreführend.');
