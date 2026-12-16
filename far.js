@@ -597,7 +597,8 @@ function dnBands(P,Xt,y0,hh){if(!P||P.length<2||!window.FAR||!FAR.sunElev)return
     if(!cur||cur.c!==c){if(cur){cur.b=t;seg.push(cur)}cur={c,a:t}}}
   if(cur){cur.b=t1;seg.push(cur)}
   let s='';for(const g of seg)if(g.c!=='d')s+='<rect x="'+Xt(g.a).toFixed(1)+'" y="'+y0+'" width="'+Math.max(1,Xt(g.b)-Xt(g.a)).toFixed(1)+'" height="'+hh+'" fill="#1f2a44" opacity="'+(g.c==='n'?'.30':'.14')+'"><title>'+(g.c==='n'?'Nacht':'Dämmerung')+' '+fHM(g.a)+'–'+fHM(g.b)+'</title></rect>';
-  for(const m of mk)s+='<line x1="'+Xt(m.t).toFixed(1)+'" x2="'+Xt(m.t).toFixed(1)+'" y1="'+y0+'" y2="'+(y0+hh)+'" stroke="#e0a030" stroke-width="1.2" stroke-dasharray="3 3"/><text x="'+(Xt(m.t)+3).toFixed(1)+'" y="'+(y0+12)+'" font-size="10.5" fill="#c07a10" font-weight="600">'+m.txt+'</text>';
+  /* Beschriftung rechts der Linie; liegt die Linie nahe am Ende des Profils, links davon (sonst ragt «☀ SA 07:00» aus dem Bild) */
+  for(const m of mk){const x=Xt(m.t),lft=x+3+m.txt.length*6.6>Xt(t1);s+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+y0+'" y2="'+(y0+hh)+'" stroke="#e0a030" stroke-width="1.2" stroke-dasharray="3 3"/><text x="'+(lft?x-3:x+3).toFixed(1)+'" y="'+(y0+12)+'"'+(lft?' text-anchor="end"':'')+' font-size="10.5" fill="#c07a10" font-weight="600">'+m.txt+'</text>'}
   return s}
 /* ---------- Vertikalprofil mit schaltbaren Schichten (vorerst nur ausserhalb von dev./www. sichtbar, d. h. auf b-dev) ----------
    Jede Schicht ist im SVG mit data-xl markiert; die Knöpfe blenden sie über eine Klasse am Rahmen ein und aus – ohne neu zu rechnen. */
@@ -645,10 +646,11 @@ function profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph){
     const lim=l.k==='pl'?(l.r<=1?4:l.r<=2?2.5:1.5):l.k==='apt'?3:6;let bd=1e9,bq=null;for(const q of S){const dd=B.dist(l.lat,l.lon,q.lat,q.lon);if(dd<bd){bd=dd;bq=q}}
     if(bd>lim)continue;const el=+((/(\d{3,4})\s*$/.exec(l.t)||[])[1]||0);cand.push({l,q:bq,bd,pri:l.k==='peak'?100+el/50:l.k==='pass'?60:l.k==='apt'?70:50-(l.r||0)*8-bd})}
   cand.sort((x,y)=>y.pri-x.pri);const used=[],out=[];
-  for(const o of cand){if(out.length>=22)break;const x=X(o.q.h),w=o.l.t.length*5.6+10;if(used.some(u=>x+w/2>u[0]&&x-w/2<u[1]))continue;used.push([x-w/2,x+w/2]);out.push(Object.assign(o,{x,w}))}
+  /* Schild mittig über dem Ort, am Anfang und Ende des Profils aber ganz im Bild (z. B. Landeort «Igoumenítsa» ganz rechts) */
+  for(const o of cand){if(out.length>=22)break;const x=X(o.q.h),w=o.l.t.length*5.6+10,tw=(o.l.t.length+(o.l.k==='peak'||o.l.k==='pass'?2:0))*6.4+8,cx=Math.min(Math.max(x,X(0)+tw/2),X(hrs)-tw/2);if(used.some(u=>cx+w/2>u[0]&&cx-w/2<u[1]))continue;used.push([cx-w/2,cx+w/2]);out.push(Object.assign(o,{x,cx,w}))}
   let places='';for(const o of out){const g=B.elev(o.l.lat,o.l.lon,false),gy=Y((g!=null?g:o.q.g)/FT),pk=o.l.k==='peak'||o.l.k==='pass',col=pk?'#6b3f12':o.l.k==='apt'?'#4a2c8f':'#1b2733';
     places+='<g data-xl="places" pointer-events="none"><circle cx="'+o.x.toFixed(1)+'" cy="'+gy.toFixed(1)+'" r="'+(pk?3.4:2.8)+'" fill="'+(pk?'#7a4a1a':'#3b2a1a')+'" stroke="#fff" stroke-width="1"/>'+
-      '<text x="'+o.x.toFixed(1)+'" y="'+(gy-7).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="'+(pk?600:500)+'" fill="'+col+'" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">'+esc((pk?'▲ ':'')+o.l.t)+'</text></g>'}
+      '<text x="'+o.cx.toFixed(1)+'" y="'+(gy-7).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="'+(pk?600:500)+'" fill="'+col+'" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">'+esc((pk?'▲ ':'')+o.l.t)+'</text></g>'}
   const st=tot>600?100:tot>300?50:tot>120?20:tot>50?10:5;let km='';for(let k=0;k<=tot+1e-6;k+=st){const x=X(at(k).h);km+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+(Hh-Bt+30)+'" y2="'+(Hh-Bt+35)+'" stroke="#6b7684"/><text x="'+x.toFixed(1)+'" y="'+(Hh-Bt+46)+'" text-anchor="middle" font-size="11" fill="#1b2733">'+k+' km</text>'}
   return{terr,places,km,S}
 }
