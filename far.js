@@ -132,7 +132,7 @@ function nSites(){if(SET.far.prog==='toblach'&&!alpLock())return[{id:'toblach',n
   if(g('waldhaus'))return(c&&c.id==='cust'?[c]:[]).concat([Object.assign({elev0:600},g('waldhaus')),Object.assign({elev0:640},g('gruenenmatt')),BELP]).filter(x=>x&&x.lat);
   return(c&&c.id==='cust'?[c]:[]).concat(ss.filter(x=>x.fav&&x.id!=='cust').slice(0,3)).filter(x=>x&&x.lat)}
 /* Sperrgebiet Gordon Bennett 2026 laden; Abstand der Fahrt zur Grenze und die Grenzstücke in der Nähe (nur dann wird sie gezeichnet) */
-let NFP=null;function noflyLoad(){if(!NFP)NFP=fetch('nofly.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(j=>{FAR.setNoFly(j);return j}).catch(e=>{NFP=null;return null});return NFP}
+let NFP=null;window.BWNOFLY=()=>noflyLoad();function noflyLoad(){if(!NFP)NFP=fetch('nofly.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}).then(j=>{FAR.setNoFly(j);return j}).catch(e=>{NFP=null;return null});return NFP}
 if(SET.gas&&!SET.gas.gb26){SET.gas.gb26=1;SET.gas.forbid=SET.gas.forbid||[];if(!SET.gas.forbid.includes('GB'))SET.gas.forbid.unshift('GB');W.saveSet()}
 function noFlyNear(path,show){const N=FAR.NOFLY;if(!N||!path||!path.length)return null;let a=90,b=-90,c=180,d=-180;for(const q of path){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
   const R=show||150,mg=R/111+0.2,mgo=mg/Math.max(0.3,Math.cos((a+b)/2*Math.PI/180));let km=1e9;const lines=[];
@@ -1017,7 +1017,7 @@ function layRoute(r,wx,sel,el){const h=el&&el.querySelector('.lyhost');if(!h||!w
       plan:{end:en,dist:r.dist!=null?r.dist:B.dist(st.lat,st.lon,en.lat,en.lon)},place:(a,b)=>placeTxt(a,b),fT:fDH};
     const route={pts:r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:q.ft*FT})),color:'#5b657380',width:2.4,label:(r.title||'Fahrt')+' (geplant)'},
       fan=[0,0.25,0.5,0.75,1].map(f=>{const z=Math.round((zMin+(zMax-zMin)*f)/50)*50;return{pts:BWLAY.pathFull(full,z),z,color:'#008bd270',width:2,dash:[3,5],t0:t0l,label:Math.round(z)+' m'}}),
-      onPick=(z,p)=>{try{const e=p[p.length-1],d=B.dist(st.lat,st.lon,e.lat,e.lon);BWLAY.paintMap(h,id,{lines:[route].concat(fan,[{pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',kw:1,t0:t0l,sel:1}]),
+      onPick=(z,p)=>{try{const e=p[p.length-1],d=B.dist(st.lat,st.lon,e.lat,e.lon);BWLAY.paintMap(h,id,{nofly:gas&&(SET.gas.forbid||[]).includes('GB'),lines:[route].concat(fan,[{pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',kw:1,t0:t0l,sel:1}]),
         marks:[{lat:st.lat,lon:st.lon,label:'Start '+fDH(t0l),color:'#18864b'},{lat:e.lat,lon:e.lon,label:'Landung '+fHM(e.t)+' · '+Math.round(d)+' km',color:'#c62828'}],start:st,key:id+'|'+t0l})}catch(e){}};
     return{onPick,id,full,lat:cr.lat,lon:cr.lon,elev:el0,t0:gas?w.p.t:cr.t,dur:gas?180:60,wind,model:{n:window.BWT?window.BWT('Wetter entlang der Fahrt (Bestes Modell)'):'Wetter entlang der Fahrt (Bestes Modell)'},zMin,zMax,z:clamp(pz,zMin,zMax),plan:{z:pz,label:'Fahrthöhe'},th:{go:+SET.th.mHiGo||30,no:+SET.th.mHiNo||45},fHM}},{open:true});/* offen: im Register «Höhenwind» stehen Schichten und Karte nebeneinander (Wunsch David 15.12.2026) */
 }

@@ -60,6 +60,9 @@ const g1 = await ev(id => ({ mk: BWLAY.LM[id].ov.marks[0].label, prof: (document
 await ev(() => { const i = document.querySelector('[data-gaslay]'); if (i) { i.value = String(Math.min(+i.max, 3)); i.dispatchEvent(new Event('input', { bubbles: true })) } }); await wait(800);
 const g2 = await ev(id => ({ mk: BWLAY.LM[id].ov.marks[0].label, prof: (document.querySelector('#t-wetter .lycard .lymodel') || {}).textContent || '' }), gid);
 ok(g1.prof !== g2.prof && g1.mk === g2.mk && /^Start /.test(g2.mk), 'Gas: Zeitschieber wählt das Windbild (' + g1.prof.slice(-12) + ' → ' + g2.prof.slice(-12) + '), die Bahn bleibt ab dem Start (' + g2.mk + ')');
+/* Wunsch David 16.12. 07:41: beim Gasballon die Red PZ auch in dieser Karte */
+await wait(1500); const nf = await ev(id => { const m = BWLAY.LM[id], r = BWLAY.LM.region; return { gas: !!(m.nofly && m.nofly.rows && m.nofly.rows.length), reg: !!(r && r.nofly) } }, gid);
+ok(nf.gas && !nf.reg, 'Gas: Red PZ in der Karte neben den Schichten (Region ohne)');
 if (SHOTS) { await ev(id => { const e = BWLAY.LM[id].host; window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 160) }, gid); await wait(500); await p.screenshot({ path: '/tmp/hoehenwind-karte-gas-tablet-dunkel.png' }) }
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();
