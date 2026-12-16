@@ -43,7 +43,7 @@ const KINDS = ['region', 'alpen', 'weit', 'eco', 'gas'];
       } catch (e) { fail++; out.kinds[k] = { at, cells: [], err: 'Rechnung fehlgeschlagen: ' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 120) } }
     }
     await kv.put('wgd:' + email, out, 3 * 86400);
-    console.log('Widget ' + n + ': ' + kinds.length + ' Art(en), ' + Object.values(out.kinds).reduce((a, x) => a + x.cells.length, 0) + ' Fenster');
+    console.log('Widget ' + n + ': ' + kinds.length + ' Art(en), ' + Object.values(out.kinds).reduce((a, x) => a + x.cells.length, 0) + ' Fenster' + Object.values(out.kinds).map(x => ' [' + ['g', 'y', 'r', 'n'].map(c => c + (x.cells || []).filter(z => z.c === c).length).join(' ') + (x.err ? ' Fehler' : '') + ']').join(''));
   }
   console.log('Fertig: ' + n + ' Widgets, ' + fail + ' Fehler, ' + H.calls.length + ' Wetterabrufe.');
   process.exit(0);
