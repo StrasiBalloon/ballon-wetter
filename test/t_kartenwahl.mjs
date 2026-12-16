@@ -16,7 +16,7 @@ const css = fs.readFileSync(R + 'index.html', 'utf8').split('\n').filter(l => /^
 const PAGE = '<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{margin:0;font-family:system-ui;background:#fff}' + css + '#m{height:420px}</style></head><body><div id="m"></div><script src="core.js"></script><script src="net.js"></script><script src="map.js"></script><script>window.M=new VMap(document.getElementById("m"));window.go=(la,lo,z)=>{M.c={lat:la,lon:lo};M.s=256*Math.pow(2,z)/360;M.draw()};window.gos=(la,lo,z)=>{M.c={lat:la,lon:lo};M.s=256*Math.pow(2,z)/360;M._draw(false)};(function(){var v=location.search.slice(3);if(v){v=v.split(",");go(+v[0],+v[1],+v[2])}})()</script></body></html>';
 let env = ENV; const MIME = { '.js': 'text/javascript; charset=utf-8', '.json': 'application/json', '.html': 'text/html; charset=utf-8' };
 const srv = http.createServer(async (q, s) => { try { const u = new URL(q.url, 'http://localhost'); const p = u.pathname;
-  if (p === '/__kw.html') { s.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return s.end(PAGE) }
+  if (p === '/__kw.html' || p === '/share.html') { s.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return s.end(PAGE) }
   if (p.startsWith('/api/')) { const req = new Request('http://localhost' + q.url, { headers: Object.assign({ 'accept-language': 'de-CH' }, q.headers.cookie ? { cookie: q.headers.cookie } : {}) });
     const r = p === '/api/maptiler' ? await mw.onRequest({ request: req, env, data: {}, next: async x => MTF.onRequestGet({ request: x || req, env, data: {} }) }) : new Response('{"error":true}', { status: 503 });
     s.writeHead(r.status, Object.fromEntries(r.headers)); return s.end(Buffer.from(await r.arrayBuffer())) }
@@ -35,16 +35,17 @@ async function open(o = {}) {
   if (o.login !== false) await ctx.addCookies([{ name: 'bm_s', value: CK.slice(5), url: H }]);
   if (o.base) await ctx.addInitScript(b => { try { localStorage.setItem('bwBase', b) } catch (e) {} }, o.base);
   const reqs = []; /* [Quelle, Adresse] in Reihenfolge */
+  const apis = []; ctx.on('request', r => { if (/\/api\//.test(r.url())) apis.push(r.url()) });
   await ctx.route(/api\.maptiler\.com|opentopomap|tile\.openstreetmap|eox\.at|geo\.admin\.ch/, r => { const u = r.request().url(), k = srcOf(u); reqs.push([k, u]);
     if ((o.failSwiss && /geo\.admin/.test(u))) return r.fulfill({ status: 503, body: 'x' });
     return r.fulfill({ status: 200, contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: fake(u) }) });
   await ctx.route(/open-meteo|overpass/, r => r.abort());
   const p = await ctx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto(H + '/__kw.html' + (o.v ? '?v=' + o.v.join(',') : '')); await p.waitForTimeout(o.wait || 1500);
+  await p.goto(H + (o.share ? '/share.html' : '/__kw.html') + (o.v ? '?v=' + o.v.join(',') : '')); await p.waitForTimeout(o.wait || 1500);
   const st = () => p.evaluate(() => ({ base: MapData.base, pick: MapData.pick, auto: MapData.auto, bk: M._bk, key: MapData.MT.key, sel: document.querySelector('.vm-base').value, opts: [...document.querySelectorAll('.vm-base option')].map(x => x.value), selText: document.querySelector('.vm-base').selectedOptions[0].textContent, att: document.querySelector('.vm-att').innerText.trim(), osmHidden: document.querySelector('.vm-osm').hidden, err: document.querySelector('.vm-terr').hidden ? '' : document.querySelector('.vm-terr').textContent, ls: localStorage.getItem('bwBase'), share: M._chShare() }));
   /* an Ansicht gehen, warten, die Abrufe seither zurückgeben */
   const go = async (la, lo, z, w = 700) => { const i0 = reqs.length; await p.evaluate(a => go(...a), [la, lo, z]); await p.waitForTimeout(w); const r = reqs.slice(i0); const set = [...new Set(r.map(x => x[0]))]; return { r, set, eff: await p.evaluate(() => M._bk) } };
-  return { ctx, p, reqs, errs, st, go };
+  return { ctx, p, reqs, apis, errs, st, go };
 }
 const EMM = [46.95, 7.80, 11], EUR = [47, 10, 4];
 /* 0 Schweizer Umriss: aus luftraum/laender.json (Natural Earth), nicht erfunden */
@@ -128,5 +129,8 @@ for (const [b, want] of [['topo', 'topo'], ['mt', 'mt'], ['sat', 'sat'], ['osm',
 /* 11 mehrere Karten gleichzeitig, jede mit eigener Ansicht */
 { const T = await open(); await T.p.evaluate(() => { const d = document.createElement('div'); d.id = 'm2'; d.style.height = '300px'; document.body.appendChild(d); window.M2 = new VMap(d); M2.c = { lat: 47, lon: 10 }; M2.s = 256 * 16 / 360; M2.draw(); go(46.95, 7.8, 11) }); await T.p.waitForTimeout(900);
   const r = await T.p.evaluate(() => [M._bk, M2._bk, document.querySelectorAll('.vm-tatt')[0].textContent, document.querySelectorAll('.vm-tatt')[1].innerText]); ok(r[0] === 'swiss' && r[1] === 'mt' && /swisstopo/.test(r[2]) && /MapTiler/.test(r[3]), 'zwei Karten auf einer Seite: jede wählt für ihre Ansicht (' + r.slice(0, 2).join(' / ') + '), eigene Attribution'); await T.ctx.close() }
+/* 12 Seite ohne Konto (share.html): kein /api/maptiler-Abruf, Karte ohne Schlüssel */
+{ const T = await open({ share: true, v: EMM }); const e = await T.go(...EMM), e2 = await T.go(...EUR), s = await T.st();
+  ok(!T.reqs.some(x => x[0].startsWith('mt')) && !T.apis.some(u => /api\/maptiler/.test(u)) && s.key === '' && e.eff === 'swiss' && e2.eff === 'topo', 'share.html: kein MapTiler-Schlüsselabruf und keine MapTiler-Kacheln, Schweiz Landeskarte, sonst OpenTopoMap'); await T.ctx.close() }
 await br.close(); srv.close();
 console.log((bad ? 'FEHLER: ' + bad + ' von ' : 'alle ') + n + ' Kartenwahl-Tests ' + (bad ? '' : 'bestanden')); process.exit(bad ? 1 : 0);

@@ -109,7 +109,9 @@ function mtSet(k){k=typeof k==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(k)?k:'';M
   if(MD.auto)MD.base=autoOut();
   else if(!MT.key&&TILE[MD.base]&&TILE[MD.base].mt)MD.base=MD.base==='mtsat'?'sat':'topo';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}
 MD.mtSet=mtSet;
-if(MD.base!=='vec'&&typeof fetch==='function'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)){
+/* Seiten ohne Konto (geteilte Fahrt, share.html): kein Schlüsselabruf – dort nur Kacheln ohne Schlüssel (Landeskarte in der Schweiz, sonst OpenTopoMap/Sentinel-2) */
+const NOACCT=typeof location!=='undefined'&&/^\/share(\.html)?$/.test(location.pathname||'');
+if(!NOACCT&&MD.base!=='vec'&&typeof fetch==='function'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)){
   MT.wait=true;if(MD.auto)MD.base=autoOut();
   /* höchstens 4 s warten (so lange zeigt die Karte nur den Hintergrund, damit keine zweite Kachelquelle umsonst lädt) */
   const to=setTimeout(()=>{if(MT.wait)mtSet('')},4000);
