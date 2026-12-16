@@ -40,7 +40,7 @@ export async function onRequestPost({ request, env }) {
     'Echter Wind gegenüber der damaligen Prognose:', '· Geschwindigkeit: ' + (pct == null ? '–' : pct === 0 ? 'wie vorhergesagt' : Math.abs(pct) + ' % ' + (pct > 0 ? 'stärker' : 'schwächer') + ' als vorhergesagt'), '· Richtung: ' + dir(T.dd) + ' (mittlere Abweichung ' + (T.mae == null ? '–' : T.mae + '°') + ')', '· Mittlerer Windfehler: ' + (T.ve == null ? '–' : T.ve + ' km/h'), '',
     'Nach Höhe:'].concat(rec.bands.filter(x => x.n).map(x => '· ' + x.b[0] + '–' + x.b[1] + ' m: ' + (x.k == null ? '–' : (x.k >= 1 ? '+' : '') + Math.round((x.k - 1) * 100) + ' %') + ', ' + dir(x.dd) + ' (' + x.n + ' Abschnitte)'),
     mods ? ['', 'Alle Modelle im Vergleich (mittlerer Windfehler, kleiner ist besser):'].concat(Object.entries(mods).filter(e => e[1].n && e[0] !== 'icon_seamless').sort((a, c) => a[1].ve - c[1].ve).map(e => '· ' + (MN[e[0]] || e[0]) + ': ' + e[1].ve + ' km/h, Wind ' + (e[1].k == null ? '–' : (e[1].k >= 1 ? '+' : '') + Math.round((e[1].k - 1) * 100) + ' %') + ', Richtung ' + dir(e[1].dd) + (e[1].src === 'om' ? ' (Open-Meteo-Rückblick)' : ''))) : [],
-    ['', 'Diese Werte fliessen einmal pro Woche in das Strasi-Modell ein. Gespeichert sind nur die Vergleichswerte, nicht deine Spur.', '', new URL(request.url).origin + '/fahrten.html', '', 'Balloon Manager']);
+    ['', 'Diese Werte fliessen einmal pro Woche in das Strasi-Modell ein. Gespeichert sind nur die Vergleichswerte, nicht deine Spur.', '', new URL(request.url).origin + '/#fahrten&nach', '', 'Balloon Manager']);
   const mail = await sendMail(env, s.email, 'Balloon Manager – deine Nachrechnung «' + rec.name + '»', lines.join('\n'));
   return J({ ok: true, id: rec.id, mail, replaced: !!id });
 }

@@ -5,14 +5,16 @@ const LOCKMSG = 'Gehört zu «Höhenflug» – mit Höhenflug wieder bearbeitbar
 /* Gespeicherte Fahrten je Nutzer (KV: trip:<email>:<id>).
    Überwachte Fahrt: wird alle 12 Stunden neu gerechnet (GitHub-Aktion «Überwachung»); bei wesentlicher Änderung kommt eine E-Mail.
    Nach dem Fahrtag verschwindet sie von selbst – ausser sie liegt im Archiv (dann bleibt sie zum Nachrechnen).
-   GET → { trips } · POST { action: save | archive | watch | del, … } */
+   GET → { trips } · POST { action: save | archive | watch | cancel | flown | del, … }
+   cancel: Fahrt abgesagt (bleibt bis zum Fahrtag sichtbar unter «Abgesagt/Archiv», Überwachung aus) · flown: Kurzwerte der gefahrenen Spur aus dem Cockpit
+   (Start, Landung, Strecke, grösste Höhe, Abstand zur geplanten Landung) – die Fahrt bleibt dann wie eine archivierte erhalten («Gefahren»). Keine Spur, nur Zahlen. */
 const MAXA = 20, MAXARC = 200;
 /* Arten beobachteter Fahrten; «region» = Standardfahrt ab einem Startplatz in einem Fenster (Auftrag David 16.12.2026) */
 const KINDS = ['alpen', 'weit', 'eco', 'gas', 'region'];
 const key = (email, id) => 'trip:' + email + ':' + id;
 /* Ablauf: Ende des Fahrtags (Landung + 36 h Reserve), mindestens eine Stunde in der Zukunft */
 const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
-const put = (env, t) => DB(env).put(key(t.email, t.id), JSON.stringify(t), t.arch ? {} : { expirationTtl: ttl(t) });
+const put = (env, t) => DB(env).put(key(t.email, t.id), JSON.stringify(t), t.arch || t.flown ? {} : { expirationTtl: ttl(t) });
 async function list(env, email) {
   const out = []; let cur;
   do { const l = await DB(env).list({ prefix: 'trip:' + email + ':', cursor: cur }); for (const k of l.keys) { const t = await DB(env).get(k.name, { type: 'json' }); if (t) out.push(t) } cur = l.list_complete ? null : l.cursor } while (cur);
@@ -38,7 +40,7 @@ export async function onRequestPost({ request, env }) {
     t.vers = [{ at: t.created, sum: t.sum, path: t.path.slice(0, 8000), by: 'save' }];
     if (JSON.stringify(t).length > 60000) return J({ error: true, reason: 'Fahrt zu gross zum Speichern' }, 413);
     const all = await list(env, s.email);
-    if (all.filter(q => !q.arch).length >= MAXA) return J({ error: true, reason: 'Höchstens ' + MAXA + ' laufende Fahrten – bitte zuerst eine löschen oder archivieren' }, 409);
+    if (all.filter(q => !q.arch && !q.flown).length >= MAXA) return J({ error: true, reason: 'Höchstens ' + MAXA + ' laufende Fahrten – bitte zuerst eine löschen oder archivieren' }, 409);
     const dup = all.find(q => !q.arch && q.kind === t.kind && q.site.id === t.site.id && Math.abs(q.t0 - t.t0) < 60000);
     if (dup) { dup.watch = t.watch; dup.sum = t.sum; dup.set = t.set; dup.path = t.path; dup.title = t.title; dup.t1 = t.t1; await put(env, dup); return J({ ok: true, id: dup.id, updated: true }) }
     await put(env, t); await logEv(env, s.email, 'Fahrt beobachten', t.title); return J({ ok: true, id: t.id });
@@ -55,6 +57,13 @@ export async function onRequestPost({ request, env }) {
     t.sum = v.sum; t.base = v.sum; if (v.path) t.path = v.path; t.last = v.at; t.runs = (t.runs || 0) + 1; t.note = ''; const t1 = +b.t1; if (isFinite(t1) && t1 > t.t0 && t1 < t.t0 + 4 * 864e5) t.t1 = t1;
     await put(env, t); return J({ ok: true, trip: t }) }
   if (b.action === 'watch') { t.watch = !!b.on; await put(env, t); return J({ ok: true }) }
+  if (b.action === 'cancel') { t.cancel = !!b.on; if (t.cancel) t.watch = false; await put(env, t); return J({ ok: true }) }
+  if (b.action === 'flown') {
+    const f = b.fl || {}, a0 = num(f.t0, t.t0 - 864e5, t.t0 + 2 * 864e5), a1 = num(f.t1, a0 || 0, (a0 || 0) + 4 * 864e5), E = f.end || {}, la = num(E.lat, -90, 90), lo = num(E.lon, -180, 180);
+    if (a0 == null || a1 == null) return J({ error: true, reason: 'Fahrtzeit fehlt' }, 400);
+    if (!t.flown && (await list(env, s.email)).filter(q => q.arch || q.flown).length >= MAXARC) return J({ error: true, reason: 'Archiv voll (' + MAXARC + ')' }, 409);
+    t.flown = { at: Date.now(), t0: a0, t1: a1, dist: num(f.dist, 0, 5000) || 0, maxAlt: num(f.maxAlt, -500, 12000), end: la != null && lo != null ? { lat: +la.toFixed(4), lon: +lo.toFixed(4) } : null, dev: num(f.dev, 0, 5000), n: num(f.n, 0, 100000) };
+    t.watch = false; t.cancel = false; await put(env, t); return J({ ok: true, flown: t.flown }) }
   if (b.action === 'archive') {
     if (b.on && (await list(env, s.email)).filter(q => q.arch).length >= MAXARC) return J({ error: true, reason: 'Archiv voll (' + MAXARC + ')' }, 409);
     if (!b.on && t.t1 + 36 * 36e5 < Date.now()) { await DB(env).delete(key(s.email, id)); return J({ ok: true, deleted: true }) }

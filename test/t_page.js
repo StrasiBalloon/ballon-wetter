@@ -357,16 +357,15 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const wr=(F.FG.weit.res||[]).find(F.goodR);if(wr){F.routeDetail(F.asRoute(wr,'T-rob-'+Date.now()),'#w-detail');await wait(2500);const c0=calls.length;await F.robust('#w-detail');const rb=document.querySelector('#rob-w-detail').innerHTML;
      ok(/Steuerplan in anderen Modellen/.test(rb)&&/von 3/.test(rb)&&!/NaN|undefined/.test(rb)&&calls.some(u=>/models=ecmwf_ifs025/.test(u)),'Robustheit: Steuerplan in ICON/ECMWF/GFS nachgefahren, läuft automatisch mit');
      ok(/<b>Strasi-Modell:<\/b>/.test(rb)&&/Gewichte: ICON \d+ %, ECMWF \d+ %, GFS \d+ %/.test(rb)&&/Strasi<\/b>/.test(rb),'Strasi-Modell rechnet bei der Fahrt automatisch mit (Gewichte, Landeort, Zeile in der Tabelle)')}
-   /* Neuplanung in der Luft (Gas) */
-   P.rpMount();document.querySelector('#rp-pos-gas').value='51.0, 9.0';document.querySelector('#rp-alt-gas').value='1500';document.querySelector('#rp-bal-gas').value='300';document.querySelector('#rp-h-gas').value='24';
-   ok(/Gasballon/.test(P.rpHtml('gas'))&&/Heissluft/.test(P.rpHtml('hot'))&&/rp-bal-gas/.test(P.rpHtml('gas'))&&/rp-fuel-hot/.test(P.rpHtml('hot'))&&!/<select/.test(P.rpHtml('gas')),'Neuplanung: Gasballon-Reiter rechnet mit dem gewählten Gasballon, Weitfahrt mit dem gewählten Heissluftballon');
+   /* Neuplanung in der Luft (Gas) – seit 16.12.2026 nur noch im Cockpit; hier die unveränderte Rechnung (BWP.rpCalc) direkt */
+   {const dg=P.rpDef('gas'),dh=P.rpDef('hot');ok(dg.bal!=null&&dg.fuel==null&&dh.fuel!=null&&dh.bal==null&&/Gasballon|m³/.test(P.rpBall('gas'))&&typeof P.rpBall('hot')==='string','Neuplanung: Gasballon mit Ballast (gewählter Gasballon), Heissluft mit Gas (gewählter Heissluftballon)')}
    /* feste Uhrzeit (morgen kurz nach Sonnenaufgang), sonst findet die Fahrt am Nachmittag keine Landung mehr vor der Dämmerung */
-   {const D0=Date.now,tt=globalThis.B.sunTimes(D0()+864e5,51,9).rise+36e5;Date.now=()=>tt;try{await P.rpRun('gas');await wait(2500)}finally{Date.now=D0}}const gd=document.querySelector('#g-detail').innerHTML;if(P.RP.stack)console.log('STACK',P.RP.stack.split('\n').slice(0,6).join(' | '));ok(!P.RP.msg.gas&&/Neu geplant ab/.test(gd)&&/Steuerplan/.test(gd),'Neuplanung in der Luft (Gas): '+(P.RP.msg.gas||'Fortsetzung gerechnet'))}
-  {const P=globalThis.BWP;ok(/rp-fuel-eco/.test(P.rpHtml('eco'))&&/Heissluft/.test(P.rpHtml('eco')),'Neuplanung Eco: Restgas statt Ballast');P.RP.stack=null;const E=window.BW.SET.eco;
-   const pe=document.querySelector('#rp-pos-eco')||(()=>{const d=document.createElement('div');d.id='e-replan';document.body.appendChild(d);P.rpMount();return document.querySelector('#rp-pos-eco')})();
-   if(pe){pe.value=(E.lat+0.05).toFixed(3)+', '+E.lon.toFixed(3);document.querySelector('#rp-alt-eco').value='1200';document.querySelector('#rp-fuel-eco').value='150';document.querySelector('#rp-h-eco').value='3'}
-   {const D0=Date.now,tt=globalThis.B.sunTimes(D0()+864e5,E.lat,E.lon).rise+2*36e5;Date.now=()=>tt;try{await P.rpRun('eco');for(let k=0;k<20&&!/Neu geplant ab/.test((document.querySelector('#e-detail2')||{}).innerHTML||'');k++)await wait(500)}finally{Date.now=D0}}
-   const ed=((document.querySelector('#e-detail')||{}).innerHTML||'')+((document.querySelector('#e-detail2')||{}).innerHTML||'');if(P.RP.stack)console.log('STACK',P.RP.stack.split('\n').slice(0,6).join(' | '));ok(!P.RP.msg.eco&&/Neu geplant ab/.test(ed),'Neuplanung in der Luft (Eco): '+(P.RP.msg.eco||'Fortsetzung gerechnet'))}
+   {let r=null,er='';const D0=Date.now,tt=globalThis.B.sunTimes(D0()+864e5,51,9).rise+36e5;Date.now=()=>tt;try{r=await P.rpCalc('gas',{pos:{lat:51,lon:9},alt:1500,bal:300,h:24})}catch(e){er=String(e&&e.message||e)}finally{Date.now=D0}
+    ok(r&&r.ok&&/^Neu geplant ab \d\d:\d\d · \d+ km/.test(r.rpTitle)&&r.path.length>5,'Neuplanung in der Luft (Gas): '+(er||(r&&r.rpTitle)))}
+   ok(!/id="(g|w|e)-replan"/.test(require('fs').readFileSync('../index.html','utf8')),'Planung: kein Abschnitt «Neu planen in der Luft» mehr (zog ins Cockpit)')}
+  {const P=globalThis.BWP,E=window.BW.SET.eco,de=P.rpDef('eco');ok(de.fuel!=null&&de.bal==null,'Neuplanung Eco: Restgas statt Ballast');
+   let r=null,er='';{const D0=Date.now,tt=globalThis.B.sunTimes(D0()+864e5,E.lat,E.lon).rise+2*36e5;Date.now=()=>tt;try{r=await P.rpCalc('eco',{pos:{lat:E.lat+0.05,lon:E.lon},alt:1200,fuel:150,h:3})}catch(e){er=String(e&&e.message||e)}finally{Date.now=D0}}
+   ok(r&&r.ok&&/Neu geplant ab/.test(r.rpTitle),'Neuplanung in der Luft (Eco): '+(er||(r&&r.rpTitle)))}
   {const L=globalThis.BWL,sq=(a,b,c,d)=>[[a,c],[a,d],[b,d],[b,c],[a,c]].map(q=>({lat:q[0],lon:q[1]}));
    /* Bahn von West nach Ost über Wald, dann Acker (mit Leitung am Nordrand), Landung im Acker */
    const t0=Date.UTC(2026,11,5,9),track=[];for(let k=0;k<=9;k++)track.push({lat:47.000,lon:7.600+k*0.005,t:t0+k*5*60000,alt:600});
@@ -437,7 +436,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    {const b=document.querySelector('#tabs button[data-tab="live"]');b.classList={on:new Set(),toggle(c,v){v?this.on.add(c):this.on.delete(c)},add(){},remove(){}};globalThis.BWK={me:()=>({track:true})};const F0=globalThis.fetch;
     globalThis.fetch=async u=>({ok:true,json:async()=>({live:/live=1/.test(u)?2:0})});await L.beacon();const on=b.classList.on.has('lv-on');globalThis.fetch=async u=>({ok:true,json:async()=>({live:0})});await L.beacon();
     ok(on&&!b.classList.on.has('lv-on'),'roter Hinweis: an bei laufender Fahrt, aus ohne');globalThis.fetch=F0;delete globalThis.BWK}
-   ok(!/data-ck="live"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&/data-ck="start"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&/data-livestart/.test(require('fs').readFileSync('../far.js','utf8'))&&/livestart=/.test(require('fs').readFileSync('../fahrten.html','utf8')),'ein Sender: Cockpit «Fahrt starten» statt «Live senden», Start auch im Fahrtdetail und in «Meine Fahrten»');
+   /* «Fahrt starten» gehört seit 16.12.2026 nicht mehr zur Planung: gestartet wird aus «Meine Fahrten» (Cockpit starten), live senden im Cockpit */
+   ok(!/data-ck="live"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&/data-ck="start"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&!/data-livestart/.test(require('fs').readFileSync('../far.js','utf8'))&&/data-mfck/.test(require('fs').readFileSync('../meine.js','utf8')),'ein Sender: im Cockpit «Live senden»; Start nur aus «Meine Fahrten», nicht im Fahrtdetail');
    let r=null,err='';Date.now=()=>tt;try{r=await L.recalc({type:'hot'},{t:tt,la:lat,lo:lon,a:1000})}catch(e){err=String(e&&e.stack||e)}finally{Date.now=D0}
    ok(r&&r.ok&&r.path.length>5&&r.site.lat===lat,'ohne Plan neu gerechnet ab erstem Punkt (Heissluft, gemockte Modelle) '+(err.split('\n')[0]||(r&&Math.round(r.dist)+' km')));
    if(r){const ST=L.ST;Object.assign(ST,{ride:{type:'hot',title:'T',status:'live',plan:[]},src:L.fromCalc(r),MF:null,M:null,X:null});

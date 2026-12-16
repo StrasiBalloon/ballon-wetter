@@ -6,7 +6,7 @@
 const { make, mail } = require('./kv.js'), { boot } = require('./headless.js');
 const SITE = process.env.SITE_URL || 'https://dev.balloonmanager.com', DAY = 864e5;
 const zday = t => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Zurich' });
-const { good, sumOf, diff, standTxt } = require('./watchsum.js');
+const { good, sumOf, diff, standTxt, remindOf } = require('./watchsum.js');
 const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
 (async () => {
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – übersprungen.'); return }
@@ -17,7 +17,7 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
   const { tabOk, GRACE_DAYS, PLAN_CFG } = await import('../lib/plans.js'), PU = {}, planOfU = u => u && u.team ? 'full' : u && u.plan && u.until > now - (u.trial ? 0 : GRACE_DAYS * DAY) ? u.plan : 'std';
   const ADM = String(process.env.ADMIN || 'david@strasmann.eu').toLowerCase().split(/[,;\s]+/).filter(Boolean);
   let locked = 0;
-  for (const k of keys) { const t = await kv.get(k); if (!(t && t.watch && !t.arch && ['alpen', 'weit', 'eco', 'gas', 'region'].includes(t.kind) && t.t0 > now + 30 * 60000)) continue;
+  for (const k of keys) { const t = await kv.get(k); if (!(t && t.watch && !t.arch && !t.cancel && !t.flown && ['alpen', 'weit', 'eco', 'gas', 'region'].includes(t.kind) && t.t0 > now + 30 * 60000)) continue;
     if (!(t.email in PU)) { let u = null; try { u = await kv.get('u:' + t.email) } catch (e) {} PU[t.email] = ADM.includes(String(t.email).toLowerCase()) ? 'full' : u ? planOfU(u) : 'full' }
     /* Region gehört zu jedem Paket – Beobachten aber nur mit «watch» (Aufwind, Höhenflug), wie das Speichern in functions/api/trips.js */
     if (!tabOk(PU[t.email], t.kind) || (t.kind === 'region' && !(PLAN_CFG[PU[t.email]] && PLAN_CFG[PU[t.email]].watch))) { locked++; continue } todo.push([k, t]) }
@@ -25,7 +25,7 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
   console.log('Gespeicherte Fahrten: ' + keys.length + ', davon zu rechnen: ' + todo.length); if (!todo.length) return;
   const H = await boot({ wait: 4000 }), { W, B, A, P } = H, PA = W.SET.A, DEF = JSON.parse(JSON.stringify(PA)), PF = W.SET.far, DEFF = JSON.parse(JSON.stringify(PF)), BWF = globalThis.BWF, BWE = globalThis.BWE, PE = W.SET.eco, DEFE = JSON.parse(JSON.stringify(PE)), PG = W.SET.gas, DEFG = JSON.parse(JSON.stringify(PG || {}));
   try { const L = await kv.get('cfg:learn'); if (L && L.use && isFinite(L.kEff) && isFinite(L.ddEff)) { B.CORR.k = L.kEff; B.CORR.dd = L.ddEff; B.CORR.on = true; console.log('Strasi-Lernmodell aktiv') } } catch (e) {}
-  let n = 0, sent = 0, fail = 0;
+  let n = 0, sent = 0, fail = 0, rems = 0;
   for (const [k, t] of todo) { n++;
     try {
       const d = Math.round((Date.parse(zday(t.t0)) - Date.parse(zday(now))) / DAY);
@@ -57,14 +57,17 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
         const off = !!(U && U.mails === false);
         const ok = off ? false : await mail(t.email, 'Balloon Manager – deine Fahrt hat sich geändert', ['Deine überwachte Fahrt «' + t.title + '» wurde mit dem neusten Wetter neu gerechnet.', '', 'Geändert:'].concat(ch.map(x => '· ' + x), ['',
           'Neuer Stand: ' + standTxt(cur), '',
-          'Vergleich alt/neu auf der Karte: ' + SITE + '/#trip=' + t.id, 'Alle beobachteten Fahrten: ' + SITE + '/fahrten.html', '',
+          'Vergleich alt/neu auf der Karte: ' + SITE + '/#trip=' + t.id, 'Alle beobachteten Fahrten: ' + SITE + '/#fahrten&mail', '',
           'Planungshilfe – die Entscheidung über die Fahrt liegt bei dir als Pilot. Die Überwachung schaltest du unter «Meine Fahrten» aus.', '', 'Balloon Manager']).join('\n'));
         t.pend = ok || off ? null : ch.slice(0, 6);
         if (ok) sent++; console.log('Fahrt ' + n + ': ' + ch.length + ' wesentliche Änderung(en), E-Mail ' + (off ? 'abbestellt' : ok ? 'verschickt' : 'NICHT verschickt')) }
       else console.log('Fahrt ' + n + ': keine wesentliche Änderung');
+      /* Erinnerung am Vorabend bzw. am Morgen des Fahrtags (nur Zähler im Protokoll) */
+      { const rm = process.env.REMIND === 'aus' ? null : remindOf(t, now, SITE, B.zoneOf ? B.zoneOf(t) : null); if (rm) { let U2 = null; try { U2 = await kv.get('u:' + String(t.email || '').toLowerCase()) } catch (e) {}
+          if (!(U2 && U2.mails === false) && await mail(t.email, rm.subj, rm.lines.join('\n'))) { t.rem = Object.assign({}, t.rem, { [rm.k]: now }); rems++ } } }
       await kv.put(k, t, ttl(t));
     } catch (e) { fail++; console.log('Fahrt ' + n + ': Rechnung fehlgeschlagen (' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 160) + ')') }
   }
-  console.log('Fertig: ' + n + ' gerechnet, ' + sent + ' E-Mails, ' + fail + ' Fehler, ' + H.calls.length + ' Wetterabrufe.');
+  console.log('Fertig: ' + n + ' gerechnet, ' + sent + ' E-Mails, ' + rems + ' Erinnerungen, ' + fail + ' Fehler, ' + H.calls.length + ' Wetterabrufe.');
   process.exit(fail && fail === n ? 1 : 0);
 })().catch(e => { console.log('Abbruch: ' + String(e && e.message || e).slice(0, 200)); process.exit(1) });

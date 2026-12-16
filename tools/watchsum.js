@@ -19,4 +19,16 @@ function diff(a, b, B, kind) { const ch = [], lim = SHIFT[kind] || 30;
   if (good(b)) { const nw = (b.warns || []).filter(w => AIR.test(w) && !(a.warns || []).includes(w)); if (nw.length) ch.push('Neue Luftraumwarnung: ' + nw.slice(0, 2).join('; ')) }
   return ch }
 const standTxt = cur => good(cur) ? (cur.nd && cur.nd.length ? 'Daten fehlen (' + cur.nd.join(', ') + ') – nicht beurteilbar, nicht als fahrbar gewertet' : 'fahrbar' + (cur.lv === 1 ? ' mit Vorbehalt' : '') + ' · ' + cur.dist + ' km · bis ' + cur.maxAlt + ' m') : 'nicht fahrbar';
-module.exports = { good, AIR, sumOf, diff, standTxt, ndOf };
+/* Hinweise am Fahrtag (Auftrag David 16.12.2026), ohne neue Zugangsdaten – mit den Läufen der Überwachung (05:23 und 17:23 UTC):
+   Abendlauf (ab 12 UTC): Fahrt morgen → Erinnerung am Vorabend. Morgenlauf: Fahrt heute, frühestens in 60 min → Erinnerung am Fahrtag (trifft Abendfahrten).
+   Je Art höchstens einmal (t.rem). Ein Hinweis genau 2 h vor dem Start braucht häufigere Läufe oder Push (Phase 2).
+   → null oder { k: 'eve'|'day', subj, lines } – Zeiten in der Zone des Startplatzes (tz), sonst Europe/Zurich. */
+function remindOf(t, now, site, tz) { if (!t || !t.watch || t.cancel || t.arch || t.flown || !(t.t0 > now)) return null;
+  const Z = tz || 'Europe/Zurich', day = x => new Date(x).toLocaleDateString('sv', { timeZone: Z }), hm = x => new Date(x).toLocaleTimeString('de-CH', { timeZone: Z, hour: '2-digit', minute: '2-digit' });
+  const d0 = day(t.t0), today = day(now), tom = day(now + 864e5), eve = new Date(now).getUTCHours() >= 12, rem = t.rem || {};
+  let k = null; if (eve && d0 === tom && !rem.eve) k = 'eve'; else if (!eve && d0 === today && t.t0 > now + 60 * 60000 && !rem.day) k = 'day'; if (!k) return null;
+  const when = (k === 'eve' ? 'Morgen ' : 'Heute ') + hm(t.t0) + (t.site && t.site.n ? ' ab ' + t.site.n : '');
+  return { k, subj: 'Balloon Manager – ' + when + ': deine Fahrt', lines: [when + ': «' + t.title + '».', '', 'Stand: ' + standTxt(t.sum || {}), '',
+    'Am Fahrtag öffnest du «Meine Fahrten» und tippst «Cockpit starten»: kurze Startliste (Briefing, Gas/Ballast, Crew-Link), die Aufzeichnung beginnt von selbst beim Abheben.',
+    (site || '') + '/#fahrten&mail', '', 'Planungshilfe – die Entscheidung über die Fahrt liegt bei dir als Pilot. Erinnerungen kommen nur für beobachtete Fahrten; die Überwachung schaltest du in «Meine Fahrten» aus.', '', 'Balloon Manager'] } }
+module.exports = { good, AIR, sumOf, diff, standTxt, ndOf, remindOf };

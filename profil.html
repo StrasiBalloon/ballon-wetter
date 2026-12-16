@@ -30,6 +30,7 @@
 <label>Import (JSON, GPX-Wegpunkte oder CSV «name;lat;lon;elev_m»)<input type="file" id="ps-imp" accept=".json,.gpx,.csv,.txt,application/json,application/gpx+xml,text/csv"></label><p class="note" id="ps-im"></p></details></div>
 <div class="card" id="ballone"><h2>Ballone</h2><p class="note">Gelten für Tragkraft und alle Rechnungen.</p>
 <div id="pb-list"></div><div id="pb-form" hidden></div></div>
+<div class="card" id="crew"><h2>Crew</h2><p class="note">Für den Crew-Link beim Start im Cockpit: Name, Telefonnummer (für WhatsApp und SMS) und freiwillig E-Mail. Bleibt in deinem Konto, wird nie automatisch verschickt – du tippst in WhatsApp, SMS oder Mail selbst auf Senden.</p><div id="crew-ed"></div></div>
 <div class="card" id="grenzen"><h2>Grenzen</h2><div class="pf" id="gr-f"></div><p><button type="button" id="gr-ok">Speichern</button> <span class="note" id="gr-m"></span> <a class="note" href="/#setup">alle Grenzen in der App</a></p></div>
 <div class="card" id="stdfahrt"><h2>Meine Standardfahrt</h2><p class="note">Gilt für die Ansicht «Standardfahrt» in Region. Überspringen geht jederzeit.</p><div id="std-form"></div><p><button type="button" id="std-ok">Speichern</button> <span class="note" id="std-m"></span></p><div id="std-learn"></div></div>
 <div class="card" id="ein-done" hidden><h2>Fertig</h2><p>Gilt auf allen Geräten. Ändern jederzeit hier.</p></div>
@@ -42,8 +43,8 @@
 <div id="msg" class="msg" role="status"></div>
 <div class="card"><h2>Meine Daten und Sicherheit</h2><p class="note">Alles zu deinem Konto als JSON-Datei. Einzelne Fahrten als GPX/KML im Fenster der Fahrt.</p>
 <p><a class="btn" href="/api/auth/export" download>Meine Daten herunterladen</a> <button type="button" class="sec" id="p-outall">Auf allen Geräten abmelden</button></p>
-<p class="note">Konto löschen: <a href="fahrten.html">Meine Fahrten</a>, ganz unten · <a href="datenschutz.html">Datenschutz</a></p></div></main>
-<script src="i18n.js"></script><script src="konto-form.js"></script><script src="units.js"></script><script src="sites-tpl.js"></script><script src="fleet-tpl.js"></script><script src="maker-tpl.js"></script><script src="sync.js"></script><script src="profil-sites.js"></script><script src="profil-balloons.js"></script><script src="stdfahrt.js"></script><script src="profil-setup.js"></script>
+<p class="note">Konto löschen: <a href="/#fahrten">Meine Fahrten</a>, ganz unten · <a href="datenschutz.html">Datenschutz</a></p></div></main>
+<script src="i18n.js"></script><script src="konto-form.js"></script><script src="units.js"></script><script src="sites-tpl.js"></script><script src="fleet-tpl.js"></script><script src="maker-tpl.js"></script><script src="sync.js"></script><script src="profil-sites.js"></script><script src="profil-balloons.js"></script><script src="stdfahrt.js"></script><script src="profil-setup.js"></script><script src="crew.js"></script>
 <script>
 const TT=s=>window.BWT?BWT(s):s,LOC=()=>({en:'en-GB',fr:'fr-CH'})[window.BWI&&BWI.lang]||'de-CH',$=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t},f=$('#pf');
 let OWN='',ME=null;function fill(me){f.vorname.value=me.vorname||'';f.name.value=me.name||'';f.tel.value=me.tel||'';f.ort.value=me.ort||'';f.plz.value=me.plz||'';BMForm.fillLand(f.land,me.land||'',true);f.strasse.value=me.strasse||'';f.uname.value=me.uname||'';OWN=(me.uname||'').toLowerCase();

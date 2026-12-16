@@ -1,5 +1,5 @@
 /* Balloon Manager – Live-Fahrt: Start im Reiter «Live-Cockpit» und Analyse-Motor auf dem SENDENDEN Gerät.
-   Ablauf: Planen (wie bisher) → Starten («Fahrt starten» im Fahrtdetail, in «Meine Fahrten» oder hier «Live starten») → das Cockpit sendet →
+   Ablauf: Planen (wie bisher) → Starten (Cockpit aus «Meine Fahrten» → «Live senden», oder hier «Live starten») → das Cockpit sendet →
    Verfolgen (track.html, eine Ansicht für alle Freigeschalteten und Link-Besucher) → Lernen (nach Landung/«Fahrt beenden», einmal je Fahrt).
    Das Gerät an Bord ist die einzige Quelle: es sendet die Punkte (cockpit.js) und rechnet hier alle 5 min die Analyse, die es mit auf den Server legt:
    Planung (gespeicherte Fahrt des Sendenden, Plan aus dem Fahrtdetail oder ab dem ersten Punkt neu gerechnet), Steuerplan in ICON/ECMWF/GFS und im
@@ -185,12 +185,10 @@ document.addEventListener('change',async e=>{const t=e.target;if(!t)return;
 });
 const post2=async b=>{const r=await fetch('/api/track/push',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});return r.json().catch(()=>({code:r.status>=500?'store':'other'}))};
 
-/* «Fahrt starten» aus «Meine Fahrten»: /#livestart=<gespeicherte Fahrt> */
+/* alte Links /#livestart=<gespeicherte Fahrt>: seit 16.12.2026 startet das Cockpit aus «Meine Fahrten» (Startliste, Aufzeichnung beim Abheben) – dorthin weiterleiten */
 async function fromLink(n){const m=/[#&]livestart=([a-f0-9]+)/.exec(location.hash);if(!m)return;if(!ok()){if((n||0)<12)setTimeout(()=>fromLink((n||0)+1),800);return}
-  history.replaceState(null,'',location.pathname+'#live');const b=$('#tabs button[data-tab="live"]');if(b)b.click();
-  try{const j=await get('/api/trips'),t=(j.trips||[]).find(x=>x.id===m[1]);if(!t){ST.smsg='Gespeicherte Fahrt nicht gefunden.';draw();return}
-    let path=[];try{const vs=t.vers&&t.vers.length?t.vers:[];path=root.BWP.dec((vs.length&&vs[vs.length-1].path)||t.path)}catch(e){}
-    await start({title:t.title,kind:t.kind,site:t.site&&t.site.n||'',trip:t.id,plan:path.map(pt)})}catch(e){ST.smsg='Server nicht erreichbar';draw()}}
+  history.replaceState(null,'',location.pathname+'#fahrten');const b=$('#tabs button[data-tab="fahrten"]');if(b)b.click();
+  const MF=root.BWMF;if(!MF){ST.smsg='Meine Fahrten nicht geladen.';draw();return}try{await MF.reload();MF.cockpit(m[1])}catch(e){}}
 /* roter Hinweis am Reiter, solange irgendeine Fahrt live ist (Abruf beim Start und alle 30 s; der Service Worker cacht /api/track nicht) */
 async function beacon(){if(!ok())return;let n=0,j={};try{j=await get('/api/track?live=1');n=+j.live||0}catch(e){return}const b=$('#tabs button[data-tab="live"]');if(b){b.classList.toggle('lv-on',n>0);b.title=n>0?(n===1?'Eine Fahrt ist gerade live':n+' Fahrten sind gerade live'):''}ST.liveN=n;ST.who=j.who||[];if(b&&n>0)b.title=(ST.who.map(w=>w.pilot+' ('+(w.type==='gas'?'Gas':'Heissluft')+')').join(', ')||'')+' – live'}
 let BEAT=null;

@@ -20,7 +20,8 @@ globalThis.__fetchText=async url=>{if(/overpass|ballonfrieden|ensemble-api|past_
   const m=mock.make(wx,{elev:(x,y)=>globalThis.B.elev(x,y,false)||500}),j=m(url),now=Date.now();
   const sh=o=>{if(o.hourly){const b=Date.UTC(2026,10,30),dd=Math.floor((now-b)/864e5)*864e5;o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+dd).toISOString().slice(0,16));if(o.daily&&o.daily.time)o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+dd).toISOString().slice(0,10))}};
   (Array.isArray(j)?j:[j]).forEach(sh);return JSON.stringify(j)};`);
-const env=Object.assign({},process.env,{KV_FILE:KV,MAIL_OUT:MO,ERR_DIGEST:'1'});
+/* REMIND aus: die Erinnerungen am Vorabend/Fahrtag hängen von der Uhrzeit ab (Abendlauf ab 12 UTC) – hier zählen nur die Änderungs-Mails; remindOf prüft test/t_cockpitablauf.mjs */
+const env=Object.assign({},process.env,{KV_FILE:KV,MAIL_OUT:MO,ERR_DIGEST:'1',REMIND:'aus'});
 let out='';try{out=execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){out=(e.stdout||'')+(e.stderr||'')}
 console.log(out.trim().split('\n').map(l=>'    | '+l).join('\n'));
 const K=JSON.parse(fs.readFileSync(KV,'utf8')),A=JSON.parse(K['trip:a@example.org:aa']),mails=fs.existsSync(MO)?fs.readFileSync(MO,'utf8').trim().split('\n').map(l=>JSON.parse(l)):[];
@@ -29,7 +30,7 @@ const D=JSON.parse(K['trip:d@example.org:dd']),E=JSON.parse(K['trip:e@example.or
 ok(D.runs===1&&D.vers.length===2&&E.runs===1&&E.vers.length===2,'Weitfahrt und Eco Flight neu gerechnet: '+(D.sum.ok?D.sum.dist+' km':'nicht fahrbar – '+D.sum.warns[0])+' / '+(E.sum.ok?E.sum.dist+' km':'nicht fahrbar – '+E.sum.warns[0]));
 ok(A.runs===1&&A.last>0&&A.sum&&typeof A.sum.ok==='boolean','Fahrt neu gerechnet und Stand gespeichert: '+(A.sum.ok?'fahrbar, '+A.sum.dist+' km':'nicht fahrbar'));
 {const ma=mails.filter(m=>m.to==='a@example.org');mails.length=0;mails.push(...ma)}
-ok(A.hist.length===1&&mails.length===1&&mails[0].to==='a@example.org'&&/fahrten\.html/.test(mails[0].text),'wesentliche Änderung → Verlauf und E-Mail mit Link: '+(A.hist[0]?A.hist[0].ch.join(' | '):''));
+ok(A.hist.length===1&&mails.length===1&&mails[0].to==='a@example.org'&&/\/#fahrten&mail/.test(mails[0].text),'wesentliche Änderung → Verlauf und E-Mail mit Link: '+(A.hist[0]?A.hist[0].ch.join(' | '):''));
 ok(/FEHLERÜBERSICHT 24 h · App v2\.5\.0/.test(out)&&/FEHLER\| 1× bei 1 Nutzer\(n\) \| Fehler \| x is not a function/.test(out)&&/FEHLER\| 1× bei 1 Nutzer\(n\) \| Anzeigefehler \| Anzeigefehler \(renderTraj\): x is not a function$/m.test(out.replace(/    \| /g,'')),'Fehlerübersicht: Programmfehler gruppiert, ohne Adressen');
 ok(!/example\.org|47\.0|Hasle/.test(out),'öffentliches Protokoll ohne Adressen und Orte');
 ok(JSON.parse(K['trip:b@example.org:bb']).runs===0,'Fahrt ohne Überwachung bleibt unberührt');
@@ -43,7 +44,7 @@ const m2=fs.readFileSync(MO,'utf8').trim().split('\n').length;ok(m2===m1&&/keine
   const mailsF=()=>fs.existsSync(MO)?fs.readFileSync(MO,'utf8').trim().split('\n').filter(Boolean).map(l=>JSON.parse(l)).filter(m=>m.to==='f@example.org'):[];
   let F=get();
   ok(F.runs>=1&&F.vers.length>=2&&F.sum&&F.sum.ok&&F.sum.end&&F.sum.dist>0&&F.sum.dur>0&&F.path,'Region: Standardfahrt im gespeicherten Fenster headless neu gerechnet ('+(F.sum.ok?'Ampel '+['grün','gelb','rot'][F.sum.lv]+', '+F.sum.dist+' km, '+F.sum.dur+' min, bis '+F.sum.maxAlt+' m':'nicht fahrbar – '+(F.sum.warns||[])[0])+')');
-  ok(mailsF().length===1&&/Wieder fahrbar/.test(mailsF()[0].text)&&/fahrten\.html/.test(mailsF()[0].text),'Region: Mail wie bei den anderen Arten (gespeichert nicht fahrbar → jetzt fahrbar)');
+  ok(mailsF().length===1&&/Wieder fahrbar/.test(mailsF()[0].text)&&/\/#fahrten&mail/.test(mailsF()[0].text),'Region: Mail wie bei den anderen Arten (gespeichert nicht fahrbar → jetzt fahrbar)');
   ok(/Ausserhalb des Pakets, nicht gerechnet: 1/.test(out1)&&JSON.parse(JSON.parse(fs.readFileSync(KV,'utf8'))['trip:g@example.org:gg']).runs===0,'Region: Konto ohne «Beobachten» (Startwiese) → nicht gerechnet, keine Mail');
   let n0=mailsF().length;setBase(b=>Object.assign(b,{lv:b.lv?0:1}));let o=run(),mf=mailsF();
   ok(mf.length===n0+1&&/Ampel jetzt (gelb|grün)/.test(mf[mf.length-1].text),'Region: Ampelwechsel gelb ↔ grün → Mail («'+((mf[mf.length-1]||{}).text||'').split('\n').find(l=>/Ampel jetzt/.test(l))+'»)');

@@ -427,14 +427,14 @@ function renderInfo(){
 let BOOTED=false,CUR='region';
 /* «Annahmen & Grenzen» und «Log» stehen als aufklappbare Abschnitte unter Einstellungen: alte Sprünge (#annahmen, #log) öffnen dort */
 function openSet(id){const d=$('#'+(id==='log'?'set-log':'annahmen'));if(!d||d.hidden)return;d.open=true;if(id==='log'&&window.BWLOG)window.BWLOG.render();setTimeout(()=>{try{d.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}},80)}
-function showTab(id){let sub=null;if(id==='annahmen'||id==='log'){sub=id;id='setup'}
-  if(!['region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'].includes(id))id='region';CUR=id;
+function showTab(id){let sub=null;if(/^fahrten\b/.test(String(id||'')))id='fahrten';/* Links von aussen: #fahrten&… (E-Mail, alte Seite fahrten.html) */if(id==='annahmen'||id==='log'){sub=id;id='setup'}
+  if(!['fahrten','region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'].includes(id))id='region';CUR=id;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));
-  ['region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
+  ['fahrten','region','wetter','alpen','weit','eco','gas','nach','lift','live','setup'].forEach(t=>{const e=$('#t-'+t);if(e)e.hidden=t!==id});if((id==='setup'||id==='lift')&&window.BWS)window.BWS.render();
   if(id==='region'&&W.mapR)W.mapR.resize();if(id==='alpen'&&W.mapA){W.mapA.resize();if(window.BWSYN)window.BWSYN.render()}if(id==='weit'&&W.mapW)W.mapW.resize();if(id==='nach'&&W.mapN){W.mapN.resize();window.BWN&&window.BWN.render()}if(id==='eco'&&W.mapE){W.mapE.resize();window.BWE&&window.BWE.render()}if(id==='gas'&&W.mapG){W.mapG.resize();window.BWF&&window.BWF.loadAirEU&&window.BWF.loadAirEU()}
   /* T-01: Lufträume Europa erst mit einem Reiter, der sie zeigt oder prüft (aus IndexedDB, sonst einmal 1.2 MB); jede Rechnung wartet selbst darauf */
   if(['weit','alpen','eco','nach'].includes(id)&&window.BWF&&window.BWF.loadAirEU)setTimeout(()=>{try{window.BWF.loadAirEU()}catch(e){}},300);
-  if(sub)openSet(sub);if(id==='live'&&window.BWLV)window.BWLV.show();if(id==='wetter'){if(window.BWX)window.BWX.render();if(window.BWFL)window.BWFL.renderWx()}
+  if(sub)openSet(sub);if(id==='live'&&window.BWLV)window.BWLV.show();if(id==='fahrten'&&window.BWMF)window.BWMF.show();if(id==='wetter'){if(window.BWX)window.BWX.render();if(window.BWFL)window.BWFL.renderWx()}
   if(BOOTED)tabLoad(id);
 }
 async function getJSON(f){const r=await fetch(f);if(!r.ok)throw new Error(f+' '+r.status);return r.json()}

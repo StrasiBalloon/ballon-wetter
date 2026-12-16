@@ -404,6 +404,30 @@ nav button.locked{opacity:.6}nav button.locked::after{content:"";display:inline-
 .ck-mapw{border-radius:14px;overflow:hidden;border:1px solid var(--line)}#ck-map{height:min(58vh,460px)}
 .ck-sec{margin:10px 0}.ck-wt tr.ck-lowq td{opacity:.5}.ck-sum{font-size:15px;font-weight:600;margin:6px 0}.ck-wt{width:100%;font-size:13.5px}.ck-wt td,.ck-wt th{text-align:center;padding:5px 3px;font-variant-numeric:tabular-nums;vertical-align:top}.ck-wt th{font-size:12.5px;line-height:1.2}.ck-wt small{display:block;font-size:11px;font-weight:500;color:var(--mut)}.ck-wt td b{display:block;font-size:15px;white-space:nowrap}.ck-wt td.l0{color:var(--go);font-weight:700}.ck-wt td.l1{color:var(--warn);font-weight:700}.ck-wt td.l2{color:var(--no);font-weight:700}.ck-wt tr.ck-cur td{background:rgba(0,139,210,.12)}
 .ck-tl{padding-left:18px;font-size:13px}.ck-tl li{margin:4px 0}.ck-note{font-size:12.5px;color:var(--mut);margin:12px 0 4px}
+#ck-badge.arm{background:#003a75}
+/* Cockpit-Ablauf (16.12.2026): Aufzeichnung gross, Startliste, Landefrage, Hintergrund-Hinweis, Neu planen in der Luft */
+.ck-rec{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:10px 12px;border-radius:14px;margin:0 0 8px;border:2px solid var(--line);background:var(--card)}
+.ck-rec b{font-size:18px}.ck-rec.on{border-color:var(--no);background:rgba(207,46,34,.1)}.ck-rec.on b{color:var(--no);font-size:clamp(20px,6vw,26px)}.ck-rec.arm{border-color:var(--acc);background:rgba(0,139,210,.08)}.ck-rec.arm b{color:var(--acc2,#003a75)}
+.ck-rect{font-size:clamp(26px,8vw,38px);font-weight:800;font-variant-numeric:tabular-nums;color:var(--no)}.ck-recs{flex:1 1 220px;font-size:13px;color:var(--mut)}
+.ck-rec button{min-height:44px;border-radius:12px;font-size:15px}.ck-rec .ck-stop{background:var(--no);color:#fff;border-color:var(--no)}
+.ck-land{padding:12px;border-radius:14px;margin:0 0 8px;border:2px solid var(--warn);background:rgba(224,168,0,.12);font-size:16px}.ck-land button{min-height:48px;font-size:16px}
+.ck-gap{padding:8px 10px;border-radius:12px;margin:0 0 8px;border-left:5px solid var(--warn);background:rgba(224,168,0,.12);font-size:13.5px}
+.ck-prebox{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:8px 12px;margin:0 0 8px}.ck-prehd{display:flex;gap:8px;align-items:center}.ck-prehd b{flex:1}
+.ck-prel{list-style:none;margin:6px 0 0;padding:0}.ck-prel>li{border-top:1px solid var(--line);padding:7px 0}.ck-prel>li>label{display:flex;gap:8px;align-items:center;font-size:15px;min-height:36px}.ck-prel>li>label input{width:22px;height:22px}
+.ck-prel>li.ok>label b{color:var(--go)}.ck-presub{margin:2px 0 0 30px;font-size:13.5px}.ck-presub .row{margin:4px 0}.ck-in input{width:110px}.ck-sba{opacity:.65}
+.crew-p{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:5px 0}.crew-p.off{opacity:.6}.crew-p label{display:flex;gap:6px;align-items:center;min-height:36px}.crew-btns{display:flex;flex-wrap:wrap;gap:6px}
+.crew-btns .btn{display:inline-block;padding:7px 12px;border:1px solid var(--acc);border-radius:10px;text-decoration:none;font-weight:600;color:var(--acc);min-height:20px}
+.ck-rpd>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline}.ck-rpd>summary h3{margin:0;font-size:16px;display:inline}.ck-rpg{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px 10px;margin:6px 0}.ck-rpg input{width:100%}
+/* Meine Fahrten */
+#tabs button[data-tab=fahrten]{position:relative}.mf-badge{position:absolute;top:2px;right:4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--no);color:#fff;font-size:11.5px;line-height:18px;text-align:center;font-weight:800}
+.mf-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}.mf-top button{min-height:44px}
+.mf-sec{margin:10px 0}.mf-sec>h2{display:flex;gap:8px;align-items:center;font-size:17px;margin:12px 0 6px}.mf-sec>h2 .mf-n{font-size:12px;font-weight:700;background:var(--line);border-radius:9px;padding:1px 8px}
+.mf-card{border:1px solid var(--line);border-radius:14px;background:var(--card);padding:10px 12px;margin:8px 0}.mf-card h3{margin:0 0 4px;font-size:16px}.mf-card .mf-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mf-card .mf-btns button,.mf-card .mf-btns a{margin:0;min-height:40px}
+.mf-card .mf-btns a{display:inline-flex;align-items:center;padding:6px 12px;border:1px solid var(--acc);border-radius:10px;text-decoration:none;font-weight:600;color:var(--acc)}
+.mf-card.mf-today{border:2px solid var(--acc);background:linear-gradient(0deg,rgba(0,139,210,.06),rgba(0,139,210,.06)),var(--card)}.mf-card.mf-run{border:2px solid var(--no)}.mf-card .mf-go{font-size:17px;min-height:50px;padding:8px 18px}
+.mf-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}.mf-map{height:260px;margin-top:8px;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.mf-more>summary{cursor:pointer;font-weight:700;font-size:16px;padding:8px 0}.mf-hist{margin:6px 0 0;padding-left:18px;font-size:13.5px}
+.mf-todaybar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin:0 0 10px;padding:10px 14px;border-radius:14px;border:2px solid var(--acc);background:var(--card)}.mf-todaybar b{font-size:16px}.mf-todaybar button{min-height:44px}
 #ck-badge{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));z-index:8999;background:var(--no);color:#fff;border:0;border-radius:99px;padding:10px 16px;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.3)}
 .lycard{margin:10px 0 4px}.lycard h3{margin:0 0 6px;font-size:15px}.lywrap{display:flex;gap:12px;align-items:flex-start}.lysvgw{width:46%;max-width:260px;min-width:170px;flex:none}.lyprof{width:100%;display:block;height:auto;touch-action:none;cursor:ns-resize;border-radius:10px;background:rgba(127,150,175,.10);outline-offset:2px}
 .lyprof:focus-visible{outline:2px solid var(--b1t,var(--b1))}.lyinfo{flex:1;min-width:0;font-size:14px;line-height:1.45}.lyz{font-size:18px;font-weight:700}.lywhy{color:var(--no,#cf2e22);font-weight:600;margin-top:2px}.lymodel{margin-top:6px}
@@ -530,6 +554,7 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
 <div id="stale" class="box l1" hidden style="margin:8px 16px 0"></div>
 <div id="upsell" class="box l1" hidden></div>
 <nav id="tabs">
+  <button data-tab="fahrten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2.5v3M16 2.5v3M4 9h16"/><path d="m8.5 14.5 2.2 2.2 4.8-4.8"/></svg><span>Meine Fahrten</span><b class="mf-badge" hidden></b></button>
   <button data-tab="region" class="on"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><span>Region</span></button>
   <button data-tab="wetter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><span>Wetter</span></button>
   <button data-tab="alpen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 20 9 7l4 7 3-4 6 10z"/><path d="M8.2 8.6 9 7l1.3 2.4-1 .8z" fill="#fff" opacity=".85"/></svg><span>Alpenüberquerung</span></button>
@@ -542,6 +567,7 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
   <button data-tab="setup"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 4.5-.1-2-2.3-.5a7 7 0 0 0-.8-1.9l1.3-2-1.4-1.4-2 1.3a7 7 0 0 0-1.9-.8L13.3 3h-2l-.5 2.3a7 7 0 0 0-1.9.8l-2-1.3L5.5 6.2l1.3 2a7 7 0 0 0-.8 1.9L3.7 10.6v2l2.3.5c.2.7.4 1.3.8 1.9l-1.3 2 1.4 1.4 2-1.3c.6.4 1.2.6 1.9.8l.5 2.3h2l.5-2.3c.7-.2 1.3-.4 1.9-.8l2 1.3 1.4-1.4-1.3-2c.4-.6.6-1.2.8-1.9z"/></svg><span>Einstellungen</span></button>
 </nav>
 <main>
+  <section id="t-fahrten" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="17" rx="2"/><path d="M8 2.5v3M16 2.5v3M4 9h16"/><path d="m8.5 14.5 2.2 2.2 4.8-4.8"/></svg><div class="ptx"><h1>Meine Fahrten</h1><p>Heute, läuft, beobachtet, gefahren – und das Cockpit für den Fahrtag.</p></div></div><div id="mf-main"></div></section>
   <section id="t-region">
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><div class="ptx"><h1>Region</h1><p>Fenster, Trajektorien, Nebel.</p></div></div>
     <div data-flbar="1"></div>
@@ -578,7 +604,7 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
     <div data-flbar="1"></div>
     <div id="w-head" class="flhd"></div>
     <div class="card fl-res flmap"><h2 id="w-maptitle">Karte</h2><div id="w-map"></div></div>
-    <div id="w-detail" class="fl-res fldet"></div><div id="w-replan" class="fl-res fldet"></div>
+    <div id="w-detail" class="fl-res fldet"></div>
     <div data-flnav="1" class="row flnav"></div>
   </section>
   <section id="t-eco" hidden>
@@ -586,7 +612,7 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
     <div data-flbar="1"></div>
     <div id="e-head" class="flhd"></div>
     <div class="card fl-res flmap"><h2 id="e-maptitle">Karte</h2><div id="e-map"></div></div>
-    <div id="e-detail" class="fl-res fldet"></div><div id="e-replan" class="fl-res fldet"></div>
+    <div id="e-detail" class="fl-res fldet"></div>
     <div data-flnav="1" class="row flnav"></div>
   </section>
   <section id="t-gas" hidden>
@@ -594,7 +620,7 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
     <div data-flbar="1"></div>
     <div id="g-head" class="flhd"></div>
     <div class="card fl-res flmap"><h2 id="g-maptitle">Karte</h2><div id="g-map"></div><div class="note">Rot = gesperrt, orange = Aktivierung prüfen, blau = Freigabe.</div></div>
-    <div id="g-detail" class="fl-res fldet"></div><div id="g-replan" class="fl-res fldet"></div>
+    <div id="g-detail" class="fl-res fldet"></div>
     <div data-flnav="1" class="row flnav"></div>
   </section>
   <section id="t-nach" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M4 18 9 11l4 4 7-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 18 9 13l4 2 7-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2.5" opacity=".7"/></svg><div class="ptx"><h1>Nachrechnen</h1><p>Echte Fahrten gegen die damalige Prognose.</p></div><ol class="psteps"><li><button type="button" class="pstep" data-go="#n-main">Fahrten wählen (Gordon Bennett 2026 oder eigenes GPX)</button></li><li><button type="button" class="pstep" data-go="text:Güte|#n-main">Prognose-Güte je Höhe</button></li><li><button type="button" class="pstep" data-go="text:nachgefahren|#n-main">echt, nachgefahren, Optimum</button></li><li><button type="button" class="pstep" data-go="#n-map|#n-main">Karte</button></li></ol></div><div id="n-main"></div><div class="card"><h2>Karte</h2><div id="n-map"></div></div></section>
@@ -621,7 +647,7 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
 <script src="nach.js"></script>
 <script src="fog.js"></script>
 <script src="praxis.js"></script>
-<script src="cockpit.js"></script><script src="edit.js"></script>
+<script src="crew.js"></script><script src="cockpit.js"></script><script src="edit.js"></script>
 <script src="land.js"></script>
 <script src="log.js"></script><script src="sonde.js"></script><script src="sondeui.js"></script>
 <script src="step.js"></script><script src="flow.js"></script>
@@ -629,6 +655,6 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
 <script src="synop.js"></script>
 <script src="meteo.js"></script>
 <script src="wxmap.js"></script>
-<script src="ulog.js"></script><script src="feedback.js"></script><script src="fahrten.js"></script><script src="track.js"></script><script src="live.js"></script><script src="units.js"></script><script src="konto.js"></script><script src="mina.js"></script><script src="sync.js"></script>
+<script src="ulog.js"></script><script src="feedback.js"></script><script src="fahrten.js"></script><script src="meine.js"></script><script src="track.js"></script><script src="live.js"></script><script src="units.js"></script><script src="konto.js"></script><script src="mina.js"></script><script src="sync.js"></script>
 </body>
 </html>

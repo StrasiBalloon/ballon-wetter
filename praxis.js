@@ -1,4 +1,4 @@
-/* Ballon-Wetter – Praxis am Fahrtag: Briefing zum Drucken/als PDF, Link für die Verfolger-Crew, Neuplanung in der Luft, offline nutzbar. */
+/* Ballon-Wetter – Praxis am Fahrtag: Briefing zum Drucken/als PDF, Link für die Verfolger-Crew, Rechnung «Neu planen in der Luft» (fürs Cockpit), offline nutzbar. */
 (function(){
 'use strict';
 const B=window.B,FAR=window.FAR,W=window.BW,$=s=>document.querySelector(s);
@@ -106,24 +106,19 @@ function crewView(){const m=/#crew=([^&]+)(?:&n=([^&]*))?/.exec(location.hash);i
   body().appendChild(ov);$('#crew-close').onclick=()=>{ov.remove();history.replaceState(null,'',location.pathname)};
   setTimeout(()=>{try{const M=new window.VMap($('#crew-map'),{eu:true});M.setOverlay({lines:[{pts:p,color:'#008bd2',width:3.4,label:'Plan'}],marks:[{lat:p[0].lat,lon:p[0].lon,label:'Start '+fHM(p[0].t),color:'#18864b'},{lat:e.lat,lon:e.lon,label:'Landung '+fDH(e.t),color:'#c0392b',kind:'land'}]},window.boundsOf(p,0.3,0.2),'crew')}catch(err){}},300)}
 
-/* ---------- Neuplanung in der Luft: ab aktueller Position, Höhe, Restballast/-gas mit dem neusten Modelllauf ---------- */
-const RP={busy:false,msg:{gas:'',hot:''}};
+/* ---------- Neuplanung in der Luft: ab aktueller Position, Höhe, Restballast/-gas mit dem neusten Modelllauf ----------
+   Seit 16.12.2026 nur noch im Cockpit (cockpit.js, Abschnitt «Neu planen in der Luft») – in der Planung steht sie nicht mehr (Entscheid David).
+   Die Rechnung ist unverändert: rpCalc(kind, {pos:{lat,lon}, alt, h, bal, fuel}) → Fahrt r (Gas: Ballast, Heissluft/Eco: Gas). Eingaben bleiben unter SET.replan[kind]. */
 /* Welcher Ballon? Immer der im jeweiligen Reiter gewählte: Gasballon → Gasballon aus Schritt «Ballon», Weitfahrt → Heissluftballon aus Schritt «Ballon». */
 function rpBall(kind){try{if(kind==='eco'){const E=SET.eco||{},b=W.ballOf?W.ballOf(E.ball):null;return b?(W.ballLbl?W.ballLbl(b):(b.id||E.ball))+' · '+b.vol+' m³':String(E.ball||'Heissluftballon')}if(kind==='gas'){const G=SET.gas||{},b=(G.balloons||[]).find(x=>x.id===G.ball)||(G.balloons||[])[0];return b?(b.reg?b.reg+' · ':'')+b.id+' · '+b.volume+' m³':'Gasballon'}
     const id=(SET.lift||{}).ball,b=W.ballOf?W.ballOf(id):null;return b?(W.ballLbl?W.ballLbl(b):(b.id||id))+' · '+b.vol+' m³':String(id||'Heissluftballon')}catch(e){return kind==='gas'?'Gasballon':'Heissluftballon'}}
 function rpCfg(kind){const c=SET.replan||{};if(c.gas||c.hot||c.eco)return c[kind]||{};return c}/* alte Ablage: ein gemeinsamer Satz */
-function rpHtml(kind){const G=SET.gas||{},c=rpCfg(kind),gas=kind==='gas';let fuel0=200;if(kind==='eco'){try{const S=window.BWE.setup();if(S&&S.fuelL>0)fuel0=Math.round(S.fuelL)}catch(e){}}else if(!gas){try{const R=W.liftCalc(SET.lift);if(R&&R.fuelL>0)fuel0=Math.round(R.fuelL)}catch(e){}}
-  return'<div class="card"><h2>Neu planen in der Luft</h2><div class="note" style="margin-bottom:6px">Ballon: <b class="rp-ball" data-rpball="'+kind+'">'+esc(rpBall(kind))+'</b>'+(gas?' (Gasballon – wie oben unter «Ballon» gewählt)':' (Heissluft)')+'</div><div class="grid2">'+
-    '<label>Position (Koordinaten oder Google-Maps-Link)<input type="text" id="rp-pos-'+kind+'" value="'+esc(c.pos||'')+'" placeholder="47.02, 7.66"></label><label>Höhe jetzt (m ü. M.)<input type="number" id="rp-alt-'+kind+'" data-u="m" step="50" value="'+(c.alt||1500)+'"></label>'+
-    (gas?'<label>Ballast noch (kg)<input type="number" id="rp-bal-gas" step="10" value="'+(c.bal!=null?c.bal:Math.round((G.ballastKg||700)/2))+'"></label>':'<label>Gas noch (l)<input type="number" id="rp-fuel-'+kind+'" step="10" value="'+(c.fuel||fuel0)+'"></label>')+
-    '<label>Fahrzeit noch höchstens (h)<input type="number" id="rp-h-'+kind+'" step="1" value="'+(c.h||(gas?36:4))+'"></label></div>'+
-    '<div class="row" style="margin-top:8px"><button data-cockpit="'+(gas?'#g-detail':kind==='eco'?'#e-detail2':'#w-detail')+'" title="Vollbild mit GPS: Höhe, Steigen, Fahrt, Kurs, Soll/Ist gegen den Plan und gemessener Wind gegen das Modell">Cockpit</button><button data-rpgps="'+kind+'">GPS des Geräts</button><button class="pri" data-rpgo="'+kind+'"'+(RP.busy?' disabled':'')+'>Rest der Fahrt neu rechnen</button><span class="note">'+esc(RP.msg[kind]||'')+'</span></div>'+
-    (gas?'<div class="note">Rechnet mit dem neusten Modelllauf ab hier.</div>':'')+'</div>'}
-function rpMount(){for(const [id,kind] of[['#g-replan','gas'],['#w-replan','hot'],['#e-replan','eco']]){const el=$(id);if(el)el.innerHTML=rpHtml(kind)}}
-async function rpRun(kind){if(RP.busy)return;const g=id=>$('#rp-'+id+'-'+kind),ll=W.parseLL&&g('pos')?W.parseLL(g('pos').value):null,pos=ll?{lat:+ll[0],lon:+ll[1]}:null;if(!pos){RP.msg[kind]='Position nicht erkannt';rpMount();return}
-  const alt=+g('alt').value||1500,h=+g('h').value||12,bal=g('bal')?+g('bal').value:null,fuel=g('fuel')?+g('fuel').value:null;
-  {const c=SET.replan&&(SET.replan.gas||SET.replan.hot||SET.replan.eco)?SET.replan:{};c[kind]={pos:g('pos').value,alt,h,bal,fuel};SET.replan=c}W.saveSet();RP.busy=true;RP.msg[kind]='Lade neusten Modelllauf …';rpMount();
-  try{const F0=window.BWF;let r,F;const t0=Date.now();
+function rpFuel0(kind){let fuel0=200;if(kind==='eco'){try{const S=window.BWE.setup();if(S&&S.fuelL>0)fuel0=Math.round(S.fuelL)}catch(e){}}else if(kind!=='gas'){try{const R=W.liftCalc(SET.lift);if(R&&R.fuelL>0)fuel0=Math.round(R.fuelL)}catch(e){}}return fuel0}
+/* Vorgaben für die Eingabe im Cockpit: gespeicherte Werte, sonst Ballast halb voll bzw. Gas aus der Tragkraft */
+function rpDef(kind){const G=SET.gas||{},c=rpCfg(kind),gas=kind==='gas';return{pos:c.pos||'',alt:c.alt||1500,h:c.h||(gas?36:4),bal:gas?(c.bal!=null?c.bal:Math.round((G.ballastKg||700)/2)):null,fuel:gas?null:(c.fuel||rpFuel0(kind))}}
+function rpKeep(kind,o){const c=SET.replan&&(SET.replan.gas||SET.replan.hot||SET.replan.eco)?SET.replan:{};c[kind]=Object.assign({},c[kind]||{},o);SET.replan=c;try{W.saveSet()}catch(e){}}
+async function rpCalc(kind,o){const pos=o.pos,alt=+o.alt||1500,h=+o.h||12,bal=o.bal!=null&&o.bal!==''?+o.bal:null,fuel=o.fuel!=null&&o.fuel!==''?+o.fuel:null;
+  const F0=window.BWF;let r,F;const t0=Date.now();
     if(kind==='gas'){F0.FG.gas.F=null;F=F0.FG.gas.F=await F0.grid(F0.GGRID,F0.GPL,false);const G=Object.assign({},FAR.GAS0,SET.gas,{maxH:h,ballastKg:Math.max(0,bal||0)+((SET.gas&&SET.gas.reserveKg)||25)});
       const pot=FAR.gasPot(F,pos.lat,pos.lon,t0,Math.min(F.tv1,t0+h*36e5),G,G.maxFt||16000);r=FAR.gasSim(F,pos.lat,pos.lon,t0,G,{K:60,pot,startFt:Math.round(alt/0.3048)});r.kind='gas';r.site={n:'Position '+fHM(t0),lat:pos.lat,lon:pos.lon}}
     else if(kind==='eco'){/* Eco Flight: gleiche Rechnung wie im Reiter (wenig Gas pro km), Start in der Luft mit dem Restgas */
@@ -136,22 +131,17 @@ async function rpRun(kind){if(RP.busy)return;const g=id=>$('#rp-'+id+'-'+kind),l
       r=BE.ecoSim(F,O);if(r){r.kind='hot';r.site={n:'Position '+fHM(t0),lat:pos.lat,lon:pos.lon}}}
     else{F0.FG.weit.F=null;F=await F0.weitField();const o={maxH:h,maxAlt:(SET.far&&SET.far.maxAlt)||4000,clr:(SET.far&&SET.far.clr)||300,tLand:Math.min(t0+h*36e5,B.sunTimes(t0,pos.lat,pos.lon).set),sunBuf:null};
       const pot=FAR.hotPot(F,pos.lat,pos.lon,t0,o.tLand,o);r=FAR.longSim(F,pos.lat,pos.lon,alt,t0,Object.assign({},o,{pot,K:60}));r.kind='hot';r.site={n:'Position '+fHM(t0),lat:pos.lat,lon:pos.lon}}
-    if(!r||!r.ok)throw new Error((r&&r.why)||'keine Fortsetzung gefunden');
-    RP.msg[kind]='';const ttl='Neu geplant ab '+fHM(t0)+' · '+Math.round(r.dist)+' km';const R=r.kind==='gas'?Object.assign(r,{key:'rp|'+t0,title:ttl,i:-1}):kind==='eco'?null:F0.asRoute(r,ttl,'hot',r.site);
-    let sel=kind==='gas'?'#g-detail':'#w-detail';if(kind==='eco'){const BE=window.BWE;r.rpTitle=ttl;BE.ST.rp=r;BE.detail(r,ttl);sel='#e-detail'}else F0.routeDetail(R,sel);setTimeout(()=>{const el=$(sel);if(el)el.scrollIntoView({behavior:'smooth'})},300)}
-  catch(e){RP.stack=e&&e.stack;RP.msg[kind]=W.errText?W.errText(e):String(e.message||e)}
-  RP.busy=false;rpMount()}
+  if(!r||!r.ok)throw new Error((r&&r.why)||'keine Fortsetzung gefunden');
+  r.rpTitle='Neu geplant ab '+fHM(t0)+' · '+Math.round(r.dist)+' km';return r}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   const b=t.closest('[data-brief]');if(b){brief(b.dataset.brief);return}
-  const c=t.closest('[data-crew]');if(c){crew(c.dataset.crew);return}
-  {const go=t.closest('[data-rpgo]');if(go){rpRun(go.dataset.rpgo);return}}
-  {const gp=t.closest('[data-rpgps]');if(gp){const k=gp.dataset.rpgps;if(!navigator.geolocation){RP.msg[k]='Kein GPS im Browser';rpMount();return}navigator.geolocation.getCurrentPosition(p=>{const a=$('#rp-pos-'+k),z=$('#rp-alt-'+k);if(a)a.value=p.coords.latitude.toFixed(5)+', '+p.coords.longitude.toFixed(5);if(z&&p.coords.altitude!=null)z.value=Math.round(p.coords.altitude)},()=>{RP.msg[k]='GPS nicht verfügbar';rpMount()},{enableHighAccuracy:true,timeout:15000})}}});
+  const c=t.closest('[data-crew]');if(c){crew(c.dataset.crew);return}});
 /* Ballon oben gewechselt → Anzeige hier nachführen (Eingaben bleiben stehen) */
 document.addEventListener('change',e=>{const t=e.target;if(t&&t.closest&&t.closest('[data-lskind]'))setTimeout(()=>{if(document.querySelectorAll)document.querySelectorAll('[data-rpball]').forEach(el=>{el.textContent=rpBall(el.dataset.rpball)})},50)});
 
 /* ---------- Offline: Service Worker (nur auf der eigenen Seite, nicht im Claude-Artefakt) ---------- */
 function offline(){if(!('serviceWorker' in navigator)||(window.claude&&window.claude.use)||location.protocol!=='https:')return;navigator.serviceWorker.register('sw.js').catch(()=>{})}
-function boot(){rpMount();crewView();offline()}
-window.BWP={brief,blocks,facts,crew,enc,dec,crewView,rpRun,rpMount,rpHtml,RP};
+function boot(){crewView();offline()}
+window.BWP={brief,blocks,facts,crew,enc,dec,crewView,rpCalc,rpDef,rpKeep,rpBall,rpFuel0};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
 })();

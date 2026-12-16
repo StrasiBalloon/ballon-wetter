@@ -9,5 +9,6 @@ if(W){const base={ok:true,lv:0,end:{lat:45.3,lon:8.4},dist:180,dur:200,maxAlt:50
  const t=W.standTxt(cur);ok(/^Daten fehlen \(Böen, Sicht\)/.test(t)&&!/fahrbar mit Vorbehalt/.test(t),'E-Mail «Neuer Stand»: '+t);
  ok(W.diff(cur,W.sumOf(Object.assign({},r,{lv:0,notes:[],sv:{lv:0,nd:[],why:[]}})),B).some(x=>/Wetterdaten wieder vollständig/.test(x)),'zurück zu vollständigen Daten wird gemeldet');
  ok(W.standTxt(W.sumOf(Object.assign({},r,{lv:1,notes:['Freigabezone'],sv:{lv:1,nd:[],why:[]}}))).startsWith('fahrbar mit Vorbehalt'),'echter Vorbehalt bleibt «fahrbar mit Vorbehalt»');}
-{const fs=require('fs');ok(/s\.nd&&s\.nd\.length\?'Daten fehlen'/.test(fs.readFileSync(R+'/fahrten.html','utf8'))&&/s&&s\.nd&&s\.nd\.length\?'Daten fehlen \('/.test(fs.readFileSync(R+'/fahrten.js','utf8')),'«Meine Fahrten» und Seite der Fahrt: Stand «Daten fehlen» statt «fahrbar mit Vorbehalt»')}
+/* «Meine Fahrten» ist seit 16.12.2026 ein Reiter (meine.js) – die Seite fahrten.html leitet nur noch weiter */
+{const fs=require('fs');ok(/s\.nd&&s\.nd\.length\?'Daten fehlen'/.test(fs.readFileSync(R+'/meine.js','utf8'))&&/s&&s\.nd&&s\.nd\.length\?'Daten fehlen \('/.test(fs.readFileSync(R+'/fahrten.js','utf8')),'«Meine Fahrten» und Seite der Fahrt: Stand «Daten fehlen» statt «fahrbar mit Vorbehalt»')}
 console.log(bad?bad+' von '+n+' Überwachungs-Datenlücken-Tests fehlgeschlagen':'alle '+n+' Überwachungs-Datenlücken-Tests bestanden');process.exit(bad?1:0);
