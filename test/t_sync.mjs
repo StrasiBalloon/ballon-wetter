@@ -42,10 +42,16 @@ ok(D.p.asked === 1 && f['set.th'].v.wind === 22 && (await set(D.p)).th.wind === 
 /* Neu laden wird aufgeschoben, solange live gesendet wird */
 { const G = await dev({}); await G.p.waitForTimeout(5000); await waitSync(G.p);
   await G.p.evaluate(() => { window.BWC = window.BWC || {}; window.BWC.LV = Object.assign(window.BWC.LV || {}, { on: true }); window.__mark = 1; sessionStorage.removeItem('bwSyncRl') });
+  const gPre = await G.p.evaluate(() => localStorage.getItem('bw2set'));
   await B.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bw2set')); s.units = { alt: 'ft' }; localStorage.setItem('bw2set', JSON.stringify(s)) }); await B.p.waitForTimeout(4500);
   await G.p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await G.p.waitForTimeout(3000);
   const still = await G.p.evaluate(() => window.__mark === 1), safeNow = await G.p.evaluate(() => window.BWSYNC.safe());
   ok(still && !safeNow && (await G.p.evaluate(() => JSON.parse(localStorage.getItem('bw2set')).units.alt)) === 'ft', 'Änderung von einem anderen Gerät während einer Live-Fahrt: Werte übernommen, aber kein Neuladen (aufgeschoben)');
+  /* Bis zum Neuladen kennt die App die übernommenen Werte nicht: speichert sie jetzt ihren alten Stand (saveSet) mit einer eigenen Änderung,
+     darf das die Kontowerte nicht zurückdrehen – die eigene Änderung gilt (in der Gesamtlauf-Last war das zeitabhängig rot) */
+  await G.p.evaluate(pre => { const s = JSON.parse(pre); s.th = Object.assign({}, s.th, { wind: 25 }); localStorage.setItem('bw2set', JSON.stringify(s)) }, gPre); await G.p.waitForTimeout(4500);
+  { const g = await set(G.p); f = await srvP(G.p);
+    ok(JSON.parse(gPre).units?.alt !== 'ft' && g.units && g.units.alt === 'ft' && f['set.units'].v.alt === 'ft' && g.th.wind === 25 && f['set.th'].v.wind === 25, 'alter App-Stand nach übernommenen Kontowerten gespeichert: Kontowerte bleiben (Gerät und Konto), eigene Änderung kommt ins Konto') }
   await G.ctx.close() }
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Abgleich-Tests fehlgeschlagen' : 'alle ' + n + ' Abgleich-Tests bestanden'); process.exit(bad ? 1 : 0);

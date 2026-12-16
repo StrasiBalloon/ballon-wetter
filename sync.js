@@ -38,8 +38,16 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 /* geänderte Felder seit dem letzten Abgleich markieren (Zeitstempel je Feld) */
 function mark(){const L=local(),now=Date.now();let n=0;for(const f in L)if(!same(M.snap[f],L[f])){M.t[f]=now;M.snap[f]=L[f];n++}for(const f in M.snap)if(!(f in L)){M.t[f]=now;M.snap[f]=null;n++}if(n)saveM();return n}
 /* Serverfelder auf das Gerät schreiben (ohne erneut zu markieren) */
+/* Die App hält ihre Einstellungen im Speicher (SET) und schreibt sie bei jedem saveSet() ganz zurück. Bis zum Neuladen kennt sie die eben
+   übernommenen Kontowerte nicht – ein saveSet() in dieser Zeit (z. B. Startplätze beim ersten Anmelden) hätte sie mit dem alten Stand überschrieben
+   und als eigene Änderung ins Konto geladen. Darum: je übernommenes Feld den Stand merken, den die App kennt (base), und solche Schreibvorgänge
+   zusammenführen – unverändert = Kontowert, von Hand geändert = die Änderung gilt. */
+let stale=null;
+function fixSet(v){if(!stale)return v;const o=J(v);if(!o||typeof o!=='object')return v;
+  for(const x in stale.srv){if(same(o[x],stale.base[x])){if(stale.srv[x]===null)delete o[x];else o[x]=stale.srv[x]}else delete stale.srv[x]}
+  return JSON.stringify(o)}
 function apply(f){const set=J(raw.get('bw2set'))||{};let chSet=false,ch=0;
-  for(const k in f){const v=f[k].v;if(k.startsWith('set.')){const x=k.slice(4);if(!same(set[x],v)){if(v===null)delete set[x];else set[x]=v;chSet=true;ch++}}
+  for(const k in f){const v=f[k].v;if(k.startsWith('set.')){const x=k.slice(4);if(!same(set[x],v)){if(!stale)stale={base:{},srv:{}};if(!Object.prototype.hasOwnProperty.call(stale.base,x))stale.base[x]=set[x]===undefined?undefined:J(JSON.stringify(set[x]));stale.srv[x]=v;if(v===null)delete set[x];else set[x]=v;chSet=true;ch++}}
     else{const lk=Object.keys(TRACK).find(z=>TRACK[z]===k);if(!lk)continue;const cur=raw.get(lk),nv=v===null?null:isJ(lk)?JSON.stringify(v):String(v);if(cur!==nv){if(nv===null){try{st.removeItem(lk)}catch(e){}}else raw.set(lk,nv);ch++}}
     M.snap[k]=v;M.t[k]=f[k].t}
   if(chSet){/* Schlüssel des Geräts (nicht abgeglichen) behalten */const old=J(raw.get('bw2set'))||{};for(const x in old)if(SECRET.test(x))set[x]=old[x];raw.set('bw2set',JSON.stringify(set));try{if(window.BW&&window.BW.zeitApply)window.BW.zeitApply(set.zeit)}catch(e){}}
@@ -52,7 +60,7 @@ async function push(all){if(busy||!ready)return;const ch={};for(const f in M.t)i
     if(j&&j.error&&j.code==='size')note('Einstellungen zu gross für das Konto – auf diesem Gerät gespeichert.')}catch(e){}busy=false}
 function later(){clearTimeout(timer);timer=setTimeout(()=>{if(mark())push()},3000)}
 /* Änderungen am Gerätespeicher mitbekommen */
-if(S0)Storage.prototype.setItem=function(k,v){S0.call(this,k,v);if(this===st&&k in TRACK&&ready)later()};
+if(S0)Storage.prototype.setItem=function(k,v){if(this===st&&k==='bw2set'&&stale)v=fixSet(v);S0.call(this,k,v);if(this===st&&k in TRACK&&ready)later()};
 function note(t){const el=document.getElementById('stat');if(el&&t)el.textContent=t}
 /* Neu laden nur, wenn nichts verloren geht: keine laufende Live-Fahrt oder Aufzeichnung im Cockpit, kein Eingabefeld in Bearbeitung.
    Sonst aufschieben – die Werte liegen schon auf dem Gerät und gelten spätestens beim nächsten Öffnen. */
