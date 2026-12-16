@@ -38,7 +38,7 @@ const litFix = u => u.endsWith('ogd-smn/') ? u + 'ogd-smn_meta_stations.csv' : u
 const notOk = [...lits].map(litFix).filter(u => !GL.pathOk(new URL(u)));
 ok(lits.size >= 10 && !notOk.length, 'alle ' + lits.size + ' Abruf-Adressen im Browser-Code stehen in der Positivliste' + (notOk.length ? ': fehlt ' + notOk.join(' ') : ''));
 reset(); let allOk = true;
-for (const u of appUrls) { const { r, t } = await run(u, { who: 'pilot@example.org' }); if (r.status !== 200) { allOk = false; console.log('   ', r.status, u.slice(0, 120), t.slice(0, 120)) } }
+for (const u of appUrls) { const { r, t } = await run(u, { who: /my\.meteoblue\.com/.test(u) ? 'david@strasmann.eu' : 'pilot@example.org' }); if (r.status !== 200) { allOk = false; console.log('   ', r.status, u.slice(0, 120), t.slice(0, 120)) } }
 ok(allOk, 'alle ' + appUrls.length + ' typischen App-Abrufe (Rechenkern, Overpass, meteoblue, METAR, Stationen, Ortssuche) gehen durch');
 ok(calls.some(u => /customer-api\.open-meteo\.com\/v1\/forecast.*apikey=om-test/.test(u)) && calls.some(u => /my\.meteoblue\.com\/packages\/air-1h.*apikey=mb-test/.test(u)), 'Server-Schlüssel werden bei den erlaubten Pfaden weiter angehängt');
 ok(!calls.some(u => /\/data\/.*apikey/.test(u)) && !calls.some(u => /historical.*apikey=om-test/.test(u)), 'Statusdateien und historische Prognosen ohne Schlüssel');
@@ -77,4 +77,19 @@ reset();
   await run(u, { nc: 1 }); await run(u, { nc: 1 }); ok(calls.length === 1, 'nc=1 ohne Admin: wird trotzdem gespeichert, zweiter Abruf aus dem Speicher (' + calls.length + ' Abruf)');
   reset(); await run(u, { nc: 1, who: 'david@strasmann.eu' }); await run(u, { nc: 1, who: 'david@strasmann.eu' }); ok(calls.length === 2, 'nc=1 für den Admin: nicht gespeichert (Massenabruf Gelände)') }
 
+
+/* ---------- meteoblue nur für berechtigte Konten (Stand 16.12.2026: Admin), 0 Abrufe für alle anderen ---------- */
+{ const MBU = B.mbUrl(47, 7.6, '@server'), AIR = B.mbAirUrl(47, 7.6, '@server');
+  reset(); const a = await run(MBU, { who: 'pilot@example.org' }), b = await run(AIR, { who: 'pilot@example.org' });
+  ok(a.r.status === 403 && /mb_paket/.test(a.t) && b.r.status === 403 && !calls.some(u => /meteoblue/.test(u)), 'meteoblue: Konto ohne Berechtigung → 403 «nicht im Paket», 0 Abrufe beim Anbieter');
+  reset(); const c1 = await run(MBU, { who: 'david@strasmann.eu' }); ok(c1.r.status === 200 && calls.filter(u => /my\.meteoblue\.com/.test(u)).length === 1 && /apikey=mb-test/.test(calls.find(u => /meteoblue/.test(u))), 'meteoblue: Admin darf, Server-Schlüssel wird angehängt');
+  reset(); kv.set('u:mb@example.org', JSON.stringify({ email: 'mb@example.org', mb: true })); const c2 = await run(MBU, { who: 'mb@example.org' }); ok(c2.r.status === 200, 'meteoblue: Konto mit Feld mb:true darf (Schalter für das Abo-Modell)');
+  reset(); const own = await run(B.mbUrl(47, 7.6, 'eigener-schluessel'), { who: 'pilot@example.org' }); ok(own.r.status === 200 && calls.some(u => /apikey=eigener-schluessel/.test(u)) && !calls.some(u => /mb-test/.test(u)), 'meteoblue: eigener Schlüssel des Nutzers läuft auf dessen Rechnung und bleibt erlaubt');
+  reset(); const anon = await g.onRequest({ request: new Request('https://dev.balloonmanager.com/api/get?url=' + encodeURIComponent(MBU)), data: {}, env: { CACHE, MB_KEY: 'mb-test' }, waitUntil: p => p }); ok(anon.status !== 200 && !calls.some(u => /meteoblue/.test(u)), 'meteoblue: ohne Konto kein Abruf');
+  /* gespeicherte Antwort wird nicht an Unberechtigte ausgeliefert */
+  reset(); await run(MBU, { who: 'david@strasmann.eu' }); const calls0 = calls.length; const leak = await run(MBU, { who: 'pilot@example.org' }); ok(leak.r.status === 403 && calls.length === calls0, 'meteoblue: auch ein Treffer im Zwischenspeicher geht nur an Berechtigte');
+  /* 429: eine Stunde sperren */
+  reset(); const f0 = globalThis.fetch; globalThis.fetch = async u => { calls.push(String(u)); return new Response('{"error_message":"credits"}', { status: 429 }) };
+  const r1 = await run(MBU, { who: 'david@strasmann.eu' }); const nBefore = calls.length; const r2 = await run(B.mbUrl(47.5, 7.9, '@server'), { who: 'david@strasmann.eu' }); globalThis.fetch = f0;
+  ok(r1.r.status === 429 && kv.has('mb:block') && r2.r.status === 503 && /mb_credits/.test(r2.t) && calls.length === nBefore, 'meteoblue: HTTP 429 → Sperre für eine Stunde (KV), danach kein Abruf mehr, saubere Meldung «Guthaben aufgebraucht»') }
 console.log(bad ? bad + ' von ' + n + ' Zwischenserver-Schutz-Tests FEHLGESCHLAGEN' : 'alle ' + n + ' Zwischenserver-Schutz-Tests bestanden'); process.exit(bad ? 1 : 0);

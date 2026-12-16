@@ -639,13 +639,13 @@ async function loadMB(g,force){
   try{
     const rows=[];for(const la of lats)rows.push(await Promise.all(lons.map(lo=>mbGet(la,lo,dom))));
     const F=B.buildField(rows,lats,lons,B.PL_MB);F.single=!n3;F.run=rows[0][0].run;
-    fd.m.mb=F.tv0===Infinity?{err:'keine Höhenwinde in der Antwort'}:F;
+    fd.m.mb=F.tv0===Infinity?{err:'keine Höhenwinde in der Antwort'}:F;fd.mbRows={lats,lons,rows};
   }catch(e){fd.m.mb={err:errText(e).replace('Fehler beim Laden: ','')}}
   fd.mbBusy=false;renderTraj();const o=$('#s-keys');if(o)o.innerHTML=outsideBox();
 }
 function mbPanel(c){
   const m=c.fd&&c.fd.m.mb,has=!!SET.mbKey;
-  if(ST.proxy)return'';
+  if(ST.proxy)return ST.proxy.mbNo&&!has?'<div class="note" style="margin-top:8px">meteoblue nicht im Paket</div>':'';
   return'<details '+(ST.open.mb?'open':'')+' data-open="mb" style="margin-top:8px"><summary>meteoblue'+(has?(m&&!m.err?' – aktiv':m?' – '+esc(m.err):''):' – Schlüssel eintragen')+'</summary>'+
     '<div class="row" style="margin:6px 0"><label>API-Schlüssel <input id="mbkey" type="password" autocomplete="off" style="width:170px" placeholder="'+(has?'gespeichert (••••)':'meteoblue API-Key')+'"></label>'+
     '<label>Modell <select id="mbdom">'+[['NEMS4','NEMS4 (wie Webseite)'],['','meteoblue-Standard'],['ICOND2','ICON-D2']].map(o=>'<option value="'+o[0]+'"'+((SET.mbDomain==null?'NEMS4':SET.mbDomain)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+

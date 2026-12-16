@@ -82,6 +82,8 @@ async function archCmp(tracks,gas){
   if(Date.now()-t0>30*864e5)return null;
   let M={};try{const q=new URLSearchParams({la0:a.toFixed(3),la1:b.toFixed(3),lo0:c.toFixed(3),lo1:d.toFixed(3),t0:String(Math.round(t0)),t1:String(Math.round(t1))});
     const r=await fetch('/api/wxarch?'+q,{credentials:'same-origin'});if(r.ok)M=(await r.json()).models||{}}catch(e){}
+  /* meteoblue: zuerst die Momentaufnahme der Fahrt (nur Konten mit meteoblue), dann das Archiv */
+  try{const q=new URLSearchParams({la0:a.toFixed(3),la1:b.toFixed(3),lo0:c.toFixed(3),lo1:d.toFixed(3),t0:String(Math.round(t0)),t1:String(Math.round(t1))});const r=await fetch('/api/wxsnap?'+q,{credentials:'same-origin'});if(r.ok){const j=await r.json();if(j&&j.snap&&j.snap.rows)M.mb=j.snap}}catch(e){}
   const flds={},rows=[];
   for(const[id,name]of AMOD){if(id==='strasi')continue;const x=M[id];let src=null,why=x&&x.miss?AWHY[x.miss]||x.miss:'Archiv nicht erreichbar';
     if(x&&x.rows){try{flds[id]=B.buildField(x.rows.map(r=>B.parseOM(r)),x.lats,x.lons,x.pl);src='archiv'}catch(e){why='Archivdaten unbrauchbar'}}

@@ -1,5 +1,11 @@
 # Wetterarchiv – Betrieb
 
+## Stand 16.12.2026 (13:30): Archiv aus, Momentaufnahme je Fahrt
+
+- meteoblue-Guthaben (Prepaid, 20 000 Credits Rest, gültig bis 13.11.2027): Das tägliche Gitter mit 72 Punkten würde über 1,1 Mio. Credits am Tag kosten. Darum steht im Workflow `WXA_MODELS: 'none'`: der Lauf holt nichts und meldet es. Code und Tests bleiben. Der Zeitplan bleibt aus.
+- Neu: Für berechtigte Konten (siehe `docs/meteoblue.md`) legt die App beim Beobachten einer Fahrt die meteoblue-Daten ab, die sie für diese Fahrt ohnehin geladen hat (`wxsnap.js`, `/api/wxsnap`, KV `wxs:<konto>:<stunde>:<fahrt>`, 30 Tage, höchstens 9 Punkte, 96 Stunden, 200 KB). 0 zusätzliche meteoblue-Abrufe. «Nachrechnen» nimmt für meteoblue zuerst diese Momentaufnahme («Prognose vor dem Start»), sonst das Archiv.
+- Einhängepunkt (noch nicht gesetzt, solange am Cockpit und an «Meine Fahrten» gearbeitet wird): beim Speichern/Beobachten einer Fahrt in `fahrten.js` bzw. beim Start des Cockpits `window.BWSNAP && BWSNAP.save(tripId, { t0, t1, lats, lons, rows })` mit den Werten aus `ST.fields[<Gruppe>].mbRows` (von `loadMB` in `app.js`) und Start/Ende der Fahrt in ms.
+
 ## Zweck
 
 **Stand 16.12.2026 (Entscheid David): Das Archiv sichert nur noch meteoblue**, tageweise, 30 Tage rückwirkend, 1 Lauf am Tag. Grund: meteoblue bietet keine alten Prognosen an (Forecast-API: höchstens 4 Tage zurück, «not a simple archive of model output»). ICON-D2, ICON-EU, ECMWF und GFS holt «Nachrechnen» im Browser bei Open-Meteo (Historical Forecast). Der Open-Meteo-Teil des Archivs bleibt im Code und ist über `WXA_MODELS` abgeschaltet (siehe «Open-Meteo-Modelle wieder einschalten»). Die Abschnitte «Gitter», «Neue Läufe erkennen» und die Open-Meteo-Zeilen der Kostenrechnung gelten nur, wenn das wieder eingeschaltet wird.

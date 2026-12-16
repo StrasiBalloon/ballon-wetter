@@ -24,7 +24,7 @@ async function sha(s) {
   return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
-import { whoOf, isAdmin, enabled, sha as shaH } from '../../lib/auth.js';
+import { whoOf, isAdmin, enabled, mbAllowed, sha as shaH } from '../../lib/auth.js';
 import { pathOk, ovpBuild, omWeight } from '../../lib/getlist.js';
 /* Abrufzähler je Konto im Speicher der Instanz (wird gebündelt ins KV geschrieben, siehe unten) */
 const RLM = new Map(), INFLIGHT = new Map(); export const _rlReset = () => { RLM.clear(); INFLIGHT.clear() };
@@ -60,6 +60,10 @@ export async function onRequest(ctx) {
   if (!who0 && enabled(env, request.url)) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
   const who = who0 || 'ip:' + (await shaH('ip|' + (request.headers.get('cf-connecting-ip') || 'x'))).slice(0, 16);
   const admin = !!who0 && isAdmin(env, who0);
+  /* meteoblue über den Server-Schlüssel nur für berechtigte Konten (lib/auth.js mbOf). Vor dem Zwischenspeicher: auch Treffer aus dem Speicher gibt es nur für sie.
+     Mit eigenem Schlüssel des Nutzers (apikey=…) läuft der Abruf auf dessen Rechnung und bleibt erlaubt. */
+  const mbServer = /meteoblue/.test(t.hostname) && t.hostname !== 'www.meteoblue.com' && (t.searchParams.get('apikey') === '@server' || !t.searchParams.get('apikey'));
+  if (mbServer && !(who0 && await mbAllowed(env, who0))) return J({ error: true, code: 'mb_paket', error_message: 'meteoblue ist nicht im Paket' }, 403);
   /* nc=1 (nicht zwischenspeichern, Massenabrufe wie das Europa-Gelände) nur für den Admin – sonst liesse sich jeder Abruf beliebig oft beim Anbieter wiederholen */
   const nc = admin && new URL(request.url).searchParams.get('nc') === '1';
   /* Frische – für ALLE gleich (früher holte nur der Admin nach der Frist neu, alle anderen bekamen bis 26 h alte Einträge; Kostenschutz aus der Zeit
@@ -99,9 +103,14 @@ export async function onRequest(ctx) {
     if (env.OM_KEY && u.hostname === 'api.open-meteo.com' && !u.pathname.startsWith('/data/')) { u.hostname = 'customer-api.open-meteo.com'; u.searchParams.set('apikey', env.OM_KEY) }
     let freeGeo = null;
     if (env.OM_KEY && u.hostname === 'geocoding-api.open-meteo.com') { freeGeo = u.toString(); u.hostname = 'customer-geocoding-api.open-meteo.com'; u.searchParams.set('apikey', env.OM_KEY) }
-    if (/meteoblue/.test(u.hostname) && (u.searchParams.get('apikey') === '@server' || !u.searchParams.get('apikey'))) u.searchParams.set('apikey', env.MB_KEY);
+    if (mbServer) {
+      /* Guthaben aufgebraucht (HTTP 429/402): eine Stunde lang nicht mehr anfragen (KV), ohne Fehlerflut */
+      if (env.CACHE && await env.CACHE.get('mb:block').catch(() => null)) return { status: 503, ok: false, ctype: 'application/json; charset=utf-8', body: JSON.stringify({ error: true, code: 'mb_credits', error_message: 'meteoblue-Guthaben aufgebraucht – später wieder' }), t: Date.now() };
+      u.searchParams.set('apikey', env.MB_KEY);
+    }
     let r = await fetch(u.toString(), { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0', 'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8' } });
     if (freeGeo && !r.ok) { try { const r2 = await fetch(freeGeo, { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }); if (r2.ok) r = r2 } catch (e) {} }
+    if (mbServer && (r.status === 429 || r.status === 402) && env.CACHE) { try { await env.CACHE.put('mb:block', String(Date.now()), { expirationTtl: 3600 }) } catch (e) {} }
     const tF = Date.now(), body = await r.text(), ctype = r.headers.get('content-type') || 'application/json; charset=utf-8';
     if (r.ok) {
       /* Overpass meldet Zeitüberschreitung/Überlast mit Status 200 und «remark» – solche Antworten nie speichern (sonst 7 Tage lang «keine Daten») */

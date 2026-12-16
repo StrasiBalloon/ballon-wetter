@@ -1,4 +1,5 @@
-# Wetterarchiv: sichert einmal täglich die meteoblue-Prognose (72 Abrufe, Paket profilewind-1h_profileheight-1h) verdichtet im Cloudflare-Speicher,
+# ABGESCHALTET (WXA_MODELS: 'none', 16.12.2026): meteoblue-Credits reichen für das Gitter nicht (docs/meteoblue.md). Der Lauf meldet das und holt nichts.
+# Ursprünglich: sichert einmal täglich die meteoblue-Prognose (72 Abrufe, Paket profilewind-1h_profileheight-1h) verdichtet im Cloudflare-Speicher,
 # 30 Tage rollierend (tools/wxarch.js, docs/wetterarchiv.md). Nur meteoblue: alte Prognosen gibt es dort nicht. Die Open-Meteo-Modelle holt
 # «Nachrechnen» im Browser bei Open-Meteo (Historical Forecast). Zum Wiedereinschalten der Open-Meteo-Modelle WXA_MODELS erweitern und stündlich laufen lassen.
 # ZEITPLAN NOCH AUS – wird erst nach «freigeben» eingeschaltet (Zeilen unter «schedule» entkommentieren). Bis dahin nur von Hand startbar.
@@ -30,7 +31,7 @@ jobs:
           CF_KV_ID: ${{ secrets.CF_KV_ID }}
           OM_KEY: ${{ secrets.OM_KEY }}
           MB_KEY: ${{ secrets.MB_KEY }}
-          WXA_MODELS: 'mb'
+          WXA_MODELS: 'none'
           WXA_OM_CAP: '9000'
           WXA_OM_DAY: '40000'
           WXA_OM_PERMIN: '450'

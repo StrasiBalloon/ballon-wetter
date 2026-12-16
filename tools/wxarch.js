@@ -106,6 +106,7 @@ async function run(o) {
 }
 module.exports = { run };
 if (require.main === module) (async () => {
+  if (/^(none|aus|off)$/i.test(String(process.env.WXA_MODELS || '').trim())) { console.log('Wetterarchiv ist abgeschaltet (WXA_MODELS=none) – nichts geholt.'); return }
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt – übersprungen.'); return }
   const c = await run({ kv }), codes = Object.entries(c.http).length ? ' (HTTP ' + Object.entries(c.http).map(([k, n]) => (/^\d+$/.test(k) ? k : 'Netz') + '×' + (+n || 0)).join(' ') + ')' : '';
   console.log('Wetterarchiv: Blöcke ' + c.bloecke + ' · Stunden ' + c.stunden + ' · neue Läufe ' + c.neu + ' · unverändert ' + c.unveraendert + ' · ohne Metadaten ' + c.ohneMeta + ' · Open-Meteo (gewichtet) ' + c.om + ' · meteoblue ' + c.mb + ' · übersprungen ' + c.uebersprungen + ' · gelöscht ' + c.geloescht + ' · Fehler ' + c.fehler + codes + ' · ' + Math.round(c.bytes / 1024) + ' KB · ' + c.dauer + ' s');
