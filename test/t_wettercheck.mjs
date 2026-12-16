@@ -64,8 +64,11 @@ console.log('    Ampeln:', JSON.stringify(LV));
 const toWx = async t => { await tab(t); await ev(t => BWFL.go(t, 'res'), t); await wait(900); await step(t, 6); await wait(1200) };
 const seeAll = async (checkFirst) => { const I = await info(); for (const x of I.chk.items) {
     if (checkFirst) { await ev(id => { const c = document.querySelector('[data-wxok="' + id + '"]'); if (c) c.click() }, x.id); await wait(200) }
-    await ev(id => document.querySelector('[data-wxsee="' + id + '"]').click(), x.id); await wait(200);
-    const r = await ev(r => { const f = document.querySelector('#wx-body .wxflash, #wx-body.wxflash'); return { reg: BWFL.reg(), fl: !!f, btn: !!document.querySelector('#wx-reg [data-wxr="' + r + '"]'), wxp: f && f.dataset ? f.dataset.wxp || '' : '' } }, x.reg);
+    await ev(id => document.querySelector('[data-wxsee="' + id + '"]').click(), x.id);
+    /* Das Register rechnet beim ersten Öffnen nach (Modellvergleich) und zeichnet sich neu – die Hervorhebung muss danach auf dem gesuchten Teil liegen.
+       Früher fest nach 200 ms abgelesen: je nach Last fiel das genau in das Neuzeichnen (zeitabhängig rot). Jetzt bis 3 s auf den richtigen Teil warten. */
+    const look = () => ev(r => { const f = document.querySelector('#wx-body .wxflash, #wx-body.wxflash'); return { reg: BWFL.reg(), fl: !!f, btn: !!document.querySelector('#wx-reg [data-wxr="' + r + '"]'), wxp: f && f.dataset ? f.dataset.wxp || '' : '' } }, x.reg);
+    let r = null; for (let i = 0; i < 30; i++) { await wait(100); r = await look(); if (r.fl && (!x.el || r.wxp === x.el)) break }
     ok(r.reg === x.reg && r.fl && r.btn && x.reg !== 'modelle' && (!x.el || r.wxp === x.el), '«ansehen» öffnet das Register «' + x.reg + '»' + (x.el ? ' (Teil «' + x.el + '»)' : '') + ' und hebt es hervor (' + x.txt.slice(0, 40) + ')' + (r.fl && (!x.el || r.wxp === x.el) ? '' : ' – ' + JSON.stringify(r)));
     await wait(300); await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), x.id); await wait(250) } };
 for (const [w, h, dark] of (opt('nur1920') ? [[1920, 1000, false]] : [[1920, 1000, false], [390, 844, true]])) {

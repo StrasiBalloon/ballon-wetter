@@ -201,10 +201,21 @@ function chkHtml(){if(!CUR)return'';const S=chkState();if(!S.n)return CUR.lv===0
     (S.red?'<div class="box l2 wxchkred">No-Go-Grund bleibt – Entscheidung liegt beim Piloten.</div>':S.done?'<div class="note wxchkdone">✓ Wetter geprüft – die Systemempfehlung bleibt unverändert.</div>':'')+
     '<div class="note">Haken gelten für diese Fahrt und diesen Datenstand.</div></div>'}
 function chkSee(id){const S=chkState(),x=S.L.find(q=>q.id===id);if(!x)return;S.c.seen[id]=1;chkSave();CHKNOTE='';WXR=x.reg;renderWx();paint0();
-  /* Teil im Register hervorheben (x.el: Unterteil, z. B. die Modelle unter der Karte); wird er beim ersten Öffnen neu gezeichnet, nochmals */
-  const fl=(scr)=>{const b=$('#wx-body'),s=src(),el=b&&[...b.querySelectorAll('[data-wxp="'+(x.el||x.reg)+'"]')].find(e=>{const w=e.closest('[data-wxsrc]');return(!w||w.dataset.wxsrc===s)&&e.getClientRects().length&&e.textContent.trim()})||b;
-    if(el){el.classList.add('wxflash');setTimeout(()=>el.classList.remove('wxflash'),1600);if(scr)try{el.scrollIntoView({block:'start',behavior:'smooth'})}catch(e){}}return el};
-  setTimeout(()=>{const e=fl(true);setTimeout(()=>{if(!e||!e.isConnected||!$('#wx-body .wxflash'))fl(false)},250)},60)}
+  /* Teil im Register hervorheben (x.el: Unterteil, z. B. die Modelle unter der Karte). Das Register wird beim ersten Öffnen oft neu gezeichnet
+     (Modellvergleich rechnet erst dann, Karte lädt nach) – dabei ging die Hervorhebung verloren, oder der Teil war noch leer und es leuchtete nur
+     das ganze Register. Darum beobachtet chkSee das Register einige Sekunden: verschwindet die Hervorhebung, kommt sie wieder; erscheint der
+     gesuchte Teil erst später, wandert sie dorthin. */
+  const b0=()=>$('#wx-body'),find=()=>{const b=b0(),s=src();return b&&[...b.querySelectorAll('[data-wxp="'+(x.el||x.reg)+'"]')].find(e=>{const w=e.closest('[data-wxsrc]');return(!w||w.dataset.wxsrc===s)&&e.getClientRects().length&&e.textContent.trim()})};
+  if(CHKFL)CHKFL();let cur=null,t0=0,tm=null,mo=null,done=false;
+  const on=(el,scr)=>{if(cur&&cur!==el)cur.classList.remove('wxflash');cur=el;t0=Date.now();el.classList.add('wxflash');clearTimeout(tm);tm=setTimeout(()=>el.classList.remove('wxflash'),1600);
+    if(scr)try{el.scrollIntoView({block:'start',behavior:'smooth'})}catch(e){}};
+  const chk=()=>{if(done)return;const b=b0();if(!b)return;const el=find();
+    if(el&&el!==cur)on(el,true);/* Teil (wieder) da: dorthin */
+    else if(!el&&(!cur||!cur.isConnected))on(b,!cur);/* Teil (noch) nicht da: ganzes Register */
+    else if(cur&&!cur.classList.contains('wxflash')&&Date.now()-t0<1600)cur.classList.add('wxflash')};
+  const stop=()=>{done=true;if(mo)mo.disconnect();mo=null;if(CHKFL===stop)CHKFL=null};CHKFL=stop;
+  setTimeout(()=>{chk();const b=b0();if(b&&window.MutationObserver){mo=new MutationObserver(chk);mo.observe(b,{childList:true,subtree:true})}setTimeout(stop,5000)},60)}
+let CHKFL=null;
 function chkOk(id,v){const S=chkState();if(!S.c.seen[id])return;if(v)S.c.ok[id]=1;else delete S.c.ok[id];chkSave();CHKNOTE='';renderWx();paint0()}
 /* Status für Schritt 9 und Tests */
 function chkInfo(){const S=chkState();return{n:S.n,ok:S.ok,red:S.red,done:S.done,items:S.L.map(x=>({id:x.id,lv:x.lv,txt:x.txt,reg:x.reg,el:x.el,seen:!!S.c.seen[x.id],ok:!!S.c.ok[x.id]}))}}
