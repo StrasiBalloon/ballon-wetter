@@ -139,19 +139,19 @@ function sky(w) {
 const IMC = {};
 function hx(h) { return [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) }
 function mix(a, b, t) { const A = hx(a), B = hx(b); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('') }
-// Licht: Kern mit Rand und Wölbung, oben Glanz, rundherum Schein (grau ohne Schein, gedämpft)
+// Licht: Kern mit Rand und leichter Wölbung, dezenter Glanz; nur das grosse Licht hat einen schwachen Schein (grau ohne Schein, gedämpft)
 function lamp(c, s, glow) {
   const id = c + s + (glow ? 'g' : ''); if (IMC[id]) return IMC[id];
   const L = LAMP[c] || LAMP.n, grey = !LAMP[c] || c === 'n', dc = new DrawContext();
   dc.size = new Size(s, s); dc.opaque = false; dc.respectScreenScale = true;
-  const core = grey ? s * 0.62 : glow ? s * 0.6 : s * 0.72, o = (s - core) / 2, el = (x, y, w, h, col, a) => { dc.setFillColor(new Color(col, a)); dc.fillEllipse(new Rect(x, y, w, h)) };
-  if (!grey) { const n = 7; for (let i = 0; i < n; i++) { const r = s / 2 - (s / 2 - core / 2) * i / n; el(s / 2 - r, s / 2 - r, 2 * r, 2 * r, L[0], glow ? 0.07 + 0.02 * i / n : 0.1) } }
+  const core = grey ? s * 0.62 : glow ? s * 0.7 : s * 0.8, o = (s - core) / 2, el = (x, y, w, h, col, a) => { dc.setFillColor(new Color(col, a)); dc.fillEllipse(new Rect(x, y, w, h)) };
+  if (!grey && glow) { const n = 5; for (let i = 0; i < n; i++) { const r = s / 2 - (s / 2 - core / 2) * i / n; el(s / 2 - r, s / 2 - r, 2 * r, 2 * r, L[0], 0.03 + 0.015 * i / n) } }
   const a = grey ? 0.55 : 1;
   el(o, o, core, core, L[1], a);
   el(o + core * 0.05, o + core * 0.03, core * 0.9, core * 0.9, L[0], a);
-  el(o + core * 0.2, o + core * 0.5, core * 0.6, core * 0.4, mix(L[0], '#FFFFFF', 0.4), grey ? 0.15 : 0.4);
-  el(o + core * 0.27, o + core * 0.1, core * 0.46, core * 0.26, '#FFFFFF', grey ? 0.28 : 0.55);
-  el(o + core * 0.36, o + core * 0.13, core * 0.28, core * 0.12, '#FFFFFF', grey ? 0.15 : 0.35);
+  el(o + core * 0.2, o + core * 0.5, core * 0.6, core * 0.4, mix(L[0], '#FFFFFF', 0.4), grey ? 0.1 : 0.18);
+  el(o + core * 0.27, o + core * 0.1, core * 0.46, core * 0.26, '#FFFFFF', grey ? 0.18 : 0.28);
+  el(o + core * 0.36, o + core * 0.13, core * 0.28, core * 0.12, '#FFFFFF', grey ? 0.08 : 0.14);
   return (IMC[id] = dc.getImage());
 }
 // Heissluftballon als Silhouette (Vorlage, eingefärbt über tintColor)
