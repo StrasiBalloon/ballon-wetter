@@ -80,7 +80,7 @@ const E2 = Object.assign({}, ENV, { AI });
 globalThis.fetch = realFetch;
 /* Quellen: kein Schlüssel im Repository, nicht im Gerätespeicher */
 { const sw = fs.readFileSync(R + 'sw.js', 'utf8'), js = fs.readFileSync(R + 'webcam.js', 'utf8'), fn = fs.readFileSync(R + 'functions/api/webcams.js', 'utf8');
-  ok(/api\/webcams/.test(sw), 'sw.js legt /api/webcams nie im Gerätespeicher ab');
+  { const P = require('./swprobe.cjs'); ok(/api\/webcams/.test(sw) && P.how('/api/webcams') === 'net' && P.how('/api/wx') === 'sw', 'sw.js legt /api/webcams nie im Gerätespeicher ab (Verhalten geprüft)') }
   ok(!/x-windy-api-key/i.test(js) && !/console\./.test(fn) && /env\.WINDY_KEY/.test(fn), 'Schlüssel nur serverseitig (webcam.js kennt ihn nicht, die Function schreibt kein Protokoll)');
   ok(/APP = .*webcam/.test(fs.readFileSync(R + 'functions/_middleware.js', 'utf8')) && JSON.parse(fs.readFileSync(R + '_routes.json', 'utf8')).include.includes('/webcam.js'), 'webcam.js in Middleware-Liste APP und _routes.json') }
 

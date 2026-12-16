@@ -28,7 +28,8 @@ const viaMw = (p, o = {}, env = ENV) => mw.onRequest({ request: new Request(H0 +
 { const e2 = Object.assign({}, ENV, { MAPTILER_KEY: 'x y<script>' }); const j = await (await viaMw('/api/maptiler', { cookie: CK }, e2)).json(); ok(j.key === null, 'ungültiger Schlüssel im Secret wird nicht ausgeliefert') }
 /* 2 Quellen: kein Schlüssel im Repository, nicht im Gerätespeicher, nicht im Protokoll */
 { const sw = fs.readFileSync(R + 'sw.js', 'utf8'), net = fs.readFileSync(R + 'net.js', 'utf8'), ul = fs.readFileSync(R + 'ulog.js', 'utf8'), m = fs.readFileSync(R + 'map.js', 'utf8');
-  ok(/u\.pathname==='\/api\/maptiler'\)return;/.test(sw), 'sw.js legt /api/maptiler nie im Gerätespeicher ab');
+  /* Verhalten statt Wortlaut: sw.js in einer Attrappe ausführen – /api/maptiler darf der Service Worker nicht beantworten (sonst landet der Schlüssel im Speicher) */
+  { const P = require('./swprobe.cjs'); ok(P.how('/api/maptiler') === 'net' && P.how('/api/maptiler?x=1') === 'net' && P.how('/api/wx') === 'sw', 'sw.js legt /api/maptiler nie im Gerätespeicher ab (Gegenprobe: übrige /api/ schon)') }
   ok(/\(\[\?&\]\)key=\[\^&#\]\*&\?\/g/.test(net) && /path==='\/api\/maptiler'/.test(net) && /log\|me\|use\|maptiler/.test(ul), 'net.js kürzt key= aus Adressen und zeigt den Schlüsselabruf nicht an; ulog.js protokolliert ihn nicht');
   ok(!/api\.maptiler\.com\/[^'"]*key=[A-Za-z0-9]{8,}/.test(m) && /\?key=\{k\}/.test(m) && /\/256\/\{z\}\/\{x\}\/\{y\}\./.test(m) && !/@2x\./.test(m), 'map.js: Kachel-Adressen mit Platzhalter {k}, 256 px ohne @2x (eine Kachel = ein Abruf)') }
 
