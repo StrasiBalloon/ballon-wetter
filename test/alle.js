@@ -9,7 +9,7 @@ const T = __dirname, R = path.join(T, '..');
 const SKIP = new Set([]);
 /* ohne Netz: jeder t_*-Test läuft mit test/offline.cjs (fremde Hosts gesperrt, S-26) – ausser im Echtlauf (ECHT=1) */
 /* längere Zeit (Sekunden), Standard 300 */
-const LONG = { 't_page.js': 600, 't_i18n_mix.mjs': 450, 't_dark.mjs': 450, 't_track.mjs': 450 };
+const LONG = { 't_page.js': 600, 't_ueberlauf.mjs': 900, 't_i18n_mix.mjs': 450, 't_dark.mjs': 450, 't_track.mjs': 450 };
 /* bekannt wacklig (Zeit/Tageszeit): Fehler zählt, wird aber zweimal versucht und in der Tabelle markiert */
 const FLAKY = new Set(['t_edit.js', 't_watch.js', 't_livesend.mjs']);
 const START = /EADDRINUSE|browserType\.launch|Failed to launch|ECONNREFUSED|Target page, context or browser has been closed|net::ERR_CONNECTION_REFUSED/;

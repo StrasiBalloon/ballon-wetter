@@ -36,6 +36,10 @@ await ctx.route(/\/api\/ping/, r => r.fulfill({ json: { ok: true } }));
 await ctx.route(u => !/\/api\//.test(u.pathname) && /tile\.|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|google|gstatic|aviationweather/.test(u.href), r => r.abort());
 const p = await ctx.newPage(), ERR = []; p.on('pageerror', e => ERR.push(String(e))); p.on('dialog', d => d.dismiss());
 const ev = (f, a) => p.evaluate(f, a), wait = ms => p.waitForTimeout(ms), stage = t => ev(t => document.querySelector('#t-' + t).dataset.stage, t);
+/* Nach einem Wechsel warten, bis die App nichts mehr lädt (BWNET.running() = 0, zwei Bildaufbauten lang), frühestens nach min, spätestens nach max
+   (= der frühere feste Wert) – spart Zeit, wenn die nachgestellten Daten schnell da sind, und wartet nie kürzer als min */
+const calm = (min, max) => ev(([min, max]) => new Promise(res => { const t0 = performance.now(); let q = 0;
+  const tick = () => { const n = performance.now() - t0, idle = !(window.BWNET && window.BWNET.running && window.BWNET.running()); q = idle ? q + 1 : 0; if ((n >= min && q >= 2) || n >= max) res(); else requestAnimationFrame(tick) }; requestAnimationFrame(tick) }), [min, max]);
 const tab = async t => { await ev(t => { const b = document.querySelector('#tabs button[data-tab="' + t + '"]'); if (b) { b.hidden = false; b.click() } }, t); await wait(900) };
 const step = (t, k) => ev(([t, k]) => { const b = document.querySelector('#t-' + t + ' [data-flbar] [data-fl9="' + k + '"]'); if (b) b.click(); else window.BWFL.go9(t, k); return true }, [t, k]);
 
@@ -65,7 +69,7 @@ for (const t of TABS) {
 }
 
 /* ---------- Prüfung im Browser ---------- */
-const CHECK = () => {
+const CHECK = (onlyB) => {
   const root = [...document.querySelectorAll('section[id^="t-"]')].find(s => !s.hidden && s.getClientRects().length);
   const vis = e => { if (!e.getClientRects().length) return false; if (e.checkVisibility && !e.checkVisibility({ contentVisibilityAuto: true })) return false; /* Inhalt zugeklappter <details> */ const cs = getComputedStyle(e); return cs.visibility !== 'hidden' && +cs.opacity !== 0 };
   const nm = x => x.tagName.toLowerCase() + (x.id ? '#' + x.id : '') + (x.classList.length ? '.' + [...x.classList].slice(0, 2).join('.') : '');
@@ -81,7 +85,8 @@ const CHECK = () => {
   const all = [...root.querySelectorAll('*')].filter(e => !inSkip(e) && !/^(STYLE|SCRIPT|OPTION|BR|TEMPLATE)$/.test(e.tagName) && vis(e) && getComputedStyle(e).position !== 'fixed');
   const A = [], C = [], Bv = [];
   const off = new Set();
-  for (const e of all) { const r = e.getBoundingClientRect(); if (r.width < 2 && r.height < 2) continue;
+  /* onlyB: an weiteren Scroll-Stellen zählt nur (b) – (a) und (c) hängen nicht vom Scrollen ab */
+  if (!onlyB) for (const e of all) { const r = e.getBoundingClientRect(); if (r.width < 2 && r.height < 2) continue;
     /* (a) nächste Karte/Spalte; ein scrollbarer Wrapper dazwischen nimmt das Element aus */
     let box = null, why = '';
     for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) { const cs = getComputedStyle(a);
@@ -106,11 +111,16 @@ const CHECK = () => {
       if (w > 2 && h > 2) Bv.push(sel(e) + ' überdeckt Karte ' + nm(m) + ' «' + txt(e) + '»') } }
   return { A, B: Bv, C, root: root && root.id };
 };
+/* Geschwindigkeit (der Gesamtlauf brach nach 600 s ab): früher je Scroll-Stelle ein Rundgang Node↔Browser mit fester Wartezeit 120 ms und voller Prüfung (a)–(c).
+   Jetzt alle Scroll-Stellen in EINEM Aufruf im Browser, nach jedem Scrollen zwei Bildaufbauten (requestAnimationFrame: Layout, klebende Elemente und
+   Scroll-Ereignisse der App sind dann erledigt) und nur (b), denn (a) und (c) ändern sich mit dem Scrollen nicht. Dieselben Stellen wie bisher (je 70 % Bildhöhe, höchstens 10). */
 const scan = async () => { /* (a),(c) oben; (b) an mehreren Scroll-Stellen (klebende Karten) */
-  await ev(() => window.scrollTo(0, 0)); await wait(150); const r = await ev(CHECK);
-  const H = await ev(() => document.documentElement.scrollHeight - innerHeight), vh = await ev(() => innerHeight), seen = new Set(r.B);
-  for (let y = vh * 0.7, k = 0; y < H + vh * 0.7 && k < 10; y += vh * 0.7, k++) { await ev(y => window.scrollTo(0, y), Math.min(y, H)); await wait(120); for (const b of (await ev(CHECK)).B) if (!seen.has(b)) { seen.add(b); r.B.push(b + ' (gescrollt ' + Math.round(Math.min(y, H)) + ')') } }
-  await ev(() => window.scrollTo(0, 0)); return r };
+  await ev(() => new Promise(r => { window.scrollTo(0, 0); requestAnimationFrame(() => requestAnimationFrame(r)) })); const r = await ev(CHECK, false);
+  const more = await ev(async src => { const CHK = (0, eval)('(' + src + ')'), out = [], H = document.documentElement.scrollHeight - innerHeight, vh = innerHeight;
+    for (let y = vh * 0.7, k = 0; y < H + vh * 0.7 && k < 10; y += vh * 0.7, k++) { const yy = Math.min(y, H); window.scrollTo(0, yy); await new Promise(q => requestAnimationFrame(() => requestAnimationFrame(q))); for (const b of CHK(true).B) out.push([b, yy]) }
+    window.scrollTo(0, 0); return out }, CHECK.toString());
+  const seen = new Set(r.B); for (const [b, y] of more) if (!seen.has(b)) { seen.add(b); r.B.push(b + ' (gescrollt ' + Math.round(y) + ')') }
+  return r };
 const report = (r, where) => { const L = [...r.A.map(x => '(a) ' + x), ...r.B.map(x => '(b) ' + x), ...r.C.map(x => '(c) ' + x)];
   ok(!L.length, where + (L.length ? ': ' + L.length + ' Befunde\n      ' + L.slice(0, 8).join('\n      ') : ': nichts ragt über, nichts abgeschnitten, Karte frei')) };
 const HW = () => { const c = [...document.querySelectorAll('#t-wetter .lycard')].find(x => x.getClientRects().length); if (!c) return null;
@@ -118,29 +128,36 @@ const HW = () => { const c = [...document.querySelectorAll('#t-wetter .lycard')]
   const C = c.getBoundingClientRect(), sv = c.querySelector('svg.lyprof'), P = (sv || c.querySelector('.lybox') || pr).getBoundingClientRect(), Q = P, Mr = mp.getBoundingClientRect();
   return { dt: Math.round(Mr.top - Q.top), right: Mr.left >= Q.right - 1, wide: Mr.width > C.width * 0.5, tall: Math.abs(Mr.height - P.height) <= 10 && Math.abs(Mr.bottom - P.bottom) <= 10, ph420: P.height >= 400, below: Mr.bottom <= Q.top + 1, mw: Math.round(Mr.width), cw: Math.round(C.width), ph: Math.round(P.height), mh: Math.round(Mr.height) } };
 
-for (const w of WIDTHS) for (const dark of SCHEMES) {
-  await p.setViewportSize({ width: w, height: HGT[w] || 900 }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); await wait(300);
-  const sc = w + ' ' + (dark ? 'dunkel' : 'hell');
+/* Je Ansicht beide Farbschemata nacheinander (umschalten statt neu hinnavigieren): gleiche Abdeckung wie bisher (jede Breite × hell/dunkel × Reiter × Ansicht),
+   aber die Wartezeiten fürs Hinnavigieren fallen je Ansicht nur einmal an – der Gesamtlauf brach sonst nach 600 s ab. */
+let curDark = null;
+const schemes = async fn => { const L = curDark != null && SCHEMES.includes(curDark) ? [curDark].concat(SCHEMES.filter(d => d !== curDark)) : SCHEMES.slice();
+  for (const dark of L) { if (dark !== curDark) { await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); curDark = dark; await wait(300) } await fn(dark) } };
+for (const w of WIDTHS) {
+  await p.setViewportSize({ width: w, height: HGT[w] || 900 }); await wait(300);
+  const SC = dark => w + ' ' + (dark ? 'dunkel' : 'hell');
   for (const t of TABS) { if (!READY[t]) continue;
     await tab(t); await ev(t => BWFL.go(t, 'res'), t); await wait(900);
-    report(await scan(), t + ' · Schritt 6 Trajektorie · ' + sc);
-    /* Ergebnis-Tabelle (Spalten nach Inhalt, Wunsch David 15.12.2026, 14:52): ab 1180 px ohne waagrechten Scrollbedarf in ihrer Spalte */
-    if (w >= 1180 && t !== 'region') { const tw = await ev(t => { const x = document.querySelector('#t-' + t + ' .fl-list .top10c .tw'); return x ? { sw: x.scrollWidth, cw: x.clientWidth, tw: x.querySelector('table').getBoundingClientRect().width } : null }, t);
-      ok(tw && tw.sw <= tw.cw + 2, t + ' · Ergebnis-Tabelle · ' + sc + ': ohne waagrechtes Scrollen (' + (tw ? tw.sw + ' / ' + tw.cw + ' px' : 'keine Tabelle') + ')') }
-    if (SHOTS && !dark && [1920, 1180, 390].includes(w)) { await ev(t => { const e = document.querySelector('#t-' + t + ' .fldet .card') || document.querySelector('#t-' + t + ' .flmap'); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 70) }, t); await wait(300); await p.screenshot({ path: '/tmp/ueberlauf-' + t + '-' + w + '.png' }); await ev(() => window.scrollTo(0, 0)) }
-    await step(t, 6); await wait(1200);
+    await schemes(async dark => { const sc = SC(dark);
+      report(await scan(), t + ' · Schritt 6 Trajektorie · ' + sc);
+      /* Ergebnis-Tabelle (Spalten nach Inhalt, Wunsch David 15.12.2026, 14:52): ab 1180 px ohne waagrechten Scrollbedarf in ihrer Spalte */
+      if (w >= 1180 && t !== 'region') { const tw = await ev(t => { const x = document.querySelector('#t-' + t + ' .fl-list .top10c .tw'); return x ? { sw: x.scrollWidth, cw: x.clientWidth, tw: x.querySelector('table').getBoundingClientRect().width } : null }, t);
+        ok(tw && tw.sw <= tw.cw + 2, t + ' · Ergebnis-Tabelle · ' + sc + ': ohne waagrechtes Scrollen (' + (tw ? tw.sw + ' / ' + tw.cw + ' px' : 'keine Tabelle') + ')') }
+      if (SHOTS && !dark && [1920, 1180, 390].includes(w)) { await ev(t => { const e = document.querySelector('#t-' + t + ' .fldet .card') || document.querySelector('#t-' + t + ' .flmap'); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 70) }, t); await wait(300); await p.screenshot({ path: '/tmp/ueberlauf-' + t + '-' + w + '.png' }); await ev(() => window.scrollTo(0, 0)) } });
+    await step(t, 6); await calm(600, 1200);
     const regs = await ev(() => [...document.querySelectorAll('#wx-reg [data-wxr]')].map(b => b.dataset.wxr));
-    for (const g of regs) { await ev(g => document.querySelector('#wx-reg [data-wxr="' + g + '"]').click(), g); await wait(700);
+    for (const g of regs) { await ev(g => document.querySelector('#wx-reg [data-wxr="' + g + '"]').click(), g); await calm(350, 700);
       if (g === 'hoehe') { await ev(() => { const d = [...document.querySelectorAll('#t-wetter details.lydet')].find(x => x.getClientRects().length); if (d && !d.open) d.querySelector('summary').click() }); await wait(1200) }
-      report(await scan(), t + ' · Wetter/' + g + ' · ' + sc);
-      if (g === 'hoehe') { const h = await ev(HW);
-        if (!h) ok(false, t + ' · Höhenwind · ' + sc + ': keine Schichten-Ansicht');
-        else if (h.nomap) ok(false, t + ' · Höhenwind · ' + sc + ': keine Karte neben den Schichten');
-        else if (w >= 1000) ok(Math.abs(h.dt) <= 10 && h.right && h.wide && h.tall, t + ' · Höhenwind · ' + sc + ': Schichten und Karte nebeneinander, gleich hoch (Versatz ' + h.dt + ' px, Karte ' + h.mw + ' von ' + h.cw + ' px, Höhe ' + h.mh + '/' + h.ph + ' px)');
-        else ok(h.below && h.ph420, t + ' · Höhenwind · ' + sc + ': Karte über den Schichten, Profil ' + h.ph + ' px hoch');
-        if (SHOTS && !dark && [1920, 390].includes(w)) { await ev(() => { const e = [...document.querySelectorAll('#t-wetter .lycard')].find(x => x.getClientRects().length); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 70) }); await wait(300); await p.screenshot({ path: '/tmp/ueberlauf-hoehenwind-' + t + '-' + w + '.png' }); await ev(() => window.scrollTo(0, 0)) } } }
-    await step(t, 7); await wait(1000); report(await scan(), t + ' · Schritt 8 Luftraum · ' + sc);
-    await step(t, 8); await wait(800); report(await scan(), t + ' · Schritt 9 Entscheidung · ' + sc);
+      await schemes(async dark => { const sc = SC(dark);
+        report(await scan(), t + ' · Wetter/' + g + ' · ' + sc);
+        if (g === 'hoehe') { const h = await ev(HW);
+          if (!h) ok(false, t + ' · Höhenwind · ' + sc + ': keine Schichten-Ansicht');
+          else if (h.nomap) ok(false, t + ' · Höhenwind · ' + sc + ': keine Karte neben den Schichten');
+          else if (w >= 1000) ok(Math.abs(h.dt) <= 10 && h.right && h.wide && h.tall, t + ' · Höhenwind · ' + sc + ': Schichten und Karte nebeneinander, gleich hoch (Versatz ' + h.dt + ' px, Karte ' + h.mw + ' von ' + h.cw + ' px, Höhe ' + h.mh + '/' + h.ph + ' px)');
+          else ok(h.below && h.ph420, t + ' · Höhenwind · ' + sc + ': Karte über den Schichten, Profil ' + h.ph + ' px hoch');
+          if (SHOTS && !dark && [1920, 390].includes(w)) { await ev(() => { const e = [...document.querySelectorAll('#t-wetter .lycard')].find(x => x.getClientRects().length); if (e) window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 70) }); await wait(300); await p.screenshot({ path: '/tmp/ueberlauf-hoehenwind-' + t + '-' + w + '.png' }); await ev(() => window.scrollTo(0, 0)) } } }) }
+    await step(t, 7); await calm(500, 1000); await schemes(async dark => report(await scan(), t + ' · Schritt 8 Luftraum · ' + SC(dark)));
+    await step(t, 8); await calm(400, 800); await schemes(async dark => report(await scan(), t + ' · Schritt 9 Entscheidung · ' + SC(dark)));
   } }
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();
