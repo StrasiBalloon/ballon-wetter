@@ -101,14 +101,20 @@ function airHtml(t){const a=airOf(t),r=a.r,cov=r&&r._airCov||{},isGas=t==='gas';
 /* Schritt 9: Entscheidung */
 const decKey=t=>t+'|'+((FL[t].info&&FL[t].info.key)||'');
 function decOf(t){const S=BW().SET||{},d=S.flDec;return d&&d.k===decKey(t)?d.v:null}
-function decSet(t,v){const S=BW().SET;if(!S)return;S.flDec=v?{k:decKey(t),v,at:Date.now()}:null;if(!v)delete S.flDec;try{BW().saveSet()}catch(e){}}
+/* Go gegen die Systemempfehlung (Auftrag David 16.12.2026): Warnung mit den Gründen – rot bei No-Go, leichter bei «mit Vorbehalt». Nicht blockierend;
+   sie wird mit der Entscheidung abgelegt (SET.flDec.warn) und beim Beobachten mitgespeichert (fahrten.js). */
+function decWarn(t){const f=FL[t],i=f&&f.info;if(!i)return null;const tr={lv:i.lv||0,why:recWhy(t)},wx=wxOf(t),a=airOf(t),sys=Math.max(tr.lv||0,wx.lv||0,a.lv||0);if(!sys)return null;
+  const why=[['Trajektorie',tr],['Wetter',wx],['Luftraum',a]].filter(x=>(x[1].lv||0)>=sys&&x[1].why).map(x=>x[0]+': '+String(x[1].why).slice(0,160));return{lv:sys,why}}
+function decWarnHtml(w){if(!w)return'';return'<div class="box l'+w.lv+' fldecw" role="alert"><b>'+(w.lv===2?'⚠ Go gegen die Systemempfehlung «No-Go»':'Go trotz Vorbehalt der Systemempfehlung')+'</b>'+
+  (w.why.length?'<ul>'+w.why.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'<div class="note">'+(w.lv===2?'Bitte die Gründe nochmals prüfen. ':'')+'Die Entscheidung liegt beim verantwortlichen Piloten; die Warnung wird beim Beobachten mit der Fahrt gespeichert.</div></div>'}
+function decSet(t,v){const S=BW().SET;if(!S)return;S.flDec=v?{k:decKey(t),v,at:Date.now(),warn:v==='go'?decWarn(t):null}:null;if(!v)delete S.flDec;try{BW().saveSet()}catch(e){}}
 function decHtml(t){const f=FL[t],i=f.info;if(!i)return'<div class="card"><div class="note">Erst eine Fahrt wählen (Schritt Trajektorie).</div></div>';
   const tr={lv:i.lv,why:recWhy(t)},wx=wxOf(t),a=airOf(t),sys=Math.max(tr.lv||0,wx.lv||0,a.lv||0),d=decOf(t);
   const row=(n,k,x)=>'<tr><td>'+lampH(x.lv)+'</td><td><button type="button" class="linkb" data-fl9="'+k+'">'+n+'</button></td><td>'+esc(x.why||'–')+'</td><td>'+(f.v[k]?'angesehen':'<b>nicht angesehen</b>')+'</td></tr>';
   let h='<div class="card fldec"><div class="hero l'+sys+'"><div class="big">'+lampH(sys)+' Systemempfehlung: <b>'+esc(DECT[sys])+'</b></div><div class="note">'+esc(i.label||'')+'</div></div>'+
     '<div class="tw"><table class="fldect"><tr><th></th><th>Teil</th><th>wichtigster Grund</th><th>angesehen</th></tr>'+row('Trajektorie',5,tr)+row('Wetter',6,Object.assign({},wx,{why:(wx.why||'–')+chkTxt(t)}))+row('Luftraum',7,a)+'</table></div>'+
     '<p class="fldecq">Die Entscheidung liegt beim verantwortlichen Piloten.</p><div class="row fldecb"><button type="button" class="flgo'+(d==='go'?' on':'')+'" data-fldec="go" aria-pressed="'+(d==='go')+'">Go</button><button type="button" class="flnogo'+(d==='nogo'?' on':'')+'" data-fldec="nogo" aria-pressed="'+(d==='nogo')+'">No-Go</button></div>';
-  if(d==='go'){const s=sec(t),B0=s?[...s.querySelectorAll((CFG[t].sel||'#r-foot')+' button')].filter(b=>/Teilen|PDF|GPX|Crew|anpassen|beobachten/i.test(b.textContent)&&!b.disabled).sort((x,y)=>(y.hasAttribute('data-tripsave')?1:0)-(x.hasAttribute('data-tripsave')?1:0)):[];
+  if(d==='go'){h+=decWarnHtml(decWarn(t));const s=sec(t),B0=s?[...s.querySelectorAll((CFG[t].sel||'#r-foot')+' button')].filter(b=>/Teilen|PDF|GPX|Crew|anpassen|beobachten/i.test(b.textContent)&&!b.disabled).sort((x,y)=>(y.hasAttribute('data-tripsave')?1:0)-(x.hasAttribute('data-tripsave')?1:0)):[];
     h+='<div class="row fldeca">'+B0.map((b,k)=>'<button type="button" data-flpx="'+k+'"'+(b.hasAttribute('data-tripsave')?' class="pri"':'')+'>'+esc(b.textContent.trim())+'</button>').join('')+'<span class="note fldecmsg" role="status"></span>'+(t!=='region'?'<button type="button" data-fledit="1">Fahrt anpassen</button>':'')+(B0.length?'':'<span class="note">Teilen, Briefing/PDF, GPX und «Link für die Crew» stehen bei der gewählten Fahrt (Schritt Trajektorie). Das Cockpit startest du am Fahrtag in «Meine Fahrten».</span>')+'</div>';FL[t].px=B0}
   else if(d==='nogo')h+='<div class="row fldeca"><button type="button" class="pri" data-flother="1">Andere Fahrt wählen</button></div>';
   return h+'</div>'}
@@ -305,5 +311,5 @@ function startArt(){if(!START)return;const f=FL.region;if(f.user)return;f.stage=
   const cur=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);if(!cur||cur.id!=='t-region')showTab('region');apply('region')}
 setTimeout(()=>{try{startArt()}catch(e){}},0);
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('load',()=>setTimeout(()=>{try{startArt()}catch(e){}},30),{once:true});
-window.BWFL={resume,lastOf,start:()=>START,sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,cpop,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR,chk:chkInfo};
+window.BWFL={decWarn,decWarnHtml,resume,lastOf,start:()=>START,sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,cpop,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR,chk:chkInfo};
 })();

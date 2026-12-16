@@ -14,9 +14,10 @@ async function save(sel){const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.t
   try{if(!me())return say('Bitte zuerst anmelden.');const kind=SELK[sel]||'';let r=kind?pick(kind):null;if(kind==='region'&&r&&!r.ok)return say('Nicht beobachtbar: '+(r.why||'keine Standardfahrt'));if(!r||!r.ok||!r.path||!r.site)return say('Keine Fahrt gewählt.');
     const d=kind==='region'?{}:window.BWF.DETget(sel)||{},adj=/\|ed\d/.test(d.key||'')&&d.path&&d.path.length>3&&d.site?d:null;/* angepasste Fahrt (Vertikalprofil, «Übernehmen») wird statt der berechneten gespeichert */
     r=adj?Object.assign({},r,adj):r;
-    const S=W.SET,e=r.path[r.path.length-1],set={};SKEYS.forEach(k=>{if((k==='far'&&kind!=='weit')||(k==='eco'&&kind!=='eco')||(k==='gas'&&kind!=='gas'))return;set[k]=S[k]||null});if(kind==='region')set.reg={win:r.o.win,dur:r.o.dur,model:r.o.model};
+    const S=W.SET,e=r.path[r.path.length-1],set={};SKEYS.forEach(k=>{if((k==='far'&&kind!=='weit')||(k==='eco'&&kind!=='eco')||(k==='gas'&&kind!=='gas'))return;set[k]=S[k]||null});if(kind==='region'){set.reg={win:r.o.win,dur:r.o.dur,model:r.o.model};/* Bergstartplatz: Sektor und Gelände mitspeichern, damit die Überwachung die Ampel wie die App bewertet */const SS=((W.ST&&W.ST.surf)||[]).find(x=>x&&x.id===r.site.id);if(SS&&SS.mtn&&SS.mtn.sec){set.reg.mtn={sec:SS.mtn.sec.slice(0,2),ok:String(SS.mtn.ok||'').slice(0,120),risk:String(SS.mtn.risk||'').slice(0,160)};if(Array.isArray(SS.hz))set.reg.hz=SS.hz.map(r0=>r0.map(v=>Math.round(+v||0)))}}
     const trip={kind,title:(adj&&adj.title)||(kind==='alpen'&&d.title)||(kind==='region'&&r.title)||(KIND[kind]+' ab '+r.site.n),t0:r.t0,t1:(r.end&&r.end.t)||(r.land&&r.land.t)||e.t,site:{id:r.site.id,n:r.site.n,lat:r.site.lat,lon:r.site.lon,elev0:r.site.elev0,g:r.site.g},
       set:JSON.parse(JSON.stringify(set)),sum:sumOf(r),path:window.BWP.enc(r)};
+    {const D=S.flDec;if(D&&D.v==='go'&&D.warn&&D.at&&Date.now()-D.at<36e5*12)trip.dec={v:'go',lv:D.warn.lv,why:(D.warn.why||[]).slice(0,4),at:D.at}}/* Go gegen die Systemempfehlung mitspeichern */
     say('Speichere …');const j=await post('/api/trips',{action:'save',watch:true,trip});
     if(!j.ok)return say(j.reason||'Speichern nicht möglich');
     try{window.BWMF&&window.BWMF.mbSnap&&window.BWMF.mbSnap(j.id,trip)}catch(_){}/* meteoblue-Momentaufnahme (wxsnap.js), nur mit geladenen mbRows */

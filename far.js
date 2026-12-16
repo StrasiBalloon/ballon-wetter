@@ -346,8 +346,14 @@ function judgeGas(r,S){
 }
 
 /* ---------- Darstellung ---------- */
-const placeTxt=(lat,lon)=>{let b=null,bd=1e9;for(const l of MD.labels||[]){if(l.k!=='pl'||l.r>1)continue;const d=B.dist(lat,lon,l.lat,l.lon);if(d<bd){bd=d;b=l}}return b&&bd<40?(bd<3?'bei '+b.t:Math.round(bd)+' km '+B.rose(B.bearing(b.lat,b.lon,lat,lon))+' von '+b.t):lat.toFixed(2)+'°N '+lon.toFixed(2)+'°E'};
-window.BWF.placeTxt=placeTxt;
+/* Landegebiet als Ort (Rangliste, Fahrtdetail): nicht das nächste Dorf, sondern ein bekannter Ort in der Nähe (Auftrag David 16.12.2026, «11 km N von Plauen» statt «… von Auerbach»).
+   Kriterium: Entfernung × Grössenfaktor, der kleinste Wert gewinnt. Grösse aus den Kartendaten ohne Zusatzabruf: «need» (Zoomstufe, ab der die Karte den Ort zeigt –
+   je kleiner, desto bedeutender: GeoNames/Natural Earth nach Einwohnern) bzw. Rang r (0 Grossstadt … 3 Dorf). Faktoren 0.3 / 0.5 / 0.8 / 1.0: ein Ort eine Klasse grösser
+   darf also etwa 1,6- bis 2-mal so weit weg sein wie das Dorf. Nur Orte bis 50 km; «bei <Ort>» unter 3 km. */
+const placeW=l=>l.need!=null?(l.need<=60?0.3:l.need<=150?0.5:l.need<=300?0.8:1):([0.3,0.5,0.8,1][l.r]||1);
+function placeOf(labels,lat,lon){let b=null,bs=1e9,bd=0;for(const l of labels||[]){if(l.k!=='pl')continue;const d=B.dist(lat,lon,l.lat,l.lon);if(d>50)continue;const sc=Math.max(d,0.5)*placeW(l);if(sc<bs){bs=sc;b=l;bd=d}}return b?{l:b,d:bd}:null}
+const placeTxt=(lat,lon)=>{const p=placeOf(MD.labels,lat,lon);return p?(p.d<3?'bei '+p.l.t:Math.round(p.d)+' km '+B.rose(B.bearing(p.l.lat,p.l.lon,lat,lon))+' von '+p.l.t):lat.toFixed(2)+'°N '+lon.toFixed(2)+'°E'};
+window.BWF.placeTxt=placeTxt;window.BWF.placeOf=placeOf;
 const dayKey=t=>B.zfmtC(t,{year:'numeric',month:'2-digit',day:'2-digit'});
 /* ---------- Top 10: einheitliche Ergebnisliste in allen Reitern ---------- */
 /* «Aufwind»: Weitfahrt ohne Gebirgsquerungs-Assistenz – führt die Linie durchs Hochgebirge (farcore hiMtn, mind. zwei Punkte in Folge),

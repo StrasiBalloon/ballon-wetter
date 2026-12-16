@@ -163,6 +163,8 @@ function initSites(me){let fl=false;if(SET.fleetTpl==null){const pre0=window.__b
   if(Array.isArray(SET.sites)){SET.sites.forEach(s=>{const o=s&&OLD[s.id],n=s&&T[s.id];if(o&&n&&eq(s.lat,o[0])&&eq(s.lon,o[1])){s.lat=n.lat;s.lon=n.lon;if(s.id==='thun'&&s.n==='Thun')s.n=n.n;if('elev' in s)s.elev=null;ch=true}});
     if(SET.fleetTpl==='blaser'&&!SET.sitesV15)['zollbrueck','raebloch'].forEach(id=>{const n=T[id];if(n&&!SET.sites.some(s=>s&&s.id===id)){SET.sites.push({id:n.id,n:n.n,lat:n.lat,lon:n.lon,elev:null,berg:n.g==='Berg',grp:n.g==='Berg'?'Berge / Voralpen':'Tal (Vorlage Blaser Ballooning Team)',tpl:'blaser'});ch=true}});
     if(!SET.sitesV15){SET.sitesV15=1;ch=true}}
+  /* Schangnau = Räbloch (16.12.2026): unveränderten Vorlage-Eintrag entfernen, Verweise umbiegen (sites-tpl.js migRaebloch) */
+  if(window.migRaebloch&&window.migRaebloch(SET))ch=true;
   if(ch)try{saveSet()}catch(e){}})();
 initSites(null);
 /* sobald das Konto bekannt ist: neues Gerät → Vorlage (Team/Admin) oder leer; danach Region neu */
@@ -766,14 +768,15 @@ function renderStations(){
 ST.strasi={};
 function applyStrasi(){
   if(!ST.surf)return;
-  ST.surf=ST.surf.map(s=>{const raw=s._raw||s,X=ST.strasi[raw.id];
+  ST.surf=ST.surf.map(strasiOne)}
+/* Strasi-Bodenkorrektur eines Startplatzes (Messstationen + Ensemble), nur wenn sie für genau diesen Platz geladen ist */
+function strasiOne(s){{const raw=s._raw||s,X=ST.strasi[raw.id];
     if(!X||X.err||!X.fc||SET.useStrasi===false||X.key!==raw.id+raw.lat+raw.lon)return raw;
     const h=Object.assign({},raw.h),ix=new Map(X.fc.t.map((t,i)=>[t,i]));
     for(const k of['wind_speed_10m','wind_gusts_10m','wind_direction_10m','temperature_2m','dew_point_2m'])h[k]=raw.h[k].slice();
     raw.t.forEach((t,i)=>{const j=ix.get(t);if(j==null||X.fc.w[j]==null)return;h.wind_speed_10m[i]=X.fc.w[j];if(X.fc.g[j]!=null)h.wind_gusts_10m[i]=X.fc.g[j];if(X.fc.d[j]!=null)h.wind_direction_10m[i]=X.fc.d[j];if(X.fc.T[j]!=null)h.temperature_2m[i]=X.fc.T[j];if(X.fc.Td[j]!=null)h.dew_point_2m[i]=X.fc.Td[j]});
     if(X.ens)raw.t.forEach((t,i)=>{const e=X.ens.byT.get(t);if(e){if(e.g75!=null&&e.g75>h.wind_gusts_10m[i])h.wind_gusts_10m[i]=e.g75;if(e.w75!=null&&e.w75>h.wind_speed_10m[i])h.wind_speed_10m[i]=e.w75}});
-    return Object.assign({},raw,{h,_raw:raw,strasi:true,ens:X.ens})});
-}
+    return Object.assign({},raw,{h,_raw:raw,strasi:true,ens:X.ens})}}
 /* Training an den Messstationen um einen Ort (Region und Startorte der Fahrten): liefert Modelle mit Gewicht (share) und Bodenkorrektur (corr) */
 async function strasiFit(S0,elev,say){const SM=window.Strasi;say=say||(()=>{});
     if(!ST.stn)await loadStations(true);if(!ST.stn)throw{message:'Messstationen gerade nicht abrufbar'};
@@ -1280,12 +1283,18 @@ function regSum(S,fd,o){const th=SET.th,dur=+o.dur||90;let e=null;
 const winTitle=(S,t0,w)=>'Standardfahrt ab '+String(S.n).split(' (')[0]+', '+String(fDay(t0)).replace(/^([^\d\s,.]+)\.?,?\s*/,'$1. ')+' '+(w==='am'?'Morgen':'Abend');
 function regionNow(){const c=trajCtx();if(!c||!c.ev)return null;const am=c.avail.filter(m=>m.id!=='strasi'),pm=am.find(m=>m.id===Q.model)||am[0];
   const o={t0:c.t0,win:Q.win,dur:Q.dur,model:pm?pm.id:null,std:Object.assign({},SET.std)},r=regSum(c.S,c.fd,o);r.o=o;r.title=winTitle(c.S,c.t0,Q.win);return r}
+/* Standardfahrt im gespeicherten Fenster neu rechnen (Meine Fahrten, Überwachung tools/watch.js). Bergstartplatz: Sektor und Gelände wie in der App –
+   gespeichert beim Beobachten (o.mtn, o.hz), sonst die aktuelle Einstellung (mtnCfg). Strasi-Bodenkorrektur nur, wenn sie für diesen Platz geladen ist (in der App; headless nicht). */
+/* Bergstartplatz der Standardfahrt: gespeicherter Sektor (o.mtn) vor der aktuellen Einstellung, gespeichertes Gelände (o.hz) vor dem eingebauten/geladenen */
+function regMtn(S,o){if(S.g!=='Berg')return S;const m=o&&o.mtn&&o.mtn.sec?Object.assign({},mtnCfg(S.id)||{},o.mtn):mtnCfg(S.id);if(m){S.mtn=m;const hz=o&&Array.isArray(o.hz)&&o.hz.length?o.hz:m.hz||ST.hz[S.id+S.lat+S.lon];if(hz)S.hz=hz}return S}
 async function regionTrip(o){const s=Object.assign({},o.site),P=B.parseOM(await om(B.urlSurface([s])))[0];if(!P)throw{message:'Bodenwetter nicht geladen'};
-  const S=Object.assign(P,s,{elev:P.elev!=null?P.elev:(s.elev0||500)}),g=groupOf(S);
+  let S=Object.assign(P,s,{elev:P.elev!=null?P.elev:(s.elev0||500)});const g=groupOf(S);
+  regMtn(S,o);
+  if(ST.strasi&&ST.strasi[S.id])S=strasiOne(S);
   for(let i=0;i<240&&ST.fields[g.id]&&ST.fields[g.id].busy;i++)await new Promise(r=>setTimeout(r,500));
   if(ST.fields[g.id]&&!Object.keys(ST.fields[g.id].m||{}).some(k=>ST.fields[g.id].m[k]&&!ST.fields[g.id].m[k].err&&B.fieldCovers(ST.fields[g.id].m[k],o.t0,o.t0+(+o.dur||90)*60000)))delete ST.fields[g.id];
   await loadFields(g);return regSum(S,ST.fields[g.id],o)}
-window.BW={loadStations,whyW,regionRide,regionAir,regionNow,regionTrip,regSum,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={regMtn,loadStations,whyW,regionRide,regionAir,regionNow,regionTrip,regSum,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});

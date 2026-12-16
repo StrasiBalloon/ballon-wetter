@@ -24,12 +24,16 @@ async function list(env, email) {
   do { const l = await DB(env).list({ prefix: 'trip:' + email + ':', cursor: cur }); for (const k of l.keys) { const t = await DB(env).get(k.name, { type: 'json' }); if (t) out.push(t) } cur = l.list_complete ? null : l.cursor } while (cur);
   return out.sort((a, b) => b.t0 - a.t0);
 }
+/* Schangnau = Räbloch (David 16.12.2026): beobachtete Fahrten mit dem alten Startplatz auf Räbloch umbiegen (beim Lesen, einmal gespeichert) */
+export const RAEB = { id: 'raebloch', n: 'Räbloch', lat: 46.82093, lon: 7.84607 };
+export function siteFix(t) { if (!t || !t.site || t.site.id !== 'schangnau') return false; Object.assign(t.site, RAEB, { g: t.site.g || 'Berg' }); if (/Schangnau/.test(t.title || '')) t.title = t.title.replace(/Schangnau/g, 'Räbloch'); return true }
 const num = (v, a, b) => { v = +v; return isFinite(v) && v >= a && v <= b ? v : null };
 export async function onRequestGet({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
   const tq = new URL(request.url).searchParams.get('trk'); if (tq) { const id = String(tq).replace(/[^a-f0-9]/g, ''); return J({ trk: id ? await DB(env).get(tkey(s.email, id)) : null }, 200, { 'cache-control': 'private, no-store' }) }
   const plan = planOf(env, s.u, s.email);
-  return J({ trips: (await list(env, s.email)).map(t => tabOk(plan, t.kind) ? t : Object.assign(t, { locked: true })), mail: !!(env.RESEND_KEY && env.MAIL_FROM) });
+  const L = await list(env, s.email); for (const t of L) if (siteFix(t)) await put(env, t);
+  return J({ trips: L.map(t => tabOk(plan, t.kind) ? t : Object.assign(t, { locked: true })), mail: !!(env.RESEND_KEY && env.MAIL_FROM) });
 }
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
@@ -42,12 +46,14 @@ export async function onRequestPost({ request, env }) {
     if (!KINDS.includes(x.kind) || t0 == null || t1 == null || la == null || lo == null || !x.sum || typeof x.set !== 'object') return J({ error: true, reason: 'Fahrt unvollständig' }, 400);
     const t = { id: rnd(8), email: s.email, kind: x.kind, title: String(x.title || 'Fahrt').slice(0, 140), created: Date.now(), t0, t1, site: Object.assign({ id: String(site.id || '').slice(0, 40), n: String(site.n || '').slice(0, 80), lat: la, lon: lo, elev0: num(site.elev0, -100, 5000) || 500 }, /^(Tal|Berg|Eig|Fav)$/.test(String(site.g || '')) ? { g: site.g } : {}),
       set: x.set, sum: x.sum, path: String(x.path || '').slice(0, 20000), watch: b.watch !== false, arch: false, hist: [], runs: 0 };
+    /* Go gegen die Systemempfehlung (Schritt Entscheidung): Stufe und Gründe, gekürzt */
+    { const d = x.dec; if (d && d.v === 'go' && (d.lv === 1 || d.lv === 2)) t.dec = { v: 'go', lv: d.lv, why: (Array.isArray(d.why) ? d.why : []).slice(0, 4).map(w => String(w).slice(0, 200)), at: num(d.at, Date.now() - 7 * 864e5, Date.now() + 60000) || Date.now() } }
     t.vers = [{ at: t.created, sum: t.sum, path: t.path.slice(0, 8000), by: 'save' }];
     if (JSON.stringify(t).length > 60000) return J({ error: true, reason: 'Fahrt zu gross zum Speichern' }, 413);
     const all = await list(env, s.email);
     if (all.filter(q => !q.arch && !q.flown).length >= MAXA) return J({ error: true, reason: 'Höchstens ' + MAXA + ' laufende Fahrten – bitte zuerst eine löschen oder archivieren' }, 409);
     const dup = all.find(q => !q.arch && q.kind === t.kind && q.site.id === t.site.id && Math.abs(q.t0 - t.t0) < 60000);
-    if (dup) { dup.watch = t.watch; dup.sum = t.sum; dup.set = t.set; dup.path = t.path; dup.title = t.title; dup.t1 = t.t1; await put(env, dup); return J({ ok: true, id: dup.id, updated: true }) }
+    if (dup) { dup.watch = t.watch; dup.sum = t.sum; dup.set = t.set; dup.path = t.path; dup.title = t.title; dup.t1 = t.t1; dup.dec = t.dec || null; await put(env, dup); return J({ ok: true, id: dup.id, updated: true }) }
     await put(env, t); await logEv(env, s.email, 'Fahrt beobachten', t.title); return J({ ok: true, id: t.id });
   }
   const id = String(b.id || '').replace(/[^a-f0-9]/g, ''), t = id ? await DB(env).get(key(s.email, id), { type: 'json' }) : null;

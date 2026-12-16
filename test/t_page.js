@@ -194,9 +194,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    await W2.loadRegion();await new Promise(r=>setTimeout(r,300));const st=document.querySelector('#stat').textContent;
    ok(globalThis.parN>0&&!!W2.ST.fcEmpty&&!/Fehler/.test(st),'Firecrawl leer → Parallel Search übernimmt ('+globalThis.parN+' Abrufe) · '+st.slice(0,80));globalThis.fcEmptySim=false}
 
-  {/* Bergstartplatz Schangnau: Fahrtrichtung, Gelände, Sektor-Einstellung */const W2=globalThis.BW;W2.Q.site='schangnau';W2.ST.open.th=true;W2.renderRegion();
-   const S=W2.S1('schangnau'),hh=document.querySelector('#r-head').innerHTML,rr=document.querySelector('#r-rest').innerHTML;
-   ok(S&&S.hz&&S.mtn&&/Fahrt nach/.test(hh)&&/Gefahrenrichtungen/.test(hh)&&/data-mtn="schangnau\|0"/.test(W2.thBox())&&!/data-th=/.test(rr)&&/class="sitec[^"]*"(?:(?!<\/button>)[\s\S])*Berg(?:(?!<\/button>)[\s\S])*Fahrt nach/.test(hh),'Schangnau: Fahrtrichtung (auch in der Startplatz-Kachel «Berg»), Gefahrenrichtungen, Sektor-Einstellung in den Einstellungen, keine Grenzwerte in der Region');
+  {/* Bergstartplatz Räbloch (früher Schangnau): Fahrtrichtung, Gelände, Sektor-Einstellung */const W2=globalThis.BW;W2.Q.site='raebloch';W2.ST.open.th=true;W2.renderRegion();
+   const S=W2.S1('raebloch'),hh=document.querySelector('#r-head').innerHTML,rr=document.querySelector('#r-rest').innerHTML;
+   ok(S&&S.hz&&S.mtn&&/Fahrt nach/.test(hh)&&/Gefahrenrichtungen/.test(hh)&&/data-mtn="raebloch\|0"/.test(W2.thBox())&&!/data-th=/.test(rr)&&/class="sitec[^"]*"(?:(?!<\/button>)[\s\S])*Berg(?:(?!<\/button>)[\s\S])*Fahrt nach/.test(hh),'Schangnau: Fahrtrichtung (auch in der Startplatz-Kachel «Berg»), Gefahrenrichtungen, Sektor-Einstellung in den Einstellungen, keine Grenzwerte in der Region');
    W2.Q.site='hasle';W2.renderRegion()}
 
   {/* Parallel überlastet -> automatisch Firecrawl */const W2=globalThis.BW;W2.SET.src='parallel';globalThis.parBusySim=true;W2.ST.parBusy=null;W2.ST.fcEmpty=null;W2.ST.fcGone=null;W2.mem.clear();W2.LS.keys('bw2c|').forEach(k=>W2.LS.del(k));W2.ST.surf=null;W2.ST.prof={};W2.ST.fields={};const c0=calls.length;
