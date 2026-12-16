@@ -9,6 +9,14 @@
 const { make } = require('./kv.js'), { boot } = require('./headless.js'), { regionCells, resCells } = require('./widgetcalc.js');
 const DAY = 864e5, clone = o => JSON.parse(JSON.stringify(o == null ? {} : o));
 const KINDS = ['region', 'alpen', 'weit', 'eco', 'gas'];
+/* DIAGNOSE (vorübergehend): Fehler ohne Nutzerdaten – Klasse, Wörter nur, wenn sie im App-Code vorkommen (ohne Startplatz-Vorlagen), Ziffern weg, Stack nur Datei:Zeile */
+const fs = require('fs'), path = require('path'), ROOT = path.join(__dirname, '..');
+const DICT = new Set(); for (const f of fs.readdirSync(ROOT)) if (/\.js$/.test(f) && !/tpl|gelaende|luftraum|gebirge/.test(f)) for (const w of fs.readFileSync(path.join(ROOT, f), 'utf8').match(/[A-Za-zÄÖÜäöüß]{2,}/g) || []) DICT.add(w);
+const STRIP = new Set(); for (const f of fs.readdirSync(ROOT)) if (/tpl/.test(f)) for (const w of fs.readFileSync(path.join(ROOT, f), 'utf8').match(/[A-Za-zÄÖÜäöüß]{2,}/g) || []) STRIP.add(w);
+const safeMsg = m => String(m || '').replace(/[\w.+-]+@[\w.-]+/g, '…').replace(/\d+/g, '#').replace(/[A-Za-zÄÖÜäöüß]+/g, w => DICT.has(w) && !STRIP.has(w) ? w : '…').slice(0, 160);
+const safeStack = e => String(e && e.stack || '').split('\n').slice(1).map(l => (/([\w-]+\.(?:js|mjs)):(\d+)/.exec(l) || [])).filter(m => m[1]).slice(0, 5).map(m => m[1] + ':' + m[2]).join(' < ');
+const errOf = e => (e && e.constructor && e.constructor.name || typeof e) + (e && e.code ? '/' + String(e.code).replace(/[^\w]/g, '') : '') + ': ' + safeMsg(e && e.message || e) + ' @ ' + safeStack(e);
+const ndCount = list => { const m = {}; for (const x of list) for (const f of x || []) m[f] = (m[f] || 0) + 1; return Object.entries(m).map(([k, v]) => k.replace(/[^\w]/g, '') + ' ' + v).join(', ') };
 (async () => {
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – übersprungen.'); return }
   const { tabOk, GRACE_DAYS } = await import('../lib/plans.js'), now = Date.now();
@@ -28,22 +36,28 @@ const KINDS = ['region', 'alpen', 'weit', 'eco', 'gas'];
     for (const k of Object.keys(W.SET)) if (!(k in OBJ)) delete W.SET[k]; Object.assign(W.SET, clone(BASE), clone(Object.fromEntries(Object.entries(us).filter(([k]) => !(k in OBJ)))));
     W.SET.th = Object.assign({}, B.TH0, us.th || BASE.th || {});
     const setObj = (k, extra) => { const o = OBJ[k]; for (const x of Object.keys(o)) delete o[x]; Object.assign(o, clone(DEF[k]), clone(us[k]), extra) };
+    console.log('  Konto: u ' + !!u + ', pref ' + !!P + ', set-Felder ' + Object.keys(us).length + ', sites ' + (Array.isArray(us.sites) ? us.sites.length : '–') + ', th ' + (us.th ? Object.keys(us.th).length : '–') + ', Tage ' + N);
     const out = { at: Date.now(), kinds: {} }, span = { when: 'days', days: N, daysN: N, dayOff: 0, tStart: '' };
     for (const k of kinds) {
       const at = Date.now();
       if (!tabOk(plan, k)) { out.kinds[k] = { at, cells: [], err: 'nicht im Paket' }; continue }
       try {
         let cells;
-        if (k === 'region') { W.ST.surf = null; await W.loadSurface(); cells = regionCells(B, W.ST.surf || [], W.SET.th, N); out.kinds[k] = { at, cells, note: 'ohne Strasi-Bodenkorrektur' }; continue }
+        if (k === 'region') { W.ST.surf = null; await W.loadSurface(); cells = regionCells(B, W.ST.surf || [], W.SET.th, N); out.kinds[k] = { at, cells, note: 'ohne Strasi-Bodenkorrektur' };
+          { const sf = W.ST.surf || [], rs = require('./widgetcalc.js').regSites(sf), nds = []; let nw = 0; for (const S of rs) for (let d = 0; d < ((S.daily && S.daily.time) || []).length; d++) for (const w of ['am', 'pm']) { const e = B.evalWin(S, d, w, W.SET.th); if (e && !e.past) { nw++; if (e.nd && e.nd.length) nds.push(e.nd) } }
+            console.log('  region: Startplätze ' + sf.length + ', davon gewählt ' + rs.length + ', Gruppen ' + [...new Set(sf.map(x => x.g))].map(g => String(g).replace(/[^\w]/g, '').slice(0, 4)).join('/') + ', Tage ' + ((rs[0] && rs[0].daily && rs[0].daily.time) || []).length + ', Fenster ' + nw + ', nd: ' + (ndCount(nds) || '–') + ', th ' + Object.keys(W.SET.th || {}).length + ' Felder') }
+          continue }
         if (k === 'alpen') { setObj('A', span); A.A.busy = false; await A.run(); if (A.A.err) throw new Error(A.A.err); cells = resCells(B, A.A.res, N) }
         else if (k === 'weit') { setObj('far', Object.assign({}, span, { mode: 'weit' })); const st = BWF.weitSt(); st.busy = false; await BWF.runWeit(); if (st.err) throw new Error(st.err); cells = resCells(B, st.res, N) }
         else if (k === 'eco') { setObj('eco', Object.assign({}, span, { mode: 'days' })); const st = BWE.ST; st.busy = false; await BWE.run(); if (st.err) throw new Error(st.err); cells = resCells(B, st.res, N) }
         else if (k === 'gas') { setObj('gas', span); const st = BWF.FG.gas; st.busy = false; await BWF.runGas(); if (st.err) throw new Error(st.err); cells = resCells(B, st.res, N) }
         out.kinds[k] = { at, cells };
-      } catch (e) { fail++; out.kinds[k] = { at, cells: [], err: 'Rechnung fehlgeschlagen: ' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 120) } }
+        { const R = k === 'alpen' ? A.A.res : k === 'weit' ? BWF.weitSt().res : k === 'eco' ? BWE.ST.res : BWF.FG.gas.res; const rr = R || [];
+          console.log('  ' + k + ': Ergebnisse ' + rr.length + ', ok ' + rr.filter(r => r && r.ok).length + ', nd: ' + (ndCount(rr.map(r => r && require('./watchsum.js').ndOf(r))) || '–')) }
+      } catch (e) { console.log('  ' + k + ': FEHLER ' + errOf(e)); fail++; out.kinds[k] = { at, cells: [], err: 'Rechnung fehlgeschlagen: ' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 120) } }
     }
     await kv.put('wgd:' + email, out, 3 * 86400);
-    console.log('Widget ' + n + ': ' + kinds.length + ' Art(en), ' + Object.values(out.kinds).reduce((a, x) => a + x.cells.length, 0) + ' Fenster' + Object.values(out.kinds).map(x => ' [' + ['g', 'y', 'r', 'n'].map(c => c + (x.cells || []).filter(z => z.c === c).length).join(' ') + (x.err ? ' Fehler' : '') + ']').join(''));
+    console.log('Widget ' + n + ': ' + kinds.length + ' Art(en), ' + Object.values(out.kinds).reduce((a, x) => a + x.cells.length, 0) + ' Fenster' + Object.entries(out.kinds).map(([kk, x]) => ' [' + kk + ' ' + ['g', 'y', 'r', 'n'].map(c => c + (x.cells || []).filter(z => z.c === c).length).join(' ') + (x.err ? ' Fehler' : '') + ']').join(''));
   }
   console.log('Fertig: ' + n + ' Widgets, ' + fail + ' Fehler, ' + H.calls.length + ' Wetterabrufe.');
   process.exit(0);
