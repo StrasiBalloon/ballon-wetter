@@ -10,6 +10,9 @@ const ground=(la,lo)=>{const e=B.elev(la,lo,false);return e==null||e<0?0:e};
 function nightF(la,lo,k){const t=T0+k*36e5;if(FAR.sunElev(la,lo,t)>0){let h=0;while(h<4&&FAR.sunElev(la,lo,t-h*36e5)>0)h++;return h>=2?0:1-h/2}
   let h=0;while(h<8&&FAR.sunElev(la,lo,t-h*36e5)<=0)h++;return Math.min(1,h/5)}
 const Tstd=(la,lo,z,k,o)=>{const g=ground(la,lo),a=z-g,n=nightF(la,lo,k);let T=10-0.6*(la-50)-6.5*z/1000;
+  /* nur Absinkinversion 2000–3000 m (netto rund +3 K), keine Bodeninversion. Eine dünne Inversion (z. B. 2600–3000 m) wäre zwischen 800 hPa (~1950 m)
+     und 700 hPa (~3000 m) nicht messbar – die Druckflächen liegen dort rund 1000 m auseinander */
+  if(o.fl100){if(z>2000)T+=9.5*Math.min(1,(z-2000)/1000);return T}
   if(!o.noSub&&z>1100)T+=(k<48?6:2)*Math.min(1,(z-1100)/400);
   if(o.lowInv)T+=a<100?4*a/100:4            /* nur flache Bodeninversion bis 100 m über Grund */
   else{if(a<350)T-=7*n*(1-a/350);if(a<1000&&n===0)T+=3*(1-a/1000)}return T};
@@ -101,4 +104,14 @@ ok(Math.abs(FAR.invBal(1100,1.8,10)-1100*1.8/283.15)<1e-9,'Durchsteige-Ballast M
  const LA2=[],LO2=[];for(let a=36;a<=46.01;a+=1.5)LA2.push(+a.toFixed(2));for(let b=-4;b<=12.01;b+=2)LO2.push(b);
  const FM=field({wind:()=>({sp:30,dir:340}),lats:LA2,lons:LO2}),rm=FAR.gasSim(FM,41.35,2.1,t0,Object.assign({},Gi,{maxH:9}),{K:40});
  ok(rm.ok&&big(rm.land.lat,rm.land.lon)&&rm.land.lat<40.1&&rm.land.lon>2.2,'Mallorca: Landung auf der Insel gültig ('+(rm.ok?rm.land.lat.toFixed(2)+'/'+rm.land.lon.toFixed(2)+', '+Math.round(rm.dist)+' km':rm.why)+')')}
+/* Absinkinversion um FL100 (Hinweis David 16.12.: Inversion teils in FL100): Oberkante erkannt, nachts mit Ziel Dauer gewählt, wenn sie sich lohnt */
+{const F6=field({fl100:1,wind:()=>({sp:12,dir:250})}),t=T0+22*36e5,v=FAR.invTopsF(F6,GL[0],GL[1],t,3048).find(x=>x.top>=2800);
+ ok(v&&v.top===3000&&v.dT>=2,'Absinkinversion um FL100 erkannt: '+(v?'Oberkante '+v.top+' m, +'+v.dT.toFixed(1)+' K':'nicht erkannt'));
+ const G6=Object.assign({},G0,{ballastKg:250,maxH:40}),r=FAR.gasSim(F6,GL[0],GL[1],T0+16*36e5,G6,{K:40,goal:'dur',startFt:Math.round(1500/FT)});
+ const night=r.ok?r.path.filter(p=>FAR.sunElev(p.lat,p.lon,p.t)<-6):[],top=night.filter(p=>p.alt>=2990);
+ const hold=z=>FAR.GAS_T.c0*500/FAR.stabBelow(F6,GL[0],GL[1],z,t);
+ console.log('     FL100: Halten '+hold(1500).toFixed(2)+' kg/h auf 1500 m, '+hold(3048).toFixed(2)+' kg/h auf der Oberkante; Dauer '+(r.ok?(r.dur/36e5).toFixed(1)+' h, Sand '+Math.round(r.ballastUsed)+' kg, Aufstiege '+JSON.stringify(r.invUp.map(u=>Math.round(u.z)+' m '+u.E.toFixed(1)+' kg → '+u.h.toFixed(1)+' h')):r.why));
+ /* Nacht 1 (Start 1500 m): 2286 m in der Inversion ist ebenso stabil und billiger zu erreichen; Nacht 2 (nach dem Tag auf Prallhöhe): oben auf der Oberkante */
+ const inL=night.filter(p=>p.alt>=2000);
+ ok(r.ok&&night.length&&inL.length>=night.length*0.9&&top.length>=8&&r.path.every(p=>p.alt<=3048+1e-6),'nachts mit Ziel Dauer in bzw. oben auf der Inversion um FL100 ('+inL.length/2+' von '+night.length/2+' Nachtstunden, davon '+top.length/2+' h auf der Oberkante), nie über maxFt')}
 console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests bestanden');process.exit(bad?1:0);

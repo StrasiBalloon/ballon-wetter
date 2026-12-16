@@ -181,8 +181,9 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
       const sh=n.sh+(sTarget(eA,cv)-n.sh)*fsh,night=eA<=0,dayN=eA>0&&sh>2,eve=eT>0&&eA<=0;
       let opts=[{z:n.z,tag:n.tag==='Prall'&&!dayN?'':n.tag}],inv=null;
       if(decide||eve){
+        /* Oberkanten bis zur höchsten zulässigen Höhe (maxFt, z. B. Absinkinversion um FL100); liegt die Oberkante knapp darunter, fährt der Ballon auf maxFt */
         inv=invTopsC(col,g0,zmax,P.invMinAGL,P.invMinDT).filter(v=>night?stabC(col,v.top+50)>=P.stabMin:v.dT>=(cv>=50?P.invMinDTCloud:P.invMinDT));
-        opts=opts.concat(levels.map(z=>({z,tag:''})),inv.map(v=>({z:v.top+50,tag:'Inv',v})));
+        opts=opts.concat(levels.map(z=>({z,tag:''})),inv.filter(v=>zmax-v.top>=20).map(v=>({z:Math.min(v.top+50,zmax),tag:'Inv',v})));
         /* Abendentscheid (Regel David): beim Übergang in die Nacht alle Höhen gleich hoch oder tiefer wählbar, Steigen nicht */
         if(eve){opts=opts.filter(o=>o.z<=n.z+10);opts.forEach(o=>o.eve=1)}}
       /* Regel David: am Tag mit Überhitzung steigt der Ballon ohne Sand auf Prallhöhe; tiefer nur mit Ventil – nicht zugelassen */
