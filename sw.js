@@ -15,7 +15,7 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.me
   /* Konto, Datenexport und Verwaltung nie im Gerätespeicher (geteiltes Gerät, S-13) */
   if(/^\/api\/(auth|admin)\//.test(u.pathname))return;
   /* Kartenschlüssel (MapTiler) nie im Gerätespeicher – nach dem Abmelden muss er weg sein */
-  if(u.pathname==='/api/maptiler')return;
+  if(u.pathname==='/api/maptiler'||u.pathname==='/api/webcams')return;/* Webcams: Bild-Adressen laufen nach 10 min ab – nie im Gerätespeicher */
   if(u.pathname.startsWith('/api/')){e.respondWith(fetch(new Request(e.request,{redirect:'manual'})).then(r=>{if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))return sw('login',401);if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r})
     .catch(()=>caches.match(e.request).then(r=>r?mark(r):sw('offline',503))));return}
   /* T-06: Dateien mit Inhaltskennung (?v=…, setzt tools/build.js) ändern sich nie – zuerst aus dem Speicher, ohne Nachfrage. Ältere Fassungen derselben

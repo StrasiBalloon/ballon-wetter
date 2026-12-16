@@ -39,6 +39,7 @@ function classify(url){
   else if(/openstreetmap\.org$/.test(h))k='Kartendetails OpenStreetMap';
   else if(FILES[file])k=FILES[file];
   else if(path==='/api/ping')k='Anmeldung';
+  else if(path==='/api/webcams')k='Webcams (Windy)';
   else if(path==='/api/frei')k='Freischaltungen';
   else if(path==='/api/use')return null;
   else if(path==='/api/me'||path==='/api/maptiler'||/^\/api\/auth\//.test(path))return null;

@@ -224,6 +224,7 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   hd.innerHTML=CUR?'<div class="wxhd l'+CUR.lv+'"><div class="wxhd-t">'+lampH(CUR.lv)+'<span><b>Wetter für:</b> '+esc(CUR.label||'')+' <span class="note">· '+esc(NAMES[CUR.tab]||'')+' · '+esc(LVT[CUR.lv]||'')+'</span></span></div><button type="button" data-flback="1">← zurück zur Rangliste</button></div>':
     '<div class="note wxnone">Noch keine Fahrt gewählt. Rechne in einem Fahrreiter und tippe «Weiter → Wetter».</div>';
   {const ck=wxSlot('wx-chk','#wx-reg');if(ck){const h=chkHtml();if(ck.innerHTML!==h)ck.innerHTML=h}}
+  {const cm=wxSlot('wx-cam','#wx-reg');if(cm&&window.BWCAM)try{window.BWCAM.mount(cm)}catch(e){}}/* Knopf «📷 Webcams» (webcam.js) */
   const SN=CUR?chkState():null,seenR=r=>SN&&SN.L.some(x=>x.reg===r&&SN.c.seen[x.id]);
   rg.innerHTML=L.map(x=>'<button type="button" role="tab" data-wxr="'+x[0]+'" aria-selected="'+(x[0]===WXR)+'"'+(x[0]===WXR?' class="on"':'')+'>'+esc(x[1])+(seenR(x[0])?' <span class="wxseenb">gesehen ✓</span>':'')+'</button>').join('');
   sx.dataset.wxr=WXR;wake(WXR);paint0();
