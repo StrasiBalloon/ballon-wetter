@@ -191,7 +191,7 @@ function chkHtml(){if(!CUR)return'';const S=chkState();if(!S.n)return CUR.lv===0
   return'<div class="card wxchk'+(S.done?' wxchk-ok':'')+'"><h3>Zu prüfen <span class="note wxchkn">'+S.ok+' von '+S.n+' geprüft</span></h3>'+(CHKNOTE?'<div class="note wxchkr">'+esc(CHKNOTE)+'</div>':'')+
     '<ul class="wxchkl">'+S.L.map(x=>{const se=!!S.c.seen[x.id],ok=!!S.c.ok[x.id];return'<li class="l'+x.lv+(ok?' ok':'')+'" data-wxchk="'+x.id+'">'+lampH(x.lv)+'<span class="wxct">'+esc(x.txt)+'</span>'+
       '<span class="wxca"><button type="button" class="lnk" data-wxsee="'+x.id+'">ansehen'+(regN[x.reg]?' ('+esc(x.reg==='fahrt'&&src()==='region'?'Start und Tag':regN[x.reg])+')':'')+'</button>'+(se?'<span class="wxseen">gesehen ✓</span>':'')+
-      '<label class="wxok"><input type="checkbox" data-wxok="'+x.id+'"'+(ok?' checked':'')+(se?'':' disabled title="erst ansehen"')+'> abgehakt</label></span></li>'}).join('')+'</ul>'+
+      '<label class="wxok'+(se?'':' wxneed')+'"><input type="checkbox" data-wxok="'+x.id+'"'+(ok?' checked':'')+(se?'':' data-wxneed="1" aria-describedby="wxn-'+x.id+'"')+'> abgehakt'+(se?'':'<span class="note" id="wxn-'+x.id+'"> (erst ansehen)</span>')+'</label></span></li>'}).join('')+'</ul>'+
     (S.red?'<div class="box l2 wxchkred">No-Go-Grund bleibt – Entscheidung liegt beim Piloten.</div>':S.done?'<div class="note wxchkdone">✓ Wetter geprüft – die Systemempfehlung bleibt unverändert.</div>':'')+
     '<div class="note">Haken gelten für diese Fahrt und diesen Datenstand.</div></div>'}
 function chkSee(id){const S=chkState(),x=S.L.find(q=>q.id===id);if(!x)return;S.c.seen[id]=1;chkSave();CHKNOTE='';WXR=x.reg;renderWx();paint0();
@@ -256,7 +256,9 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.targe
   if(t.closest('[data-flother]')){const s=t.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab){go(tab,'res');setTimeout(()=>{const l=sec(tab).querySelector('.fl-list');if(l)try{l.scrollIntoView({block:'start'})}catch(x){}},60)}return}
   const g=t.closest('[data-flgo]');if(g&&!g.disabled){const s=g.closest('section[id^="t-"]'),tab=s&&s.id.slice(2);if(tab&&FL[tab]){e.preventDefault();FL[tab].user=1;go(tab,g.dataset.flgo,g.dataset.flstep!=null?+g.dataset.flstep:null)}return}
   const sw=t.closest('[data-wxsee]');if(sw){e.preventDefault();chkSee(sw.dataset.wxsee);return}
-  const ck=t.closest('[data-wxok]');if(ck){if(ck.disabled){e.preventDefault();return}chkOk(ck.dataset.wxok,ck.checked);return}
+  /* Abhaken erst nach dem Ansehen (Wunsch David 15.12.). Früher war das Häkchen «disabled» – auf dem Handy reagierte es dann gar nicht
+     (kein Tooltip, kein Klick-Ereignis; Meldung David 16.12. 15:20). Jetzt: ungesehen öffnet der Tipp das passende Register (wie «ansehen»), danach lässt sich abhaken. */
+  const ck=t.closest('[data-wxok]');if(ck){if(ck.dataset.wxneed){e.preventDefault();ck.checked=false;chkSee(ck.dataset.wxok);return}chkOk(ck.dataset.wxok,ck.checked);return}
   const r=t.closest('[data-wxr]');if(r&&r.closest('#wx-reg')){WXR=regOf(r.dataset.wxr);renderWx();return}
   if(t.closest('[data-flback]')&&CUR){go(CUR.tab,'res');return}
   /* Assistent: Schritt gewechselt → Leiste nachführen */

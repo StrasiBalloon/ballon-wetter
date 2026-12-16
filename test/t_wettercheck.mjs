@@ -80,6 +80,13 @@ for (const [w, h, dark] of (opt('nur1920') ? [[1920, 1000, false]] : [[1920, 100
   ok(/wxl1/.test(I.cls) && I.chk.n >= 1 && !I.chk.red && /0 von \d+ geprüft/.test(I.txt), sc + ' · ' + Y + ' (gelb): Reiter gelb, Liste «Zu prüfen» mit ' + I.chk.n + ' Punkten: ' + I.chk.items.map(x => x.txt.slice(0, 30)).join(' | '));
   await ev(() => { const c = document.querySelector('[data-wxok]'); c.disabled = false; c.click() }); await wait(300); I = await info();
   ok(I.chk.ok === 0, sc + ': Abhaken vor dem Ansehen geht nicht (auch wenn das Feld erzwungen wird)');
+  /* Meldung David 16.12. 15:20 «Abgehakt geht nicht» (Handy): Das Häkchen ist nie gesperrt. Der Tipp oben (vor dem Ansehen) hat nicht abgehakt,
+     sondern das Register geöffnet und den Punkt als gesehen markiert; der nächste Tipp hakt ab. */
+  { const id0 = await ev(() => document.querySelector('[data-wxok]').dataset.wxok);
+    const a1 = await ev(id => { const c = document.querySelector('[data-wxok="' + id + '"]'); return { dis: c.disabled, need: !!c.dataset.wxneed, seen: /gesehen ✓/.test(c.closest('li').textContent) } }, id0);
+    await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), id0); await wait(300); const ok2 = (await info()).chk.ok;
+    ok(!a1.dis && !a1.need && a1.seen && ok2 >= 1, sc + ': Häkchen nie gesperrt – erster Tipp zeigt den Punkt («gesehen ✓»), zweiter Tipp hakt ab (' + JSON.stringify(a1) + ', ok ' + ok2 + ')');
+    await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), id0); await wait(250) }
   await toWx(Y); await seeAll(false); I = await info();
   ok(I.chk.done && /wxl0/.test(I.cls) && /wxok/.test(I.cls) && /Wetter geprüft/.test(I.lab) && new RegExp(I.chk.n + ' von ' + I.chk.n + ' geprüft').test(I.txt) && /gesehen ✓/.test(I.txt), sc + ': alle angesehen und abgehakt → Reiter grün «' + I.lab + '»');
   if (SHOTS) { await ev(() => window.scrollTo(0, 0)); await wait(300); await p.screenshot({ path: '/tmp/wetter-check-gelb-' + w + (dark ? '-dunkel' : '-hell') + '.png' }) }
