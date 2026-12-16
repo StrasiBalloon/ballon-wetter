@@ -89,7 +89,7 @@ try {
     ok(r.issues.some(x => /umgebrochen/.test(x)) && r2.allTexts[0] === 'en', 'Attrappe zeigt den Fehler vom iPhone: «WE» in zu schmaler Spalte bricht um; Device.language() = «en»') }
   { const s = await S({ param: 'dev:' + KEY, fam: 'medium' });
     ok(s.req[0].url === 'https://dev.balloonmanager.com/api/widget' && s.req[0].headers['x-bm-widget'] === KEY && !/bmw_/.test(s.req[0].url), 'Skript: «dev:» wählt die Testumgebung, Schlüssel im Kopf, nicht in der Adresse');
-    const cnt = c => s.lampColors.filter(x => x === WL.COL[c][c === 'n' ? 1 : 0]).length;
+    const cnt = c => s.lampColors.filter(x => WL.COL[c].slice(0, 2).includes(x)).length; /* erste Füllung: Schein (Farbe) oder, ohne Schein, der Rand des Lichts */
     ok(s.url === DATA.open && s.lamps === 3 * 10 && cnt('g') === 1 && cnt('y') === 1 && cnt('r') === 1 && cnt('n') === 27, 'mittel: 3 Arten × 5 Tage × Morgen/Abend als leuchtende Ampeln (1 grün, 1 gelb, 1 rot, 27 grau), Tippen → Auswahl in der App');
     ok(s.allTexts.includes('Balloon Manager') && s.allTexts.some(t => /^Stand \d\d:\d\d$/.test(t)) && s.syms.includes('sunrise.fill') && s.syms.includes('sunset.fill') && ['R', 'A', 'G'].every(t => s.allTexts.includes(t)), 'mittel: Kopf «Balloon Manager» mit «Stand hh:mm», Morgen/Abend als Sonnenauf-/untergang, Art-Kürzel');
     ok(dayTxt(s, DE) && !s.allTexts.some(t => ['We', 'Th', 'Su', 'WE', 'TH'].includes(t)), 'Sprache: deutsches iPhone (bevorzugt de-CH) → Mi, Do …, obwohl Device.language() «en» meldet');
