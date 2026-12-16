@@ -26,9 +26,24 @@ function moonNight(t0,t1,lat,lon){
 
 /* ---------- Land/Meer (Natural Earth 1:50 m, Seen als Wasser), Raster 0.05° ---------- */
 const LAND={j:null,rows:null};
-function setLand(j){LAND.j=j;LAND.rows=j.rle.map(s=>{const r=new Uint8Array(j.nx);let c=0,v=0;for(const n of s.split(',').map(Number)){if(v)r.fill(1,c,c+n);c+=n;v^=1}return r})}
+function setLand(j){LAND.j=j;LAND.big=null;LAND.rows=j.rle.map(s=>{const r=new Uint8Array(j.nx);let c=0,v=0;for(const n of s.split(',').map(Number)){if(v)r.fill(1,c,c+n);c+=n;v^=1}return r})}
 /* Land/Meer: Europa aus der eingebauten Maske; ausserhalb über das nachgeladene Gelände (Höhe 0 = Meer), sonst unbekannt (null) */
 function isLand(lat,lon){const j=LAND.j;if(j){const r=Math.floor((lat-j.lat0)/j.d),c=Math.floor((lon-j.lon0)/j.d);if(r>=0&&c>=0&&r<j.ny&&c<j.nx)return LAND.rows[r][c]===1}if(LAND.fb)return LAND.fb(lat,lon);return null}
+
+/* Inseln als Landeort (Praxisregel David 16.12.): eine Insel ist nur dann ein Endpunkt einer Rechnung, wenn sie mindestens etwa 50 × 50 km gross ist.
+   Kriterium je zusammenhängender Landfläche der Maske (8er-Nachbarschaft, Raster 0,05°): Fläche ≥ ISLAND_MIN_KM² UND Ausdehnung Nord–Süd und West–Ost je
+   ≥ ISLAND_MIN_KM (Umriss-Kasten). Die Fläche allein liesse lange schmale Inseln zu, der Kasten allein grosse, aber dünne Bögen; beides zusammen kommt
+   «etwa 50 × 50 km» am nächsten. Flächen am Rand der Maske (Festland, Zypern an 34° O) gelten als gross. Einmal beim ersten Gebrauch vorberechnet
+   (Kennzahl je Rasterzelle), keine Rechenzeit pro Schritt. Ausserhalb der Maske unbekannt (keine Prüfung). */
+const ISLAND_MIN_KM=50;
+function landBigInit(){const j=LAND.j;if(!j||LAND.big)return;const nx=j.nx,ny=j.ny,d=j.d,N=nx*ny,lab=new Int32Array(N).fill(-1),st=new Int32Array(N),big=new Uint8Array(N),C=[];
+  for(let i=0;i<N;i++){const r0=(i/nx)|0;if(!LAND.rows[r0][i%nx]||lab[i]>=0)continue;const id=C.length;let sp=0,a=0,ra=1e9,rb=-1,ca=1e9,cb=-1,edge=false;st[sp++]=i;lab[i]=id;
+    while(sp){const k=st[--sp],r=(k/nx)|0,c=k-r*nx;a+=d*111.32*d*111.32*Math.cos((j.lat0+(r+0.5)*d)*R);if(r<ra)ra=r;if(r>rb)rb=r;if(c<ca)ca=c;if(c>cb)cb=c;if(!r||!c||r===ny-1||c===nx-1)edge=true;
+      for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const rr=r+dr,cc=c+dc;if((dr||dc)&&rr>=0&&cc>=0&&rr<ny&&cc<nx&&LAND.rows[rr][cc]){const q=rr*nx+cc;if(lab[q]<0){lab[q]=id;st[sp++]=q}}}}
+    const ns=(rb-ra+1)*d*111.32,ew=(cb-ca+1)*d*111.32*Math.cos((j.lat0+(ra+rb+1)/2*d)*R);C.push(edge||(a>=ISLAND_MIN_KM*ISLAND_MIN_KM&&ns>=ISLAND_MIN_KM&&ew>=ISLAND_MIN_KM)?1:2)}
+  for(let i=0;i<N;i++)if(lab[i]>=0)big[i]=C[lab[i]];LAND.big=big}
+/* Land auf einer zu kleinen Insel? true/false; ausserhalb der Maske false (keine Aussage) */
+function smallIsle(lat,lon){const j=LAND.j;if(!j)return false;const r=Math.floor((lat-j.lat0)/j.d),c=Math.floor((lon-j.lon0)/j.d);if(r<0||c<0||r>=j.ny||c>=j.nx)return false;if(!LAND.big)landBigInit();return LAND.big[r*j.nx+c]===2}
 
 /* Meer (nicht See): Wasser in der Maske und Gelände auf Meereshöhe. Küstenabstand für Heissluft-Landungen: im Umkreis von 10 km darf kein Meer liegen. */
 const COAST_KM=10;
@@ -141,7 +156,7 @@ const T_MISS='Temperaturprofil fehlt – Ballast pauschal geschätzt';
 function gasSim(F,lat0,lon0,t0,s0,opt){const na=B.DEM&&B.DEM.noAlp;if(B.DEM)B.DEM.noAlp=1;try{return gasSim0(F,lat0,lon0,t0,s0,opt)}finally{if(B.DEM)B.DEM.noAlp=na}}
 function gasSim0(F,lat0,lon0,t0,s0,opt){if(opt&&opt.thermo===false)return gasSimA(F,lat0,lon0,t0,s0,opt);
   const s=Object.assign({},GAS0,s0),tEnd=Math.min(t0+s.maxH*3600000,F.tv1);
-  if(!B.tempCol||!ttOk(F,t0,tEnd)){const r=gasSimA(F,lat0,lon0,t0,s0,opt);r.tNote=T_MISS;return r}
+  if(!B.tempCol||!ttOk(F,t0,tEnd)){const r=gasSimA(F,lat0,lon0,t0,s0,opt,true);r.tNote=T_MISS;return r}
   return gasSimT(F,lat0,lon0,t0,s0,opt)}
 
 /* Modell nach Temperatur (Vorschlag 3.1–3.5). Zustand je Punkt: Höhe z (m), Masse M, Gasvorrat G (Tragkraft bei Tg = Ta), Überhitzung sh.
@@ -157,7 +172,7 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
   const cov=(cc,z)=>{if(cc.none)return 0;let m=0;for(let k=1;k<=8;k++)m=Math.max(m,cc(z+k*300));return m};
   const sh0=sTarget(sunE(lat0,lon0,t0),cov(cc0,z0));
   const root0={lat:lat0,lon:lon0,z:z0,tag:'',M:M0,G:M0/(1+1.075*sh0/tK(col0,z0)),sh:sh0,t:t0,par:null,sea:0,seaSeen:false,best:null,d:0,ds:0,pT:0,pS:0,pN:0,pW:0,be:null};
-  let beam=[root0],bestAll=null;const nStep=Math.floor((tEnd-t0)/1000/dt);
+  let beam=[root0],bestAll=null,islSeen=false;const nStep=Math.floor((tEnd-t0)/1000/dt);
   for(let i=0;i<nStep;i++){
     const decide=i%6===0,next=[];
     for(const n of beam){
@@ -197,9 +212,10 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
         const g=elevAt(p[0],p[1]);if(z<g+(op.tag==='Inv'?P.invMinAGL:300))continue;
         if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1);if(h.hard)continue}
         /* Phasen: Sonnenuntergang = Auftriebsverlust, solange die Überhitzung fällt; Höhenwechsel = a, b, d */
-        const sunset=sh<n.sh-0.01,ds=sa+sc+sd+sn,land=isLand(p[0],p[1]);
+        /* Inselregel: Land auf einer Insel unter etwa 50 × 50 km zählt wie Meer (kein Landeort, Meeresreserve) */
+        const sunset=sh<n.sh-0.01,ds=sa+sc+sd+sn,land0=isLand(p[0],p[1]),isl=land0===true&&smallIsle(p[0],p[1]),land=isl?false:land0;
         const c={lat:p[0],lon:p[1],z,tag:op.tag,eve:op.eve,M,G,sh,cv:z===n.z&&eA>-3?cv:null,t:ta,par:n,sea:n.sea+(land===false?0.5:0),seaSeen:n.seaSeen||land===false,best:n.best,d:B.dist(lat0,lon0,p[0],p[1]),ds,
-          pT:n.pT+(!night&&!sunset?sc:0),pS:n.pS+(sunset?sc:0),pN:n.pN+sn+(night&&!sunset?sc:0),pW:n.pW+sa+sd,be:null};
+          pT:n.pT+(!night&&!sunset?sc:0),pS:n.pS+(sunset?sc:0),pN:n.pN+sn+(night&&!sunset?sc:0),pW:n.pW+sa+sd,be:null,isl:n.isl||(isl&&ta-t0>=3*3600000&&sunE(p[0],p[1],ta)>-6)};if(c.isl)islSeen=true;
         /* Gewinnschwelle beim Aufstieg nachts auf eine Inversionsoberkante: einmaliger Sand gegen gesparten Halteverbrauch */
         if(night&&op.tag==='Inv'&&z>n.z+50&&op.v){const rLo=P.c0*M/sLo,rTop=P.c0*M/Sz;c.be={E:sa,h:rLo>rTop?sa/(rLo-rTop):Infinity,dT:op.v.dT,top:op.v.top}}
         const hrs=c.t-t0,left=(c.M-Mend)/rTyp;
@@ -215,23 +231,25 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
     beam=B.diversePick([...buck.values()],K,c=>c.sc,c=>Math.round(c.z/300)+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null);
     for(const c of beam)if(c.best&&(!bestAll||c.best.v>bestAll.v))bestAll=c.best;
   }
-  if(!bestAll)return{ok:false,thermo:true,goal,why:'keine Landung an Land zwischen bürgerlicher Morgen- und Abenddämmerung gefunden',t0};
-  const path=[],nd=bestAll.node;for(let n=nd;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.z,ft:n.z/FT,t:n.t,sea:isLand(n.lat,n.lon)===false,M:n.M,tag:n.tag||'',sand:n.ds,eve:!!n.eve,be:n.be||undefined});path.reverse();
+  if(!bestAll)return{ok:false,thermo:true,goal,why:'keine Landung an Land zwischen bürgerlicher Morgen- und Abenddämmerung gefunden'+(islSeen?' (Insel zu klein für die Landung: Inseln unter etwa 50 × 50 km zählen nicht)':''),t0};
+  const path=[],nd=bestAll.node;for(let n=nd;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.z,ft:n.z/FT,t:n.t,sea:isLand(n.lat,n.lon)===false||smallIsle(n.lat,n.lon),M:n.M,tag:n.tag||'',sand:n.ds,eve:!!n.eve,be:n.be||undefined});path.reverse();
   let seaH=0,maxSea=0,cur=0;for(const p of path){if(p.sea){cur+=0.5;seaH+=0.5;maxSea=Math.max(maxSea,cur)}else cur=0}
   return{ok:true,thermo:true,goal,t0,land:{lat:bestAll.lat,lon:bestAll.lon,t:bestAll.t},mtn:!!bestAll.mtn,dist:B.distG?B.distG(lat0,lon0,bestAll.lat,bestAll.lon):bestAll.d,dur:bestAll.t-t0,leftH:bestAll.left,
     ballastUsed:M0-bestAll.M,ballastLeft:bestAll.M-fixMass(s),seaH,maxSea,path,maxFt:Math.max.apply(null,path.map(p=>p.ft)),
-    phase:{tag:nd.pT,ss:nd.pS,nacht:nd.pN,wech:nd.pW},invUp:path.filter(p=>p.be).map(p=>({t:p.t,z:p.alt,E:p.be.E,h:p.be.h,dT:p.be.dT}))};
+    isle:!!nd.isl,phase:{tag:nd.pT,ss:nd.pS,nacht:nd.pN,wech:nd.pW},invUp:path.filter(p=>p.be).map(p=>({t:p.t,z:p.alt,E:p.be.E,h:p.be.h,dT:p.be.dT}))};
 }
 /* Sand je Phase (kg) einer Fahrt; null beim Rückfall */
 function gasPhase(r){return r&&r.thermo&&r.phase?r.phase:null}
 /* Text für das Gas-Detail (Zeile «Ballast»): Sand je Phase, Gewinnschwelle beim Inversionsaufstieg, Hinweis beim Rückfall. fT: Zeitformat der Seite */
 function gasNote(r,fT){if(!r)return'';if(r.tNote)return'<br><b>'+r.tNote+'</b>';const P=gasPhase(r);if(!P)return'';const k=v=>Math.round(v)+' kg';fT=fT||(t=>new Date(t).toISOString().slice(11,16)+' UTC');
   let h='<br>Sand je Phase: Tag '+k(P.tag)+' · Sonnenuntergang '+k(P.ss)+' · Nacht '+k(P.nacht)+' · Höhenwechsel '+k(P.wech);
+  if(r.isle)h+='<br>Insel zu klein für die Landung (unter etwa 50 × 50 km): dort nicht gelandet, weitergerechnet.';
   for(const u of r.invUp||[])h+='<br>Aufstieg auf Inversion ('+Math.round(u.z)+' m, +'+u.dT.toFixed(1)+' K) '+fT(u.t)+': einmalig '+k(u.E)+(isFinite(u.h)?', lohnt nach '+u.h.toFixed(1)+' h':', spart nichts');
   return h+'<div class="note" style="white-space:normal">Gerechnet mit dem Temperaturprofil: am Tag Prallhöhe, Sand bei Sonnenuntergang und fürs Halten in der Nacht (oben auf einer Inversion weniger). Annahmen zu Überhitzung und Verbrauch vorläufig.</div>'}
 
 /* Altes Pauschalmodell (Rückfall): Dauerverbrauch M·k, Steigen kostet M−carry(Höhe) nach Normatmosphäre, Sonnenuntergang sunsetPct */
-function gasSimA(F,lat0,lon0,t0,s0,opt){
+/* isle: Inselregel anwenden (beim Rückfall wegen fehlender Temperatur ja; die interne Rückfallebene thermo:false bleibt bitgleich zu main) */
+function gasSimA(F,lat0,lon0,t0,s0,opt,isle){
   const s=Object.assign({},GAS0,s0),k=rateK(s),Mend=fixMass(s)+s.reserveKg,dt=1800,K=(opt&&opt.K)||70,maxFt=Math.min(s.maxFt,GLEV[GLEV.length-1]);
   const tEnd=Math.min(t0+s.maxH*3600000,F.tv1);const levels=GLEV.filter(f=>f<=maxFt);
   const elevAt=(a,b)=>{const e=B.elev?B.elev(a,b):null;return e==null?0:e};
@@ -255,7 +273,7 @@ function gasSimA(F,lat0,lon0,t0,s0,opt){
         if(opt&&opt.cloud&&((B.cloudCol?B.cloudBlockC(n.cc||(n.cc=B.cloudCol(F,n.lat,n.lon,t)),i===0?null:n.ft*FT,z,opt.cloud):B.cloudBlock(F,n.lat,n.lon,i===0?null:n.ft*FT,z,t,opt.cloud))||B.cloudF(F,p[0],p[1],z,t+dt*1000)>=opt.cloud.cov))continue;
         const g=elevAt(p[0],p[1]);if(z<g+300)continue;
         if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1);if(h.hard)continue}
-        const land=isLand(p[0],p[1]),c={lat:p[0],lon:p[1],ft,M,t:t+dt*1000,par:n,sea:n.sea+(land===false?0.5:0),seaSeen:n.seaSeen||land===false,best:n.best,d:B.dist(lat0,lon0,p[0],p[1])};
+        const land0=isLand(p[0],p[1]),land=isle&&land0===true&&smallIsle(p[0],p[1])?false:land0,c={lat:p[0],lon:p[1],ft,M,t:t+dt*1000,par:n,sea:n.sea+(land===false?0.5:0),seaSeen:n.seaSeen||land===false,best:n.best,d:B.dist(lat0,lon0,p[0],p[1])};
         /* Landemöglichkeit an diesem Punkt? */
         const hrs=c.t-t0,left=k>0?Math.log(c.M/Mend)/k:0;
         if(land===true&&hrs>=3*3600000&&sunElev(c.lat,c.lon,c.t)>-6&&(!c.seaSeen||left>=s.seaReserveH)){const v=landVal(c.d,c.lat,c.lon);if(!c.best||v>c.best.v)c.best={lat:c.lat,lon:c.lon,t:c.t,d:c.d,v,mtn:v<c.d,M:c.M,left,node:c}}
@@ -335,7 +353,7 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
     beam=pickOk(buck,next,K2,segOk,(x,y)=>y.d-x.d,scr,()=>B.diversePick([...buck.values()],K,c=>c.sc,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null));
     if(!beam.length){if(i===0)d0=true;break}
     for(const c of beam){const dur=c.t-t0;if(dur<1800000)continue;
-      if(isLand(c.lat,c.lon)!==false&&(o.sunBuf==null||(!nearSea(c.lat,c.lon)&&c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))){c.v=landVal(c.d,c.lat,c.lon);if(!best||(!!best.cr===!!c.cr?c.v>best.v:best.cr))best=c}}/* G2-02: Wege nur durch feines oder flaches Gelände gehen vor */
+      if(isLand(c.lat,c.lon)!==false&&!smallIsle(c.lat,c.lon)&&(o.sunBuf==null||(!nearSea(c.lat,c.lon)&&c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))){c.v=landVal(c.d,c.lat,c.lon);if(!best||(!!best.cr===!!c.cr?c.v>best.v:best.cr))best=c}}/* G2-02: Wege nur durch feines oder flaches Gelände gehen vor */
   }
   if(!best)return{ok:false,t0,SP:SPw,why:o.air&&d0?airWhy(terr(lat0,lon0),elev0,o.clr):SPw&&SPw.fail&&d0?B.startWhy(SPw):(noD||SPw&&SPw.nodem)&&B.demWhy?B.demWhy(SPw&&SPw.nodem?SPw:null):'keine Landung an Land gefunden'};
   const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});path.reverse();
@@ -348,9 +366,9 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
 function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const na=B.DEM&&B.DEM.noAlp;if(B.DEM)B.DEM.noAlp=1;try{return gasPot0(F,lat0,lon0,t0,t1,s,maxFt)}finally{if(B.DEM)B.DEM.noAlp=na}}
 function gasPot0(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid,wl=s&&s.walls,nb=s&&s.nfBuf;
   return B.potential(F,{t0,t1,dtH:1,res:0.5,levels,block:(fb&&fb.length)||wl?(a,b)=>!!forbidden(a,b,fb,nb,wl):null,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
-    term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
+    term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6||smallIsle(a,b))return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
   return B.potential(F,{t0,t1,dtH:0.5,res:o.res||0.2,levels,block:o.inside?(a,b)=>!o.inside(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
-    term:(a,b,t)=>{if(isLand(a,b)===false||nearSea(a,b)||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
-root.FAR={GAS_T,carryT,zCeilT,invTopsF,stabBelow,invBal,wzahl,gasPhase,gasNote,ttOk,T_MISS,tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,isSea,nearSea,COAST_KM,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,pickOk,segTerrOk,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
+    term:(a,b,t)=>{if(isLand(a,b)===false||smallIsle(a,b)||nearSea(a,b)||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
+root.FAR={ISLAND_MIN_KM,smallIsle,GAS_T,carryT,zCeilT,invTopsF,stabBelow,invBal,wzahl,gasPhase,gasNote,ttOk,T_MISS,tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,isSea,nearSea,COAST_KM,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,pickOk,segTerrOk,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
 })(typeof window!=='undefined'?window:globalThis);

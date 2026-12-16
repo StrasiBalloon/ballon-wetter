@@ -14,8 +14,8 @@ const Tstd=(la,lo,z,k,o)=>{const g=ground(la,lo),a=z-g,n=nightF(la,lo,k);let T=1
   if(o.lowInv)T+=a<100?4*a/100:4            /* nur flache Bodeninversion bis 100 m über Grund */
   else{if(a<350)T-=7*n*(1-a/350);if(a<1000&&n===0)T+=3*(1-a/1000)}return T};
 const wind=(la,lo,z)=>z<1000?{sp:18,dir:225}:z<1600?{sp:35,dir:265}:{sp:60+z/300,dir:290};
-const lats=[],lons=[];for(let a=44;a<=60.01;a+=1.5)lats.push(+a.toFixed(2));for(let b=-4;b<=34.01;b+=2)lons.push(b);
-function field(o){o=o||{};const om=mock.make(o.wind||wind,{elev:(a,b)=>ground(a,b)});
+const LATS=[],LONS=[];for(let a=44;a<=60.01;a+=1.5)LATS.push(+a.toFixed(2));for(let b=-4;b<=34.01;b+=2)LONS.push(b);
+function field(o){o=o||{};const lats=o.lats||LATS,lons=o.lons||LONS,om=mock.make(o.wind||wind,{elev:(a,b)=>ground(a,b)});
   const vars=PL.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa'].concat(o.noT?[]:['temperature_'+p+'hPa'])).flat().concat(o.noT?[]:['temperature_2m','temperature_80m','temperature_120m','temperature_180m']);
   const rows=lats.map(la=>{const S=B.parseOM(om('https://x/v1/forecast?'+B.qs({latitude:lons.map(()=>la).join(','),longitude:lons.join(','),hourly:vars.join(','),forecast_days:4,timezone:'GMT'})));
     if(!o.noT)S.forEach((s,i)=>{const lo=lons[i],e=s.elev||0;for(let k=0;k<s.t.length;k++){for(const p of PL){const z=s.h['geopotential_height_'+p+'hPa'][k];s.h['temperature_'+p+'hPa'][k]=Tstd(la,lo,z,k,o)}
@@ -85,4 +85,20 @@ ok(Math.abs(FAR.invBal(1100,1.8,10)-1100*1.8/283.15)<1e-9,'Durchsteige-Ballast M
  const far=fs.readFileSync(path.join(R,'far.js'),'utf8');
  ok(!hit.length&&!/thermo/.test(JSON.stringify(FAR.GAS0)),'keine Benutzer-Option für das Temperaturmodell (kein «thermo»/GAS_T ausserhalb farcore.js'+(hit.length?': '+hit.join(', '):'')+')');
  ok(/GPL=\[1000,975,950,925,900,850,800,700,600,500\]/.test(far)&&/concat\(extra\|\|\(G===GGRID&&!model\?GTV:\[\]\)\)/.test(far),'Gas-Feld lädt 10 Druckflächen mit Temperatur und 2/80/120/180 m (nur das Feld der Rechnung)')}
+/* Inselregel (Praxisregel David 16.12.): Landeort nur auf dem Festland oder auf einer Landfläche von mindestens etwa 50 × 50 km */
+{const isl=(la,lo)=>FAR.isLand(la,lo)===true&&FAR.smallIsle(la,lo),big=(la,lo)=>FAR.isLand(la,lo)===true&&!FAR.smallIsle(la,lo);
+ const G1=[['Mallorca',39.6,2.9],['Korsika',42.15,9.1],['Sardinien',40.1,9.0],['Kreta',35.25,24.9],['Gotland',57.5,18.55],['Seeland',55.5,11.8],['Fünen',55.3,10.4],['Saaremaa',58.4,22.5],['Irland',53.3,-8],['Hasle',47.02,7.66]],
+   K1=[['Bornholm',55.12,14.92],['Menorca',39.95,4.1],['Ibiza',38.98,1.43],['Öland',56.7,16.6],['Rügen',54.43,13.4],['Malta',35.9,14.45],['Sylt',54.9,8.32],['Isle of Man',54.23,-4.55],['Rhodos',36.2,28.0]];
+ ok(FAR.ISLAND_MIN_KM===50&&G1.every(q=>big(q[1],q[2])),'gültige Landflächen: '+G1.map(q=>q[0]).join(', '));
+ ok(K1.every(q=>isl(q[1],q[2])),'zu kleine Inseln (kein Endpunkt): '+K1.map(q=>q[0]).join(', '));
+ const t0=T0+31*36e5,Gi=Object.assign({},G0,{maxH:10});
+ /* Rostock → Bornholm (Wind nach ONO): nach Bornholm keine Landung möglich – Bornholm zählt nicht */
+ const FB=field({wind:()=>({sp:30,dir:243})}),rb=FAR.gasSim(FB,54.3,12.5,t0,Gi,{K:40}),ob=FAR.gasSim(FB,54.3,12.5,t0,Gi,{K:40,thermo:false});
+ const passB=rb.ok?rb.path:[];ok(!(rb.ok&&isl(rb.land.lat,rb.land.lon))&&(rb.ok?rb.isle:/Insel zu klein/.test(rb.why)),'Bornholm: keine Landung auf der Insel ('+(rb.ok?'Landung '+rb.land.lat.toFixed(2)+'/'+rb.land.lon.toFixed(2):rb.why)+')');
+ console.log('     (alte Rückfallrechnung ohne Inselregel: '+(ob.ok?'Landung '+ob.land.lat.toFixed(2)+'/'+ob.land.lon.toFixed(2)+(isl(ob.land.lat,ob.land.lon)?' auf kleiner Insel':''):ob.why)+')');
+ if(rb.ok)ok(/Insel zu klein für die Landung/.test(FAR.gasNote(rb)),'Hinweis «Insel zu klein für die Landung» in der Fahrt');
+ /* Barcelona → Mallorca (Wind nach SSO): Landung auf Mallorca gültig */
+ const LA2=[],LO2=[];for(let a=36;a<=46.01;a+=1.5)LA2.push(+a.toFixed(2));for(let b=-4;b<=12.01;b+=2)LO2.push(b);
+ const FM=field({wind:()=>({sp:30,dir:340}),lats:LA2,lons:LO2}),rm=FAR.gasSim(FM,41.35,2.1,t0,Object.assign({},Gi,{maxH:9}),{K:40});
+ ok(rm.ok&&big(rm.land.lat,rm.land.lon)&&rm.land.lat<40.1&&rm.land.lon>2.2,'Mallorca: Landung auf der Insel gültig ('+(rm.ok?rm.land.lat.toFixed(2)+'/'+rm.land.lon.toFixed(2)+', '+Math.round(rm.dist)+' km':rm.why)+')')}
 console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests bestanden');process.exit(bad?1:0);
