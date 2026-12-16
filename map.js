@@ -70,19 +70,47 @@ function hyps(e){if(e<=0)return HYPS[0][1];for(let i=1;i<HYPS.length;i++)if(e<=H
 const dark=()=>window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches;
 /* Ebenen: [Art, minS (px je Längengrad), Typ, Stil hell, Stil dunkel] in Zeichenreihenfolge */
 /* ---------- Echte Kartenkacheln (Web-Mercator) als Grundkarte, Vektorkarte bleibt Rückfall ---------- */
-const TILE={topo:{n:'Topografie (OpenTopoMap) – Standard',u:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,att:'© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'},
+/* MapTiler (bezahlter Plan «Flex», Wunsch David 16.12.2026): Topo/Outdoor hell und dunkel, Satellit – weltweit. Kacheln 256 px ohne @2x
+   (eine Kachel = 1 Abruf; 512 px und @2x zählen 4). Der Schlüssel kommt nur für Angemeldete vom Server (/api/maptiler, Cloudflare-Secret MAPTILER_KEY),
+   steht nie im Repository und nie in einem Protokoll. Ohne Schlüssel sind die Einträge unsichtbar und die App bleibt bei OpenTopoMap.
+   lo: Zoomstufe ohne Retina-Zuschlag (spart auf Handy und Retina-Bildschirm drei Viertel der Abrufe, Kacheln etwas weicher). */
+const mtU=(id,ext)=>'https://api.maptiler.com/maps/'+id+'/256/{z}/{x}/{y}.'+ext+'?key={k}';
+const MTATT='<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">© MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a> · ';
+const TILE={mt:{n:'Topografie (MapTiler) – Standard',u:mtU('outdoor-v4','png'),ud:mtU('outdoor-v4-dark','png'),max:18,mt:1,lo:1,atth:MTATT},
+  topo:{n:'Topografie (OpenTopoMap)',u:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,att:'© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'},
   osm:{n:'Strassenkarte (OpenStreetMap)',u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',max:19,att:'© OpenStreetMap-Mitwirkende'},
   sat:{n:'Satellit (Sentinel-2)',u:'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',max:14,att:'Sentinel-2 cloudless 2020 von EOX (Copernicus-Daten)',labels:true,keep:['border']},
   swiss:{n:'Landeskarte Schweiz (swisstopo)',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',max:18,att:'© swisstopo',box:[45.6,48,5.7,10.7]},
+  mtsat:{n:'Satellit (MapTiler)',u:mtU('satellite-v4','jpg'),max:18,mt:1,lo:1,atth:MTATT,labels:true,keep:['border']},
   vec:{n:'Vektor (schnell, offline)'},
   swissimg:{n:'Luftbild Schweiz (swisstopo)',u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg',max:19,att:'© swisstopo',labels:true,box:[45.6,48,5.7,10.7]}};
-const TC=new Map();let tOk=0,tFail=0;
-try{MD.base=localStorage.getItem('bwBase')||'topo';if(!TILE[MD.base])MD.base='topo'}catch(e){MD.base='topo'}if(typeof Image==='undefined')MD.base='vec';
-function tileImg(url){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:false,bad:false};TC.set(url,t);if(TC.size>(window.matchMedia&&matchMedia('(pointer:coarse)').matches?240:900)){const k0=TC.keys().next().value;TC.delete(k0)}
-  t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;tOk++;MD.redraw()};
-  t.img.onerror=()=>{t.bad=true;tFail++;if(tFail>=8&&tOk===0&&MD.base!=='vec'){MD.base='vec';MD.tileErr='Kartenkacheln nicht erreichbar – Vektorkarte aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}};
+const TC=new Map();let tOk=0,tFail=0,mOk=0,mFail=0;
+/* Grundkarte: ausdrücklich gewählte Karte (bwBase) bleibt; sonst MapTiler, sobald ein Schlüssel da ist, sonst OpenTopoMap wie bisher */
+{let b0=null;try{b0=localStorage.getItem('bwBase')}catch(e){}MD.baseSet=!!(b0&&TILE[b0]);MD.base=MD.baseSet?b0:'topo'}if(typeof Image==='undefined')MD.base='vec';
+const MT={key:'',wait:false};MD.MT=MT;
+const mtCut=u=>String(u||'').replace(/([?&])key=[^&#]*/g,'$1key=…');MD.mtCut=mtCut;
+/* Schlüssel übernehmen (leer = keiner): ohne Schlüssel zurück auf OpenTopoMap bzw. Sentinel-2 – nur für diese Sitzung, die Wahl im Browser bleibt */
+function mtSet(k){k=typeof k==='string'&&/^[A-Za-z0-9_-]{8,128}$/.test(k)?k:'';MT.wait=false;if(k){MT.key=k;if(!MD.baseSet&&MD.base==='topo')MD.base='mt'}
+  else if(!MT.key&&TILE[MD.base]&&TILE[MD.base].mt)MD.base=MD.base==='mtsat'?'sat':'topo';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}
+MD.mtSet=mtSet;
+if(MD.base!=='vec'&&typeof fetch==='function'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)){
+  if(!MD.baseSet)MD.base='mt';MT.wait=true;
+  /* höchstens 4 s warten (so lange zeigt die Karte nur den Hintergrund, damit keine zweite Kachelquelle umsonst lädt) */
+  const to=setTimeout(()=>{if(MT.wait)mtSet('')},4000);
+  fetch('/api/maptiler',{cache:'no-store',credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(j=>{clearTimeout(to);mtSet(j&&j.key)}).catch(()=>{clearTimeout(to);mtSet('')})}
+else if(TILE[MD.base]&&TILE[MD.base].mt)MD.base=MD.base==='mtsat'?'sat':'topo';
+function tileImg(url,mt){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:false,bad:false};TC.set(url,t);if(TC.size>(window.matchMedia&&matchMedia('(pointer:coarse)').matches?240:900)){const k0=TC.keys().next().value;TC.delete(k0)}
+  t.img.crossOrigin='anonymous';t.img.onload=()=>{t.ok=true;if(mt)mOk++;else tOk++;MD.redraw()};
+  /* MapTiler nicht erreichbar oder Schlüssel abgelehnt: auf OpenTopoMap bzw. Sentinel-2 wechseln (Meldung ohne Adresse – dort stünde der Schlüssel) */
+  t.img.onerror=()=>{t.bad=true;if(mt){mFail++;if(mFail>=6&&mOk===0&&TILE[MD.base]&&TILE[MD.base].mt){MD.base=MD.base==='mtsat'?'sat':'topo';MD.tileErr='MapTiler-Karte nicht erreichbar – '+TILE[MD.base].n+' aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}return}
+    tFail++;if(tFail>=8&&tOk===0&&MD.base!=='vec'){MD.base='vec';MD.tileErr='Kartenkacheln nicht erreichbar – Vektorkarte aktiv.';MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()}};
   t.img.src=url;return t}
-MD.setTiles=b=>{if(!TILE[b])return;MD.base=b;MD.tileErr='';tFail=0;try{localStorage.setItem('bwBase',b)}catch(e){}MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()};
+MD.setTiles=b=>{if(!TILE[b]||(TILE[b].mt&&!MT.key))return;MD.base=b;MD.baseSet=true;MD.tileErr='';tFail=0;mFail=0;try{localStorage.setItem('bwBase',b)}catch(e){}MD.maps.forEach(m=>m._baseUi&&m._baseUi());MD.redraw()};
+/* Auswahl der Grundkarte: MapTiler-Einträge nur mit Schlüssel */
+/* Platzhalter, solange der Schlüssel noch unterwegs ist: nur Hintergrund, keine Kacheln, keine grossen Vektordaten */
+const MTW={wait:1};
+const baseKeys=()=>Object.keys(TILE).filter(k=>!TILE[k].mt||MT.key);
+const baseOpts=()=>baseKeys().map(k=>'<option value="'+k+'">'+TILE[k].n+'</option>').join('');
 MD.TILE=TILE;
 const LAYERS=[
  ['range',0,'fill','rgba(140,120,70,.09)','rgba(200,170,120,.08)'],['urban',0,'fill','rgba(200,125,115,.30)'],['resid',1500,'fill','rgba(205,170,160,.45)'],['forest',1500,'fill','rgba(96,150,84,.38)'],['glacier',0,'fill','rgba(235,245,255,.75)'],
@@ -111,7 +139,7 @@ MD.setLay=(k,on)=>{MD.lay[k]=!!on;try{localStorage.setItem('bwLay',JSON.stringif
 class VMap{
   constructor(host,opt){
     this.opt=opt||{};this.host=host;host.classList.add('vmap');
-    host.innerHTML='<canvas></canvas><div class="vm-ctl"><button data-lay="1" class="vm-layb" title="Ebenen ein- und ausblenden" aria-label="Ebenen" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z" fill="currentColor" opacity=".85"/><path d="m2 12 10 5 10-5M2 16l10 5 10-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button data-z="i" title="Hineinzoomen" aria-label="Hineinzoomen">+</button><button data-z="o" title="Herauszoomen" aria-label="Herauszoomen">−</button><button data-z="r" title="Auf Inhalt zurücksetzen" aria-label="Zurücksetzen">⟲</button></div><div class="vm-stat"></div><div class="vm-hint" hidden></div><div class="vm-tip" hidden></div><select class="vm-base" title="Grundkarte" aria-label="Grundkarte">'+Object.keys(TILE).map(k=>'<option value="'+k+'">'+TILE[k].n+'</option>').join('')+'</select><div class="vm-terr" hidden></div><div class="vm-att"><span class="vm-tatt"></span>© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · <a href="#" class="vm-srcl">Quellen</a><span class="vm-srcx" hidden><br>© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)</span></div>';
+    host.innerHTML='<canvas></canvas><div class="vm-ctl"><button data-lay="1" class="vm-layb" title="Ebenen ein- und ausblenden" aria-label="Ebenen" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5z" fill="currentColor" opacity=".85"/><path d="m2 12 10 5 10-5M2 16l10 5 10-5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button><button data-z="i" title="Hineinzoomen" aria-label="Hineinzoomen">+</button><button data-z="o" title="Herauszoomen" aria-label="Herauszoomen">−</button><button data-z="r" title="Auf Inhalt zurücksetzen" aria-label="Zurücksetzen">⟲</button></div><div class="vm-stat"></div><div class="vm-hint" hidden></div><div class="vm-tip" hidden></div><select class="vm-base" title="Grundkarte" aria-label="Grundkarte">'+baseOpts()+'</select><div class="vm-terr" hidden></div><div class="vm-att"><span class="vm-tatt"></span><span class="vm-osm">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> · </span><a href="#" class="vm-srcl">Quellen</a><span class="vm-srcx" hidden><br>© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)</span></div>';
     {const a=host.querySelector('.vm-srcl');if(a)a.onclick=e=>{e.preventDefault();e.stopPropagation();const x=host.querySelector('.vm-srcx');x.hidden=!x.hidden;a.textContent=x.hidden?'Quellen':'schliessen'}}
     {const sb=host.querySelector('.vm-base');if(sb){sb.value=MD.base;sb.onchange=()=>MD.setTiles(sb.value);for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])sb.addEventListener(ev,e=>e.stopPropagation())}}
     this._extra=[];if(typeof host.appendChild==='function'&&host.querySelector('.vm-layb')){const pn=document.createElement('div');pn.className='vm-lay';pn.hidden=true;host.appendChild(pn);this._lay=pn;const lb=host.querySelector('.vm-layb');
@@ -131,13 +159,13 @@ class VMap{
     if(this._pendFit){const b=this._pendFit;this._pendFit=null;this.fit(b)}else this.draw();this._settle()}
   /* Projektion */
   /* Kacheln einer Vorlage zeichnen (Grundkarte oder Wetter-Overlay); zmax begrenzt, darüber wird vergrössert */
-  _tiles(T,alpha){const cx=this.cx,W=this.W,H=this.H,s=this.s,z=clamp(Math.round(Math.log2(s*Math.min(this.dpr||1,2)*360/256)),1,T.max||18),n=2**z,sz=360/n*s,v=this.bounds(),cy=my(this.c.lat);
+  _tiles(T,alpha){const cx=this.cx,W=this.W,H=this.H,s=this.s,z=clamp(Math.round(Math.log2(s*(T.lo?1:Math.min(this.dpr||1,2))*360/256)),1,T.max||18),n=2**z,sz=360/n*s,v=this.bounds(),cy=my(this.c.lat);
     const x0=Math.floor((v.minLon+180)/360*n),x1=Math.floor((v.maxLon+180)/360*n),y0=Math.max(0,Math.floor((180-my(Math.min(85,v.maxLat)))/360*n)),y1=Math.min(n-1,Math.floor((180-my(Math.max(-85,v.minLat)))/360*n));
-    if((x1-x0+1)*(y1-y0+1)>120)return;if(alpha!=null)cx.globalAlpha=alpha;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
-    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const xx=((x%n)+n)%n,url=T.u.replace('{s}',T.sub?T.sub[(xx+y)%T.sub.length]:'').replace('{z}',z).replace('{x}',xx).replace('{y}',y),t=tileImg(url);
+    if((x1-x0+1)*(y1-y0+1)>120)return;const U=T.ud&&dark()?T.ud:T.u;if(alpha!=null)cx.globalAlpha=alpha;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const xx=((x%n)+n)%n,url=U.replace('{s}',T.sub?T.sub[(xx+y)%T.sub.length]:'').replace('{z}',z).replace('{x}',xx).replace('{y}',y).replace('{k}',MT.key),t=tileImg(url,T.mt);
       const px=this.X(x/n*360-180),py=(cy-(180-y/n*360))*s+H/2;if(t.ok)cx.drawImage(t.img,Math.floor(px),Math.floor(py),Math.ceil(sz)+1,Math.ceil(sz)+1)}
     cx.globalAlpha=1}
-  _baseUi(){const sel=this.host.querySelector('.vm-base');if(sel&&sel.value!==MD.base)sel.value=MD.base;const a=this.host.querySelector('.vm-tatt');if(a){const T=TILE[MD.base];a.textContent=T&&T.att?T.att+' · ':''}const e=this.host.querySelector('.vm-terr');if(e){e.textContent=MD.tileErr||'';e.hidden=!MD.tileErr}}
+  _baseUi(){const sel=this.host.querySelector('.vm-base');if(sel){if(sel.options&&sel.options.length!==baseKeys().length)sel.innerHTML=baseOpts();if(sel.value!==MD.base)sel.value=MD.base}const a=this.host.querySelector('.vm-tatt');if(a){const T=TILE[MD.base];if(T&&T.atth)a.innerHTML=T.atth;else a.textContent=T&&T.att?T.att+' · ':''}const o=this.host.querySelector('.vm-osm');if(o){const T=TILE[MD.base];o.hidden=!!(T&&T.atth)}const e=this.host.querySelector('.vm-terr');if(e){e.textContent=MD.tileErr||'';e.hidden=!MD.tileErr}}
   X(lon){return(lon-this.c.lon)*this.s+this.W/2}
   Yq(y){return(this._cy-y)*this.s+this.H/2}
   Y(lat){return(my(this.c.lat)-my(lat))*this.s+this.H/2}
@@ -299,8 +327,8 @@ class VMap{
   }
   _path(f,close){const q=f.q,cx=this.cx,s=this.s,cl=this.c.lon,cy=this._cy,hw=this.W/2,hh=this.H/2;cx.moveTo((q[1]-cl)*s+hw,(cy-q[0])*s+hh);for(let i=2;i<q.length;i+=2)cx.lineTo((q[i+1]-cl)*s+hw,(cy-q[i])*s+hh);if(close)cx.closePath()}
   _draw(full){
-    const TB0=TILE[MD.base],TB=TB0&&TB0.u&&(!TB0.box||(this.c.lat>TB0.box[0]-1&&this.c.lat<TB0.box[1]+1&&this.c.lon>TB0.box[2]-1.5&&this.c.lon<TB0.box[3]+1.5))?TB0:null;
-    const cx=this.cx,W=this.W,H=this.H,s=this.s,dk=dark()&&!TB;if(!this.dpr)return;
+    const TB0=TILE[MD.base],TB=TB0&&TB0.mt&&!MT.key?(MT.wait?MTW:null):TB0&&TB0.u&&(!TB0.box||(this.c.lat>TB0.box[0]-1&&this.c.lat<TB0.box[1]+1&&this.c.lon>TB0.box[2]-1.5&&this.c.lon<TB0.box[3]+1.5))?TB0:null;
+    const cx=this.cx,W=this.W,H=this.H,s=this.s,dk=dark()&&(!TB||!TB.u);if(!this.dpr)return;
     /* T-01: grosse Vektordaten (Europa, OSM Schweiz) erst laden, wenn eine sichtbare Karte sie zeichnet (Vektorkarte, Satellit/Luftbild mit Beschriftung, ausserhalb der Kacheln) */
     if(MD.wantVec&&W>0&&(!TB||TB.labels||TB.keep)){const f=MD.wantVec;MD.wantVec=null;try{f()}catch(e){}}
     cx.setTransform(this.dpr,0,0,this.dpr,0,0);this._cy=my(this.c.lat);
@@ -308,7 +336,7 @@ class VMap{
     if(MD.L.landEU){cx.fillStyle=dk?'#1f3a52':'#a9cfe9';cx.fillRect(0,0,W,H);cx.fillStyle=dk?'#26303a':'#e9eedf';cx.beginPath();for(const f of MD.L.landEU)this._path(f,true);cx.fill();cx.strokeStyle=dk?'#4d7fa8':'#6fa5d0';cx.lineWidth=0.8;cx.stroke()}
     else if(MD.landImg){const L=MD.landImg;cx.imageSmoothingEnabled=false;cx.drawImage(L.cv,this.X(L.lon0),this.Yq(L.y1),(L.lon1-L.lon0)*s,(L.y1-L.y0)*s);cx.imageSmoothingEnabled=true}
     const RL=LON('relief');if(!TB&&RL&&(full||!this._rel))this._relief();
-    if(TB)this._tiles(TB);
+    if(TB&&TB.u)this._tiles(TB);
     if(!TB&&RL&&this._rel){const r=this._rel;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';cx.drawImage(r.cv,this.X(r.lon0),this.Yq(r.y0),(r.lon1-r.lon0)*s,(r.y0-r.y1)*s)}
     const v=this.bounds(),vy0=my(v.minLat),vy1=my(v.maxLat),vis=f=>f.b[1]>=vy0&&f.b[0]<=vy1&&f.b[3]>=v.minLon&&f.b[2]<=v.maxLon;
     const zf=clamp(Math.log2(s/900)*0.22+1,0.75,2.2);cx.lineJoin='round';cx.lineCap='round';

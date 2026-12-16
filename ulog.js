@@ -24,7 +24,7 @@ const F0=window.fetch;window.fetch=function(u,o){const s=String(u&&u.url||u),m=(
   const t0=Date.now(),vis=document.visibilityState;return F0.apply(this,arguments).then(r=>{
     /* erwartet, kein Fehler: E-Mail noch nicht bestätigt (die App wartet still); Schreibbremse des Einstellungs-Abgleichs (sync.js schickt nach 2,5 s selbst nochmals) */
     const exp=(r.status===403&&r.headers&&r.headers.get('x-bm-code')==='verify')||(r.status===429&&nm==='/api/prefs');
-    if(!r.ok&&!exp&&!/\/api\/(log|me|use)$/.test(nm))add('Abruf fehlgeschlagen',m+' '+nm+' → HTTP '+r.status+(r.headers&&r.headers.get('x-bw-sw')?' ('+r.headers.get('x-bw-sw')+')':''));
+    if(!r.ok&&!exp&&!/\/api\/(log|me|use|maptiler)$/.test(nm))add('Abruf fehlgeschlagen',m+' '+nm+' → HTTP '+r.status+(r.headers&&r.headers.get('x-bw-sw')?' ('+r.headers.get('x-bw-sw')+')':''));
     /* «langsam» nur, wenn die Seite die ganze Zeit sichtbar war (im Hintergrund hält der Browser Antworten an) und nicht für Hintergrund-Meldungen */
     else if(Date.now()-t0>15000&&vis==='visible'&&document.visibilityState==='visible'&&!/\/api\/(log|use)$/.test(nm))add('Abruf langsam',m+' '+nm+' '+Math.round((Date.now()-t0)/1000)+' s');return r},
   e=>{const net=e&&(e.name==='TypeError'||e.name==='AbortError');add(net?'Netzfehler':'Abruf fehlgeschlagen',m+' '+nm+' → '+(navigator.onLine===false?'offline':net?'keine Verbindung oder vom Browser blockiert':cut(e&&e.message,80)));throw e})};

@@ -7,7 +7,8 @@ const MN={icon_d2:'ICON-D2',icon_eu:'ICON-EU',icon_global:'ICON',icon_seamless:'
 const FILES={'airspace.json':'Lufträume Alpen','airspace_eu.json':'Lufträume Europa','dabs.json':'DABS heute','dabs_next.json':'DABS morgen',
   'grenzen.json':'Landesgrenzen','land.json':'Küstenlinien','gbr2026.json':'Gordon-Bennett-Spuren','nofly.json':'Red PZ','i18n.json':'Sprache','dem.json':'Geländemodell Schweiz',
   'dem_eu.json':'Geländemodell Europa','basemap.json':'Kartengrundlage','basemap_eu.json':'Kartengrundlage Europa','osm_ch.json':'Karte Schweiz'};
-const norm=s=>String(s||'').replace('://customer-api.','://api.').replace(/([?&])apikey=[^&]*&?/,'$1').replace(/[?&]$/,'');
+/* Schlüssel nie in Anzeige oder Protokoll: apikey= (Open-Meteo, meteoblue) und key= (MapTiler-Kacheln) fallen weg */
+const norm=s=>String(s||'').replace('://customer-api.','://api.').replace(/([?&])apikey=[^&]*&?/,'$1').replace(/([?&])key=[^&#]*&?/g,'$1').replace(/[?&]$/,'');
 const HINT=new Map();
 function hint(url,label){if(!label)return;HINT.set(norm(url),label);if(HINT.size>600)HINT.delete(HINT.keys().next().value)}
 function unwrap(u){try{const x=new URL(u,'https://x.invalid/');if(x.pathname==='/api/get'&&x.searchParams.get('url'))return x.searchParams.get('url')}catch(e){}return String(u)}
@@ -40,7 +41,7 @@ function classify(url){
   else if(path==='/api/ping')k='Anmeldung';
   else if(path==='/api/frei')k='Freischaltungen';
   else if(path==='/api/use')return null;
-  else if(path==='/api/me'||/^\/api\/auth\//.test(path))return null;
+  else if(path==='/api/me'||path==='/api/maptiler'||/^\/api\/auth\//.test(path))return null;
   else if(/\.(png|jpe?g|svg|js|css|html)$/.test(file))return null;
   else k=h&&h!=='x.invalid'?h:(file||'Daten');
   const hl=HINT.get(norm(url));
