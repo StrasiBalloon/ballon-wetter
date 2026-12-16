@@ -1,0 +1,30 @@
+# Widget auf dem Startbildschirm (iPhone: Scriptable, Android: KWGT): Ampeln je Art × Tag × Fenster für jedes Konto mit aktivem Widget-Schlüssel
+# vorberechnen und im Cloudflare-Speicher ablegen (tools/widget.js). /api/widget liest nur. Rechnet mit dem Code des Zweigs «dev».
+# Braucht dieselben Secrets wie die Überwachung: CF_API_TOKEN (nur Workers KV Storage: Edit), CF_ACCOUNT_ID, CF_KV_ID; OM_KEY ist freiwillig.
+# Ohne diese Secrets tut die Aktion nichts. Das Protokoll enthält nur Zahlen, keine Nutzerdaten und keine Schlüssel.
+name: Widget
+on:
+  schedule:
+    - cron: '47 2,5,8,11,14,17,20 * * *'   # alle 3 Stunden tagsüber (UTC)
+  workflow_dispatch:
+concurrency:
+  group: widget
+  cancel-in-progress: false
+jobs:
+  rechnen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Widget-Ampeln rechnen
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          OM_KEY: ${{ secrets.OM_KEY }}
+        run: node tools/widget.js
