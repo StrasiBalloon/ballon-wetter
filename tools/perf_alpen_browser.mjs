@@ -31,7 +31,7 @@ const go = async noW => ev(async ([noW, DAYS, HN]) => {
   const t0 = performance.now(); await A.run(); const dt = performance.now() - t0; clearInterval(iv);
   const R = A.A.res || [], r6 = x => typeof x === 'number' ? Math.round(x * 1e6) / 1e6 : x;
   const sum = R.map(r => [r.i, r.site.id, r.t0, !!r.ok, r.lv, !!r.nb, r.why || '', r.notes, r.warns, r.end && [r6(r.end.lat), r6(r.end.lon), r.end.t], r6(r.dflown), r.alt && r.alt.ceil, (r.path || []).map(q => [r6(q.lat), r6(q.lon), r6(q.alt), q.t])]);
-  return { err: A.A.err, n: R.length, ok: R.filter(r => r.ok).length, red: R.filter(r => !(r.ok && r.lv < 2)).length, dt: Math.round(dt), lag: Math.round(lag), ticks, helfer: noW ? 0 : (A.AW.ws && !A.AW.off ? A.AW.ws.length : 'aus'), hc: navigator.hardwareConcurrency, js: JSON.stringify(sum), rank: A.ranked().map(r => r.i).join() } }, [noW, DAYS, HN]);
+  return { err: A.A.err, n: R.length, ok: R.filter(r => r.ok).length, red: R.filter(r => !(r.ok && r.lv < 2)).length, dt: Math.round(dt), lag: Math.round(lag), ticks, helfer: noW ? 0 : (A.AW && A.AW.ws && !A.AW.off ? A.AW.ws.length : 'aus'), hc: navigator.hardwareConcurrency, js: JSON.stringify(sum), rank: A.ranked().map(r => r.i).join() } }, [noW, DAYS, HN]);
 /* einmal vorweg: Wetter laden (wie bei David aus dem Speicher), Gelände, Karten */
 await go(true);
 const a = await go(false), b = process.argv.includes('--nur-helfer') ? null : await go(true);

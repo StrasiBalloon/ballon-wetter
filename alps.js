@@ -88,13 +88,12 @@ function awSync(w,K,ceil){const m={},tr=[];if(w.st.K!==K){w.st.K=K;w.st.pot={}}/
   return awSend(w,m,tr)}
 /* Starts I mit Maximalhöhe ceil rechnen. Vorausschau je Tag wie auf der Seite vom ersten Start in I, der sie braucht – zuerst (parallel), dann an alle Helfer. */
 async function awSims(K,I,ceil,prog){const ws=awStart();await Promise.all(ws.map(w=>awSync(w,K,ceil)));
-  K.pq=K.pq||{};const need=[];for(const i of I){const q=potA(K,i,ceil);if(!K.pq[q.dk]&&!need.some(x=>x.dk===q.dk))need.push(q)}
+  K.pq=K.pq||{};const DK=I.map(i=>K.dkOf(i,ceil)),U=[...new Set(DK)],need=[];for(const dk of U)if(!K.pq[dk])need.push(K.potA(I[DK.indexOf(dk)],ceil));
   if(need.length){let k=0;await Promise.all(ws.map(async w=>{while(k<need.length){const q=need[k++],d=await awSend(w,{job:'pot',key:q.dk,a:q.a});K.pq[q.dk]=d.Q}}))}
-  await Promise.all(ws.map(w=>{const m={};for(const i of I){const dk=potA(K,i,ceil).dk;if(!w.st.pot[dk]){m[dk]=K.pq[dk];w.st.pot[dk]=1}}return Object.keys(m).length?awSend(w,{pots:m}):null}));
+  await Promise.all(ws.map(w=>{const m={};for(const dk of U)if(!w.st.pot[dk]){m[dk]=K.pq[dk];w.st.pot[dk]=1}return Object.keys(m).length?awSend(w,{pots:m}):null}));
   const out=new Array(I.length);let k=0,done=0;
-  await Promise.all(ws.map(async w=>{while(k<I.length){const j=k++,i=I[j],o=Object.assign(K.simO(i,ceil),{potKey:potA(K,i,ceil).dk});out[j]=(await awSend(w,{job:'sim',o})).r;done++;if(prog)prog(done)}}));
+  await Promise.all(ws.map(async w=>{while(k<I.length){const j=k++,o=Object.assign(K.simO(I[j],ceil),{potKey:DK[j]});out[j]=(await awSend(w,{job:'sim',o})).r;done++;if(prog)prog(done)}}));
   return out}
-function potA(K,i,ceil){return K.potA(i,ceil)}
 let awT=0;function awProg(){const t=msNow();if(t-awT<100)return;awT=t;if(window.BWNET&&window.BWNET.flight)window.BWNET.flight(A.msg,'alps')}
 function nearPlace(lat,lon){let b=null,bd=1e9;for(const l of MD.labels){if(l.k!=='pl'||l.r>2)continue;const d=B.dist(lat,lon,l.lat,l.lon);if(d<bd){bd=d;b=l}}
   return b?(bd<2?'bei '+b.t:Math.round(bd)+' km '+B.rose(B.bearing(b.lat,b.lon,lat,lon))+' von '+b.t):lat.toFixed(3)+'°N '+lon.toFixed(3)+'°E'}
@@ -178,7 +177,7 @@ async function run(){if(gebId()!=='alpen')return runGeb();W.newAct&&W.newAct('al
     if(window.BWF&&window.BWF.alpTiles){A.msg='Lade Alpen-Gelände (einmalig) …';render();await window.BWF.alpTiles(Math.min(44.3,...SS.map(x=>x.lat-0.5)),Math.max(47.9,...SS.map(x=>x.lat+0.5)),Math.min(5.8,...SS.map(x=>x.lon-0.7)),Math.max(13.9,...SS.map(x=>x.lon+0.7)))}
     const plain=A.plain=B.buildPlain({lat0:44.35,lon0:6.6,lat1:47.8,lon1:13.8,maxElev:P.flatMax,lakes});
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m gefunden – Grenzwert prüfen.');
-    const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
+    await yieldUI();const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
     const step=P.step*60000,now=Date.now(),starts=[];
     for(const S of SS)for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d,B.zoneAt(S)))continue;const t=now+d*864e5,sr=B.sunTimes(t,S.lat,S.lon).rise,ss=B.sunTimes(t,45.4,S.lon>10?S.lon:8.4).set;
       const FX=W.startFix&&W.startFix(P,d,now,B.zoneAt(S));for(let s=FX||Math.ceil(Math.max(sr,now+15*60000)/step)*step;FX?s===FX:s<=ss-P.sunBuf*60000-90*60000;s=FX?s+1:s+step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000&&(!FX||s>now))starts.push({t:s,ss,S})}
@@ -186,14 +185,14 @@ async function run(){if(gebId()!=='alpen')return runGeb();W.newAct&&W.newAct('al
     if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');
     const res=[],POTA={};
     /* Vorausschau je Tag und Maximalhöhe: wie bisher von dem Start aus, der sie zuerst braucht (potA), gerechnet in potOf */
-    const potA=(i,ceil)=>{const dk=new Date(starts[i].ss).toISOString().slice(0,10)+'|'+ceil,T=starts.filter(q=>new Date(q.ss).toISOString().slice(0,10)===dk.slice(0,10)).map(q=>q.t),lv=[];for(let z=600;z<=ceil;z+=600)lv.push(z);
+    const dkOf=(i,ceil)=>new Date(starts[i].ss).toISOString().slice(0,10)+'|'+ceil,potA=(i,ceil)=>{const dk=dkOf(i,ceil),T=starts.filter(q=>new Date(q.ss).toISOString().slice(0,10)===dk.slice(0,10)).map(q=>q.t),lv=[];for(let z=600;z<=ceil;z+=600)lv.push(z);
         return{dk,a:{t0:Math.min(...T),t1:Math.min(starts[i].ss,Math.max(...T)+W.hotMaxH(P.maxH)*36e5),dtH:0.5,res:0.1,levels:lv,clr:P.clr}}},
       potOf=a=>B.potential(F,{t0:a.t0,t1:a.t1,dtH:a.dtH,res:a.res,levels:a.levels,ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+a.clr,term:(la,lo)=>-plain.d(la,lo)}),
       simO=(i,ceil)=>{const S=starts[i].S;return{climb:SET.th&&SET.th.mRateNo,cloud:W.cloudOpt(),shear:W.shearLim(),lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110}};
     const sim=(i,ceil,ix)=>{const q=potA(i,ceil);if(!POTA[q.dk])POTA[q.dk]=potOf(q.a);return B.simulate(Object.assign(simO(i,ceil),{pot:POTA[q.dk],F,plain,idx:ix}))};
     /* Rechen-Helfer (alpw.js): gleiche Rechnung parallel neben der Seite; klappt etwas nicht, rechnet die Seite selbst (gleiches Ergebnis) */
     const AZ={},AZz={},azOf=c=>{if(!AZ[c]){AZz[c]=B.prepZones(ST.air.zones,P.cat,P.margin,c);AZ[c]=_sim(AZz[c])}return AZ[c]};AZz[P.ceil]=zones;
-    const WK=awUse()?{F,plain,potA,simO,zones:AZz,n:starts.length}:null;let R1=null;
+    const WK=awUse()?{F,plain,potA,dkOf,simO,zones:AZz,n:starts.length}:null;let R1=null;
     if(WK)try{R1=await awSims(WK,starts.map((_,i)=>i),P.ceil,k=>{A.msg='Berechne Start '+k+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen, '+AW.ws.length+' Rechen-Helfer) …';awProg()})}catch(e){awFail(e)}
     for(let i=0;i<starts.length;i++){
       if(!R1)await slice('Berechne '+starts[i].S.n+' · Start '+(i+1)+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen) …');

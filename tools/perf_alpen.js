@@ -45,7 +45,7 @@ function summary(r) {
   St.busy = false; await A.run(); if (St.err) throw new Error(St.err);
   const nCalls = H.calls.length;
   /* Event-Loop-Verzögerung: wie lange blockiert die Rechnung den Hauptthread am Stück? */
-  let lag = 0, last = _now(), tick = true; const iv = setInterval(() => { const n = _now(); lag = Math.max(lag, n - last - 5); last = n }, 5);
+  let lag = 0, last = _now(), tick = true; let lagMsg = ''; const iv = setInterval(() => { const n = _now(); if (n - last - 5 > lag) { lag = n - last - 5; lagMsg = St.msg } last = n }, 5);
   const msgs = new Set(); const R0 = A.render; let progressSeen = 0;
   const pm = setInterval(() => { if (St.msg) { msgs.add(St.msg.replace(/\d+/g, '#')); progressSeen++ } }, 20);
   const CNT = { sim: 0, simMs: 0, pot: 0, potMs: 0, rnd: 0, rndMs: 0 }; if (process.env.PERF_CNT) { const B = H.B, s0 = B.simulate, p0 = B.potential; B.simulate = o => { const t = _now(); const r = s0(o); CNT.sim++; const d = _now() - t; CNT.simMs += d; CNT.simMax = Math.max(CNT.simMax || 0, d); return r }; B.potential = (F, o) => { const t = _now(); const r = p0(F, o); CNT.pot++; CNT.potMs += _now() - t; return r } }
@@ -56,6 +56,7 @@ function summary(r) {
   console.log('Wetter: ' + wxName + ' · ' + R.length + ' Starts, ' + ok + ' erreichen Italien, ' + R.filter(x => x.ok && x.lv === 0).length + ' grün, ' + R.filter(x => x.ok && x.lv === 1).length + ' gelb, ' + R.filter(x => !(x.ok && x.lv < 2)).length + ' rot, ' + R.filter(x => x.nb).length + ' nicht beurteilbar');
   console.log('Laufzeit Rechnung: ' + (dt / 1000).toFixed(2) + ' s (CPU gesamt ' + (cpuMs / 1000).toFixed(2) + ' s, Hauptfaden aktiv ' + (mainMs / 1000).toFixed(2) + ' s' + (WKN ? ', ' + WKN + ' Rechen-Helfer' : '') + ') · längste Blockade: ' + lag + ' ms · Abrufe beim 2. Lauf: ' + (H.calls.length - nCalls));
   if (process.env.PERF_CNT) console.log('Zähler: ' + JSON.stringify(CNT));
+  if (process.env.PERF_CNT) console.log('längste Blockade nach Meldung: ' + lagMsg);
   console.log('Fortschritt: ' + [...msgs].slice(0, 6).join(' | '));
   if (arg('--dump')) fs.writeFileSync(arg('--dump'), JSON.stringify({ wx: wxName, n: R.length, res: R.map(summary), rank: A.ranked().map(x => x.i) }));
   if (process.env.PERF_OUT) fs.writeFileSync(process.env.PERF_OUT, JSON.stringify({ dt, cpuMs, mainMs, lag, n: R.length }));

@@ -7,7 +7,8 @@
       PERF_REF auf den neuen Stand setzen.
    3) Ganze Alpenrechnung in der App (9 Startplätze, 3 Tage, feines Windfeld): Seite allein gegen Rechen-Helfer (alpw.js über worker_threads) –
       vollständige Ergebnisliste (Ampel, Klassen, Landepunkt, Strecke, Warnungen, Weg, Alternative) und Rangfolge gleich.
-   Aufruf: node test/t_perfgleich.mjs   (dauert etwa 1–3 Minuten; PERF_NUR12=1 ohne Teil 3) */
+   4) Laufzeit mit Grenze (Davids Konfiguration, ohne Rechen-Helfer).
+   Aufruf: node test/t_perfgleich.mjs   (dauert etwa 3–4 Minuten; PERF_NUR12=1 nur Teile 1 und 2) */
 import fs from 'fs';import vm from 'vm';import path from 'path';import {execFileSync} from 'child_process';import {createRequire} from 'module';import {fileURLToPath} from 'url';
 const require=createRequire(import.meta.url),R=path.join(path.dirname(fileURLToPath(import.meta.url)),'..'),mock=require('./mock.js');
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
@@ -89,4 +90,10 @@ if(process.env.PERF_NUR12)process.exit(bad?1:0);
   try{const t1=go(['--wx','wechsel'],path.join(tmp,'a.json')),t2=go(['--wx','wechsel','--worker','2'],path.join(tmp,'b.json')),a=out(path.join(tmp,'a.json')),b=out(path.join(tmp,'b.json'));
     ok(a.n>100&&J(a)===J(b),'Alpen in der App (9 Startplätze, 3 Tage, feines Windfeld): '+a.n+' Starts, '+a.res.filter(r=>r.ok).length+' über die Alpen, '+a.res.filter(r=>r.alt).length+' mit Alternative – Seite allein und 2 Rechen-Helfer gleich (Ergebnisliste und Rangfolge)')}
   catch(e){ok(false,'Alpen in der App: '+(e.message||e))}finally{fs.rmSync(tmp,{recursive:true,force:true})}}
+/* ---------- 4) Laufzeit mit Grenze: Davids Konfiguration (9 Startplätze, 7 Tage), Seite allein, feines Windfeld ----------
+   vorher (af52e67) auf derselben Maschine: 57 s CPU, längste Blockade 1,4 s; nachher etwa 25–30 s CPU, Blockade unter 0,5 s.
+   Grenzen mit Reserve (CPU-Zeit statt Uhrzeit, damit parallel laufende Tests nicht stören). */
+{const f=path.join(R,'test','.perfzeit.json');try{execFileSync(process.execPath,[path.join(R,'tools','perf_alpen.js'),'--wx','wechsel'],{cwd:R,stdio:'ignore',timeout:540000,env:Object.assign({},process.env,{PERF_OUT:f})});
+    const m=JSON.parse(fs.readFileSync(f,'utf8'));ok(m.n===392&&m.cpuMs<=45000&&m.lag<=1200,'Laufzeit Alpen (9 Startplätze, 7 Tage, '+m.n+' Starts, ohne Rechen-Helfer): '+(m.cpuMs/1000).toFixed(1)+' s CPU (Grenze 45 s, vorher 57 s), '+(m.dt/1000).toFixed(1)+' s Uhrzeit, längste Blockade '+m.lag+' ms (Grenze 1200 ms)')}
+  catch(e){ok(false,'Laufzeit Alpen: '+(e.message||e))}finally{fs.rmSync(f,{force:true})}}
 console.log(bad?bad+' von '+n+' Gleichheitstests fehlgeschlagen':'alle '+n+' Gleichheitstests bestanden (schnellere Rechnung, gleiche Ergebnisse)');process.exit(bad?1:0);
