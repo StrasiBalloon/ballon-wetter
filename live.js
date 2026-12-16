@@ -151,10 +151,11 @@ function draw(){const el=$('#lv-main');if(!el)return;if(!ok()){el.innerHTML='<di
     :'<div class="row"><button type="button" id="lv-go" class="pri lv-go" title="Live-Fahrt starten: das Cockpit öffnet sich und sendet sofort"'+(ST.starting?' disabled':'')+'>'+(ST.starting?'Warte auf GPS-Fix …':'▶ Live starten')+'</button>'+
       '<details class="lv-opt"><summary class="note">Name, Fahrtart, Startplatz</summary><div class="row"><label style="margin:0;flex:1;min-width:160px">Name<input type="text" id="lv-n" maxlength="120"></label><label style="margin:0">Fahrtart<select id="lv-k"><option value="hot">Heissluft</option><option value="weit">Weitfahrt</option><option value="alpen">Alpenüberquerung</option><option value="eco">Eco Flight</option><option value="gas">Gasballon</option></select></label><label style="margin:0;flex:1;min-width:160px">Startplatz<input type="text" id="lv-s" maxlength="80"></label></div></details></div>')+
     (ST.smsg?'<p class="note">'+esc(ST.smsg)+'</p>':'')+'</div>';
-  const src='track.html?embed=1'+(on?'#ride='+L.ride:'');
-  h+='<div class="card"><h2>Fahrt verfolgen</h2><iframe id="lv-frame" title="Fahrt verfolgen" src="'+src+'" style="width:100%;height:min(1400px,85vh);border:0;border-radius:10px"></iframe><div class="note"><a href="'+src.replace('?embed=1','')+'" target="_blank" rel="noopener">Im eigenen Fenster öffnen ↗</a></div></div><details class="card lv-adv"><summary>Erweitert</summary><div id="lv-push"></div></details>';
+  /* «Fahrt verfolgen» direkt hier, ohne Fenster im Fenster: Liste, eine Karte und die Werte der gewählten Fahrt (track.js, BWTKV) */
+  h+='<div id="lv-frame" class="lv-trk"></div><details class="card lv-adv"><summary>Erweitert</summary><div id="lv-push"></div></details>';
   const key=on+'|'+(L&&L.ride)+'|'+ST.starting+'|'+ST.smsg;if(el.dataset.k!==key){el.dataset.k=key;el.innerHTML=h;if(PU.j)pushDraw();else pushLoad()}
-  else{const b=el.querySelector('.lv-start .box');if(b&&on)b.innerHTML=live}}
+  else{const b=el.querySelector('.lv-start .box');if(b&&on)b.innerHTML=live}
+  if(root.BWTKV)root.BWTKV.mount($('#lv-frame'),{sel:on?L.ride:null})}
 function show(){draw()}
 /* Sendestatus im Reiter alle 5 s auffrischen («letzter Punkt vor … s»), nur solange der Reiter sichtbar ist und live gesendet wird */
 setInterval(()=>{const c=C(),L=c&&c.LV,sec=$('#t-live');if(L&&L.on&&sec&&!sec.hidden)draw()},5000);
