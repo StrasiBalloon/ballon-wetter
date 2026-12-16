@@ -7,6 +7,8 @@ const LOCKMSG = 'Gehört zu «Höhenflug» – mit Höhenflug wieder bearbeitbar
    Nach dem Fahrtag verschwindet sie von selbst – ausser sie liegt im Archiv (dann bleibt sie zum Nachrechnen).
    GET → { trips } · POST { action: save | archive | watch | del, … } */
 const MAXA = 20, MAXARC = 200;
+/* Arten beobachteter Fahrten; «region» = Standardfahrt ab einem Startplatz in einem Fenster (Auftrag David 16.12.2026) */
+const KINDS = ['alpen', 'weit', 'eco', 'gas', 'region'];
 const key = (email, id) => 'trip:' + email + ':' + id;
 /* Ablauf: Ende des Fahrtags (Landung + 36 h Reserve), mindestens eine Stunde in der Zukunft */
 const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
@@ -29,9 +31,9 @@ export async function onRequestPost({ request, env }) {
     if (planOf(env, s.u, s.email) === 'std') return J({ error: true, code: 'plan', reason: 'Fahrten speichern und beobachten gehört zu «Aufwind» und «Höhenflug».' }, 403);
     const x = b.trip || {}, t0 = num(x.t0, Date.now() - 864e5, Date.now() + 12 * 864e5), t1 = num(x.t1, t0 || 0, (t0 || 0) + 4 * 864e5);
     const site = x.site || {}, la = num(site.lat, -90, 90), lo = num(site.lon, -180, 180);
-    if (['alpen', 'weit', 'eco', 'gas'].includes(x.kind) && !tabOk(planOf(env, s.u, s.email), x.kind)) return J({ error: true, code: 'plan', reason: LOCKMSG }, 403);
-    if (!['alpen', 'weit', 'eco', 'gas'].includes(x.kind) || t0 == null || t1 == null || la == null || lo == null || !x.sum || typeof x.set !== 'object') return J({ error: true, reason: 'Fahrt unvollständig' }, 400);
-    const t = { id: rnd(8), email: s.email, kind: x.kind, title: String(x.title || 'Fahrt').slice(0, 140), created: Date.now(), t0, t1, site: { id: String(site.id || '').slice(0, 40), n: String(site.n || '').slice(0, 80), lat: la, lon: lo, elev0: num(site.elev0, -100, 5000) || 500 },
+    if (KINDS.includes(x.kind) && !tabOk(planOf(env, s.u, s.email), x.kind)) return J({ error: true, code: 'plan', reason: LOCKMSG }, 403);
+    if (!KINDS.includes(x.kind) || t0 == null || t1 == null || la == null || lo == null || !x.sum || typeof x.set !== 'object') return J({ error: true, reason: 'Fahrt unvollständig' }, 400);
+    const t = { id: rnd(8), email: s.email, kind: x.kind, title: String(x.title || 'Fahrt').slice(0, 140), created: Date.now(), t0, t1, site: Object.assign({ id: String(site.id || '').slice(0, 40), n: String(site.n || '').slice(0, 80), lat: la, lon: lo, elev0: num(site.elev0, -100, 5000) || 500 }, /^(Tal|Berg|Eig|Fav)$/.test(String(site.g || '')) ? { g: site.g } : {}),
       set: x.set, sum: x.sum, path: String(x.path || '').slice(0, 20000), watch: b.watch !== false, arch: false, hist: [], runs: 0 };
     t.vers = [{ at: t.created, sum: t.sum, path: t.path.slice(0, 8000), by: 'save' }];
     if (JSON.stringify(t).length > 60000) return J({ error: true, reason: 'Fahrt zu gross zum Speichern' }, 413);

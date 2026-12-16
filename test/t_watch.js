@@ -3,9 +3,14 @@ const fs=require('fs'),os=require('os'),path=require('path'),{execFileSync}=requ
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bmw-')),KV=path.join(dir,'kv.json'),MO=path.join(dir,'mail.txt'),R=path.join(__dirname,'..');
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 const d=new Date(Date.now()+864e5);d.setUTCHours(10,0,0,0);const t0=d.getTime();
+const dR=new Date(Date.now()+864e5);dR.setUTCHours(7,0,0,0);const tR=dR.getTime();
 const trip=(id,o)=>Object.assign({id,email:id+'@example.org',kind:'alpen',title:'Alpenüberquerung ab Hasle',created:Date.now(),t0,t1:t0+5*36e5,site:{id:'hasle',n:'Hasle',lat:47.019,lon:7.656,elev0:560},set:{A:{}},sum:{ok:true,lv:0,end:{lat:41,lon:13},dist:600,dur:300,maxAlt:5000,warns:[]},path:'',watch:true,arch:false,hist:[],runs:0},o||{});
 const kv={'trip:a@example.org:aa':JSON.stringify(trip('a')),'trip:b@example.org:bb':JSON.stringify(trip('b',{watch:false})),'trip:c@example.org:cc':JSON.stringify(trip('c',{t0:Date.now()-36e5})),
   'trip:d@example.org:dd':JSON.stringify(trip('d',{t0:t0-2*36e5,kind:'weit',title:'Weitfahrt ab Hasle',set:{A:{},far:{}}})),'trip:e@example.org:ee':JSON.stringify(trip('e',{t0:t0-2*36e5,kind:'eco',title:'Eco Flight',site:{id:'eco',n:'Pontarlier',lat:46.9,lon:6.35,elev0:820},set:{eco:{step:15}}})),
+  /* Region (Auftrag David 16.12.2026): Standardfahrt ab Grünenmatt im Morgenfenster von morgen; g = Konto ohne «Beobachten» (Startwiese) */
+  'trip:f@example.org:ff':JSON.stringify(trip('f',{kind:'region',title:'Standardfahrt ab Grünenmatt, Morgen',t0:tR,t1:tR+90*60000,site:{id:'gruenenmatt',n:'Grünenmatt',lat:47.009,lon:7.725,elev0:640,g:'Tal'},set:{reg:{win:'am',dur:90},std:{lowMin:22,lowAgl:120,top:2750,holdMin:8,climb:4.5,sink:5.5}},sum:{ok:false,lv:2,end:null,dist:0,dur:0,maxAlt:0,warns:[]}})),
+  'trip:g@example.org:gg':JSON.stringify(trip('g',{kind:'region',title:'Standardfahrt ab Grünenmatt, Morgen',t0:tR,t1:tR+90*60000,site:{id:'gruenenmatt',n:'Grünenmatt',lat:47.009,lon:7.725,elev0:640,g:'Tal'},set:{reg:{win:'am',dur:90}}})),
+  'u:g@example.org':JSON.stringify({plan:'std'}),
   ['log:x@example.org:'+new Date().toISOString().slice(0,10)+':zz1']:JSON.stringify([{t:Date.now()-5000,k:'App geöffnet',d:'v2.5.0 · /'},{t:Date.now()-4000,k:'Fehler',d:'x is not a function'},{t:Date.now()-3000,k:'Meldung',d:'Anzeigefehler (renderTraj): x is not a function · x@example.org – Daten'},{t:Date.now()-2000,k:'Klick',d:'Hasle 47.01900'}]),
   'nach:a@example.org:1':JSON.stringify({tracks:[1,2,3].map(i=>({id:'f'+i,seg:Array.from({length:30},(_,k)=>[1500+k*40,k,33,30,190,180])}))})};
 fs.writeFileSync(KV,JSON.stringify(kv));
@@ -19,7 +24,7 @@ const env=Object.assign({},process.env,{KV_FILE:KV,MAIL_OUT:MO,ERR_DIGEST:'1'});
 let out='';try{out=execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){out=(e.stdout||'')+(e.stderr||'')}
 console.log(out.trim().split('\n').map(l=>'    | '+l).join('\n'));
 const K=JSON.parse(fs.readFileSync(KV,'utf8')),A=JSON.parse(K['trip:a@example.org:aa']),mails=fs.existsSync(MO)?fs.readFileSync(MO,'utf8').trim().split('\n').map(l=>JSON.parse(l)):[];
-ok(/davon zu rechnen: 3/.test(out),'nur die überwachten, künftigen Fahrten werden gerechnet (Alpen, Weitfahrt, Eco)');
+const out1=out;ok(/davon zu rechnen: 4/.test(out),'nur die überwachten, künftigen Fahrten werden gerechnet (Alpen, Weitfahrt, Eco, Region)');
 const D=JSON.parse(K['trip:d@example.org:dd']),E=JSON.parse(K['trip:e@example.org:ee']);
 ok(D.runs===1&&D.vers.length===2&&E.runs===1&&E.vers.length===2,'Weitfahrt und Eco Flight neu gerechnet: '+(D.sum.ok?D.sum.dist+' km':'nicht fahrbar – '+D.sum.warns[0])+' / '+(E.sum.ok?E.sum.dist+' km':'nicht fahrbar – '+E.sum.warns[0]));
 ok(A.runs===1&&A.last>0&&A.sum&&typeof A.sum.ok==='boolean','Fahrt neu gerechnet und Stand gespeichert: '+(A.sum.ok?'fahrbar, '+A.sum.dist+' km':'nicht fahrbar'));
@@ -31,6 +36,26 @@ ok(JSON.parse(K['trip:b@example.org:bb']).runs===0,'Fahrt ohne Überwachung blei
 try{out=execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){out=(e.stdout||'')+(e.stderr||'')}
 const m1=fs.readFileSync(MO,'utf8').trim().split('\n').length;try{out=execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){out=(e.stdout||'')+(e.stderr||'')}
 const m2=fs.readFileSync(MO,'utf8').trim().split('\n').length;ok(m2===m1&&/keine wesentliche Änderung/.test(out),'zweiter Lauf mit gleichem Wetter: keine weitere E-Mail');
+/* ---------- Region beobachten ---------- */
+{const run=()=>{try{return execFileSync('node',['-r',pre,path.join(R,'tools/watch.js')],{env,encoding:'utf8',timeout:240000})}catch(e){return(e.stdout||'')+(e.stderr||'')}};
+  const KF='trip:f@example.org:ff',get=()=>JSON.parse(JSON.parse(fs.readFileSync(KV,'utf8'))[KF]);
+  const setBase=fn=>{const K2=JSON.parse(fs.readFileSync(KV,'utf8')),T=JSON.parse(K2[KF]);T.base=fn(JSON.parse(JSON.stringify(T.sum)));K2[KF]=JSON.stringify(T);fs.writeFileSync(KV,JSON.stringify(K2))};
+  const mailsF=()=>fs.existsSync(MO)?fs.readFileSync(MO,'utf8').trim().split('\n').filter(Boolean).map(l=>JSON.parse(l)).filter(m=>m.to==='f@example.org'):[];
+  let F=get();
+  ok(F.runs>=1&&F.vers.length>=2&&F.sum&&F.sum.ok&&F.sum.end&&F.sum.dist>0&&F.sum.dur>0&&F.path,'Region: Standardfahrt im gespeicherten Fenster headless neu gerechnet ('+(F.sum.ok?'Ampel '+['grün','gelb','rot'][F.sum.lv]+', '+F.sum.dist+' km, '+F.sum.dur+' min, bis '+F.sum.maxAlt+' m':'nicht fahrbar – '+(F.sum.warns||[])[0])+')');
+  ok(mailsF().length===1&&/Wieder fahrbar/.test(mailsF()[0].text)&&/fahrten\.html/.test(mailsF()[0].text),'Region: Mail wie bei den anderen Arten (gespeichert nicht fahrbar → jetzt fahrbar)');
+  ok(/Ausserhalb des Pakets, nicht gerechnet: 1/.test(out1)&&JSON.parse(JSON.parse(fs.readFileSync(KV,'utf8'))['trip:g@example.org:gg']).runs===0,'Region: Konto ohne «Beobachten» (Startwiese) → nicht gerechnet, keine Mail');
+  let n0=mailsF().length;setBase(b=>Object.assign(b,{lv:b.lv?0:1}));let o=run(),mf=mailsF();
+  ok(mf.length===n0+1&&/Ampel jetzt (gelb|grün)/.test(mf[mf.length-1].text),'Region: Ampelwechsel gelb ↔ grün → Mail («'+((mf[mf.length-1]||{}).text||'').split('\n').find(l=>/Ampel jetzt/.test(l))+'»)');
+  n0=mf.length;setBase(b=>b);o=run();ok(mailsF().length===n0&&/keine wesentliche Änderung/.test(o),'Region: gleicher Stand → keine Mail');
+  setBase(b=>{b.end.lat=+(b.end.lat+5/111).toFixed(4);return b});o=run();ok(mailsF().length===n0,'Region: Landeort 5 km verschoben → keine Mail (Schwelle 10 km)');
+  setBase(b=>{b.end.lat=+(b.end.lat+12/111).toFixed(4);return b});o=run();mf=mailsF();ok(mf.length===n0+1&&/Landeort um 12 km verschoben/.test(mf[mf.length-1].text),'Region: Landeort 12 km verschoben → Mail');
+  ok(!/example\.org|Grünenmatt|47\.00/.test(o),'Region: öffentliches Protokoll ohne Adressen und Orte')}
+/* Vergleich (watchsum.diff) für Region ohne Rechnung: neue Luftraumberührung, Schwellen */
+{const {diff}=require(path.join(R,'tools/watchsum.js')),B0={dist:(a,b,c,d)=>Math.hypot((c-a)*111,(d-b)*76)},s0={ok:true,lv:0,end:{lat:47,lon:7.7},dist:12,maxAlt:2700,warns:[],notes:[]};
+  ok(diff(s0,Object.assign({},s0,{warns:['Luftraum CTR BERN in Fahrhöhe']}),B0,'region').some(x=>/Neue Luftraumwarnung: Luftraum CTR BERN/.test(x)),'Region: neue Luftraumberührung in Fahrhöhe → Änderung');
+  ok(diff(s0,Object.assign({},s0,{end:{lat:47.1,lon:7.7}}),B0,'region').length===1&&diff(s0,Object.assign({},s0,{end:{lat:47.1,lon:7.7}}),B0,'alpen').length===0,'Region: Landeort 11 km → Änderung, bei Alpen (30 km) nicht');
+  ok(diff(s0,Object.assign({},s0,{lv:1}),B0,'alpen').length===0,'Ampel gelb ↔ grün nur bei Region (andere Arten unverändert)')}
 out=execFileSync('node',[path.join(R,'tools/learn.js')],{env,encoding:'utf8'});const L=JSON.parse(JSON.parse(fs.readFileSync(KV,'utf8'))['cfg:learn']);
 ok(L.flights===3&&L.n===90&&L.k===1.1&&L.dd===10&&L.use&&L.kEff>1&&L.kEff<1.1&&L.ddEff>0&&L.ddEff<10,'Lernen: 3 Fahrten, Wind ×'+L.k+' / '+L.dd+'° → vorsichtig angewandt ×'+L.kEff+' / '+L.ddEff+'°');
 /* Ablehnung des E-Mail-Dienstes: Grund steht im Protokoll, aber weder Adressen noch Secrets */

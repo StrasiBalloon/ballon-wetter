@@ -61,3 +61,10 @@ Schritte: 1 Art · 2 Ballon · 3 Startplatz · 4 Eckdaten · 5 Zeitraum · 6 Tra
 - Zusatzspalten standardmässig aus: Startplatz, Landung, max. Höhe, Ø Geschw., Richtung, Sauerstoff, Sicht/Nebel Start; Alpen: vor Sonnenuntergang;
   Nacht: Mond, vor Sonnenuntergang; Eco: Gas verbraucht, Gas übrig, Ø Verbrauch, Ende durch; Gas: Ballast am Ende, Nacht, Meer, Länder.
 - Spalteneinstellung einmal für alle Reiter (SET.cols.all); alte Einstellungen je Reiter werden einmalig übernommen (zuletzt geänderte gewinnt).
+
+## Region beobachten (Auftrag B, 16.12.2026)
+
+- Schritt 9 Entscheidung in Region: bei Go auch «Fahrt beobachten» (Knopf `data-tripsave="#r-foot"` bei der Trajektorie, Meldung im Schritt).
+- Gespeichert (kind `region`): Startplatz (mit Gruppe g), Startzeit, `set.reg` {win, dur, model}, `set.std` (Standardfahrt-Werte), th usw.; Titel «Standardfahrt ab <Startplatz>, <Tag> <Fenster>».
+- Neu gerechnet (app.js `regionTrip` → `regSum`, auch headless in tools/watch.js): Ampel des Fensters (B.evalWin), Standardfahrt (B.flight) mit dem gespeicherten Modell, Lufträume in Fahrhöhe.
+- Mail bei: fahrbar ↔ nicht fahrbar, Ampel gelb ↔ grün, Landeort > 10 km, neue Luftraumberührung (tools/watchsum.js `diff(…, 'region')`). Nur mit Paket mit «Beobachten» (Aufwind, Höhenflug).

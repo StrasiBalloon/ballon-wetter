@@ -1041,7 +1041,7 @@ function renderTraj0(){
       full:{lat:S.lat,lon:S.lon,elev:S.elev,alt0:S.elev+5,t0,dur:Q.dur,climb:+SET.th.mRateNo||3,wind,ground:(a,b)=>B.elev(a,b,false),idx:air,place:window.BWF&&window.BWF.placeTxt,fT:fHM}});
     if(r){Q.layZ=r.z;paint(pale.concat([sel(r.z,r.path)]),landMk(r.path))}else paint(lines)}
   else paint(lines);
-  let f='<div class="row" style="margin:6px 0"><button class="pri" data-gpxr="1">⬇ GPX speichern ('+lines.length+' Spur'+(lines.length===1?'':'en')+')</button>'+(Q.view==='std'&&window.BWSHR&&window.BWSHR.std&&window.BWK&&window.BWK.me&&window.BWK.me()?'<button data-share="std">Teilen</button>':'')+'<span class="note" id="r-gpxm"></span></div><div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
+  let f='<div class="row" style="margin:6px 0"><button class="pri" data-gpxr="1">⬇ GPX speichern ('+lines.length+' Spur'+(lines.length===1?'':'en')+')</button>'+(Q.view==='std'&&window.BWSHR&&window.BWSHR.std&&window.BWK&&window.BWK.me&&window.BWK.me()?'<button data-share="std">Teilen</button>':'')+(window.BWK&&window.BWK.me&&window.BWK.me()&&window.BWK.me().feat?'<button data-tripsave="#r-foot">'+esc('Fahrt beobachten')+'</button>':'')+'<span class="note" id="r-gpxm"></span><span class="note" id="crew-r-foot" role="status"></span></div><div class="legend">'+leg+'<span><i class="sw" style="background:#2a5bd7"></i>Kontrollzone (CTR)</span><span><i class="sw" style="background:#c2185b"></i>Hochspannungsleitung</span></div>'+foot;
   if(out)f+='<div class="box l1">Mindestens eine Trajektorie verlässt das geladene Windfeld (±'+regGrid().ext+' km um den Startplatz); dahinter ist der Wind des Rasterrands eingefroren.</div>';
   if(hasP){const sh=B.shear(P,clamp(Math.round((t0-P.t[0])/3600000),0,P.t.length-1));f+='<div class="note">Richtungsscherung Boden–1500 m: '+Math.round(sh)+'°'+(sh>=100?' – Boxfahrt/Rückkehr Richtung Startplatz denkbar.':'.')+'</div>'}
   if(cmp){f+='<details '+(ST.open.cmp?'open':'')+' data-open="cmp" style="margin-top:8px"><summary>Modellvergleich je Höhe (Endpunkte nach '+Q.dur+' min)</summary><div class="tw"><table><tr><th>Höhe</th>'+avail.map(m=>'<th>'+m.n+'</th>').join('')+'<th>Streuung</th><th>Richtungsspanne</th><th>Urteil</th><th>Wolken</th></tr>'+
@@ -1258,7 +1258,34 @@ function regionAir(){const MD=window.MapData,G=ST.gpxR,S=S1(Q.site);if(!S||!MD)r
 function regionRide(){const G=ST.gpxR,S=S1(Q.site);if(!G||!S||G.site!==S.id||!G.tracks.length)return null;const tr=G.tracks.find(x=>x.name&&Q.model&&x.name.indexOf(Q.model)>=0)||G.tracks[0];
   const path=(tr.path||[]).filter(q=>isFinite(q.lat)&&isFinite(q.lon)&&q.t!=null);if(path.length<2)return null;
   return{path,t0:path[0].t,title:S.n.split(' (')[0]+' '+fDay(path[0].t)+' '+fHM(path[0].t),site:{n:S.n,lat:S.lat,lon:S.lon},key:'r'+S.id+'|'+path[0].t,all:G.tracks}}
-window.BW={loadStations,whyW,regionRide,regionAir,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+/* ---------- Region beobachten (Auftrag David 16.12.2026, 07:07) ----------
+   Beobachtet wird eine Standardfahrt ab einem Startplatz in einem Fenster: Tag, Morgen/Abend, Startzeit, Dauer, Standardfahrt-Werte (SET.std).
+   regSum: Ampel des Fensters (B.evalWin, wie die Fensterliste), Bahn der Standardfahrt (B.flight, wie die Ansicht «Meine Standardfahrt») mit dem gespeicherten
+   Modell bzw. dem ersten verfügbaren, Lufträume in Fahrhöhe (eingebaute Lufträume, wie regionAir). Rechnet nur mit geladenen Daten.
+   regionNow: dasselbe für das gewählte Fenster in der App (Speichern). regionTrip: lädt Bodenwetter und Windfeld des Startplatzes und rechnet (tools/watch.js, Neu rechnen). */
+function regAirWarn(path,elev){const MD=window.MapData,Z=(MD&&MD.zonesAll)||[],o=[];if(!Z.length)return o;
+  for(const q of path){const g=q.g!=null?q.g:(B.elev(q.lat,q.lon)||elev);for(const a of Z){if(q.lat<a.b[0]||q.lat>a.b[1]||q.lon<a.b[2]||q.lon>a.b[3]||!B.pip(a.pts,q.lat,q.lon))continue;
+    const lo=a.fa?g+a.f:a.f,hi=a.ca?g+a.c:a.c;if(lo<7000&&q.alt>=lo-30&&q.alt<=hi+30){const n='Luftraum '+(a.n||a.k||'?')+' in Fahrhöhe';if(!o.includes(n))o.push(n)}}}
+  return o.slice(0,12)}
+function regSum(S,fd,o){const th=SET.th,dur=+o.dur||90;let e=null;
+  if(S&&S.daily&&S.daily.time)for(let d=0;d<S.daily.time.length;d++){const x=B.evalWin(S,d,o.win,th);if(x&&o.t0>=x.start-36e5&&o.t0<=x.end+36e5){e=x;break}}
+  const site={id:S.id,n:S.n,lat:S.lat,lon:S.lon,elev0:Math.round(S.elev),g:S.g||''};
+  if(!e)return{ok:false,lv:2,t0:o.t0,site,why:'Fenster nicht mehr in den Wetterdaten',path:[],warns:[],notes:[]};
+  const t1=o.t0+dur*60000,ms=fd&&fd.m?modelsAt(groupOf(S)).filter(m=>fd.m[m[0]]&&!fd.m[m[0]].err&&B.fieldCovers(fd.m[m[0]],o.t0,t1)):[],m=ms.find(x=>x[0]===o.model)||ms[0];
+  if(!m)return{ok:false,lv:2,t0:o.t0,site,why:'kein Windfeld für diese Startzeit',path:[],warns:[],notes:e.why.slice(0,8),sv:{nd:e.nd||[]}};
+  const F=fd.m[m[0]],P=Object.assign({},SET.std||{},o.std||{}),p=B.flight((a,b,z,t)=>B.windF(F,a,b,z,t),(a,b)=>B.elev(a,b),S.lat,S.lon,S.elev,o.t0,P).map(q=>Object.assign(q,{t:o.t0+q.min*60000}));
+  const E=p[p.length-1];
+  return{ok:p.length>1,lv:e.lv,t0:o.t0,site,path:p,end:{lat:E.lat,lon:E.lon,t:E.t},dist:B.dist(S.lat,S.lon,E.lat,E.lon),dur:E.min*60000,maxAlt:Math.max.apply(null,p.map(q=>q.alt)),
+    warns:regAirWarn(p,S.elev),notes:(e.why||[]).slice(0,8),sv:{nd:e.nd||[]},model:m[0],win:o.win}}
+const winTitle=(S,t0,w)=>'Standardfahrt ab '+String(S.n).split(' (')[0]+', '+String(fDay(t0)).replace(/^([^\d\s,.]+)\.?,?\s*/,'$1. ')+' '+(w==='am'?'Morgen':'Abend');
+function regionNow(){const c=trajCtx();if(!c||!c.ev)return null;const am=c.avail.filter(m=>m.id!=='strasi'),pm=am.find(m=>m.id===Q.model)||am[0];
+  const o={t0:c.t0,win:Q.win,dur:Q.dur,model:pm?pm.id:null,std:Object.assign({},SET.std)},r=regSum(c.S,c.fd,o);r.o=o;r.title=winTitle(c.S,c.t0,Q.win);return r}
+async function regionTrip(o){const s=Object.assign({},o.site),P=B.parseOM(await om(B.urlSurface([s])))[0];if(!P)throw{message:'Bodenwetter nicht geladen'};
+  const S=Object.assign(P,s,{elev:P.elev!=null?P.elev:(s.elev0||500)}),g=groupOf(S);
+  for(let i=0;i<240&&ST.fields[g.id]&&ST.fields[g.id].busy;i++)await new Promise(r=>setTimeout(r,500));
+  if(ST.fields[g.id]&&!Object.keys(ST.fields[g.id].m||{}).some(k=>ST.fields[g.id].m[k]&&!ST.fields[g.id].m[k].err&&B.fieldCovers(ST.fields[g.id].m[k],o.t0,o.t0+(+o.dur||90)*60000)))delete ST.fields[g.id];
+  await loadFields(g);return regSum(S,ST.fields[g.id],o)}
+window.BW={loadStations,whyW,regionRide,regionAir,regionNow,regionTrip,regSum,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});
