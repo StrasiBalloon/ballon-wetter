@@ -48,6 +48,54 @@ if(P.wk==null)P.wk=15;if(!P.sites)P.sites=STARTS.map(s=>s.id);if(!P.tobl){P.tobl
 const REFS0=[[45.07,7.69,'Turin'],[45.47,7.88,'Ivrea'],[45.32,8.42,'Vercelli'],[45.446,8.62,'Novara'],[45.19,9.16,'Pavia']],REFS_E=[[45.67,12.24,'Treviso'],[45.96,12.66,'Pordenone'],[46.06,13.24,'Udine']];
 let REFS=REFS0;
 const yieldUI=()=>new Promise(r=>setTimeout(r,12));
+/* Rechnung in Häppchen (Ziel: Oberfläche bleibt bedienbar): höchstens ~30 ms am Stück rechnen, dann kurz abgeben.
+   Fortschritt nur über den Ladebalken (BWNET.flight liest «… N von M …»), nicht über ein volles render() je Start –
+   das baute bei jedem Start die ganze Seite samt Windtabelle neu und kostete mehr Zeit als die Rechnung selbst. */
+const msNow=()=>typeof performance!=='undefined'&&performance.now?performance.now():Date.now();let ySl=0;
+async function slice(msg){if(msg!=null)A.msg=msg;if(msNow()-ySl<30)return;if(window.BWNET&&window.BWNET.flight)window.BWNET.flight(A.msg,'alps');else render();await new Promise(r=>setTimeout(r,0));ySl=msNow()}
+/* ---------- Rechen-Helfer (Web Worker alpw.js), Rechenzeit 16.12.2026 ----------
+   Die Starts werden auf mehrere Helfer verteilt; jeder rechnet mit demselben core.js wie die Seite (bitgleich, test/t_perfgleich.mjs).
+   Anzahl nach Prozessorkernen, auf Handys und bei wenig Speicher kleiner (jeder Helfer hält eine Kopie des Windfelds, ~100 MB).
+   Ohne Worker (Claude-Artefakt, Node-Tests, Fehler) rechnet die Seite selbst in Häppchen. */
+const AW={ws:null,off:false,pk:null};let awId=0;
+function awCount(){if(W.awN)return W.awN;const N=typeof navigator!=='undefined'?navigator:{},hc=+N.hardwareConcurrency||2;let n=Math.min(hc-1,6);if(N.deviceMemory&&N.deviceMemory<=4)n=Math.min(n,2);if(/Mobi|Android|iPhone|iPad/i.test(N.userAgent||''))n=Math.min(n,3);return Math.max(1,n)}
+function awUse(){return FINEA&&!AW.off&&!W.noWorker&&typeof Worker!=='undefined'}
+function awCore(){const s=document.querySelector&&document.querySelector('script[src*="core.js"]');return s&&s.src?s.src:'core.js'}
+function awKill(){if(AW.ws)for(const w of AW.ws)try{w.terminate()}catch(e){}AW.ws=null}
+function awFail(e){AW.off=true;awKill();try{console.warn('Rechen-Helfer aus, Seite rechnet selbst:',e&&e.message||e)}catch(x){}}
+function awStart(){if(AW.ws)return AW.ws;const n=awCount(),core=awCore();AW.ws=[];
+  for(let i=0;i<n;i++){const w=new Worker('alpw.js');w.q=new Map();w.st={};
+    w.onmessage=e=>{const d=e.data,p=w.q.get(d.id);if(!p)return;w.q.delete(d.id);if(d.err)p.no(new Error(d.err));else p.ok(d)};
+    w.onerror=e=>{const x=new Error('Rechen-Helfer: '+(e&&e.message||'Fehler'));for(const p of w.q.values())p.no(x);w.q.clear()};
+    w.postMessage({core});AW.ws.push(w)}
+  return AW.ws}
+/* Antwort je Auftrag; bleibt ein Helfer 60 s stumm (z. B. vom Browser beendet), rechnet die Seite selbst weiter */
+function awSend(w,msg,tr){return new Promise((ok,no)=>{const id=++awId,tm=setTimeout(()=>{if(w.q.delete(id))no(new Error('Rechen-Helfer antwortet nicht'))},60000);
+  w.q.set(id,{ok:d=>{clearTimeout(tm);ok(d)},no:e=>{clearTimeout(tm);no(e)}});w.postMessage(Object.assign(msg,{id}),tr||[])})}
+/* Windfeld als je ein Puffer für tab, cl, tt (Länge je Rasterpunkt in L, -1 = fehlt), einmal je Feld */
+function awPack(F){if(AW.pk&&AW.pk.F===F)return AW.pk;const meta={},packs={};
+  for(const k of Object.keys(F)){if(k==='tab'||k==='cl'||k==='tt')continue;meta[k]=F[k]}
+  for(const k of ['tab','cl','tt']){const T=F[k];if(!T)continue;let C=null,n=0;const L=T.map(row=>row==null?null:row.map(a=>{if(!a)return-1;C=C||a.constructor;n+=a.length;return a.length}));if(!C)continue;
+    const buf=new C(n);let o=0;for(const row of T)if(row)for(const a of row)if(a){buf.set(a,o);o+=a.length}packs[k]={ctor:C.name,L,buf:buf.buffer}}
+  return AW.pk={F,meta,packs}}
+/* Daten, die einem Helfer noch fehlen (Gelände, Windfeld, Flachland, Lufträume je Höhe, Vorausschau) */
+function awSync(w,K,ceil){const m={},tr=[];if(w.st.K!==K){w.st.K=K;w.st.pot={}}/* Vorausschau gilt nur für diese Rechnung */
+  if(w.st.dem!==B.DEM.grids||w.st.demV!==B.DEM.ver||w.st.noAlp!==!!B.DEM.noAlp){m.dem={grids:B.DEM.grids,noAlp:!!B.DEM.noAlp};w.st.dem=B.DEM.grids;w.st.demV=B.DEM.ver;w.st.noAlp=!!B.DEM.noAlp}
+  m.corr={k:B.CORR.k,dd:B.CORR.dd,on:B.CORR.on};
+  if(w.st.F!==K.F){const pk=awPack(K.F),packs={};for(const k in pk.packs){const b=pk.packs[k].buf.slice(0);packs[k]=Object.assign({},pk.packs[k],{buf:b});tr.push(b)}m.field={meta:pk.meta,packs};w.st.F=K.F;w.st.pot={}}
+  if(w.st.plain!==K.plain){const g=K.plain;m.plain={lat0:g.lat0,lon0:g.lon0,dlat:g.dlat,dlon:g.dlon,ny:g.ny,nx:g.nx,flat:g.flat,D:g.D,n:g.n,box:g.box};w.st.plain=K.plain;w.st.pot={}}
+  w.st.z=w.st.z||{};if(w.st.z[ceil]!==K.zones[ceil]){m.zones={[ceil]:K.zones[ceil]};w.st.z[ceil]=K.zones[ceil]}
+  return awSend(w,m,tr)}
+/* Starts I mit Maximalhöhe ceil rechnen. Vorausschau je Tag wie auf der Seite vom ersten Start in I, der sie braucht – zuerst (parallel), dann an alle Helfer. */
+async function awSims(K,I,ceil,prog){const ws=awStart();await Promise.all(ws.map(w=>awSync(w,K,ceil)));
+  K.pq=K.pq||{};const need=[];for(const i of I){const q=potA(K,i,ceil);if(!K.pq[q.dk]&&!need.some(x=>x.dk===q.dk))need.push(q)}
+  if(need.length){let k=0;await Promise.all(ws.map(async w=>{while(k<need.length){const q=need[k++],d=await awSend(w,{job:'pot',key:q.dk,a:q.a});K.pq[q.dk]=d.Q}}))}
+  await Promise.all(ws.map(w=>{const m={};for(const i of I){const dk=potA(K,i,ceil).dk;if(!w.st.pot[dk]){m[dk]=K.pq[dk];w.st.pot[dk]=1}}return Object.keys(m).length?awSend(w,{pots:m}):null}));
+  const out=new Array(I.length);let k=0,done=0;
+  await Promise.all(ws.map(async w=>{while(k<I.length){const j=k++,i=I[j],o=Object.assign(K.simO(i,ceil),{potKey:potA(K,i,ceil).dk});out[j]=(await awSend(w,{job:'sim',o})).r;done++;if(prog)prog(done)}}));
+  return out}
+function potA(K,i,ceil){return K.potA(i,ceil)}
+let awT=0;function awProg(){const t=msNow();if(t-awT<100)return;awT=t;if(window.BWNET&&window.BWNET.flight)window.BWNET.flight(A.msg,'alps')}
 function nearPlace(lat,lon){let b=null,bd=1e9;for(const l of MD.labels){if(l.k!=='pl'||l.r>2)continue;const d=B.dist(lat,lon,l.lat,l.lon);if(d<bd){bd=d;b=l}}
   return b?(bd<2?'bei '+b.t:Math.round(bd)+' km '+B.rose(B.bearing(b.lat,b.lon,lat,lon))+' von '+b.t):lat.toFixed(3)+'°N '+lon.toFixed(3)+'°E'}
 
@@ -91,7 +139,7 @@ async function runGeb(){const id=gebId();W.newAct&&W.newAct('alpen');
       for(let s=FX||Math.ceil(Math.max(su.rise,now+15*60000)/step)*step;FX?s===FX:s<=su.set-P.sunBuf*60000-90*60000;s=FX?s+1:s+step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000&&(!FX||s>now))starts.push({t:s,ss:su.set,S})}
     if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');
     const res=[];
-    for(let i=0;i<starts.length;i++){A.msg='Berechne Start '+(i+1)+' von '+starts.length+' …';render();await yieldUI();
+    ySl=msNow();for(let i=0;i<starts.length;i++){await slice('Berechne Start '+(i+1)+' von '+starts.length+' …');
       const r=B.simulate({climb:SET.th&&SET.th.mRateNo,cloud:W.cloudOpt(),shear:W.shearLim(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil:P.ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx});
       if(r.why)r.why=r.why.replace('flaches Gelände in Italien','flaches Gelände auf der anderen Seite');
       r.i=i;r.site=S;r.alt=null;r.sv=A.ssurf&&A.ssurf.cust?B.evalHour(A.ssurf.cust,r.t0,SET.th):null;res.push(r)}
@@ -137,30 +185,43 @@ async function run(){if(gebId()!=='alpen')return runGeb();W.newAct&&W.newAct('al
     starts.sort((x,y)=>x.t-y.t);
     if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');
     const res=[],POTA={};
-    const sim=(i,ceil,ix)=>{const dk=new Date(starts[i].ss).toISOString().slice(0,10)+'|'+ceil;if(!POTA[dk]){const T=starts.filter(q=>new Date(q.ss).toISOString().slice(0,10)===dk.slice(0,10)).map(q=>q.t),lv=[];for(let z=600;z<=ceil;z+=600)lv.push(z);
-        POTA[dk]=B.potential(F,{t0:Math.min(...T),t1:Math.min(starts[i].ss,Math.max(...T)+W.hotMaxH(P.maxH)*36e5),dtH:0.5,res:0.1,levels:lv,ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+P.clr,term:(la,lo)=>-plain.d(la,lo)})}
-      const S=starts[i].S;return B.simulate({climb:SET.th&&SET.th.mRateNo,pot:POTA[dk],cloud:W.cloudOpt(),shear:W.shearLim(),F,lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110,plain,idx:ix})};
+    /* Vorausschau je Tag und Maximalhöhe: wie bisher von dem Start aus, der sie zuerst braucht (potA), gerechnet in potOf */
+    const potA=(i,ceil)=>{const dk=new Date(starts[i].ss).toISOString().slice(0,10)+'|'+ceil,T=starts.filter(q=>new Date(q.ss).toISOString().slice(0,10)===dk.slice(0,10)).map(q=>q.t),lv=[];for(let z=600;z<=ceil;z+=600)lv.push(z);
+        return{dk,a:{t0:Math.min(...T),t1:Math.min(starts[i].ss,Math.max(...T)+W.hotMaxH(P.maxH)*36e5),dtH:0.5,res:0.1,levels:lv,clr:P.clr}}},
+      potOf=a=>B.potential(F,{t0:a.t0,t1:a.t1,dtH:a.dtH,res:a.res,levels:a.levels,ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+a.clr,term:(la,lo)=>-plain.d(la,lo)}),
+      simO=(i,ceil)=>{const S=starts[i].S;return{climb:SET.th&&SET.th.mRateNo,cloud:W.cloudOpt(),shear:W.shearLim(),lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110}};
+    const sim=(i,ceil,ix)=>{const q=potA(i,ceil);if(!POTA[q.dk])POTA[q.dk]=potOf(q.a);return B.simulate(Object.assign(simO(i,ceil),{pot:POTA[q.dk],F,plain,idx:ix}))};
+    /* Rechen-Helfer (alpw.js): gleiche Rechnung parallel neben der Seite; klappt etwas nicht, rechnet die Seite selbst (gleiches Ergebnis) */
+    const AZ={},AZz={},azOf=c=>{if(!AZ[c]){AZz[c]=B.prepZones(ST.air.zones,P.cat,P.margin,c);AZ[c]=_sim(AZz[c])}return AZ[c]};AZz[P.ceil]=zones;
+    const WK=awUse()?{F,plain,potA,simO,zones:AZz,n:starts.length}:null;let R1=null;
+    if(WK)try{R1=await awSims(WK,starts.map((_,i)=>i),P.ceil,k=>{A.msg='Berechne Start '+k+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen, '+AW.ws.length+' Rechen-Helfer) …';awProg()})}catch(e){awFail(e)}
     for(let i=0;i<starts.length;i++){
-      A.msg='Berechne '+starts[i].S.n+' · Start '+(i+1)+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen) …';render();await yieldUI();
-      const r=sim(i,P.ceil,idx),S=starts[i].S;
+      if(!R1)await slice('Berechne '+starts[i].S.n+' · Start '+(i+1)+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen) …');
+      const r=R1?R1[i]:sim(i,P.ceil,idx),S=starts[i].S;
       r.i=i;r.site=S;r.sv=A.ssurf&&A.ssurf[S.id]?B.evalHour(A.ssurf[S.id],r.t0,SET.th):null;res.push(r);
     }
     /* Alternative «höher als eingestellt»: Geht es mit der eingestellten Maximalhöhe gar nicht oder nur knapp über die Berge
        (weniger als TIGHT m zwischen nötiger Höhe und Maximalhöhe), dieselbe Fahrt mit +500, +1000 und +1500 m rechnen (höchstens 7000 m).
        Die erste Höhe, mit der die Überquerung gelingt, wird als Alternative gezeigt – die eingestellte Fahrt bleibt unverändert. */
-    {const AZ={};let q=0;for(const r of res){r.alt=null;r.tight=null;r.ceil0=P.ceil;
-      if(r.ok){if(!(r.needMax>0&&P.ceil-r.needMax<TIGHT))continue;r.tight=Math.max(0,Math.round(P.ceil-r.needMax))}else if(!(r.stats&&r.stats.pruneT>0))continue;
-      if(q++%8===0){A.msg='Rechne Alternativen mit grösserer Maximalhöhe …';render();await yieldUI()}
-      for(let c=P.ceil+500;c<=Math.min(7000,P.ceil+1500);c+=500){if(!AZ[c])AZ[c]=_sim(B.prepZones(ST.air.zones,P.cat,P.margin,c));
-        const a=sim(r.i,c,AZ[c]);if(!a.ok)continue;
-        if(r.ok&&!(c-a.needMax>=TIGHT||c-a.needMax>P.ceil-r.needMax+100))continue;
-        r.alt={ceil:c,dur:a.dur,dflown:a.dflown,maxAlt:a.maxAlt,needMax:a.needMax,end:a.end,path:a.path,warns:a.warns};break}}}
+    {const todo=[],CS=[];for(let c=P.ceil+500;c<=Math.min(7000,P.ceil+1500);c+=500)CS.push(c);
+      for(const r of res){r.alt=null;r.tight=null;r.ceil0=P.ceil;
+      if(r.ok){if(!(r.needMax>0&&P.ceil-r.needMax<TIGHT))continue;r.tight=Math.max(0,Math.round(P.ceil-r.needMax))}else if(!(r.stats&&r.stats.pruneT>0))continue;todo.push(r)}
+      const altOf=(r,c,a)=>{if(!a.ok)return false;if(r.ok&&!(c-a.needMax>=TIGHT||c-a.needMax>P.ceil-r.needMax+100))return false;
+        r.alt={ceil:c,dur:a.dur,dflown:a.dflown,maxAlt:a.maxAlt,needMax:a.needMax,end:a.end,path:a.path,warns:a.warns};return true};
+      let done=false;
+      /* mit Rechen-Helfern Höhe für Höhe: wer mit c nicht über die Berge kommt, wird mit der nächsten Höhe gerechnet – dieselbe Reihenfolge wie unten */
+      if(WK&&!AW.off&&todo.length)try{let need=todo.slice(),k0=0;const tot=todo.length;
+        for(const c of CS){if(!need.length)break;azOf(c);const R2=await awSims(WK,need.map(r=>r.i),c,k=>{A.msg='Rechne Alternativen mit grösserer Maximalhöhe: '+(k0+k)+' von '+tot+' …';awProg()});
+          const nx=[];need.forEach((r,j)=>{if(!altOf(r,c,R2[j]))nx.push(r)});k0+=need.length-nx.length;need=nx}
+        done=true}catch(e){awFail(e);for(const r of todo)r.alt=null}
+      if(!done)for(let q=0;q<todo.length;q++){const r=todo[q];await slice('Rechne Alternativen mit grösserer Maximalhöhe: '+(q+1)+' von '+todo.length+' …');
+        for(const c of CS){if(altOf(r,c,sim(r.i,c,azOf(c))))break}}}
     /* Nach der Überquerung so weit wie möglich weiter: Landung irgendwo auf Land oder Insel südlich des Alpenhauptkamms */
     {const ok=res.filter(r=>r.ok);if(!P.north&&ok.length&&window.BWF&&window.BWF.grid&&window.FAR&&FAR.longSim){
       A.msg='Lade Windfeld südlich der Alpen …';render();await yieldUI();let FS=null;
       const fdS=Math.min(8,(+P.days||3)+1),kS=(P.model||'')+'|'+fdS;
       try{if(!A.gridS||A.gridSk!==kS){A.gridS=await window.BWF.grid(FINEA?{lats:rng(38,47.5,0.5),lons:rng(4,22,1)}:{lats:rng(38,47.5,1),lons:rng(4,22,1.5)},[950,900,850,800,700,600,500],true,null,fdS,P.model||undefined,'Alpenüberquerung Süd');A.gridSk=kS}FS=A.gridS}catch(e){A.southErr=W.errText(e)}
-      if(FS)for(let q=0;q<ok.length;q++){const r=ok[q];if(q%5===0){A.msg='Weiter nach Süden: '+(q+1)+' von '+ok.length+' Fahrten …';render();await yieldUI()}
+      if(FS)for(let q=0;q<ok.length;q++){const r=ok[q];await slice('Weiter nach Süden: '+(q+1)+' von '+ok.length+' Fahrten …');
         const j=r.path.findIndex(n=>!n.desc&&plain.isFlat(n.lat,n.lon)&&southOf(n.lat,n.lon));if(j<0)continue;const n0=r.path[j],rem=W.hotMaxH(P.maxH)-(n0.t-r.t0)/36e5-0.3;if(rem<0.6)continue;
         const tL=B.sunTimes(n0.t,n0.lat,n0.lon).set-P.sunBuf*60000-20*60000;if(tL-n0.t<40*60000)continue;
         let L=null;try{L=FAR.longSim(FS,n0.lat,n0.lon,n0.alt,n0.t,{air:true,maxH:rem,maxAlt:P.ceil,clr:P.clr,tLand:tL,sunBuf:P.sunBuf,idx,K:40,inside:southOf,o0:[r.site.lat,r.site.lon],cloud:W.cloudOpt(),shear:W.shearLim()})}catch(e){}
@@ -423,6 +484,6 @@ const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegi
 async function tabLoad(id){const T=TABPRE[id];if(!T||TABDONE[T[0]])return;TABDONE[T[0]]=1;
   if(T[0]==='Region')return T[1]();
   try{if(!await W.proxyOK())return;W.stat('Lade Wetter: '+T[0]+' …');await T[1]();W.stat(T[0]+': Wetter geladen.')}catch(e){TABDONE[T[0]]=0}}
-window.BWA={ensureDemEast,southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad,altTxt,TIGHT};
+window.BWA={AW,ensureDemEast,southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad,altTxt,TIGHT};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

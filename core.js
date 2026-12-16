@@ -224,8 +224,8 @@ function blendWind(F,lat,lon,z,t){
 }
 /* Windscherung: liefert eine Funktion (z0,z1) → grösste Windänderung (Vektor, km/h) über 300 m zwischen z0 und z1 an diesem Ort/Zeitpunkt.
    Damit steigt/sinkt die Rechnung nicht durch Scherschichten (z. B. von 20 auf 150 km/h), die Turbulenz bringen. */
-function shearFn(F,lat,lon,t,zLo,zHi){const st=150,z0=Math.floor(zLo/st)*st,n=Math.max(2,Math.ceil((zHi-z0)/st)+3),W=[];
-  const w=k=>W[k]||(W[k]=windF(F,lat,lon,z0+k*st,t));
+function shearFn(F,lat,lon,t,zLo,zHi){const st=150,z0=Math.floor(zLo/st)*st,n=Math.max(2,Math.ceil((zHi-z0)/st)+3),W=[];let C=null;
+  const w=k=>W[k]||(W[k]=(C||(C=windCol(F,lat,lon,t)))(z0+k*st));
   return(a,b)=>{const lo=Math.min(a,b),hi=Math.max(a,b);if(hi-lo<1)return 0;let m=0;const k0=Math.max(0,Math.floor((lo-z0)/st)),k1=Math.min(n,Math.ceil((hi-z0)/st));
     for(let k=k0;k+2<=Math.max(k1,k0+2);k++){const p=w(k),q=w(k+2);m=Math.max(m,Math.hypot(q[0]-p[0],q[1]-p[1])*3.6)}return m}}
 /* Wind mit optionaler Korrektur aus nachgerechneten Fahrten (B.CORR={k,dd}: Faktor Stärke, Drehung in Grad, im Uhrzeigersinn) */
@@ -273,6 +273,35 @@ function cloudF(F,lat,lon,z,t){
     c+=wab*(cb[ih*NZ+k]*(1-wh)+cb[Math.min(ih+1,F.nh-1)*NZ+k]*wh)}
   return c;
 }
+/* Rechenzeit (Alpen, 16.12.): Säulen an einem festen Ort und Zeitpunkt. Der waagrechte Teil (Zelle, Gewichte, Zeit) wird einmal gerechnet,
+   je Höhe dann genau dieselben Rechenschritte in derselben Reihenfolge wie windF/cloudF – die Werte sind bitgleich. */
+function windCol(F,lat,lon,t){if(F.blend||CORR.on)return z=>windF(F,lat,lon,z,t);
+  const ny=F.lats.length,nx=F.lons.length;
+  const fy=ny>1?clamp((lat-F.lats[0])/(F.lats[1]-F.lats[0]),0,ny-1.001):0,iy=fy|0,wy=fy-iy;
+  const fx=nx>1?clamp((lon-F.lons[0])/(F.lons[1]-F.lons[0]),0,nx-1.001):0,ix=fx|0,wx=fx-ix;
+  const fh=clamp((t-F.t0)/3600000,0,F.nh-1.001),ih=fh|0,wh=fh-ih;
+  const y1=Math.min(iy+1,ny-1),x1=Math.min(ix+1,nx-1);
+  const e00=F.e[iy][ix],e01=F.e[iy][x1],e10=F.e[y1][ix],e11=F.e[y1][x1];
+  const eI=(e00*(1-wx)+e01*wx)*(1-wy)+(e10*(1-wx)+e11*wx)*wy,C=[];
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++){const yy=a?y1:iy,xx=b?x1:ix,wab=(a?wy:1-wy)*(b?wx:1-wx);if(wab===0)continue;C.push({tb:F.tab[yy][xx],de:F.e[yy][xx]-eI,w0:wab*(1-wh),w1:wab*wh})}
+  const k0=ih*NZ*2,k1=(ih+1)*NZ*2;
+  return z=>{const agl=z-eI,wt=agl<=300?1:agl>=1500?0:(1500-agl)/1200;let u=0,v=0;
+    for(const q of C){const tb=q.tb,zi=z+q.de*wt,fz=clamp(zi/DZ,0,NZ-1.001),iz=fz|0,wz=fz-iz;
+      let k=k0+iz*2,w=q.w0;u+=(tb[k]*(1-wz)+tb[k+2]*wz)*w;v+=(tb[k+1]*(1-wz)+tb[k+3]*wz)*w;
+      k=k1+iz*2;w=q.w1;u+=(tb[k]*(1-wz)+tb[k+2]*wz)*w;v+=(tb[k+1]*(1-wz)+tb[k+3]*wz)*w}
+    return[u,v]}}
+function cloudCol(F,lat,lon,t){if(F.blend)F=F.blend[0].F;if(!F.cl){const f=()=>0;f.none=1;return f}
+  const ny=F.lats.length,nx=F.lons.length;
+  const fy=ny>1?clamp((lat-F.lats[0])/(F.lats[1]-F.lats[0]),0,ny-1.001):0,iy=fy|0,wy=fy-iy;
+  const fx=nx>1?clamp((lon-F.lons[0])/(F.lons[1]-F.lons[0]),0,nx-1.001):0,ix=fx|0,wx=fx-ix;
+  const fh=clamp((t-F.t0)/3600000,0,F.nh-1.001),ih=fh|0,wh=fh-ih,h0=ih*NZ,h1=Math.min(ih+1,F.nh-1)*NZ;
+  const y1=Math.min(iy+1,ny-1),x1=Math.min(ix+1,nx-1),C=[];
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++){const wab=(a?wy:1-wy)*(b?wx:1-wx);if(!wab)continue;const row=F.cl[a?y1:iy];const cb=row&&row[b?x1:ix];if(!cb)continue;C.push(wab,cb)}
+  const M=new Float64Array(NZ).fill(NaN);
+  return z=>{const k=clamp(Math.round(z/DZ),0,NZ-1);let c=M[k];if(c===c)return c;c=0;for(let i=0;i<C.length;i+=2){const cb=C[i+1];c+=C[i]*(cb[h0+k]*(1-wh)+cb[h1+k]*wh)}M[k]=c;return c}}
+/* wie cloudBlock, mit einer Säule von cloudCol am Ausgangspunkt */
+function cloudBlockC(col,zFrom,zTo,o){if(!o)return false;if(col(zTo)>=o.cov)return true;if(!(zFrom!=null&&Math.abs(zTo-zFrom)>40))return false;if(col.none)return 0>o.thru;
+  const a=Math.min(zFrom,zTo),b=Math.max(zFrom,zTo);let m=0;for(let z=a;z<=b;z+=50)if(col(z)>=o.cov)m+=50;return m>o.thru}
 /* Wolkendicke (m), die beim Steigen/Sinken von z0 auf z1 durchfahren wird (Bedeckung ≥ cov %) */
 function cloudThru(F,lat,lon,z0,z1,t,cov){if(!F.cl&&!(F.blend&&F.blend[0].F.cl))return 0;const a=Math.min(z0,z1),b=Math.max(z0,z1);let m=0;for(let z=a;z<=b;z+=50)if(cloudF(F,lat,lon,z,t)>=cov)m+=50;return m}
 /* Prüfregel für alle Rechnungen: Fahrhöhe wolkenfrei, Durchsteigen höchstens thru m Wolke */
@@ -640,15 +669,23 @@ function buildPlain(o){const side=o.side||isIt;/* E5: o.side(lat,lon) = Zielseit
     let ok=true;for(const dy of[-0.05,0,0.05])for(const dx of[-0.07,0,0.07]){const v=elev(la+dy,lo+dx,false);if(v==null||v>o.maxElev+100||e-v>120)ok=false}
     if(ok)flat[y*g.nx+x]=1;
   }
-  const F=[],N=[];for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++)(flat[y*g.nx+x]?F:N).push([g.lat0+y*g.dlat,g.lon0+x*g.dlon]);
-  const D=new Float32Array(g.ny*g.nx);
-  for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++){const la=g.lat0+y*g.dlat,lo=g.lon0+x*g.dlon,k=Math.cos(la*R),list=flat[y*g.nx+x]?N:F;let m=1e9;
-    for(const p of list){const d=Math.hypot((p[0]-la),(p[1]-lo)*k);if(d<m)m=d}
+  /* Abstand zur nächsten Zelle der anderen Art: Zellen je Zeile; Zeilen, deren Breitenabstand allein schon grösser ist als das bisherige Minimum,
+     können nichts Kleineres liefern (hypot ≥ |Δlat|) und werden übersprungen – gleiches Minimum, viel weniger Rechnung (Rechenzeit Alpen, 16.12.) */
+  let nF=0;const RF=[],RN=[];for(let y=0;y<g.ny;y++){const a=[],b=[];for(let x=0;x<g.nx;x++)(flat[y*g.nx+x]?(nF++,a):b).push(g.lon0+x*g.dlon);RF.push(a);RN.push(b)}
+  const D=new Float32Array(g.ny*g.nx),SAFE=1+1e-9;
+  for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++){const la=g.lat0+y*g.dlat,lo=g.lon0+x*g.dlon,k=Math.cos(la*R),rows=flat[y*g.nx+x]?RN:RF;let m=1e9;
+    for(let s=0;;s++){let any=false;for(const yy of s?[y-s,y+s]:[y]){if(yy<0||yy>=g.ny)continue;const dy=(g.lat0+yy*g.dlat)-la;if(Math.abs(dy)>m*SAFE)continue;any=true;
+        for(const plo of rows[yy]){const d=Math.hypot(dy,(plo-lo)*k);if(d<m)m=d}}
+      if(!any||(y-s<=0&&y+s>=g.ny-1))break}
     D[y*g.nx+x]=flat[y*g.nx+x]?-Math.min(m*111.32,25):Math.min(m*111.32,999)}
-  g.flat=flat;g.D=D;g.n=F.length;
+  g.flat=flat;g.D=D;g.n=nF;g.box=[o.lat0,o.lat1,o.lon0,o.lon1];
+  return plainFns(g);
+}
+/* Abfragen auf der Flachland-Maske (auch im Rechen-Helfer alpw.js aus den übertragenen Feldern neu gebaut) */
+function plainFns(g){const flat=g.flat,D=g.D,b=g.box;
   g.isFlat=(la,lo)=>{const y=Math.round((la-g.lat0)/g.dlat),x=Math.round((lo-g.lon0)/g.dlon);return y>=0&&x>=0&&y<g.ny&&x<g.nx&&flat[y*g.nx+x]===1};
   g.d=(la,lo)=>{const y=clamp(Math.round((la-g.lat0)/g.dlat),0,g.ny-1),x=clamp(Math.round((lo-g.lon0)/g.dlon),0,g.nx-1);return D[y*g.nx+x]};
-  g.inside=(la,lo)=>la>=o.lat0&&la<=o.lat1&&lo>=o.lon0&&lo<=o.lon1;
+  g.inside=(la,lo)=>la>=b[0]&&la<=b[1]&&lo>=b[2]&&lo<=b[3];
   return g;
 }
 
@@ -667,11 +704,30 @@ function prepZones(zones,cat,margin,ceil){
 function buildIndex(zs){const m=new Map();for(const z of zs){const b=z.bi;for(let a=Math.floor(b[0]*4);a<=Math.floor(b[1]*4);a++)for(let o=Math.floor(b[2]*4);o<=Math.floor(b[3]*4);o++){const k=a*100000+o;let l=m.get(k);if(!l){l=[];m.set(k,l)}l.push(z)}}return m}
 const EMPTY=[];
 const zonesAt=(idx,lat,lon)=>idx.get(Math.floor(lat*4)*100000+Math.floor(lon*4))||EMPTY;
+/* Rechenzeit (Alpen, 16.12.): Punkt-in-Polygon für Lufträume über ein Raster je Polygon (bei Bedarf gefüllt, bleibt für die Sitzung).
+   Eine Rasterzelle (um PG_EPS vergrössert), die keine Polygonkante berührt, liegt ganz innen oder ganz aussen – dort gilt das Ergebnis von pip()
+   für die Zellmitte. Zellen mit Kante: wie bisher pip(). Ausserhalb der Polygon-Box ist pip() immer false (gerade Zahl von Kreuzungen).
+   Ergebnis wie pip(), nur schneller. */
+const PG=typeof WeakMap!=='undefined'?new WeakMap():null,PG_EPS=1e-7,PG_N=40;
+function pgGrid(p){let G=PG.get(p);if(G)return G;let y0=1e9,y1=-1e9,x0=1e9,x1=-1e9;for(const q of p){if(q[1]<y0)y0=q[1];if(q[1]>y1)y1=q[1];if(q[0]<x0)x0=q[0];if(q[0]>x1)x1=q[0]}
+  const cy=Math.max((y1-y0)/PG_N,0.004),cx=Math.max((x1-x0)/PG_N,0.006),ny=Math.max(1,Math.ceil((y1-y0)/cy)),nx=Math.max(1,Math.ceil((x1-x0)/cx));
+  G={y0,y1,x0,x1,cy,cx,ny,nx,c:new Uint8Array(ny*nx)};PG.set(p,G);return G}
+/* berührt die Strecke (ax,ay)-(bx,by) das Rechteck? (im Zweifel ja) */
+function pgHit(ax,ay,bx,by,X0,Y0,X1,Y1){if(Math.max(ax,bx)<X0||Math.min(ax,bx)>X1||Math.max(ay,by)<Y0||Math.min(ay,by)>Y1)return false;
+  const dx=bx-ax,dy=by-ay,s=(x,y)=>dx*(y-ay)-dy*(x-ax),a=s(X0,Y0),b=s(X1,Y0),c=s(X0,Y1),d=s(X1,Y1),e=1e-12;
+  return!((a>e&&b>e&&c>e&&d>e)||(a<-e&&b<-e&&c<-e&&d<-e))}
+function pipZ(p,lat,lon){if(!PG||p.length<8)return pip(p,lat,lon);const G=pgGrid(p);
+  if(lat<G.y0||lat>G.y1||lon<G.x0-PG_EPS||lon>G.x1+PG_EPS)return false;
+  const iy=Math.min(G.ny-1,Math.max(0,Math.floor((lat-G.y0)/G.cy))),ix=Math.min(G.nx-1,Math.max(0,Math.floor((lon-G.x0)/G.cx))),k=iy*G.nx+ix;let st=G.c[k];
+  if(!st){const Y0=G.y0+iy*G.cy-PG_EPS,Y1=G.y0+(iy+1)*G.cy+PG_EPS,X0=G.x0+ix*G.cx-PG_EPS,X1=G.x0+(ix+1)*G.cx+PG_EPS;st=0;
+    for(let i=0,j=p.length-1;i<p.length;j=i++)if(pgHit(p[j][0],p[j][1],p[i][0],p[i][1],X0,Y0,X1,Y1)){st=3;break}
+    if(!st)st=pip(p,(Y0+Y1)/2,(X0+X1)/2)?2:1;G.c[k]=st}
+  return st===3?pip(p,lat,lon):st===2}
 function inZ(z,lat,lon,m){
   if(lat<z.bi[0]||lat>z.bi[1]||lon<z.bi[2]||lon>z.bi[3])return false;
-  if(pip(z.pts,lat,lon))return true;if(!(m>0))return false;
+  if(pipZ(z.pts,lat,lon))return true;if(!(m>0))return false;
   const dl=m/111.32,dn=m/(111.32*Math.cos(lat*R)),q=0.707;
-  return pip(z.pts,lat+dl,lon)||pip(z.pts,lat-dl,lon)||pip(z.pts,lat,lon+dn)||pip(z.pts,lat,lon-dn)||pip(z.pts,lat+dl*q,lon+dn*q)||pip(z.pts,lat+dl*q,lon-dn*q)||pip(z.pts,lat-dl*q,lon+dn*q)||pip(z.pts,lat-dl*q,lon-dn*q);
+  return pipZ(z.pts,lat+dl,lon)||pipZ(z.pts,lat-dl,lon)||pipZ(z.pts,lat,lon+dn)||pipZ(z.pts,lat,lon-dn)||pipZ(z.pts,lat+dl*q,lon+dn*q)||pipZ(z.pts,lat+dl*q,lon-dn*q)||pipZ(z.pts,lat-dl*q,lon+dn*q)||pipZ(z.pts,lat-dl*q,lon-dn*q);
 }
 /* Zonen, die die Höhenspanne lo..hi am Ort schneiden: {hard:Zone|null, warn:[Zonen]}; Puffer nur für harte Zonen */
 function zoneHit(idx,lat,lon,lo,hi,ground,margin){
@@ -718,14 +774,17 @@ function potential(F,o){
   const ny=Math.max(2,Math.floor((la1-la0)/ry)+1),nx=Math.max(2,Math.floor((lo1-lo0)/rx)+1),N=ny*nx,LA=new Float32Array(N),LO=new Float32Array(N),G=new Float32Array(N);
   for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=y*nx+x;LA[c]=la0+y*ry;LO[c]=lo0+x*rx;G[c]=o.ground?(o.ground(LA[c],LO[c])||0):0}
   const V=[];for(let k=0;k<nT;k++)V.push(new Float32Array(N).fill(NaN));
-  const ip=(A,lat,lon)=>{const fy=(lat-la0)/ry,fx=(lon-lo0)/rx;if(!(fy>=0&&fx>=0&&fy<=ny-1&&fx<=nx-1))return NaN;const y=Math.min(ny-2,Math.floor(fy)),x=Math.min(nx-2,Math.floor(fx)),dy=fy-y,dx=fx-x;
-    let s=0,w=0;const q=(v,ww)=>{if(ww>0&&v===v){s+=v*ww;w+=ww}};q(A[y*nx+x],(1-dy)*(1-dx));q(A[y*nx+x+1],(1-dy)*dx);q(A[(y+1)*nx+x],dy*(1-dx));q(A[(y+1)*nx+x+1],dy*dx);return w>0.15?s/w:NaN};
+  const Q={la0,lo0,ry,rx,ny,nx},ip=(A,lat,lon)=>potIp(Q,A,lat,lon);
   for(let k=nT-1;k>=0;k--){const t=t0+k*stepMs,A=V[k],Nx=k<nT-1?V[k+1]:null;
     for(let c=0;c<N;c++){let b=o.term(LA[c],LO[c],t);
       if(Nx)for(const z of o.levels){if(z<G[c])continue;const w=windF(F,LA[c],LO[c],z,t),m=advance(LA[c],LO[c],w[0],w[1],dtS/2),w2=windF(F,m[0],m[1],z,t+stepMs/2),p=advance(LA[c],LO[c],w2[0],w2[1],dtS);if(o.block&&o.block(p[0],p[1]))continue;const v=ip(Nx,p[0],p[1]);if(v===v&&!(v<=b))b=v}
       A[c]=b}}
-  return{ms:Date.now()-T0,nT,N,t0,stepMs,at(lat,lon,t){const k=Math.min(nT-1,Math.max(0,Math.ceil((t-t0)/stepMs-0.01)));return ip(V[k],lat,lon)}};
+  return potMk(Object.assign(Q,{ms:Date.now()-T0,nT,N,t0,stepMs,V}));
 }
+function potIp(Q,A,lat,lon){const la0=Q.la0,lo0=Q.lo0,ry=Q.ry,rx=Q.rx,ny=Q.ny,nx=Q.nx;const fy=(lat-la0)/ry,fx=(lon-lo0)/rx;if(!(fy>=0&&fx>=0&&fy<=ny-1&&fx<=nx-1))return NaN;const y=Math.min(ny-2,Math.floor(fy)),x=Math.min(nx-2,Math.floor(fx)),dy=fy-y,dx=fx-x;
+    let s=0,w=0;const q=(v,ww)=>{if(ww>0&&v===v){s+=v*ww;w+=ww}};q(A[y*nx+x],(1-dy)*(1-dx));q(A[y*nx+x+1],(1-dy)*dx);q(A[(y+1)*nx+x],dy*(1-dx));q(A[(y+1)*nx+x+1],dy*dx);return w>0.15?s/w:NaN}
+/* Ergebnis von potential() aus seinen Daten Q (auch im Rechen-Helfer alpw.js aus den übertragenen Feldern) */
+function potMk(Q){const nT=Q.nT,t0=Q.t0,stepMs=Q.stepMs,V=Q.V;return{ms:Q.ms,nT,N:Q.N,t0,stepMs,Q,at(lat,lon,t){const k=Math.min(nT-1,Math.max(0,Math.ceil((t-t0)/stepMs-0.01)));return potIp(Q,V[k],lat,lon)}}}
 /* Auswahl für die Strahlsuche: 60 % nach Bewertung, der Rest so, dass verschiedene Taktiken (Höhenband × Richtung) überleben */
 function diversePick(arr,K,sc,band,sc2){if(arr.length<=K)return arr.sort((a,b)=>sc(b)-sc(a));
   const S=new Set(),out=[],seen=new Map(),add=c=>{if(S.has(c))return false;S.add(c);out.push(c);const b=band(c);seen.set(b,(seen.get(b)||0)+1);return true};
@@ -830,9 +889,9 @@ function simulate0(o,relax){
         if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=shearFn(F,n.lat,n.lon,n.t,o.elev,o.ceil));if(sf(n.alt,a)>o.shear){pruneS=(pruneS||0)+1;continue}}
         /* G2-04: Startphase (k ≤ 3) in Teilschritten mit dem Wind der erreichten Höhe und der Startphasen-Regel je Teilstück */
         let p,sx=null;if(k<=3){const st=startStep(F,SP,n,a,dt,'max');if(!st){pruneT++;continue}if(st.out)continue;p=[st.lat,st.lon];sx=st.sx}
-        else{const w=windF(F,n.lat,n.lon,(n.alt+a)/2,n.t+dt*500);p=advance(n.lat,n.lon,w[0],w[1],dt)}const lat=p[0],lon=p[1];
+        else{const w=(n.wc||(n.wc=windCol(F,n.lat,n.lon,n.t+dt*500)))((n.alt+a)/2);p=advance(n.lat,n.lon,w[0],w[1],dt)}const lat=p[0],lon=p[1];
         if(!pl.inside(lat,lon))continue;
-        if(o.cloud&&(cloudBlock(F,n.lat,n.lon,n.alt,a,n.t,o.cloud)||cloudF(F,lat,lon,a,n.t+dt*1000)>=o.cloud.cov)){pruneC=(pruneC||0)+1;continue}
+        if(o.cloud&&(cloudBlockC(n.cc||(n.cc=cloudCol(F,n.lat,n.lon,n.t)),n.alt,a,o.cloud)||cloudF(F,lat,lon,a,n.t+dt*1000)>=o.cloud.cov)){pruneC=(pruneC||0)+1;continue}
         const g=elev(lat,lon,false);if(g==null){noDem(o,[lat,lon]);continue}
         const flat=pl.isFlat(lat,lon),tm=flat?g:(terrMax(lat,lon)||g);
         /* Überhöhung über Bergen wächst mit dem Wind auf Gipfelhöhe (Turbulenz, Lee): wk m je km/h (Standard 15), mind. clr, max. 1500 m */
@@ -844,7 +903,7 @@ function simulate0(o,relax){
         if(hit.hard){pruneZ++;continue}
         const exc=a-(tm+rq);let pen=n.pen+(hit.warn.length?3:0)+(a>4500?(a-4500)/1000*0.3:0)+(k>=3&&exc>300?(exc-300)/1000*0.25:0);
         const d=pl.d(lat,lon),pv=o.pot?o.pot.at(lat,lon,n.t+dt*1000):NaN,nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,sp:(pv===pv?Math.min(d,Math.max(0,-pv)):d)+pen,mx:Math.max(n.mx,a),sx,wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat};
-        const key=Math.round(lat*30)+'|'+Math.round(lon*22)+'|'+Math.round(a/600),old=nx.get(key);
+        const key=((Math.round(lat*30)+10000)*20000+Math.round(lon*22)+10000)*100+Math.round(a/600)+50,old=nx.get(key);/* gleiche Zellen wie früher der Text «lat|lon|höhe», ohne Zeichenketten */
         if(!old||nd.sp+nd.s<old.sp+old.s)nx.set(key,nd);
       }
     }
@@ -938,7 +997,7 @@ function osmParseApi(j){
 }
 
 root.B={MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
-  DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
+  DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

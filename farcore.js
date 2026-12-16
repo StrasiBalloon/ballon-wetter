@@ -92,10 +92,10 @@ function gasSim0(F,lat0,lon0,t0,s0,opt){
         /* Sonnenuntergang: das Gas kühlt ab, der Ballon verliert seine Überhitzung – Ballast in % der Masse */
         if(s.sunsetPct&&sunElev(n.lat,n.lon,n.t)>0&&sunElev(n.lat,n.lon,n.t+dt*1000)<=0)M-=M*s.sunsetPct/100;
         if(M<=Mend)continue;
-        const t=n.t,w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
+        const t=n.t,w1=B.windCol?(n.wc||(n.wc=B.windCol(F,n.lat,n.lon,t)))(z):B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if((s.forbid||s.walls)&&forbidden(p[0],p[1],s.forbid,s.nfBuf,s.walls))continue;
-        if(opt&&opt.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?null:n.ft*FT,z,t,opt.cloud)||B.cloudF(F,p[0],p[1],z,t+dt*1000)>=opt.cloud.cov))continue;
+        if(opt&&opt.cloud&&((B.cloudCol?B.cloudBlockC(n.cc||(n.cc=B.cloudCol(F,n.lat,n.lon,t)),i===0?null:n.ft*FT,z,opt.cloud):B.cloudBlock(F,n.lat,n.lon,i===0?null:n.ft*FT,z,t,opt.cloud))||B.cloudF(F,p[0],p[1],z,t+dt*1000)>=opt.cloud.cov))continue;
         const g=elevAt(p[0],p[1]);if(z<g+300)continue;
         if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1);if(h.hard)continue}
         const land=isLand(p[0],p[1]),c={lat:p[0],lon:p[1],ft,M,t:t+dt*1000,par:n,sea:n.sea+(land===false?0.5:0),seaSeen:n.seaSeen||land===false,best:n.best,d:B.dist(lat0,lon0,p[0],p[1])};
@@ -156,10 +156,10 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
         const z=i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a,t=n.t;let p,sx=null;
         /* G2-04: erster Schritt ab dem Boden in Teilschritten mit dem Wind der erreichten Höhe, Startphasen-Regel je Teilstück (B.startStep) */
         if(i===0&&!o.air&&B.startStep){const st=B.startStep(F,SPw,n,a,dt,'max');if(!st||st.out)continue;p=[st.lat,st.lon];sx=st.sx}
-        else{const w1=B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500);p=B.advance(n.lat,n.lon,w2[0],w2[1],dt)}
+        else{const w1=B.windCol?(n.wc||(n.wc=B.windCol(F,n.lat,n.lon,t)))(z):B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500);p=B.advance(n.lat,n.lon,w2[0],w2[1],dt)}
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.inside&&!o.inside(p[0],p[1]))continue;
-        if(o.cloud&&(B.cloudBlock(F,n.lat,n.lon,i===0?elev0:n.alt,a,t,o.cloud)||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
+        if(o.cloud&&((B.cloudCol?B.cloudBlockC(n.cc||(n.cc=B.cloudCol(F,n.lat,n.lon,t)),i===0?elev0:n.alt,a,o.cloud):B.cloudBlock(F,n.lat,n.lon,i===0?elev0:n.alt,a,t,o.cloud))||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
         const g=terr(p[0],p[1]);if(g==null||(i>0||o.air)&&a<g+o.clr)continue;
         /* G-R-06: erster Schritt ab dem Boden mit der Startphasen-Regel (B.startPhase, wie in der Alpenrechnung); o.air = Start in der Luft (Fortsetzung) */
         if(i===0&&!o.air&&B.startPhase&&!B.startStep){if(!B.startPhase(SPw,n,a,p[0],p[1],dt,'max'))continue;sx=SPw.cur}
