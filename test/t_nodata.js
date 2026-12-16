@@ -26,7 +26,9 @@ ok(JSON.stringify(B.TH0)===TH0&&TH0==='{"wGo":14,"wNo":22,"gGo":22,"gNo":32,"pGo
  L.h.relative_humidity_2m=L.h.relative_humidity_2m.map(()=>null);L.h.dew_point_2m=L.h.dew_point_2m.map(()=>null);const f=B.fogAt(L,10,200);ok(f.lv>=1&&/fehlen/.test(f.txt),'Nebel: Feuchte/Taupunkt fehlen → nicht «nebelfrei» ('+f.txt+')')}
 /* Anzeige */
 const app=fs.readFileSync(R+'/app.js','utf8'),idx=fs.readFileSync(R+'/index.html','utf8'),far=fs.readFileSync(R+'/far.js','utf8');
-ok(/const rN=/.test(app)&&/rN\(e\.wind\)\+' \/ '\+rN\(e\.gust\)/.test(app),'Fensterknopf: Wind/Böen über rN («–» bei fehlendem Wert, nicht 0)');
+/* Seit 0f1d843 zeigt der Fensterknopf nur Ampel und Grund (keine Windzahlen mehr); Wind/Böen je Startplatz stehen in der Nebel-Nachbarliste (fog.js) */
+{const fog=fs.readFileSync(R+'/fog.js','utf8'),btn=(app.match(/h\+='<button class="win'[^\n]*/)||[''])[0];
+ ok(/const rN=\(v,d\)=>v==null\|\|!isFinite\(v\)\?'–'/.test(app)&&/W\.rN\(x\.e\.wind\)\+'\/'\+W\.rN\(x\.e\.gust\)/.test(fog)&&btn&&!/e\.(wind|gust)\b/.test(btn),'Fensterknopf ohne Windzahlen; Wind/Böen je Startplatz über rN («–» bei fehlendem Wert, nicht 0)')}
 ok(/const lamp=\(lv,past,nd\)/.test(app)&&/lamp\(e\.lv,e\.past,e\.nd\)/.test(app)&&/\.lamp\.lnd\{/.test(idx),'Ampel zeigt eigenen Zustand «Daten fehlen» (Klasse lnd)');
 ok(/spread:-99,nd:false\}/.test(far),'judgeGas übergibt nd:false (Gas unverändert)');
 console.log(bad?bad+' von '+n+' Datenlücken-Tests fehlgeschlagen':'alle '+n+' Datenlücken-Tests bestanden');process.exit(bad?1:0);

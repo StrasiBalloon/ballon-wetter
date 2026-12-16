@@ -6,7 +6,7 @@
 const fs = require('fs'), path = require('path'), cp = require('child_process');
 const T = __dirname, R = path.join(T, '..');
 /* nicht als Test: Hilfsdateien und veraltete Läufe */
-const SKIP = new Set(['t_runner.js']);
+const SKIP = new Set([]);
 /* ohne Netz: jeder t_*-Test läuft mit test/offline.cjs (fremde Hosts gesperrt, S-26) – ausser im Echtlauf (ECHT=1) */
 /* längere Zeit (Sekunden), Standard 300 */
 const LONG = { 't_page.js': 600, 't_i18n_mix.mjs': 450, 't_dark.mjs': 450, 't_track.mjs': 450 };

@@ -24,5 +24,5 @@ ok(/const AIRBY=\{LI:'CH'\}/.test(src)&&/for\(const k in AIRBY\)if\(have\.has\(A
  let h=T.airGaps([{lat:47.0,lon:7.66},{lat:46.6,lon:8.2},{lat:46.0,lon:8.65},{lat:45.45,lon:8.62}],L2,hv,null);ok(!h.miss.length&&!h.unknown,'echte Länderdaten: Hasle → Novara ohne Hinweis');
  h=T.airGaps([{lat:47.26,lon:9.12},{lat:47.1,lon:9.5},{lat:46.5,lon:9.8}],L2,hv,null);ok(!h.miss.length,'echte Länderdaten: Ebnat → am Rand von Liechtenstein → Engadin ohne Hinweis');
  h=T.airGaps([{lat:48.6,lon:22.5}],L2,hv,null);ok(h.miss.includes((lz.find(c=>c.cc==='UA')||{}).n),'echte Länderdaten: Ukraine (kein openAIP-Export) wird genannt: '+h.miss.join(', '))}
-ok(/airGapHtml\(r\)/.test(src)&&/r\.kind!=='gas'\)try\{h\+=airGapHtml/.test(src),'Hinweis in der Fahrtdetailansicht, nicht im Gasballon');
+ok(/airGapHtml\(r\)/.test(src)&&/r\.kind!=='gas'\)try\{const g=airGapHtml\(r\);if\(g\)h\+=/.test(src),'Hinweis in der Fahrtdetailansicht, nicht im Gasballon');
 console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Luftraum-Länder-Tests bestanden');process.exit(bad?1:0);

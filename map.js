@@ -281,7 +281,7 @@ class VMap{
     const B=window.B,hm=t=>B&&B.zfmt?B.zfmt(t,{weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+(B.Z.utc?' Z':''):new Date(t).toISOString().slice(11,16)+' Z';
     let s='';
     if(h.k==='st'){const st=h.st,age=Math.round((Date.now()/1000-(st.wind_ts||st.ts||0))/60),sp=st.temp!=null&&st.dewpoint!=null?st.temp-st.dewpoint:null;
-      s='<b>'+es(st.name)+'</b> · '+f(st.height)+' m<br>Wind '+(st.wind_mean<2||st.wind_dir==null?'still':'aus '+B.rose(st.wind_dir)+' ('+f(st.wind_dir)+'°)')+' · <b>'+f(st.wind_mean)+' | '+f(st.gust)+' km/h</b><br>'+f(st.temp,1)+' °C · Spread '+f(sp,1)+' °C · '+f(st.humidity)+' % · QNH '+f(st.qnh)+'<br><span class="vm-dim">gemessen vor '+age+' min</span>'+
+      s='<b>'+es(st.name)+'</b> · '+f(st.height)+' m<br>Wind '+(st.wind_mean<2||st.wind_dir==null?'still':'aus '+B.rose(st.wind_dir)+' ('+f(st.wind_dir)+'°)')+' · <b>'+f(st.wind_mean)+' | '+f(st.gust)+' km/h</b><br>'+f(st.temp,1)+' °C · Spread '+f(sp,1)+(sp!=null?B.DC:'')+' · '+f(st.humidity)+' % · QNH '+f(st.qnh)+'<br><span class="vm-dim">gemessen vor '+age+' min</span>'+
         (pinned?'<br><a href="https://ballonfrieden.ch/wetterstationen/#'+encodeURIComponent(st.abbr||'')+'" target="_blank" rel="noopener">Station mit Verlauf öffnen ↗</a>':'<br><span class="vm-dim">Klick: Link zur Station</span>')}
     else if(h.k==='kw')s=window.BWKW.tip(h);
     else if(h.k==='pt'){const p=h.l.pts,q=p[h.i],a=p[Math.max(0,h.i-1)],b=p[Math.min(p.length-1,h.i+1)],tt=o=>o.t!=null?o.t:o.min!=null?o.min*60000:null,dt=tt(b)!=null&&tt(a)!=null?(tt(b)-tt(a))/1000:0;

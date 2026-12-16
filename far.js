@@ -1069,7 +1069,7 @@ function o2Of(path){let above=0,mx=0;const P=path||[],z=q=>q.alt!=null?q.alt:(q.
 /* Sicht/Nebel am Start: dieselben Grenzen wie die Startwetter-Bewertung (B.judge: Sicht visNo/visGo, Taupunktabstand) – aus dem Startwetter der Fahrt (r.sv) */
 function fogOf(sv){if(!sv)return null;const th=SET.th||B.TH0;let lv=0;const w=[];
   if(sv.vis!=null){if(sv.vis<th.visNo*1000)lv=2;else if(sv.vis<th.visGo*1000)lv=1;w.push('Sicht '+(sv.vis/1000).toFixed(1)+' km')}
-  if(sv.spread!=null){if(sv.spread<th.spread)lv=Math.max(lv,1);w.push('Taupunktabstand '+sv.spread.toFixed(1)+' °C')}
+  if(sv.spread!=null){if(sv.spread<th.spread)lv=Math.max(lv,1);w.push('Taupunktabstand '+sv.spread.toFixed(1)+B.DC)}
   return w.length?{lv,t:w.join(' · ')}:null}
 /* Gasballon: «Ballast reicht» als Ampel – grün ab Landereserve (SET.gas.reserveKg), gelb unter der Reserve, rot unter null; Menge im Hinweis */
 function gasBal(r,G){const F=window.BWFL,res=+G.reserveKg||0,b=r.ballastLeft,TT=x=>window.BWT?window.BWT(x):x,U=window.U,kg=v=>U&&U.fmt?U.fmt('mass',v):Math.round(v)+' kg';if(b==null||!isFinite(b))return'<span class="note">–</span>';

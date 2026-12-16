@@ -17,6 +17,9 @@ const src=f=>fs.readFileSync(R+'/'+f,'utf8');
 ok(/Spread '\+sp\.toFixed\(1\)\+B\.DC/.test(src('app.js')),'app.js: Strasi-Prognose «Spread» mit Differenz-Marke');
 ok(/\+v\.dT\.toFixed\(1\)\+B\.DC/.test(src('far.js')),'far.js: Inversionsstärke mit Differenz-Marke');
 ok(/f\(c\.dT,1\)\+B\.DC/.test(src('app.js')),'app.js: Korrektur ΔT mit Differenz-Marke');
-ok(/x\.e\.spread\.toFixed\(1\)\+B\.DC/.test(src('app.js'))&&/f\(sp,1\)\+\(sp!=null\?B\.DC/.test(src('app.js'))&&/f\(a\.spread,1\)\+\(a\.spread!=null\?B\.DC/.test(src('app.js'))&&!/x\.e\.spread\.toFixed\(1\)\+' °C'/.test(src('app.js')),'app.js: Spread-Spalten (Platzliste, Messstationen, Strasi-Tabelle) als Differenz gekennzeichnet');
+/* Die Platzliste mit Spread-Spalte wich in 8c9e9a9 den Startplatz-Kacheln (ohne Spread); geprüft werden die heutigen Spread-Anzeigen */
+ok(/f\(sp,1\)\+\(sp!=null\?B\.DC/.test(src('app.js'))&&/f\(a\.spread,1\)\+\(a\.spread!=null\?B\.DC/.test(src('app.js'))&&/f\(b\.spread,1\)\+\(b\.spread!=null\?B\.DC/.test(src('app.js')),'app.js: Spread-Spalten (Messstationen, Strasi-Tabelle roh und korrigiert) als Differenz gekennzeichnet');
+ok(/Spread '\+f\(sp,1\)\+\(sp!=null\?B\.DC/.test(src('map.js'))&&/Taupunktabstand '\+sv\.spread\.toFixed\(1\)\+B\.DC/.test(src('far.js')),'map.js (Stations-Hinweis) und far.js (Sicht/Nebel Start): Spread mit Differenz-Marke');
+for(const fn of['app.js','map.js','far.js','fog.js','core.js'])ok(!/(spread|\bsp\b)[^;'"]{0,40}\+\s*' °C'/.test(src(fn)),fn+': kein Spread mit absoluter «°C»-Marke (würde in °F um 32 verschoben)');
 ok(/Spread < 1,5'\+B\.DC/.test(src('app.js')),'app.js: Hinweis «Spread < 1,5 °C» mit Differenz-Marke');
 console.log(bad?bad+' von '+n+' Differenz-Tests fehlgeschlagen':'alle '+n+' Differenz-Tests bestanden');process.exit(bad?1:0);
