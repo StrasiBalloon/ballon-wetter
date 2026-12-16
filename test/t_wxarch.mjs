@@ -107,6 +107,14 @@ const rb = await A.readBox(kvF, box, NOW);
 { mem.clear(); const T0 = H('09:00'), e = { OM_KEY: 'x', WXA_OM_CAP: '100000' }; await T.run({ env: e, kv: kvT, fetch: fetcher, now: T0, sleep: sleepF }); let w = 0; const put1 = kvT.put; kvT.put = async (...a) => { w++; return put1(...a) };
   let day = 0; for (let h = 1; h <= 24; h++) { if (h % 3 === 0) { setMeta(H('06:00') + h * 36e5 - 36e5); } const c = await T.run({ env: e, kv: kvT, fetch: fetcher, now: T0 + h * 36e5 + 2e5, sleep: sleepF }); day += c.neu } kvT.put = put1;
   ok(day === 8 * 7 && w <= 8 * 15 + 4, 'Tagesbilanz (8 neue Läufe, stündlich geprüft): ' + w + ' Schreibvorgänge in 24 Stunden (Grenze Cloudflare Free: 1000/Tag)') }
+/* 9c Nur meteoblue (WXA_MODELS=mb, Standard im Workflow): keine Open-Meteo-Abrufe, Lesen überspringt die anderen Modelle */
+{ mem.clear(); const om0 = calls.om, meta0 = metaCalls, mb0 = calls.mb; puts = 0; const e = { MB_KEY: 'x', WXA_MODELS: 'meteoblue' }; const c = await T.run({ env: e, kv: kvT, fetch: fetcher, now: H('05:17'), sleep: sleepF }), x = await kvT.get(A.IDX);
+  ok(calls.om === om0 && metaCalls === meta0 && calls.mb - mb0 === 72 && c.bloecke === 2 && c.fehler === 0 && JSON.stringify(x.arch) === '["mb"]' && Object.keys(x.d['2026-12-10']).join() === 'mb|mb', 'WXA_MODELS=meteoblue: nur meteoblue (72 Abrufe), kein Open-Meteo, keine Metadaten, Index trägt arch = [mb]');
+  ok(puts === 3, 'Schreibvorgänge je Tag nur meteoblue: ' + puts + ' (2 Blöcke heute/morgen + Index)');
+  const sz = Object.values(x.d['2026-12-10']).reduce((a, y) => a + y.b, 0); console.log('     meteoblue je Tag: ' + Math.round(sz / 1024) + ' KB → 30 Tage ≈ ' + (Math.round(sz * 30 / 1048576 * 10) / 10) + ' MB (zwei Tagesblöcke je Lauf, der Tag selbst nur einmal gezählt)');
+  const c2 = await T.run({ env: e, kv: kvT, fetch: fetcher, now: H('05:17') + 864e5, sleep: sleepF }); ok(c2.mb === 72 && c2.neu === 0, 'Am nächsten Tag wieder ein meteoblue-Lauf');
+  const g = await A.readBox(kvF, box, H('08:00'), x.arch); ok(g.icon_d2.miss === 'aus' && g.gfs_seamless.miss === 'aus' && g.mb.rows && !g.mb.miss, 'Lesen mit arch: Open-Meteo-Modelle «nicht im Archiv» (Browser holt sie bei Open-Meteo), meteoblue aus dem Archiv');
+  const e2 = { MB_KEY: 'x', OM_KEY: 'x', WXA_MODELS: 'icon_d2', WXA_OM_CAP: '100000' }; setMeta(H('06:00')); const c3 = await T.run({ env: e2, kv: kvT, fetch: fetcher, now: H('09:00'), sleep: sleepF }); ok(c3.neu === 1 && c3.mb === 0, 'Open-Meteo-Teil lässt sich per WXA_MODELS wieder einschalten (nur ICON-D2)') }
 /* 10 Schnittstelle: Status nur für den Betreiber, sonst wie ein unbekannter Pfad; Lesen nur angemeldet */
 { const E = { CACHE: kvF, AUTH: 'on', ADMIN: 'admin@example.org' };
   for (const [em] of [['admin@example.org'], ['p@example.org']]) await kvF.put('u:' + em, JSON.stringify({ email: em, vorname: 'X', name: 'Y', pv: 0, ver: true }));
@@ -121,5 +129,5 @@ const rb = await A.readBox(kvF, box, NOW);
   const s1 = await mw('/wxarch-admin.js', cp), s2 = await mw('/wxarch-admin.js', ca); ok(s1.status === 404 && await s1.text() === NF && await s2.text() === 'JS', 'wxarch-admin.js nur für den Betreiber, sonst 404') }
 /* 11 Öffentliches Protokoll: nur Zähler */
 { const src = require('fs').readFileSync(R + 'tools/wxarch.js', 'utf8'), logs = src.match(/console\.log\([^;]*\)/g) || []; ok(logs.length === 3 && logs.every(l => !/lat|lon|KEY|url|\.message/i.test(l)), 'Protokoll des Laufs: nur Zähler und Dauer, keine Orte, Adressen oder Fehlertexte') }
-{ const y = require('fs').readFileSync(R + '.github/workflows/wetterarchiv.yml', 'utf8'); ok(/^\s*#\s*schedule:/m.test(y) && !/^\s*schedule:/m.test(y) && /workflow_dispatch/.test(y), 'Zeitplan des Laufs ist aus (erst nach «freigeben»)') }
+{ const y = require('fs').readFileSync(R + '.github/workflows/wetterarchiv.yml', 'utf8'); ok(/WXA_MODELS: 'mb'/.test(y) && /#\s*- cron: '17 5 \* \* \*'/.test(y) && /^\s*#\s*schedule:/m.test(y) && !/^\s*schedule:/m.test(y) && /workflow_dispatch/.test(y), 'Zeitplan des Laufs ist aus (erst nach «freigeben»), Workflow archiviert nur meteoblue, Zeile 17 5 * * * vorbereitet') }
 console.log(bad ? bad + ' von ' + n + ' Wetterarchiv-Tests fehlgeschlagen' : 'alle ' + n + ' Wetterarchiv-Tests bestanden'); process.exit(bad ? 1 : 0);

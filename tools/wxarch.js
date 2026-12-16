@@ -4,6 +4,9 @@
    für heute und morgen (UTC), legt sie verdichtet in Tagesblöcke im Cloudflare-Speicher und löscht Tage, die älter als 30 Tage sind.
    Bereits archivierte Läufe werden nie nochmals geholt (idx.runs). Mehrfaches Laufen schadet nicht.
    Kosten-Deckel:
+     WXA_MODELS    welche Modelle archiviert werden, Komma-getrennt aus icon_d2, icon_eu, ecmwf_ifs025, gfs_seamless, mb (meteoblue; «meteoblue» geht auch).
+                   Standard im Code: alle. Im Workflow steht nur «mb»: Seit 16.12.2026 sichert das Archiv nur noch meteoblue, die Open-Meteo-Modelle
+                   holt «Nachrechnen» im Browser bei Open-Meteo (Historical Forecast). Der Open-Meteo-Teil bleibt im Code; zum Einschalten WXA_MODELS erweitern.
      WXA_OM_CAP    gewichtete Open-Meteo-Abrufe je Lauf (Standard 9000; Open-Meteo zählt je Ort und je angefangene 10 Variablen)
      WXA_OM_DAY    gewichtete Open-Meteo-Abrufe je UTC-Tag (Standard 40000; Europa fällt zuerst weg)
      WXA_OM_PERMIN gewichtete Abrufe je Minute ohne OM_KEY (Standard 450; die freie Schnittstelle erlaubt 600), mit OM_KEY keine Bremse
@@ -68,7 +71,9 @@ async function run(o) {
   const idx = (await kv.get(A.IDX).catch(() => null)) || {}; idx.d = idx.d || {}; idx.mb = idx.mb || {}; idx.mbr = idx.mbr || {}; idx.om = idx.om || {}; idx.runs = idx.runs || {};
   const d0 = Date.parse(A.dayOf(now) + 'T00:00:00Z'), days = [A.dayOf(d0), A.dayOf(d0 + 864e5)], today = days[0]; let dirty = false;
   /* Reihenfolge = Vorrang beim Deckel: erst die Alpen aller Modelle, dann Europa, zuletzt meteoblue */
-  const jobs = []; for (const r of ['alp', 'eu', 'mb']) for (const M of A.MODELS) if (M.reg.includes(r)) jobs.push({ M, r });
+  const want = String(env.WXA_MODELS || '').split(',').map(x => x.trim().toLowerCase().replace(/^meteoblue$/, 'mb')).filter(Boolean), on = M => !want.length || want.includes(M.id);
+  const jobs = []; for (const r of ['alp', 'eu', 'mb']) for (const M of A.MODELS) if (M.reg.includes(r) && on(M)) jobs.push({ M, r });
+  const arch = A.MODELS.filter(on).map(M => M.id); if (JSON.stringify(idx.arch || []) !== JSON.stringify(arch)) { idx.arch = arch; dirty = true }
   const save = async (M, r, H, run) => {
     for (const d of days) { const k = A.bkey(d, M.id, r), B = A.unpack(await kv.get(k).catch(() => null)) || A.blank(d, M.id, r);
       const w = A.merge(B, H, now, run); if (!w) continue; const P = A.pack(B), s = JSON.stringify(P);

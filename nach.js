@@ -72,11 +72,11 @@ async function histField(tracks,model,gas){
   const F=B.buildField(rows,lats,lons,PLH);F.hist={model,t0,t1:tEnd,lats:lats.length,lons:lons.length,dy,dx};return F}
 
 /* ---------- Alle Modelle aus dem Wetterarchiv (eigene Spuren der letzten 30 Tage) ----------
-   Der Server hält die Prognosen aller Modelle inkl. meteoblue 30 Tage lang vor (/api/wxarch). Fehlt ein Modell dort (Lücke, Gebiet),
+   Der Server hält die Prognosen der archivierten Modelle (seit 16.12.2026 nur meteoblue, siehe docs/wetterarchiv.md) 30 Tage lang vor (/api/wxarch). Fehlt ein Modell dort (nicht archiviert, Lücke, Gebiet),
    holt der Browser es bei Open-Meteo (Historical Forecast) – meteoblue gibt es nur aus dem Archiv. Strasi = Mischung aus ICON, ECMWF und GFS
    mit den gelernten Gewichten und der gelernten Windkorrektur, wie in der Rechnung des Tools. */
 const AMOD=[['icon_d2','ICON-D2'],['icon_eu','ICON-EU'],['ecmwf_ifs025','ECMWF'],['gfs_seamless','GFS'],['mb','meteoblue'],['strasi','Strasi']];
-const AWHY={alt:'älter als 30 Tage',lang:'Fahrt zu lang für das Archiv',gebiet:'ausserhalb des Archivgebiets',gross:'Ausschnitt zu gross',luecke:'Lücke im Archiv'};
+const AWHY={alt:'älter als 30 Tage',lang:'Fahrt zu lang für das Archiv',aus:'nicht im Archiv',gebiet:'ausserhalb des Archivgebiets',gross:'Ausschnitt zu gross',luecke:'Lücke im Archiv'};
 async function archCmp(tracks,gas){
   let a=90,b=-90,c=180,d=-180,t0=1e18,t1=0;for(const tr of tracks){for(const p of tr.pts){a=Math.min(a,p.lat);b=Math.max(b,p.lat);c=Math.min(c,p.lon);d=Math.max(d,p.lon)}t0=Math.min(t0,tr.t0);t1=Math.max(t1,tr.t1)}
   if(Date.now()-t0>30*864e5)return null;
@@ -147,7 +147,7 @@ async function run(){if(N.busy)return;N.busy=true;N.err='';N.res=null;N.sel=null
 function cmpHtml(C){if(!C||!C.rows)return'';const pc=k=>k==null||!isFinite(k)?'–':(k>=1?'+':'')+Math.round((k-1)*100)+' %',dg=d=>d==null||!isFinite(d)?'–':(d>=0?'+':'')+Math.round(d)+'°',src=r=>r.src==='archiv'?'Archiv':r.src==='om'?'Open-Meteo':'–';
   return'<h3 style="margin:14px 0 6px">Alle Modelle im Vergleich</h3><div class="tw"><table id="n-cmp"><tr><th>Modell</th><th>Daten</th><th>Abschnitte</th><th>Wind real gegenüber Modell</th><th>Richtung</th><th>Vektorfehler (RMS)</th></tr>'+
     C.rows.map(r=>'<tr'+(r.id===C.best?' style="font-weight:600"':'')+'><td>'+esc(r.name)+(r.id===C.best?' ★':'')+'</td><td>'+src(r)+'</td>'+(r.st?'<td>'+r.st.n+'</td><td>'+pc(r.st.k)+'</td><td>'+dg(r.st.dd)+'</td><td>'+(isFinite(r.st.ve)?Math.round(r.st.ve)+' km/h':'–')+'</td>':'<td colspan="4" class="note">'+esc(r.why||'keine Daten')+'</td>')+'</tr>').join('')+
-    '</table></div>'+ib('Jede Zeile: deine echte Spur gegen die Prognose dieses Modells, die vor dem Start vorlag (Wetterarchiv der letzten 30 Tage). ★ = kleinster Windfehler. Strasi = Mischung aus ICON, ECMWF und GFS mit den gelernten Gewichten.')+''}
+    '</table></div>'+ib('Jede Zeile: deine echte Spur gegen die Prognose dieses Modells, die vor dem Start vorlag (Wetterarchiv der letzten 30 Tage). ★ = kleinster Windfehler. Strasi = Mischung aus ICON, ECMWF und GFS mit den gelernten Gewichten.')+ib('Zeilen mit «Open-Meteo»: Die Historical Forecast von Open-Meteo setzt die ersten Stunden jedes Modelllaufs aneinander. Das ist der Laufanfang und nicht die Prognose, die vor dem Start vorlag. Nur meteoblue kommt aus dem eigenen Archiv und ist die Prognose vor dem Start.')+''}
 const f0=x=>x==null||x!==x?'–':Math.round(x),pc=k=>k!==k?'–':(k>=1?'+':'−')+Math.abs(Math.round((k-1)*100))+' %',dg=d=>d!==d?'–':(d>=0?'+':'−')+Math.abs(Math.round(d))+'°';
 function profile(r){const tr=r.tr,p=tr.pts.filter(q=>q.alt!=null);if(p.length<2)return'';const Wd=900,Hh=200,L=48,t0=tr.t0,T=(tr.t1-t0)/36e5,mx=Math.max(1000,Math.ceil((tr.maxAlt||1000)/500)*500+300);
   const X=t=>L+(t-t0)/36e5/T*(Wd-L-10),Y=z=>Hh-22-B.clamp(z,0,mx)/mx*(Hh-30);let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" class="chart">';

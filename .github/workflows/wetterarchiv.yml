@@ -1,13 +1,13 @@
-# Wetterarchiv: prüft stündlich, ob ein Modell (ICON-D2, ICON-EU, ECMWF, GFS) einen NEUEN Lauf hat, und legt nur dann dessen Prognose verdichtet
-# im Cloudflare-Speicher ab (meteoblue: 1 Lauf am Tag), 30 Tage rollierend (tools/wxarch.js, docs/wetterarchiv.md).
-# «Nachrechnen» vergleicht damit eigene Spuren gegen jedes Modell.
+# Wetterarchiv: sichert einmal täglich die meteoblue-Prognose (72 Abrufe, Paket profilewind-1h_profileheight-1h) verdichtet im Cloudflare-Speicher,
+# 30 Tage rollierend (tools/wxarch.js, docs/wetterarchiv.md). Nur meteoblue: alte Prognosen gibt es dort nicht. Die Open-Meteo-Modelle holt
+# «Nachrechnen» im Browser bei Open-Meteo (Historical Forecast). Zum Wiedereinschalten der Open-Meteo-Modelle WXA_MODELS erweitern und stündlich laufen lassen.
 # ZEITPLAN NOCH AUS – wird erst nach «freigeben» eingeschaltet (Zeilen unter «schedule» entkommentieren). Bis dahin nur von Hand startbar.
-# Braucht die Secrets CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID; OM_KEY (Open-Meteo-Kundenschlüssel) und MB_KEY (meteoblue) sind freiwillig –
-# ohne MB_KEY fehlt meteoblue im Archiv. Kosten-Deckel siehe env unten. Das Protokoll enthält nur Zähler und Dauer.
+# Braucht die Secrets CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID und MB_KEY (meteoblue). OM_KEY wird bei WXA_MODELS=mb nicht gebraucht.
+# Ohne MB_KEY schreibt der Lauf nichts. Kosten-Deckel siehe env unten. Das Protokoll enthält nur Zähler und Dauer.
 name: Wetterarchiv
 on:
   # schedule:
-  #   - cron: '17 * * * *'   # stündlich zur Minute 17; der Lauf holt nur, was einen neuen Modelllauf hat
+  #   - cron: '17 5 * * *'   # täglich 05:17 UTC (Annahme: der Nachtlauf von meteoblue ist dann da; GitHub kann Läufe um Minuten verzögern)
   workflow_dispatch:
 concurrency:
   group: wetterarchiv
@@ -30,6 +30,7 @@ jobs:
           CF_KV_ID: ${{ secrets.CF_KV_ID }}
           OM_KEY: ${{ secrets.OM_KEY }}
           MB_KEY: ${{ secrets.MB_KEY }}
+          WXA_MODELS: 'mb'
           WXA_OM_CAP: '9000'
           WXA_OM_DAY: '40000'
           WXA_OM_PERMIN: '450'
