@@ -5,6 +5,7 @@
    (b) kein Text-Element überdeckt eine Karte (.vmap, .leaflet-container), die es nicht enthält – geprüft an mehreren Scroll-Stellen (klebende Karte).
        Ausgenommen die unten klebende Leiste «← Zurück / Weiter →» (.flnav): sie ist Bedienleiste wie die Reiterleiste oben.
    (c) kein Element mit Inhalt ist abgeschnitten (scrollHeight/scrollWidth grösser als sichtbar bei overflow hidden/clip).
+   (d) Text und Bedienelemente (Knöpfe, Auswahlfelder, Eingaben) überlappen sich nicht; Abspielleiste der Wetterkarte: Zeit auf einer Zeile, Hinweis «geglättet» höchstens zwei Zeilen.
    Ergebnis-Tabelle (Rangliste) ab 1180 px ohne waagrechten Scrollbedarf (scrollWidth ≤ clientWidth + 2).
    Register Höhenwind: ab 1180 px Schichten und Karte nebeneinander (oben und unten bündig ±10 px, Profil so hoch wie die Karte, Karte rechts, breiter als 50 %),
    bei 390/820 untereinander (Karte oben, Profil mindestens 400 px hoch).
@@ -22,7 +23,7 @@ const ovp = u => { const q = decodeURIComponent((u.split('data=')[1] || '')), m 
 const ARG = process.argv.slice(2), SHOTS = ARG.includes('--shots'), opt = k => (ARG.find(a => a.startsWith('--' + k + '=')) || '').slice(k.length + 3);
 const TABS = (opt('tabs') || 'region,alpen,weit,eco,gas').split(','), WIDTHS = (opt('w') || '390,820,1180,1440,1920').split(',').map(Number);
 const SCHEMES = ARG.includes('--hell') ? [false] : ARG.includes('--dunkel') ? [true] : [false, true];
-const HGT = { 390: 844, 820: 1180, 1180: 820, 1440: 900, 1920: 1000 };
+const HGT = { 360: 780, 390: 844, 820: 1180, 1180: 820, 1440: 900, 1920: 1000 };
 const PORT = 8000 + Math.floor(Math.random() * 800), H = 'http://localhost:' + PORT; let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FAIL', t) } else console.log('ok  ', t) };
 const srv = spawn('node', [R + 'test/track_srv.mjs', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => { try { srv.kill() } catch (e) {} });
 await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))) r() }));
@@ -109,7 +110,23 @@ const CHECK = (onlyB) => {
   for (const m of maps) { const Mr = m.getBoundingClientRect();
     for (const e of all) { if (!own(e) || m.contains(e) || e.contains(m) || e.closest('.flnav')) continue; const r = vr(e); const w = Math.min(r.right, Mr.right) - Math.max(r.left, Mr.left), h = Math.min(r.bottom, Mr.bottom) - Math.max(r.top, Mr.top);
       if (w > 2 && h > 2) Bv.push(sel(e) + ' überdeckt Karte ' + nm(m) + ' «' + txt(e) + '»') } }
-  return { A, B: Bv, C, root: root && root.id };
+  /* (d) Text und Bedienelemente überlappen sich nicht (Meldung David 16.12.2026: in der Abspielleiste der Wetterkarte lief der Hinweis «geglättet»
+     unter den ▶-Knopf). Geprüft an Knöpfen, Auswahlfeldern, Eingaben und den Textzeilen (Range-Rechtecke, also die echte Schrift) ausserhalb von Karten;
+     dazu in der Abspielleiste: Zeit auf einer Zeile, Hinweis höchstens zwei Zeilen. */
+  const D = [];
+  if (!onlyB) { const ctl = all.filter(e => /^(BUTTON|SELECT|INPUT|TEXTAREA)$/.test(e.tagName) && !(e.tagName === 'INPUT' && /^(checkbox|radio|hidden)$/.test(e.type)) && !e.closest('.vmap,.leaflet-container,.flnav'));
+    const boxes = ctl.map(e => ({ e, r: vr(e), t: 'c' }));
+    for (const e of all) { if (e.closest('.vmap,.leaflet-container,.flnav') || /^(BUTTON|SELECT|OPTION|TEXTAREA)$/.test(e.tagName) || e.closest('button,select,label.lyc')) continue;
+      for (const c of e.childNodes) { if (c.nodeType !== 3 || !c.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(c); for (const q of rg.getClientRects()) if (q.width > 1 && q.height > 1) boxes.push({ e, r: q, t: 't' }) } }
+    const seen = new Set();
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j]; if (a.t === 't' && b.t === 't') continue; if (a.e === b.e || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+      const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (w > 2 && h > 2) { const k = sel(a.e) + '|' + sel(b.e); if (seen.has(k)) continue; seen.add(k); D.push(sel(a.e) + ' «' + txt(a.e) + '» überlappt ' + sel(b.e) + ' «' + txt(b.e) + '»') } }
+    const tm = root.querySelector('#x-time'); if (tm && vis(tm)) { const lines = n => { const rg = document.createRange(); rg.selectNodeContents(n); return new Set([...rg.getClientRects()].filter(q => q.width > 1).map(q => Math.round(q.top))).size };
+      const tn = [tm, ...tm.querySelectorAll('*')].flatMap(x => [...x.childNodes].filter(c => c.nodeType === 3 && c.textContent.trim())), first = tn[0], note = tm.querySelector('.wxint');
+      if (first && lines(first) > 1) D.push('Abspielleiste: Zeit «' + first.textContent.trim() + '» bricht auf ' + lines(first) + ' Zeilen um');
+      if (note && note.textContent.trim() && lines(note) > 2) D.push('Abspielleiste: Hinweis «' + note.textContent.trim().slice(0, 30) + '» läuft über ' + lines(note) + ' Zeilen') } }
+  return { A, B: Bv, C, D, root: root && root.id };
 };
 /* Geschwindigkeit (der Gesamtlauf brach nach 600 s ab): früher je Scroll-Stelle ein Rundgang Node↔Browser mit fester Wartezeit 120 ms und voller Prüfung (a)–(c).
    Jetzt alle Scroll-Stellen in EINEM Aufruf im Browser, nach jedem Scrollen zwei Bildaufbauten (requestAnimationFrame: Layout, klebende Elemente und
@@ -121,8 +138,8 @@ const scan = async () => { /* (a),(c) oben; (b) an mehreren Scroll-Stellen (kleb
     window.scrollTo(0, 0); return out }, CHECK.toString());
   const seen = new Set(r.B); for (const [b, y] of more) if (!seen.has(b)) { seen.add(b); r.B.push(b + ' (gescrollt ' + Math.round(y) + ')') }
   return r };
-const report = (r, where) => { const L = [...r.A.map(x => '(a) ' + x), ...r.B.map(x => '(b) ' + x), ...r.C.map(x => '(c) ' + x)];
-  ok(!L.length, where + (L.length ? ': ' + L.length + ' Befunde\n      ' + L.slice(0, 8).join('\n      ') : ': nichts ragt über, nichts abgeschnitten, Karte frei')) };
+const report = (r, where) => { const L = [...r.A.map(x => '(a) ' + x), ...r.B.map(x => '(b) ' + x), ...r.C.map(x => '(c) ' + x), ...(r.D || []).map(x => '(d) ' + x)];
+  ok(!L.length, where + (L.length ? ': ' + L.length + ' Befunde\n      ' + L.slice(0, 8).join('\n      ') : ': nichts ragt über, nichts abgeschnitten, nichts überlappt, Karte frei')) };
 const HW = () => { const c = [...document.querySelectorAll('#t-wetter .lycard')].find(x => x.getClientRects().length); if (!c) return null;
   const pr = c.querySelector('.lyhost') || c.querySelector('.lybox'), mp = c.querySelector('.lymap'); if (!pr || !mp || !mp.getClientRects().length) return { nomap: true };
   const C = c.getBoundingClientRect(), sv = c.querySelector('svg.lyprof'), P = (sv || c.querySelector('.lybox') || pr).getBoundingClientRect(), Q = P, Mr = mp.getBoundingClientRect();
@@ -147,6 +164,8 @@ for (const w of WIDTHS) {
     await step(t, 6); await calm(600, 1200);
     const regs = await ev(() => [...document.querySelectorAll('#wx-reg [data-wxr]')].map(b => b.dataset.wxr));
     for (const g of regs) { await ev(g => document.querySelector('#wx-reg [data-wxr="' + g + '"]').click(), g); await calm(350, 700);
+      /* Abspielleiste mit Zwischenzeitpunkt (15-min-Schritt, Hinweis «geglättet» sichtbar) – so wie David sie auf dem Handy sah */
+      if (g === 'karte') { await ev(() => { const s = document.querySelector('#x-stepw'); if (s) { s.value = '15'; s.dispatchEvent(new Event('change', { bubbles: true })) } if (window.BWX && BWX.F()) BWX.setPos(Math.floor(BWX.M.ti) + 0.75) }); await wait(300) }
       if (g === 'hoehe') { await ev(() => { const d = [...document.querySelectorAll('#t-wetter details.lydet')].find(x => x.getClientRects().length); if (d && !d.open) d.querySelector('summary').click() }); await wait(1200) }
       await schemes(async dark => { const sc = SC(dark);
         report(await scan(), t + ' · Wetter/' + g + ' · ' + sc);

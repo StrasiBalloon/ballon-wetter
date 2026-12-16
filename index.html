@@ -91,8 +91,8 @@ details.mvtab>summary::before{content:'▸ '}details.mvtab[open]>summary::before
 /* zugeklappte Karten sehen nicht mehr leer aus: Pfeil vor dem Titel */
 details.card>summary::after{content:'▸';margin-left:10px;font-size:16px;font-weight:700;color:var(--acc2,#008bd2)}details.card[open]>summary::after{content:'▾'}
 /* Karte, Lage & Modelle (Wunsch David 15.12.2026, 14:49): eine Karte, Bedienleiste in zwei Gruppen, auf dem Handy einklappbar */
-.wxgrps{display:flex;flex-direction:column;gap:6px;margin:0 0 6px}details.wxgrp{border:1px solid var(--line);border-radius:10px;padding:2px 10px 6px;min-width:0}
-details.wxgrp>summary{display:block;list-style:none;cursor:pointer;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);padding:5px 0}
+.wxgrps{display:flex;flex-direction:column;gap:6px;margin:0 0 6px}details.wxgrp{border:1px solid var(--line);border-radius:10px;padding:0 10px;min-width:0}details.wxgrp[open]{padding-bottom:8px}
+details.wxgrp>summary{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-height:34px;list-style:none;cursor:pointer;font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);padding:5px 0}
 details.wxgrp>summary::-webkit-details-marker{display:none}details.wxgrp>summary::before{content:'▸ ';color:var(--acc2,#008bd2)}details.wxgrp[open]>summary::before{content:'▾ '}
 details.wxgrp>summary .note{text-transform:none;letter-spacing:0;font-weight:400}#x-gmv .mvlegs{margin:2px 0 4px}.mvwrap h3{margin:4px 0 2px}
 /* Karte & Lage: Lage-Zeile über der Wetterkarte */
@@ -121,7 +121,7 @@ details.wxgrp>summary .note{text-transform:none;letter-spacing:0;font-weight:400
 .air td.night{opacity:.62}
 .chartx{overflow-x:auto;-webkit-overflow-scrolling:touch}.chartx>svg{min-width:700px}.synmap{height:min(58vh,460px)}.fogchk{margin:6px 0 4px;display:grid;gap:2px}.fok{color:var(--go);font-weight:800}.fno{color:var(--no);font-weight:800}.fogp{margin:6px 0 2px;font-size:15px}#lang{margin-left:auto;font-size:13px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);min-height:34px}#lang option{color:#16202c;background:#fff}
 .wxlay2{display:flex;flex-wrap:wrap;gap:6px 14px;margin:8px 0}.lyg{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.lyh{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;opacity:.6;min-width:100%}.lyc{margin:0;cursor:pointer}.lyc input{position:absolute;opacity:0;width:1px;height:1px}.lyb{display:inline-flex;align-items:center;gap:5px;padding:5px 10px 5px 7px;border-radius:99px;border:1.5px solid rgba(0,139,210,.4);font-size:12.5px;opacity:.65;user-select:none}.lyb svg{width:20px;height:20px}.lyc input:checked+.lyb{background:var(--b1,#008bd2);border-color:#008bd2;color:#fff;opacity:1}.lyc input:focus-visible+.lyb{outline:2px solid #12365f;outline-offset:2px}
-.wxlay label{padding:3px 8px;border:1px solid var(--line);border-radius:14px;font-size:13px}.wxmap{height:min(72vh,680px)}.wxtime{align-items:center;gap:8px;margin:4px 0}.wxtime b{min-width:150px;text-align:center;font-size:15px}.wxpt{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.wxws{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.wxw{padding:3px 8px;border-radius:6px;background:rgba(127,142,163,.12);font-size:13px}.wxw.on{background:var(--acc);color:var(--accfg)}svg.mgram text{font-family:system-ui,sans-serif}
+.wxlay label{padding:3px 8px;border:1px solid var(--line);border-radius:14px;font-size:13px}.wxmap{height:min(72vh,680px)}.wxpt{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.wxws{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.wxw{padding:3px 8px;border-radius:6px;background:rgba(127,142,163,.12);font-size:13px}.wxw.on{background:var(--acc);color:var(--accfg)}svg.mgram text{font-family:system-ui,sans-serif}
 .wxbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end}.wxf{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}.wxf select{max-width:100%}.wxl small{opacity:.65;font-weight:400}
 .wxstep{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.wxstep>button[data-xh]{min-width:40px;min-height:36px;font-size:18px;padding:0 8px}.wxstep select{min-height:36px}#x-hadd{font-size:12.5px;padding:6px 9px}
 .wxhs{display:flex;gap:5px;flex-wrap:wrap}.wxh{display:inline-flex;border:1px solid var(--line);border-radius:99px;overflow:hidden;font-size:12px}.wxh button{border:0;border-radius:0;padding:3px 8px;background:none;min-height:0}.wxh.on{background:var(--acc);color:var(--accfg)}.wxh.on button{color:inherit}
@@ -335,7 +335,7 @@ footer.bb{padding-bottom:max(14px,env(safe-area-inset-bottom))}
   summary{min-height:36px;display:list-item;padding:6px 0}
   tr.clk td{padding-top:10px;padding-bottom:10px}
 }
-@media(max-width:640px){.grid2{grid-template-columns:1fr 1fr}.wxtime b{min-width:0;flex:1}.wxmap{height:66vh}.synmap{height:52vh}.stepsum{font-size:13.5px}.card h2{font-size:15.5px}table{font-size:12.5px}}
+@media(max-width:640px){.grid2{grid-template-columns:1fr 1fr}.wxmap{height:66vh}.synmap{height:52vh}.stepsum{font-size:13.5px}.card h2{font-size:15.5px}table{font-size:12.5px}}
 @media(max-width:400px){.grid2{grid-template-columns:1fr}}
 @supports(height:100dvh){@media(max-width:640px){.vmap{height:62dvh}.wxmap{height:66dvh}}}
 .atm{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:6px 0}.atm-i{display:flex;gap:8px;align-items:center;background:var(--b4,#eef5fb);border-radius:10px;padding:8px}.atm-i .wsy{width:26px;height:26px;flex:none}.atm-i span{display:flex;flex-direction:column}.atm-i small{font-size:12px;opacity:.75}
@@ -544,6 +544,25 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
 /* Rückmeldung (feedback.js) */
 .fbov{position:fixed;inset:0;z-index:9995;background:rgba(8,22,44,.55);display:flex;align-items:flex-start;justify-content:center;padding:6vh 10px 10px;overflow:auto}.fbov[hidden]{display:none}
 .fbcard{max-width:520px;width:100%;margin:0}.fbcard textarea{font:inherit;font-size:15px;min-height:130px}.fbcnt{text-align:right;margin-top:2px}.fbtrip{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13.5px}.fbtrip[hidden]{display:none}
+
+/* Abspielleiste der Wetterkarte (Meldung David 16.12.2026 «Layout schrecklich»): Zeit, Steuerung, Schritt/Tempo, Tage, Schieber.
+   Breit: eine Zeile (Zeit links, Rest daneben), Schieber darunter. Handy: Zeile für Zeile – Zeit gross über allem, Hinweis «geglättet» klein darunter,
+   ◀ ▶ Abspielen in einer Reihe, Schritt und Tempo nebeneinander, Tage waagrecht scrollbar statt Umbruch, dann der Schieber. */
+.wxtl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:6px 0 4px}
+.wxtl-now{display:flex;flex-direction:column;min-width:170px;line-height:1.2}.wxtl-now .wxtt{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wxtl-now .wxint{font-size:11.5px;min-height:1.2em;white-space:nowrap}
+.wxtl-ctl{display:flex;gap:6px}.wxtl-ctl button{min-width:40px;white-space:nowrap}#x-play{min-width:128px}
+.wxtl-opt{display:flex;gap:10px}.wxsm{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut);white-space:nowrap}.wxsm select{min-width:0}
+.wxdays{display:flex;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:thin;overscroll-behavior-x:contain}.wxdays button{flex:none;white-space:nowrap}
+.wxtl #x-sl{flex:1 1 100%;width:100%;margin:2px 0 0}
+.wxisob{font-size:13px;padding:4px 0}#x-up:empty,#x-levn:empty,#x-msg:empty{display:none}
+@media(max-width:640px){
+  .wxtl{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:8px 0 4px}
+  .wxtl-now{min-width:0;align-items:center;text-align:center}.wxtl-now .wxtt{font-size:22px;font-weight:700;white-space:normal}.wxtl-now .wxint{white-space:normal}
+  .wxtl-ctl{display:grid;grid-template-columns:52px 52px minmax(0,1fr);gap:8px}.wxtl-ctl button{min-height:44px;margin:0;font-size:16px}#x-play{min-width:0}
+  .wxtl-opt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.wxsm{display:flex;flex-direction:column;align-items:stretch;gap:2px;font-size:12px}.wxsm select{width:100%;margin:0}
+  .wxdays{padding-bottom:2px}.wxdays button{margin:0}
+  .wxtl #x-sl{margin:4px 0 2px;min-height:28px}}
 </style>
 </head>
 <body>

@@ -16,6 +16,9 @@ M.key='site';
 /* 1 Standardatmosphäre und Höhenliste */
 ok(near(X.isaH(1013.25),0,0.01)&&near(X.isaH(850),1457,2)&&near(X.isaH(500),5574,3)&&near(X.isaP(X.isaH(700)),700,0.01),'Standardatmosphäre: 850 hPa ≈ 1457 m, 500 hPa ≈ 5574 m, isaP(isaH(p)) = p');
 ok(X.HTS.length===21&&X.HTS[0]===0&&X.HTS[20]===20000&&X.hLab(0)==='GND (10 m über Grund)'&&X.hLab(3000)==='3000 ft · 914 m'&&X.hLab(10000)==='FL100 · ≈ 3048 m'&&X.hLab(20000)==='FL200 · ≈ 6096 m','Höhen GND bis FL200 in 1000-ft-Schritten, ft und m beschriftet, ab 7000 ft als Flugfläche');
+/* Höhe in ft gewählt: Flugfläche exakt FL × 100 ft, nicht aus gerundeten Metern zurückgerechnet (Meldung David 16.12.2026: «FL090 · ≈ 8'999 ft») */
+{const U0=globalThis.U;globalThis.U={unit:k=>k==='alt'?'ft':'m'};const a=X.hLab(9000),b=X.hLab(4000),c=X.hLab(0);globalThis.U=U0;
+  ok(a==="FL090 · 9'000 ft"&&b==="4'000 ft"&&c==='GND (10 m über Grund)','Höhe in ft: '+a+' / '+b+' – exakt, keine zurückgerechneten Meter')}
 {const L=X.levelsFor(3000,X.PL),L2=X.levelsFor(20000,X.PL);ok(L.includes(925)&&L.includes(900)&&L.every(p=>Math.abs(X.isaH(p)-914)<=1000||p===L[0]||p===L[L.length-1])&&L2.includes(500)&&L2.includes(400)&&L.length<=6,'nachzuladende Druckflächen: 3000 ft → '+L.join('/')+' hPa, FL200 → '+L2.join('/')+' hPa')}
 /* 2 Säule */
 ok(X.colAt(150,[100,200],[0,10],[0,20]).join()==='5,10'&&X.colAt(50,[100,200],[0,10],[0,0])===null&&X.colAt(250,[100,200],[0,10],[0,0])===null,'Säulenwert linear, ausserhalb der Stützen kein Wert');

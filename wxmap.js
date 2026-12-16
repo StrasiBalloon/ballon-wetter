@@ -24,7 +24,10 @@ const isaH=p=>44330.8*(1-Math.pow(p/1013.25,0.190263)),isaP=h=>1013.25*Math.pow(
 /* Höhen: GND und 1000 ft bis FL200 */
 const HTS=[];for(let f=0;f<=20000;f+=1000)HTS.push(f);
 const levOf=ft=>ft?'h'+ft:'10',ftOf=lev=>lev==='10'?0:/^h\d+$/.test(lev)?+lev.slice(1):Math.round(isaH(+lev)/FT/1000)*1000;
-const hLab=ft=>!ft?'GND (10 m über Grund)':ft<TA?ft+' ft · '+Math.round(ft*FT)+' m':'FL'+String(ft/100).padStart(3,'0')+' · ≈ '+Math.round(ft*FT)+' m';
+/* Höhe in ft gewählt (Einstellungen → Einheiten): nur die exakte ft-Zahl (FL090 = 9'000 ft). Sonst würde die Einheiten-Umrechnung die gerundeten
+   Meter zurückrechnen («FL090 · ≈ 8'999 ft», Meldung David 16.12.2026). */
+const ftU=()=>{try{return!!(window.U&&window.U.unit&&window.U.unit('alt')==='ft')}catch(e){return false}},ftG=ft=>String(ft).replace(/\B(?=(\d{3})+(?!\d))/g,"'");
+const hLab=ft=>!ft?'GND (10 m über Grund)':ftU()?(ft<TA?ftG(ft)+' ft':'FL'+String(ft/100).padStart(3,'0')+' · '+ftG(ft)+' ft'):ft<TA?ft+' ft · '+Math.round(ft*FT)+' m':'FL'+String(ft/100).padStart(3,'0')+' · ≈ '+Math.round(ft*FT)+' m';
 const hShort=ft=>!ft?'GND':ft<TA?ft+' ft':'FL'+String(ft/100).padStart(3,'0');
 const MAXH=3;
 /* Modelle: [Open-Meteo-Name, Anzeige, Gebiet [Süd, Nord, West, Ost] oder null = weltweit, Metadaten-Name für den Lauf] */
@@ -320,19 +323,21 @@ function mvCtl(){const el=$('#x-mv');if(!el)return;const k=mvKey(),V=MV();let h,
   if(k&&V&&V.ctl){h=V.ctl(k);try{const o=V.trOf(k);st=o?o.tr.length+'/'+o.all.length+(o.E?' · '+TT('Mittel'):''):''}catch(e){}}
   else h='<div class="note">'+esc(TT(curRoute()?'Modellbahnen werden gerechnet …':'Modellbahnen: erst mit gewählter Fahrt.'))+'</div>';
   if(el._h!==h){el._h=h;el.innerHTML=h}const s=$('#x-mvs');if(s&&s.textContent!==st)s.textContent=st}
-function draw(){const Fd=F();if(!Fd){layWx();mvCtl();return}const k=M.ti,sl=$('#x-sl'),hv=k+M.fr;if(sl){const st=String(M.stepMin/60);if(sl.step!==st)sl.step=st;if(Math.abs(+sl.value-hv)>1e-6)sl.value=hv}const tt=$('#x-time');if(tt)tt.innerHTML=esc(W.fDH(tNow(Fd)))+(M.fr?' <span class="note wxint">'+esc(TT('zwischen den Modellstunden geglättet'))+'</span>':'');
+function draw(){const Fd=F();if(!Fd){layWx();mvCtl();return}const k=M.ti,sl=$('#x-sl'),hv=k+M.fr;if(sl){const st=String(M.stepMin/60);if(sl.step!==st)sl.step=st;if(Math.abs(+sl.value-hv)>1e-6)sl.value=hv}const tt=$('#x-time');if(tt)tt.innerHTML='<b class="wxtt">'+esc(W.fDH(tNow(Fd)))+'</b><span class="note wxint">'+(M.fr?esc(TT('zwischen den Modellstunden geglättet')):'')+'</span>';
   try{if(window.BWSYN&&window.BWSYN.S.F)window.BWSYN.setTime(tNow(Fd))}catch(e){}
   const lv=$('#x-lev');if(lv)lv.value=M.auto&&curRoute()?'auto':M.lev;const ln=$('#x-levn');if(ln)ln.textContent=M.auto&&curRoute()?'→ '+hLab(ftOf(M.lev)):'';
   const busy=Object.keys(Fd.pend||{});const up=$('#x-up');if(up)up.textContent=busy.some(x=>x[0]==='L')?'Lade Höhenwind '+(Fd.model==='mb'?'(meteoblue, '+MBN*MBN+' Punkte) ':'')+'…':busy.length?'Lade Zusatzebene …':M.lay.radar&&M.radar?(M.radar.err||'Radar gemessen '+W.fHM(M.radar.t)+' (RainViewer)'):(Fd.tEnd>=0&&k>Fd.tEnd?'Dieses Modell reicht nur bis '+W.fDH(Fd.t[Fd.tEnd])+' – danach keine Werte.':'');
   const pi=$('#x-info');if(pi)pi.innerHTML=info(k);const bd=$('#x-badge');if(bd)bd.textContent=modelLabel(Fd)+' · '+hLab(ftOf(M.lev));
   const gi=$('#x-grid');if(gi)gi.textContent='Raster: ca. '+Math.round(Fd.d*111)+' km · Isobaren alle '+Fd.step+' hPa'+(Fd.d<=0.5?' · feines Regionalmodell, zeigt auch Täler und Schauer grob':'')+'.';
-  const db=$('#x-days');if(db){const ds=[];for(let i=0;i<Fd.t.length;i++)if(window.B.zparts(Fd.t[i]).h===12)ds.push(i);db.innerHTML=ds.map(i=>'<button data-xt="'+i+'"'+(Math.abs(i-k)<12?' class="pri"':'')+'>'+esc(W.fDay(Fd.t[i]))+'</button>').join('')}
+  const db=$('#x-days');if(db){const ds=[];for(let i=0;i<Fd.t.length;i++)if(window.B.zparts(Fd.t[i]).h===12)ds.push(i);const on=ds.find(i=>Math.abs(i-k)<12),dk=ds.join(',')+'|'+on;if(db.dataset.k!==dk){db.dataset.k=dk;db.innerHTML=ds.map(i=>'<button type="button" data-xt="'+i+'"'+(i===on?' class="pri"':'')+'>'+esc(W.fDay(Fd.t[i]))+'</button>').join('');
+    /* Handy: Tagesknöpfe in einer waagrecht scrollbaren Reihe – den gewählten Tag in seiner Reihe sichtbar machen, ohne die Seite zu verschieben */
+    const a=db.querySelector('.pri');if(a&&db.scrollWidth>db.clientWidth+1)db.scrollLeft=Math.max(0,a.offsetLeft-db.offsetLeft-(db.clientWidth-a.offsetWidth)/2)}}
   if(M.tip)tipShow(M.tip.lat,M.tip.lon,M.tip.pin);
   if(M.map)try{const r=curRoute(),G=gridOf(),mo=r?mvOv(tNow(Fd)):null,fk=r?'route|'+M.route+'|'+(r.key||r.t0)+(M.wide?'|w':'')+(mo?'|'+mo.key:''):fkey(G),bb=r?rideBB(r,G,M.wide,mo&&mo.pts):!G.fine?box200():{minLat:Fd.lat0+2*Fd.d,maxLat:Fd.lat0+(Fd.ny-3)*Fd.d,minLon:Fd.lon0+2*Fd.dlon,maxLon:Fd.lon0+(Fd.nx-3)*Fd.dlon};
     if(fk!==M.fitKey){M.fitKey=fk;M.map.setOverlay(overlay(k),bb,fk)}else M.map.setOverlay(overlay(k));
     const V=MV(),mk=mvKey();if(V&&V.MAPS){for(const x in V.MAPS)if(V.MAPS[x]===M.map&&x!==mk)delete V.MAPS[x];if(mk){V.MAPS[mk]=M.map;M.map._mvEns=mo?mo.E:null}}}catch(e){}
   mvCtl();
-  {const iw=$('#x-isow'),r=curRoute();if(iw){const sm=r&&M.lay.iso&&(M.wide||isoSmall(M.map&&M.map.bounds()));iw.hidden=!sm;iw.innerHTML=sm?(M.wide?'<button type="button" class="lnk" data-xwide="0">'+esc(TT('Ausschnitt der Fahrt'))+'</button>':'<span class="note">'+esc(TT('Isobaren:'))+'</span> <button type="button" class="lnk" data-xwide="1">'+esc(TT('grösseren Ausschnitt zeigen'))+'</button>'):''}}
+  {const iw=$('#x-isow'),r=curRoute();if(iw){const sm=r&&M.lay.iso&&(M.wide||isoSmall(M.map&&M.map.bounds()));iw.hidden=!sm;iw.innerHTML=sm?(M.wide?'<button type="button" class="lnk" data-xwide="0">'+esc(TT('Ausschnitt der Fahrt'))+'</button>':'<button type="button" class="lnk wxisob" data-xwide="1">'+esc(TT('Isobaren:'))+' '+esc(TT('grösseren Ausschnitt zeigen'))+'</button>'):''}}
   flowSync();layWx()}
 /* Ausschnitt = Gebiet der Fahrt (Start bis Landung; Region: Bereich der Trajektorien) mit etwas Rand (Korrektur David 15.12. 07:43: «Die Karte muss
    entsprechend der Fahrt gezoomt sein», keine Mindestgrösse). Rand: 20 % je Seite, mindestens ca. 1.5 km. Auf Wunsch («Isobaren: grösseren Ausschnitt
@@ -370,9 +375,11 @@ function render(){const el=$('#x-main');if(!el)return;const Fd=F();
       '<div class="wxlay2">'+LGRP.map(g=>'<div class="lyg"><span class="lyh">'+g[0]+'</span>'+g[1].map(k=>{const l=LAYS.find(x=>x[0]===k),i=LINF[k];return'<label class="lyc'+(l[3]==='s'?' sf':'')+'" data-tip="'+esc('<b>'+l[1]+'</b><br>'+i[2]+(l[3]==='s'?'<br><i>Farbfläche – ersetzt die andere Farbfläche.</i>':''))+'"><input type="checkbox" data-xlay="'+k+'"'+(M.lay[k]?' checked':'')+'><span class="lyb"><svg viewBox="0 0 24 24" aria-hidden="true">'+i[1]+'</svg>'+i[0]+'</span></label>'}).join('')+'</div>').join('')+
       '<label class="wxop" title="Deckkraft der Farbfläche">Deckkraft <input type="range" id="x-op" min="0.2" max="1" step="0.05" value="'+M.op+'"></label></div></details>'+
       '<details class="wxgrp" id="x-gmv"><summary>'+esc(TT('Modelle'))+' <span class="note" id="x-mvs"></span></summary><div id="x-mv"></div></details></div><div class="row" style="margin:2px 0"><span class="note" id="x-levn"></span><span class="note" id="x-up"></span></div>'+
-      '<div id="x-msg"></div><div class="row wxtime"><button id="x-play" class="pri">▶ Abspielen</button><button data-xstep="-1" id="x-prev">◀</button><b id="x-time"></b><button data-xstep="1" id="x-next">▶</button>'+
-      '<label class="wxsm">'+esc(TT('Schritt'))+' <select id="x-stepw">'+[15,30,60].map(m=>'<option value="'+m+'"'+(m===M.stepMin?' selected':'')+'>'+(m<60?m+' min':'1 h')+'</option>').join('')+'</select></label><label class="wxsm">'+esc(TT('Tempo'))+' <select id="x-speed">'+[[0.5,'langsam'],[1,'mittel'],[2,'schnell']].map(o=>'<option value="'+o[0]+'"'+(o[0]===M.speed?' selected':'')+'>'+esc(TT(o[1]))+'</option>').join('')+'</select></label><span id="x-days" class="row"></span></div>'+
-      '<input type="range" id="x-sl" min="0" max="'+(HRS-1)+'" step="'+(M.stepMin/60)+'" value="0" style="width:100%" aria-label="Zeitpunkt">'+
+      '<div id="x-msg"></div><div class="wxtl"><div class="wxtl-now" id="x-time"></div>'+
+      '<div class="wxtl-ctl"><button type="button" data-xstep="-1" id="x-prev" aria-label="früher">◀</button><button type="button" data-xstep="1" id="x-next" aria-label="später">▶</button><button type="button" id="x-play" class="pri">▶ Abspielen</button></div>'+
+      '<div class="wxtl-opt"><label class="wxsm"><span>'+esc(TT('Schritt'))+'</span><select id="x-stepw">'+[15,30,60].map(m=>'<option value="'+m+'"'+(m===M.stepMin?' selected':'')+'>'+(m<60?m+' min':'1 h')+'</option>').join('')+'</select></label><label class="wxsm"><span>'+esc(TT('Tempo'))+'</span><select id="x-speed">'+[[0.5,'langsam'],[1,'mittel'],[2,'schnell']].map(o=>'<option value="'+o[0]+'"'+(o[0]===M.speed?' selected':'')+'>'+esc(TT(o[1]))+'</option>').join('')+'</select></label></div>'+
+      '<div id="x-days" class="wxdays"></div>'+
+      '<input type="range" id="x-sl" min="0" max="'+(HRS-1)+'" step="'+(M.stepMin/60)+'" value="0" aria-label="Zeitpunkt"></div>'+
       '<div id="x-isow" class="row" hidden></div><div id="x-map" class="vmap wxmap"></div><div class="legend" id="x-leg"></div>'+
       '<div class="note" id="x-grid"></div><div id="x-info"></div><div id="x-lay"></div></div>';
     {const nar=(window.innerWidth||1200)<700;for(const id of['#x-gwx','#x-gmv']){const d=$(id);if(d)d.open=!nar}}
