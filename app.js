@@ -889,7 +889,7 @@ function outsideBoxOld(){const inC=!!(window.claude&&window.claude.use);
   '<div class="note">Schlüssel bleiben in diesem Browser.</div></div>'}
 /* Gründe der Fenster in der Trajektorie: nur Worte, keine Wetterzahlen (Regel David 15.12.2026 – Zahlen im Reiter Wetter und im Tooltip).
    Eigene Kürzung NUR für Fenster-Gründe (e.why); Tragkraft- und andere Sicherheitszeilen laufen nie hier durch. */
-const WHYW=[[/Startplatz im Nebel/,'Startplatz im Nebel'],[/Nebel|Hochnebel|Taupunkt/,'Nebelgefahr'],[/Gewitter|CAPE/,'Gewitter'],[/Böen/,'Böen'],[/Bodenwind/,'Bodenwind'],[/Niederschlag|Regen|Schnee/,'Niederschlag'],[/Sicht/,'Sicht'],[/tiefe Wolken|Wolken/,'tiefe Wolken'],
+const WHYW=[[/Nebel auf Webcams sichtbar/,'Nebel auf Webcams sichtbar'],[/Startplatz im Nebel/,'Startplatz im Nebel'],[/Nebel|Hochnebel|Taupunkt/,'Nebelgefahr'],[/Gewitter|CAPE/,'Gewitter'],[/Böen/,'Böen'],[/Bodenwind/,'Bodenwind'],[/Niederschlag|Regen|Schnee/,'Niederschlag'],[/Sicht/,'Sicht'],[/tiefe Wolken|Wolken/,'tiefe Wolken'],
   [/Steigen/,'Steigen am Berg'],[/Höhenwind/,'Höhenwind am Berg'],[/Sektor|Richtung/,'Fahrtrichtung'],[/Überhöhung/,'Überhöhung'],[/Daten/,'Daten fehlen']];
 function whyW(a){const o=[];for(const x of a||[]){const t=String(x);const m=WHYW.find(w=>w[0].test(t));const w=m?m[1]:t.replace(/\s*\(?[-+]?\d+(?:[.,']\d+)*\s*(?:km\/h|mm|km|°C|°|%|m\/s|J\/kg|hPa|m)?\)?/g,'').replace(/\s{2,}/g,' ').trim();if(w&&!o.includes(w))o.push(w)}return o.join(', ')}
 const whyT=a=>esc((a||[]).join(', '));

@@ -176,7 +176,7 @@ function artPick(from,to){if(START){fresh(to);const f=FL[to];f.art=true;f.user=1
    passende Register und hebt es kurz hervor, erst danach lässt sich abhaken. Reiter: alle gelben abgehakt und kein roter → grün «Wetter geprüft»;
    rote Punkte bleiben rot («No-Go-Grund bleibt – Entscheidung liegt beim Piloten»). Die Systemempfehlung ändert sich nie.
    Haken gelten für diese Fahrt und diesen Datenstand (Schlüssel: Reiter, Fahrt, Punkte; neue Rechnung setzt zurück), gespeichert in SET.wxChk. */
-const CHKREG=[[/Sauerstoff|Lee|Rotor|Kammwind|Höhe|Höhenwind|Scherung|Wolke|Vereisung|Inversion|Nullgrad|Turbulenz/i,'hoehe'],[/Gewitter|CAPE|Front|Lage|Niederschlag|Regen|Schnee|Föhn|Isobar|Druck/i,'karte'],
+const CHKREG=[[/Webcam/i,'webcams'],[/Sauerstoff|Lee|Rotor|Kammwind|Höhe|Höhenwind|Scherung|Wolke|Vereisung|Inversion|Nullgrad|Turbulenz/i,'hoehe'],[/Gewitter|CAPE|Front|Lage|Niederschlag|Regen|Schnee|Föhn|Isobar|Druck/i,'karte'],
   [/METAR|TAF|Station|Messung/i,'stationen'],[/Modell|Streuung|Unsicher/i,'modelle']];
 const hsh=x=>{let h=0;for(const c of String(x))h=(h*31+c.charCodeAt(0))|0;return(h>>>0).toString(36)};
 let CHKNOTE='';
@@ -212,11 +212,11 @@ function chkInfo(){const S=chkState();return{n:S.n,ok:S.ok,red:S.red,done:S.done
 /* ---------- Reiter Wetter (Schritt 7) ---------- */
 /* «Karte», «Grosswetterlage» und «Modelle» sind EIN Register «Karte, Lage & Modelle» mit einer Karte (Wunsch David 15.12.2026, 14:49).
    Schlüssel bleibt 'karte'; alte Verweise auf 'modelle'/'lage' führen dorthin. Die Teile mit data-wxp="modelle" (Tabelle, Strasi, Lernmodell) stehen unter der Karte. */
-const REG=[['fahrt','Unterwegs'],['hoehe','Höhenwind'],['karte','Karte, Lage & Modelle'],['stationen','Stationen']];
+const REG=[['fahrt','Unterwegs'],['hoehe','Höhenwind'],['karte','Karte, Lage & Modelle'],['stationen','Stationen'],['webcams','Webcams']];
 const regOf=r=>r==='modelle'||r==='lage'?'karte':r;
 const src=()=>CUR?CUR.tab:'region';
 function wxEl(sel){return sel?document.getElementById('wxd-'+String(sel).replace(/^#/,'')):null}
-function hasP(p){const b=$('#wx-body');if(!b)return false;if(['karte','lage','stationen'].includes(p))return true;const s=src();
+function hasP(p){const b=$('#wx-body');if(!b)return false;if(['karte','lage','stationen','webcams'].includes(p))return true;const s=src();
   return[...b.querySelectorAll('[data-wxp="'+p+'"]')].some(e=>{const w=e.closest('[data-wxsrc]');return(!w||w.dataset.wxsrc===s)&&e.textContent.trim().length>0})}
 function wxSlot(id,before){let e=$('#'+id);const sx=$('#t-wetter');if(!e&&sx){e=document.createElement('div');e.id=id;const r=before?$(before):null;if(r)sx.insertBefore(e,r);else sx.appendChild(e)}return e}
 function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$('#wx-body');if(!sx||!hd||!rg||!b)return;const s=src();
@@ -230,7 +230,6 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   hd.innerHTML=CUR?'<div class="wxhd l'+CUR.lv+'"><div class="wxhd-t">'+lampH(CUR.lv)+'<span><b>Wetter für:</b> '+esc(CUR.label||'')+' <span class="note">· '+esc(NAMES[CUR.tab]||'')+' · '+esc(LVT[CUR.lv]||'')+'</span></span></div><button type="button" data-flback="1">← zurück zur Rangliste</button></div>':
     '<div class="note wxnone">Noch keine Fahrt gewählt. Rechne in einem Fahrreiter und tippe «Weiter → Wetter».</div>';
   {const ck=wxSlot('wx-chk','#wx-reg');if(ck){const h=chkHtml();if(ck.innerHTML!==h)ck.innerHTML=h}}
-  {const cm=wxSlot('wx-cam','#wx-reg');if(cm&&window.BWCAM)try{window.BWCAM.mount(cm)}catch(e){}}/* Knopf «📷 Webcams» (webcam.js) */
   const SN=CUR?chkState():null,seenR=r=>SN&&SN.L.some(x=>x.reg===r&&SN.c.seen[x.id]);
   rg.innerHTML=L.map(x=>'<button type="button" role="tab" data-wxr="'+x[0]+'" aria-selected="'+(x[0]===WXR)+'"'+(x[0]===WXR?' class="on"':'')+'>'+esc(x[1])+(seenR(x[0])?' <span class="wxseenb">gesehen ✓</span>':'')+'</button>').join('');
   sx.dataset.wxr=WXR;wake(WXR);paint0();
@@ -238,7 +237,7 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   if(WXR==='karte'&&CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel&&window.BWF&&window.BWF.robust)try{window.BWF.robust(CFG[CUR.tab].sel)}catch(e){}
   if(WXR==='karte'&&CUR&&s==='region'&&sx.dataset.mvr!=='1'&&window.BW&&window.BW.renderTraj){sx.dataset.mvr='1';setTimeout(()=>{try{window.BW.renderTraj()}catch(e){}},0)}else if(WXR!=='karte')sx.dataset.mvr=''}
 /* sichtbar gewordene Karten/Grafiken neu ausmessen; Grosswetterlage erst beim Öffnen des Registers (kein Abruf beim Start) */
-function wake(p){setTimeout(()=>{try{if(p==='hoehe'&&window.BWLAY&&window.BWLAY.repaint)window.BWLAY.repaint();if(p==='stationen'&&window.BWSTN)window.BWSTN.load();if(p==='karte'&&window.BWMV&&window.BWMV.mountAll)window.BWMV.mountAll();if(p==='karte'&&window.BWX){const X=window.BWX;/* andere Fahrt = anderer Ausschnitt: Feld dazu laden, sonst nur zeichnen */if(X.F&&!X.F()&&!X.M.busy)X.load();else X.render()}if(p==='karte'&&window.BWSYN){const Y=window.BWSYN;if(Y.S.F)Y.render();else Y.load().then(()=>Y.render()).catch(()=>{});if(Y.S.map&&Y.S.map.resize)Y.S.map.resize()}
+function wake(p){setTimeout(()=>{try{if(p==='hoehe'&&window.BWLAY&&window.BWLAY.repaint)window.BWLAY.repaint();if(p==='stationen'&&window.BWSTN)window.BWSTN.load();if(p==='webcams'&&window.BWCAM)window.BWCAM.show();if(p==='karte'&&window.BWMV&&window.BWMV.mountAll)window.BWMV.mountAll();if(p==='karte'&&window.BWX){const X=window.BWX;/* andere Fahrt = anderer Ausschnitt: Feld dazu laden, sonst nur zeichnen */if(X.F&&!X.F()&&!X.M.busy)X.load();else X.render()}if(p==='karte'&&window.BWSYN){const Y=window.BWSYN;if(Y.S.F)Y.render();else Y.load().then(()=>Y.render()).catch(()=>{});if(Y.S.map&&Y.S.map.resize)Y.S.map.resize()}
     window.dispatchEvent(new Event('resize'))}catch(e){}},40)}
 function openWx(){WXR=null;const c=CUR&&(CUR.tab==='region'?'region':CFG[CUR.tab]&&CFG[CUR.tab].sel);if(c&&window.BWX&&window.BWX.show)try{window.BWX.show(c)}catch(e){}
   QUIET=1;try{if(location.hash!=='#wetter')location.hash='wetter'}catch(e){}const b=$('#tabs button[data-tab="wetter"]');if(b&&!b.classList.contains('on'))b.click();QUIET=0;renderWx();
