@@ -72,44 +72,61 @@ ok(DS && DS.kinds.alpen.err === 'nicht im Paket' && !DS.kinds.alpen.cells.length
   let same = 0, diff = 0; for (const c of cells) { const S = surf.find(s => s.id === c.sid), dI = S.daily.time.indexOf(c.d), e = B.evalWin(S, dI, c.w, th); if (e && appCls(e) === wCls(c.c)) same++; else diff++ }
   ok(ss.length && cells.length && !diff && cells.some(c => c.c !== 'g'), 'Ampel = Fensterliste der App (B.evalWin, gleiche Grenzwerte, Regel für «Daten fehlen»): ' + same + ' Fenster gleich, ' + diff + ' anders') }
 
-/* ---------- 3 Scriptable-Skript mit Attrappe ---------- */
-const SRC = fs.readFileSync(R + 'widget/balloon-manager-widget.js', 'utf8');
-ok(!/bmw_[a-f0-9]{32}/.test(SRC) && (() => { try { new vm.Script('(async()=>{' + SRC + '\n})()'); return true } catch (e) { console.log(e.message); return false } })(), 'Scriptable-Skript: gültiges JavaScript, kein Schlüssel in der Datei');
-async function scriptable(o) {
-  const texts = [], dots = [], req = [], set = []; let alert = null;
-  class Stack { constructor() { this.kids = [] } addStack() { const s = new Stack(); this.kids.push(s); s.isDot = false; return new Proxy(s, { set(t, k, v) { t[k] = v; if (k === 'backgroundColor' && t.cornerRadius) dots.push(v.hex); return true } }) } addText(t) { texts.push(t); return {} } addImage(i) { return { img: i } } addSpacer() {} layoutHorizontally() {} layoutVertically() {} centerAlignContent() {} setPadding() {} }
-  class ListWidget extends Stack { async presentMedium() { set.push(this) } async presentSmall() { set.push(this) } async presentLarge() { set.push(this) } }
-  class Color { constructor(h) { this.hex = h } static dynamic(a, b) { return b } }
-  const G = { ListWidget, Color, Size: class { constructor(w, h) { this.w = w; this.h = h } }, Font: { boldSystemFont: () => ({}), semiboldSystemFont: () => ({}), systemFont: () => ({}) },
-    SFSymbol: { named: n => ({ image: { sym: n } }) }, Device: { language: () => o.lang || 'de' }, args: { widgetParameter: o.param },
-    config: { runsInWidget: o.inWidget !== false, widgetFamily: o.fam || 'medium' }, Script: { setWidget: w => set.push(w), complete: () => {} },
-    Keychain: { contains: () => !!o.kc, get: () => o.kc, set: (k, v) => { o.kcSet = v } },
-    Alert: class { constructor() { alert = this } addTextField() {} addAction() {} addCancelAction() {} async present() { return 0 } textFieldValue() { return o.typed || '' } },
-    Request: class { constructor(u) { this.url = u; req.push(this) } async loadJSON() { if (o.fail) throw new Error('x'); return o.data } } };
-  await vm.runInNewContext('(async()=>{' + SRC + '\n})()', G);
-  return { texts, dots, req, w: set[0], alert };
-}
-const DATA = WL.compact({ kinds: ['region', 'alpen', 'gas'], days: 5 }, { at: 1, kinds: { region: { cells: [{ d: today, w: 'am', c: 'g' }, { d: today, w: 'pm', c: 'y' }] }, gas: { cells: [{ d: tom, w: 'pm', c: 'r' }] } } }, Date.now(), 'https://dev.balloonmanager.com');
-const KEY = 'bmw_' + 'c'.repeat(32), OKT = /^(R|A|W|E|G|BM|SO|MO|DI|MI|DO|FR|SA|SU|TU|WE|TH|LU|MA|ME|JE|VE|M|S|AM|PM)$/;
-{ const s = await scriptable({ param: 'dev:' + KEY, data: DATA, fam: 'medium' });
-  ok(s.req[0].url === 'https://dev.balloonmanager.com/api/widget' && s.req[0].headers['x-bm-widget'] === KEY && !/bmw_/.test(s.req[0].url), 'Skript: «dev:» wählt die Testumgebung, Schlüssel im Kopf, nicht in der Adresse');
-  ok(s.w && s.w.url === DATA.open && s.dots.length === 3 * 10 && s.dots.filter(x => x === '#18a050').length === 1 && s.dots.filter(x => x === '#f0b400').length === 1 && s.dots.filter(x => x === '#d63031').length === 1 && s.dots.filter(x => x === '#8c96a0').length === 27, 'mittel: 3 Arten × 5 Tage × Morgen/Abend als Ampelpunkte, Tippen → Auswahl in der App');
-  ok(s.texts.every(t => OKT.test(t)), 'nur Kürzel als Text (Art, Tag, Fenster): ' + [...new Set(s.texts)].join(' ')) }
-{ const s = await scriptable({ param: KEY, data: DATA, fam: 'small', lang: 'fr' }); ok(s.req[0].url === 'https://www.balloonmanager.com/api/widget' && s.dots.length === 3 * 6 && s.texts.every(t => OKT.test(t)) && s.texts.includes('R'), 'klein (französisch): höchstens 3 Tage, ohne Fenster-Kopf') }
-{ const s = await scriptable({ param: KEY, data: DATA, fam: 'large' }); ok(s.dots.length === 30, 'gross: ganzes Raster') }
-{ const s = await scriptable({ param: '', data: DATA }); ok(!s.req.length && s.dots.length === 0 && s.texts.join() === 'BM', 'ohne Schlüssel: kein Abruf, nur Schlüssel-Symbol') }
-{ const o = { param: '', inWidget: false, typed: KEY, data: DATA }; const s = await scriptable(o); ok(s.alert && o.kcSet === KEY && s.req.length === 1, 'erster Start in Scriptable: Schlüssel eingeben, im Schlüsselbund ablegen') }
-{ const s = await scriptable({ param: KEY, fail: true }); ok(s.dots.length === 0 && s.w.url, 'Server nicht erreichbar: Warnsymbol, Tippen öffnet trotzdem die App') }
+/* ---------- 3 Scriptable-Skript mit Attrappe (test/scriptable_dom.js: Stacks, Spacer, Texte, Bilder wie SwiftUI, in Chrome gesetzt) ---------- */
+const SRC = fs.readFileSync(R + 'widget/balloon-manager-widget.js', 'utf8'), { render } = require(R + 'test/scriptable_dom.js'), { chromium } = require('playwright');
+ok(!/bmw_[a-f0-9]{32}/.test(SRC) && (SRC.match(/^const KEY = '';$/mg) || []).length === 1 && (SRC.match(/^const SPRACHE = '';$/mg) || []).length === 1 && (() => { try { new vm.Script('(async()=>{' + SRC + '\n})()'); return true } catch (e) { console.log(e.message); return false } })(), 'Scriptable-Skript: gültiges JavaScript, kein Schlüssel in der Datei, Zeilen KEY und SPRACHE leer');
+ok(JSON.stringify(eval('(' + /const LAMP = (\{[^\n]*\});/.exec(SRC)[1] + ')')) === JSON.stringify(WL.COL), 'iPhone und Android: dieselben Ampelfarben');
+const DATA = WL.compact({ kinds: ['region', 'alpen', 'gas'], days: 5 }, { at: Date.now() - 3600e3, kinds: { region: { cells: [{ d: tom, w: 'am', c: 'g' }, { d: tom, w: 'pm', c: 'y' }] }, gas: { cells: [{ d: tom, w: 'pm', c: 'r' }] } } }, Date.now(), 'https://dev.balloonmanager.com');
+const KEY = 'bmw_' + 'c'.repeat(32), DE = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], EN = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], FR = ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'];
+const dayTxt = (s, L) => DATA.days.map(d => L[new Date(d + 'T12:00:00Z').getUTCDay()]).every(t => s.allTexts.includes(t));
+const noNum = s => s.allTexts.every(t => !/\d/.test(t) || /^(Stand|As of|État) \d\d:\d\d$/.test(t));
+const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+try {
+  const wp = await (await br.newContext({ deviceScaleFactor: 1, timezoneId: 'Europe/Zurich' })).newPage(), S = o => render(wp, Object.assign({ src: SRC, data: DATA }, o));
+  /* die Attrappe ist nicht gutmütig: ein Kürzel in zu schmaler Spalte bricht wie auf dem iPhone um, und Device.language() meldet «en» */
+  { const r = await render(wp, { src: "const w = new ListWidget(); const s = w.addStack(); s.size = new Size(9, 0); s.addText('WE'); Script.setWidget(w)", fam: 'medium' });
+    const r2 = await render(wp, { src: "const w = new ListWidget(); const t = w.addText(Device.language()); Script.setWidget(w)", fam: 'small' });
+    ok(r.issues.some(x => /umgebrochen/.test(x)) && r2.allTexts[0] === 'en', 'Attrappe zeigt den Fehler vom iPhone: «WE» in zu schmaler Spalte bricht um; Device.language() = «en»') }
+  { const s = await S({ param: 'dev:' + KEY, fam: 'medium' });
+    ok(s.req[0].url === 'https://dev.balloonmanager.com/api/widget' && s.req[0].headers['x-bm-widget'] === KEY && !/bmw_/.test(s.req[0].url), 'Skript: «dev:» wählt die Testumgebung, Schlüssel im Kopf, nicht in der Adresse');
+    const cnt = c => s.lampColors.filter(x => x === WL.COL[c][c === 'n' ? 1 : 0]).length;
+    ok(s.url === DATA.open && s.lamps === 3 * 10 && cnt('g') === 1 && cnt('y') === 1 && cnt('r') === 1 && cnt('n') === 27, 'mittel: 3 Arten × 5 Tage × Morgen/Abend als leuchtende Ampeln (1 grün, 1 gelb, 1 rot, 27 grau), Tippen → Auswahl in der App');
+    ok(s.allTexts.includes('Balloon Manager') && s.allTexts.some(t => /^Stand \d\d:\d\d$/.test(t)) && s.syms.includes('sunrise.fill') && s.syms.includes('sunset.fill') && ['R', 'A', 'G'].every(t => s.allTexts.includes(t)), 'mittel: Kopf «Balloon Manager» mit «Stand hh:mm», Morgen/Abend als Sonnenauf-/untergang, Art-Kürzel');
+    ok(dayTxt(s, DE) && !s.allTexts.some(t => ['We', 'Th', 'Su', 'WE', 'TH'].includes(t)), 'Sprache: deutsches iPhone (bevorzugt de-CH) → Mi, Do …, obwohl Device.language() «en» meldet');
+    ok(noNum(s) && !s.issues.length, 'keine Zahlen ausser «Stand hh:mm»; nichts umgebrochen, gekürzt oder über dem Rand' + (s.issues.length ? ': ' + s.issues.join('; ') : '')) }
+  { const s = await S({ param: KEY, fam: 'medium', prefLangs: ['en-GB'], locale: 'en_GB' }), f = await S({ param: KEY + ' fr', fam: 'medium' });
+    ok(s.req[0].url === 'https://www.balloonmanager.com/api/widget' && dayTxt(s, EN) && dayTxt(f, FR) && f.allTexts.some(t => /^État/.test(t)), 'Sprache: englisches iPhone → englisch; Parameter «fr» → französisch') }
+  { const s = await S({ param: KEY, fam: 'small' });
+    ok(s.allTexts.includes('Beste Chance') && s.allTexts.includes('Region') && s.allTexts.some(t => / Morgen$/.test(t)) && s.lamps === 1 + Math.min(4, DATA.days.length) && s.lampColors[0] === WL.COL.g[0] && !s.issues.length && noNum(s), 'klein: grosses Licht «Beste Chance · Region · <Tag> Morgen», darunter die nächsten Tage') }
+  { const s = await S({ param: KEY, fam: 'large' });
+    ok(['Beste Chance', 'Gut', 'Knapp', 'Nein', 'Keine Daten', 'Morgen', 'Abend', 'Region', 'Alpen', 'Gas'].every(t => s.allTexts.includes(t)) && s.lamps === 1 + 30 + 4 && s.lampColors[0] === WL.COL.g[0] && !s.issues.length && noNum(s), 'gross: beste Chance hervorgehoben, ganzes Raster mit Namen, Legende') }
+  { const E0 = WL.compact({ kinds: ['region', 'alpen'], days: 5 }, null, Date.now()), r = [];
+    for (const fam of ['small', 'medium', 'large']) r.push(await S({ param: KEY, fam, data: E0 }));
+    ok(r.every(s => s.allTexts.includes('Noch keine Ampeln') && s.allTexts.includes('Ampeln folgen nach der ersten Vorberechnung.') && s.lamps === 0 && !s.issues.length), 'alle Ampeln grau (noch keine Vorberechnung): schöner Leerzustand statt grauem Raster, in allen Grössen') }
+  { const r = []; for (const fam of ['small', 'medium', 'large']) r.push(await S({ param: '', fam, data: null }));
+    ok(r.every(s => !s.req.length && s.allTexts.includes('Widget einrichten') && s.allTexts.some(t => /Skript mit Schlüssel kopieren/.test(t)) && !s.issues.length), 'ohne Schlüssel: kein Abruf, Hinweis «Widget einrichten … Skript mit Schlüssel kopieren»') }
+  { const o = { param: '', inWidget: false, typed: KEY }; const s = await S(o); ok(s.alert && s.kcSet === KEY && s.req.length === 1, 'erster Start in Scriptable ohne Schlüssel: Schlüssel eingeben, im Schlüsselbund ablegen') }
+  { const s = await S({ param: KEY, fail: true }), c = await S({ param: KEY, fail: true, cache: JSON.stringify(DATA) }), b = await S({ param: KEY, data: { error: true, code: 'key' } });
+    ok(s.allTexts.includes('Keine Verbindung') && s.url && c.lamps === 30 && c.syms.includes('wifi.slash') && b.allTexts.includes('Schlüssel gilt nicht mehr') && (await S({ param: KEY })).cacheW, 'Funkloch: letzte Ampeln aus dem Zwischenspeicher mit Offline-Zeichen, sonst «Keine Verbindung»; widerrufener Schlüssel: Hinweis') }
+  { const ALL = WL.compact({ kinds: WL.KINDS, days: 5 }, { at: Date.now(), kinds: Object.fromEntries(WL.KINDS.map(k => [k, { cells: [0, 1, 2, 3, 4].flatMap(i => ['am', 'pm'].map((w, x) => ({ d: WL.zday(Date.now() + i * 864e5), w, c: 'gyrn'[(i + x) % 4] }))) }])) }, Date.now()), bad = [];
+    for (const font of ['Inter', 'DejaVu Sans']) for (const screen of [430, 375]) for (const lang of ['de', 'en', 'fr']) for (const fam of ['small', 'medium', 'large']) {
+      const s = await S({ param: KEY + ' ' + lang, fam, screen, font, data: ALL }); if (s.issues.length || !noNum(s)) bad.push(font + '/' + screen + '/' + lang + '/' + fam + ': ' + s.issues.join('; ')) }
+    ok(!bad.length, '5 Arten × 5 Tage, alle Grössen, de/en/fr, iPhone 430 und 375 pt, Schrift Inter und breitere DejaVu: nichts umgebrochen, gekürzt oder über dem Rand' + (bad.length ? ': ' + bad.slice(0, 4).join(' | ') : '')) }
+  /* Android-Bild */
+  for (const [g, w, h] of [['s', 340, 340], ['m', 728, 340], ['l', 728, 764]]) { const b = await WL.png(DATA, { size: g, theme: g === 'm' ? 'light' : 'dark', lang: 'fr' }), dv = new DataView(b.buffer);
+    ok(b[0] === 137 && b[1] === 80 && dv.getUint32(16) === w && dv.getUint32(20) === h && b.length > 5000, 'Android-Bild ' + g + ': gültiges PNG ' + w + '×' + h + ' (@2x), ' + Math.round(b.length / 1024) + ' kB') }
+  { const k1 = WL.pngKey(DATA, { size: 'm' }, Date.now()); ok(k1 === WL.pngKey(DATA, { size: 'm' }, Date.now()) && k1 !== WL.pngKey(DATA, { size: 'l' }, Date.now()) && !/bmw_|@/.test(k1), 'Bild-Zwischenspeicher: Schlüssel aus Inhalt und Einstellungen, ohne Widget-Schlüssel und Konto') }
+} finally { await br.close() }
 
 /* ---------- 4 Browser: Einstellungen und Auswahl #widget ---------- */
-const { chromium } = require('playwright'), mock = require(R + 'test/mock.js'), M2 = mock.make(eval(WX), { elev: () => 500 });
+const mock = require(R + 'test/mock.js'), M2 = mock.make(eval(WX), { elev: () => 500 });
 const om = u => { const j = M2(u), d = Math.floor((Date.now() - Date.UTC(2026, 10, 30)) / 864e5) * 864e5; (Array.isArray(j) ? j : [j]).forEach(o => { if (o.hourly) o.hourly.time = o.hourly.time.map(s => new Date(Date.parse(s + ':00Z') + d).toISOString().slice(0, 16)); if (o.daily) { o.daily.time = o.daily.time.map(s => new Date(Date.parse(s + 'T00:00Z') + d).toISOString().slice(0, 10)); o.daily.sunrise = o.daily.sunrise.map(s => new Date(Date.parse(s + 'Z') + d).toISOString().slice(0, 16)); o.daily.sunset = o.daily.sunset.map(s => new Date(Date.parse(s + 'Z') + d).toISOString().slice(0, 16)) } }); return j };
 const PORT = 8000 + Math.floor(Math.random() * 800), HB = 'http://localhost:' + PORT;
 const srv = spawn('node', [R + 'test/track_srv.mjs', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => { try { srv.kill() } catch (e) {} });
 await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))) r() }));
-const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+const br2 = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
 try {
-  const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH', timezoneId: 'Europe/Zurich', viewport: { width: 420, height: 860 } });
+  const ctx = await br2.newContext({ serviceWorkers: 'block', locale: 'de-CH', timezoneId: 'Europe/Zurich', viewport: { width: 420, height: 860 } });
   await ctx.addInitScript(() => { try { localStorage.setItem('bwTour', '{"off":1}'); localStorage.setItem('bwBase', 'vec') } catch (e) {} });
   await ctx.route(/api\.open-meteo\.com|historical-forecast/, r => { const u = r.request().url(); if (/meta\.json/.test(u)) return r.fulfill({ json: { last_run_initialisation_time: Math.floor(Date.now() / 864e5) * 86400 } }); try { return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }) } catch (e) { return r.fulfill({ status: 404, body: '{}' }) } });
   await ctx.route(/\/api\/get\?/, r => { const u = new URL(r.request().url()).searchParams.get('url') || ''; if (/open-meteo/.test(u) && !/ensemble|geocoding/.test(u)) { try { return r.fulfill({ contentType: 'application/json', body: JSON.stringify(om(u)) }) } catch (e) {} } return r.fulfill({ status: 404, body: '{}' }) });
@@ -118,9 +135,18 @@ try {
   await p.goto(HB + '/__login?u=fremd&to=profil.html%23widget'); await p.waitForSelector('#wg-ed [data-wgk]', { timeout: 15000 });
   ok(await p.locator('#widget h2').textContent() === 'Widget' && await p.locator('#wg-ed [data-wgk]').count() === 5 && await p.locator('#wg-days option').count() === 5, 'Mein Profil → Widget: 5 Arten, 1–5 Tage');
   await p.check('[data-wgk="weit"]'); await p.selectOption('#wg-days', '2'); await p.click('#wg-save'); await p.waitForFunction(() => /Gespeichert/.test(document.querySelector('#wg-m').textContent));
-  await p.click('#wg-new'); await p.waitForSelector('#wg-key'); const par = await p.inputValue('#wg-key'), png = await p.inputValue('#wg-png');
-  ok(/^bmw_[a-f0-9]{32}$/.test(par) && png.includes('k=' + par) && /fmt=png/.test(png) && await p.locator('[data-wgcopy=key]').count() === 1 && await p.locator('#wg-rev').count() === 1, 'Schlüssel erzeugt, Parameter und Bild-Adresse mit Kopieren-Knopf, Widerrufen sichtbar');
-  ok(await p.locator('#wg-ios li').count() === 5 && await p.locator('#wg-and li').count() === 5 && await p.locator('#wg-script').count() === 1, 'Anleitung iPhone (Scriptable) und Android (KWGT) Schritt für Schritt');
+  /* Hauptknopf «Skript mit Schlüssel kopieren»: erzeugt den Schlüssel und kopiert das ganze Skript mit Schlüssel und Sprache */
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: HB });
+  const clipOk = () => p.waitForFunction(() => /Skript mit Schlüssel kopiert/.test(document.querySelector('#wg-m').textContent), null, { timeout: 15000 });
+  await p.click('#wg-copyscript'); await clipOk(); const clip = await p.evaluate(() => navigator.clipboard.readText());
+  const par = await p.inputValue('#wg-key'), png = await p.inputValue('#wg-png');
+  ok(/^bmw_[a-f0-9]{32}$/.test(par) && png.includes('k=' + par) && /fmt=png/.test(png) && /g=m/.test(png) && await p.locator('[data-wgcopy=key]').count() === 1 && await p.locator('#wg-rev').count() === 1, 'Schlüssel erzeugt; Parameter (Fortgeschritten) und Bild-Adresse mit Kopieren-Knopf, Widerrufen sichtbar');
+  ok(clip.includes("\nconst KEY = '" + par + "';\n") && clip.includes("\nconst SPRACHE = 'de';\n") && clip.replace("const KEY = '" + par + "';", "const KEY = '';").replace("const SPRACHE = 'de';", "const SPRACHE = '';") === SRC, 'Zwischenablage: das ganze Skript, nur Schlüssel und Sprache eingetragen (Repository-Datei bleibt ohne Schlüssel)');
+  { const wp2 = await br2.newPage(), s = await render(wp2, { src: clip, param: null, data: DATA, fam: 'medium', prefLangs: ['en-US'] }); await wp2.close();
+    ok(s.req.length === 1 && s.req[0].headers['x-bm-widget'] === par && !s.alert && s.lamps === 30 && dayTxt(s, DE), 'kopiertes Skript läuft ohne Parameter: Abruf mit dem eingetragenen Schlüssel, Sprache der App (de) vor der Sprache des iPhones') }
+  ok(/DEV\?'dev:':''/.test(fs.readFileSync(R + 'profil-widget.js', 'utf8')), 'auf dev.balloonmanager.com bekommt der Schlüssel im Skript den Vorsatz «dev:»');
+  await p.click('#wg-copyscript'); await clipOk(); ok(await p.evaluate(() => navigator.clipboard.readText()) === clip, 'zweiter Tipp: gleiches Skript, kein neuer Schlüssel');
+  ok(await p.locator('#wg-ios li').count() === 4 && /nicht nur den Schlüssel/.test(await p.locator('#wg-ios').textContent()) && await p.locator('#wg-adv #wg-script').count() === 1 && await p.locator('#wg-and li').count() === 5, 'Anleitung iPhone in 4 Schritten («das ganze Skript, nicht nur den Schlüssel»), Parameter-Weg unter «Fortgeschritten», Android (KWGT)');
   const viaKey = await p.evaluate(async k => { const r = await fetch('/api/widget', { headers: { 'x-bm-widget': k } }); return [r.status, await r.json()] }, par);
   ok(viaKey[0] === 200 && viaKey[1].rows.map(r => r.a).join() === 'R,W' && viaKey[1].days.length === 2, 'Widget-Abruf mit dem neuen Schlüssel: Region und Weit, 2 Tage');
   /* Vorberechnete Region-Ampeln (aus Teil 2, gleiche Wetter-Attrappe) für dieses Konto ablegen, dann #widget öffnen */
@@ -137,8 +163,8 @@ try {
     ok(st.tab === 'region' && !st.sheet && st.site === x.sid && st.date === x.d && st.win === x.w, 'Tipp → Reiter Region mit Startplatz, Tag und Fenster der Wahl (' + x.site + ', ' + x.d + ' ' + x.w + ')');
     ok(st.cls === want, 'gleiche Ampel wie in der App: Widget «' + x.c + '», Fensterliste «' + st.cls + '»') }
   /* ohne Anmeldung: Tippen aufs Widget führt über die Anmeldung zurück zur Auswahl */
-  const c2 = await br.newContext({ serviceWorkers: 'block' }), p2 = await c2.newPage(); await p2.goto(HB + '/login.html?r=%2F%23widget'); await p2.waitForTimeout(800);
+  const c2 = await br2.newContext({ serviceWorkers: 'block' }), p2 = await c2.newPage(); await p2.goto(HB + '/login.html?r=%2F%23widget'); await p2.waitForTimeout(800);
   ok(/login\.html/.test(p2.url()) && await p2.evaluate(() => back()) === '/#widget', 'ohne Anmeldung: Anmeldeseite, danach zurück zu /#widget');
   ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
-} finally { await br.close() }
+} finally { await br2.close() }
 console.log(n - bad + '/' + n + ' Widget-Tests bestanden'); process.exit(bad ? 1 : 0);

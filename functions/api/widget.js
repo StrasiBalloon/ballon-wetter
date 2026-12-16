@@ -1,8 +1,8 @@
 import { J, DB, session, body, sha, rnd, norm } from '../../lib/auth.js';
 import { blocked, strike } from '../../lib/track.js';
-import { okCfg, compact, choices, png, cfgKey, keyKey, datKey, KEY_RE } from '../../lib/widget.js';
+import { okCfg, compact, choices, png, pngKey, cfgKey, keyKey, datKey, KEY_RE } from '../../lib/widget.js';
 /* Widget für den Startbildschirm (lib/widget.js). Zwei Zugänge:
-   1) Mit Widget-Schlüssel (Scriptable, KWGT – ohne Anmelde-Cookie): GET ?k=<Schlüssel>[&fmt=png&l=de|en|fr&t=dark|light] → nur die Ampeln (kompakt) bzw. ein Bild.
+   1) Mit Widget-Schlüssel (Scriptable, KWGT – ohne Anmelde-Cookie): GET ?k=<Schlüssel>[&fmt=png&l=de|en|fr&t=dark|light&g=s|m|l] → nur die Ampeln (kompakt) bzw. ein Bild.
       Der Schlüssel erlaubt NUR das Lesen der Ampeln. Er wird nie gespeichert (nur sein SHA-256) und nie protokolliert. Falsche Schlüssel werden je Adresse gebremst,
       gültige je Schlüssel (höchstens RATE Abrufe in 15 min).
    2) Mit Sitzung (App): GET → Einstellungen, ob ein Schlüssel besteht, und die Auswahl für #widget; POST { act:'cfg', kinds, days } | { act:'key' } (neuer Schlüssel,
@@ -19,7 +19,17 @@ async function byKey(request, env, url) {
   { const rk = 'try:wgk:' + h, now = Date.now(); const a = ((await kv.get(rk, { type: 'json' }).catch(() => null)) || []).filter(t => now - t < 900000);
     if (a.length >= RATE) return J({ error: true, code: 'limit' }, 429, { 'retry-after': '600' }); a.push(now); await kv.put(rk, JSON.stringify(a.slice(-RATE)), { expirationTtl: 900 }).catch(() => {}) }
   const dat = await kv.get(datKey(rec.email), { type: 'json' }).catch(() => null), j = compact(cfg, dat, Date.now(), url.origin);
-  if (url.searchParams.get('fmt') === 'png') return new Response(await png(j, { lang: url.searchParams.get('l'), theme: url.searchParams.get('t'), scale: url.searchParams.get('s') }), { headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=300', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' } });
+  if (url.searchParams.get('fmt') === 'png') {
+    /* Bild zeichnen kostet Rechenzeit (rund 30–80 ms): fertige Bilder im Cloudflare-Zwischenspeicher, Schlüssel = Hash aus Ampeln, Tageszeit-Himmel,
+       vorbei-Stand und Einstellungen (kein Widget-Schlüssel, keine E-Mail). Neu gezeichnet wird nur, wenn sich etwas davon ändert. */
+    const o = { lang: url.searchParams.get('l'), theme: url.searchParams.get('t'), scale: url.searchParams.get('s'), size: url.searchParams.get('g') }, now = Date.now();
+    const H = { 'content-type': 'image/png', 'cache-control': 'private, max-age=300', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' };
+    const cache = typeof caches !== 'undefined' && caches.default, ck = cache ? new Request('https://widget-png.invalid/' + await sha(pngKey(j, o, now))) : null;
+    const hit = ck ? await cache.match(ck).catch(() => null) : null; if (hit) return new Response(hit.body, { headers: H });
+    const img = await png(j, Object.assign(o, { now }));
+    if (ck) await cache.put(ck, new Response(img, { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=1800' } })).catch(() => {});
+    return new Response(img, { headers: H });
+  }
   return J(j, 200, { 'cache-control': 'private, max-age=300', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' });
 }
 export async function onRequestGet({ request, env }) {
