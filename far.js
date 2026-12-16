@@ -28,6 +28,8 @@ const GGRID=FINEW?{lats:rngW(38,62,1.5),lons:rngW(-10,32,2)}:{lats:[38,41,44,47,
 /* Gas: Temperatur je Druckfläche und bodennah, damit die Rechnung Prallhöhe, Sonnenuntergang und Inversionen kennt (Vorschlag 16.12.2026). Nur das Gas-Feld
    der Rechnung (ohne Modellangabe); der Modellvergleich spielt nur den Weg nach und lädt keine Temperatur. */
 const GTV=['temperature_2m','temperature_80m','temperature_120m','temperature_180m'].concat(GPL.map(p=>'temperature_'+p+'hPa'));
+/* Modellvergleich Gas: spielt nur den Weg mit dem Wind nach – die bisherigen 6 Druckflächen genügen (Gewicht je Modell rund 900 statt 1500) */
+const GPLV=[950,925,850,700,600,500];
 async function grid(G,pl,agl,extra,fd,model,label,noCloud){
   const lab=label||(G===GGRID?'Gasballon':G===WGRID?'Weitfahrt':G===CGRID?'Weitfahrt Schweiz':G===RGRID.fr?'Weitfahrt Frankreich':G===RGRID.de?'Weitfahrt Deutschland':'');
   const rows=[];for(let y=0;y<G.lats.length;y+=3){const la=G.lats.slice(y,y+3),pts=[];for(const a of la)for(const b of G.lons)pts.push([a,b]);
@@ -742,7 +744,7 @@ function strasiBlend(X,flds,site,type,extra){const parts=[],mods=(X&&X.mods)||[]
 const ROBP={},SCOL='#c2185b';
 function robust(sel){const r=DET[sel];if(!r)return Promise.resolve();const k=sel+'|'+(r.key||'');if(ROBP[k]&&ROBP[k].r===r){const b=$('#rob-'+sel.slice(1));if(b&&r._rob&&!/robbars/.test(b.innerHTML))b.innerHTML=r._rob;try{if(r._mvTrk&&window.BWMV)BWMV.set(sel,r._mvTrk)}catch(e){}return ROBP[k].p}const p=robust0(sel).catch(e=>{const b=$('#rob-'+sel.slice(1));if(b&&DET[sel]===r)b.innerHTML='<div class="box l1">Strasi-Modell und Modellvergleich nicht berechnet: '+esc(W.errText?W.errText(e):String(e))+' <button data-robust="'+sel+'">Nochmals</button></div>';delete ROBP[k]});ROBP[k]={r,p};return p}
 async function robust0(sel){const r=DET[sel];let box=$('#rob-'+sel.slice(1));if(!r||!box||!r.path)return;
-  const gas=r.kind==='gas',G=gas?GGRID:(sel==='#w-detail'?wGrid():WGRID),pl=gas?GPL:WPL,p=r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:(q.ft||0)*FT}));
+  const gas=r.kind==='gas',G=gas?GGRID:(sel==='#w-detail'?wGrid():WGRID),pl=gas?GPLV:WPL,p=r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:(q.ft||0)*FT}));
   const S=planSegs(p),segs=S.map(s=>({t0:s.t0,t1:s.t1,z:s.z}));segs[segs.length-1].t1=p[p.length-1].t+1;const l0=p[0],le=p[p.length-1],D0=B.distG(l0.lat,l0.lon,le.lat,le.lon),rows=[],flds={};
   const say=m=>{const b=$('#rob-'+sel.slice(1));if(b&&DET[sel]===r)b.innerHTML='<div class="note">'+m+'</div>'};
   const sx=W.strasiSite?W.strasiSite({lat:l0.lat,lon:l0.lon,elev:Math.round(B.elev(l0.lat,l0.lon,false)||l0.alt||500)}):Promise.resolve(null);

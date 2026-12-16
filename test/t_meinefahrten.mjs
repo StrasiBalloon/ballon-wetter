@@ -117,7 +117,9 @@ await p.screenshot({ path: '/tmp/mf-cockpit-land-390.png' });
 await ev(() => { const d = document.querySelector('#ck-rpd'); d.open = true; d.dispatchEvent(new Event('toggle')) }); await wait(300);
 const rp0 = await ev(() => ({ pos: document.querySelector('#ck-rp-pos').value, alt: document.querySelector('#ck-rp-alt').value, bal: document.querySelector('#ck-rp-bal').value }));
 ok(/^47\.0\d+, 7\.\d+$/.test(rp0.pos) && Math.abs(+rp0.alt - 601) < 3 && rp0.bal === '220', 'Neu planen: Position und Höhe vom GPS vorbelegt (' + rp0.pos + ', ' + rp0.alt + ' m), Ballast aus der Startliste');
-await ev(() => { document.querySelector('#ck-rp-alt').value = '1500'; document.querySelector('#ck-rp-alt').dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#ck-rp-h').value = '12' });
+await ev(() => { document.querySelector('#ck-rp-alt').value = '1500'; document.querySelector('#ck-rp-alt').dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#ck-rp-h').value = '24' });
+/* Restzeit 24 h statt 12 h: Die Neuplanung braucht eine Landung frühestens 3 h nach dem Start und vor der bürgerlichen Abenddämmerung. Mit 12 h gab es
+   nach etwa 13 UTC (Dezember) keine solche Landung mehr – der Test hing von der Uhrzeit des Laufs ab (alte und neue Gas-Rechnung gleich). 24 h enthalten immer einen Tag. */
 await ev(() => document.querySelector('[data-ck="replan"]').click());
 let rp = null; for (let i = 0; i < 120; i++) { rp = await ev(() => ({ busy: BWC.S.rp.busy, msg: BWC.S.rp.msg, n: BWC.S.rp.res ? BWC.S.rp.res.path.length : 0, alt: document.querySelector('#ck-rp-alt').value })); if (!rp.busy && rp.msg) break; await wait(500) }
 ok(rp.n > 5 && /^Neu geplant ab \d\d:\d\d · \d+ km/.test(rp.msg) && rp.alt === '1500', 'Neu planen in der Luft rechnet im Cockpit (' + rp.msg.slice(0, 70) + '), Höhe von Hand geändert bleibt');
