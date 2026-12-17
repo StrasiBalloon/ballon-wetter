@@ -66,7 +66,7 @@
     const res=[];
     for(const z of zs){
       const cat=category(z);if(!cat)continue;
-      if(z.f-(z.ff?500:0)>=maxF&&!z.fa)continue;/* FL-Untergrenze kann bis ≈ 400 m tiefer liegen (C-01) */
+      if(z.f-(z.ff?700:0)>=maxF&&!z.fa)continue;/* FL-Untergrenze kann bis ≈ 600 m tiefer liegen (C-01) */
       let a=90,b=-90,c=180,d=-180;
       for(const p of z.pts){a=Math.min(a,p[1]);b=Math.max(b,p[1]);c=Math.min(c,p[0]);d=Math.max(d,p[0])}
       if(b<bb[0]||a>bb[1]||d<bb[2]||c>bb[3])continue;

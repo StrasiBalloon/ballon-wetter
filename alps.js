@@ -74,7 +74,7 @@ function awSend(w,msg,tr){return new Promise((ok,no)=>{const id=++awId,tm=setTim
   w.q.set(id,{ok:d=>{clearTimeout(tm);ok(d)},no:e=>{clearTimeout(tm);no(e)}});w.postMessage(Object.assign(msg,{id}),tr||[])})}
 /* Windfeld als je ein Puffer für tab, cl, tt (Länge je Rasterpunkt in L, -1 = fehlt), einmal je Feld */
 function awPack(F){if(AW.pk&&AW.pk.F===F)return AW.pk;const meta={},packs={};
-  for(const k of Object.keys(F)){if(k==='tab'||k==='cl'||k==='tt'||k==='gp')continue;meta[k]=F[k]}
+  for(const k of Object.keys(F)){if(k==='tab'||k==='cl'||k==='tt'||k==='gp'||k==='_ps')continue;meta[k]=F[k]}
   for(const k of ['tab','cl','tt','gp']){/* gp: Druckflächen für FL-Grenzen (C-01) */const T=F[k];if(!T)continue;let C=null,n=0;const L=T.map(row=>row==null?null:row.map(a=>{if(!a)return-1;C=C||a.constructor;n+=a.length;return a.length}));if(!C)continue;
     const buf=new C(n);let o=0;for(const row of T)if(row)for(const a of row)if(a){buf.set(a,o);o+=a.length}packs[k]={ctor:C.name,L,buf:buf.buffer}}
   return AW.pk={F,meta,packs}}
