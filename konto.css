@@ -1,4 +1,4 @@
-:root{--ok:#18864b;--b1:#008bd2;--b2:#003a75;--b3:#4fb3e8;--red:#c62828;--bg:#f2f6fa;--mut:#5d6b7a;--line:#d6e1ec;--fg:#13263a;--card:#fff}
+:root{--ok:#18864b;--b1:#0072ad;/* D-11: Text und Knöpfe mit weisser Schrift dunkleres Blau */--b2:#003a75;--b3:#4fb3e8;--red:#c62828;--bg:#f2f6fa;--mut:#5d6b7a;--line:#d6e1ec;--fg:#13263a;--card:#fff}
 @media(prefers-color-scheme:dark){:root{--bg:#0b1520;--card:#131f2c;--fg:#e8eef4;--mut:#9fb0c2;--line:#263545;--red:#ff8a80;--b1:#0a6fa8;--b1t:#5cb8ee;--ok:#4cc985}}
 *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);font-size:15px;line-height:1.5}
 header{background:linear-gradient(110deg,#003a75 0%,#00559b 45%,#008bd2 100%);color:#fff;padding:10px 22px;display:flex;align-items:center;gap:14px}

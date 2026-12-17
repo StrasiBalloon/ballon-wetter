@@ -437,7 +437,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    ok(/<button data-tab="live" hidden>/.test(src)&&/if\(t==='live'\)return!!ME\.track/.test(require('fs').readFileSync('../konto.js','utf8')),'Live-Cockpit: Reiter ohne Freischaltung verborgen und gesperrt');
    /* D-12 (Entscheid David 17.12.2026): rot nur für Wetter und Luftraum – Live-Reiter ruhig (blau, ohne Pulsieren), Zahl «Meine Fahrten» blau, Webcam «älter als 1 h» gelb, GPS im Cockpit bleibt rot */
    {const lv=(src.match(/#tabs button\[data-tab=live\]\.lv-on[^{]*\{[^}]*\}/g)||[]).join(' '),wc=require('fs').readFileSync('../webcam.js','utf8');
-    ok(lv&&/var\(--acc\)/.test(lv)&&!/animation|#e53935|#b3261e|207,46,34|#cf2e22/.test(lv)&&!/@keyframes (lvblink|lvring)/.test(src)&&/\.mf-badge\{[^}]*background:var\(--acc\)/.test(src)
+    ok(lv&&/var\(--acc\)/.test(lv)&&!/animation|#e53935|#b3261e|207,46,34|#cf2e22/.test(lv)&&!/@keyframes (lvblink|lvring)/.test(src)&&/\.mf-badge\{[^}]*background:var\(--b1w,var\(--b1\)\)/.test(src)
       &&/\.bwcam-b\.old\{background:#f2c200/.test(wc)&&!/style="color:#cf2e22"><b>Vorsicht: Aufnahme/.test(wc)&&/class="box l1 bwcam-old"><b>Vorsicht: Aufnahme/.test(wc)&&/\.ck-gps\.l2\{border-left-color:var\(--no\)/.test(src),
       'rot nur Wetter/Luftraum: Live-Reiter blau ohne Pulsieren, Abzeichen «Meine Fahrten» blau, Webcam «älter als 1 h» gelb, GPS-Hinweis im Cockpit bleibt rot')}
    {const b=document.querySelector('#tabs button[data-tab="live"]');b.classList={on:new Set(),toggle(c,v){v?this.on.add(c):this.on.delete(c)},add(){},remove(){}};globalThis.BWK={me:()=>({track:true})};const F0=globalThis.fetch;
