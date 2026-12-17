@@ -4,7 +4,9 @@ const fs=require('fs'),vm=require('vm'),path=require('path'),R=path.join(__dirna
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 globalThis.window=globalThis;require(R+'/core.js');const B=globalThis.B;
 const src=fs.readFileSync(R+'/app.js','utf8'),line=k=>src.split('\n').find(l=>l.startsWith(k));
-const c={B,ST:{},Intl,Object};vm.createContext(c);vm.runInContext(line('const fT=')+'\n'+line('const fHM=')+'\nthis.fHM=fHM',c);
+/* fT steht seit 196d3f8 (Zwischenspeicher der Formate) in der Zeile «const FTC=new Map(),fT=…» – Zeile mit der Definition von fT suchen, nicht nur den Zeilenanfang */
+const lineFT=src.split('\n').find(l=>/^const (\w+=[^;]*,)?fT=/.test(l));
+const c={B,ST:{},Intl,Object,Map,JSON};vm.createContext(c);vm.runInContext(lineFT+'\n'+line('const fHM=')+'\nthis.fHM=fHM',c);
 const t=Date.UTC(2026,11,13,14,0),at=(tz,f)=>B.zrun(tz,f);
 ok(c.fHM(t)==='15:00','ohne Ortszone: Zürcher Zeit 15:00');
 ok(at('Europe/Zurich',()=>c.fHM(t))==='15:00','Schweizer Platz: unverändert');

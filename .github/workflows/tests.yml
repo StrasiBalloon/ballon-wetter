@@ -1,8 +1,8 @@
 # Automatische Tests: alle test/t_* einzeln über test/alle.js (Testwetter, ohne Netz), Ergebnis als Job-Zusammenfassung und Artefakt testlauf.json.
 # Dazu der «Echtlauf» (test/echt.mjs): die App einmal mit echten Wetter- und Kartendaten, Artefakte echtlauf.json und Bilder.
 # Läuft bei Push auf dev, main, pro und von Hand. Kein Zeitplan (sparsam mit fremden Diensten). Keine Schlüssel nötig.
-# Die Suite läuft in drei Teilen nebeneinander (SHARD=1/3 … 3/3, test/alle.js verteilt nach Dauer): am Stück dauerte sie ~58 min und
-# wurde an der Grenze von 60 min abgebrochen (17.12.2026). Artefakte je Teil: testlauf-1 … testlauf-3.
+# Die Suite läuft in vier Teilen nebeneinander (SHARD=1/4 … 4/4, test/alle.js verteilt nach Dauer): am Stück dauerte sie ~58 min und
+# wurde an der Grenze von 60 min abgebrochen (17.12.2026). Artefakte je Teil: testlauf-1 … testlauf-4.
 # Protokolle sind öffentlich: Tests geben nur Zahlen und technische Meldungen aus (Testkonten @example.org, öffentlicher Ort als Startplatz).
 name: Tests
 permissions:
@@ -14,11 +14,11 @@ on:
   workflow_dispatch:
 jobs:
   tests:
-    name: tests (${{ matrix.shard }}/3)
+    name: tests (${{ matrix.shard }}/4)
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     concurrency:
       group: tests-${{ github.ref }}-${{ matrix.shard }}
       # E-E: laufenden Lauf nie abbrechen (mehrere Pushes je Stunde) – GitHub ersetzt nur einen noch wartenden durch den neuesten
@@ -36,7 +36,7 @@ jobs:
           node "$(npm root -g)/playwright/cli.js" install --with-deps chromium
       - name: Tests
         env:
-          SHARD: ${{ matrix.shard }}/3
+          SHARD: ${{ matrix.shard }}/4
         run: |
           export NODE_PATH=$(npm root -g)
           node test/alle.js

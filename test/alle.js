@@ -9,18 +9,18 @@ const T = __dirname, R = path.join(T, '..');
 const SKIP = new Set([]);
 /* ohne Netz: jeder t_*-Test läuft mit test/offline.cjs (fremde Hosts gesperrt, S-26) – ausser im Echtlauf (ECHT=1) */
 /* längere Zeit (Sekunden), Standard 300 */
-const LONG = { 't_page.js': 600, 't_ueberlauf.mjs': 900, 't_i18n_mix.mjs': 450, 't_dark.mjs': 450, 't_track.mjs': 450 };
+const LONG = { 't_page.js': 600, 't_spalten.mjs': 600, 't_ueberlauf.mjs': 900, 't_i18n_mix.mjs': 450, 't_dark.mjs': 450, 't_track.mjs': 450 };
 /* bekannt wacklig (Zeit/Tageszeit): Fehler zählt, wird aber zweimal versucht und in der Tabelle markiert */
 const FLAKY = new Set(['t_edit.js', 't_watch.js', 't_livesend.mjs']);
 const START = /EADDRINUSE|browserType\.launch|Failed to launch|ECONNREFUSED|Target page, context or browser has been closed|net::ERR_CONNECTION_REFUSED/;
 const want = process.argv.slice(2);
 let files = fs.readdirSync(T).filter(f => /^t_.*\.(m?js)$/.test(f) && !SKIP.has(f) && (!want.length || want.some(w => f.startsWith(w)))).sort();
 /* Aufteilen auf mehrere GitHub-Jobs (SHARD=i/n, i ab 1): die ganze Suite dauerte am Stück ~58 min und lief in die Grenze von 60 min.
-   Verteilung nach ungefährer Dauer (gemessen auf GitHub 17.12.2026, Sekunden; nicht genannte ~10 s), jeder Test landet genau einmal. */
-const DUR = { 't_ablauf.mjs': 112, 't_ansicht.mjs': 132, 't_artsprung.mjs': 51, 't_balloons.mjs': 27, 't_dark.mjs': 130, 't_fahrtansicht.mjs': 39, 't_flow.mjs': 103, 't_gaswx.mjs': 35, 't_hoehenganz.mjs': 92, 't_hoehenkarte.mjs': 36,
-  't_i18n_mix.mjs': 36, 't_kartelage.mjs': 41, 't_kartenwahl.mjs': 77, 't_kartenwind.mjs': 82, 't_layers.mjs': 89, 't_luftprofil.mjs': 55, 't_meinefahrten.mjs': 36, 't_modelle.mjs': 97, 't_modellkarte.mjs': 42, 't_page.js': 131,
-  't_perfgleich.mjs': 84, 't_regionlayout.mjs': 54, 't_remind_once.mjs': 25, 't_scale.mjs': 163, 't_schichten.mjs': 143, 't_setup.mjs': 38, 't_sitepick.mjs': 78, 't_sites.mjs': 48, 't_spalten.mjs': 182, 't_stdfahrt_ui.mjs': 55,
-  't_sync.mjs': 62, 't_ueberlauf.mjs': 502, 't_verfolgen.mjs': 58, 't_watch.js': 76, 't_wettercheck.mjs': 80 };
+   Verteilung nach ungefährer Dauer (gemessen auf GitHub 17.12.2026 mittags, Sekunden; nicht genannte ~10 s), jeder Test landet genau einmal. */
+const DUR = { 't_ablauf.mjs': 201, 't_ansicht.mjs': 140, 't_artsprung.mjs': 52, 't_balloons.mjs': 27, 't_dark.mjs': 130, 't_fahrtansicht.mjs': 39, 't_flow.mjs': 180, 't_gaswx.mjs': 78, 't_hoehenganz.mjs': 173, 't_hoehenkarte.mjs': 81,
+  't_i18n_mix.mjs': 36, 't_kartelage.mjs': 81, 't_kartenwahl.mjs': 77, 't_kartenwind.mjs': 161, 't_layers.mjs': 89, 't_luftprofil.mjs': 107, 't_meinefahrten.mjs': 37, 't_modelle.mjs': 168, 't_modellkarte.mjs': 88, 't_page.js': 131,
+  't_perfgleich.mjs': 92, 't_regionlayout.mjs': 54, 't_remind_once.mjs': 26, 't_scale.mjs': 160, 't_schichten.mjs': 143, 't_setup.mjs': 38, 't_sitepick.mjs': 78, 't_sites.mjs': 48, 't_spalten.mjs': 330, 't_stdfahrt_ui.mjs': 55,
+  't_sync.mjs': 62, 't_ueberlauf.mjs': 570, 't_verfolgen.mjs': 58, 't_watch.js': 73, 't_webcams.mjs': 33, 't_wettercheck.mjs': 164, 't_wxarch.mjs': 25, 't_ziehen.mjs': 97 };
 const SH = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 if (SH && +SH[2] > 1) { const k = +SH[1] - 1, n = +SH[2], load = Array(n).fill(0), mine = new Set();
   for (const f of files.slice().sort((a, b) => (DUR[b] || 10) - (DUR[a] || 10) || (a < b ? -1 : 1))) { const j = load.indexOf(Math.min(...load)); load[j] += DUR[f] || 10; if (j === k) mine.add(f) }
