@@ -603,8 +603,8 @@ function terrSafe(P,o){o=o||{};const rHit=o.rHit||100,rHull=o.rHull||400,st=(o.s
    «Steuerplan in anderen Modellen») zur gerechneten Bahn zum gleichen Zeitpunkt, mit demselben Steuerplan nachgefahren (o.ens, je Rechenpunkt mitgeführt: B.ensStep).
      FCR.R0  = 400 m Mindestbreite: der Korridor ±400 m (HULL_M), mit dem Profil und Sicherheitsprüfung seit e6042ce arbeiten – auch bei gleichen Modellen bleibt ein Rand.
      FCR.RFB = 4000 m Ersatz, wenn die Streuung fehlt (nur ein Modell geladen, Überwachung/Widget ohne Modellfelder, Vorausschau-Felder): so breit wie die bisherige
-              Hülle (±2 Zellen à 0,02° = 2,2–4,4 km) – also nie enger als bisher, nur mit echten statt geglätteten Gipfeln.   [NEUE ZAHL, konservativ – bitte David prüfen]
-     FCR.RCAP = 10 000 m Obergrenze: streuen die Modelle weiter, gilt der höchste Punkt im Quadrat ±10 km (die Bahn ist dann ohnehin nur grob bekannt).   [NEUE ZAHL, bitte David prüfen]
+              Hülle (±2 Zellen à 0,02° = 2,2–4,4 km) – also nie enger als bisher, nur mit echten statt geglätteten Gipfeln.   [von David bestätigt 17.12.2026]
+     FCR.RCAP = 10 000 m Obergrenze: streuen die Modelle weiter, gilt der höchste Punkt im Quadrat ±10 km (die Bahn ist dann ohnehin nur grob bekannt).   [von David bestätigt 17.12.2026]
    Mindestabstand über Grund wie bisher (o.clr, Überhöhung wk × Kammwind, Startphase): unverändert, nur die Hülle darunter ist fein.
    Fehlen m-Kacheln (nicht geladen, ausserhalb, offline) oder Nachbarkacheln für den Rand: genau das bisherige Verhalten (terrMax, segEnv, envBound, terr4 wie vorher).
    DEM.noFc = 1 schaltet ab (interner Rückfall, Vergleiche). DEM.fcR = Radius für die laufende Prüfung (Meter), null = FC.RFB. */
