@@ -59,7 +59,8 @@ function check(out) { globalThis.window = globalThis; require(path.join(ROOT, 'c
   PTS.forEach((p, i) => { const f = B.vfVal(p[1], p[2]), hc = B.hullC(p[1], p[2], 400), pk = B.vfPeak(p[1], p[2], 1200), lw = B.vfPeak(p[1], p[2], 300, true), lv = B.vfLevel(p[1], p[2]), P = q => q ? Math.round(q.h) + ' m bei ' + q.lat.toFixed(4) + ', ' + q.lon.toFixed(4) : '–';
     console.log(p[0] + ' (' + p[1] + ', ' + p[2] + ') | ' + p[3] + ' m | ' + (f == null ? '–' : Math.round(f) + ' m') + ' [' + (lv || '–') + '] | ' + P(lw) + ' | ' + P(pk) + ' | ' +
       (hc == null ? '–' : Math.round(hc) + ' m') + ' | ' + (old[i][0] == null ? '–' : Math.round(old[i][0]) + ' m') + ' | ' + (old[i][1] == null ? '–' : Math.round(old[i][1]) + ' m')) }) }
-(async () => {
+module.exports = { pack, readHgt, AREA };
+if (require.main === module) (async () => {
   if (mode === 'discover') await discover(A1); else if (mode === 'build') build(A1, A2, A3); else if (mode === 'index') index(A1, A2, A3); else if (mode === 'check') check(A1);
   else { console.error('Aufruf: discover|build|index|check'); process.exit(2) }
 })().catch(e => { console.error(String(e && e.stack || e)); process.exit(1) });

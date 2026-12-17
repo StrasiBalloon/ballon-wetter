@@ -578,7 +578,7 @@ function vfPeak(lat,lon,rm,low){const dl=rm/111320,cs=Math.max(0.05,Math.cos(lat
 /* Gelände unter dem Fahrweg: fein, wo geladen, sonst wie die Fahrtsuche (eingebaute Raster) */
 function elevV(lat,lon){const v=vfVal(lat,lon);return v!=null?v:elev(lat,lon,false)}
 /* Sicherheitsprüfung Gelände entlang eines Fahrwegs P [{t,lat,lon,alt}] mit feinem Gelände (alle ~100 m):
-   - in der Luft = zwischen dem ersten und letzten Punkt mehr als 30 m über Grund (Start und Landung zählen nicht);
+   - in der Luft = zwischen dem ersten und letzten Punkt mehr als 30 m über Grund (Start und Landung zählen nicht); davor und danach zählt nur eine Bahn mehr als 30 m unter dem Gelände;
    - hit: in der Luft tiefer als das Gelände im Umkreis rHit (Standard 100 m) – echtes Hindernis an der Bahn (Warnung);
    - low: in der Luft unter der Korridor-Hülle ±rHull (Standard 400 m) – Hänge nahe der Bahn (Hinweis).
    Rückgabe {n, miss (Punkte ohne feines Gelände), hit:[{t,alt,T,lat,lon}], low:[…]} – miss > 0: nicht vollständig beurteilbar (Aufrufer bleibt beim bisherigen Hinweis). */
@@ -586,6 +586,8 @@ function terrSafe(P,o){o=o||{};const rHit=o.rHit||100,rHull=o.rHull||400,st=(o.s
   for(let i=0;i<P.length;i++){const p=P[i],q=P[i+1];S.push(p);if(!q)break;const m=Math.ceil(dist(p.lat,p.lon,q.lat,q.lon)/st);for(let k=1;k<m;k++){const f=k/m;S.push({t:p.t+(q.t-p.t)*f,lat:p.lat+(q.lat-p.lat)*f,lon:p.lon+(q.lon-p.lon)*f,alt:p.alt+(q.alt-p.alt)*f})}}
   let miss=0;const G=S.map(s=>{const g=vfVal(s.lat,s.lon);if(g==null)miss++;return g});let i0=-1,i1=-1;S.forEach((s,i)=>{if(G[i]!=null&&s.alt>G[i]+30){if(i0<0)i0=i;i1=i}});
   const hit=[],low=[];if(miss||i0<0)return{n:S.length,miss,hit,low};
+  /* Bahn deutlich unter dem Gelände (mehr als 30 m) zählt überall als Hindernis – auch vor dem ersten bzw. nach dem letzten Punkt in der Luft (Weg endet im Hang statt auf einer Landung) */
+  S.forEach((s,i)=>{if(!((i<i0&&!(S[i+1].alt>s.alt+0.5))||(i>i1&&!(s.alt<S[i-1].alt-0.5))))return;if(s.alt<G[i]-30)hit.push({t:s.t,alt:s.alt,T:G[i],lat:s.lat,lon:s.lon})});/* nicht beim Steigen nach dem Start bzw. Sinken zur Landung (dort setzt der Ballon eben früher auf) */
   for(let i=i0;i<=i1;i++){const s=S[i],H=hullC(s.lat,s.lon,rHit);if(H==null){miss++;continue}if(s.alt<H){hit.push({t:s.t,alt:s.alt,T:H,lat:s.lat,lon:s.lon});continue}
     if(s.alt>=G[i]+rHull*3)continue;/* weit über Grund: Hänge im Korridor erreichen die Bahn erst ab ~70° Neigung – Rechenzeit sparen */const W=hullC(s.lat,s.lon,rHull);if(W==null){miss++;continue}if(s.alt<W)low.push({t:s.t,alt:s.alt,T:W,lat:s.lat,lon:s.lon})}
   return{n:S.length,miss,hit,low}}

@@ -1,6 +1,6 @@
 # Lizenzstand der Datenquellen
 
-Stand 13.12.2026. Keine Rechtsberatung. Angaben des Eigentümers vom 12.12.2026 sind als solche gekennzeichnet. Alles andere stammt aus dem Code und den Dokumenten dieses Repositorys. Was dort nicht steht, ist als «offen» markiert. Schlüssel und Adressen stehen nie im Repository.
+Stand 17.12.2026. Keine Rechtsberatung. Angaben des Eigentümers vom 12.12.2026 sind als solche gekennzeichnet. Alles andere stammt aus dem Code und den Dokumenten dieses Repositorys. Was dort nicht steht, ist als «offen» markiert. Schlüssel und Adressen stehen nie im Repository.
 
 ## 1. Angaben des Eigentümers (12.12.2026)
 
@@ -27,6 +27,7 @@ Offen: Plan-Name, Laufzeit und Abrufgrenzen des Open-Meteo-Plans sowie der genau
 | RainViewer | Regenradar | `wxmap.js`, direkt vom Browser | keine |
 | Natural Earth, OSM-Auszug, Relief (Copernicus DEM über Open-Meteo) | eingebaute Karten- und Geländedaten | `basemap*.json`, `dem*.json`, `osm_ch.json`, `land.json` | keine |
 | Copernicus DEM GLO-30, öffentliche Kacheln auf AWS Open Data (Bucket `copernicus-dem-30m`, ohne Schlüssel; Beschreibung: registry.opendata.aws/copernicus-dem, copernicus-dem-30m.s3.amazonaws.com/readme.html) | feines Alpen-Gelände (Entscheid 13.12.2026) | `dem_alpen/*.json` (tools/alpen-gelaende.js, Lauf «Alpen-Gelände») | Quellenangabe nach Copernicus-DEM-Lizenz (verändertes Produkt): «produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved» und «The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30»; Gipfelhöhen «© OpenStreetMap-Mitwirkende (ODbL)» (Overpass, natural=peak). Steht in `agb.html` (Datenquellen), `impressum.html`, `datenschutz.html` (en/fr) und in `dem_alpen/index.json` (src). Lizenztext: https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf – der Eigentümer soll den Wortlaut selbst lesen (hier nur übernommen, nicht geprüft). |
+| viewfinderpanoramas.org (Jonathan de Ferranti): HGT-Höhendaten, Alpen 1" (~30 m), Europa 3" (~90 m), Blätter von den Abdeckungskarten (`dem1/<Blatt>.zip`, `dem3/<Blatt>.zip`) | feines Gelände unter dem Fahrweg, Korridor-Hülle und Geländeprüfung der Sicherheit (17.12.2026) | Pakete als Anhänge der GitHub-Veröffentlichung `gelaende-v1` (tools/dem-vfp.js, Lauf «Gelände viewfinderpanoramas»), Verzeichnis `dem_vfp/index.json`, Abruf über `functions/api/dem/[[p]].js`, Laden `demv.js` | keine (optional `DEM_BASE` für eine andere Ablage). **Erlaubnis:** Jonathan de Ferranti hat die Nutzung der Höhendaten in Balloon Manager erlaubt (laut David Strasmann, 17.12.2026; die Original-Mail liegt bei David, nicht im Repository). Quellenangabe Pflicht: «Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti)» mit Link – steht in der Legende des Vertikalprofils (mit feinem Gelände), im Kartenfuss (`map.js`), in `agb.html` und `impressum.html`. |
 | DABS (skyguide, Tagesbulletin) | Sperrgebiete CH | `dabs.json`, erzeugt von `tools/dabs.js` (Lauf `dabs.yml`) | keine |
 | Resend, PayPal, Cloudflare (KV, KI) | keine Wetterdaten: Mails, Zahlung, Betrieb | `lib/`, `functions/api/` | `RESEND_KEY`, `MAIL_FROM`, `PAYPAL_*`, `CACHE`, `AI` u. a. |
 
@@ -36,7 +37,8 @@ Offen: Lizenz und Nutzungsbedingungen von ballonfrieden.ch, aviationweather.gov,
 
 ## 3. Wo der Quellenhinweis in der App sichtbar ist
 
-- `map.js` (Kartenfuss, Zeile mit «© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Luftraum: openAIP (CC BY-NC 4.0)»). Dazu die Kachelquelle je Karte (`TILE[...].att`, z. B. OpenTopoMap, swisstopo, Sentinel-2/EOX).
+- `map.js` (Kartenfuss, Zeile mit «© OpenStreetMap-Mitwirkende (ODbL) · Natural Earth · Relief: Open-Meteo (ICON-Modellgelände, Copernicus DEM) · Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti) · Luftraum: openAIP (CC BY-NC 4.0)»).
+- `far.js` (Legende des Vertikalprofils, sobald feines Gelände geladen ist): «Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti)» mit Link. Dazu die Kachelquelle je Karte (`TILE[...].att`, z. B. OpenTopoMap, swisstopo, Sentinel-2/EOX).
 - `alps.js` (Info-Fenster, Abschnitte «Luftraum» und «Daten»): «openAIP, Stand …» und die Zeile «Quellen: Open-Meteo, MeteoSchweiz, openAIP (CC BY-NC 4.0), OpenStreetMap, Kartenkacheln …».
 - `far.js` (SVG-Export der Karte): «© OpenTopoMap (CC-BY-SA) · © OpenStreetMap».
 - `agb.html` (Abschnitt Datenquellen): Open-Meteo.com (CC BY 4.0), meteoblue, Copernicus DEM, Natural Earth, OpenStreetMap (ODbL), openAIP.net.

@@ -66,6 +66,7 @@
       api.along(path, 600).catch(() => {}) };
     api.around = (lat, lon, r) => api.box(lat - r, lat + r, lon - r * 1.5, lon + r * 1.5, 40);
     api.state = () => ({ idx: S.idx ? S.idx.ver : null, loaded: B() && B().DEM && B().DEM.vf ? B().DEM.vf.size : 0, fail: S.fail.size });
+    setTimeout(() => api.index(), 0);
     api.SRC = 'Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti)'; api.URL = 'https://viewfinderpanoramas.org/dem3.html';
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else G.BWDEM = api;
