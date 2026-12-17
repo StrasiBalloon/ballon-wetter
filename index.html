@@ -471,6 +471,8 @@ section[data-stage=air] .fl-res:not(.flmap):not(.fldet):not(.fl-safe){display:no
 section[data-stage=air] .fldet .card>*:not(.fl-air),section[data-stage=air] .fldet>*:not(.card){display:none}
 section[data-stage=air] .liftline b{display:inline!important}
 /* Vertikalprofil in Schritt 8: volle Breite, nichts ragt über den Rand (Chips brechen um, Text bricht um, Bild scrollt waagrecht in seinem Rahmen) */
+/* Achsen- und km-Beschriftung des Vertikalprofils (far.js, class pkm): stehen auf dem Kartenhintergrund, nicht im Himmel – im Dunkelmodus hell (Meldung David 17.12.) */
+.pkm{fill:#4a5563}@media(prefers-color-scheme:dark){.pkm{fill:#b4c2d3}}
 .flprof{min-width:0;max-width:100%}.flprof .row{flex-wrap:wrap}.flprof .note{overflow-wrap:anywhere;min-width:0}.flprof .xlbar{flex-wrap:wrap}.flprof .chartx{max-width:100%}.flprof .chartx>svg{min-height:300px}
 section[data-stage=air] .fldet,section[data-stage=air] .fldet .card{min-width:0;max-width:100%;box-sizing:border-box}
 section[data-stage=air] .fldet .card{padding-top:4px}

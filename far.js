@@ -579,7 +579,9 @@ async function routeDetail(r,sel){
   if(DET[sel]!==r)return;renderGasDetail(r,wx,airAlong(r),err,el,sel);
   if(window.BWMET)try{window.BWMET.attach(r.src||r,(window.BWFL&&window.BWFL.wxEl(sel))||el)}catch(e){}
 }
-const ftm=m=>m==null?'–':Math.round(m/FT/100)*100+' ft ('+Math.round(m/10)*10+' m)';
+/* Höhe in ft gewählt (units.js): nur glatte ft – die Meterangabe in Klammern würde sonst zu «(2'986 ft)» umgerechnet (Meldung David 17.12.) */
+const altFt=()=>!!(window.U&&window.U.unit&&window.U.unit('alt')==='ft');
+const ftm=m=>m==null?'–':Math.round(m/FT/100)*100+' ft'+(altFt()?'':' ('+Math.round(m/10)*10+' m)');
 /* Text für das Mouseover eines Luftraums: Name, Klasse/Art, Grenzen, zuständige Stelle mit Frequenz */
 function airTip(z,lo,hi,a){
   const kind={A:'Klasse A – nicht befahrbar',P:'Sperrgebiet – nicht befahrbar',R:'Gefahren-/Beschränkungsgebiet – Aktivierung prüfen',MIL:'Militär / Mailand – meiden',CTR:'Kontrollzone – Freigabe nötig',TMA:'Nahkontrollbezirk – Freigabe nötig',E:'Luftraum E',Q:'Gefahrengebiet',MATZ:'Militärische Flugplatzzone'}[z.k]||z.ty;
@@ -589,7 +591,7 @@ function airTip(z,lo,hi,a){
     (a&&a.tIn?'<br>'+fHM(a.tIn)+'–'+fHM(a.tOut)+(a.inside?' · <b>wird in Fahrhöhe durchfahren</b>':' · unter-/überfahren'):'');
 }
 /* Tag und Nacht im Profil: Nacht dunkel, Dämmerung (Sonne 0 bis −6°) halb, dazu Sonnenuntergang/-aufgang mit Uhrzeit */
-function dnBands(P,Xt,y0,hh){if(!P||P.length<2||!window.FAR||!FAR.sunElev)return'';const t0=P[0].t,t1=P[P.length-1].t;let k=0;
+function dnBands(P,Xt,y0,hh,ly){if(!P||P.length<2||!window.FAR||!FAR.sunElev)return'';const t0=P[0].t,t1=P[P.length-1].t;let k=0;
   const pos=t=>{while(k<P.length-2&&P[k+1].t<t)k++;return P[k]},st=e=>e>=0?'d':e>=-6?'tw':'n';
   const seg=[],mk=[];let cur=null,prev=null;
   for(let t=t0;t<=t1;t+=Math.max(60000,Math.round((t1-t0)/600))){const p=pos(t),e=FAR.sunElev(p.lat,p.lon,t),c=st(e);
@@ -598,7 +600,7 @@ function dnBands(P,Xt,y0,hh){if(!P||P.length<2||!window.FAR||!FAR.sunElev)return
   if(cur){cur.b=t1;seg.push(cur)}
   let s='';for(const g of seg)if(g.c!=='d')s+='<rect x="'+Xt(g.a).toFixed(1)+'" y="'+y0+'" width="'+Math.max(1,Xt(g.b)-Xt(g.a)).toFixed(1)+'" height="'+hh+'" fill="#1f2a44" opacity="'+(g.c==='n'?'.30':'.14')+'"><title>'+(g.c==='n'?'Nacht':'Dämmerung')+' '+fHM(g.a)+'–'+fHM(g.b)+'</title></rect>';
   /* Beschriftung rechts der Linie; liegt die Linie nahe am Ende des Profils, links davon (sonst ragt «☀ SA 07:00» aus dem Bild) */
-  for(const m of mk){const x=Xt(m.t),lft=x+3+m.txt.length*6.6>Xt(t1);s+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+y0+'" y2="'+(y0+hh)+'" stroke="#e0a030" stroke-width="1.2" stroke-dasharray="3 3"/><text x="'+(lft?x-3:x+3).toFixed(1)+'" y="'+(y0+12)+'"'+(lft?' text-anchor="end"':'')+' font-size="10.5" fill="#c07a10" font-weight="600">'+m.txt+'</text>'}
+  for(const m of mk){const x=Xt(m.t),lft=x+3+m.txt.length*6.6>Xt(t1);s+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+y0+'" y2="'+(y0+hh)+'" stroke="#e0a030" stroke-width="1.2" stroke-dasharray="3 3"/><text class="dnlbl" x="'+(lft?x-3:x+3).toFixed(1)+'" y="'+(ly!=null?ly:y0+12)+'"'+(lft?' text-anchor="end"':'')+' font-size="10.5" fill="#c07a10" font-weight="600">'+m.txt+'</text>'}
   return s}
 /* ---------- Vertikalprofil mit schaltbaren Schichten (vorerst nur ausserhalb von dev./www. sichtbar, d. h. auf b-dev) ----------
    Jede Schicht ist im SVG mit data-xl markiert; die Knöpfe blenden sie über eine Klasse am Rahmen ein und aus – ohne neu zu rechnen. */
@@ -639,7 +641,9 @@ function profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph){
   const at=k=>{let i=1;while(i<cum.length-1&&cum[i]<k)i++;const a=p[i-1],b=p[i],d=cum[i]-cum[i-1]||1e-9,f=clamp((k-cum[i-1])/d,0,1);return{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f,h:hOf(a.t+(b.t-a.t)*f)}};
   const NS=Math.min(420,Math.max(40,Math.round(tot/1.5))),S=[];for(let s=0;s<=NS;s++){const q=at(tot*s/NS);q.k=tot*s/NS;q.g=B.elev(q.lat,q.lon,false)||0;q.m=B.terrMax?(B.terrMax(q.lat,q.lon)||q.g):q.g;S.push(q)}
   const base=Tp+ph,pt=(q,v)=>X(q.h).toFixed(1)+','+Y(v/FT).toFixed(1);
-  const terr='<polygon data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,Math.max(q.g,q.m))).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="#58763f" opacity=".5"><title>Gelände-Hülle (höchster Punkt in der Umgebung)</title></polygon>'+
+  /* Gelände-Hülle (B.terrMax: höchster Punkt im Umkreis von 1–2 Rasterzellen, beim Modellgelände plus halbe Reliefspanne) – damit prüft die Fahrtsuche den Geländeabstand.
+     Sie ist NICHT das Gelände unter dem Fahrweg: schraffiert und gestrichelt, damit sie nicht wie ein zweites Gelände aussieht (Meldung David 17.12.: «Was ist hier los mit dem Gelände») */
+  const terr='<polygon class="phull" data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,Math.max(q.g,q.m))).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="url(#bmHull)" stroke="#3f5f27" stroke-width="1" stroke-dasharray="4 3" stroke-opacity=".8"><title>Gelände-Hülle: höchster Punkt im Umkreis von etwa 3–4 km (mit Zuschlag) – nicht das Gelände unter dem Fahrweg</title></polygon>'+
     '<polygon data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,q.g)).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="url(#bmTerr)" stroke="#4c6b2f" stroke-width="1"><title>Gelände unter dem Fahrweg</title></polygon>';
   let a=90,b=-90,c=180,d=-180;for(const q of S){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
   const cand=[];for(const l of (MD&&MD.labels)||[]){if(l.k!=='pl'&&l.k!=='peak'&&l.k!=='pass'&&l.k!=='apt')continue;if(l.lat<a-0.1||l.lat>b+0.1||l.lon<c-0.15||l.lon>d+0.15)continue;
@@ -651,7 +655,7 @@ function profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph){
   let places='';for(const o of out){const g=B.elev(o.l.lat,o.l.lon,false),gy=Y((g!=null?g:o.q.g)/FT),pk=o.l.k==='peak'||o.l.k==='pass',col=pk?'#6b3f12':o.l.k==='apt'?'#4a2c8f':'#1b2733';
     places+='<g data-xl="places" pointer-events="none"><circle cx="'+o.x.toFixed(1)+'" cy="'+gy.toFixed(1)+'" r="'+(pk?3.4:2.8)+'" fill="'+(pk?'#7a4a1a':'#3b2a1a')+'" stroke="#fff" stroke-width="1"/>'+
       '<text x="'+o.cx.toFixed(1)+'" y="'+(gy-7).toFixed(1)+'" text-anchor="middle" font-size="11" font-weight="'+(pk?600:500)+'" fill="'+col+'" stroke="#fff" stroke-width="3" paint-order="stroke" stroke-linejoin="round">'+esc((pk?'▲ ':'')+o.l.t)+'</text></g>'}
-  const st=tot>600?100:tot>300?50:tot>120?20:tot>50?10:5;let km='';for(let k=0;k<=tot+1e-6;k+=st){const x=X(at(k).h);km+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+(Hh-Bt+30)+'" y2="'+(Hh-Bt+35)+'" stroke="#6b7684"/><text x="'+x.toFixed(1)+'" y="'+(Hh-Bt+46)+'" text-anchor="middle" font-size="11" fill="#1b2733">'+k+' km</text>'}
+  const st=tot>600?100:tot>300?50:tot>120?20:tot>50?10:5;let km='';for(let k=0;k<=tot+1e-6;k+=st){const x=X(at(k).h);km+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+(Hh-Bt+30)+'" y2="'+(Hh-Bt+35)+'" stroke="#6b7684"/><text class="pkm" x="'+x.toFixed(1)+'" y="'+(Hh-Bt+46)+'" text-anchor="middle" font-size="11" fill="#4a5563">'+k+' km</text>'}
   return{terr,places,km,S}
 }
 /* Höhenmarken auf Abschnitten mit gleichbleibender Höhe (≥ 20 min) */
@@ -659,14 +663,14 @@ function profPills(r,X,Y,hOf){
   const p=r.path.filter(q=>!q.desc),zOf=q=>q.alt!=null?q.alt:(q.ft||0)*FT;if(p.length<2)return'';const out=[];let g0=0;
   for(let i=1;i<=p.length;i++){const end=i===p.length||Math.abs(zOf(p[i])-zOf(p[g0]))>150;
     if(end){const a=p[g0],b=p[i-1];if(b.t-a.t>=20*60000){let z=0,n=0;for(let k=g0;k<i;k++){z+=zOf(p[k]);n++}out.push({h:hOf((a.t+b.t)/2),z:z/n})}g0=i}}
-  return out.map(o=>{const t=Math.round(o.z/10)*10+' m',w=t.length*6.6+14,x=X(o.h),y=Y(o.z/FT);return'<g pointer-events="none"><rect x="'+(x-w/2).toFixed(1)+'" y="'+(y-10).toFixed(1)+'" width="'+w.toFixed(1)+'" height="19" rx="9.500" fill="#fff" stroke="#7b1fa2" stroke-width="1.600"/><text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#1b2733">'+t+'</text></g>'}).join('')
+  return out.map(o=>{const t=altFt()?String(Math.round(o.z/FT/10)*10).replace(/\B(?=(\d{3})+(?!\d))/g,"'")+' ft':Math.round(o.z/10)*10+' m',w=t.length*6.6+14,x=X(o.h),y=Y(o.z/FT);return'<g pointer-events="none"><rect x="'+(x-w/2).toFixed(1)+'" y="'+(y-10).toFixed(1)+'" width="'+w.toFixed(1)+'" height="19" rx="9.500" fill="#fff" stroke="#7b1fa2" stroke-width="1.600"/><text x="'+x.toFixed(1)+'" y="'+(y+4).toFixed(1)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#1b2733">'+t+'</text></g>'}).join('')
 }
 function profSvg(r,wx,air,ed){
-  const Wd=940,Hh=430,L=54,Rm=12,Tp=12,Bt=58,gasK=r.kind==='gas',hrs=Math.max(gasK?6:1,(r.land.t-r.t0)/3600000),mx=Math.max(...r.path.map(p=>p.ft)),top=Math.max(r.topFt||0,gasK?Math.max(12000,Math.ceil((mx+3000)/2000)*2000):Math.max(5000,Math.ceil((mx+2000)/1000)*1000)),pw=Wd-L-Rm,ph=Hh-Tp-Bt;
+  const Wd=940,Hh=430,L=54,Rm=12,Tp=24,Bt=58,gasK=r.kind==='gas',hrs=Math.max(gasK?6:1,(r.land.t-r.t0)/3600000),mx=Math.max(...r.path.map(p=>p.ft)),top=Math.max(r.topFt||0,gasK?Math.max(12000,Math.ceil((mx+3000)/2000)*2000):Math.max(5000,Math.ceil((mx+2000)/1000)*1000)),pw=Wd-L-Rm,ph=Hh-Tp-Bt;
   const X=h=>L+pw*Math.max(0,Math.min(1,h/hrs)),Y=ft=>Tp+ph*(1-Math.max(0,Math.min(1,ft/top))),hOf=t=>(t-r.t0)/3600000;
-  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;font:11px system-ui,sans-serif'+(ed&&ed.edit?';touch-action:none;cursor:ns-resize':'')+'" role="img" aria-label="Vertikalprofil der Fahrt"><defs><linearGradient id="bmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc3ea"/><stop offset="1" stop-color="#e6f1fb"/></linearGradient><linearGradient id="bmTerr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa35a"/><stop offset="1" stop-color="#b6cf84"/></linearGradient></defs><rect x="'+L+'" y="'+Tp+'" width="'+pw+'" height="'+ph+'" fill="url(#bmSky)"/>';
+  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;font:11px system-ui,sans-serif'+(ed&&ed.edit?';touch-action:none;cursor:ns-resize':'')+'" role="img" aria-label="Vertikalprofil der Fahrt"><defs><linearGradient id="bmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc3ea"/><stop offset="1" stop-color="#e6f1fb"/></linearGradient><linearGradient id="bmTerr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa35a"/><stop offset="1" stop-color="#b6cf84"/></linearGradient><pattern id="bmHull" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#58763f" fill-opacity=".10"/><line x1="0" y1="0" x2="0" y2="7" stroke="#4c6b2f" stroke-width="1.400" stroke-opacity=".55"/></pattern></defs><rect x="'+L+'" y="'+Tp+'" width="'+pw+'" height="'+ph+'" fill="url(#bmSky)"/>';
   const TR=profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph);
-  s+='<g data-xl="dn">'+dnBands(r.path,t=>X(hOf(t)),Tp,ph)+'</g>';
+  s+='<g data-xl="dn">'+dnBands(r.path,t=>X(hOf(t)),Tp,ph,Tp-7)+'</g>';
   if(wx)wx.forEach((w,k)=>{if(!w)return;const h0=k?hOf((wx[k-1]?wx[k-1].p.t:w.p.t)+(w.p.t-(wx[k-1]?wx[k-1].p.t:w.p.t))/2):0,nx=wx[k+1],h1=nx?hOf(w.p.t+(nx.p.t-w.p.t)/2):hrs;
     w.lev.forEach((l,j)=>{const a=j?(w.lev[j-1].z+l.z)/2:l.z-150,b=j<w.lev.length-1?(l.z+w.lev[j+1].z)/2:l.z+400,cc=l.cc!=null?l.cc:(l.rh>=97?80:0);if(cc>=15){const cov=(SET.cloud&&SET.cloud.cov)||60,dense=cc>=cov,tip='<b>Wolken '+Math.round(cc)+' %</b>'+(dense?' – gilt als <b>in Wolken</b> (ab '+cov+' %)':'')+'<br>'+ftm(a)+' – '+ftm(b)+'<br>'+fHM(r.t0+h0*36e5)+'–'+fHM(r.t0+h1*36e5);s+='<rect data-xl="cloud" x="'+X(h0)+'" y="'+Y(b/FT)+'" width="'+Math.max(1,X(h1)-X(h0))+'" height="'+Math.max(1,Y(a/FT)-Y(b/FT))+'" fill="'+(dense?'#4b5563':'#8b95a3')+'" fill-opacity="'+(0.18+0.72*Math.pow(cc/100,1.3)).toFixed(2)+'"'+(dense?' stroke="#374151" stroke-width=".6"':'')+' data-tip="'+esc(tip)+'"/>'}});
     w.inv.forEach(v=>{const st=v.dT>=3?2:v.dT>=1?1:0,col=['#f0a35e','#e67e22','#c0392b'][st],wd=Math.max(1,X(h1)-X(h0)),yh=Y(v.hi/FT),hh=Math.max(2,Y(v.lo/FT)-yh),
@@ -682,16 +686,16 @@ function profSvg(r,wx,air,ed){
     if(seg.length){s+='<defs><pattern id="bmPZ" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#d93025" fill-opacity=".14"/><line x1="0" y1="0" x2="0" y2="8" stroke="#d93025" stroke-width="2.2" stroke-opacity=".55"/></pattern></defs>';
       for(const q of seg){const x0=X(q.h0-0.1),x1=Math.max(x0+6,X(q.h1+0.1));s+='<g data-xl="air"><rect x="'+x0+'" y="'+Tp+'" width="'+(x1-x0)+'" height="'+ph+'" fill="'+(q.k===2?'url(#bmPZ)':'#d93025')+'" fill-opacity="'+(q.k===2?1:.08)+'" stroke="#d93025" stroke-width="'+(q.k===2?2:1)+'" stroke-dasharray="'+(q.k===2?'':'5 4')+'"><title>Red PZ – Sperrgebiet, gilt von Boden bis unbegrenzt'+(q.k===1?' (Pufferzone)':'')+'</title></rect>'+
         '<text x="'+(x0+x1)/2+'" y="'+(Tp+16)+'" text-anchor="middle" font-size="12" font-weight="700" fill="#b3261e" stroke="#fff" stroke-width="3" paint-order="stroke">'+(q.k===2?'RED PZ – SPERRGEBIET':'Red PZ Puffer')+'</text><text x="'+(x0+x1)/2+'" y="'+(Tp+30)+'" text-anchor="middle" font-size="10" fill="#b3261e" stroke="#fff" stroke-width="3" paint-order="stroke">Ground – Unlimited</text></g>'}}}
-  for(let ft=0;ft<=top;ft+=top>16000?4000:top>8000?2000:1000)s+='<line x1="'+L+'" x2="'+(Wd-Rm)+'" y1="'+Y(ft)+'" y2="'+Y(ft)+'" stroke="#9aa3af" stroke-width=".5"/><text x="'+(L-5)+'" y="'+(Y(ft)+4)+'" text-anchor="end">'+(ft?ft/1000+'k ft':'0')+'</text>'+(ft?'<text x="'+(L-5)+'" y="'+(Y(ft)+15)+'" text-anchor="end" font-size="9" fill="#5b6573">'+Math.round(ft*FT/10)*10+' m</text>':'');
+  for(let ft=0;ft<=top;ft+=top>16000?4000:top>8000?2000:1000)s+='<line x1="'+L+'" x2="'+(Wd-Rm)+'" y1="'+Y(ft)+'" y2="'+Y(ft)+'" stroke="#9aa3af" stroke-width=".5"/><text class="pkm" x="'+(L-5)+'" y="'+(Y(ft)+4)+'" text-anchor="end" fill="#1b2733">'+(ft?ft/1000+'k ft':'0')+'</text>'+(ft&&!altFt()?'<text x="'+(L-5)+'" y="'+(Y(ft)+15)+'" text-anchor="end" font-size="9" fill="#5b6573">'+Math.round(ft*FT/10)*10+' m</text>':'');
   s+=TR.terr||'';
-  for(let hh=0;hh<=hrs;hh+=hrs>36?6:hrs>12?3:hrs>4?1:0.5)s+='<line x1="'+X(hh)+'" x2="'+X(hh)+'" y1="'+Tp+'" y2="'+(Hh-Bt)+'" stroke="#9aa3af" stroke-width=".5"/><text x="'+X(hh)+'" y="'+(Hh-Bt+14)+'" text-anchor="middle">'+fHM(r.t0+hh*3600000)+'</text>';
+  for(let hh=0;hh<=hrs;hh+=hrs>36?6:hrs>12?3:hrs>4?1:0.5)s+='<line x1="'+X(hh)+'" x2="'+X(hh)+'" y1="'+Tp+'" y2="'+(Hh-Bt)+'" stroke="#9aa3af" stroke-width=".5"/><text class="pkm" x="'+X(hh)+'" y="'+(Hh-Bt+14)+'" text-anchor="middle" fill="#1b2733">'+fHM(r.t0+hh*3600000)+'</text>';
   if(XLAB&&wx)s+=xlExtra(wx,{X,Y,hOf,hrs,top,Tp,ph,L,Wd,Rm});
   s+=TR.places||'';
   {const rp=r.path.map(p=>X(hOf(p.t)).toFixed(1)+','+Y(p.ft).toFixed(1)).join(' ');s+='<polyline fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" points="'+rp+'"/><polyline fill="none" stroke="#8e24aa" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round" points="'+rp+'"><title>Fahrweg (Höhe über Zeit)</title></polyline>'+(ed&&ed.edit?'':profPills(r,X,Y,hOf))}
   s+=TR.km||'';
   if(ed)s+=ed({X,Y,hOf,L,pw,Tp,ph,top,Wd,Hh,Rm,hrs});
   /* Legende als Text unter dem Bild (bricht um, statt rechts abgeschnitten im SVG) */
-  s+='</svg><div class="note proflg">Dunkelgrau = in Wolken (ab '+((SET.cloud&&SET.cloud.cov)||60)+' %), hellgrau = einzelne Wolken · orange gestrichelt = Inversion (Zahl = wie viel wärmer oben, je dunkler desto stärker) · blau gestrichelt = Nullgradgrenze · dunkel hinterlegt = Nacht<br>Kästen = Lufträume (durchgezogen: in Fahrhöhe, gestrichelt: unter-/überfahren) · Maus darauf oder antippen zeigt Klasse, Grenzen, Funkstelle und Frequenz · Streifen unten: grün ruhig, gelb Schauer, rot Gewitter</div>';
+  s+='</svg><div class="note proflg">Dunkelgrau = in Wolken (ab '+((SET.cloud&&SET.cloud.cov)||60)+' %), hellgrau = einzelne Wolken · orange gestrichelt = Inversion (Zahl = wie viel wärmer oben, je dunkler desto stärker) · blau gestrichelt = Nullgradgrenze · dunkel hinterlegt = Nacht<br><span data-xl="terr">Grün = Gelände unter dem Fahrweg · grün schraffiert = Gelände-Hülle (höchster Punkt im Umkreis von etwa 3–4 km, mit Zuschlag – damit rechnet die Fahrtsuche den Geländeabstand)<br></span>Kästen = Lufträume (durchgezogen: in Fahrhöhe, gestrichelt: unter-/überfahren) · Maus darauf oder antippen zeigt Klasse, Grenzen, Funkstelle und Frequenz · Streifen unten: grün ruhig, gelb Schauer, rot Gewitter</div>';
   return s;
 }
 /* ---------- Höhenprofil (wie Alpenüberquerung) und Wind & Wolken nach Höhe entlang der Fahrt – für Weitfahrt, Nacht, Regionen, Eco, Gas ---------- */
@@ -863,6 +867,12 @@ function safety(r,wx){const out=[],cov=(SET.cloud&&SET.cloud.cov)||60,P=r.path.m
   for(const it of D){if(it.r>=100)continue;const f0=Date.parse(it.from),t0=Date.parse(it.to);
     for(const q of P){if(q.t<f0||q.t>t0)continue;if(B.dist(q.lat,q.lon,it.lat,it.lon)>it.r+1)continue;const g=it.lo.agl||it.hi.agl?(B.elev(q.lat,q.lon)||0):0,lo=it.lo.m+(it.lo.agl?g:0),hi=it.hi.m+(it.hi.agl?g:0);if(q.alt>=lo-100&&q.alt<=hi+100){hit.set(it.id,{it,t:q.t});break}}}
   for(const{it,t}of hit.values())out.push([1,'DABS '+it.id+' ('+it.from.slice(11,16)+'–'+it.to.slice(11,16)+' UTC, '+(it.lo.fl?'FL'+it.lo.fl:it.lo.m+' m')+'–'+(it.hi.fl?'FL'+it.hi.fl:it.hi.m+' m')+') berührt um '+fHM(t)+': '+it.txt.slice(0,140)]);
+  /* Gelände (Meldung David 17.12.): Die Fahrtsuche (Weit, Nacht, Regionen, Alpen) hält Gelände-Hülle + Abstand ein; die Standardfahrt fährt bewusst tief
+     über dem Gelände unter dem Fahrweg (B.elev). Liegt der Fahrweg in der Luft (über 30 m ü. Grund) unter der Hülle (B.terrMax, höchster Punkt im Umkreis
+     von 3–4 km), steht das hier als Hinweis – seitliche Hindernisse sind dann nicht geprüft. Keine Ampel-Änderung (Stufe 0). */
+  if(B.terrMax){const lo=[];let hmx=0;for(const q of P){const g=B.elev(q.lat,q.lon),T=B.terrMax(q.lat,q.lon);if(g==null||T==null||q.alt<=g+30||q.alt>=T)continue;lo.push(q.t);hmx=Math.max(hmx,T)}
+    if(lo.length){const rg=[];for(const t of lo){const L=rg[rg.length-1];if(L&&t-L[1]<=11*6e4)L[1]=t;else rg.push([t,t])}
+      out.push([0,'Tief unter der Gelände-Hülle ('+rg.slice(0,3).map(x=>x[0]===x[1]?fHM(x[0]):fHM(x[0])+'–'+fHM(x[1])).join(', ')+'): unter dem höchsten Punkt im Umkreis von 3–4 km (bis '+Math.round(hmx/10)*10+' m). Hindernisse seitlich der Spur sind nicht geprüft.'])}}
   /* Sauerstoff (EASA, vereinfacht): über 13 000 ft immer, über 10 000 ft ab 30 min */
   let above=0,mx=0;for(let i=1;i<P.length;i++){if(P[i].alt>3048)above+=(P[i].t-P[i-1].t);mx=Math.max(mx,P[i].alt)}
   if(mx>3962)out.push([1,'Sauerstoff nötig (bis '+Math.round(mx)+' m).']);
