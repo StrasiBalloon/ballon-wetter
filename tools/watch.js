@@ -5,7 +5,12 @@
    Das Protokoll dieser Aktion ist öffentlich – darum stehen hier nur Zahlen, nie E-Mail-Adressen, Orte oder Fahrtdaten. */
 const { make, mail } = require('./kv.js'), { boot } = require('./headless.js');
 const SITE = process.env.SITE_URL || 'https://dev.balloonmanager.com', DAY = 864e5;
+<<<<<<< HEAD
 const { good, sumOf, diff, standTxt, remindOf, dayOff } = require('./watchsum.js');
+=======
+const zday = t => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Zurich' });
+const { good, sumOf, diff, standTxt, remindOf, altUnitOf } = require('./watchsum.js');
+>>>>>>> 2442ad1 (Überwachungs- und Nachrechnungs-Mail: Höhen in der Einheit des Kontos (m oder ft))
 const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
 (async () => {
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – übersprungen.'); return }
@@ -25,6 +30,8 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
   const H = await boot({ wait: 4000 }), { W, B, A, P } = H, PA = W.SET.A, DEF = JSON.parse(JSON.stringify(PA)), PF = W.SET.far, DEFF = JSON.parse(JSON.stringify(PF)), BWF = globalThis.BWF, BWE = globalThis.BWE, PE = W.SET.eco, DEFE = JSON.parse(JSON.stringify(PE)), PG = W.SET.gas, DEFG = JSON.parse(JSON.stringify(PG || {}));
   try { const L = await kv.get('cfg:learn'); if (L && L.use && isFinite(L.kEff) && isFinite(L.ddEff)) { B.CORR.k = L.kEff; B.CORR.dd = L.ddEff; B.CORR.on = true; console.log('Strasi-Lernmodell aktiv') } } catch (e) {}
   let n = 0, sent = 0, fail = 0, rems = 0;
+  /* Höheneinheit je Konto aus den gespeicherten Einstellungen (m oder ft) */
+  const UNIT = {}, unitOf = async e => { e = String(e || '').toLowerCase(); if (!(e in UNIT)) { let P = null; try { P = await kv.get('pref:' + e) } catch (x) {} UNIT[e] = altUnitOf(P) } return UNIT[e] };
   for (const [k, t] of todo) { n++;
     try {
       /* Schangnau = Räbloch (David 16.12.2026): alter Startplatz der Vorlage → Räbloch */
@@ -45,7 +52,7 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
       else { A.A.busy = false; await A.run(); if (A.A.err) throw new Error(A.A.err); res = (A.A.res || []).filter(r => r.site && r.site.id === t.site.id); step = (+PA.step || 60) * 60000 }
       let r = res.filter(x => Math.abs(x.t0 - t.t0) <= step / 2).sort((x, y) => Math.abs(x.t0 - t.t0) - Math.abs(y.t0 - t.t0))[0];
       const cur = r ? sumOf(r) : { ok: false, lv: 2, end: null, dist: 0, dur: 0, maxAlt: 0, warns: ['zu dieser Startzeit ist kein Start mehr möglich'] };
-      const base = t.base || t.sum, ch = diff(base, cur, B, t.kind);
+      const base = t.base || t.sum, au = await unitOf(t.email), ch = diff(base, cur, B, t.kind, au);
       t.sum = cur; t.last = now; t.runs = (t.runs || 0) + 1; t.note = ''; let np = '';
       if (r && !r.ok && r.why) cur.warns = [String(r.why).slice(0, 160)];
       if (r && r.ok && r.path && r.path.length > 1) { try { np = P.enc(r).slice(0, 20000); t.path = np; t.t1 = r.path[r.path.length - 1].t } catch (e) {} }
@@ -57,14 +64,14 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
         let U = null; try { U = await kv.get('u:' + String(t.email || '').toLowerCase()) } catch (e) {}
         const off = !!(U && U.mails === false);
         const ok = off ? false : await mail(t.email, 'Balloon Manager – deine Fahrt hat sich geändert', ['Deine überwachte Fahrt «' + t.title + '» wurde mit dem neusten Wetter neu gerechnet.', '', 'Geändert:'].concat(ch.map(x => '· ' + x), ['',
-          'Neuer Stand: ' + standTxt(cur), '',
+          'Neuer Stand: ' + standTxt(cur, au), '',
           'Vergleich alt/neu auf der Karte: ' + SITE + '/#trip=' + t.id, 'Alle beobachteten Fahrten: ' + SITE + '/#fahrten&mail', '',
           'Planungshilfe – die Entscheidung über die Fahrt liegt bei dir als Pilot. Die Überwachung schaltest du unter «Meine Fahrten» aus.', '', 'Balloon Manager']).join('\n'));
         t.pend = ok || off ? null : ch.slice(0, 6);
         if (ok) sent++; console.log('Fahrt ' + n + ': ' + ch.length + ' wesentliche Änderung(en), E-Mail ' + (off ? 'abbestellt' : ok ? 'verschickt' : 'NICHT verschickt')) }
       else console.log('Fahrt ' + n + ': keine wesentliche Änderung');
       /* Erinnerung am Vorabend bzw. am Morgen des Fahrtags (nur Zähler im Protokoll) */
-      { const rm = process.env.REMIND === 'aus' ? null : remindOf(t, now, SITE, B.zoneOf ? B.zoneOf(t) : null); if (rm) { let U2 = null; try { U2 = await kv.get('u:' + String(t.email || '').toLowerCase()) } catch (e) {}
+      { const rm = process.env.REMIND === 'aus' ? null : remindOf(t, now, SITE, B.zoneOf ? B.zoneOf(t) : null, au); if (rm) { let U2 = null; try { U2 = await kv.get('u:' + String(t.email || '').toLowerCase()) } catch (e) {}
           if (!(U2 && U2.mails === false) && await mail(t.email, rm.subj, rm.lines.join('\n'))) { t.rem = Object.assign({}, t.rem, { [rm.k]: now }); rems++ } } }
       await kv.put(k, t, ttl(t));
     } catch (e) { fail++; console.log('Fahrt ' + n + ': Rechnung fehlgeschlagen (' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 160) + ')') }

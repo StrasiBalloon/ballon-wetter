@@ -83,4 +83,11 @@ else {
   ok(!fs.existsSync(R + 'server-php/api/konto.php') && !/konto\.php\?r=/.test(ht) && /\^api\/\(trips\|nach\|learn\|log\|bug\|auth\/\[a-z\]\+\|admin\/\[a-z\]\+\|pay\/\[a-z\]\+\|cron\/remind\)\$ - \[G,L\]/.test(ht) && /\^api\/konto\\\.php\$ - \[G,L\]/.test(ht) && /rm -f out\/api\/konto\.php/.test(dp), 'df.eu: Konto-, Tarif- und Verwaltungsadressen weg (410), konto.php nicht mehr im Repository und nicht im Deploy');
   ok(/RewriteRule \^api\/me\$ api\/me\.php/.test(ht) && /function auth_on\(array \$CFG\): bool \{ return false; \}/.test(lb) && /RewriteRule \^api\/dem\//.test(ht) && /RewriteRule \^api\/\(get\|ping\|frei\|use\)\$/.test(ht), 'df.eu: /api/me meldet «keine Anmeldung», Gelände und Zwischenserver bleiben');
   if (php) ok(execFileSync('php', [R + 'server-php/api/me.php']).toString() === '{"auth":false}', 'df.eu: api/me.php liefert {auth:false}') }
+/* Überwachungs-Mail: Höhe in der Einheit des Nutzers, ft glatt und nicht aus gerundeten Metern */
+{ const { createRequire } = await import('node:module'), req = createRequire(import.meta.url), W = req(R + 'tools/watchsum.js');
+  const s = W.sumOf({ ok: true, lv: 0, end: { lat: 45, lon: 8 }, dist: 100, maxFt: 12480, warns: [], notes: [] }), s2 = W.sumOf({ ok: true, lv: 0, end: { lat: 45, lon: 8 }, dist: 100, maxAlt: 1500.4 });
+  ok(/bis 12500 ft$/.test(W.standTxt(s, 'ft')) && /bis 3804 m$/.test(W.standTxt(s, 'm')) && /bis 4900 ft$/.test(W.standTxt(s2, 'ft')), 'Überwachung: «bis 12500 ft» aus dem ft-Wert der Rechnung, Meter-Nutzer weiter in m, ft auf 100 gerundet');
+  ok(W.altUnitOf({ f: { 'set.units': { v: { alt: 'ft' } } } }) === 'ft' && W.altUnitOf(null) === 'm' && W.diff({ ok: false }, s, { dist: () => 0 }, 'alpen', 'ft').some(x => /12500 ft/.test(x)), 'Einheit aus pref:<E-Mail> (set.units.alt), «Wieder fahrbar» ebenfalls in ft');
+  const w = fs.readFileSync(R + 'tools/watch.js', 'utf8'), na = fs.readFileSync(R + 'functions/api/nach.js', 'utf8');
+  ok(/kv\.get\('pref:' \+ e\)/.test(w) && /standTxt\(cur, au\)/.test(w) && /B\.zoneOf\(t\) : null, au\)/.test(w) && /hb\(x\.b\[0\], x\.b\[1\]\)/.test(na), 'Überwachung, Erinnerung und Nachrechnungs-Mail nutzen die Einheit des Kontos') }
 console.log(bad ? bad + ' von ' + n + ' Tests FEHLGESCHLAGEN' : 'alle ' + n + ' Server-B-Tests bestanden'); process.exit(bad ? 1 : 0);

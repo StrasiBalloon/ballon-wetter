@@ -1,4 +1,5 @@
 import { J, DB, session, body, rnd, sendMail, logEv, tooMany } from '../../lib/auth.js';
+import { load as prefLoad } from '../../lib/prefs.js';
 /* Nachgerechnete Fahrten (echte Spur gegen damalige Prognose) je Nutzer: nach:<email>:<id>.
    Gespeichert werden nur die Vergleichswerte je Abschnitt (Höhe, Zeit, echte und vorhergesagte Geschwindigkeit und Richtung) und die Zusammenfassung – nicht die Spur selbst.
    Aus allen gespeicherten Nachrechnungen lernt einmal pro Woche das Strasi-Modell (GitHub-Aktion «Lernen»). Der Nutzer bekommt sein Ergebnis per E-Mail.
@@ -39,10 +40,13 @@ export async function onRequestPost({ request, env }) {
   const mods = cmpOf(b.mods);
   if (mods) { const day = new Date(tracks[0].t0).toISOString().slice(0, 10), lk = 'lrn:' + day + ':' + (await hash(s.email + '|' + sig)).slice(0, 16);
     await DB(env).put(lk, JSON.stringify({ at: Date.now(), src: 'upload', gas: !!b.gas, mods }), { expirationTtl: 730 * 86400 }) }
+  /* Höhenbänder in der Einheit des Nutzers (SET.units.alt): ft aus den Meter-Grenzen, auf 100 ft */
+  let ft = false; try { const P = await prefLoad(DB(env), s.email); ft = !!(P.f && P.f['set.units'] && P.f['set.units'].v && P.f['set.units'].v.alt === 'ft') } catch (e) {}
+  const hb = (a, b) => ft ? Math.round(a / 0.3048 / 100) * 100 + '–' + Math.round(b / 0.3048 / 100) * 100 + ' ft' : a + '–' + b + ' m';
   const T = rec.tot || {}, pct = T.k != null ? Math.round((T.k - 1) * 100) : null, dir = d => d == null ? '–' : Math.abs(d) < 0.5 ? 'keine Drehung' : Math.abs(d) + '° ' + (d > 0 ? 'nach rechts' : 'nach links');
   const lines = ['Hallo ' + (s.u.vorname || ''), '', 'deine Nachrechnung «' + rec.name + '» ist gespeichert (' + tracks.length + (tracks.length === 1 ? ' Fahrt, ' : ' Fahrten, ') + tracks.reduce((a, t) => a + t.seg.length, 0) + ' Abschnitte).', '',
     'Echter Wind gegenüber der damaligen Prognose:', '· Geschwindigkeit: ' + (pct == null ? '–' : pct === 0 ? 'wie vorhergesagt' : Math.abs(pct) + ' % ' + (pct > 0 ? 'stärker' : 'schwächer') + ' als vorhergesagt'), '· Richtung: ' + dir(T.dd) + ' (mittlere Abweichung ' + (T.mae == null ? '–' : T.mae + '°') + ')', '· Mittlerer Windfehler: ' + (T.ve == null ? '–' : T.ve + ' km/h'), '',
-    'Nach Höhe:'].concat(rec.bands.filter(x => x.n).map(x => '· ' + x.b[0] + '–' + x.b[1] + ' m: ' + (x.k == null ? '–' : (x.k >= 1 ? '+' : '') + Math.round((x.k - 1) * 100) + ' %') + ', ' + dir(x.dd) + ' (' + x.n + ' Abschnitte)'),
+    'Nach Höhe:'].concat(rec.bands.filter(x => x.n).map(x => '· ' + hb(x.b[0], x.b[1]) + ': ' + (x.k == null ? '–' : (x.k >= 1 ? '+' : '') + Math.round((x.k - 1) * 100) + ' %') + ', ' + dir(x.dd) + ' (' + x.n + ' Abschnitte)'),
     mods ? ['', 'Alle Modelle im Vergleich (mittlerer Windfehler, kleiner ist besser):'].concat(Object.entries(mods).filter(e => e[1].n && e[0] !== 'icon_seamless').sort((a, c) => a[1].ve - c[1].ve).map(e => '· ' + (MN[e[0]] || e[0]) + ': ' + e[1].ve + ' km/h, Wind ' + (e[1].k == null ? '–' : (e[1].k >= 1 ? '+' : '') + Math.round((e[1].k - 1) * 100) + ' %') + ', Richtung ' + dir(e[1].dd) + (e[1].src === 'om' ? ' (Open-Meteo-Rückblick)' : ''))) : [],
     ['', 'Diese Werte fliessen einmal pro Woche in das Strasi-Modell ein. Gespeichert sind nur die Vergleichswerte, nicht deine Spur.', '', new URL(request.url).origin + '/#fahrten&nach', '', 'Balloon Manager']);
   const mail = await sendMail(env, s.email, 'Balloon Manager – deine Nachrechnung «' + rec.name + '»', lines.join('\n'));
