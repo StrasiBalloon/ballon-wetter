@@ -8,6 +8,8 @@ const altColor=z=>'hsl('+Math.round(225-225*clamp((z-300)/5200,0,1))+',85%,44%)'
 SET.far=Object.assign({sunBuf:30,days:7,maxH:8,minH:6,target:250,maxAlt:4000,clr:300,step:60,nightH:2,moonMin:60,mode:'weit',nOff:[60],nMaxH:4,nSites:['waldhaus','gruenenmatt','belp'],cStep:120,cMaxElev:1000,cCand:5},SET.far||{});
 if(!Array.isArray(SET.far.nOff)||!SET.far.nOff.length)SET.far.nOff=[60];if(!Array.isArray(SET.far.nSites))SET.far.nSites=['waldhaus','gruenenmatt','belp'];
 SET.gas=Object.assign({},FAR.GAS0,{days:7,slots:['ss','night','sr'],weekend:true,sites:['gladbeck','burgkirchen','augsburg','bitterfeld','stuttgart'],goal:'dist'},SET.gas||{});
+/* Landereserve Standard 50 kg (Entscheid David 17.12.2026, vorher 25 kg = FAR.GAS0, das für die bitgleiche Vergleichsrechnung bleibt). Gespeicherte 25 kg einmalig auf 50 */
+if(!(SET.gas.resV>=2)){if(SET.gas.reserveKg==null||+SET.gas.reserveKg===25)SET.gas.reserveKg=50;SET.gas.resV=2}
 /* Gasballone: Liste eigener Ballone, der aktive bestimmt Volumen, Leermasse und max. Startmasse der Rechnung */
 if(!Array.isArray(SET.gas.balloons)||!SET.gas.balloons.length){const k=FAR.tier(SET.gas.volume||1000);SET.gas.balloons=[{id:'Gasballon '+(SET.gas.volume||1000)+' m³',volume:SET.gas.volume||1000,tot:FAR.TOT[k],mtow:FAR.MAXM[k]}]}
 function gasApply(){const G=SET.gas,b=G.balloons.find(x=>x.id===G.ball)||G.balloons[0];G.ball=b.id;G.volume=+b.volume;G.tot=+b.tot;G.mtow=+b.mtow}

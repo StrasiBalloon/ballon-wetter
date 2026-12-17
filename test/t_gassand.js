@@ -44,6 +44,18 @@ ok(c1&&c1.to>c1.from+500&&c1.kg>=T.wUp*T.wUp*wz+10,'Aufstieg nach dem Start (ohn
 ok(r.ok&&r.ballastUsed>=200&&r.ballastUsed<=650,'Gesamtsand im Bereich der Physik (200–650 kg): '+(r.ok?k0(r.ballastUsed):'–')+' kg; Rest zu ≈ 650 kg ist Entscheid David');
 /* Kurzbericht im Gas-Detail */
 {const h=FAR.gasNote(r,t=>new Date(t).toISOString().slice(5,16));ok(/Sand je Phase: Tag \d+ kg · Sonnenuntergang \d+ kg · Nacht \d+ kg · Höhenwechsel \d+ kg/.test(h)&&/Abende einzeln: /.test(h)&&/\d+ Höhenwechsel/.test(h),'Gas-Detail: Abende einzeln und Höhenwechsel mit Anzahl')}
+/* Entscheid David 17.12.2026: Reserve 50 kg Standard (Einstellungen; GAS0 bleibt 25 kg für die bitgleiche Vergleichsrechnung), in den letzten 12 h zählt
+   aufgesparter Sand nicht mehr (die Planung darf ihn bis auf die Reserve einsetzen), Tau/Reif 0, übrige Annahmen markiert, ehrlicher Hinweis in der Anzeige */
+{ok(T.endH===12&&T.dew===0&&FAR.GAS0.reserveKg===25,'GAS_T: endH 12 h, Tau/Reif 0; GAS0.reserveKg bleibt 25 (bitgleich)');
+ const far=fs.readFileSync(R+'/far.js','utf8'),fc=fs.readFileSync(R+'/farcore.js','utf8');
+ ok(/if\(!\(SET\.gas\.resV>=2\)\)\{if\(SET\.gas\.reserveKg==null\|\|\+SET\.gas\.reserveKg===25\)SET\.gas\.reserveKg=50;SET\.gas\.resV=2\}/.test(far),'Einstellungen: Landereserve Standard 50 kg (gespeicherte 25 kg einmalig auf 50)');
+ ok((fc.match(/ANNAHME VORLÄUFIG/g)||[]).length>=4&&/preH:3,[^\n]*3 h Sonne vor dem Abendstart/.test(fc),'übrige Annahmen in GAS_T markiert (Nachthalten, Diffusion, Höhenwechsel, 3 h Sonne)');
+ /* Attrappe mit schnellerem Wind oben (ab 2400 m W 22 km/h): Ziel Strecke setzt in den letzten 12 h Sand ein, Reserve 50 kg bleibt */
+ const F2=field((la,lo,z)=>z<1200?{sp:12,dir:235}:z<2400?{sp:15,dir:275}:{sp:22,dir:275}),G5=Object.assign({},G,{reserveKg:50}),a=FAR.gasSim(F2,AU[0],AU[1],t0,G5,{K:40,goal:'dist'}),b=FAR.gasSim(F2,AU[0],AU[1],t0,G5,{K:40,goal:'dist',gasT:{endH:0}});
+ ok(a.ok&&b.ok&&a.ballastUsed>b.ballastUsed+5&&a.dist>=b.dist-1&&a.ballastLeft>=50-0.01,'Ziel Strecke: in den letzten 12 h wird Sand eingesetzt ('+(a.ok?k0(a.ballastUsed):'–')+' kg statt '+(b.ok?k0(b.ballastUsed):'–')+' kg, '+(a.ok?k0(a.dist):'–')+' km), Reserve 50 kg bleibt ('+(a.ok?k0(a.ballastLeft):'–')+' kg übrig)');
+ const d=FAR.gasSim(F,AU[0],AU[1],t0,G5,{K:40,goal:'dur'}),d0=FAR.gasSim(F,AU[0],AU[1],t0,G5,{K:40,goal:'dur',gasT:{endH:0}});
+ ok(d.ok&&d0.ok&&d.ballastUsed===d0.ballastUsed,'Ziel Dauer: Regel gilt nicht (Tempo bringt nichts, Sand bleibt Reserve für die Dauer)');
+ const h=FAR.gasNote(r,t=>'');ok(/Annahmen vorläufig; Praxiswerte von GB-Teams liegen eher bei 600–700 kg für 3 Nächte/.test(h)&&/Ziel Strecke: in den letzten 12 h zählt aufgesparter Sand nicht mehr/.test(h),'Ballast-Anzeige: ehrlicher Hinweis auf Praxiswerte 600–700 kg')}
 /* thermo:false (interne Vergleichsrechnung) hat keine Phasen und ist unverändert (bitgleich: t_gasgleich.js) */
 {const o=FAR.gasSim(F,AU[0],AU[1],t0,G,{K:40,thermo:false});ok(!o.thermo&&!o.phase,'interne Vergleichsrechnung ohne Phasen')}
 console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests bestanden');process.exit(bad?1:0);

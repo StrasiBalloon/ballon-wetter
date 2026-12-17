@@ -126,7 +126,7 @@ function rpDef(kind){const G=SET.gas||{},c=rpCfg(kind),gas=kind==='gas';return{p
 function rpKeep(kind,o){const c=SET.replan&&(SET.replan.gas||SET.replan.hot||SET.replan.eco)?SET.replan:{};c[kind]=Object.assign({},c[kind]||{},o);SET.replan=c;try{W.saveSet()}catch(e){}}
 async function rpCalc(kind,o){const pos=o.pos,alt=+o.alt||1500,h=+o.h||12,bal=o.bal!=null&&o.bal!==''?+o.bal:null,fuel=o.fuel!=null&&o.fuel!==''?+o.fuel:null;
   const F0=window.BWF;let r,F;const t0=Date.now();
-    if(kind==='gas'){F0.FG.gas.F=null;F=F0.FG.gas.F=await F0.grid(F0.GGRID,F0.GPL,false);const G=Object.assign({},FAR.GAS0,SET.gas,{maxH:h,ballastKg:Math.max(0,bal||0)+((SET.gas&&SET.gas.reserveKg)||25)});
+    if(kind==='gas'){F0.FG.gas.F=null;F=F0.FG.gas.F=await F0.grid(F0.GGRID,F0.GPL,false);const G=Object.assign({},FAR.GAS0,SET.gas,{maxH:h,ballastKg:Math.max(0,bal||0)+((SET.gas&&SET.gas.reserveKg)||50)});
       const pot=FAR.gasPot(F,pos.lat,pos.lon,t0,Math.min(F.tv1,t0+h*36e5),G,G.maxFt||16000);r=FAR.gasSim(F,pos.lat,pos.lon,t0,G,{K:60,pot,startFt:Math.round(alt/0.3048)});r.kind='gas';r.site={n:'Position '+fHM(t0),lat:pos.lat,lon:pos.lon}}
     else if(kind==='eco'){/* Eco Flight: gleiche Rechnung wie im Reiter (wenig Gas pro km), Start in der Luft mit dem Restgas */
       const BE=window.BWE,E=SET.eco,S=BE.setup();F=await BE.field(Math.max(2,Math.ceil(h/24)+1));let idx=null;try{await F0.loadAirEU();idx=F0.FG.gas.idx||null}catch(_){}

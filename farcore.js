@@ -99,8 +99,8 @@ const GAS_T={
   sTag:8,          /* K Überhitzung des Gases bei Sonne ≥ 10°. Annahme, Frage an David offen (TM 1-325 § 15: bis ≈ 17 K im Extremfall; Sonnenuntergang ≈ D·Δs/T ≈ 37 kg beim 1000 m³) */
   sNacht:-1.5,     /* K Gas nachts kälter als Luft (Abstrahlung). Annahme, Frage an David offen (gemessen nur an unbemannten Ballonen, NASA NTRS 19820008175) */
   tau:45,          /* min Trägheit der Gastemperatur. Annahme, Frage an David offen */
-  kd:0.002,        /* 1/h Gasverlust (Diffusion, Undichtheit) als Anteil der Tragkraft. Annahme, Frage an David offen */
-  c0:0.004,        /* 1/h Halteverbrauch nachts in Normatmosphäre (Stabilität S = 1), Anteil der Masse. Annahme, Frage an David offen */
+  kd:0.002,        /* 1/h Gasverlust (Diffusion, Undichtheit) als Anteil der Tragkraft. ANNAHME VORLÄUFIG (Entscheid David 17.12.2026: kein Praxiswert bekannt, bleibt 0,2 %/h) */
+  c0:0.004,        /* 1/h Halteverbrauch nachts in Normatmosphäre (Stabilität S = 1), Anteil der Masse. ANNAHME VORLÄUFIG (Entscheid David 17.12.2026: mit kd ≈ 1,8 kg/h in einer ruhigen Winternacht beim 1000 m³, bleibt) */
   vSink:1.5,       /* m/s Sinkgeschwindigkeit beim gewollten Höhenwechsel vor dem Abfangen. Annahme, Frage an David offen; Bremsballast = v² × Widerstandszahl (NL-STU 2.10, S. 2-6) */
   invMinAGL:150,   /* m Inversionsoberkante mindestens so hoch über Grund. Praxisregel David */
   invMinDT:1,      /* K Mindeststärke einer tragenden Inversion. Annahme, Frage an David offen (Klasse «mässig» der vorhandenen Erkennung) */
@@ -111,7 +111,11 @@ const GAS_T={
   /* --- Nachtrag 17.12.2026 (Meldung David «Sandberechnung passt nicht», Augsburg 72:30 h: 188 kg gerechnet, David erwartet «alles bis auf die Reserve» ≈ 650 kg) --- */
   wUp:1,           /* m/s Steiggeschwindigkeit beim gewollten Aufstieg ohne Sonne. Praxisregel David («Sand für ~1 m/s»). Kostet Bremsballast wUp² × Widerstandszahl (NL-STU 2.10) */
   gamD:9.76,       /* K/km trockenadiabatische Abkühlung des Gases beim Steigen (g/cp; TM 1-325 § 44: Gas 1 °F je 200 ft). Physik, keine Annahme */
-  preH:3           /* h Vorlauf für die Überhitzung beim Start: das Gas steht während des Füllens in der Sonne (Trägheit tau wie in der Luft). Herleitung aus tau, Füllzeit ≥ 3 h Annahme, Frage an David offen */
+  preH:3,          /* h Vorlauf für die Überhitzung beim Start: das Gas steht während des Füllens in der Sonne (Trägheit tau wie in der Luft). ANNAHME VORLÄUFIG: 3 h Sonne vor dem Abendstart (Entscheid David 17.12.2026: kein Wert bekannt, bleibt) */
+  /* --- Entscheid David 17.12.2026 (Sand-Fragen ohne Praxiszahlen) --- */
+  dew:0,           /* kg/h Tau, Reif, Regen auf der Hülle nachts. 0, bis die Feuchte im Gas-Feld ist (dann eigener Posten). Entscheid David */
+  endH:12          /* h vor dem Fahrtende: aufgesparter Sand zählt in der Wertung nicht mehr («Ballaststunden»), die Planung setzt ihn für Höhe und Tempo ein – bis auf die Landereserve. Entscheid David
+                      Gewollte Höhenwechsel: Entscheid alle 3 h, je Hin und Zurück 3000↔10 000 ft ≈ 50 kg (Formel 2.1, t_gassand) – ANNAHME VORLÄUFIG, Anzahl der Wechsel offen */
 };
 /* Bremsballast-Widerstandszahl je Hüllengrösse (NL-STU 2.10, S. 2-6), linear dazwischen */
 const WZ=[[380,2.0],[510,2.4],[640,2.8],[840,3.4],[1000,4.0]];
@@ -224,7 +228,7 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
         /* d) Abfangen nach Sinken (NL-STU 2.10) */
         let sd=z<n.z-50?bz:0;
         /* e) nachts unprall: Halteverbrauch ∝ 1/Stabilität der Schicht darunter */
-        const Sz=night?stabC(col,z):0;if(night)sn=P.c0*M*dth/Sz;
+        const Sz=night?stabC(col,z):0;if(night)sn=P.c0*M*dth/Sz+(P.dew||0)*dth;
         M-=sd+sn;if(M<=Mend)continue;
         const w1=wc(z),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500),p=B.advance(n.lat,n.lon,w2[0],w2[1],dt);
         if(B.fieldOutside(F,p[0],p[1]))continue;
@@ -249,7 +253,9 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
     if(!next.length)break;
     /* Fächer: 150 m Höhe, Inversionsoberkanten mit eigenem Platz (sonst verdrängt sie eine nahe feste Stufe) */
     const buck=new Map(),pot=!dur&&opt&&opt.pot;
-    for(const c of next){const key=Math.round(c.lat*2)+'|'+Math.round(c.lon*2)+'|'+Math.round(c.z/150)+(c.tag==='Inv'?'i':''),o=buck.get(key),bh=(c.M-Mend)/rTyp*2;
+    /* Entscheid David 17.12.2026: in den letzten P.endH Stunden vor dem Fahrtende zählen «Ballaststunden» nicht mehr – der Sand wird bis auf die Reserve für Höhe/Tempo eingesetzt.
+       Nur Ziel Strecke: beim Ziel Dauer bringt Tempo nichts, dort bleibt der Sand die Reserve für die Dauer (t_gastemp: nachts auf der Inversion). */
+    for(const c of next){const key=Math.round(c.lat*2)+'|'+Math.round(c.lon*2)+'|'+Math.round(c.z/150)+(c.tag==='Inv'?'i':''),o=buck.get(key),bh=!dur&&tEnd-c.t<=P.endH*36e5?0:(c.M-Mend)/rTyp*2;
       if(dur){c.sc=c.sg=((c.t-t0)/36e5+bh/2)*20}
       else{const pv=pot?pot.at(c.lat,c.lon,c.t):NaN;c.sc=(pv===pv?Math.max(pv,c.best?c.best.v:0):c.d+(c.best?c.best.v*0.3:0))+bh;c.sg=c.d+(c.best?c.best.v*0.3:0)+bh}
       if(!o||c.sc+c.sg>o.sc+o.sg)buck.set(key,c)}
@@ -279,7 +285,7 @@ function gasNote(r,fT){if(!r)return'';if(r.tNote)return'<br><b>'+r.tNote+'</b>';
   if(P.chg&&P.chg.length){const c=P.chg.filter(x=>x.kg>=0.5);h+='<br>'+P.chg.length+' Höhenwechsel'+(c.length?', davon '+c.length+' mit Sand (Steigen ohne Sonne, Sinken mit Ventil): '+c.map(x=>Math.round(x.from)+'→'+Math.round(x.to)+' m '+k(x.kg)).join(' · '):'')}
   if(r.isle)h+='<br>Insel zu klein für die Landung (unter etwa 50 × 50 km): dort nicht gelandet, weitergerechnet.';
   for(const u of r.invUp||[])h+='<br>Aufstieg auf Inversion ('+Math.round(u.z)+' m, +'+u.dT.toFixed(1)+' K) '+fT(u.t)+': einmalig '+k(u.E)+(isFinite(u.h)?', lohnt nach '+u.h.toFixed(1)+' h':', spart nichts');
-  return h+'<div class="note" style="white-space:normal">Gerechnet mit dem Temperaturprofil: am Tag Prallhöhe, Sand bei Sonnenuntergang und fürs Halten in der Nacht (oben auf einer Inversion weniger). Annahmen zu Überhitzung und Verbrauch vorläufig.</div>'}
+  return h+'<div class="note" style="white-space:normal">Gerechnet mit dem Temperaturprofil: am Tag Prallhöhe, Sand bei Sonnenuntergang und fürs Halten in der Nacht (oben auf einer Inversion weniger). Annahmen zu Überhitzung und Verbrauch vorläufig. Ziel Strecke: in den letzten '+GAS_T.endH+' h zählt aufgesparter Sand nicht mehr – die Rechnung setzt ihn bis auf die Landereserve für Höhe und Tempo ein. Tau und Reif noch nicht gerechnet.</div><div class="note gsandhint" style="white-space:normal"><b>Annahmen vorläufig; Praxiswerte von GB-Teams liegen eher bei 600–700 kg für 3 Nächte.</b></div>'}
 
 /* Altes Pauschalmodell (Rückfall): Dauerverbrauch M·k, Steigen kostet M−carry(Höhe) nach Normatmosphäre, Sonnenuntergang sunsetPct */
 /* isle: Inselregel anwenden (beim Rückfall wegen fehlender Temperatur ja; die interne Rückfallebene thermo:false bleibt bitgleich zu main) */
