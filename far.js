@@ -721,8 +721,11 @@ function profSvg(r,wx,air,ed){
   if(ed)s+=ed({X,Y,hOf,L,pw,Tp,ph,top,Wd,Hh,Rm,hrs});
   /* Legende als Text unter dem Bild (bricht um, statt rechts abgeschnitten im SVG) */
   s+='</svg><div class="note proflg">Dunkelgrau = in Wolken (ab '+((SET.cloud&&SET.cloud.cov)||60)+' %), hellgrau = einzelne Wolken · orange gestrichelt = Inversion (Zahl = wie viel wärmer oben, je dunkler desto stärker) · blau gestrichelt = Nullgradgrenze · dunkel hinterlegt = Nacht<br><span data-xl="terr" data-pl="'+ptid+'">'+(TR.lg||profLg(false))+'</span>Kästen = Lufträume (durchgezogen: in Fahrhöhe, gestrichelt: unter-/überfahren) · Maus darauf oder antippen zeigt Klasse, Grenzen, Funkstelle und Frequenz · Streifen unten: grün ruhig, gelb Schauer, rot Gewitter</div>';
-  return s;
+  /* SVG-Kennungen je Bild eindeutig: jeder Fahrreiter zeichnet ein Vertikalprofil; bei gleicher id nimmt Chrome die erste im Dokument –
+     steht die in einem verborgenen Reiter, bleiben Himmel, Gelände und Schraffuren leer (Prüfung 17.12.2026: Gas-Profil ohne Gelände-Füllung) */
+  const U='-'+(++PSN);return s.replace(/(id="|url\(#)(bmSky|bmTerr|bmHull|bmPZ|xlice)(?=[")])/g,'$1$2'+U);
 }
+let PSN=0;
 /* ---------- Höhenprofil (wie Alpenüberquerung) und Wind & Wolken nach Höhe entlang der Fahrt – für Weitfahrt, Nacht, Regionen, Eco, Gas ---------- */
 function fieldFor(sel){
   if(sel==='#w-detail'){const m=SET.far.mode||'weit';return m==='weit'||m==='nacht'?FG.weit.F:(FG.cFs||{})[m==='bw'?'ch':m]}

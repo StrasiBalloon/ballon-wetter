@@ -518,7 +518,9 @@ MD.setLand=function(j){try{const ny=j.ny,nx=j.nx,y0=my(j.lat0),y1=my(j.lat0+ny*j
 const BALLOON={hot:{env:'M18 2C27 2 32 9 32 16C32 23 26 27 22 31H14C10 27 4 23 4 16C4 9 9 2 18 2Z',rope:'M14 31L15 34M22 31L21 34',bask:'M14.5 34H21.5V38H14.5Z'},
   gas:{env:'M18 2A13 13 0 1 1 17.99 2Z',rope:'M8 24L15.5 33M28 24L20.5 33M18 28V33',bask:'M14.5 33H21.5V37H14.5Z'}};
 const BSTRIPE=[[7.5,4],[15,6],[24.5,4]],BCOL={blue:'#008bd2',navy:'#003a75',white:'#ffffff',bask:'#2b2f36'};
-function balloonSvg(type,px,col){const t=type==='gas'?'gas':'hot',b=BALLOON[t],h=px||34,id='bmc-'+t;return'<svg class="bm-balloon bm-'+t+'" viewBox="0 0 36 42" width="'+Math.round(h*36/42)+'" height="'+h+'" aria-label="'+(t==='gas'?'Gasballon':'Heissluftballon')+'"><defs><clipPath id="'+id+'"><path d="'+b.env+'"/></clipPath></defs>'+
+/* id je Bild eindeutig: Chrome nimmt bei doppelter id die erste – liegt sie in einem verborgenen Teil, wirkt der Zuschnitt nicht (weisse Bahnen ragen aus der Hülle) */
+let BSN=0;
+function balloonSvg(type,px,col){const t=type==='gas'?'gas':'hot',b=BALLOON[t],h=px||34,id='bmc-'+t+'-'+(++BSN);return'<svg class="bm-balloon bm-'+t+'" viewBox="0 0 36 42" width="'+Math.round(h*36/42)+'" height="'+h+'" aria-label="'+(t==='gas'?'Gasballon':'Heissluftballon')+'"><defs><clipPath id="'+id+'"><path d="'+b.env+'"/></clipPath></defs>'+
   '<g stroke="#fff" stroke-width="3.2" fill="none" stroke-linejoin="round"><path d="'+b.env+'"/><path d="'+b.bask+'"/></g><path d="'+b.env+'" fill="'+BCOL.blue+'"/><g clip-path="url(#'+id+')" fill="'+BCOL.white+'">'+BSTRIPE.map(q=>'<rect x="'+q[0]+'" y="0" width="'+q[1]+'" height="34"/>').join('')+'</g>'+
   '<path d="'+b.env+'" fill="none" stroke="'+BCOL.navy+'" stroke-width="1.1"/><path d="'+b.rope+'" stroke="'+BCOL.navy+'" stroke-width="1"/><path d="'+b.bask+'" fill="'+BCOL.bask+'" stroke="#111" stroke-width=".6"/>'+
   '<circle cx="18" cy="39.6" r="2.4" fill="'+(col||BCOL.navy)+'" stroke="#fff" stroke-width="1.2"/></svg>'}
