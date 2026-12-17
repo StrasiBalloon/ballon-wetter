@@ -124,10 +124,14 @@ export async function onRequest(ctx) {
     return { status: r.status, ok: r.ok, ctype, body, t: tF };
   };
   const shared = () => { let p = INFLIGHT.get(key); if (p) return { p, lead: false }; p = fetchStore().finally(() => INFLIGHT.delete(key)); INFLIGHT.set(key, p); return { p, lead: true } };
+  /* Diagnose (nur Admin sichtbar, /api/admin/omcheck): die letzten 30 Fehlschläge beim Anbieter – Host, Pfad, Länge der Adresse, Status bzw.
+     Fehlertext, Zeit; ohne Abfrage-Teil (Koordinaten, Schlüssel) */
+  const errLog = (st, msg) => { const ek = t.hostname + '|' + st, EL = globalThis.__omErr || (globalThis.__omErr = {}); if (!env.CACHE || Date.now() - (EL[ek] || 0) < 30000) return; EL[ek] = Date.now(); /* höchstens ein KV-Eintrag je Anbieter, Status, 30 s und Instanz (Schreibkontingent) */ try { const ent = { t: Date.now(), h: t.hostname, p: t.pathname, len: t.toString().length, st, m: String(msg || '').replace(/apikey=[^&\s]+/gi, 'apikey=…').replace(/https?:\/\/\S+/g, '[url]').slice(0, 160) };
+    waitUntil(env.CACHE.get('omerr', { type: 'json' }).then(L => env.CACHE.put('omerr', JSON.stringify([ent].concat(Array.isArray(L) ? L : []).slice(0, 30)), { expirationTtl: 7 * 86400 })).catch(() => {})) } catch (e) {} };
   /* noch jung genug (Prognose bis 2 × Frist): sofort ausliefern, einmal im Hintergrund neu holen (zählt nicht ins Kontingent des Nutzers) */
-  if (old && now0 - old.t <= P.swr * 1000) { if (!INFLIGHT.has(key)) waitUntil(shared().p.catch(() => null)); return staleR(old, 'swr') }
+  if (old && now0 - old.t <= P.swr * 1000) { if (!INFLIGHT.has(key)) waitUntil(shared().p.then(y => { if (!y.ok) errLog(y.status, 'Hintergrund: ' + String(y.body || '').slice(0, 200)) }, e => errLog(0, 'Hintergrund: ' + (e && e.name || '') + ': ' + (e && e.message || e)))); return staleR(old, 'swr') }
   /* läuft derselbe Abruf schon (anderer Nutzer): mitbenutzen, kein eigener Anbieter-Abruf, kein Kontingent */
-  if (INFLIGHT.has(key)) { try { const x = await INFLIGHT.get(key); if (x.ok || !old) return new Response(x.body, { status: x.status, headers: { 'content-type': x.ctype, 'x-bw-cache': 'SHARED', 'x-bw-t': String(x.t), 'cache-control': x.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' } }) } catch (e) {} if (old) return staleR(old, 'down') }
+  if (INFLIGHT.has(key)) { try { const x = await INFLIGHT.get(key); if (!x.ok) errLog(x.status, 'mitbenutzt: ' + String(x.body || '').slice(0, 200)); if (x.ok || !old) return new Response(x.body, { status: x.status, headers: { 'content-type': x.ctype, 'x-bw-cache': 'SHARED', 'x-bw-t': String(x.t), 'cache-control': x.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' } }) } catch (e) {} if (old) return staleR(old, 'down') }
 
   /* Abrufgrenze: wer nicht Admin und nicht freigeschaltet ist (Spender, Liste in KV „cfg:frei“ bzw. Variable FREI), darf je 10 min
      höchstens LIMIT Aktionen (ausgeschaltet, solange die Variable LIMIT fehlt oder 0 ist) ausführen, die neue Daten holen müssen. Eine Aktion = ein Klick (Kennung im Kopf x-bw-act),
@@ -174,10 +178,6 @@ export async function onRequest(ctx) {
     }
   }
 
-  /* Diagnose (nur Admin sichtbar, /api/admin/omcheck): die letzten 30 Fehlschläge beim Anbieter – Host, Pfad, Länge der Adresse, Status bzw.
-     Fehlertext, Zeit; ohne Abfrage-Teil (Koordinaten, Schlüssel) */
-  const errLog = (st, msg) => { if (!env.CACHE || Date.now() - (globalThis.__omErrT || 0) < 30000) return; globalThis.__omErrT = Date.now(); /* höchstens ein KV-Eintrag je 30 s und Instanz (Schreibkontingent) */ try { const ent = { t: Date.now(), h: t.hostname, p: t.pathname, len: t.toString().length, st, m: String(msg || '').replace(/apikey=[^&\s]+/gi, 'apikey=…').replace(/https?:\/\/\S+/g, '[url]').slice(0, 160) };
-    waitUntil(env.CACHE.get('omerr', { type: 'json' }).then(L => env.CACHE.put('omerr', JSON.stringify([ent].concat(Array.isArray(L) ? L : []).slice(0, 30)), { expirationTtl: 7 * 86400 })).catch(() => {})) } catch (e) {} };
   let x;
   try { x = await shared().p }
   catch (e) { errLog(0, (e && e.name || '') + ': ' + (e && e.message || e)); if (old) return staleR(old, 'down'); return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
