@@ -50,7 +50,7 @@ function favs(){return my().map((f,i)=>({f,i})).sort((a,b)=>(b.f.fav?1:0)-(a.f.f
 const same=(a,b)=>a&&b&&Math.abs(a.lat-b.lat)<1e-4&&Math.abs(a.lon-b.lon)<1e-4;
 function recent(C){return(SET.recent||[]).map((f,i)=>({f,i})).filter(x=>!same(x.f,C)&&!my().some(f=>same(f,x.f))).slice(0,3)}
 function box(key){const P=W.PK&&W.PK[key],C=P&&P.cur(),m=W.PKM&&W.PKM[key];if(PICK[key])setTimeout(()=>pickMap(key),0);
-  return'<div class="sitebox" data-sbk="'+key+'"><div class="row sbrow"><input type="search" id="sb-q-'+key+'" data-sbq="'+key+'" autocomplete="off" placeholder="Ort suchen oder Koordinaten eingeben" style="flex:1;min-width:220px">'+
+  return'<div class="sitebox" data-sbk="'+key+'"><div class="row sbrow"><input type="search" id="sb-q-'+key+'" data-sbq="'+key+'" autocomplete="off" placeholder="Ort suchen oder Koordinaten eingeben" aria-label="Ort suchen oder Koordinaten eingeben" style="flex:1;min-width:220px">'+
     '<button type="button" data-sbpick="'+key+'"'+(PICK[key]?' class="pri"':'')+' aria-expanded="'+!!PICK[key]+'">'+(PICK[key]?'abbrechen':'auf der Karte wählen')+'</button></div>'+
     (PICK[key]?'<div class="sbpick"><div class="note">Auf die Karte tippen – oder auf einen deiner Startplätze (grüne Punkte). Esc bricht ab.</div><div class="sbmap" id="sb-m-'+key+'"></div></div>':'')+
     '<div id="sb-r-'+key+'" class="sbres"></div>'+

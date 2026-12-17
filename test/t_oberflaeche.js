@@ -1,0 +1,34 @@
+/* Oberfläche – Befunde der Prüfung 17.12.2026 (Teil D), ohne Browser:
+   D-01 SVG-Kennungen je Bild eindeutig (Ballonsymbol map.js; Vertikalprofil far.js wird in t_edit.js geprüft): bei doppelter id nimmt Chrome
+        die erste im Dokument – steht sie in einem verborgenen Reiter, wirken Verlauf, Muster und Zuschnitt nicht.
+   D-02 Reiterknöpfe haben einen Namen (aria-label = sichtbarer Text): auf dem Handy steht nur beim aktiven Reiter der Text.
+   D-03 Markenlink der Einstiegsseite hat einen Namen (schmal nur das Bild).
+   D-04 Suchfeld Startplatz und Startzeit im Vertikalprofil haben eine Beschriftung.
+   D-05 track.html zeigt Landeorte als Ortsnamen (nicht als Koordinaten), wenn Ortsnamen geladen sind.
+   Aufruf: node test/t_oberflaeche.js */
+const fs = require('fs'), path = require('path'), R = path.join(__dirname, '..');
+let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FAIL', t) } else console.log('ok  ', t) };
+global.window = global; require(R + '/core.js'); require(R + '/map.js');
+{ const id = s => (s.match(/clipPath id="([^"]+)"/) || [])[1], a = id(MapData.balloonSvg('hot', 30)), b = id(MapData.balloonSvg('hot', 30)), c = id(MapData.balloonSvg('gas', 30));
+  ok(a && b && c && a !== b && b !== c, 'D-01 Ballonsymbol: Zuschnitt-id je Bild eindeutig (' + [a, b, c].join(', ') + ')');
+  ok(new RegExp('clip-path="url\\(#' + a + '\\)"').test(MapData.balloonSvg('hot', 30).replace(/bmc-hot-\d+/g, a)), 'D-01 Ballonsymbol verweist auf die eigene id') }
+{ const far = fs.readFileSync(R + '/far.js', 'utf8');
+  ok(/replace\(\/\(id="\|url\\\(#\)\(bmSky\|bmTerr\|bmHull\|bmPZ\|xlice\)/.test(far), 'D-01 Vertikalprofil: Kennungen bmSky/bmTerr/bmHull/bmPZ/xlice werden je Bild nummeriert') }
+{ const h = fs.readFileSync(R + '/index.html', 'utf8'), nav = h.slice(h.indexOf('<nav id="tabs">'), h.indexOf('</nav>', h.indexOf('<nav id="tabs">')));
+  const B = [...nav.matchAll(/<button data-tab="([a-z]+)"([^>]*)>.*?<span>([^<]+)<\/span>/gs)];
+  ok(B.length >= 10, 'D-02 ' + B.length + ' Reiterknöpfe gefunden');
+  for (const m of B) { const al = (m[2].match(/aria-label="([^"]*)"/) || [])[1]; ok(al === m[3], 'D-02 Reiter ' + m[1] + ': aria-label «' + al + '» = Text «' + m[3] + '»') } }
+for (const l of ['de', 'en', 'fr']) { const h = fs.readFileSync(R + '/' + l + '/index.html', 'utf8'); ok(/<a class="brand" href="\/[a-z]{2}\/" aria-label="Balloon Manager">/.test(h), 'D-03 ' + l + '/index.html: Markenlink mit Namen') }
+ok(/<a class="brand" href="\$\{base\}" aria-label="Balloon Manager">/.test(fs.readFileSync(R + '/tools/landing.js', 'utf8')), 'D-03 Vorlage tools/landing.js: Markenlink mit Namen');
+ok(/\.dl input\{width:100%;margin:0/.test(fs.readFileSync(R + '/landing/landing.css', 'utf8')), 'D-03 Höhenregler der Einstiegsseite ohne Standard-Rand (ragte 2 px über)');
+ok(/data-sbq="'\+key\+'"[^>]*aria-label="Ort suchen oder Koordinaten eingeben"/.test(fs.readFileSync(R + '/site.js', 'utf8')), 'D-04 Suchfeld Startplatz mit aria-label');
+ok(/<input type="time" data-rtv="'\+v\+'"[^>]*aria-label="Startzeit"/.test(fs.readFileSync(R + '/edit.js', 'utf8')), 'D-04 Startzeit im Vertikalprofil mit aria-label');
+/* D-05: track.js mit Ortsnamen der Grundkarte, ohne far.js */
+{ MapData.labels = [{ k: 'pl', t: 'Burgdorf', lat: 47.0567, lon: 7.6279, r: 1 }, { k: 'pl', t: 'Hasle', lat: 47.0137, lon: 7.6497, r: 3 }];
+  const src = fs.readFileSync(R + '/track.js', 'utf8');
+  ok(!/toFixed\(\d\)\+'°N '/.test(src.replace(/la\.toFixed\(3\)\+'°N '\+lo\.toFixed\(3\)\+'°E'/, '')), 'D-05 track.js: Koordinaten «°N °E» nur noch als Rückfall in plc()');
+  const m = src.match(/const plc=\(la,lo\)=>\{[\s\S]*?\n  return [^\n]*\};/); ok(!!m, 'D-05 plc() gefunden');
+  if (m) { const root = global, plc = eval('(' + m[0].replace(/^const plc=/, '').replace(/;$/, '') + ')');
+    const a = plc(47.0567, 7.6279), b = plc(47.15, 7.63), c = plc(52, 13);
+    ok(a === 'bei Burgdorf', 'D-05 nahe am Ort: «' + a + '»'); ok(/^\d+ km [NOSW]+ von /.test(b), 'D-05 abseits: «' + b + '»'); ok(/°N .*°E$/.test(c), 'D-05 ohne Ort im Umkreis: Koordinaten «' + c + '»') } }
+console.log(bad ? bad + ' von ' + n + ' Oberflächen-Tests fehlgeschlagen' : 'alle ' + n + ' Oberflächen-Tests bestanden'); process.exit(bad ? 1 : 0);

@@ -82,7 +82,7 @@ function section(r,F,sel,o){
 /* Startzeit ändern (Wunsch David 13.12.): − 30 / + 30 min oder Uhrzeit (Zeitzone des Startplatzes, wie angezeigt); die Fahrt wird mit allen Prüfungen neu gerechnet
    (BWF.RT je Reiter, nicht im Gasballon). Angepasste Fahrt: Kennzeichen und «Zurücksetzen». */
 function rtHtml(r,sel){const F=BF(),x=r&&r.src;if(!F||!F.RT||!F.RT[sel]||!x||x.t0==null)return'';const v=fHM(x.t0),b='<button type="button" onclick="BWED.rt(\''+sel+'\',this)" data-rt=';
-  return'<div class="row rtime" style="margin:2px 0 8px;align-items:center;gap:6px;flex-wrap:wrap"><b>Startzeit</b>'+b+'"-30">−30 min</button><input type="time" data-rtv="'+v+'" value="'+v+'" style="width:110px">'+b+'"30">+30 min</button>'+b+'"set">Neu rechnen</button>'+
+  return'<div class="row rtime" style="margin:2px 0 8px;align-items:center;gap:6px;flex-wrap:wrap"><b>Startzeit</b>'+b+'"-30">−30 min</button><input type="time" data-rtv="'+v+'" value="'+v+'" aria-label="Startzeit" style="width:110px">'+b+'"30">+30 min</button>'+b+'"set">Neu rechnen</button>'+
     (x.adjOf?'<span class="chip l1">angepasst</span><span class="note">vorher Start '+fHM(x.adjOf.t0)+'</span>'+b+'"reset">Zurücksetzen</button>':'')+'</div>'}
 async function rt(sel,el){const F=BF(),R=F&&F.RT&&F.RT[sel],st=ED[sel],x=st&&st.r&&st.r.src;if(!R||!x)return;const k=el.dataset.rt,box=el.closest('.rtime');
   if(k==='reset')return R.reset(x);let d=+k;if(k==='set'){const i=box.querySelector('[data-rtv]'),m=s=>+s.slice(0,2)*60+ +s.slice(3,5);if(!/^\d\d:\d\d/.test(i.value||''))return;d=m(i.value)-m(i.dataset.rtv);if(d>720)d-=1440;if(d<=-720)d+=1440}
