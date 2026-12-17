@@ -178,7 +178,8 @@ export async function onRequest(ctx) {
   try { x = await shared().p }
   catch (e) { if (old) return staleR(old, 'down'); return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
   /* Anbieter überlastet oder gestört: lieber der gekennzeichnete ältere Eintrag als nichts */
-  if (!x.ok && (x.status >= 500 || x.status === 429) && old) return staleR(old, 'down');
+  /* Grund unterscheiden: 429 = Anbieter weist ab (überlastet bzw. Kontingent des Schlüssels), 5xx = Anbieter gestört */
+  if (!x.ok && (x.status >= 500 || x.status === 429) && old) return staleR(old, x.status === 429 ? 'busy' : 'down');
   const headers = { 'content-type': x.ctype, 'x-bw-cache': 'MISS', 'x-bw-t': String(x.t), ...(rlN != null ? { 'x-bw-rl': String(rlN) } : {}), 'cache-control': x.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
   return new Response(x.body, { status: x.status, headers });
 }

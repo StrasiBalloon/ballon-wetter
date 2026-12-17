@@ -26,11 +26,11 @@ const app = { BWNET: NET, window: { BWNET: NET, BWT: x => x }, $: s => els[s.sli
   RUNID: { icon_d2: 'dwd_icon_d2' }, RUNS: {}, dsGet: async () => null, renderTraj: () => {} };
 vm.createContext(app); vm.runInContext(code + ';this.wxBox=wxBox;this.runTxt=runTxt;', app);
 NET.mark(); next = { 'x-bw-t': String(now - 3 * 3600e3), 'x-bw-stale': 'down' }; await f(WXU); app.wxBox();
-ok(els.wxstale && !els.wxstale.hidden && /Wetterdaten von \d\d:\d\d \(3\.0 h alt\) – Quelle nicht erreichbar/.test(els.wxstale.innerHTML), 'Hinweis «Wetterdaten von HH:MM (3.0 h alt) – Quelle nicht erreichbar» erscheint');
+ok(els.wxstale && !els.wxstale.hidden && /Wetterdaten von \d\d:\d\d \(3\.0 h alt\) – Wetterdienst antwortet nicht oder ist gestört/.test(els.wxstale.innerHTML), 'Hinweis «Wetterdaten von HH:MM (3.0 h alt) – Quelle nicht erreichbar» erscheint');
 NET.mark(); next = { 'x-bw-t': String(now - 2 * 60000) }; await f(WXU); app.wxBox(); ok(els.wxstale.hidden, 'neue Rechnung mit frischen Daten: Hinweis verschwindet');
 app.RUNS.dwd_icon_d2 = { s: '13.12. 06Z', av: now - 60 * 60000 }; ok(/^13\.12\. 06Z · abgerufen vor 2 min$/.test(app.runTxt('icon_d2')), 'Lauf mit Alter: «' + app.runTxt('icon_d2') + '»');
 app.RUNS.dwd_icon_d2 = { s: '13.12. 09Z', av: now - 1 * 60000 }; ok(/^älter als 13\.12\. 09Z/.test(app.runTxt('icon_d2')), 'Daten vor dem gemeldeten Lauf abgerufen: «' + app.runTxt('icon_d2') + '»');
-const d = JSON.parse(fs.readFileSync(R + 'i18n.json', 'utf8')); ok(['Wetterdaten von', 'Quelle nicht erreichbar', 'Abrufgrenze erreicht', 'abgerufen vor', 'älter als', 'Die Rechnung nutzt ältere Daten – bitte später neu rechnen.'].every(k => d[k] && d[k][0] && d[k][1]), 'Texte de/en/fr vorhanden');
+const d = JSON.parse(fs.readFileSync(R + 'i18n.json', 'utf8')); ok(['Wetterdaten von', 'Wetterdienst antwortet nicht oder ist gestört', 'Wetterdienst weist Abrufe ab (überlastet oder Kontingent erreicht)', 'Abrufgrenze erreicht', 'abgerufen vor', 'älter als', 'Die Rechnung nutzt ältere Daten – bitte später neu rechnen.'].every(k => d[k] && d[k][0] && d[k][1]), 'Texte de/en/fr vorhanden');
 /* G2-13/G2-14: Antworten aus dem Browser-Speicher (app.js om) tragen die Abrufzeit des Servers mit; Frist nie länger als auf dem Server; ohne Netz Obergrenze */
 NET.mark(); next = { 'x-bw-t': String(now - 2 * 3600e3), 'x-bw-sw': 'cache' }; await f(WXU);
 ok(NET.wx().stale && NET.wx().stale.why === 'offline' && NET.wx().t === now - 2 * 3600e3, 'net.js: Service-Worker-Antwort ohne Netz gilt als Notfall («offline») mit Abrufzeit');

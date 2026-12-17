@@ -237,7 +237,7 @@ function newAct(n){ST.act=n+'-'+Date.now();try{if(window.BWNET&&BWNET.mark)BWNET
 const wxAgo=t=>{const m=Math.max(0,Math.round((Date.now()-t)/60000));return m<90?m+' min':(m/60).toFixed(1)+' h'};
 function wxBox(){let el=$('#wxstale');const s=window.BWNET&&BWNET.wx&&BWNET.wx().stale;if(!s){if(el){el.hidden=true;el.innerHTML=''}return}
   if(!el){const h=$('#stat');if(!h||!h.parentNode)return;el=document.createElement('div');el.id='wxstale';h.parentNode.insertBefore(el,h.nextSibling)}
-  const T=window.BWT||(x=>x);el.hidden=false;el.innerHTML='<div class="box l1"><b>'+T('Wetterdaten von')+' '+fHM(s.t)+' ('+wxAgo(s.t)+' '+T('alt')+') – '+T(s.why==='limit'?'Abrufgrenze erreicht':'Quelle nicht erreichbar')+'.</b> '+T('Die Rechnung nutzt ältere Daten – bitte später neu rechnen.')+'</div>'}
+  const T=window.BWT||(x=>x);el.hidden=false;el.innerHTML='<div class="box l1"><b>'+T('Wetterdaten von')+' '+fHM(s.t)+' ('+wxAgo(s.t)+' '+T('alt')+') – '+T(s.why==='limit'?'Abrufgrenze erreicht':s.why==='busy'?'Wetterdienst weist Abrufe ab (überlastet oder Kontingent erreicht)':s.why==='offline'?'kein Internet':'Wetterdienst antwortet nicht oder ist gestört')+'.</b> '+T('Die Rechnung nutzt ältere Daten – bitte später neu rechnen.')+'</div>'}
 const PAYPAL='david@strasmann.eu';
 const ppUrl=(amt)=>'https://www.paypal.com/donate/?'+new URLSearchParams(Object.assign({business:PAYPAL,currency_code:'CHF',item_name:'Ballon-Wetter-Tool (privat finanziert) – Spende'+(ST.proxy&&ST.proxy.user?' von '+ST.proxy.user:''),no_recurring:'0'},amt?{amount:String(amt)}:{})).toString();
 /* Spendenknopf in der Kopfzeile: die App ist komplett privat finanziert */
