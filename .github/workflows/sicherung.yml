@@ -1,0 +1,95 @@
+# Nächtliche Sicherung der Nutzerdaten (Konten, Fahrten, Einstellungen, Zahlungsbelege, Live-Spuren) auf das eigene Webhosting df.eu.
+# Entscheid David 17.12.2026: Daten zusätzlich auf dem eigenen Server.
+#
+# Ablauf: Daten seitenweise von /api/cron/backup holen → gzip → mit BACKUP_KEY verschlüsseln (AES-256, PBKDF2) → per FTPS nach df.eu.
+# Im Protokoll (öffentlich!) stehen nur Zahlen: Anzahl Einträge je Gruppe und Grösse der Datei – nie Inhalte, Adressen oder Schlüssel.
+#
+# Braucht diese Geheimnisse (Settings → Secrets and variables → Actions → Secrets), trägt David selbst ein:
+#   BACKUP_TOKEN  – derselbe zufällige Wert wie die Cloudflare-Variable BACKUP_TOKEN (Typ Geheimnis, Produktion und Vorschau), mind. 24 Zeichen
+#   BACKUP_KEY    – Schlüssel zum Verschlüsseln. UNBEDINGT zusätzlich ausserhalb von GitHub aufbewahren (Passwortmanager):
+#                   ohne ihn lässt sich keine Sicherung mehr öffnen.
+#   DF_FTP_HOST, DF_FTP_USER, DF_FTP_PASS – schon vorhanden (Deploy df.eu)
+# Optional: Variable SITE_URL (wie bei «Erinnerungen»), sonst dev. Solange www hinter dem Cloudflare-Login liegt, geht nur dev.
+#
+# Ablage auf df.eu: Ordner sicherung/ im FTP-Stamm, gesperrt per .htaccess (Require all denied); je Tag eine Datei, 30 Tage aufbewahrt.
+# Öffnen (auf dem eigenen Rechner):  openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in sicherung-JJJJ-MM-TT.ndjson.gz.enc -pass env:BACKUP_KEY | gunzip > sicherung.ndjson
+# Zurückspielen: node tools/sicherung.js pruefen sicherung.ndjson  (zeigt nur Zahlen; Zurückschreiben siehe docs/sicherung.md)
+name: Sicherung
+permissions:
+  contents: read
+on:
+  schedule:
+    - cron: '41 1 * * *'   # täglich 01:41 UTC
+  workflow_dispatch:
+  push:
+    branches: [dev]
+    paths: ['.github/workflows/sicherung.yml']
+concurrency:
+  group: sicherung
+  cancel-in-progress: false
+jobs:
+  sichern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TOK: ${{ secrets.BACKUP_TOKEN }}
+      BACKUP_KEY: ${{ secrets.BACKUP_KEY }}
+      HOST: ${{ secrets.DF_FTP_HOST }}
+      FUSER: ${{ secrets.DF_FTP_USER }}
+      FPASS: ${{ secrets.DF_FTP_PASS }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://dev.balloonmanager.com' }}
+    steps:
+      - name: Geheimnisse vorhanden?
+        id: chk
+        run: |
+          miss=""
+          for v in TOK BACKUP_KEY HOST FUSER FPASS; do [ -n "${!v}" ] || miss="$miss $v"; done
+          if [ -n "$miss" ]; then echo "Es fehlen Geheimnisse:$miss – Sicherung übersprungen."; echo "go=0" >> "$GITHUB_OUTPUT"; else echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Daten holen
+        if: steps.chk.outputs.go == '1'
+        run: |
+          set -euo pipefail
+          umask 077
+          B="${SITE_URL%/}/api/cron/backup"
+          hol() { curl -sS --fail --max-time 60 --retry 2 -H "authorization: Bearer $TOK" "$1"; }
+          G=$(hol "$B" | jq -r '.gruppen[]') || { echo "Sicherungs-Adresse nicht erreichbar oder Schlüssel falsch (BACKUP_TOKEN in Cloudflare und GitHub gleich?)."; exit 1; }
+          : > daten.ndjson; total=0
+          for p in $G; do
+            c=""; n=0
+            while :; do
+              url="$B?p=$(jq -rn --arg s "$p" '$s|@uri')"; [ -n "$c" ] && url="$url&c=$(jq -rn --arg s "$c" '$s|@uri')"
+              hol "$url" > seite.json
+              jq -c '.eintraege[]' seite.json >> daten.ndjson
+              k=$(jq '.eintraege|length' seite.json); n=$((n+k))
+              c=$(jq -r '.weiter // empty' seite.json)
+              [ -z "$c" ] && break
+            done
+            echo "$p $n"; total=$((total+n))
+          done
+          rm -f seite.json
+          echo "Einträge gesamt: $total"
+          [ "$total" -gt 0 ] || { echo "Keine Einträge – Sicherung nicht abgelegt."; exit 1; }
+      - name: Verschlüsseln
+        if: steps.chk.outputs.go == '1'
+        run: |
+          set -euo pipefail
+          umask 077
+          D=$(date -u +%F); echo "D=$D" >> "$GITHUB_ENV"
+          gzip -9 -c daten.ndjson | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:BACKUP_KEY -out "sicherung-$D.ndjson.gz.enc"
+          shred -u daten.ndjson 2>/dev/null || rm -f daten.ndjson
+          # Gegenprobe: lässt sich die Datei mit dem Schlüssel wieder öffnen?
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:BACKUP_KEY -in "sicherung-$D.ndjson.gz.enc" | gunzip | wc -l | sed 's/^/Gegenprobe Zeilen: /'
+          echo "Grösse: $(stat -c %s "sicherung-$D.ndjson.gz.enc") Byte"
+          printf 'Require all denied\nDeny from all\n' > htaccess.txt
+      - name: Nach df.eu hochladen
+        if: steps.chk.outputs.go == '1'
+        run: |
+          set -euo pipefail
+          up() { curl -sS --fail --ssl-reqd --ftp-create-dirs --max-time 300 --retry 3 --retry-delay 45 --user "$FUSER:$FPASS" -T "$1" "ftp://$HOST/sicherung/$2"; }
+          up htaccess.txt .htaccess
+          up "sicherung-$D.ndjson.gz.enc" "sicherung-$D.ndjson.gz.enc"
+          echo "Abgelegt: sicherung/sicherung-$D.ndjson.gz.enc"
+          # Aufbewahrung 30 Tage: die Datei von vor 31 Tagen löschen (fehlt sie, ist das kein Fehler)
+          OLD=$(date -u -d '31 days ago' +%F)
+          curl -sS --ssl-reqd --max-time 60 --user "$FUSER:$FPASS" -Q "DELE sicherung/sicherung-$OLD.ndjson.gz.enc" "ftp://$HOST/" -o /dev/null 2>/dev/null || true
+          rm -f sicherung-*.enc htaccess.txt

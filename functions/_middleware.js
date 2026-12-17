@@ -9,9 +9,10 @@ const TABJS = { '/alps.js': 'alpen', '/eco.js': 'eco' };
 /* track/ingest: Geräte senden mit Geräte-Token ohne Sitzung – der Endpunkt prüft selbst (Token oder Sitzung).
    track/view: Ansichts-Link einer einzelnen Fahrt ohne Konto – nur mit gültigem Schlüssel, liefert nur Spur und Bordwerte dieser Fahrt.
    widget: Ampeln für das Widget auf dem Startbildschirm – ohne Sitzung nur mit gültigem Widget-Schlüssel und nur lesend; mit Sitzung die eigenen Einstellungen (functions/api/widget.js).
+   cron/backup: nächtliche Sicherung – nur mit dem Schlüssel BACKUP_TOKEN, sonst 404 wie ein unbekannter Pfad (functions/api/cron/backup.js).
    shared: geteilte Momentaufnahme einer geplanten Fahrt ohne Konto – nur mit gültiger Kennung, nur diese Fahrt (functions/api/shared.js); share.html und share-view.js sind statisch.
    Die Ansichtsseite track.html und ihre Skripte, Stile und Kartendaten sind statische Dateien und laufen laut _routes.json gar nicht durch diesen Türsteher. */
-const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/remind|track\/ingest|track\/view|shared|widget)$/;
+const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/(remind|backup)|track\/ingest|track\/view|shared|widget)$/;
 async function inner(ctx) {
   const { request, env, next } = ctx, data = ctx.data && typeof ctx.data === 'object' ? ctx.data : null;
   if (!enabled(env, request.url)) {
