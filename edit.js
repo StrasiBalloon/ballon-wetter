@@ -154,7 +154,7 @@ function resHtml(st){
   if(late)msgs.push('Landung nach Sonnenuntergang ('+fHM(ss)+')');
   if(out)msgs.push('Die Bahn verlässt das Windfeld und endet dort.');
   const changed=st.plan.alts.length!==st.orig.n||st.plan.alts.some((a,i)=>a!==st.orig.alts[i]);
-  return'<div class="box l'+lv+'"><b>'+(changed?'Angepasste Fahrt':'Fahrt unverändert')+':</b> '+Math.round(s.dist)+' km ('+d(s.dist,s.odist,' km')+'), Fahrzeit '+hm(s.dur)+' ('+(s.dur>=s.odur?'+':'−')+hm(Math.abs(s.dur-s.odur))+'), höchster Punkt '+Math.round(s.max)+' m ('+d(s.max,s.omax,' m')+'), Landung '+fHM(s.end.t)+(BF()&&BF().placeTxt?' bei '+esc(BF().placeTxt(s.end.lat,s.end.lon)):'')+(s.shift>1?' – Landeort '+Math.round(s.shift)+' km vom ursprünglichen entfernt':'')+
+  return'<div class="box l'+lv+'"><b>'+(changed?'Angepasste Fahrt':'Fahrt unverändert')+':</b> '+Math.round(s.dist)+' km ('+d(s.dist,s.odist,' km')+'), Fahrzeit '+hm(s.dur)+' ('+(s.dur>=s.odur?'+':'−')+hm(Math.abs(s.dur-s.odur))+'), höchster Punkt '+Math.round(s.max)+' m ('+d(s.max,s.omax,' m')+'), Landung '+fHM(s.end.t)+(BF()&&BF().placeAt?' '+esc(BF().placeAt(s.end.lat,s.end.lon)):'')+(s.shift>1?' – Landeort '+Math.round(s.shift)+' km vom ursprünglichen entfernt':'')+
     (msgs.length?'<br>'+msgs.join('<br>'):'<br>Überhöhung über dem Gelände auf der ganzen Strecke eingehalten.')+'</div>'+
     '<div class="row" style="margin:6px 0"><button class="pri" type="button" data-edapply'+(changed?'':' disabled')+'>Übernehmen: Fahrt, Karte und Profil aktualisieren</button><span class="note">Der gestrichelte violette Weg auf der Karte ist die angepasste Bahn.</span></div>';
 }

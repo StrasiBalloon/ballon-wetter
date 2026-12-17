@@ -1,0 +1,30 @@
+# C-11: Land/Meer-Maske (land.json, 34–72° N, 12° W–34° O) aus Natural Earth «land» und «lakes» neu erzeugen und auf dem Zweig speichern.
+# Startet bei einer Änderung von tools/land.js auf dev oder von Hand. Keine Nutzerdaten, nur öffentliche Kartendaten.
+name: Land-Maske
+on:
+  push:
+    branches: [dev]
+    paths: ['tools/land.js']
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  maske:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Maske erzeugen
+        run: node tools/land.js
+      - name: Prüfen
+        run: |
+          node -e "const j=require('./land.json');if(j.ny<760||j.nx!==920||j.lat0!==34)throw new Error('land.json: unerwartete Ausdehnung');console.log('ok',j.nx,'x',j.ny)"
+      - name: Speichern
+        run: |
+          git config user.name "Land-Maske-Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add land.json
+          git diff --cached --quiet && echo "land.json unverändert" || (git commit -m "Land-Maske $(date +%F)" && git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME})

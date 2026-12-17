@@ -311,7 +311,9 @@ let POP=null;const popX=()=>{if(POP){POP.remove();POP=null}};
 document.addEventListener('click',e=>{const c=e.target&&e.target.closest&&e.target.closest('[data-cpop]');if(!c){popX();return}
   e.stopPropagation();const same=POP&&POP._src===c;popX();if(same)return;const d=document.createElement('div');d.className='cpopw';d.setAttribute('role','tooltip');d.textContent=c.getAttribute('aria-label')||'';d._src=c;document.body.appendChild(d);POP=d;
   const b=c.getBoundingClientRect(),w=d.offsetWidth;d.style.left=Math.max(6,Math.min(innerWidth-w-6,b.left+b.width/2-w/2))+'px';d.style.top=(b.bottom+6+scrollY)+'px'},true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape')popX();else if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.dataset&&e.target.dataset.cpop){e.preventDefault();e.target.click()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')popX();else if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.dataset&&e.target.dataset.cpop){e.preventDefault();e.target.click()}
+  /* D-10: Ranglisten-Zeilen und die Karte «Bestes Fenster» mit Enter oder Leertaste wählen (nur wenn die Zeile selbst den Fokus hat, nicht ein Knopf darin) */
+  else if((e.key==='Enter'||e.key===' ')&&e.target&&e.target.matches&&e.target.matches('tr.clk[tabindex],.hero.clk[tabindex]')){e.preventDefault();e.target.click()}});
 window.addEventListener('resize',popX);
 
 /* Startstufe der Region: ohne erledigte Einrichtung beginnt der Ablauf bei Schritt 1 */

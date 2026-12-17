@@ -215,6 +215,8 @@ a{color:var(--acc)}
 /* Auswahl überall in Blaser-Blau */
 input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--acc)}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+/* D-10: Tastatur – Ranglisten-Zeilen und die Karte «Bestes Fenster» zeigen den Fokus, das Aussehen sonst unverändert */
+tr.clk:focus-visible,.hero.clk:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 select:focus,input:focus,textarea:focus{border-color:var(--acc)}
 tr.sel td,tr.sel:hover td{background:var(--b1)!important;color:#fff;font-weight:600}
 tr.sel td .note,tr.sel td a,tr.sel td b{color:#fff}

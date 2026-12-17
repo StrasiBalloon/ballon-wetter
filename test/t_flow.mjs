@@ -71,6 +71,21 @@ for (const t of TABS) {
   if (picked) ok(before !== after && await ev(S => document.querySelector(S).dataset.stage === 'res', S), t + ': Auswahl in der Rangliste ändert die Karte' + (t === 'region' ? ' (Region: Fenster und Trajektorien)' : ''));
   if (t !== 'region') ok(await ev(d => { const e = document.querySelector(d); return !!e && /Luftr(ä|a)ume|Luftraum/.test(e.textContent) && /Sicherheit|Daten fehlen/.test(e.textContent) && !/Steuerplan|Wetter unterwegs/.test(e.textContent) }, DET[t]), t + ': gewählte Fahrt mit Sicherheit und Luftraum, ohne Wetterteile');
   await shot(t + '-auswahl');
+  /* D-10: Ranglisten-Zeilen und die Karte «Bestes Fenster» sind per Tastatur wählbar (tabindex, Rolle, Enter/Leertaste) */
+  if (t !== 'region') {
+    const kb = await ev(([S, rowA]) => { const rows = [...document.querySelectorAll(S + ' tr.clk[' + rowA + ']')].filter(e => e.getClientRects().length), heroes = [...document.querySelectorAll(S + ' .hero.clk')].filter(e => e.getClientRects().length);
+      const all = rows.concat(heroes), good = all.every(e => e.getAttribute('tabindex') === '0' && e.getAttribute('role') === 'button'), cand = rows.find(e => !e.classList.contains('sel'));
+      if (cand) cand.setAttribute('data-kbt', '1'); return { n: all.length, good, rows: rows.length, heroes: heroes.length, has: !!cand } }, [S, ROW[t]]);
+    ok(kb.rows > 0 && kb.heroes > 0 && kb.good, t + ': alle ' + kb.n + ' Ranglisten-Zeilen und «Beste Fahrt»-Karten mit tabindex=0 und role=button');
+    if (kb.has) { const sig = () => ev(t => { const m = ({ alpen: BW.mapA, weit: BW.mapW, eco: BW.mapE, gas: BW.mapG })[t]; return m && m.ov ? JSON.stringify((m.ov.lines || []).map(l => (l.pts || []).length + ':' + JSON.stringify((l.pts || []).slice(-1)))) + JSON.stringify((m.ov.marks || []).map(k => k.label)) : '' }, t);
+      const s0 = await sig(); await p.focus('[data-kbt]'); const fz = await ev(() => { const e = document.activeElement; return e && e.hasAttribute('data-kbt') ? getComputedStyle(e).outlineStyle + ' ' + getComputedStyle(e).outlineWidth : '' });
+      await p.keyboard.press('Enter'); await p.waitForTimeout(2500); const s1 = await sig();
+      ok(s0 !== s1 && await ev(S => document.querySelector(S).dataset.stage === 'res', S), t + ': Enter auf der fokussierten Zeile wählt die Fahrt (Karte wechselt)');
+      ok(/solid\s+2px/.test(fz), t + ': fokussierte Zeile hat sichtbaren Fokusrahmen (' + fz + ')');
+      await ev(() => document.querySelectorAll('[data-kbt]').forEach(e => e.removeAttribute('data-kbt'))) }
+    const hero = await ev(S => { const h = [...document.querySelectorAll(S + ' .hero.clk')].find(e => e.getClientRects().length); if (h) h.setAttribute('data-kbh', '1'); return !!h }, S);
+    if (hero) { await p.focus('[data-kbh]'); await p.keyboard.press('Space'); await p.waitForTimeout(1500); ok(await ev(S => document.querySelector(S).dataset.stage === 'res', S), t + ': Leertaste auf der «Beste Fahrt»-Karte löst die Auswahl aus, ohne Fehler'); await ev(() => document.querySelectorAll('[data-kbh]').forEach(e => e.removeAttribute('data-kbh'))) }
+  }
   await hshot(t, S + ' [data-flbar]', t === 'region' ? 330 : 300);
   /* Weiter → Wetter */
   const lv = await ev(() => window.BWFL.cur() && window.BWFL.cur().lv), n0 = CALLS.length;
@@ -84,6 +99,9 @@ for (const t of TABS) {
   await shot(t + '-wetter');
   if (t === 'alpen') await hshot('wetter', '#t-wetter #wx-head', 330);
   for (const r of ['fahrt', 'hoehe', 'karte']) { const has = await ev(r => { const b = document.querySelector('#wx-reg [data-wxr="' + r + '"]'); if (b) b.click(); return !!b }, r); if (has) { await p.waitForTimeout(600); if (t === 'alpen') await shot(t + '-wetter-' + r) } }
+  /* C-12: geometrische Höhen im Steuerplan/Profil heissen «ft MSL», nicht «FL» (echte Flugflächen nur bei Luftraumgrenzen) */
+  { const fl = await ev(() => { const x = document.body.innerText; return { fl: (x.match(/\(FL \d{3}\)/g) || []).length, sp: /Wind dort|Wind there/.test(x), msl: (x.match(/≈ \d+ ft MSL/g) || []).length } });
+    ok(fl.fl === 0 && (!fl.sp || fl.msl > 0), t + ': Steuerplan nennt geometrische Höhen «≈ … ft MSL», nie «(FL …)» (Flugflächen-Klammern: ' + fl.fl + ', ft-MSL-Angaben: ' + fl.msl + ', Steuerplan sichtbar: ' + fl.sp + ')') }
   /* zurück zur Rangliste */
   await ev(() => document.querySelector('[data-flback]').click()); await p.waitForTimeout(800);
   ok(await ev(S => !document.querySelector(S).hidden && document.querySelector(S).dataset.stage === 'res', S), t + ': «← zurück zur Rangliste» führt zum Ergebnis');
