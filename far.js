@@ -577,7 +577,7 @@ async function routeDetail(r,sel){
   let wx=null,err='';
   try{const vars=['cape','precipitation','cloud_cover_low','cloud_cover_mid','cloud_cover_high','freezing_level_height','wind_speed_10m','wind_direction_10m','wind_gusts_10m','visibility','temperature_2m','pressure_msl'].concat(...WPL2.map(p=>['temperature_'+p+'hPa','relative_humidity_'+p+'hPa','cloud_cover_'+p+'hPa','geopotential_height_'+p+'hPa','wind_speed_'+p+'hPa','wind_direction_'+p+'hPa']));
     const j=await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p.lat.toFixed(2)).join(','),longitude:pts.map(p=>p.lon.toFixed(2)).join(','),hourly:vars.join(','),forecast_days:gas?8:wxFd(pts),wind_speed_unit:'kmh',timezone:'GMT'}));
-    const L=Array.isArray(j)?j:[j];wx=pts.map((p,k)=>{const o=L[k];if(!o)return null;const t=o.hourly.time.map(s=>Date.parse(s+':00Z')),i=Math.max(0,Math.min(t.length-1,Math.round((p.t-t[0])/3600000))),H=o.hourly,g=(n)=>H[n]?H[n][i]:null;
+    const L=Array.isArray(j)?j:[j],nH=Math.max(1,Math.round(step/36e5));/* Stundenwerte Regen/Sicht je Abschnitt (Gas-Regeln C-13) */wx=pts.map((p,k)=>{const o=L[k];if(!o)return null;const t=o.hourly.time.map(s=>Date.parse(s+':00Z')),i=Math.max(0,Math.min(t.length-1,Math.round((p.t-t[0])/3600000))),H=o.hourly,g=(n)=>H[n]?H[n][i]:null;
       const lev=WPL2.map(q=>({p:q,z:g('geopotential_height_'+q+'hPa'),T:g('temperature_'+q+'hPa'),rh:g('relative_humidity_'+q+'hPa'),cc:g('cloud_cover_'+q+'hPa'),ws:g('wind_speed_'+q+'hPa'),wd:g('wind_direction_'+q+'hPa')})).filter(l=>l.z!=null&&l.T!=null&&l.z>(o.elevation||0)+20).sort((a,b)=>a.z-b.z);
       /* Inversionen: Temperatur steigt mit der Höhe. Aufeinanderfolgende Schichten zusammengefasst (Stärke = Temperatur oben − unten);
          Bodeninversion: unterste Druckfläche wärmer als 2 m über Grund (typisch nachts/morgens) */
@@ -585,7 +585,7 @@ async function routeDetail(r,sel){
         let cur=null;for(let k2=1;k2<lev.length;k2++){const d=lev[k2].T-lev[k2-1].T;if(d>0.3){if(cur&&cur.hi===lev[k2-1].z){cur.hi=lev[k2].z;cur.Thi=lev[k2].T;cur.dT=cur.Thi-cur.Tlo}else{cur={lo:lev[k2-1].z,hi:lev[k2].z,dT:d,Tlo:lev[k2-1].T,Thi:lev[k2].T};inv.push(cur)}}else cur=null}}
       const zb=p.ft*FT;let lb=null;for(let k2=1;k2<lev.length;k2++)if(zb>=lev[k2-1].z&&zb<=lev[k2].z){const w=(zb-lev[k2-1].z)/(lev[k2].z-lev[k2-1].z),a=lev[k2-1],b=lev[k2];lb={T:a.T+(b.T-a.T)*w,rh:a.rh+(b.rh-a.rh)*w,cc:(a.cc||0)+((b.cc||0)-(a.cc||0))*w,ws:a.ws!=null&&b.ws!=null?a.ws+(b.ws-a.ws)*w:null,wd:(w<.5?a:b).wd}}
       if(!lb&&lev.length)lb=zb<lev[0].z?lev[0]:lev[lev.length-1];
-      return{p,lev,inv,lb,cape:g('cape'),pr:g('precipitation'),cl:g('cloud_cover_low'),cm:g('cloud_cover_mid'),chh:g('cloud_cover_high'),fz:g('freezing_level_height'),w:g('wind_speed_10m'),wd10:g('wind_direction_10m'),gu:g('wind_gusts_10m'),vis:g('visibility'),t2:g('temperature_2m'),qnh:g('pressure_msl'),elev:o.elevation}})}
+      return{p,lev,inv,lb,cape:g('cape'),pr:g('precipitation'),prH:H.precipitation?H.precipitation.slice(i,i+nH):null,visH:H.visibility?H.visibility.slice(i,i+nH):null,cl:g('cloud_cover_low'),cm:g('cloud_cover_mid'),chh:g('cloud_cover_high'),fz:g('freezing_level_height'),w:g('wind_speed_10m'),wd10:g('wind_direction_10m'),gu:g('wind_gusts_10m'),vis:g('visibility'),t2:g('temperature_2m'),qnh:g('pressure_msl'),elev:o.elevation}})}
   catch(e){err=W.errText(e)}
   if(DET[sel]!==r)return;renderGasDetail(r,wx,airAlong(r,wxPres(wx)||undefined),err,el,sel);
   if(window.BWMET)try{window.BWMET.attach(r.src||r,(window.BWFL&&window.BWFL.wxEl(sel))||el)}catch(e){}
