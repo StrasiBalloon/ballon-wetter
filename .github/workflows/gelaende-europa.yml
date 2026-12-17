@@ -1,0 +1,49 @@
+# Datenmenge feines Gelände für ganz Europa (35–72° N, 11° W – 40° O): wo hat viewfinderpanoramas.org 1" (30 m), wo nur 3" (90 m),
+# und wie gross wird das in unserem Paketformat (demv.js, tools/dem-vfp.js)? Lädt jedes Europa-Blatt, packt jede Kachel (a/e und Höchstwerte m),
+# behält nur die Grössen (keine Ablage, kein Geheimnis). Ergebnis im Protokoll und als Artefakt «gelaende-europa-messung».
+# Startet bei einer Änderung von .github/gelaende-europa.txt auf dev oder von Hand.
+name: Gelände Europa messen
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/gelaende-europa.txt']
+  workflow_dispatch:
+concurrency:
+  group: gelaende-europa
+  cancel-in-progress: false
+jobs:
+  messen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Blätter und Grössen (Abdeckungskarten)
+        run: node tools/dem-vfp.js measure /tmp/blaetter.json
+      - name: Alle Europa-Blätter laden und packen (nur Grössen)
+        run: |
+          mkdir -p /tmp/m
+          node -e "const j=require('/tmp/blaetter.json');for(const k of ['dem1','dem3'])for(const [s,v] of Object.entries(j[k]))console.log(k+' '+s+' '+v.u)" > /tmp/liste.txt
+          wc -l < /tmp/liste.txt
+          one() { k=$1; s=$2; u=$3; d=/tmp/w_${k}_$s; mkdir -p $d
+            for t in 1 2 3 4; do curl -fsSL --retry 3 --connect-timeout 30 -A 'Balloon-Manager-Daten/1.0' -o /tmp/m/$s.zip "$u" && break; sleep $((t*20)); done
+            [ -s /tmp/m/$s.zip ] || { echo "$k $s: nicht ladbar"; rm -rf $d; return; }
+            unzip -q -o -j -C /tmp/m/$s.zip '*.hgt' -d $d 2>/dev/null || true
+            node tools/dem-vfp.js sample $d $s $k /tmp/m
+            rm -rf $d /tmp/m/$s.zip; }
+          export -f one
+          t0=$(date +%s)
+          cat /tmp/liste.txt | xargs -P 3 -L 1 bash -c 'one "$0" "$1" "$2"'
+          echo "Dauer: $(( ($(date +%s)-t0)/60 )) min"
+      - name: Zusammenfassung
+        run: node tools/dem-vfp.js summary /tmp/m /tmp/europa.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gelaende-europa-messung
+          path: |
+            /tmp/europa.json
+            /tmp/blaetter.json
+            /tmp/m/*.json
+          retention-days: 30

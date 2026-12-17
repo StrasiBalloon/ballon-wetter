@@ -1,0 +1,105 @@
+# Feines Gelände auf den Ballonmanager-Server (df.eu) legen – statt GitHub-Veröffentlichung plus Cloudflare-Ablage (Auftrag David 17.12.2026).
+# 1. Pakete der aktuellen Version (dem_vfp/index.json → ver) aus der GitHub-Veröffentlichung holen (dorthin baut sie der Lauf «Gelände viewfinderpanoramas»);
+# 2. Höchstwert-Kacheln m_ (Fahrtsuche, core.js fcHull) daraus bauen, an die Veröffentlichung hängen (Rückfall) und ins Verzeichnis schreiben;
+# 3. per FTPS auf df.eu laden, NUR geänderte Dateien (Prüfsummenliste manifest.txt auf dem Server), Ordner per .htaccess gesperrt
+#    (ausgeliefert nur über api/dem.php mit Anmeldung bzw. Schlüssel);
+# 4. Platz prüfen: belegter Platz auf dem Webspace, Grösse des Uploads gegen die Grenze DEM_MAX_MB (Variable, Standard 3000 MB) – darüber bricht der Lauf ab.
+# Zugang: dieselben Secrets wie «Deploy df.eu» (DF_FTP_HOST, DF_FTP_USER, DF_FTP_PASS, DF_DIR_DEV); Ziel DF_DIR_DEM (Secret, optional), sonst <DF_DIR_DEV>gelaende/.
+# Das Protokoll ist öffentlich: es nennt nur Dateizahlen, Grössen und Prüfergebnisse, nie Zugangsdaten oder Pfade aus Secrets.
+# Startet bei einer Änderung von .github/gelaende-df.txt auf dev oder von Hand.
+name: Gelände Ablage df.eu
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/gelaende-df.txt']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: gelaende-df
+  cancel-in-progress: false
+jobs:
+  ablage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+      HOST: ${{ secrets.DF_FTP_HOST }}
+      FUSER: ${{ secrets.DF_FTP_USER }}
+      LFTP_PASSWORD: ${{ secrets.DF_FTP_PASS }}
+      DIRDEV: ${{ secrets.DF_DIR_DEV }}
+      DIRDEM: ${{ secrets.DF_DIR_DEM }}
+      MAXMB: ${{ vars.DEM_MAX_MB || '3000' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Pakete der aktuellen Version holen
+        run: |
+          TAG=$(node -e "console.log(require('./dem_vfp/index.json').ver)"); echo "TAG=$TAG" >> $GITHUB_ENV; echo "Version $TAG"
+          mkdir -p out && cd out
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$TAG" --jq '.assets[].name' --paginate | grep -E '^[ae]_' > ../namen.txt || true
+          echo "$(wc -l < ../namen.txt) Pakete a/e in der Veröffentlichung"
+          cat ../namen.txt | xargs -P 6 -I{} curl -fsSL --retry 3 -o {} "https://github.com/${GITHUB_REPOSITORY}/releases/download/$TAG/{}"
+          ls | wc -l; du -sm . | cut -f1 | sed 's/$/ MB/'
+      - name: Höchstwert-Kacheln m bauen, Verzeichnis
+        run: |
+          node tools/dem-vfp.js mfrom out out
+          node tools/dem-vfp.js index out dem_vfp/index.json $TAG
+          gh release upload $TAG out/m_*.bin --clobber
+      - name: Verzeichnis speichern
+        run: |
+          git config user.name "Gelände-Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add dem_vfp/index.json
+          git diff --cached --quiet || (git commit -m "Gelände: Höchstwert-Kacheln m im Verzeichnis $(date +%F)" && git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME})
+      - name: Zugangsdaten vorhanden?
+        id: chk
+        run: |
+          if [ -n "$HOST" ] && [ -n "$FUSER" ] && [ -n "$LFTP_PASSWORD" ] && { [ -n "$DIRDEM" ] || [ -n "$DIRDEV" ]; }; then echo "go=1" >> "$GITHUB_OUTPUT"; else echo "Keine df.eu-Zugangsdaten hinterlegt – Upload übersprungen."; fi
+      - name: Platz prüfen
+        if: steps.chk.outputs.go == '1'
+        run: |
+          sudo apt-get -qq update >/dev/null && sudo apt-get -qq install -y lftp >/dev/null
+          T="${DIRDEM:-${DIRDEV%/}/gelaende/}"; T="${T%/}/$TAG"; echo "::add-mask::$T"; echo "T=$T" >> $GITHUB_ENV
+          up=$(du -sm out | cut -f1); echo "Upload gesamt (alle Dateien): $up MB, Grenze DEM_MAX_MB: $MAXMB MB"
+          L() { timeout 900 lftp -c "set ftp:ssl-force true; set ssl:verify-certificate no; set net:max-retries 3; set net:timeout 60; open -u \"$FUSER\" --env-password \"$HOST\"; $1" 2>&1; }
+          # belegter Platz der beiden Seiten-Ordner (nur Zahl) und Angaben des Servers zum freien Platz, falls er sie kennt
+          for d in "${DIRDEV%/}" "${DIRDEM%/}"; do [ -n "$d" ] || continue; echo "::add-mask::$d"; echo "belegt im Zielbereich: $(L "du -sm '$d'" | tail -1 | awk '{print $1}') MB"; done
+          L "quote AVBL" | grep -vi "unknown\|not understood\|500" | tail -2 || true
+          L "quote SITE QUOTA" | grep -vi "unknown\|not understood\|500" | tail -4 || true
+          [ "$up" -le "$MAXMB" ] || { echo "Upload ($up MB) grösser als DEM_MAX_MB ($MAXMB MB) – abgebrochen. Grenze nach Prüfung des Webspace-Kontingents erhöhen."; exit 1; }
+      - name: Nur geänderte Dateien hochladen
+        if: steps.chk.outputs.go == '1'
+        run: |
+          L() { timeout 10800 lftp -c "set ftp:ssl-force true; set ssl:verify-certificate no; set net:max-retries 5; set net:timeout 60; set net:reconnect-interval-base 20; open -u \"$FUSER\" --env-password \"$HOST\"; $1" 2>&1; }
+          (cd out && sha256sum *.bin | awk '{print $2" "$1}' | sort) > manifest.txt
+          L "mkdir -p -f '$T'; cat '$T/manifest.txt'" | grep -E '^[aem]_\w+\.bin [0-9a-f]{64}$' | sort > alt.txt || true
+          comm -23 manifest.txt alt.txt | cut -d' ' -f1 > neu.txt
+          echo "Auf dem Server: $(wc -l < alt.txt) Dateien bekannt; neu oder geändert: $(wc -l < neu.txt) von $(wc -l < manifest.txt)"
+          if [ -s neu.txt ]; then
+            mb=$(cd out && cat ../neu.txt | xargs du -cm | tail -1 | cut -f1); echo "zu laden: $mb MB"
+            # in Blöcken zu 40 Dateien, 4 Verbindungen; danach jeweils die Liste fortschreiben (Abbruch → nächster Lauf macht weiter)
+            split -l 40 neu.txt blk_; t0=$(date +%s)
+            for b in blk_*; do
+              if L "lcd out; cd '$T'; mput -P 4 $(tr '\n' ' ' < $b)" > log.txt; then grep -F -f <(sed 's/$/ /' $b) manifest.txt >> alt.txt; sort -u alt.txt -o alt.txt; else echo "Block $b nicht vollständig: $(tail -1 log.txt | cut -c1-120)"; fi
+              L "lcd .; cd '$T'; put alt.txt -o manifest.txt" >/dev/null
+            done
+            echo "Hochgeladen in $(( ($(date +%s)-t0)/60 )) min"
+          fi
+          [ -s neu.txt ] || cp manifest.txt alt.txt
+          printf 'Require all denied\nDeny from all\n' > htaccess.txt
+          L "lcd .; cd '$T/..'; put htaccess.txt -o .htaccess; cd '$T'; put alt.txt -o manifest.txt; cls -1 | wc -l" | tail -1 | sed 's/^/Dateien im Zielordner: /'
+      - name: Abruf über dem.php prüfen (mit Schlüssel)
+        if: steps.chk.outputs.go == '1'
+        env:
+          DEM_SRV: ${{ vars.DEM_SRV }}
+          DEM_KEY: ${{ secrets.DEM_KEY }}
+        run: |
+          if [ -z "$DEM_SRV" ] || [ -z "$DEM_KEY" ]; then echo "DEM_SRV (Variable) oder DEM_KEY (Secret) fehlt – Prüfung übersprungen."; exit 0; fi
+          for x in "m N46E007 0" "a N46E007 55" "e N47E007 55"; do set -- $x
+            st=$(curl -s -o /tmp/c.gz -w '%{http_code} %{size_download}' -H "X-BM-Dem-Key: $DEM_KEY" "${DEM_SRV%/}/$TAG/$1/$2/$3"); src=$(curl -sI -H "X-BM-Dem-Key: $DEM_KEY" "${DEM_SRV%/}/$TAG/$1/$2/$3" | grep -i '^x-bm-dem' | tr -d '\r')
+            soll=$(node -e "const D=require('./demv.js'),b=require('fs').readFileSync('out/$1_$2.bin'),h=D.header(b);console.log(h.off[$3+1]-h.off[$3])")
+            echo "$1 $2/$3: HTTP $st (Soll $soll Bytes) $src"; done
+          echo "ohne Schlüssel: HTTP $(curl -s -o /dev/null -w '%{http_code}' "${DEM_SRV%/}/$TAG/m/N46E007/0") (Soll 401)"

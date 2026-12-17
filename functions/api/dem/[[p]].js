@@ -1,9 +1,12 @@
 /* Cloudflare Pages Function: /api/dem/<Version>/<Stufe>/<Kachel>/<Teilstück> – feines Gelände (viewfinderpanoramas.org, Jonathan de Ferranti; Nutzung mit Erlaubnis, docs/lizenzen.md).
    Die Pakete liegen als Anhänge der GitHub-Veröffentlichung <Version> dieses (öffentlichen) Repositorys: <Stufe>_<Kachel>.bin (Format: demv.js).
    Der Zwischenserver holt nur den Kopf (412 Bytes) und das eine Teilstück per Range-Abruf, legt beides im Cloudflare-Zwischenspeicher ab (unveränderlich, die Version steht im Pfad)
-   und liefert das gzip-gepackte Teilstück unverändert aus (leer = keine Daten). Kein Schlüssel, keine Kosten. Andere Ablage: Umgebungsvariable DEM_BASE (Adresse bis vor <Version>/). */
+   und liefert das gzip-gepackte Teilstück unverändert aus (leer = keine Daten). Andere Ablage: Umgebungsvariable DEM_BASE (Adresse bis vor <Version>/).
+   Ab 17.12.2026 Ablage auf dem Ballonmanager-Server (df.eu): mit DEM_SRV (z. B. https://b-dev.balloonmanager.com/api/dem/) und DEM_KEY (Secret, gleich wie auf dem Server)
+   holt dieser Zwischenserver das Teilstück dort (server-php/api/dem.php, Kopf X-BM-Dem-Key) – Cloudflare ist dann nur noch Durchgang mit Anmeldung der Seite und Zwischenspeicher,
+   keine Ablage. Fehlt DEM_SRV oder antwortet der Server nicht, wie bisher aus der GitHub-Veröffentlichung (Rückfall bis zum Umzug). Stufe m = Höchstwerte (Teilstück 0 = ganze Kachel). */
 const BASE = 'https://github.com/StrasiBalloon/ballon-wetter/releases/download/', K = 10, HDR = 8 + 4 * (K * K + 1);
-const PATH = /^\/api\/dem\/(gelaende-v\d{1,3})\/([ae])\/([NS]\d\d[EW]\d\d\d)\/(\d{1,2})$/;
+const PATH = /^\/api\/dem\/(gelaende-v\d{1,3})\/([aem])\/([NS]\d\d[EW]\d\d\d)\/(\d{1,2})$/;
 const IMM = { 'cache-control': 'public, max-age=31536000, immutable' };
 const no = (st, why) => new Response(JSON.stringify({ error: true, reason: why }), { status: st, headers: { 'content-type': 'application/json', 'cache-control': st === 404 ? 'public, max-age=3600' : 'no-store' } });
 async function range(url, a, b) { const r = await fetch(url, { headers: { Range: 'bytes=' + a + '-' + b }, cf: { cacheTtl: 86400, cacheEverything: true } });
@@ -15,6 +18,14 @@ export async function onRequestGet(ctx) {
   const cache = typeof caches !== 'undefined' ? caches.default : null, key = new Request(u.origin + u.pathname);
   if (cache) { const hit = await cache.match(key); if (hit) return hit }
   const src = (env.DEM_BASE || BASE) + tag + '/' + L + '_' + t + '.bin';
+  /* 1. Ballonmanager-Server (df.eu) */
+  if (env.DEM_SRV && env.DEM_KEY) try {
+    const r = await fetch(String(env.DEM_SRV).replace(/\/?$/, '/') + tag + '/' + L + '/' + t + '/' + ci, { headers: { 'X-BM-Dem-Key': env.DEM_KEY }, cf: { cacheTtl: 86400, cacheEverything: true } });
+    if (r.status === 404) return no(404, 'keine Geländedaten für ' + t);
+    if (r.ok) { const body = new Uint8Array(await r.arrayBuffer()), res = new Response(body, { headers: Object.assign({ 'content-type': 'application/octet-stream', 'x-bm-dem': L + ' ' + t + ' ' + ci + ' df' }, IMM) });
+      if (cache) ctx.waitUntil(cache.put(key, res.clone())); return res }
+  } catch (e) { /* weiter mit dem Rückfall */ }
+  /* 2. Rückfall: GitHub-Veröffentlichung */
   try {
     const hk = new Request(u.origin + '/api/dem/' + tag + '/' + L + '/' + t + '/h'); let hb = null;
     if (cache) { const h = await cache.match(hk); if (h) hb = new Uint8Array(await h.arrayBuffer()) }

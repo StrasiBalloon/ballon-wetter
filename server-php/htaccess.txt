@@ -8,12 +8,14 @@ RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 # gleiche Adressen wie bei Cloudflare: /api/get, /api/ping, /api/frei
 RewriteRule ^api/(get|ping|frei|use)$ api/$1.php [L,QSA]
 # feines Gelände (viewfinderpanoramas.org): /api/dem/<Version>/<Stufe>/<Kachel>/<Teilstück>
-RewriteRule ^api/dem/(gelaende-v[0-9]+)/([ae])/([NS][0-9][0-9][EW][0-9][0-9][0-9])/([0-9]{1,2})$ api/dem.php?v=$1&l=$2&t=$3&c=$4 [L]
+RewriteRule ^api/dem/(gelaende-v[0-9]+)/([aem])/([NS][0-9][0-9][EW][0-9][0-9][0-9])/([0-9]{1,2})$ api/dem.php?v=$1&l=$2&t=$3&c=$4 [L]
+# Ablage des feinen Geländes nie direkt ausliefern (nur über api/dem.php mit Anmeldung bzw. Schlüssel)
+RewriteRule ^gelaende(/|$) - [F,L]
 # Konto: Anmeldung, Registrierung, Tarife, Verwaltung
 RewriteRule ^api/(me|trips|nach|learn|log|bug|auth/[a-z]+|admin/[a-z]+|pay/[a-z]+|cron/remind)$ api/konto.php?r=$1 [L,QSA]
 </IfModule>
 # Schlüssel, Vorlagen und Speicher nie ausliefern
-<FilesMatch "^(config(\.sample)?\.php|lib\.php|.*\.(md|py|yml|sh))$">
+<FilesMatch "^(config(\.sample)?\.php|dem_key\.php|lib\.php|.*\.(md|py|yml|sh))$">
   Require all denied
 </FilesMatch>
 <IfModule mod_headers.c>

@@ -2,6 +2,8 @@
 # Läuft erst, wenn die Zugangsdaten als Repository-Secrets hinterlegt sind:
 #   DF_FTP_HOST, DF_FTP_USER, DF_FTP_PASS, DF_DIR_PROD (z. B. /www/), DF_DIR_DEV (z. B. /dev/)
 # Optional: Secret DF_HTPASSWD = Pfad der Passwortdatei auf dem Server, schaltet den Verzeichnisschutz ein
+# Optional: Secret DEM_KEY = Schlüssel für das feine Gelände (api/dem.php); wird als api/dem_key.php auf den Server geschrieben, nie ins Protokoll.
+# Der Ordner gelaende/ (Pakete, Lauf «Gelände Ablage df.eu») wird hier nie angefasst.
 name: Deploy df.eu
 on:
   push:
@@ -27,11 +29,14 @@ jobs:
         if: steps.chk.outputs.go == '1'
         env:
           HTP: ${{ secrets.DF_HTPASSWD }}
+          DKEY: ${{ secrets.DEM_KEY }}
         run: |
           mkdir -p out/api
           rsync -a --exclude='.git*' --exclude='.github' --exclude='functions' --exclude='test' --exclude='tools' --exclude='server-php' --exclude='out' --exclude='*.md' --exclude='node_modules' ./ out/
           cp server-php/api/*.php out/api/
           rm -f out/api/config.php
+          # Schlüssel des feinen Geländes (Secret DEM_KEY) nur auf den Server, nicht ins Protokoll
+          if [ -n "$DKEY" ]; then printf '<?php return %s;\n' "$(printf '%s' "$DKEY" | php -r 'echo var_export(stream_get_contents(STDIN), true);')" > out/api/dem_key.php; fi
           cp server-php/htaccess.txt out/.htaccess
           # Verzeichnisschutz: eingeschaltet, sobald das Secret DF_HTPASSWD (Pfad der Passwortdatei auf dem Server) gesetzt ist.
           # Nach dem Einschalten liegt auch die Einrichtungsseite api/schutz.php hinter der Anmeldung.
@@ -57,6 +62,7 @@ jobs:
           exclude: |
             **/api/config.php
             **/api/cache/**
+            gelaende/**
       - name: Kurz warten (Server nicht erreichbar)
         if: steps.chk.outputs.go == '1' && steps.up1.outcome == 'failure'
         run: sleep 45
@@ -74,3 +80,4 @@ jobs:
           exclude: |
             **/api/config.php
             **/api/cache/**
+            gelaende/**
