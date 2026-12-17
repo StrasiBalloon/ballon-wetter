@@ -4,7 +4,7 @@
    Gleiche Eingaben, gleicher Code, gleiche Reihenfolge der Rechenschritte – die Ergebnisse sind dieselben wie auf der Seite (test/t_perfgleich.mjs). */
 'use strict';
 let B=null;const S={F:null,plain:null,idx:{},pot:{},ens:null};
-/* Windfeld aus {meta, packs}: je Teilfeld (tab, cl, tt) ein Puffer, je Rasterpunkt eine Ansicht darauf (Länge aus L, -1 = fehlt) */
+/* Windfeld aus {meta, packs}: je Teilfeld (tab, cl, tt, gp) ein Puffer, je Rasterpunkt eine Ansicht darauf (Länge aus L, -1 = fehlt) */
 function unpackField(m){const F=Object.assign({},m.meta);
   for(const k in m.packs){const P=m.packs[k],C=self[P.ctor],buf=P.buf,BY=C.BYTES_PER_ELEMENT;let o=0;F[k]=P.L.map(row=>row==null?undefined:row.map(n=>{if(n<0)return undefined;const a=new C(buf,o*BY,n);o+=n;return a}))}
   return F}

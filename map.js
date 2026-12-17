@@ -1,5 +1,7 @@
 /* Ballon-Wetter v2 – eigene Vektorkarte auf Canvas (Relief + Natural Earth + OSM), frei zoom- und verschiebbar. */
 (function(){
+/* Grenze in Flugflächen (Daten mit Kennzeichen fl, C-01) als «FL95» statt Normatmosphären-Meter */
+const flN=(z,hi)=>{const n=window.B&&B.zFl?B.zFl(z,hi):null;return n>0?'FL'+n:null};
 'use strict';
 const B=window.B,R=B.R,clamp=B.clamp;
 const my=lat=>Math.log(Math.tan(Math.PI/4+lat*R/2))/R,imy=y=>(2*Math.atan(Math.exp(y*R))-Math.PI/2)/R;
@@ -305,7 +307,7 @@ class VMap{
     if(this.pin){this.pin=null;this.tip.hidden=true}
     const q=this.inv(p[0],p[1]),e=B.elev(q.lat,q.lon),zs=((this.opt.eu&&MD.zonesEUall)||MD.zonesAll).filter(z=>q.lat>=z.b[0]&&q.lat<=z.b[1]&&q.lon>=z.b[2]&&q.lon<=z.b[3]&&B.pip(z.pts,q.lat,q.lon));
     const al=(v,agl)=>v>=90000?'unbegrenzt':Math.round(v)+' m'+(agl?' ü. Grund':'');
-    this.mark=q;if(this.onMark)try{this.onMark(q)}catch(e){}this.info.textContent=q.lat.toFixed(4)+'°N '+q.lon.toFixed(4)+'°E'+(e!=null?' · Gelände ≈ '+Math.round(e)+' m':'')+' · Lufträume: '+(zs.length?zs.map(z=>z.n+' ['+(z.cl||z.ty)+', '+(z.f?al(z.f,z.fa):'Boden')+'–'+al(z.c,z.ca)+']').join('; '):'keine in den Daten');
+    this.mark=q;if(this.onMark)try{this.onMark(q)}catch(e){}this.info.textContent=q.lat.toFixed(4)+'°N '+q.lon.toFixed(4)+'°E'+(e!=null?' · Gelände ≈ '+Math.round(e)+' m':'')+' · Lufträume: '+(zs.length?zs.map(z=>z.n+' ['+(z.cl||z.ty)+', '+(flN(z,false)||(z.f?al(z.f,z.fa):'Boden'))+'–'+(flN(z,true)||al(z.c,z.ca))+']').join('; '):'keine in den Daten');
     this.draw();
   }
   _settle(){clearTimeout(this._st);this._st=setTimeout(()=>{this.draw(true);this.details(false)},260)}
@@ -396,7 +398,7 @@ class VMap{
     const labs=[];
     const EU=this.opt.eu&&MD.zonesEU,ZL=EU?MD.zonesEU:MD.zones,ZC={A:['rgba(215,48,39,.13)','#c0392b',[]],P:['rgba(215,48,39,.20)','#a01010',[]],R:['rgba(230,126,34,.12)','#d35400',[6,4]],MIL:['rgba(215,48,39,.16)','#d73027',[]],CTR:['rgba(40,90,200,.12)','#2a5bd7',[7,4]],TMA:['rgba(40,90,200,.05)','#5b7fd9',[3,4]]};
     if(LON('air'))for(const f of ZL){if(!vis(f))continue;const z=f.z,mil=z.k==='MIL'||(EU&&(z.k==='A'||z.k==='P')),c=EU?(ZC[z.k]||ZC.TMA):mil?ZC.MIL:ZC.CTR;if(EU&&s<120&&z.k==='TMA')continue;const thin=EU&&s<45&&!mil;cx.beginPath();this._path(f,true);if(!thin){cx.fillStyle=c[0];cx.fill()}cx.globalAlpha=thin?0.55:1;cx.strokeStyle=c[1];cx.lineWidth=thin?0.6:mil?1.8:1.3;cx.setLineDash(c[2]);cx.stroke();cx.setLineDash([]);cx.globalAlpha=1;
-      if(s>=(EU?420:260)){const al=(x,g)=>x>=90000?'UNL':Math.round(x)+(g?' m GND':' m');labs.push({t:z.n.replace(/\s*\(HX\)/,''),t2:(z.f?al(z.f,z.fa):'GND')+'–'+al(z.c,z.ca),x:this.X((f.b[2]+f.b[3])/2),y:this.Yq((f.b[0]+f.b[1])/2),p:EU?(mil?5:16):mil?1:6,col:mil?'#b3261e':'#2348b0',font:'600 11px system-ui,sans-serif'})}}
+      if(s>=(EU?420:260)){const al=(x,g)=>x>=90000?'UNL':Math.round(x)+(g?' m GND':' m');labs.push({t:z.n.replace(/\s*\(HX\)/,''),t2:(flN(z,false)||(z.f?al(z.f,z.fa):'GND'))+'–'+(flN(z,true)||al(z.c,z.ca)),x:this.X((f.b[2]+f.b[3])/2),y:this.Yq((f.b[0]+f.b[1])/2),p:EU?(mil?5:16):mil?1:6,col:mil?'#b3261e':'#2348b0',font:'600 11px system-ui,sans-serif'})}}
     /* Overlays */
     if(WX&&this.ov.cells)for(const c of this.ov.cells){const x0=this.X(c.lon-c.dlon/2),x1=this.X(c.lon+c.dlon/2),y0=this.Y(c.lat+c.dlat/2),y1=this.Y(c.lat-c.dlat/2);cx.fillStyle=c.color;cx.fillRect(x0,y0,x1-x0+0.5,y1-y0+0.5)}
     if(this.ov.circle){const o=this.ov.circle,x=this.X(o.lon),y=this.Y(o.lat),ry=Math.abs(this.Y(o.lat+o.km/111)-y),rx=Math.abs(this.X(o.lon+o.km/111/Math.cos(o.lat*Math.PI/180))-x);cx.setLineDash([7,5]);cx.strokeStyle=dk?'#ddd':'#333';cx.lineWidth=1.3;cx.beginPath();cx.ellipse(x,y,rx,ry,0,0,7);cx.stroke();cx.setLineDash([])}

@@ -74,8 +74,8 @@ function awSend(w,msg,tr){return new Promise((ok,no)=>{const id=++awId,tm=setTim
   w.q.set(id,{ok:d=>{clearTimeout(tm);ok(d)},no:e=>{clearTimeout(tm);no(e)}});w.postMessage(Object.assign(msg,{id}),tr||[])})}
 /* Windfeld als je ein Puffer für tab, cl, tt (Länge je Rasterpunkt in L, -1 = fehlt), einmal je Feld */
 function awPack(F){if(AW.pk&&AW.pk.F===F)return AW.pk;const meta={},packs={};
-  for(const k of Object.keys(F)){if(k==='tab'||k==='cl'||k==='tt')continue;meta[k]=F[k]}
-  for(const k of ['tab','cl','tt']){const T=F[k];if(!T)continue;let C=null,n=0;const L=T.map(row=>row==null?null:row.map(a=>{if(!a)return-1;C=C||a.constructor;n+=a.length;return a.length}));if(!C)continue;
+  for(const k of Object.keys(F)){if(k==='tab'||k==='cl'||k==='tt'||k==='gp')continue;meta[k]=F[k]}
+  for(const k of ['tab','cl','tt','gp']){/* gp: Druckflächen für FL-Grenzen (C-01) */const T=F[k];if(!T)continue;let C=null,n=0;const L=T.map(row=>row==null?null:row.map(a=>{if(!a)return-1;C=C||a.constructor;n+=a.length;return a.length}));if(!C)continue;
     const buf=new C(n);let o=0;for(const row of T)if(row)for(const a of row)if(a){buf.set(a,o);o+=a.length}packs[k]={ctor:C.name,L,buf:buf.buffer}}
   return AW.pk={F,meta,packs}}
 /* Daten, die einem Helfer noch fehlen (Gelände, Windfeld, Flachland, Lufträume je Höhe, Vorausschau) */
@@ -298,9 +298,10 @@ function altChart(r){
   /* Wolken entlang des Fahrwegs (Bedeckung je 200 m aus dem Windfeld des Modells) */
   {const F=A.grid&&A.grid[A.gk],cov=(W.SET.cloud&&W.SET.cloud.cov)||60;if(F&&F.cl&&window.BWF&&window.BWF.cloudRects)s+=window.BWF.cloudRects(F,p,X,Y,ym,cov)}
   /* Lufträume über dem Fahrweg (alle aktiven Kategorien) */
-  if(A.idx)for(let i=0;i<p.length;i++){const n=p[i],g=B.elev(n.lat,n.lon,false)||0,x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
-    for(const z of B.zonesAt(A.idx,n.lat,n.lon)){if(!B.inZ(z,n.lat,n.lon,0))continue;const fl=z.fa?g+z.f:z.f,ch=Math.min(z.ca?g+z.c:z.c,ym);if(fl>=ym)continue;
-      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(ch).toFixed(1)+'" height="'+Math.max(1,Y(fl)-Y(ch)).toFixed(1)+'" fill="'+(z.sev==='hard'?'rgba(207,46,34,.28)':'rgba(185,122,0,.2)')+'" data-tip="'+esc(window.BWF&&window.BWF.airTip?window.BWF.airTip(z,fl,z.ca?g+z.c:z.c):z.n)+'"/>'}}
+  /* FL-Grenzen über den Modelldruck (B.zLim, C-01) */
+  if(A.idx){const FZ=A.grid&&A.grid[A.gk];for(let i=0;i<p.length;i++){const n=p[i],g=B.elev(n.lat,n.lon,false)||0,x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
+    for(const z of B.zonesAt(A.idx,n.lat,n.lon)){if(!B.inZ(z,n.lat,n.lon,0))continue;const fl=B.zLim(z,false,g,FZ,n.lat,n.lon,n.t),chR=B.zLim(z,true,g,FZ,n.lat,n.lon,n.t),ch=Math.min(chR,ym);if(fl>=ym)continue;
+      s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(ch).toFixed(1)+'" height="'+Math.max(1,Y(fl)-Y(ch)).toFixed(1)+'" fill="'+(z.sev==='hard'?'rgba(207,46,34,.28)':'rgba(185,122,0,.2)')+'" data-tip="'+esc(window.BWF&&window.BWF.airTip?window.BWF.airTip(z,fl,chR,null,{F:FZ,lat:n.lat,lon:n.lon,t:n.t}):z.n)+'"/>'}}}
   let tr='M'+X(t0)+','+Y(0)+' ',en='';p.forEach((n,i)=>{const x=X(n.t).toFixed(1);tr+='L'+x+','+Y(B.elev(n.lat,n.lon,false)||0).toFixed(1)+' ';const m=B.terrMax(n.lat,n.lon);if(m!=null)en+=(en?'L':'M')+x+','+Y(m).toFixed(1)+' '});tr+='L'+X(p[p.length-1].t)+','+Y(0)+' Z';
   s+='<path d="'+tr+'" fill="#8a7a6a" opacity=".6"/><path d="'+en+'" fill="none" stroke="#8a7a6a" stroke-dasharray="3 3"/>';
   s+='<line x1="'+L+'" x2="'+(Wd-10)+'" y1="'+Y(P.ceil)+'" y2="'+Y(P.ceil)+'" stroke="var(--no)" stroke-dasharray="6 4"/><text x="'+(Wd-12)+'" y="'+(Y(P.ceil)-3)+'" font-size="10" text-anchor="end" fill="var(--no)">Limit '+P.ceil+' m</text>';

@@ -64,10 +64,14 @@ const WX={nord:(la,lo,z,k)=>({sp:z<1200?9:z<3000?35:65,dir:((z<1200?300:z<3000?3
 /* ---------- 2) gegen den Stand vor der Arbeit ---------- */
 if(!git)console.log('übersprungen: Vergleich mit '+REF+' (git-Stand nicht verfügbar)');
 else{const OLD=mk(git);
+  /* C-01 (17.12.2026): FL-Grenzen rechnen seit dem Entscheid David absichtlich anders (Modelldruck, Marge; test/t_flugflaeche.js). Der Vergleich mit dem Stand
+     vor der Rechenzeit-Arbeit läuft darum mit denselben Zonen als «neue Daten ohne FL-Grenze» (fl:0) – so prüft er weiter nur die schnelleren Wege. Teil 3 (Seite
+     gegen Rechen-Helfer) rechnet mit den echten Daten samt FL. */
+  const AIR0=AIR.map(z=>Object.assign({},z,{fl:0}));
   for(const [wn,w] of Object.entries(WX)){
     const run=C=>{const B=C.B,FAR=C.FAR,o={},F=field(C,w,rng(44.35,47.8,0.3),rng(6.6,13.6,0.4),4);
       const pl=B.buildPlain({lat0:44.35,lon0:6.6,lat1:47.8,lon1:13.8,maxElev:600,lakes:[]});o.plain=J([pl.n,Array.from(pl.D),Array.from(pl.flat)]);
-      const cat={P:'hard',MIL:'hard',CTR:'warn',TMA:'warn',R:'warn',MATZ:'warn',Q:'off',E:'off',A:'off'},zones=B.prepZones(AIR,cat,1,6000),idx=B.buildIndex(zones);
+      const cat={P:'hard',MIL:'hard',CTR:'warn',TMA:'warn',R:'warn',MATZ:'warn',Q:'off',E:'off',A:'off'},zones=B.prepZones(AIR0,cat,1,6000),idx=B.buildIndex(zones);
       const pot=B.potential(F,{t0,t1:t0+11*36e5,dtH:0.5,res:0.1,levels:[600,1200,1800,2400,3000,3600,4200,4800,5400,6000],ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+300,term:(la,lo)=>-pl.d(la,lo)});
       o.pot=J(Array.from({length:200},(_,i)=>pot.at(45+(i%20)*0.15,7+Math.floor(i/20)*0.5,t0+(i%11)*36e5)));
       const sites=[[46.545,6.64,600],[46.758,7.628,560],[47.0177,7.6636,570],[46.974,8.42,450],[47.262,9.125,640],[46.7335,12.2205,1220],[47.4335,13.518,1057]];

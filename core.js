@@ -206,6 +206,9 @@ function buildField(rows,lats,lons,pl){
         const top=pts.length?pts[pts.length-1][0]:el;for(const q of pl){const g=S.h['geopotential_height_'+q+'hPa'],c=S.h['temperature_'+q+'hPa'];if(g&&c&&g[i]!=null&&c[i]!=null&&g[i]>top+50)pts.push([g[i],c[i]])}
         if(pts.length<2)F.ttv[i]=0;if(pts.length){pts.sort((a,b)=>a[0]-b[0]);for(let k=0;k<NZ;k++)tb2[i*NZ+k]=Math.round(scal(pts,k*DZ)*10)}}
       F.tt[iy][ix]=tb2}
+    /* C-01 (17.12.2026): Höhe der Druckflächen je Punkt und Stunde (m MSL, NaN = fehlt) – für Luftraumgrenzen in FL (B.presZ) */
+    {const ps=pl.filter(q=>S.h['geopotential_height_'+q+'hPa']).sort((a,b)=>b-a);if(ps.length>=2){if(!F.gpl)F.gpl=ps;if(F.gpl===ps||F.gpl.join()===ps.join()){F.gp=F.gp||[];F.gp[iy]=F.gp[iy]||[];
+      const gb=new Float32Array(nh*ps.length).fill(NaN);for(let i=0;i<nh;i++)ps.forEach((q,j)=>{const v=S.h['geopotential_height_'+q+'hPa'][i];if(v!=null&&isFinite(v))gb[i*ps.length+j]=v});F.gp[iy][ix]=gb}}}
   })});
   let a=-1,b=-1;for(let i=0;i<nh;i++)if(F.valid[i]){if(a<0)a=i;b=i}
   F.tv0=a<0?Infinity:F.t0+a*3600000;F.tv1=b<0?-Infinity:F.t0+b*3600000;
@@ -837,7 +840,7 @@ const APS=[['MXP','Mailand Malpensa',/MALPENSA/i,'hard'],['LIN','Mailand Linate'
 const apOf=z=>{if(!z||!(z.k==='MIL'||z.k==='CTR'))return null;for(const a of APS)if(a[2].test(z.n||''))return a[0];return null};
 function prepZones(zones,cat,margin,ceil){
   const out=[];
-  for(const z of zones){const ap=apOf(z),sev=(ap&&cat['AP_'+ap])||cat[z.k]||'off';if(sev==='off')continue;if(z.f>=ceil&&!z.fa)continue;
+  for(const z of zones){const ap=apOf(z),sev=(ap&&cat['AP_'+ap])||cat[z.k]||'off';if(sev==='off')continue;if(z.f-(zFl(z,false)!=null?FL_ISA_MG+200:0)>=ceil&&!z.fa)continue;
     const dl=margin/111.32,dn=margin/(111.32*Math.cos(46*R));out.push(Object.assign({},z,{sev,bi:[z.b[0]-dl,z.b[1]+dl,z.b[2]-dn,z.b[3]+dn]}))}
   return out;
 }
@@ -869,10 +872,55 @@ function inZ(z,lat,lon,m){
   const dl=m/111.32,dn=m/(111.32*Math.cos(lat*R)),q=0.707;
   return pipZ(z.pts,lat+dl,lon)||pipZ(z.pts,lat-dl,lon)||pipZ(z.pts,lat,lon+dn)||pipZ(z.pts,lat,lon-dn)||pipZ(z.pts,lat+dl*q,lon+dn*q)||pipZ(z.pts,lat+dl*q,lon-dn*q)||pipZ(z.pts,lat-dl*q,lon+dn*q)||pipZ(z.pts,lat-dl*q,lon-dn*q);
 }
-/* Zonen, die die Höhenspanne lo..hi am Ort schneiden: {hard:Zone|null, warn:[Zonen]}; Puffer nur für harte Zonen */
-function zoneHit(idx,lat,lon,lo,hi,ground,margin){
+/* ---------- Luftraumgrenzen in Flugflächen (C-01, Entscheid David 17.12.2026) ----------
+   Eine Flugfläche ist eine Druckfläche (Standarddruck 1013,25 hPa), keine feste Höhe. Bei tiefem Druck und Kälte liegt sie bis ≈ 300 m tiefer als nach Normatmosphäre.
+   - Mit Modell: Höhe der Druckfläche p(FL) am Ort und zur Zeit aus den Druckflächen des Windfelds (F.gp), dazu 100 m Sicherheitsmarge in die ungünstige Richtung
+     (FL-Untergrenze gilt 100 m tiefer, FL-Obergrenze 100 m höher).
+   - Ohne Modelldruck (kein Feld, keine Zeit, Druckfläche ausserhalb der Modellflächen): KONSERVATIVER ERSATZ Normatmosphäre −300 m (Untergrenze) / +300 m (Obergrenze).
+   - Kennzeichen: neue Luftraumdaten (oa.js, ab 17.12.2026) tragen je Zone fl = Bitmaske (1 = Untergrenze FL, 2 = Obergrenze FL, 0 = keine).
+     Alte Daten ohne fl: eine Grenze über Meer, die genau einer Flugfläche entspricht (round(n·30,48 m)) und nicht unter der Übergangshöhe des Landes liegt
+     (CH 7000 ft, DE 5000 ft, sonst vorsichtig 3000 ft), KANN eine FL sein – dann gilt die ungünstigere von Meereshöhe und FL-Rechnung. */
+const FL_M=30.48,FL_TA={CH:7000,DE:5000},FL_DEF_TA=3000,FL_MG=100,FL_ISA_MG=300;
+const flP=fl=>1013.25*Math.pow(1-2.25577e-5*fl*100*0.3048,5.25588);
+/* Höhe (m MSL) der Druckfläche p (hPa) am Ort/Zeit aus F.gp (oder F = Funktion (p,lat,lon,t) → m, z. B. Wetter entlang der Fahrt); null ohne Daten oder weiter als 1000 m ausserhalb der Modellflächen */
+function presZ(F,lat,lon,t,p){if(typeof F==='function'){const v=F(p,lat,lon,t);return v!=null&&isFinite(v)?v:null}if(!F||t==null||!(p>0))return null;if(F.blend)F=F.blend[0].F;if(!F||!F.gp||!F.gpl)return null;
+  const P=F.gpl,np=P.length,lp=Math.log(p),ny=F.lats.length,nx=F.lons.length;
+  const fy=ny>1?clamp((lat-F.lats[0])/(F.lats[1]-F.lats[0]),0,ny-1.001):0,iy=fy|0,wy=fy-iy;
+  const fx=nx>1?clamp((lon-F.lons[0])/(F.lons[1]-F.lons[0]),0,nx-1.001):0,ix=fx|0,wx=fx-ix;
+  if(t<F.t0-3600000||t>F.t0+(F.nh-1)*3600000+3600000)return null;
+  const fh=clamp((t-F.t0)/3600000,0,F.nh-1.001),ih=fh|0,wh=fh-ih,y1=Math.min(iy+1,ny-1),x1=Math.min(ix+1,nx-1);let z=0,W=0;
+  for(let a=0;a<2;a++)for(let b=0;b<2;b++)for(let c=0;c<2;c++){const w=(a?wy:1-wy)*(b?wx:1-wx)*(c?wh:1-wh);if(!w)continue;const row=F.gp[a?y1:iy],gb=row&&row[b?x1:ix];if(!gb)return null;
+    const o=(ih+c)*np;let lo=-1,hi=-1;/* P absteigend (Druck), Höhe aufsteigend */
+    for(let j=0;j<np;j++){if(!isFinite(gb[o+j]))continue;if(P[j]>=p)lo=j;else if(hi<0)hi=j}
+    let j0,j1;if(lo>=0&&hi>=0){j0=lo;j1=hi}else{const v=[];for(let j=0;j<np;j++)if(isFinite(gb[o+j]))v.push(j);if(v.length<2)return null;if(lo<0){j0=v[0];j1=v[1]}else{j0=v[v.length-2];j1=v[v.length-1]}}
+    const l0=Math.log(P[j0]),l1=Math.log(P[j1]),zz=gb[o+j0]+(gb[o+j1]-gb[o+j0])*(lp-l0)/((l1-l0)||1e-9);
+    if(lo<0&&zz<gb[o+j0]-1000||hi<0&&zz>gb[o+j1]+1000)return null;z+=w*zz;W+=w}
+  return W?z/W:null}
+/* Druckspalte eines Wetterpunkts (geparster Open-Meteo-Punkt mit geopotential_height_<p>hPa): (p,lat,lon,t) → m MSL zur nächsten Stunde; null ohne Druckflächen */
+function siteP(S){if(!S||!S.h||!S.t||!S.t.length)return null;const ps=PL_PROF.concat(PL_MB,PL_ALP).filter((q,i,A)=>A.indexOf(q)===i&&S.h['geopotential_height_'+q+'hPa']).sort((a,b)=>b-a);if(ps.length<2)return null;
+  return(p,lat,lon,t)=>{const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),L=[];for(const q of ps){const v=S.h['geopotential_height_'+q+'hPa'][i];if(v!=null&&isFinite(v))L.push([q,v])}if(L.length<2)return null;
+    let j=0;while(j<L.length-2&&L[j+1][0]>=p)j++;const a=L[j],b=L[j+1],z=a[1]+(b[1]-a[1])*(Math.log(p)-Math.log(a[0]))/(Math.log(b[0])-Math.log(a[0]));
+    return z<L[0][1]-1000||z>L[L.length-1][1]+1000?null:z}}
+/* FL-Nummer der Grenze (hi=false Untergrenze, true Obergrenze) oder null; .amb = alte Daten, nur vielleicht FL */
+function zFl(z,hi){const k=hi?'_flc':'_flf';if(z[k]!==undefined)return z[k];let r=null;const v=hi?z.c:z.f,agl=hi?z.ca:z.fa;
+  if(!agl&&v>0&&v<90000){const n=Math.round(v/FL_M);if(z.fl!=null){if(z.fl&(hi?2:1))r=n}
+    else if(Math.round(n*FL_M)===v&&n*100>=(FL_TA[z.cc]||FL_DEF_TA))r=-n}/* negativ = nur vielleicht FL (alte Daten) */
+  try{z[k]=r}catch(e){}return r}
+/* geometrische Grenze (m MSL) mit Marge; ground für AGL-Grenzen; F,t optional (ohne: Normatmosphäre ±300 m) */
+function zLim(z,hi,ground,F,lat,lon,t){const v=hi?z.c:z.f;if(hi?z.ca:z.fa)return ground+v;const n=zFl(z,hi);if(n==null)return v;
+  const fl=Math.abs(n),pz=presZ(F,lat,lon,t,flP(fl)),g=pz!=null?pz+(hi?FL_MG:-FL_MG):Math.round(fl*FL_M)+(hi?FL_ISA_MG:-FL_ISA_MG);
+  return n<0?(hi?Math.max(v,g):Math.min(v,g)):g}
+/* Anzeige einer Grenze: «FL95 (heute ≈ 2'780 m / 9'120 ft)»; null, wenn keine FL (dann zeigt der Aufrufer wie bisher). F,t optional. */
+function zLimFl(z,hi,F,lat,lon,t){const n=zFl(z,hi);if(n==null)return null;const fl=Math.abs(n),pz=presZ(F,lat,lon,t,flP(fl)),q=x=>String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g,"'");
+  return(n<0?'FL'+fl+'?':'FL'+fl)+(pz!=null?' (heute ≈ '+q(pz)+' m / '+q(Math.round(pz/0.3048/10)*10)+' ft)':'')}
+/* Zonen, die die Höhenspanne lo..hi am Ort schneiden: {hard:Zone|null, warn:[Zonen]}; Puffer nur für harte Zonen.
+   F,t (optional): Windfeld und Zeit für FL-Grenzen (ohne: Normatmosphäre ±300 m). */
+function zoneHit(idx,lat,lon,lo,hi,ground,margin,F,t){
   const zl=zonesAt(idx,lat,lon);let hard=null;const warn=[];
-  for(const z of zl){const fl=z.fa?ground+z.f:z.f,ch=z.ca?ground+z.c:z.c;if(hi<fl||lo>ch)continue;
+  for(const z of zl){let fl=z.fa?ground+z.f:z.f,ch=z.ca?ground+z.c:z.c;
+    if(zFl(z,false)!=null){if(hi<fl-FL_ISA_MG-200)continue;fl=zLim(z,false,ground,F,lat,lon,t)}
+    if(zFl(z,true)!=null){if(lo>ch+FL_ISA_MG+200)continue;ch=zLim(z,true,ground,F,lat,lon,t)}
+    if(hi<fl||lo>ch)continue;
     if(z.sev==='hard'){if(inZ(z,lat,lon,margin)){hard=z;break}}else if(inZ(z,lat,lon,0))warn.push(z)}
   return{hard,warn};
 }
@@ -891,7 +939,7 @@ function descend(o,n){
     const q=frac<1?advance(lat,lon,w[0],w[1],step*frac):p,g=frac<1?(elev(q[0],q[1],false)||g1):g1;if(frac<1)na=g;
     /* R-05: Gelände zwischen den 5-min-Punkten (25 m Toleranz für das geglättete Modellgelände beim Aufsetzen) */
     if(segSamples(lat,lon,q[0],q[1]).some(s=>{const gs=elev(s[0],s[1],false);return gs!=null&&alt+(na-alt)*s[2]<gs-25})){why='Abstieg trifft Gelände (Grat oder Hang zwischen zwei Rechenpunkten)';lat=q[0];lon=q[1];break}
-    const hit=zoneHit(o.idx,q[0],q[1],na,alt,g,o.margin);
+    const hit=zoneHit(o.idx,q[0],q[1],na,alt,g,o.margin,o.F,t+step*1000*frac);
     if(hit.hard){why='Abstieg durch '+hit.hard.n;lat=q[0];lon=q[1];break}
     hit.warn.forEach(z=>warn.add(z.n));
     lat=q[0];lon=q[1];t+=step*1000*frac;alt=na;
@@ -1043,7 +1091,7 @@ function simulate0(o,relax){
         if(k>=3&&a<tm+rq){pruneT++;continue}
         
         if(k>3&&!fullOk(n,a,lat,lon)){pruneT++;continue}
-        const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin);
+        const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin,F,n.t+dt*1000);
         if(hit.hard){pruneZ++;continue}
         const exc=a-(tm+rq);let pen=n.pen+(hit.warn.length?3:0)+(a>4500?(a-4500)/1000*0.3:0)+(k>=3&&exc>300?(exc-300)/1000*0.25:0);
         const d=pl.d(lat,lon),pv=o.pot?o.pot.at(lat,lon,n.t+dt*1000):NaN,nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,sp:(pv===pv?Math.min(d,Math.max(0,-pv)):d)+pen,mx:Math.max(n.mx,a),sx,wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat,en:es?es.en:null,r:es?es.r:n.r};
@@ -1140,7 +1188,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={sunDay,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});

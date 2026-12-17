@@ -58,7 +58,7 @@ function levels(c,p0,zTop){if(c.levels)return c.levels;const g=B.elev(p0.lat,p0.
 function judge(c,z,pts,t0){const F=c.F,why=[];
   try{const co=c.cloud;if(co&&F.cl&&pts.some((p,i)=>i%3===0&&B.cloudBlock(F,p.lat,p.lon,null,z,t0+p.min*60000,co)))why.push('Wolken')}catch(e){}
   try{if(c.shear&&!F.single){const sf=B.shearFn(F,pts[0].lat,pts[0].lon,t0,Math.max(0,z-300),z+300);if(sf(z-150,z+150)>c.shear)why.push('Scherung')}}catch(e){}
-  try{if(c.idx&&pts.some((p,i)=>{if(i%2)return false;const g=B.elev(p.lat,p.lon,false)||0;return B.zoneHit(c.idx,p.lat,p.lon,z-100,z+100,g,2).hard}))why.push('Luftraum')}catch(e){}
+  try{if(c.idx&&pts.some((p,i)=>{if(i%2)return false;const g=B.elev(p.lat,p.lon,false)||0;return B.zoneHit(c.idx,p.lat,p.lon,z-100,z+100,g,2,F,t0+p.min*60000).hard}))why.push('Luftraum')}catch(e){}
   return why}
 function fanLines(m,main,c){const p=main.pts,p0=p[0],t0=tOf(p0,main),tE=tOf(p[p.length-1],main);if(t0==null)return[];const F=c.F;
   const dur=Math.max(30,Math.min(c.maxMin||360,(tE-t0)/60000)),step=dur>240?10:dur>90?5:2,zTop=Math.max.apply(null,p.map(q=>zOf(q)||main.z||0)),wind=(a,b,z,t)=>B.windF(F,a,b,z,t);

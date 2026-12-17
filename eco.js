@@ -75,7 +75,7 @@ function ecoSim0(F,o,relax){
         const Tc=B.tempF(F,mid[0],mid[1],a,t+dt*500);if(Tc==null){noT=true;continue}
         const r=rateLh(Tc,a,n.m,o.V);if(!r)continue;
         const burn=r.lh*dt/3600+Math.max(0,a-n.alt)/100*CLIMB_L*n.m/850,fuel=n.fuel-burn;if(fuel<o.resL)continue;
-        let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,k,A)=>A.indexOf(x)===k)}
+        let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2,F,t+dt*1000);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,k,A)=>A.indexOf(x)===k)}
         const d=B.dist(o.lat,o.lon,p[0],p[1]),hEl=(t+dt*1000-o.t0)/36e5;
         const kg=(o.fuelL-fuel)*LPK+(o.launchKg||0);
         const pv=o.pot?o.pot.at(p[0],p[1],t+dt*1000):NaN,dE=pv===pv?d+0.5*Math.max(0,pv-d):d;

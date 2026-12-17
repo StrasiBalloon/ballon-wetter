@@ -11,7 +11,10 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
 (async()=>{const H=await boot({wait:2500}),{W,B,A}=H,P=W.SET.A,St=A.A;
   vm.runInThisContext(fs.readFileSync(path.join(__dirname,'..','edit.js'),'utf8'),{filename:'edit.js'});const E=globalThis.BWED;
   Object.assign(P,{sites:['hasle'],days:2,step:120,maxH:6,clr:300,wk:15,north:true,ceil:6000});St.busy=false;await A.run();if(St.err)throw new Error(St.err);
-  const r0=St.res.find(x=>x.ok);ok(!!r0,'Ausgangsfahrt gerechnet ('+(r0&&Math.round(r0.dflown))+' km, max. '+(r0&&Math.round(r0.maxAlt))+' m)');
+  /* Ausgangsfahrt mit mindestens einem Abschnitt gleicher Höhe ≥ 20 min (für die Höhenmarken); seit den FL-Grenzen über den Modelldruck (C-01, 17.12.2026)
+     hat die erste Fahrt im Testwetter keinen solchen Abschnitt mehr – dann die nächste fahrbare */
+  const plat=x=>{const p=(x.path||[]).filter(q=>!q.desc);let g0=0;for(let i=1;i<=p.length;i++){if(i===p.length||Math.abs(p[i].alt-p[g0].alt)>150){if(p[i-1].t-p[g0].t>=20*60000)return true;g0=i}}return false};
+  const r0=St.res.find(x=>x.ok&&plat(x))||St.res.find(x=>x.ok);ok(!!r0,'Ausgangsfahrt gerechnet ('+(r0&&Math.round(r0.dflown))+' km, max. '+(r0&&Math.round(r0.maxAlt))+' m)');
   const F=St.grid[St.gk],R=Object.assign(globalThis.BWF.asRoute(r0,'Alpenüberquerung Test','hot',r0.site),{F,noAlt:true,idx:St.idx});
   // 1) Plan aus der Bahn
   const slotMin=E.SLOT((R.path[R.path.length-1].t-R.t0)/36e5),plan=E.planFrom(R.path,slotMin);
@@ -33,7 +36,10 @@ let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else conso
   ok(cp.join()==='1000,3000,4000,4000,2000'&&rs.join()==='1000,2000,3000,3000,3000'&&rs2.join()==='1000,2000','Höhenregler setzt das Plateau, Dauerregler kürzt/verlängert');
   // 5) Oberfläche: Kasten, Bereich, Knöpfe, Neuberechnung, Übernehmen
   const html=E.section(R,F,'#a-detail',{idx:St.idx,ceil:6000,wx:null,air:[],xl:'',xlc:''});
-  ok(/<h3>Vertikalprofil<\/h3>/.test(html)&&/data-edmode/.test(html)&&/<svg[^>]*aria-label="Vertikalprofil der Fahrt"/.test(html)&&/fill="url\(#bmTerr(-\d+)?\)"/.test(html)&&/\d+ km<\/text>/.test(html)&&/rx="9\.500"/.test(html)&&!/Höhenprofil/.test(html)&&/data-edh/.test(html)&&/data-edd/.test(html)&&/data-edstep="-300"/.test(html)&&/data-edfrom/.test(html)&&/data-edto/.test(html),'ein Vertikalprofil mit Gelände, Kilometerachse, Höhenmarken, Umschalter «Fahrt bearbeiten» (kein eigenes Höhenprofil mehr)');
+  /* Höhenmarken: ohne Abschnitt ≥ 20 min gleicher Höhe in den Testfahrten eine Kopie mit drei gleich hohen Punkten (nur Darstellung) */
+  const htmlP=plat(r0)?html:(()=>{const q=JSON.parse(JSON.stringify(r0)),pp=q.path.filter(x=>!x.desc),k=pp.reduce((b,x,i)=>x.alt>pp[b].alt?i:b,0),k0=Math.max(0,Math.min(k,pp.length-3));
+    for(let i=k0;i<k0+3;i++)pp[i].alt=pp[k0].alt;const R2=Object.assign(globalThis.BWF.asRoute(q,'Alpenüberquerung Test P','hot',q.site),{F,noAlt:true,idx:St.idx});return E.section(R2,F,'#a-detail2',{idx:St.idx,ceil:6000,wx:null,air:[],xl:'',xlc:''})})();
+  ok(/<h3>Vertikalprofil<\/h3>/.test(html)&&/data-edmode/.test(html)&&/<svg[^>]*aria-label="Vertikalprofil der Fahrt"/.test(html)&&/fill="url\(#bmTerr(-\d+)?\)"/.test(html)&&/\d+ km<\/text>/.test(html)&&/rx="9\.500"/.test(htmlP)&&!/Höhenprofil/.test(html)&&/data-edh/.test(html)&&/data-edd/.test(html)&&/data-edstep="-300"/.test(html)&&/data-edfrom/.test(html)&&/data-edto/.test(html),'ein Vertikalprofil mit Gelände, Kilometerachse, Höhenmarken, Umschalter «Fahrt bearbeiten» (kein eigenes Höhenprofil mehr)');
   globalThis.BW=globalThis.BW||{};const fakeMap={ov:{lines:[],marks:[]},setOverlay(o){this.ov=o},draw(){}};globalThis.BW.mapA=fakeMap;
   E.mount('#a-detail');const $=s=>document.querySelector(s),id='#ed-a-detail',el=$(id),fire=(t,ev)=>(el._h[t]||[]).forEach(f=>f(ev)),tgt=d=>({dataset:d,value:d.v,closest(){return this}});
   const st=E.ED['#a-detail'],base=Math.max(...st.plan.alts);

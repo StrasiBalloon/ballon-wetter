@@ -22,7 +22,7 @@ const fromDeg=(u,v)=>(Math.atan2(-u,-v)*180/Math.PI+360)%360;
 function judge(c,z,path){const why=[];
   if(c.F&&c.cloud&&path.some(p=>B.cloudBlock(c.F,p.lat,p.lon,null,z,c.t0+p.min*60000,c.cloud)))why.push('cloud');
   if(c.F&&c.shear&&!c.F.single){const sf=B.shearFn(c.F,c.lat,c.lon,c.t0,Math.max(0,z-300),z+300);if(sf(z-150,z+150)>c.shear)why.push('shear')}
-  if(c.idx&&path.some(p=>{const g=B.elev(p.lat,p.lon,false)||c.elev;return B.zoneHit(c.idx,p.lat,p.lon,z-100,z+100,g,2).hard}))why.push('air');
+  if(c.idx&&path.some(p=>{const g=B.elev(p.lat,p.lon,false)||c.elev;return B.zoneHit(c.idx,p.lat,p.lon,z-100,z+100,g,2,c.F,c.t0+p.min*60000).hard}))why.push('air');
   return why}
 const WHY={cloud:'Wolken',shear:'Scherung',air:'Luftraum'};
 function lvOf(kmh,th){return kmh<=th.go?0:kmh<=th.no?1:2}
@@ -65,7 +65,7 @@ function fullTxt(c,p){const F=c.full,e=p[p.length-1],d=B.dist(F.lat,F.lon,e.lat,
     out.p=T('Geplante Fahrt')+': '+fD(pd)+(pd>=1?' '+T('nach')+' '+B.rose(B.bearing(F.lat,F.lon,pe.lat,pe.lon)):'')+' · '+T('Unterschied')+' '+(dd>=0?'+':'−')+fD(Math.abs(dd))+', '+T('Landeort')+' '+fD(ap)+(ap>=1?' '+B.rose(B.bearing(pe.lat,pe.lon,e.lat,e.lon)):'')+' '+T('daneben')+'.'}
   const G=F.ground||c.ground||((a,b)=>B.elev(a,b,false));let gMax=-1e9,low=0;const zn=[];
   for(let i=0;i<p.length;i+=2){const q=p[i],g=G(q.lat,q.lon);if(g!=null&&isFinite(g)){if(g>gMax)gMax=g;if(q.alt<g+20&&i>0)low++}
-    if(F.idx&&q.alt!=null){try{const h=B.zoneHit(F.idx,q.lat,q.lon,q.alt-100,q.alt+100,g!=null?g:F.elev,2).hard;if(h&&!zn.includes(h.n))zn.push(h.n)}catch(x){}}}
+    if(F.idx&&q.alt!=null){try{const h=B.zoneHit(F.idx,q.lat,q.lon,q.alt-100,q.alt+100,g!=null?g:F.elev,2,F.F||c.F,q.t).hard;if(h&&!zn.includes(h.n))zn.push(h.n)}catch(x){}}}
   out.a=zn.length?T('Lufträume auf dieser Bahn')+': '+zn.slice(0,4).join(', ')+(zn.length>4?' …':''):F.idx?T('Keine gesperrten Lufträume auf dieser Bahn.'):'';
   out.g=low?T('Gelände höher als die Fahrhöhe (bis')+' '+fA(gMax)+').':'';
   return out}

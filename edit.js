@@ -51,7 +51,7 @@ function check(F,plan,res,o){
     else{const ws=B.windF(F,p.lat,p.lon,tm,p.t);tw=Math.hypot(ws[0],ws[1])*3.6;rq=Math.min(1500,Math.max(clr,tw*wk));need=tm+rq;if(p.alt<tm+clr)lv=2;else if(p.alt<need)lv=1}
     const mg=p.alt-need;if(o2.margin==null||mg<o2.margin){o2.margin=mg;o2.need=need;o2.tw=tw;o2.rq=rq;o2.tm=tm;o2.gnd=g}
     if(lv>o2.lv)o2.lv=lv;
-    if(o.idx&&p.t-plan.t0>=30*60000){const h=B.zoneHit(o.idx,p.lat,p.lon,p.alt-100,p.alt+100,g,margin);if(h.hard){o2.lv=2;if(!o2.air)o2.txt.push('Sperrzone '+h.hard.n);o2.air=1}else if(h.warn.length){o2.lv=Math.max(o2.lv,1);if(!o2.air)o2.txt.push('Freigabezone '+h.warn[0].n);o2.air=1}}
+    if(o.idx&&p.t-plan.t0>=30*60000){const h=B.zoneHit(o.idx,p.lat,p.lon,p.alt-100,p.alt+100,g,margin,F,p.t);if(h.hard){o2.lv=2;if(!o2.air)o2.txt.push('Sperrzone '+h.hard.n);o2.air=1}else if(h.warn.length){o2.lv=Math.max(o2.lv,1);if(!o2.air)o2.txt.push('Freigabezone '+h.warn[0].n);o2.air=1}}
     if(F.cl&&B.cloudF(F,p.lat,p.lon,p.alt,p.t)>=cov&&!o2.cloud){o2.cloud=1;o2.lv=Math.max(o2.lv,1);o2.txt.push('in Wolken')}}
   for(const c of out){
     if(c.margin!=null&&c.margin<0)c.txt.unshift('Überhöhung zu gering: '+Math.max(0,Math.round(c.alt-c.tm))+' m über Gelände-Hülle, verlangt '+Math.round(c.rq)+' m'+(c.tw>=1?' (Gipfelwind '+Math.round(c.tw)+' km/h)':''));
@@ -180,7 +180,7 @@ const ceil50=v=>Math.ceil(v/50)*50;
 function corridor(st,a){const n=st.plan.alts.length,sl=st.plan.slot,t0=st.plan.t0,A=SET().A||{},mg=A.margin!=null?A.margin:2,TOP=7000,lo=[],hi=[];
   for(let i=0;i<n;i++){const c=st.chk[i],pts=(st.res.pts||[]).filter(p=>!p.desc&&Math.min(n-1,Math.floor((p.t-t0)/sl))===i);
     const l=i<a?st.plan.alts[i]:clamp(ceil50(c&&c.need!=null?c.need:100),100,TOP);let h=TOP;
-    if(i>=a&&st.idx&&B.zoneHit&&pts.length){h=l;for(let z=Math.max(l,50);z<=TOP;z+=100){let bad=false;for(const p of pts){const g=B.elev(p.lat,p.lon,false)||0,r=B.zoneHit(st.idx,p.lat,p.lon,z-100,z+100,g,mg);if(r.hard){bad=true;break}}if(bad)break;h=z}}
+    if(i>=a&&st.idx&&B.zoneHit&&pts.length){h=l;for(let z=Math.max(l,50);z<=TOP;z+=100){let bad=false;for(const p of pts){const g=B.elev(p.lat,p.lon,false)||0,r=B.zoneHit(st.idx,p.lat,p.lon,z-100,z+100,g,mg,st.F,p.t);if(r.hard){bad=true;break}}if(bad)break;h=z}}
     lo.push(i<a?st.plan.alts[i]:l);hi.push(i<a?st.plan.alts[i]:Math.max(l,h))}
   return{a,lo,hi}}
 /* nach dem Loslassen: Abschnitte, die jetzt zu tief sind (die Bahn hat sich verschoben), auf die verlangte Höhe heben, bis alles fahrbar ist */

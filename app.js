@@ -1229,10 +1229,10 @@ function regionAir(){const MD=window.MapData,G=ST.gpxR,S=S1(Q.site);if(!S||!MD)r
   const km=(a,b,c,d)=>{const x=(d-b)*Math.cos((a+c)/2*Math.PI/180)*111.32,y=(c-a)*110.57;return Math.hypot(x,y)};
   const at=(lat,lon)=>Z.filter(z=>lat>=z.b[0]&&lat<=z.b[1]&&lon>=z.b[2]&&lon<=z.b[3]&&B.pip(z.pts,lat,lon));
   const sevOf=k=>k==='A'||k==='P'?'hard':k==='R'||k==='MIL'?'warn':'atc',lvl=a=>a.inside?(a.sev==='hard'?2:1):0;
-  const M=new Map(),tracks=G&&G.site===S.id?G.tracks:[];
+  const M=new Map(),tracks=G&&G.site===S.id?G.tracks:[],PF=B.siteP?B.siteP(S):null;/* FL-Grenzen über den Modelldruck am Startplatz (C-01) */
   for(const tr of tracks)for(const q of tr.path||[]){const g=B.elev(q.lat,q.lon)||S.elev,z=q.alt!=null?q.alt:S.elev;
-    for(const a of at(q.lat,q.lon)){const lo=a.fa?g+a.f:a.f,hi=a.ca?g+a.c:a.c,inside=z>=lo-30&&z<=hi+30;let e=M.get(a);
-      if(!e)M.set(a,e={z:a,lo,hi,tIn:q.t,tOut:q.t,inside:false,tr:new Set(),sev:sevOf(a.k)});e.tIn=Math.min(e.tIn,q.t);e.tOut=Math.max(e.tOut,q.t);e.lo=Math.min(e.lo,lo);e.hi=Math.max(e.hi,hi);if(inside){e.inside=true;e.tr.add(tr.name)}}}
+    for(const a of at(q.lat,q.lon)){const lo=B.zLim(a,false,g,PF,q.lat,q.lon,q.t),hi=B.zLim(a,true,g,PF,q.lat,q.lon,q.t),inside=z>=lo-30&&z<=hi+30;let e=M.get(a);
+      if(!e)M.set(a,e={z:a,lo,hi,tIn:q.t,tOut:q.t,inside:false,tr:new Set(),sev:sevOf(a.k),px:{lat:q.lat,lon:q.lon,t:q.t}});e.tIn=Math.min(e.tIn,q.t);e.tOut=Math.max(e.tOut,q.t);e.lo=Math.min(e.lo,lo);e.hi=Math.max(e.hi,hi);if(inside){e.inside=true;e.tr.add(tr.name)}}}
   const along=[...M.values()].filter(e=>e.lo<7000).sort((a,b)=>a.tIn-b.tIn);
   /* Umkreis Startplatz: Startpunkt und zwei Ringe (2.5 und 5 km) */
   const ring=[[S.lat,S.lon]];for(const r of[2.5,R0])for(let k=0;k<16;k++){const w=k/16*2*Math.PI;ring.push([S.lat+r*Math.cos(w)/110.57,S.lon+r*Math.sin(w)/(111.32*Math.cos(S.lat*Math.PI/180))])}
@@ -1244,9 +1244,11 @@ function regionAir(){const MD=window.MapData,G=ST.gpxR,S=S1(Q.site);if(!S||!MD)r
   const hard=along.filter(a=>a.inside&&a.sev==='hard'),inn=along.filter(a=>a.inside),lv=hard.length?2:inn.length?1:0;
   const why=!tracks.length?'Trajektorien noch nicht gerechnet':hard.length?hard.map(a=>a.z.n).slice(0,2).join(', ')+' in Fahrhöhe – so nicht zulässig':inn.length?inn.length+' in Fahrhöhe: Freigabe/Funk'+(inn.some(a=>a.sev==='warn')?', Aktivierung prüfen':''):along.length?along.length+' berührt, keiner in Fahrhöhe':'keine Lufträume berührt';
   const art=a=>esc((a.z.cl&&a.z.cl!=='UNC'?'Klasse '+a.z.cl+' ':'')+(a.z.ty||a.z.k||''));
+  /* FL-Grenze als «FL95 (heute ≈ 2'780 m / 9'120 ft)» (C-01); np: Startplatz zur ersten Spurzeit bzw. jetzt */
+  const flR=(z,hi,px)=>{const t=B.zLimFl&&B.zLimFl(z,hi,PF,px.lat,px.lon,px.t);return t?esc(t):null},np={lat:S.lat,lon:S.lon,t:(tracks[0]&&tracks[0].path&&tracks[0].path[0]&&tracks[0].path[0].t)||Date.now()};
   let h='<div class="note">'+esc('Lufträume entlang der gezeichneten Trajektorien')+' ('+tracks.length+' '+esc(tracks.length===1?'Spur':'Spuren')+', '+esc(Q.view==='std'?'Standardfahrt':Q.view==='fan'?'Höhenfächer':'Ansicht wie in Schritt 6')+')</div>';
-  h+=along.length?'<div class="tw"><table class="rairt"><tr><th></th><th>Luftraum</th><th>Art</th><th>Untergrenze</th><th>Obergrenze</th><th>Zeit</th><th>in Fahrhöhe?</th><th>Funk</th></tr>'+along.map(a=>'<tr><td>'+lamp(lvl(a))+'</td><td>'+esc(a.z.n)+'</td><td>'+art(a)+'</td><td>'+(a.lo<=50?'Boden':ftr(a.lo)+' ft')+'</td><td>'+(a.hi>=90000?'unbegrenzt':ftr(a.hi)+' ft')+'</td><td>'+fHM(a.tIn)+'–'+fHM(a.tOut)+'</td><td>'+(a.inside?'<b>ja</b>'+(a.tr.size<tracks.length?' <span class="note">('+esc([...a.tr].slice(0,3).join(', '))+')</span>':''):'nein')+'</td><td>'+(a.z.st||a.z.fq?esc((a.z.st||'')+' '+(a.z.fq||'')):'–')+'</td></tr>').join('')+'</table></div>':'<div class="note">'+esc(tracks.length?'Keine Lufträume entlang der Trajektorien.':'Erst Trajektorien rechnen (Schritt 6).')+'</div>';
-  h+='<h3>'+esc('Im Umkreis des Startplatzes')+' ('+R0+' km)</h3><ul class="rairn">'+([...near].map(z=>'<li>'+esc(z.n)+' · '+esc((z.cl&&z.cl!=='UNC'?'Klasse '+z.cl+' ':'')+(z.ty||z.k||''))+' · '+(z.f<=50&&z.fa?'ab Boden':(z.fa?ftr(z.f)+' ft ü. Grund':ftr(z.f)+' ft'))+'–'+(z.c>=90000?'unbegrenzt':ftr(z.c)+' ft')+'</li>').join('')||'<li>'+esc('keine weiteren Lufträume')+'</li>')+
+  h+=along.length?'<div class="tw"><table class="rairt"><tr><th></th><th>Luftraum</th><th>Art</th><th>Untergrenze</th><th>Obergrenze</th><th>Zeit</th><th>in Fahrhöhe?</th><th>Funk</th></tr>'+along.map(a=>'<tr><td>'+lamp(lvl(a))+'</td><td>'+esc(a.z.n)+'</td><td>'+art(a)+'</td><td>'+(flR(a.z,false,a.px)||(a.lo<=50?'Boden':ftr(a.lo)+' ft'))+'</td><td>'+(flR(a.z,true,a.px)||(a.hi>=90000?'unbegrenzt':ftr(a.hi)+' ft'))+'</td><td>'+fHM(a.tIn)+'–'+fHM(a.tOut)+'</td><td>'+(a.inside?'<b>ja</b>'+(a.tr.size<tracks.length?' <span class="note">('+esc([...a.tr].slice(0,3).join(', '))+')</span>':''):'nein')+'</td><td>'+(a.z.st||a.z.fq?esc((a.z.st||'')+' '+(a.z.fq||'')):'–')+'</td></tr>').join('')+'</table></div>':'<div class="note">'+esc(tracks.length?'Keine Lufträume entlang der Trajektorien.':'Erst Trajektorien rechnen (Schritt 6).')+'</div>';
+  h+='<h3>'+esc('Im Umkreis des Startplatzes')+' ('+R0+' km)</h3><ul class="rairn">'+([...near].map(z=>'<li>'+esc(z.n)+' · '+esc((z.cl&&z.cl!=='UNC'?'Klasse '+z.cl+' ':'')+(z.ty||z.k||''))+' · '+(flR(z,false,np)||(z.f<=50&&z.fa?'ab Boden':(z.fa?ftr(z.f)+' ft ü. Grund':ftr(z.f)+' ft')))+'–'+(flR(z,true,np)||(z.c>=90000?'unbegrenzt':ftr(z.c)+' ft'))+'</li>').join('')||'<li>'+esc('keine weiteren Lufträume')+'</li>')+
     '<li>'+(pn?esc('Hochspannungsleitungen')+': '+pn+', '+esc('nächste')+' '+pw.toFixed(1)+' km':MD.L&&(MD.L.pow||MD.L.powmin)?esc('keine Hochspannungsleitung'):esc('Hochspannungsleitungen: Kartendetails nicht geladen – Karte vergrössern'))+'</li></ul><div class="note">openAIP, kein amtliches AIP.</div>';
   return{n:along.length,inn:inn.length,hard,lv,why,html:h,near:near.size,pow:pn}}
 /* Region-Fahrt für die Wetterkarte (Register «Karte & Lage»): die Trajektorie des Modells der Ansicht (sonst die erste), mit Zeit und Höhe */
@@ -1258,9 +1260,9 @@ function regionRide(){const G=ST.gpxR,S=S1(Q.site);if(!G||!S||G.site!==S.id||!G.
    regSum: Ampel des Fensters (B.evalWin, wie die Fensterliste), Bahn der Standardfahrt (B.flight, wie die Ansicht «Meine Standardfahrt») mit dem gespeicherten
    Modell bzw. dem ersten verfügbaren, Lufträume in Fahrhöhe (eingebaute Lufträume, wie regionAir). Rechnet nur mit geladenen Daten.
    regionNow: dasselbe für das gewählte Fenster in der App (Speichern). regionTrip: lädt Bodenwetter und Windfeld des Startplatzes und rechnet (tools/watch.js, Neu rechnen). */
-function regAirWarn(path,elev){const MD=window.MapData,Z=(MD&&MD.zonesAll)||[],o=[];if(!Z.length)return o;
+function regAirWarn(path,elev,PF){const MD=window.MapData,Z=(MD&&MD.zonesAll)||[],o=[];if(!Z.length)return o;
   for(const q of path){const g=q.g!=null?q.g:(B.elev(q.lat,q.lon)||elev);for(const a of Z){if(q.lat<a.b[0]||q.lat>a.b[1]||q.lon<a.b[2]||q.lon>a.b[3]||!B.pip(a.pts,q.lat,q.lon))continue;
-    const lo=a.fa?g+a.f:a.f,hi=a.ca?g+a.c:a.c;if(lo<7000&&q.alt>=lo-30&&q.alt<=hi+30){const n='Luftraum '+(a.n||a.k||'?')+' in Fahrhöhe';if(!o.includes(n))o.push(n)}}}
+    const lo=B.zLim(a,false,g,PF,q.lat,q.lon,q.t),hi=B.zLim(a,true,g,PF,q.lat,q.lon,q.t);if(lo<7000&&q.alt>=lo-30&&q.alt<=hi+30){const n='Luftraum '+(a.n||a.k||'?')+' in Fahrhöhe';if(!o.includes(n))o.push(n)}}}
   return o.slice(0,12)}
 function regSum(S,fd,o){const th=SET.th,dur=+o.dur||90;let e=null;
   if(S&&S.daily&&S.daily.time)for(let d=0;d<S.daily.time.length;d++){const x=B.evalWin(S,d,o.win,th);if(x&&o.t0>=x.start-36e5&&o.t0<=x.end+36e5){e=x;break}}
@@ -1271,7 +1273,7 @@ function regSum(S,fd,o){const th=SET.th,dur=+o.dur||90;let e=null;
   const F=fd.m[m[0]],P=Object.assign({},SET.std||{},o.std||{}),p=B.flight((a,b,z,t)=>B.windF(F,a,b,z,t),(a,b)=>B.elev(a,b),S.lat,S.lon,S.elev,o.t0,P).map(q=>Object.assign(q,{t:o.t0+q.min*60000}));
   const E=p[p.length-1];
   return{ok:p.length>1,lv:e.lv,t0:o.t0,site,path:p,end:{lat:E.lat,lon:E.lon,t:E.t},dist:B.dist(S.lat,S.lon,E.lat,E.lon),dur:E.min*60000,maxAlt:Math.max.apply(null,p.map(q=>q.alt)),
-    warns:regAirWarn(p,S.elev),notes:(e.why||[]).slice(0,8),sv:{nd:e.nd||[]},model:m[0],win:o.win}}
+    warns:regAirWarn(p,S.elev,F),notes:(e.why||[]).slice(0,8),sv:{nd:e.nd||[]},model:m[0],win:o.win}}
 const winTitle=(S,t0,w)=>'Standardfahrt ab '+String(S.n).split(' (')[0]+', '+String(fDay(t0)).replace(/^([^\d\s,.]+)\.?,?\s*/,'$1. ')+' '+(w==='am'?'Morgen':'Abend');
 function regionNow(){const c=trajCtx();if(!c||!c.ev)return null;const am=c.avail.filter(m=>m.id!=='strasi'),pm=am.find(m=>m.id===Q.model)||am[0];
   const o={t0:c.t0,win:Q.win,dur:Q.dur,model:pm?pm.id:null,std:Object.assign({},SET.std)},r=regSum(c.S,c.fd,o);r.o=o;r.title=winTitle(c.S,c.t0,Q.win);return r}

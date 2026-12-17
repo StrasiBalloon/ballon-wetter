@@ -72,7 +72,7 @@ function landing(S,A){const G=W.ST.gpxR;if(!G||G.site!==S.id||!G.tracks||!G.trac
 /* Nebelstart Schweiz: VRV-L Art. 24 (Untergrenze höchstens 200 m über dem Startplatz, Schicht höchstens 300 m dick, darüber Sichtflugbedingungen, nur Luftraum G), Art. 29 (Transponder), VABFP Art. 53 (Berechtigung) */
 function legal(S,ev,A){const f=A.site,el=S.elev||0,baseAgl=f.ground||f.base==null?0:Math.max(0,f.base-el),thick=f.top!=null?Math.max(0,f.top-Math.max(f.base||el,el)):null;
   const mid=ev.idx&&S.h.cloud_cover_mid?Math.max(...ev.idx.map(i=>S.h.cloud_cover_mid[i]||0)):null;
-  let zone=null;try{const top=f.top!=null?f.top:el+500;for(const z of(window.MapData&&window.MapData.zonesAll)||[]){if(!z.b||S.lat<z.b[0]||S.lat>z.b[1]||S.lon<z.b[2]||S.lon>z.b[3]||!B.pip(z.pts,S.lat,S.lon))continue;const fl=(+z.f||0)+(+z.fa===1?el:0);if(fl<=top+50&&(/^[A-D]$/.test(z.cl||'')||/CTR|TMA|CTA/.test(z.ty||''))){zone=z;break}}}catch(e){}
+  let zone=null;try{const top=f.top!=null?f.top:el+500;for(const z of(window.MapData&&window.MapData.zonesAll)||[]){if(!z.b||S.lat<z.b[0]||S.lat>z.b[1]||S.lon<z.b[2]||S.lon>z.b[3]||!B.pip(z.pts,S.lat,S.lon))continue;const fl=B.zLim?B.zLim(z,false,el):(+z.f||0)+(+z.fa===1?el:0);/* FL-Untergrenze vorsichtig (C-01) */if(fl<=top+50&&(/^[A-D]$/.test(z.cl||'')||/CTR|TMA|CTA/.test(z.ty||''))){zone=z;break}}}catch(e){}
   const c=[{t:'Untergrenze höchstens 200 m über dem Startplatz',v:'≈ '+r10(baseAgl)+' m',ok:baseAgl<=200},
     {t:'Nebelschicht höchstens 300 m dick',v:thick!=null?'≈ '+r10(thick)+' m':'Obergrenze im Modell nicht erkennbar',ok:thick!=null?thick<=300:false},
     {t:'Über dem Nebel Sichtflugbedingungen',v:f.deep?'keine klare Obergrenze':mid!=null?'mittelhohe Wolken '+Math.round(mid)+' %':'–',ok:!f.deep&&(mid==null||mid<50)},

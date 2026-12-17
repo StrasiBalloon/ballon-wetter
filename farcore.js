@@ -231,7 +231,7 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
         if((s.forbid||s.walls)&&forbidden(p[0],p[1],s.forbid,s.nfBuf,s.walls))continue;
         if(opt&&opt.cloud&&((B.cloudCol?B.cloudBlockC(cc,i===0?null:n.z,z,opt.cloud):B.cloudBlock(F,n.lat,n.lon,i===0?null:n.z,z,t,opt.cloud))||B.cloudF(F,p[0],p[1],z,t+dt*1000)>=opt.cloud.cov))continue;
         const g=elevAt(p[0],p[1]);if(z<g+(op.tag==='Inv'?P.invMinAGL:300))continue;
-        if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1);if(h.hard)continue}
+        if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1,F,t+dt*1000);if(h.hard)continue}
         /* Phasen: Sonnenuntergang = Auftriebsverlust, solange die Überhitzung fällt; Höhenwechsel = a, b, d */
         /* Inselregel: Land auf einer Insel unter etwa 50 × 50 km zählt wie Meer (kein Landeort, Meeresreserve) */
         /* Sonnenuntergang nur der Anteil aus dem Rückgang der Überhitzung (1,075·G·Δs/T), der Rest (Gasverlust, Halten) zählt zu Tag bzw. Nacht */
@@ -306,7 +306,7 @@ function gasSimA(F,lat0,lon0,t0,s0,opt,isle){
         if((s.forbid||s.walls)&&forbidden(p[0],p[1],s.forbid,s.nfBuf,s.walls))continue;
         if(opt&&opt.cloud&&((B.cloudCol?B.cloudBlockC(n.cc||(n.cc=B.cloudCol(F,n.lat,n.lon,t)),i===0?null:n.ft*FT,z,opt.cloud):B.cloudBlock(F,n.lat,n.lon,i===0?null:n.ft*FT,z,t,opt.cloud))||B.cloudF(F,p[0],p[1],z,t+dt*1000)>=opt.cloud.cov))continue;
         const g=elevAt(p[0],p[1]);if(z<g+300)continue;
-        if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1);if(h.hard)continue}
+        if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1,F,t+dt*1000);if(h.hard)continue}
         const land0=isLand(p[0],p[1]),land=isle&&land0===true&&smallIsle(p[0],p[1])?false:land0,c={lat:p[0],lon:p[1],ft,M,t:t+dt*1000,par:n,sea:n.sea+(land===false?0.5:0),seaSeen:n.seaSeen||land===false,best:n.best,d:B.dist(lat0,lon0,p[0],p[1])};
         /* Landemöglichkeit an diesem Punkt? */
         const hrs=c.t-t0,left=k>0?Math.log(c.M/Mend)/k:0;
@@ -374,7 +374,7 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
         const g=terr(p[0],p[1]);if(g==null||(i>0||o.air)&&a<g+o.clr)continue;
         /* G-R-06: erster Schritt ab dem Boden mit der Startphasen-Regel (B.startPhase, wie in der Alpenrechnung); o.air = Start in der Luft (Fortsetzung) */
         if(i===0&&!o.air&&B.startPhase&&!B.startStep){if(!B.startPhase(SPw,n,a,p[0],p[1],dt,'max'))continue;sx=SPw.cur}
-        let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
+        let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2,F,t+dt*1000);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
         /* Höhe kostet Gas: Verbrauch je Schritt aus Lufttemperatur und Höhe (Eco-Physik, an eurer Referenzfahrt geeicht) plus 1 l je 100 m Steigen */
         let fuel=null;if(o.fuel){const T=o.fuel.T(z,p[0],p[1],t),lh=o.fuel.rate(T,z);if(lh==null)continue;fuel=n.fuel-lh*dt/3600-Math.max(0,z-(i===0?elev0:n.alt))/100;if(fuel<o.fuel.res)continue}
         next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel,i,sx,en:es?es.en:null,r:es?es.r:n.r,cr:n.cr||(B.coarseRough&&B.coarseRough(p[0],p[1])?{d:B.dist(lat0,lon0,p[0],p[1])}:null)})}}
