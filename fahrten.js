@@ -76,19 +76,21 @@ setTimeout(()=>load(0),2500);
 
 /* ---------- Beobachtete Fahrt ansehen, neu rechnen, vergleichen (#trip=<id>) ----------
    Karte: alle Fassungen der Fahrt – die neuste kräftig, ältere blasser. Tabelle: gespeicherte Fassung gegen die neuste, je Wert eine Ampel
-   (grün = gleich geblieben oder besser, gelb = spürbar anders, rot = deutlich schlechter/anders) und eine Gesamtbewertung. */
+   (grün = gleich geblieben oder besser, gelb = spürbar anders; rot nur, wenn Wetter oder Luftraum die Fahrt verschlechtern: schlechtere Bewertung oder neue Luftraumwarnung) und eine Gesamtbewertung. */
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LC=['#18864b','#e0a800','#cf2e22'],dot=l=>'<span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:'+LC[l]+';margin-right:6px;vertical-align:-1px"></span>';
 const good=s=>!!(s&&s.ok&&s.lv<2),lvOf=s=>!s||!s.ok?2:Math.min(2,s.lv||0),word=s=>lvOf(s)===2?'nicht fahrbar':s&&s.nd&&s.nd.length?'Daten fehlen ('+s.nd.join(', ')+')':lvOf(s)===1?'fahrbar mit Vorbehalt':'fahrbar';
 const hm=m=>Math.floor(m/60)+':'+String(Math.round(m%60)).padStart(2,'0')+' h',zO=r=>B.zoneOf?B.zoneOf(r):(r&&r.site&&r.site.tz)||null,fDT=(t,tz)=>!B.zfmt?new Date(t).toLocaleString('de-CH',{timeZone:tz||'Europe/Zurich'}):B.zfmt(t,{weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'},tz||(typeof TV!=='undefined'&&TV.t?B.zoneOf(TV.t):null))+(B.Z.utc?' Z':'');
+/* Landeort als Ort («12 km NO von Ingolstadt»: nächster grösserer Ort im Umkreis, far.js placeTxt); ohne Ortsdaten Koordinaten */
+const plc=p=>{let s='';try{s=window.BWF&&window.BWF.placeTxt?String(window.BWF.placeTxt(p.lat,p.lon)||''):''}catch(_){}return s||p.lat.toFixed(2)+'°N '+p.lon.toFixed(2)+'°E'};
 const AIR=/Luftraum|CTR|TMA|CTA|Sperr|Gefahren|\bLS-?[RDP]|\bLI-?[RDP]|Zone/i;
 /* Vergleich zweier Fassungen → Zeilen {n, a, b, d, l} und Gesamt-Ampel */
 function compare(a,b){const rows=[],la=lvOf(a),lb=lvOf(b),pct=(x,y)=>x?Math.round((y-x)/x*100):0,sg=v=>(v>0?'+':'')+v;
   rows.push({n:'Bewertung',a:word(a),b:word(b),d:lb>la?'verschlechtert':lb<la?'verbessert':'gleich',l:lb>la?2:0});
-  if(good(a)&&good(b)){let p=pct(a.dist,b.dist);rows.push({n:'Strecke',a:a.dist+' km',b:b.dist+' km',d:sg(p)+' %',l:Math.abs(p)>25?2:Math.abs(p)>10?1:0});
-    p=pct(a.dur,b.dur);rows.push({n:'Fahrzeit',a:hm(a.dur),b:hm(b.dur),d:sg(p)+' %',l:Math.abs(p)>25?2:Math.abs(p)>10?1:0});
-    const dz=b.maxAlt-a.maxAlt;rows.push({n:'Grösste Höhe',a:a.maxAlt+' m',b:b.maxAlt+' m',d:sg(dz)+' m',l:Math.abs(dz)>1000?2:Math.abs(dz)>400?1:0});
-    if(a.end&&b.end){const d=Math.round(B.dist(a.end.lat,a.end.lon,b.end.lat,b.end.lon));rows.push({n:'Landeort',a:a.end.lat.toFixed(2)+'°N '+a.end.lon.toFixed(2)+'°E',b:b.end.lat.toFixed(2)+'°N '+b.end.lon.toFixed(2)+'°E',d:d+' km verschoben',l:d>30?2:d>10?1:0})}}
+  if(good(a)&&good(b)){let p=pct(a.dist,b.dist);rows.push({n:'Strecke',a:a.dist+' km',b:b.dist+' km',d:sg(p)+' %',l:Math.abs(p)>10?1:0});
+    p=pct(a.dur,b.dur);rows.push({n:'Fahrzeit',a:hm(a.dur),b:hm(b.dur),d:sg(p)+' %',l:Math.abs(p)>10?1:0});
+    const dz=b.maxAlt-a.maxAlt;rows.push({n:'Grösste Höhe',a:a.maxAlt+' m',b:b.maxAlt+' m',d:sg(dz)+' m',l:Math.abs(dz)>400?1:0});
+    if(a.end&&b.end){const d=Math.round(B.dist(a.end.lat,a.end.lon,b.end.lat,b.end.lon));rows.push({n:'Landeort',a:plc(a.end),b:plc(b.end),d:d+' km verschoben',l:d>10?1:0})}}
   const wa=(a&&a.warns)||[],wb=(b&&b.warns)||[],nw=wb.filter(x=>!wa.includes(x)),gone=wa.filter(x=>!wb.includes(x));
   rows.push({n:'Warnungen',a:String(wa.length),b:String(wb.length),d:(nw.length?nw.length+' neu':'')+(nw.length&&gone.length?', ':'')+(gone.length?gone.length+' weggefallen':'')||'gleich',l:nw.some(x=>AIR.test(x))?2:nw.length?1:0,more:nw});
   const ch=Math.max(...rows.map(r=>r.l));return{rows,ch,all:Math.max(lb,ch),lb}}
@@ -134,7 +136,7 @@ function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.v
     '<div id="trip-map" style="height:48vh;margin:0 14px 0 0"></div><div class="note">Kräftig blau = neuste Fassung · blasser = ältere Fassungen (je älter, desto blasser) · fehlt eine Linie, war die Fahrt in dieser Fassung nicht fahrbar.</div>'+
     (one?'':'<h3>Vergleich</h3><div class="tw"><table><tr><th></th><th>Gespeichert</th><th>Neu</th><th>Änderung</th></tr>'+C.rows.map(r=>'<tr><td>'+dot(r.l)+'<b>'+r.n+'</b></td><td>'+esc(r.a)+'</td><td>'+esc(r.b)+'</td><td>'+esc(r.d)+'</td></tr>').join('')+'</table></div>'+
       (C.rows[C.rows.length-1].more.length?'<div class="note">Neue Warnungen: '+C.rows[C.rows.length-1].more.map(esc).join(' · ')+'</div>':'')+
-      '<div class="note">Ampel je Zeile: grün = gleich oder nur wenig anders (bis 10 %, Landeort bis 10 km, Höhe bis 400 m) · gelb = spürbar anders · rot = stark anders (über 25 %, Landeort über 30 km, Höhe über 1000 m), schlechtere Bewertung oder neue Luftraumwarnung.</div>')+
+      '<div class="note">Ampel je Zeile: grün = gleich oder nur wenig anders (bis 10 %, Landeort bis 10 km, Höhe bis 400 m) · gelb = spürbar anders · rot nur bei Wetter oder Luftraum: schlechtere Bewertung oder neue Luftraumwarnung. Änderungen an Strecke, Zeit, Höhe und Landeort sind höchstens gelb.</div>')+
     whyHtml(v0,v1,one)+
     '<h3>Alle Fassungen</h3><div class="tw"><table><tr><th>Gerechnet</th><th></th><th>Bewertung</th><th>Strecke</th><th>Fahrzeit</th><th>Grösste Höhe</th><th>Landeort</th></tr>'+vs.slice().reverse().map(v=>{const s=v.sum||{};return'<tr><td>'+fDT(v.at)+'</td><td>'+who(v.by)+'</td><td>'+dot(lvOf(s))+word(s)+'</td><td>'+(good(s)?s.dist+' km':'–')+'</td><td>'+(good(s)?hm(s.dur):'–')+'</td><td>'+(good(s)?s.maxAlt+' m':'–')+'</td><td>'+(good(s)&&s.end?s.end.lat.toFixed(2)+'°N '+s.end.lon.toFixed(2)+'°E':'–')+'</td></tr>'}).join('')+'</table></div>'+
     '<h3>Details der neusten Fassung</h3><div class="note">Vertikalprofil, Steuerplan, Wetter und METAR/TAF entlang des Fahrwegs – gerechnet mit dem aktuellen Wetter.</div><div id="tv-detail"></div>'+

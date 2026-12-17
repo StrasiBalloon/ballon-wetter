@@ -75,6 +75,12 @@ ok(await ev(() => !!document.querySelector('[data-mfvx="gpx"]') && !!document.qu
   const nf = await ev(() => ({ n: !!document.querySelector('#mf-main [data-mfnach]'), r: [...document.querySelectorAll('#mf-main a')].some(a => /Mit aktuellem Wetter neu rechnen/.test(a.textContent) && /^#trip=/.test(a.getAttribute('href').replace('/', ''))) }));
   ok(fl.n && !fl.r && !nf.n && nf.r, 'gefahren: «Nachrechnen» (Spur gegen Prognose); noch nicht gefahren: nur «Mit aktuellem Wetter neu rechnen», kein «Nachrechnen» (' + JSON.stringify([fl, nf]) + ')');
   await ev(id => { location.replace('#fahrten&f=' + id) }, ids.gef); await wait(1500) }
+{ const c = await ev(() => { const s = (d, e, lv, w) => ({ ok: true, lv, dist: d, dur: 400, maxAlt: 4500, end: e, warns: w || [] });
+    const a = BWTRIP.compare(s(440, { lat: 49.70, lon: 12.03 }, 1), s(200, { lat: 49.47, lon: 11.71 }, 1)), b = BWTRIP.compare(s(440, { lat: 49.70, lon: 12.03 }, 0), s(440, { lat: 49.70, lon: 12.03 }, 2)),
+      d = BWTRIP.compare(s(440, { lat: 49.70, lon: 12.03 }, 0), s(440, { lat: 49.70, lon: 12.03 }, 0, ['Luftraum CTR Test']));
+    return { a: a.rows.map(r => [r.n, r.l, r.a, r.b]), aAll: a.all, bAll: b.all, dAll: d.all } });
+  ok(c.a.every(r => r[0] === 'Bewertung' || r[0] === 'Warnungen' || r[1] <= 1) && c.aAll === 1 && c.bAll === 2 && c.dAll === 2, 'Vergleich: Strecke −55 %, Landeort 35 km → höchstens gelb; rot nur bei schlechterer Bewertung oder neuer Luftraumwarnung (' + JSON.stringify([c.aAll, c.bAll, c.dAll]) + ')');
+  const lo = c.a.find(r => r[0] === 'Landeort'); ok(lo && !/°N/.test(lo[2] + lo[3]), 'Landeort mit Ortsnamen statt Koordinaten: «' + (lo && lo[2]) + '» → «' + (lo && lo[3]) + '»') }
 for (const [w, h, cs] of [[390, 844, 'light'], [390, 844, 'dark'], [1280, 900, 'light'], [1280, 900, 'dark']]) { await p.setViewportSize({ width: w, height: h }); await p.emulateMedia({ colorScheme: cs }); await ev(() => { const e = document.querySelector('#mf-main'); e.dataset.k = ''; BWMF.render() }); await wait(900);
   if(process.env.DBG)console.log(await ev(() => [...document.querySelectorAll('#mf-main *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 5).map(e => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right))));
   ok(await ev(() => document.documentElement.scrollWidth - window.innerWidth <= 1), 'Ansicht ' + w + ' px ' + cs + ': nichts ragt hinaus'); await p.screenshot({ path: '/tmp/fa-ansicht-' + w + '-' + cs + '.png', fullPage: w > 500 }) }
