@@ -89,9 +89,12 @@ for (const [w, h, dark] of (opt('nur1920') ? [[1920, 1000, false]] : [[1920, 100
     const a1 = await ev(id => { const c = document.querySelector('[data-wxok="' + id + '"]'); return { dis: c.disabled, need: !!c.dataset.wxneed, seen: /gesehen ✓/.test(c.closest('li').textContent) } }, id0);
     await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), id0); await wait(300); const ok2 = (await info()).chk.ok;
     ok(!a1.dis && !a1.need && a1.seen && ok2 >= 1, sc + ': Häkchen nie gesperrt – erster Tipp zeigt den Punkt («gesehen ✓»), zweiter Tipp hakt ab (' + JSON.stringify(a1) + ', ok ' + ok2 + ')');
-    await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), id0); await wait(250) }
+    const a2 = await ev(id => { const li = document.querySelector('[data-wxchk="' + id + '"]'); return { box: !!li.querySelector('input[type=checkbox]'), done: !!li.querySelector('[data-wxundo]'), see: !!li.querySelector('.wxca [data-wxsee]'), txtSee: !!li.querySelector('button.wxct[data-wxsee]') } }, id0);
+    ok(!a2.box && a2.done && !a2.see && a2.txtSee, sc + ': abgehakt → kein Kästchen mehr, nur «✓ abgehakt»; kein eigener «ansehen»-Link, der Punkt selbst öffnet die Stelle (' + JSON.stringify(a2) + ')');
+    await ev(id => document.querySelector('[data-wxundo="' + id + '"]').click(), id0); await wait(250);
+    ok((await info()).chk.ok === ok2 - 1 && await ev(id => !!document.querySelector('[data-wxok="' + id + '"]'), id0), sc + ': «✓ abgehakt» antippen nimmt den Haken zurück, das Kästchen ist wieder da') }
   await toWx(Y); await seeAll(false); I = await info();
-  ok(I.chk.done && /wxl0/.test(I.cls) && /wxok/.test(I.cls) && /Wetter geprüft/.test(I.lab) && new RegExp(I.chk.n + ' von ' + I.chk.n + ' geprüft').test(I.txt) && /gesehen ✓/.test(I.txt), sc + ': alle angesehen und abgehakt → Reiter grün «' + I.lab + '»');
+  ok(I.chk.done && /wxl0/.test(I.cls) && /wxok/.test(I.cls) && /Wetter geprüft/.test(I.lab) && new RegExp(I.chk.n + ' von ' + I.chk.n + ' geprüft').test(I.txt) && /✓ abgehakt/.test(I.txt) && !/gesehen ✓/.test(I.txt), sc + ': alle angesehen und abgehakt → Reiter grün «' + I.lab + '»');
   if (SHOTS) { await ev(() => window.scrollTo(0, 0)); await wait(300); await p.screenshot({ path: '/tmp/wetter-check-gelb-' + w + (dark ? '-dunkel' : '-hell') + '.png' }) }
   ok(await sys(Y) === s0, sc + ': Systemempfehlung der Trajektorie unverändert (' + s0 + ')');
   await step(Y, 8); await wait(800);
