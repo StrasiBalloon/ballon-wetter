@@ -14,7 +14,9 @@ const ready = () => p.waitForFunction(() => window.BWSYNC && window.BWSYNC.M && 
 const ls = k => p.evaluate(k => localStorage.getItem(k), k);
 /* A = thomas: eigene Einstellung, eine Spur, ein zwischengespeicherter Eintrag */
 await p.goto(H + '/__login?u=thomas'); await ready();
-await p.evaluate(async () => { const s = JSON.parse(localStorage.getItem('bw2set') || '{}'); s.privatA = 'Privat-Garten A'; s.mbKey = 'eigener-schluessel-A'; localStorage.setItem('bw2set', JSON.stringify(s)); localStorage.setItem('bwTracks', '[{"n":"Spur A"}]'); const c = await caches.open('bw-test'); await c.put('/api/me', new Response('{"email":"a"}')) });
+/* Einstellung über die App setzen (BW.SET + saveSet) wie beim Bedienen: die App hält SET im Speicher und schreibt bw2set bei jedem saveSet() ganz zurück –
+   ein direktes localStorage.setItem('bw2set') wurde je nach Zeitpunkt davon überschrieben (Test wacklig, ~1 von 4 Läufen) */
+await p.evaluate(async () => { if (window.BW && BW.SET && BW.saveSet) { BW.SET.privatA = 'Privat-Garten A'; BW.SET.mbKey = 'eigener-schluessel-A'; BW.saveSet() } else { const s = JSON.parse(localStorage.getItem('bw2set') || '{}'); s.privatA = 'Privat-Garten A'; s.mbKey = 'eigener-schluessel-A'; localStorage.setItem('bw2set', JSON.stringify(s)) } localStorage.setItem('bwTracks', '[{"n":"Spur A"}]'); const c = await caches.open('bw-test'); await c.put('/api/me', new Response('{"email":"a"}')) });
 await p.waitForTimeout(4500);
 /* Abmelden über die App (sendet Offenes, leert den Speicher), dann B = fremd anmelden */
 await p.evaluate(async () => { if (window.BWSYNC.logout) await window.BWSYNC.logout() });
