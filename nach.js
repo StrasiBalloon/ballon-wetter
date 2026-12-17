@@ -3,7 +3,7 @@
    1. Drift: Wie gut passte der Modellwind zur tatsächlichen Bewegung des Ballons auf seiner Höhe (je Höhenband)?
    2. Nachgefahren: Wo wäre der Ballon mit dem Modellwind gelandet, wenn er genau die Höhen des Piloten gefahren wäre?
    3. Optimum: Welche Distanz hätte die Rechnung des Tools mit derselben Prognose als beste Fahrt vorgeschlagen?
-   Die GPS-Spuren werden bereinigt (Störungen durch Jamming/Spoofing: Sprünge über 100 km/h, unmögliche Höhenwechsel). */
+   Die GPS-Spuren werden bereinigt (Störungen durch Jamming/Spoofing: Sprünge über 150 km/h – Gasballon im Höhenwind kann über 100 km/h fahren, von David am 17.12.2026 so festgelegt, unmögliche Höhenwechsel). */
 (function(){
 const ib=h=>window.IB?IB(h):'<div class="note">'+h+'</div>';
 'use strict';
@@ -23,7 +23,7 @@ const wrap=d=>((d+540)%360)-180;
 function clean(pts,ref){
   pts=pts.filter(p=>isFinite(p.lat)&&isFinite(p.lon)&&isFinite(p.t)).sort((a,b)=>a.t-b.t);const out=[];
   for(const p of pts){if(p.alt!=null&&(p.alt>7000||p.alt<-100))p.alt=null;
-    if(out.length){const q=out[out.length-1],dt=Math.max(60,(p.t-q.t)/1000),v=B.distG(q.lat,q.lon,p.lat,p.lon)/(dt/3600);if(v>100)continue;
+    if(out.length){const q=out[out.length-1],dt=Math.max(60,(p.t-q.t)/1000),v=B.distG(q.lat,q.lon,p.lat,p.lon)/(dt/3600);if(v>150)continue;
       if(p.alt!=null&&q.alt!=null&&Math.abs(p.alt-q.alt)/dt>15)p.alt=null}
     out.push(p)}
   /* Start = letzter Punkt vor der ersten Bewegung > 1 km, Landung = ab hier stillstehend */
