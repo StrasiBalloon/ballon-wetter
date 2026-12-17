@@ -47,3 +47,17 @@ Wenn B stabil läuft, kann `www` von Cloudflare auf den df.eu-Ordner umgestellt 
 ### Was B noch nicht hat
 - Anmeldung nur über den Verzeichnisschutz von df.eu; das spätere Login mit Kacheln und Bezahlung fehlt.
 - Die täglichen Aktualisierungen (Lufträume, DABS) kommen weiterhin über GitHub und werden mit hochgeladen.
+
+## Feines Gelände auf dem Ballonmanager-Server (df.eu)
+
+Seit 17.12.2026 liegen die Geländepakete (viewfinderpanoramas.org, `dem_vfp/`) auf dem df.eu-Webspace, nicht mehr bei Cloudflare.
+`www` und `dev` laufen weiterhin auf Cloudflare Pages. Der Cloudflare-Zwischenserver `/api/dem/…` bleibt deshalb die Tür (gleiche Anmeldung wie die App).
+Die Daten holt er beim Ballonmanager-Server und speichert sie dort nicht. Auf `b`/`b-dev` liefert `api/dem.php` direkt aus.
+
+- **Hochladen:** Lauf «Gelände Ablage df.eu» (`.github/workflows/gelaende-df.yml`) mit den vorhandenen `DF_FTP_*`-Secrets. Er lädt nur geänderte Dateien und schreibt dafür eine Prüfsummenliste auf den Server. Ziel ist `<DF_DIR_DEV>gelaende/<Version>/`, mit dem optionalen Secret `DF_DIR_DEM` ein anderer Ordner (dann `DEM_DIR` in `api/config.php` setzen). Der Ordner ist per `.htaccess` gesperrt.
+- **Grenze:** Variable `DEM_MAX_MB` (Standard 3000). Ist der Upload grösser, bricht der Lauf ab. Erhöhen, wenn das Webspace-Kontingent reicht.
+- **Für den Cloudflare-Weg nötig (David):**
+  1. GitHub → Secrets → `DEM_KEY` anlegen: eine lange Zufallszeichenkette, mindestens 24 Zeichen. «Deploy df.eu» schreibt sie als `api/dem_key.php` auf den Server.
+  2. GitHub → Variables → `DEM_SRV` = `https://b-dev.balloonmanager.com/api/dem/`. Das ist die DEV-Seite auf df.eu, ohne Verzeichnisschutz.
+  3. Cloudflare Pages → Projekt → Settings → Variables (Production und Preview): `DEM_SRV` mit derselben Adresse und `DEM_KEY` als Secret mit demselben Wert.
+- **Ohne diese Einträge** holt der Zwischenserver wie bisher aus der GitHub-Veröffentlichung. Die Überwachung und das Widget machen es genauso.

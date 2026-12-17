@@ -34,11 +34,17 @@ async function boot(opts) {
   globalThis.localStorage = { getItem: k => store.has(k) ? store.get(k) : null, setItem: (k, v) => store.set(k, String(v)), removeItem: k => store.delete(k), key: i => [...store.keys()][i], get length() { return store.size } };
   globalThis.location = { hash: '', protocol: 'node:', origin: '', pathname: '/' }; globalThis.addEventListener = () => {};
   /* Dateien der App von der Platte; eigene Server-Adressen (/api/…) gibt es hier nicht */
-  globalThis.fetch = async f => { f = String(f && f.url || f); if (/^\/?api\//.test(f) || /^https?:/.test(f)) return { ok: false, status: 404, json: async () => ({}), text: async () => '' }; const p = path.join(ROOT, f.split('?')[0]); if (!fs.existsSync(p)) return { ok: false, status: 404, json: async () => ({}), text: async () => '' }; const txt = fs.readFileSync(p, 'utf8'); return { ok: true, status: 200, json: async () => JSON.parse(txt), text: async () => txt } };
+  /* feines Gelände (/api/dem/<Version>/<Stufe>/<Kachel>/<Teilstück>): Zwischenspeicher-Ordner → Ballonmanager-Server (DEM_SRV, DEM_KEY) → GitHub-Veröffentlichung (tools/dem-node.js).
+     Nur mit DEM=an (Läufe «Überwachung», «Widget»); sonst – z. B. in den Tests – rechnet alles wie vor dem feinen Gelände. */
+  const demNode = require('./dem-node.js');
+  globalThis.BM_DEM_OFF = process.env.DEM !== 'an';
+  globalThis.fetch = async f => { f = String(f && f.url || f); { const q = /^\/?api\/dem\/(gelaende-v\d+)\/([aem])\/([NS]\d\d[EW]\d\d\d)\/(\d{1,2})$/.exec(f); if (q) { if (process.env.DEM !== 'an') return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+      const b = await demNode.chunk(q[1], q[2], q[3], +q[4]).catch(() => null); if (!b) return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }; const u = new Uint8Array(b); return { ok: true, status: 200, arrayBuffer: async () => u.buffer.slice(u.byteOffset, u.byteOffset + u.length) } } }
+    if (/^\/?api\//.test(f) || /^https?:/.test(f)) return { ok: false, status: 404, json: async () => ({}), text: async () => '' }; const p = path.join(ROOT, f.split('?')[0]); if (!fs.existsSync(p)) return { ok: false, status: 404, json: async () => ({}), text: async () => '' }; const txt = fs.readFileSync(p, 'utf8'); return { ok: true, status: 200, json: async () => JSON.parse(txt), text: async () => txt } };
   /* Netzabrufe laufen über denselben Weg wie im Claude-Artefakt (Connector) – hier direkt ins Netz */
   globalThis.claude = { use: async n => n === 'mcp' ? { callTool: async (srv, tool, a) => { const url = a.url || (a.urls && a.urls[0]); calls.push(url); const t = await fetchText(url); return { payload: { rawHtml: t } } } } : { save: async () => {} } };
   globalThis.OA = require(path.join(ROOT, 'oa.js'));
-  for (const f of ['i18n.js', 'net.js', 'core.js', 'map.js', 'strasi.js', 'farcore.js', 'sites-tpl.js', 'fleet-tpl.js', 'app.js', 'far.js', 'alps.js', 'setup.js', 'eco.js', 'nach.js', 'fog.js', 'praxis.js', 'land.js', 'log.js', 'step.js', 'site.js', 'synop.js', 'meteo.js', 'wxmap.js']) vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
+  for (const f of ['i18n.js', 'net.js', 'core.js', 'demv.js', 'map.js', 'strasi.js', 'farcore.js', 'sites-tpl.js', 'fleet-tpl.js', 'app.js', 'far.js', 'alps.js', 'setup.js', 'eco.js', 'nach.js', 'fog.js', 'praxis.js', 'land.js', 'log.js', 'step.js', 'site.js', 'synop.js', 'meteo.js', 'wxmap.js']) vm.runInThisContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), { filename: f });
   await new Promise(r => setTimeout(r, opts.wait || 2500));
   return { W: globalThis.BW, B: globalThis.B, A: globalThis.BWA, P: globalThis.BWP, calls };
 }

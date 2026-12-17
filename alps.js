@@ -82,6 +82,10 @@ function awPack(F){if(AW.pk&&AW.pk.F===F)return AW.pk;const meta={},packs={};
 function awSync(w,K,ceil){const m={},tr=[];if(w.st.K!==K){w.st.K=K;w.st.pot={}}/* Vorausschau gilt nur für diese Rechnung */
   if(w.st.dem!==B.DEM.grids||w.st.demV!==B.DEM.ver||w.st.noAlp!==!!B.DEM.noAlp){m.dem={grids:B.DEM.grids,noAlp:!!B.DEM.noAlp};w.st.dem=B.DEM.grids;w.st.demV=B.DEM.ver;w.st.noAlp=!!B.DEM.noAlp}
   m.corr={k:B.CORR.k,dd:B.CORR.dd,on:B.CORR.on};
+  /* feines Gelände: Höchstwert-Kacheln (je 320 KB) und Schalter; die Stufen-Felder rechnet der Helfer selbst (gleicher Code → gleiche Werte) */
+  if(B.DEM.mt&&(w.st.mtN!==B.DEM.mt.size||w.st.noFc!==!!B.DEM.noFc)){const L=[];for(const[t,T]of B.DEM.mt)if(!(w.st.mtH&&w.st.mtH.has(t)))L.push({t,z:T.z,la:T.la,lo:T.lo});m.mt=L;m.noFc=!!B.DEM.noFc;w.st.mtN=B.DEM.mt.size;w.st.noFc=!!B.DEM.noFc;w.st.mtH=new Set(B.DEM.mt.keys())}
+  /* Modellfelder der Streuung (je ein Puffer wie das Windfeld), einmal je Satz */
+  if(w.st.ens!==K.ens){w.st.ens=K.ens;m.ens=K.ens?K.ens.map(E=>{const pk=awPack(E),packs={};for(const k in pk.packs){const b=pk.packs[k].buf.slice(0);packs[k]=Object.assign({},pk.packs[k],{buf:b});tr.push(b)}return{meta:pk.meta,packs}}):null}
   if(w.st.F!==K.F){const pk=awPack(K.F),packs={};for(const k in pk.packs){const b=pk.packs[k].buf.slice(0);packs[k]=Object.assign({},pk.packs[k],{buf:b});tr.push(b)}m.field={meta:pk.meta,packs};w.st.F=K.F;w.st.pot={}}
   if(w.st.plain!==K.plain){const g=K.plain;m.plain={lat0:g.lat0,lon0:g.lon0,dlat:g.dlat,dlon:g.dlon,ny:g.ny,nx:g.nx,flat:g.flat,D:g.D,n:g.n,box:g.box};w.st.plain=K.plain;w.st.pot={}}
   w.st.z=w.st.z||{};if(w.st.z[ceil]!==K.zones[ceil]){m.zones={[ceil]:K.zones[ceil]};w.st.z[ceil]=K.zones[ceil]}
@@ -175,6 +179,8 @@ async function run(){if(gebId()!=='alpen')return runGeb();W.newAct&&W.newAct('al
     A.msg='Suche flaches Gelände in Italien …';render();await yieldUI();try{await W.baseP;await(W.vecP&&W.vecP())}catch(e){}
     /* feines Alpen-Gelände (dem_alpen/) für das Rechengebiet und die Startplätze, nur bei Bedarf geladen */
     if(window.BWF&&window.BWF.alpTiles){A.msg='Lade Alpen-Gelände (einmalig) …';render();await window.BWF.alpTiles(Math.min(44.3,...SS.map(x=>x.lat-0.5)),Math.max(47.9,...SS.map(x=>x.lat+0.5)),Math.min(5.8,...SS.map(x=>x.lon-0.7)),Math.max(13.9,...SS.map(x=>x.lon+0.7)))}
+    /* Modellstreuung (ICON, ECMWF, GFS) → Breite des Gelände-Korridors (core.js FCR); ohne Höchstwert-Kacheln oder mit weniger als zwei Modellen: null (Ersatzbreite) */
+    const ens=window.BWF&&window.BWF.ensLoad?await window.BWF.ensLoad(window.BWF.WGRID,false,t=>{A.msg=t;render()}).catch(()=>null):null;
     const plain=A.plain=B.buildPlain({lat0:44.35,lon0:6.6,lat1:47.8,lon1:13.8,maxElev:P.flatMax,lakes});
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m gefunden – Grenzwert prüfen.');
     await yieldUI();const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
@@ -189,10 +195,10 @@ async function run(){if(gebId()!=='alpen')return runGeb();W.newAct&&W.newAct('al
         return{dk,a:{t0:Math.min(...T),t1:Math.min(starts[i].ss,Math.max(...T)+W.hotMaxH(P.maxH)*36e5),dtH:0.5,res:0.1,levels:lv,clr:P.clr}}},
       potOf=a=>B.potential(F,{t0:a.t0,t1:a.t1,dtH:a.dtH,res:a.res,levels:a.levels,ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+a.clr,term:(la,lo)=>-plain.d(la,lo)}),
       simO=(i,ceil)=>{const S=starts[i].S;return{climb:SET.th&&SET.th.mRateNo,cloud:W.cloudOpt(),shear:W.shearLim(),lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110}};
-    const sim=(i,ceil,ix)=>{const q=potA(i,ceil);if(!POTA[q.dk])POTA[q.dk]=potOf(q.a);return B.simulate(Object.assign(simO(i,ceil),{pot:POTA[q.dk],F,plain,idx:ix}))};
+    const sim=(i,ceil,ix)=>{const q=potA(i,ceil);if(!POTA[q.dk])POTA[q.dk]=potOf(q.a);return B.simulate(Object.assign(simO(i,ceil),{pot:POTA[q.dk],F,plain,idx:ix,ens}))};
     /* Rechen-Helfer (alpw.js): gleiche Rechnung parallel neben der Seite; klappt etwas nicht, rechnet die Seite selbst (gleiches Ergebnis) */
     const AZ={},AZz={},azOf=c=>{if(!AZ[c]){AZz[c]=B.prepZones(ST.air.zones,P.cat,P.margin,c);AZ[c]=_sim(AZz[c])}return AZ[c]};AZz[P.ceil]=zones;
-    const WK=awUse()?{F,plain,potA,dkOf,simO,zones:AZz,n:starts.length}:null;let R1=null;
+    const WK=awUse()?{F,plain,potA,dkOf,simO,zones:AZz,n:starts.length,ens}:null;let R1=null;
     if(WK)try{R1=await awSims(WK,starts.map((_,i)=>i),P.ceil,k=>{A.msg='Berechne Start '+k+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen, '+AW.ws.length+' Rechen-Helfer) …';awProg()})}catch(e){awFail(e)}
     for(let i=0;i<starts.length;i++){
       if(!R1)await slice('Berechne '+starts[i].S.n+' · Start '+(i+1)+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen) …');

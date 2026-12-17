@@ -53,7 +53,7 @@
         const e = S.q.shift(); S.run++; S.ts.push(now); one(e).then(v => { S.run--; if (v === 'again') { S.q.push(e); setTimeout(pump, 10000); return } S.busy.delete(e.k); e.res(); pump(); if (!S.run && !S.q.length) done() }) } }
     let tmr = 0; function done() { clearTimeout(tmr); tmr = setTimeout(() => { try { window.dispatchEvent(new Event('bm-dem')) } catch (e) {} }, 50) }
     /* Teilstücke für ein Rechteck anfordern (höchstens max neue); Rückgabe: Anzahl neu angeforderter, erfüllt, wenn alle da oder gescheitert sind */
-    api.box = async (a, b, c, d, max) => { const I = await api.index(), bb = B(); if (!I || !bb || !bb.DEM || !bb.DEM.vf || !bb.DEM.vfIdx) return 0; let m = 0; const P = [];
+    api.box = async (a, b, c, d, max) => { if (window.BM_DEM_OFF) return 0; const I = await api.index(), bb = B(); if (!I || !bb || !bb.DEM || !bb.DEM.vf || !bb.DEM.vfIdx) return 0; let m = 0; const P = [];
       for (let y = Math.floor(a * K); y / K < b; y++) for (let x = Math.floor(c * K); x / K < d; x++) {
         const tl = Math.floor(y / K), tn = Math.floor(x / K), t = tileName(tl, tn), L = bb.DEM.vfIdx.a.has(t) ? 'a' : bb.DEM.vfIdx.e.has(t) ? 'e' : null; if (!L) continue;
         const ci = (y - tl * K) * K + (x - tn * K), k = L + t + '/' + ci;
@@ -71,7 +71,7 @@
       api.along(path, 600).catch(() => {}) };
     /* Höchstwert-Kacheln (Stufe m) für die Fahrtsuche: ganze 1°-Kachel in einem Abruf (Teilstück 0), höchstens max neue; Rückgabe Anzahl neu geladener */
     const MS = { busy: new Map(), fail: new Set() };
-    api.mBox = async (a, b, c, d, max) => { const I = await api.index(), bb = B(); if (!I || !I.m || !I.m.tiles || !bb || !bb.DEM || !bb.DEM.mt) return 0; const have = new Set(I.m.tiles), P = []; let m = 0;
+    api.mBox = async (a, b, c, d, max) => { if (window.BM_DEM_OFF) return 0; const I = await api.index(), bb = B(); if (!I || !I.m || !I.m.tiles || !bb || !bb.DEM || !bb.DEM.mt) return 0; const have = new Set(I.m.tiles), P = []; let m = 0;
       for (let la = Math.floor(a); la <= Math.floor(b - 1e-9); la++) for (let lo = Math.floor(c); lo <= Math.floor(d - 1e-9); lo++) { const t = tileName(la, lo);
         if (!have.has(t) || bb.DEM.mt.has(t) || MS.fail.has(t)) continue; if (MS.busy.has(t)) { P.push(MS.busy.get(t)); continue } if (max && m >= max) continue; m++;
         let res; const p = new Promise(r => { res = r }); MS.busy.set(t, p); P.push(p);
@@ -82,5 +82,6 @@
     setTimeout(() => api.index(), 0);
     api.SRC = 'Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti)'; api.URL = 'https://viewfinderpanoramas.org/dem3.html';
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else G.BWDEM = api;
+  if (typeof window !== 'undefined') G.BWDEM = api;/* auch ohne Browser (tools/headless.js), wo «module» je nach Aufruf vorhanden ist */
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : this);

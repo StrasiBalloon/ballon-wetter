@@ -21,8 +21,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # feines Gelände (tools/dem-node.js): Pakete im Runner behalten, Schlüssel = Version im Verzeichnis dem_vfp/index.json
+      - name: Gelände-Zwischenspeicher
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bm-dem
+          key: bm-dem-${{ hashFiles('dem_vfp/index.json') }}-${{ github.run_id }}
+          restore-keys: bm-dem-${{ hashFiles('dem_vfp/index.json') }}-
       - name: Widget-Ampeln rechnen
         env:
+          DEM: an
+          DEM_SRV: ${{ vars.DEM_SRV }}
+          DEM_KEY: ${{ secrets.DEM_KEY }}
           CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_KV_ID: ${{ secrets.CF_KV_ID }}

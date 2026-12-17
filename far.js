@@ -88,13 +88,13 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
   try{
     const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
     const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
-    await demEast();await alpAround(S0.lat,S0.lon);st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
+    await demEast();await alpAround(S0.lat,S0.lon);const ens=await ensLoad(WG,false,t=>{st.msg=t;renderWeit()});st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d,S.tz))continue;const tt=B.dayNoon(S.daily.time[d],S0.lon,S.tz),su=B.sunTimes(tt,S0.lat,S0.lon);
       const FX=W.startFix&&W.startFix(P,d,now,S.tz);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     const POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
       const j=jobs[i],dk=new Date(j.tLand).toISOString().slice(0,10);if(!POT[dk]){const t0d=Math.min(...jobs.filter(q=>new Date(q.tLand).toISOString().slice(0,10)===dk).map(q=>q.t));POT[dk]=FAR.hotPot(F,S0.lat,S0.lon,t0d,Math.min(j.tLand+20*60000,t0d+W.hotMaxH(P.maxH)*36e5+36e5),{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf})}
-      const r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:80,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[dk],fuel:fuelOpt(F)});lockAlp(r);r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
+      const r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,ens,K:80,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[dk],fuel:fuelOpt(F)});lockAlp(r);r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
       if(r.ok){const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};if(r.spWarn)up(1,B.spWarnTxt(r.spWarn));
         if(r.dist<P.target*0.8)up(2,'nur '+Math.round(r.dist)+' km');else if(r.dist<P.target)up(1,'nur '+Math.round(r.dist)+' km (Ziel '+P.target+')');
         if(r.dur<P.minH*3600000&&r.dist<P.target)up(1,'kürzer als '+P.minH+' h');
@@ -188,7 +188,10 @@ async function weitIdx(lat,lon){await loadAirEU();const z=weitZones(ST.air&&ST.a
    Das Raster steht vor allen anderen (alp:1); nicht geladene Zellen sind −999 und fallen auf die übrigen Raster zurück. Gasballon liest es nicht (B.DEM.noAlp). */
 const ALP={lat0:43.01,lon0:4.01,d:0.02,ny:300,nx:650,idx:null,have:new Set(),z:null,zx:null};
 const alpDec=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Int16Array(u.buffer)};
-async function alpTiles(la0,la1,lo0,lo1){if(!ALP.idx)ALP.idx=fetch('dem_alpen/index.json').then(r=>r.ok?r.json():null).catch(()=>null);const I=await ALP.idx;if(!I||!Array.isArray(I.tiles))return 0;
+/* dazu die Höchstwert-Kacheln des feinen Geländes (viewfinderpanoramas.org, Stufe m) im selben Gebiet – Grundlage der Korridor-Hülle in der Fahrtsuche (core.js fcHull) */
+async function alpTiles(la0,la1,lo0,lo1){const mP=window.BWDEM&&BWDEM.mBox?BWDEM.mBox(la0,la1,lo0,lo1,160).catch(()=>0):0;const n=await alpTiles0(la0,la1,lo0,lo1);
+  /* höchstens 45 s warten (Server langsam/offline): was bis dann nicht da ist, rechnet wie bisher */await Promise.race([mP,new Promise(r=>setTimeout(r,45000))]);return n}
+async function alpTiles0(la0,la1,lo0,lo1){if(!ALP.idx)ALP.idx=fetch('dem_alpen/index.json').then(r=>r.ok?r.json():null).catch(()=>null);const I=await ALP.idx;if(!I||!Array.isArray(I.tiles))return 0;
   const want=I.tiles.filter(t=>{const la=+t.slice(1,3),lo=+t.slice(4,7);return!ALP.have.has(t)&&la+1>la0&&la<la1&&lo+1>lo0&&lo<lo1});if(!want.length)return 0;
   if(!ALP.z){ALP.z=new Int16Array(ALP.ny*ALP.nx).fill(-999);ALP.zx=new Int16Array(ALP.ny*ALP.nx).fill(-999)}let n=0;
   for(const t of want){const key='alpT_'+I.stand+'_'+t;let j=await idbGet(key);if(!j||!j.z){j=await fetch('dem_alpen/'+t+'.json').then(r=>r.ok?r.json():null).catch(()=>null);if(!j||!j.z)continue;idbSet(key,j)}
@@ -207,14 +210,14 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     const F=await weitField();if(!ST.surf)await W.loadSurface();
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
     const P=SET.far,sites=nSites().filter(s=>P.prog==='toblach'||P.nSites.includes(s.id));if(!sites.length)throw new Error('Kein Startplatz gewählt.');
-    await demEast();await alpAround(HASLE.lat,HASLE.lon);const idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
+    await demEast();await alpAround(HASLE.lat,HASLE.lon);const ens=await ensLoad(wGrid(),false,t=>{st.msg=t;renderWeit()}),idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
     for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d,B.zoneAt(s)))continue;const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
       const FX=W.startFix&&W.startFix(P,d,now,B.zoneAt(s));for(const off of(FX?[Math.round((ss-FX)/60000)]:P.nOff)){const t=FX||Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
       const j=jobs[i],S=j.s.id==='belp'?st.belp:W.S1(j.s.id),el=S&&S.elev!=null?S.elev:j.s.elev0;
       const pk=j.s.id+'|'+Math.floor(j.ss/864e5);if(!POT[pk]){const T=jobs.filter(q=>q.s.id===j.s.id&&Math.floor(q.ss/864e5)===Math.floor(j.ss/864e5)).map(q=>q.t);POT[pk]=FAR.hotPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.max(...T)+W.hotMaxH(P.nMaxH)*36e5,{maxAlt:P.maxAlt,clr:P.clr,sunBuf:null})}
-      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,K:60,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[pk],fuel:fuelOpt(F)});lockAlp(r);
+      const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,ens,K:60,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[pk],fuel:fuelOpt(F)});lockAlp(r);
       r.i=i;r.site=j.s;r.off=j.off;r.ss=j.ss;judgeNight(r,S);res.push(r)}
     st.res=res;st.msg='';
   }catch(e){st.err=W.errText(e)}
@@ -242,7 +245,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
     const GZ=await grenzen(),rings=GZ[m];if(!rings||!rings.length)throw new Error('Landesgrenze fehlt');
     const inside=(la,lo)=>rings.some(r=>B.pip(r,la,lo));
     const F=await fineField(m);if(m!=='ch')await ensureDemRegion('de'===m||'bw'===m?'de':'fr',st);
-    await demEast();{const S1=wStart();if(S1)await alpAround(S1.lat,S1.lon)}let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null;const S1=wStart();if(S1)idx=await airIdxPlus(S1.lat,S1.lon,idx)}
+    await demEast();{const S1=wStart();if(S1)await alpAround(S1.lat,S1.lon)}const ens=await ensLoad(wGrid(),false,t=>{st.msg=t;renderWeit()});let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null;const S1=wStart();if(S1)idx=await airIdxPlus(S1.lat,S1.lon,idx)}
     const P=SET.far,R0=rings[0];let a=90,b=-90,c=180,d=-180;for(const q of R0){a=Math.min(a,q[1]);b=Math.max(b,q[1]);c=Math.min(c,q[0]);d=Math.max(d,q[0])}
     /* Kandidaten-Startplätze: Raster ~10 km innerhalb der Grenze, nicht höher als die Vorgabe */
     /* grosse Länder: Raster so vergröbern, dass höchstens ~700 Kandidaten bleiben */
@@ -261,7 +264,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
     const res=[],POTR={};
     for(let i=0;i<jobs.length;i++){if(i%2===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
       const j=jobs[i],pk=j.p.lat.toFixed(2)+'|'+j.p.lon.toFixed(2)+'|'+new Date(j.tLand).toISOString().slice(0,10);if(!POTR[pk]){try{POTR[pk]=FAR.hotPot(F,j.p.lat,j.p.lon,j.t,j.tLand+20*60000,{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf,inside,res:0.25})}catch(_){POTR[pk]=null}}
-      const r=FAR.longSim(F,j.p.lat,j.p.lon,j.p.elev,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,K:50,inside,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POTR[pk],fuel:fuelOpt(F)});lockAlp(r);
+      const r=FAR.longSim(F,j.p.lat,j.p.lon,j.p.elev,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,ens,K:50,inside,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POTR[pk],fuel:fuelOpt(F)});lockAlp(r);
       r.i=i;r.site={id:'p'+i,n:placeTxt(j.p.lat,j.p.lon),lat:j.p.lat,lon:j.p.lon,elev0:j.p.elev};res.push(r)}
     /* Startwetter für die besten Kandidaten (ein Abruf für alle) */
     const top=res.filter(r=>r.ok).sort((x,y)=>y.dist-x.dist).slice(0,40);
@@ -291,6 +294,8 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     if((SET.gas.forbid||[]).includes('GB')&&!FAR.NOFLY){st.msg='Lade Red PZ …';renderGas();await noflyLoad()}
     st.msg='Lade Lufträume Europa …';renderGas();await loadAirEU();
     if(!st.F)st.F=await grid(GGRID,GPL,false);const F=st.F;
+    /* feines Gelände (Höchstwerte m) um die gewählten Startplätze – weiter weg rechnet der Gasballon wie bisher */
+    if(window.BWDEM&&BWDEM.mBox)try{st.msg='Lade Gelände …';renderGas();const sel=new Set(SET.gas.sites||[]);for(const s of gSites().filter(x=>!sel.size||sel.has(x.id)).slice(0,4))await BWDEM.mBox(s.lat-2.5,s.lat+2.5,s.lon-3.5,s.lon+3.5,80)}catch(e){}
     if(!st.surf){st.msg='Lade Startwetter …';renderGas();const P0=B.parseOM(await W.om(B.urlSurface(GSITES)));st.surf={};GSITES.forEach((s,i)=>{if(P0[i])st.surf[s.id]=P0[i]})}
     /* eigener Gas-Startplatz (auf der Karte gewählt, weltweit): Startwetter einmal je Ort nachladen */
     {const c=gSites().find(x=>x.id==='cust');if(c&&st.surfC!==c.lat+','+c.lon){st.surfC=c.lat+','+c.lon;try{const P1=B.parseOM(await W.om(B.urlSurface([c])));if(P1[0])st.surf.cust=P1[0];else delete st.surf.cust}catch(e){delete st.surf.cust}}}
@@ -399,7 +404,7 @@ const wSt=x=>[FG.weit,FG.night].concat(REG.map(m=>FG[m])).find(q=>q&&q.res&&q.re
   wSelOf=q=>{if(q===FG.weit)return FG.weit.sel;const a=FG.rsel&&String(FG.rsel).split('|');return a?+a[1]:null};
 RT['#w-detail']={go:async(x,t)=>{const q=wSt(x);if(!q)return;await retimeIn(q,x,t,()=>runMode(),i=>wSel(q,i),()=>wSelOf(q));renderWeit();autoHero('#w-head')},
   reset:x=>{const q=wSt(x);if(!q)return;retimeReset(q,x,i=>wSel(q,i));renderWeit();autoHero('#w-head')}};
-window.BWF.RT=RT;window.BWF.demEast=()=>demEast();window.BWF.alpTiles=(...a)=>alpTiles(...a);window.BWF.alpAround=(a,b)=>alpAround(a,b);window.BWF.fineAlong=(l,y)=>fineAlong(l,y);window.BWF.retimeIn=retimeIn;window.BWF.retimeReset=retimeReset;
+window.BWF.RT=RT;window.BWF.demEast=()=>demEast();window.BWF.alpTiles=(...a)=>alpTiles(...a);window.BWF.alpAround=(a,b)=>alpAround(a,b);window.BWF.fineAlong=(l,y)=>fineAlong(l,y);window.BWF.ensLoad=(G,g,y)=>ensLoad(G,g,y);window.BWF.WGRID=WGRID;window.BWF.retimeIn=retimeIn;window.BWF.retimeReset=retimeReset;
 window.BWF.top10=top10;window.BWF.nbBlock=nbBlock;window.BWF.autoHero=autoHero;window.BWF.goodR=goodR;window.BWF.mtnCross=mtnCross;window.BWF.alpLock=alpLock;
 /* Paket bekannt: Weitfahrt neu zeichnen (ohne Gebirgsquerung-Programme, falls nicht im Paket) */
 document.addEventListener('bm:me',()=>{try{if(alpLock()&&SET.far&&SET.far.prog==='toblach'){SET.far.prog='weit';SET.far.cust=null}renderWeit()}catch(e){}});window.BWF.autoSel=autoSel;
@@ -638,18 +643,20 @@ function invBal(dT,Tlo){try{const G=Object.assign({},FAR.GAS0,SET.gas),M=FAR.mas
 function profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph){
   const p=r.path,cum=[0];for(let i=1;i<p.length;i++)cum.push(cum[i-1]+B.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon));
   const tot=cum[cum.length-1];if(!(tot>0.5))return{terr:'',places:'',km:''};
-  const at=k=>{let i=1;while(i<cum.length-1&&cum[i]<k)i++;const a=p[i-1],b=p[i],d=cum[i]-cum[i-1]||1e-9,f=clamp((k-cum[i-1])/d,0,1);return{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f,h:hOf(a.t+(b.t-a.t)*f)}};
+  const at=k=>{let i=1;while(i<cum.length-1&&cum[i]<k)i++;const a=p[i-1],b=p[i],d=cum[i]-cum[i-1]||1e-9,f=clamp((k-cum[i-1])/d,0,1),tt=a.t+(b.t-a.t)*f;return{lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f,h:hOf(tt),t:tt}};
   /* Feines Gelände (viewfinderpanoramas.org, 30/90 m; demv.js lädt die Teilstücke entlang des Wegs nach): Gelände alle ~120 m, Hülle = höchster Punkt im Korridor ±HULL_M um den Fahrweg.
      Wo es fehlt (noch nicht geladen, offline, ausserhalb), wie bisher: eingebautes Raster und Hülle terrMax (±2 Zellen, 3–4 km). */
   if(r.kind!=='gas'&&window.BWDEM&&BWDEM.want)BWDEM.want(p);/* Gasballon: Fahrten über Hunderte km in der Höhe – kein Nachladen */
-  const fv=!!(B.vfVal&&B.DEM&&B.DEM.vf&&B.DEM.vf.size&&p.some(q=>B.vfVal(q.lat,q.lon)!=null));
+  const fv=!!(B.vfVal&&B.DEM&&B.DEM.vf&&B.DEM.vf.size&&p.some(q=>B.vfVal(q.lat,q.lon)!=null));const rOf=frOf(r);
   const NS=fv?Math.min(1500,Math.max(40,Math.round(tot/0.12))):Math.min(420,Math.max(40,Math.round(tot/1.5))),S=[];let nf=0;
   for(let s=0;s<=NS;s++){const q=at(tot*s/NS);q.k=tot*s/NS;const f=fv?B.vfVal(q.lat,q.lon):null,hc=f!=null?B.hullC(q.lat,q.lon,HULL_M):null;if(hc!=null)nf++;
-    q.g=f!=null?f:(B.elev(q.lat,q.lon,false)||0);q.m=hc!=null?hc:B.terrMax?(B.terrMax(q.lat,q.lon)||q.g):q.g;S.push(q)}
+    q.g=f!=null?f:(B.elev(q.lat,q.lon,false)||0);q.m=hc!=null?hc:B.terrMax?(B.terrMax(q.lat,q.lon)||q.g):q.g;
+    /* Korridor der Fahrtsuche (Modellstreuung, Pfad .fr) breiter als ±HULL_M: Hülle aus den Höchstwert-Kacheln – so sieht man, womit die Suche gerechnet hat */
+    if(rOf&&hc!=null){const rr=rOf(q.t);if(rr>HULL_M){const F=B.fcHull(q.lat,q.lon,rr);if(F!=null&&F>q.m){q.m=F;q.w=rr}}}S.push(q)}
   const fine=nf>=S.length*0.5,base=Tp+ph,pt=(q,v)=>X(q.h).toFixed(1)+','+Y(v/FT).toFixed(1);
   /* Gelände-Hülle (B.terrMax: höchster Punkt im Umkreis von 1–2 Rasterzellen, beim Modellgelände plus halbe Reliefspanne) – damit prüft die Fahrtsuche den Geländeabstand.
      Sie ist NICHT das Gelände unter dem Fahrweg: schraffiert und gestrichelt, damit sie nicht wie ein zweites Gelände aussieht (Meldung David 17.12.: «Was ist hier los mit dem Gelände») */
-  const terr='<polygon class="phull" data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,Math.max(q.g,q.m))).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="url(#bmHull)" stroke="#3f5f27" stroke-width="1" stroke-dasharray="4 3" stroke-opacity=".8"><title>'+(fine?'Gelände-Hülle: höchster Punkt im Korridor ±'+HULL_M+' m um den Fahrweg (feine Höhendaten)':'Gelände-Hülle: höchster Punkt im Umkreis von etwa 3–4 km (mit Zuschlag)')+' – nicht das Gelände unter dem Fahrweg</title></polygon>'+
+  const terr='<polygon class="phull" data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,Math.max(q.g,q.m))).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="url(#bmHull)" stroke="#3f5f27" stroke-width="1" stroke-dasharray="4 3" stroke-opacity=".8"><title>'+(fine?'Gelände-Hülle: höchster Punkt im Korridor '+(S.some(q=>q.w)?'±'+HULL_M+' m bis ±'+(Math.max(...S.map(q=>q.w||0))/1000).toFixed(1).replace('.',',')+' km (Breite aus der Modellstreuung)':'±'+HULL_M+' m')+' um den Fahrweg (feine Höhendaten)':'Gelände-Hülle: höchster Punkt im Umkreis von etwa 3–4 km (mit Zuschlag)')+' – nicht das Gelände unter dem Fahrweg</title></polygon>'+
     '<polygon data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,q.g)).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="url(#bmTerr)" stroke="#4c6b2f" stroke-width="1"><title>Gelände unter dem Fahrweg</title></polygon>';
   let a=90,b=-90,c=180,d=-180;for(const q of S){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
   const cand=[];for(const l of (MD&&MD.labels)||[]){if(l.k!=='pl'&&l.k!=='peak'&&l.k!=='pass'&&l.k!=='apt')continue;if(l.lat<a-0.1||l.lat>b+0.1||l.lon<c-0.15||l.lon>d+0.15)continue;
@@ -666,6 +673,8 @@ function profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph){
 }
 /* Korridor der Gelände-Hülle mit feinem Gelände: ±HULL_M quer zur Bahn (Profil, Sicherheitsprüfung); Hindernis an der Bahn: ±HIT_M */
 const HULL_M=400,HIT_M=100;
+/* Korridorbreite der Fahrtsuche je Zeitpunkt (Pfadpunkte .fr, Meter: Modellstreuung, core.js FCR) – null, wenn die Suche ohne Streuung rechnete */
+function frOf(r){const p=r&&r.path;if(!p||!p.some(q=>q.fr!=null))return null;const Q=p.filter(q=>q.fr!=null);return t=>{if(t<=Q[0].t)return Q[0].fr;for(let i=1;i<Q.length;i++)if(Q[i].t>=t){const a=Q[i-1],b=Q[i];return a.fr+(b.fr-a.fr)*(t-a.t)/Math.max(1,b.t-a.t)}return Q[Q.length-1].fr}}
 const DEMSRC='Höhendaten: <a href="https://viewfinderpanoramas.org/dem3.html" target="_blank" rel="noopener">viewfinderpanoramas.org (Jonathan de Ferranti)</a>';
 function profLg(fine){return fine?'Grün = Gelände unter dem Fahrweg (fein, 30/90 m) · grün schraffiert = Gelände-Hülle (höchster Punkt im Korridor ±'+HULL_M+' m um den Fahrweg) · '+DEMSRC+'<br>':
   'Grün = Gelände unter dem Fahrweg · grün schraffiert = Gelände-Hülle (höchster Punkt im Umkreis von etwa 3–4 km, mit Zuschlag – damit rechnet die Fahrtsuche den Geländeabstand)<br>'}
@@ -757,6 +766,12 @@ function altChartG(p,F,o){
 }
 /* ---------- Robustheit: denselben Steuerplan (Höhen je Zeitabschnitt) in anderen Modellen nachfahren ---------- */
 const RMOD=[['icon_seamless','ICON (DWD)'],['ecmwf_ifs025','ECMWF IFS'],['gfs_seamless','GFS (NOAA)']],RFLD={};
+/* Modellstreuung für die Korridor-Hülle des feinen Geländes (core.js FCR, B.ensStep): dieselben Modellfelder wie «Steuerplan in anderen Modellen» (RFLD, einmal geladen,
+   danach auch für den Modellvergleich der Detailansicht), schon VOR der Fahrtsuche. Nur mit Höchstwert-Kacheln (sonst rechnet die Suche ohnehin wie bisher).
+   Weniger als zwei Modelle geladen → null: Ersatzbreite FCR.RFB. */
+async function ensLoad(G,gas,say){if(!(B.DEM&&B.DEM.mt&&B.DEM.mt.size)||B.DEM.noFc)return null;const pl=gas?GPLV:WPL,out=[];
+  for(const[m,n]of RMOD){const k=m+'|'+(gas?'g':G===WGRID_E?'we':G===WGRID?'w':'w'+G.lats[0]+','+G.lons[0]);try{if(!RFLD[k]){if(say)say('Modellstreuung für den Gelände-Korridor: lade '+n+' …');RFLD[k]=await grid(G,pl,!gas,null,8,m,'Modellvergleich')}if(RFLD[k]&&RFLD[k].tv0!==Infinity)out.push(RFLD[k])}catch(e){}}
+  return out.length>=2?out:null}
 /* Strasi-Mischfeld für eine Fahrt: die Modellfelder (ICON, ECMWF, GFS) nach der Trefferquote an den Messstationen des Startorts gewichtet,
    Bodenkorrektur nur am Startort. ICON-D2 und ICON-EU laufen hier zusammen als ICON (Gewichte addiert, Korrektur des stärkeren). */
 function strasiBlend(X,flds,site,type,extra){const parts=[],mods=(X&&X.mods)||[];
@@ -889,10 +904,10 @@ function safety(r,wx){const out=[],cov=(SET.cloud&&SET.cloud.cov)||60,P=r.path.m
      - Hinweis (Stufe 0, keine Ampel-Änderung): unter der Korridor-Hülle ±HULL_M (400 m) – Hänge nahe der Bahn, ein Talboden zählt nicht mehr als Krete.
      Ohne feines Gelände für den ganzen Weg wie bisher: Hinweis, wenn der Fahrweg in der Luft unter der Hülle B.terrMax (höchster Punkt im Umkreis von 3–4 km) liegt. */
   const rgT=L=>{const rg=[];for(const t of L){const x=rg[rg.length-1];if(x&&t-x[1]<=11*6e4)x[1]=t;else rg.push([t,t])}return rg.slice(0,3).map(x=>x[0]===x[1]?fHM(x[0]):fHM(x[0])+'–'+fHM(x[1])).join(', ')};
-  const TS=B.terrSafe&&B.DEM&&B.DEM.vf&&B.DEM.vf.size?B.terrSafe(P,{rHit:HIT_M,rHull:HULL_M}):null;if(r.kind!=='gas'&&window.BWDEM&&BWDEM.want)BWDEM.want(r.path);
+  const rOf=frOf(r),TS=B.terrSafe&&B.DEM&&B.DEM.vf&&B.DEM.vf.size?B.terrSafe(P,{rHit:HIT_M,rHull:HULL_M,rOf}):null;if(r.kind!=='gas'&&window.BWDEM&&BWDEM.want)BWDEM.want(r.path);
   if(TS&&TS.n&&!TS.miss){
     if(TS.hit.length){const w=TS.hit.reduce((a,b)=>b.T-b.alt>a.T-a.alt?b:a);out.push([1,'Gelände an der Bahn ('+rgT(TS.hit.map(x=>x.t))+'): bis '+Math.round(w.T/10)*10+' m innerhalb '+HIT_M+' m der Spur, Fahrweg dort '+Math.round(w.alt/10)*10+' m – höher fahren oder Weg prüfen.'])}
-    const tA=P[0].t+18e4,tB=P[P.length-1].t-18e4,lo=TS.low.filter(x=>x.t>=tA&&x.t<=tB&&!TS.hit.some(h=>Math.abs(h.t-x.t)<6e4));/* Hinweis nicht in den ersten und letzten 3 min (Start und Landung liegen naturgemäss am Hang) */if(lo.length)out.push([0,'Tief unter der Gelände-Hülle ('+rgT(lo.map(x=>x.t))+'): Hänge bis '+Math.round(Math.max(...lo.map(x=>x.T))/10)*10+' m im Korridor ±'+HULL_M+' m um den Fahrweg. Hindernisse weiter seitlich sind nicht geprüft.'])}
+    const tA=P[0].t+18e4,tB=P[P.length-1].t-18e4,lo=TS.low.filter(x=>x.t>=tA&&x.t<=tB&&!TS.hit.some(h=>Math.abs(h.t-x.t)<6e4));/* Hinweis nicht in den ersten und letzten 3 min (Start und Landung liegen naturgemäss am Hang) */if(lo.length){const wr=Math.max(HULL_M,...lo.map(x=>x.r||HULL_M));out.push([0,'Tief unter der Gelände-Hülle ('+rgT(lo.map(x=>x.t))+'): Hänge bis '+Math.round(Math.max(...lo.map(x=>x.T))/10)*10+' m im Korridor ±'+(wr>HULL_M?(wr/1000).toFixed(1).replace('.',',')+' km (Modellstreuung)':HULL_M+' m')+' um den Fahrweg. Hindernisse weiter seitlich sind nicht geprüft.'])}}
   else if(B.terrMax){const lo=[];let hmx=0;for(const q of P){const g=B.elev(q.lat,q.lon),T=B.terrMax(q.lat,q.lon);if(g==null||T==null||q.alt<=g+30||q.alt>=T)continue;lo.push(q.t);hmx=Math.max(hmx,T)}
     if(lo.length)out.push([0,'Tief unter der Gelände-Hülle ('+rgT(lo)+'): unter dem höchsten Punkt im Umkreis von 3–4 km (bis '+Math.round(hmx/10)*10+' m). Hindernisse seitlich der Spur sind nicht geprüft.'])}
   /* Sauerstoff (EASA, vereinfacht): über 13 000 ft immer, über 10 000 ft ab 30 min */

@@ -153,7 +153,7 @@ const T_MISS='Temperaturprofil fehlt – Ballast pauschal geschätzt';
 
 /* Gasfahrt. Normalfall: Modell nach Temperatur (gasSimT). Rückfall auf das alte Pauschalmodell (gasSimA) nur, wenn das Temperaturprofil fehlt
    (Hinweis T_MISS in der Fahrt) oder intern mit opt.thermo===false (nur Tests: t_gasgleich prüft damit die alte Rechnung bitgleich zu main). */
-function gasSim(F,lat0,lon0,t0,s0,opt){const na=B.DEM&&B.DEM.noAlp;if(B.DEM)B.DEM.noAlp=1;try{return gasSim0(F,lat0,lon0,t0,s0,opt)}finally{if(B.DEM)B.DEM.noAlp=na}}
+function gasSim(F,lat0,lon0,t0,s0,opt){const na=B.DEM&&B.DEM.noAlp,fr=B.DEM&&B.DEM.fcR;if(B.DEM){B.DEM.noAlp=1;B.DEM.fcR=null}try{return gasSim0(F,lat0,lon0,t0,s0,opt)}finally{if(B.DEM){B.DEM.noAlp=na;B.DEM.fcR=fr}}}
 function gasSim0(F,lat0,lon0,t0,s0,opt){if(opt&&opt.thermo===false)return gasSimA(F,lat0,lon0,t0,s0,opt);
   const s=Object.assign({},GAS0,s0),tEnd=Math.min(t0+s.maxH*3600000,F.tv1);
   if(!B.tempCol||!ttOk(F,t0,tEnd)){const r=gasSimA(F,lat0,lon0,t0,s0,opt,true);r.tNote=T_MISS;return r}
@@ -167,7 +167,7 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
   const P=Object.assign({},GAS_T,opt&&opt.gasT),s=Object.assign({},GAS0,s0),M0=mass0(s),Mend=fixMass(s)+s.reserveKg,dt=1800,dth=dt/3600,K=(opt&&opt.K)||70,V=s.volume;
   const goal=(opt&&opt.goal)||s.goal||'dist',dur=goal==='dur',maxFt=Math.min(s.maxFt,GLEV[GLEV.length-1]),zmax=maxFt*FT,rTyp=P.rTyp*M0;
   const tEnd=Math.min(t0+s.maxH*3600000,F.tv1),levels=GLEV.filter(f=>f<=maxFt).map(f=>f*FT),bz=P.vSink*P.vSink*wzahl(V);
-  const elevAt=(a,b)=>{const e=B.elev?B.elev(a,b):null;return e==null?0:e},fsh=1-Math.exp(-dth*60/P.tau),fkd=Math.exp(-P.kd*dth);
+  const elevAt=(a,b)=>{const h=B.fcHull?B.fcHull(a,b):null;if(h!=null)return h;/* feines Gelände: Korridor-Hülle (Ersatzbreite FCR.RFB, Gasballon ohne Modellstreuung) */const e=B.elev?B.elev(a,b):null;return e==null?0:e},fsh=1-Math.exp(-dth*60/P.tau),fkd=Math.exp(-P.kd*dth);
   const z0=opt&&opt.startFt?opt.startFt*FT:levels[0],col0=B.tempCol(F,lat0,lon0,t0),cc0=B.cloudCol(F,lat0,lon0,t0);
   const cov=(cc,z)=>{if(cc.none)return 0;let m=0;for(let k=1;k<=8;k++)m=Math.max(m,cc(z+k*300));return m};
   const sh0=sTarget(sunE(lat0,lon0,t0),cov(cc0,z0));
@@ -253,7 +253,7 @@ function gasNote(r,fT){if(!r)return'';if(r.tNote)return'<br><b>'+r.tNote+'</b>';
 function gasSimA(F,lat0,lon0,t0,s0,opt,isle){
   const s=Object.assign({},GAS0,s0),k=rateK(s),Mend=fixMass(s)+s.reserveKg,dt=1800,K=(opt&&opt.K)||70,maxFt=Math.min(s.maxFt,GLEV[GLEV.length-1]);
   const tEnd=Math.min(t0+s.maxH*3600000,F.tv1);const levels=GLEV.filter(f=>f<=maxFt);
-  const elevAt=(a,b)=>{const e=B.elev?B.elev(a,b):null;return e==null?0:e};
+  const elevAt=(a,b)=>{const h=B.fcHull?B.fcHull(a,b):null;if(h!=null)return h;/* feines Gelände: Korridor-Hülle (Ersatzbreite FCR.RFB, Gasballon ohne Modellstreuung) */const e=B.elev?B.elev(a,b):null;return e==null?0:e};
   const sF=opt&&opt.startFt?levels.reduce((a,b)=>Math.abs(b-opt.startFt)<Math.abs(a-opt.startFt)?b:a,levels[0]):levels[0];
   const root0={lat:lat0,lon:lon0,ft:sF,M:mass0(s),t:t0,par:null,sea:0,seaSeen:false,best:null,d:0};
   let beam=[root0],bestAll=null,steps=0;const nStep=Math.floor((tEnd-t0)/1000/dt);
@@ -316,7 +316,8 @@ function segTerrOk(n,a,lat,lon,clr,terr){const lo=Math.min(a,n.alt),ub=B.envBoun
 function airWhy(T,h,clr){return'In der Luft: kein Weg mit Gelände-Hülle + Abstand ab der aktuellen Höhe '+Math.round(h)+' m'+(T!=null?' (Hülle hier '+Math.round(T)+' m + '+clr+' m)':'')+' – die Geländeprüfung gilt ab dem ersten Schritt; höher steigen oder Grenzen prüfen'}
 /* ---------- Heissluft-Weitfahrt: Strahlsuche über Fahrhöhe (Entscheid alle 30 min), Landung bei Tag an Land ---------- */
 /* G2-01: zweiter Lauf mit Startphasen-Erleichterung (Klassen b/c), Ergebnis dann «nicht beurteilbar» (nb, ok=false) – siehe B.simulate */
-function longSim(F,lat0,lon0,elev0,t0,o){const r=longSim0(F,lat0,lon0,elev0,t0,o,false);if(r.ok&&B.spFinish&&r.SP)return B.spFinish(r,r,r.SP);if(r.ok||!r.SP||!r.SP.fail||!B.nbMark){delete r._best;return r}const q=longSim0(F,lat0,lon0,elev0,t0,o,true);
+function longSim(F,lat0,lon0,elev0,t0,o){const f0=B.DEM?B.DEM.fcR:null;try{return longSim1(F,lat0,lon0,elev0,t0,o)}finally{if(B.DEM)B.DEM.fcR=f0}}
+function longSim1(F,lat0,lon0,elev0,t0,o){const r=longSim0(F,lat0,lon0,elev0,t0,o,false);if(r.ok&&B.spFinish&&r.SP)return B.spFinish(r,r,r.SP);if(r.ok||!r.SP||!r.SP.fail||!B.nbMark){delete r._best;return r}const q=longSim0(F,lat0,lon0,elev0,t0,o,true);
   if(!q.ok){delete q._best;return B.relaxNo(r,q)}return B.spFinish(q,r,q.SP)}
 function longSim0(F,lat0,lon0,elev0,t0,o,relax){
   const dt=600,K=o.K||90,tEnd=Math.min(t0+o.maxH*3600000,o.tLand,F.tv1+1800000),alts=[];for(let a=600;a<=o.maxAlt;a+=300)alts.push(a);
@@ -327,7 +328,7 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
   const N=Math.floor((tEnd-t0)/1000/dt);
   for(let i=0;i<N;i++){const next=[];
     for(const n of beam){const opts=i%3===0?alts:[n.alt];
-      for(const a0 of opts){const g0=terr(n.lat,n.lon),a=Math.max(a0,i===0?a0:0);if(g0==null||(i>0||o.air)&&a<g0+o.clr)continue;
+      for(const a0 of opts){if(B.DEM)B.DEM.fcR=n.r!=null?n.r:o.ens&&o.ens.length&&B.FCR?B.FCR.R0:null;/* Korridorbreite feines Gelände (core.js FCR) */const g0=terr(n.lat,n.lon),a=Math.max(a0,i===0?a0:0);if(g0==null||(i>0||o.air)&&a<g0+o.clr)continue;
         if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=B.shearFn(F,n.lat,n.lon,n.t,Math.min(elev0,600),o.maxAlt));if(sf(i===0?elev0+50:n.alt,i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a)>o.shear)continue}
         const z=i===0?Math.max(elev0+150,Math.min(a,elev0+900)):a,t=n.t;let p,sx=null;
         /* G2-04: erster Schritt ab dem Boden in Teilschritten mit dem Wind der erreichten Höhe, Startphasen-Regel je Teilstück (B.startStep) */
@@ -335,6 +336,7 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
         else{const w1=B.windCol?(n.wc||(n.wc=B.windCol(F,n.lat,n.lon,t)))(z):B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500);p=B.advance(n.lat,n.lon,w2[0],w2[1],dt)}
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.inside&&!o.inside(p[0],p[1]))continue;
+        const es=B.ensStep&&B.DEM&&B.DEM.mt&&B.DEM.mt.size?B.ensStep(o,n,z,dt,p[0],p[1]):null;if(es)B.DEM.fcR=Math.max(es.r,n.r||0);
         if(o.cloud&&((B.cloudCol?B.cloudBlockC(n.cc||(n.cc=B.cloudCol(F,n.lat,n.lon,t)),i===0?elev0:n.alt,a,o.cloud):B.cloudBlock(F,n.lat,n.lon,i===0?elev0:n.alt,a,t,o.cloud))||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
         const g=terr(p[0],p[1]);if(g==null||(i>0||o.air)&&a<g+o.clr)continue;
         /* G-R-06: erster Schritt ab dem Boden mit der Startphasen-Regel (B.startPhase, wie in der Alpenrechnung); o.air = Start in der Luft (Fortsetzung) */
@@ -342,13 +344,13 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
         let wn=n.wn;if(o.idx){const h=B.zoneHit(o.idx,p[0],p[1],a-100,a+100,B.elev(p[0],p[1])||400,2);if(h.hard)continue;if(h.warn.length)wn=(wn||[]).concat(h.warn.map(x=>x.n)).filter((x,i,A)=>A.indexOf(x)===i)}
         /* Höhe kostet Gas: Verbrauch je Schritt aus Lufttemperatur und Höhe (Eco-Physik, an eurer Referenzfahrt geeicht) plus 1 l je 100 m Steigen */
         let fuel=null;if(o.fuel){const T=o.fuel.T(z,p[0],p[1],t),lh=o.fuel.rate(T,z);if(lh==null)continue;fuel=n.fuel-lh*dt/3600-Math.max(0,z-(i===0?elev0:n.alt))/100;if(fuel<o.fuel.res)continue}
-        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel,i,sx,cr:n.cr||(B.coarseRough&&B.coarseRough(p[0],p[1])?{d:B.dist(lat0,lon0,p[0],p[1])}:null)})}}
+        next.push({lat:p[0],lon:p[1],alt:i===0?a:a,t:t+dt*1000,par:n,d:o.o0?B.dist(o.o0[0],o.o0[1],p[0],p[1]):B.dist(lat0,lon0,p[0],p[1]),wn,g,fuel,i,sx,en:es?es.en:null,r:es?es.r:n.r,cr:n.cr||(B.coarseRough&&B.coarseRough(p[0],p[1])?{d:B.dist(lat0,lon0,p[0],p[1])}:null)})}}
     if(!next.length){if(i===0)d0=true;break}
     /* R-05: Gelände zwischen den Rechenpunkten (Abstand eine Rasterweite, höchstens 2 km; grobe Vorprüfung mit Blockmaxima). Höhe dort: beim Steigen linear
        von der alten zur neuen Höhe (der Ballon braucht Zeit zum Steigen), beim Sinken die neue Höhe. Geprüft werden nur die Fahrten,
        die in den Strahl kommen (pickOk); scheitert eine, rückt die nächstbeste desselben Fachs nach – weniger Rechenzeit, jede Fahrt im Strahl ist geprüft. */
     /* G2-06: in der Luft (o.air) gilt die volle Prüfung schon im ersten Schritt; nur ab dem Boden die Startphasen-Regel */
-    const segOk=c=>(c.i===0&&!o.air)||!B.segSamples||segTerrOk(c.par,c.alt,c.lat,c.lon,o.clr,terr);
+    const segOk=c=>{if(B.DEM)B.DEM.fcR=c.r!=null||c.par.r!=null?Math.max(c.r||0,c.par.r||0):null;return(c.i===0&&!o.air)||!B.segSamples||segTerrOk(c.par,c.alt,c.lat,c.lon,o.clr,terr)};
     const buck=new Map(),K2=next.map(c=>Math.round(c.lat*10)+'|'+Math.round(c.lon*7)+'|'+c.alt);next.forEach((c,j)=>{const q=buck.get(K2[j]);if(!q||c.d>q.d)buck.set(K2[j],c)});
     const pot=o.pot,scr=c=>{const pv=pot?pot.at(c.lat,c.lon,c.t):NaN,w3=(c.wn?c.wn.length:0)*3;c.sc=(pv===pv?Math.max(pv,c.d):c.d)-w3;c.sg=c.d-w3};for(const c of buck.values())scr(c);
     beam=pickOk(buck,next,K2,segOk,(x,y)=>y.d-x.d,scr,()=>B.diversePick([...buck.values()],K,c=>c.sc,c=>Math.round(c.alt/600)+'|'+Math.floor(B.bearing(lat0,lon0,c.lat,c.lon)/45),pot?c=>c.sg:null));
@@ -357,7 +359,7 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
       if(isLand(c.lat,c.lon)!==false&&!smallIsle(c.lat,c.lon)&&(o.sunBuf==null||(!nearSea(c.lat,c.lon)&&c.t<=B.sunTimes(c.t,c.lat,c.lon).set-o.sunBuf*60000))){c.v=landVal(c.d,c.lat,c.lon);if(!best||(!!best.cr===!!c.cr?c.v>best.v:best.cr))best=c}}/* G2-02: Wege nur durch feines oder flaches Gelände gehen vor */
   }
   if(!best)return{ok:false,t0,SP:SPw,why:o.air&&d0?airWhy(terr(lat0,lon0),elev0,o.clr):SPw&&SPw.fail&&d0?B.startWhy(SPw):(noD||SPw&&SPw.nodem)&&B.demWhy?B.demWhy(SPw&&SPw.nodem?SPw:null):'keine Landung an Land gefunden'};
-  const path=[];for(let n=best;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});path.reverse();
+  const path=[];for(let n=best;n;n=n.par){path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,fuel:n.fuel});if(n.r!=null)path[path.length-1].fr=n.r}path.reverse();
   const at=h=>{let q=null;for(const p of path)if(p.t-t0<=h*3600000)q=p;return q?B.dist(lat0,lon0,q.lat,q.lon):0};
   if(best.cr){/* G2-02: nur grobes Gelände im Gebirge – nicht beurteilbar */const q={ok:false,t0,path,end:path[path.length-1],dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),nb:{cls:'g',d:best.cr.d,T:NaN,M:NaN,al:NaN,h:NaN,rate:NaN,climb:SPw?SPw.climb:3}};q.why=B.nbText(q.nb);return q}
   return{ok:true,t0,path,end:path[path.length-1],fuelLeft:best.fuel,mtn:best.v<best.d,dist:B.distG?B.distG(lat0,lon0,best.lat,best.lon):best.d,dur:best.t-t0,d6:at(6),d8:at(8),warns:best.wn||[],maxAlt:Math.max.apply(null,path.map(p=>p.alt)),SP:SPw,nbx:B.nbWorst?B.nbWorst(best):null,_best:best};

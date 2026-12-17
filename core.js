@@ -589,8 +589,78 @@ function terrSafe(P,o){o=o||{};const rHit=o.rHit||100,rHull=o.rHull||400,st=(o.s
   /* Bahn deutlich unter dem Gelände (mehr als 30 m) zählt überall als Hindernis – auch vor dem ersten bzw. nach dem letzten Punkt in der Luft (Weg endet im Hang statt auf einer Landung) */
   S.forEach((s,i)=>{if(!((i<i0&&!(S[i+1].alt>s.alt+0.5))||(i>i1&&!(s.alt<S[i-1].alt-0.5))))return;if(s.alt<G[i]-30)hit.push({t:s.t,alt:s.alt,T:G[i],lat:s.lat,lon:s.lon})});/* nicht beim Steigen nach dem Start bzw. Sinken zur Landung (dort setzt der Ballon eben früher auf) */
   for(let i=i0;i<=i1;i++){const s=S[i],H=hullC(s.lat,s.lon,rHit);if(H==null){miss++;continue}if(s.alt<H){hit.push({t:s.t,alt:s.alt,T:H,lat:s.lat,lon:s.lon});continue}
-    if(s.alt>=G[i]+rHull*3)continue;/* weit über Grund: Hänge im Korridor erreichen die Bahn erst ab ~70° Neigung – Rechenzeit sparen */const W=hullC(s.lat,s.lon,rHull);if(W==null){miss++;continue}if(s.alt<W)low.push({t:s.t,alt:s.alt,T:W,lat:s.lat,lon:s.lon})}
+    /* o.rOf(t): Korridorbreite aus der Modellstreuung (Pfad der Fahrtsuche, FCR) – breiter als rHull: Hülle aus den Höchstwert-Kacheln (fcHull), sonst ±rHull */
+    const rr=o.rOf?o.rOf(s.t):null,wide=rr!=null&&rr>rHull;if(s.alt>=G[i]+(wide?rr:rHull)*3)continue;/* weit über Grund: Hänge im Korridor erreichen die Bahn erst ab ~70° Neigung – Rechenzeit sparen */
+    let W=hullC(s.lat,s.lon,rHull);if(W==null){miss++;continue}let wr=rHull;if(wide){const F=fcHull(s.lat,s.lon,rr);if(F!=null&&F>W){W=F;wr=rr}}if(s.alt<W)low.push({t:s.t,alt:s.alt,T:W,lat:s.lat,lon:s.lon,r:wr})}
   return{n:S.length,miss,hit,low}}
+/* ---------- Korridor-Hülle aus feinem Gelände für Fahrtsuche und Bewertung (17.12.2026, Auftrag David: «für alle umbauen») ----------
+   Grundlage: Höchstwert-Kacheln (Stufe m, demv.js/tools/dem-vfp.js): je 1°-Kachel 400×400 Zellen zu 0,0025° (~280 × 190 m), je Zelle der höchste
+   30-m- (Alpen 1") bzw. 90-m-Punkt (Europa 3"). DEM.mt = Map Kachel → {z, la, lo, lv:{Radius→Feld}}.
+   Gelände = fein und OHNE Zuschlag (Entscheid David 17.12.: «die Höhen stimmen gut und die Korridore sind exakt»): wo m-Kacheln da sind, ersetzt
+   fcHull(lat, lon, r) die grobe Hülle terrMax (±2 Zellen à 0,02° = 3–4 km plus halbe Reliefspanne beim Modellgelände). Der Spielraum steckt nicht mehr pauschal
+   im Gelände, sondern im KORRIDOR: höchster Punkt im Quadrat ±r um den Ort (Zellen ganz, also eher etwas mehr als r).
+   Korridorbreite r = Unsicherheit der WINDBAHN, nicht des Geländes: grösster Abstand der übrigen Modelle (ICON, ECMWF, GFS, Strasi-Mischfeld – dieselben Felder wie
+   «Steuerplan in anderen Modellen») zur gerechneten Bahn zum gleichen Zeitpunkt, mit demselben Steuerplan nachgefahren (o.ens, je Rechenpunkt mitgeführt: B.ensStep).
+     FCR.R0  = 400 m Mindestbreite: der Korridor ±400 m (HULL_M), mit dem Profil und Sicherheitsprüfung seit e6042ce arbeiten – auch bei gleichen Modellen bleibt ein Rand.
+     FCR.RFB = 4000 m Ersatz, wenn die Streuung fehlt (nur ein Modell geladen, Überwachung/Widget ohne Modellfelder, Vorausschau-Felder): so breit wie die bisherige
+              Hülle (±2 Zellen à 0,02° = 2,2–4,4 km) – also nie enger als bisher, nur mit echten statt geglätteten Gipfeln.   [NEUE ZAHL, konservativ – bitte David prüfen]
+     FCR.RCAP = 10 000 m Obergrenze: streuen die Modelle weiter, gilt der höchste Punkt im Quadrat ±10 km (die Bahn ist dann ohnehin nur grob bekannt).   [NEUE ZAHL, bitte David prüfen]
+   Mindestabstand über Grund wie bisher (o.clr, Überhöhung wk × Kammwind, Startphase): unverändert, nur die Hülle darunter ist fein.
+   Fehlen m-Kacheln (nicht geladen, ausserhalb, offline) oder Nachbarkacheln für den Rand: genau das bisherige Verhalten (terrMax, segEnv, envBound, terr4 wie vorher).
+   DEM.noFc = 1 schaltet ab (interner Rückfall, Vergleiche). DEM.fcR = Radius für die laufende Prüfung (Meter), null = FC.RFB. */
+const FCR={R0:400,RFB:4000,RCAP:10000,LV:[400,600,800,1000,1500,2000,3000,4000,6000,8000,10000],MC:400};
+DEM.mt=new Map();DEM.fcR=null;DEM.noFc=0;
+const fcOn=()=>DEM.mt.size>0&&!DEM.noFc;
+/* Feld für Radius r (eine der Stufen FCR.LV): Maximum über ±wy Zellen (Breite) und ±wx Zellen (Länge, am polnahen Rand gerechnet = eher mehr), Nachbarkacheln für den Rand;
+   fehlt eine nötige Nachbarkachel, bleiben die betroffenen Zellen leer (−32768 → bisheriges Verhalten dort). Max-Filter getrennt nach Zeilen und Spalten (van Herk). */
+function fcLevel(T,r){let L=T.lv[r];if(L)return L;const M=FCR.MC,cs=Math.cos(Math.max(Math.abs(T.la),Math.abs(T.la+1))*R),wy=Math.ceil(r/(111320/M)),wx=Math.ceil(r/(111320*cs/M));
+  const PY=M+2*wy,PX=M+2*wx,P=new Int16Array(PY*PX).fill(-32768),nb=(dy,dx)=>DEM.mt.get(vfTile(T.la+dy,T.lo+dx));
+  for(let y=0;y<PY;y++){const gy=y-wy,ty=gy<0?1:gy>=M?-1:0,ry=gy-(ty===1?-M:ty===-1?M:0);/* Zeile 0 = Nordrand: gy<0 liegt in der Kachel nördlich (la+1) */
+    for(let x=0;x<PX;x++){const gx=x-wx,tx=gx<0?-1:gx>=M?1:0,rx=gx-tx*M,K=ty||tx?nb(ty,tx):T;if(!K)continue;P[y*PX+x]=K.z[ry*M+rx]}}
+  /* Lücke im Fenster → Ergebnis leer (nicht beurteilbar); sonst Maximum. Zuerst Zeilen (±wx), dann Spalten (±wy). */
+  const NO=-32768,H=new Int16Array(PY*M);
+  const run=(src,len,w,get,put)=>{const pre=new Int16Array(len),suf=new Int16Array(len),bad=new Int32Array(len+1),k=2*w+1;
+    for(let i=0;i<len;i++){const v=get(i);bad[i+1]=bad[i]+(v===NO?1:0);pre[i]=i%k===0?v:Math.max(pre[i-1],v)}
+    for(let i=len-1;i>=0;i--){const v=get(i);suf[i]=(i%k===k-1||i===len-1)?v:Math.max(suf[i+1],v)}
+    for(let c=w;c<len-w;c++){const a=c-w,b=c+w;put(c-w,bad[b+1]-bad[a]?NO:Math.max(suf[a],pre[b]))}};
+  for(let y=0;y<PY;y++)run(P,PX,wx,i=>P[y*PX+i],(c,v)=>{H[y*M+c]=v});
+  L=new Int16Array(M*M);let mx=-32768;for(let x=0;x<M;x++)run(H,PY,wy,i=>H[i*M+x],(c,v)=>{L[c*M+x]=v;if(v>mx)mx=v});
+  /* Blockmaxima (20×20 Zellen = 0,05°) für die Vorprüfung fcBound */
+  const BQ=20,NB=M/BQ,bm=new Int16Array(NB*NB).fill(-32768);for(let y=0;y<M;y++)for(let x=0;x<M;x++){const v=L[y*M+x],k=((y/BQ)|0)*NB+((x/BQ)|0);if(v===-32768||bm[k]===32767)bm[k]=32767;else if(v>bm[k])bm[k]=v}
+  L.max=mx;L.bm=bm;T.lv[r]=L;return L}
+const fcLv=r=>{const R1=Math.min(FCR.RCAP,Math.max(FCR.R0,r==null?FCR.RFB:r));for(const v of FCR.LV)if(v>=R1)return v;return FCR.RCAP};
+/* Zelle (Kachel, Zeile, Spalte) am Ort */
+function fcCell(lat,lon){const la=Math.floor(lat),lo=Math.floor(lon),T=DEM.mt.get(vfTile(la,lo));if(!T)return null;const M=FCR.MC;
+  return{T,r:Math.min(M-1,Math.max(0,Math.floor((la+1-lat)*M))),c:Math.min(M-1,Math.max(0,Math.floor((lon-lo)*M)))}}
+/* Korridor-Hülle am Ort mit Radius r (Meter; null = DEM.fcR bzw. Ersatz) – null, wenn feines Gelände dort fehlt */
+function fcHull(lat,lon,r){if(!fcOn())return null;const C=fcCell(lat,lon);if(!C)return null;const v=fcLevel(C.T,fcLv(r===undefined?DEM.fcR:r))[C.r*FCR.MC+C.c];return v===-32768?null:v}
+/* höchster feiner Punkt in der Zelle selbst (Gelände auf der Bahn, Schranke für elev) */
+function fcCellMax(lat,lon){if(!fcOn())return null;const C=fcCell(lat,lon);if(!C)return null;const v=C.T.z[C.r*FCR.MC+C.c];return v===-32768?null:v}
+/* alle 0,0025°-Zellen, die der Abschnitt berührt (Amanatides-Woo): cb(T, M, f0, f1); null, sobald eine Zelle ohne feines Gelände ist (Aufrufer rechnet dann wie bisher) */
+function fcSeg(la0,lo0,la1,lo1,cb){if(!fcOn())return null;const M=FCR.MC,L=fcLv(DEM.fcR),fy0=-la0*M,fx0=lo0*M,dy=-(la1-la0)*M,dx=(lo1-lo0)*M;
+  let iy=Math.floor(fy0),ix=Math.floor(fx0);const iy1=Math.floor(fy0+dy),ix1=Math.floor(fx0+dx),sy=dy>0?1:-1,sx=dx>0?1:-1,tdy=dy?Math.abs(1/dy):Infinity,tdx=dx?Math.abs(1/dx):Infinity;
+  let ty=dy?((dy>0?iy+1-fy0:fy0-iy)*tdy):Infinity,tx=dx?((dx>0?ix+1-fx0:fx0-ix)*tdx):Infinity,t=0;const C=[];
+  for(let it=0;it<200000;it++){const last=iy===iy1&&ix===ix1,tn=last?1:Math.min(1,tx,ty),la=Math.floor(-iy/M-1e-12),lo=Math.floor(ix/M),T=DEM.mt.get(vfTile(la,lo));if(!T)return null;
+    const k=(iy+(la+1)*M)*M+(ix-lo*M),h=fcLevel(T,L)[k],g=T.z[k];if(h===-32768||g===-32768)return null;
+    C.push(h,g,t,tn);if(last||t>=1){C.done=1;break}
+    if(tx<ty){t=tx;tx+=tdx;ix+=sx}else{t=ty;ty+=tdy;iy+=sy}}
+  /* erst wenn alle Zellen fein bekannt sind, prüfen – sonst ganz wie bisher (keine gemischte Prüfung eines Abschnitts) */
+  if(!C.done)return null;for(let i=0;i<C.length;i+=4)if(cb(C[i],C[i+1],C[i+2],C[i+3])===false)return false;return true}
+/* obere Schranke der Korridor-Hülle in einem Rechteck (Vorprüfung): Höchstwert der Stufe je berührter Kachel; null, wenn eine Kachel fehlt */
+function fcBound(a,b,c,d){const Lr=fcLv(DEM.fcR),M=FCR.MC,BQ=20,NB=M/BQ;let m=-1e9;
+  for(let la=Math.floor(a);la<=Math.floor(b);la++)for(let lo=Math.floor(c);lo<=Math.floor(d);lo++){const T=DEM.mt.get(vfTile(la,lo));if(!T)return null;const L=fcLevel(T,Lr);
+    const r0=Math.max(0,Math.floor((la+1-Math.min(b,la+1))*M/BQ)),r1=Math.min(NB-1,Math.floor((la+1-Math.max(a,la))*M/BQ)),c0=Math.max(0,Math.floor((Math.max(c,lo)-lo)*M/BQ)),c1=Math.min(NB-1,Math.floor((Math.min(d,lo+1)-lo)*M/BQ));
+    for(let y=r0;y<=r1;y++)for(let x=c0;x<=c1;x++){const v=L.bm[y*NB+x];if(v===32767||v===-32768)return null;if(v>m)m=v}}
+  return m}
+/* Modellstreuung je Rechenpunkt: dieselbe Höhe in den übrigen Modellfeldern o.ens nachfahren (Positionen en je Modell); r = grösster Abstand zur Bahn (Meter), mind. FCR.R0.
+   Ohne o.ens (nur ein Modell): null = Ersatz FCR.RFB. */
+function ensStep(o,n,z,dt,lat,lon){const E=o&&o.ens;if(!E||!E.length)return null;const P=n.en||E.map(()=>[n.lat,n.lon]),en=[];let r=0;
+  for(let k=0;k<E.length;k++){const p=P[k];let q=p;try{const w=windF(E[k],p[0],p[1],z,n.t+dt*500);q=advance(p[0],p[1],w[0],w[1],dt)}catch(e){}if(!(q[0]===q[0]))q=p;en.push(q);const d=dist(lat,lon,q[0],q[1])*1000;if(d>r)r=d}
+  return{en,r:Math.min(FCR.RCAP,Math.max(FCR.R0,r))}}
+/* Korridorbreite entlang einer fertigen Bahn aus den nachgefahrenen Modellbahnen (Detailansicht «Steuerplan in anderen Modellen»): je Punkt grösster Abstand zum Modellpunkt
+   zur gleichen Zeit, mind. FCR.R0 – für terrSafe mit wachsendem Korridor */
+function ensSpread(P,others){return P.map(p=>{let r=0;for(const e of others||[]){const Q=e&&e.pts;if(!Q||!Q.length)continue;let q=Q[Q.length-1];for(let i=1;i<Q.length;i++)if(Q[i].t>=p.t){const a=Q[i-1],b=Q[i],f=b.t>a.t?Math.min(1,Math.max(0,(p.t-a.t)/(b.t-a.t))):1;q={lat:a.lat+(b.lat-a.lat)*f,lon:a.lon+(b.lon-a.lon)*f};break}
+  if(Q[0].t>p.t)q=Q[0];const d=dist(p.lat,p.lon,q.lat,q.lon)*1000;if(d>r)r=d}return Math.min(FCR.RCAP,Math.max(FCR.R0,r))})}
 function elev(lat,lon,fine){
   if(fine!==false&&DEM.vf.size){const v=vfVal(lat,lon);if(v!=null)return v}
   if(fine!==false&&DEM.fine.size)for(let L=DEM.FL.length-1;L>=0;L--){const v=fineVal(L,lat,lon);if(v!=null)return v}
@@ -606,12 +676,14 @@ function elev(lat,lon,fine){
 const TC={a:null,n:-1,v:-1,m:new Map()};
 function tcOk(){if(TC.a!==DEM.grids||TC.n!==DEM.grids.length||TC.v!==DEM.ver){TC.a=DEM.grids;TC.n=DEM.grids.length;TC.v=DEM.ver;TC.m.clear();if(typeof TW!=='undefined')TW.clear()}if(TC.m.size>400000)TC.m.clear()}
 function terr4(lat,lon){
+  if(fcOn()){const v=fcHull(lat,lon);if(v!=null)return v}
   for(const g of DEM.grids){if(g.mx){const v=gridVal(g,lat,lon);if(v!=null)return v;continue}
     const fy=(lat-g.lat0)/g.dlat,fx=(lon-g.lon0)/g.dlon;if(fy<0||fx<0||fy>g.ny-1||fx>g.nx-1)continue;const iy=Math.min(fy|0,g.ny-2),ix=Math.min(fx|0,g.nx-2),k=iy*g.nx+ix,z=g.z;
     const a=z[k],b=z[k+1],c=z[k+g.nx],d=z[k+g.nx+1];if(a<-900||b<-900||c<-900||d<-900)continue;return Math.max(a,b,c,d)}
   return null;
 }
 function terrMax(lat,lon){
+  if(fcOn()){const v=fcHull(lat,lon);if(v!=null)return v}
   tcOk();let gi=-1;
   for(const g of DEM.grids){gi++;
     if(g.coarse){/* grobe Raster: eu2 ist schon Maximum-gefiltert, die Länder-Raster nehmen den höchsten der vier umliegenden Punkte */
@@ -649,6 +721,7 @@ function blocks(g){let b=BLKC&&BLKC.get(g);if(b)return b;const ny=Math.ceil(g.ny
   for(let y=0;y<g.ny;y++)for(let x=0;x<g.nx;x++){const i=y*g.nx+x,v=g.z[i],vx=g.zx?g.zx[i]:v,k=((y/BLK)|0)*nx+((x/BLK)|0);if(v<-900||vx<-900){bad[k]=1;continue}if(vx>mx[k])mx[k]=vx;if(v<mn[k])mn[k]=v}
   b={ny,nx,mx,mn,bad};if(BLKC)BLKC.set(g,b);return b}
 function envBound(la0,lo0,la1,lo1){const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);
+  if(fcOn())return fcBound(a,b,c,d);/* feine Hülle: eigene Schranke (null = keine Vorprüfung, dann Zelle für Zelle) */
   for(const g of DEM.grids){const y0=(a-g.lat0)/g.dlat,y1=(b-g.lat0)/g.dlat,x0=(c-g.lon0)/g.dlon,x1=(d-g.lon0)/g.dlon;
     if(y1<0||x1<0||y0>g.ny-1||x0>g.nx-1)continue;/* berührt dieses Raster nicht */
     if(y0<0||x0<0||y1>g.ny-1||x1>g.nx-1)return null;/* nur teilweise drin */
@@ -665,7 +738,7 @@ const TW=new Map();
 function tmCell(gi,g,cy,cx){const ck=gi*1e9+5e8+cy*g.nx+cx;let w=TW.get(ck);if(w!==undefined)return w;let m=-1e9,lo=1e9,bad=false;const r=g.dlat<0.03?2:1;
   for(let y=cy-r;y<=cy+r;y++)for(let x=cx-r;x<=cx+r;x++){if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const i=y*g.nx+x,v=g.z[i],vx=g.zx?g.zx[i]:v;if(v<-900||vx<-900){bad=true;continue}if(vx>m)m=vx;if(v<lo)lo=v}
   w=m>-1e8&&!bad?{T:g.zx?m:m+0.5*(m-lo),M:m}:null;if(TW.size>400000)TW.clear();TW.set(ck,w);return w}
-function segEnv(la0,lo0,la1,lo1,cb){tcOk();
+function segEnv(la0,lo0,la1,lo1,cb){if(fcOn()){const r=fcSeg(la0,lo0,la1,lo1,cb);if(r!=null)return r}tcOk();
   const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);let G=null,gi=-1;
   for(const g of DEM.grids){gi++;const y0=(a-g.lat0)/g.dlat,y1=(b-g.lat0)/g.dlat,x0=(c-g.lon0)/g.dlon,x1=(d-g.lon0)/g.dlon;if(y1<0||x1<0||y0>g.ny-1||x0>g.nx-1)continue;
     if(y0<0||x0<0||y1>g.ny-1||x1>g.nx-1)return null;G=g;break}
@@ -683,7 +756,7 @@ function segEnv(la0,lo0,la1,lo1,cb){tcOk();
 /* Exakte Zellfolge für terr4 (Eco, R-05): alle Rasterzellen, die der Abschnitt schneidet (Amanatides-Woo), je Zelle der höchste der vier Eckpunkte
    (ohne die Zellen der beiden Rechenpunkte) und der Anteil t, an dem der Abschnitt die Zelle betritt. fn(höhe,t,lat,lon) → false bricht ab (Konflikt). Rückgabe true/false, oder null, wenn das
    Raster dafür nicht passt (dann wie bisher mit Punkten prüfen). Gleicher Wert wie terr4 an jedem Punkt der Strecke, ohne Lücken. */
-function segCells4(la0,lo0,la1,lo1,fn){const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);let G=null;
+function segCells4(la0,lo0,la1,lo1,fn){if(fcOn()){const r=fcSeg(la0,lo0,la1,lo1,(T,M,f0,f1)=>fn(T,f0,la0+(la1-la0)*f0,lo0+(lo1-lo0)*f0));if(r!=null)return r}const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);let G=null;
   for(const g of DEM.grids){const y0=(a-g.lat0)/g.dlat,y1=(b-g.lat0)/g.dlat,x0=(c-g.lon0)/g.dlon,x1=(d-g.lon0)/g.dlon;if(y1<0||x1<0||y0>g.ny-1||x0>g.nx-1)continue;
     if(g.mx||y0<0||x0<0||y1>g.ny-1||x1>g.nx-1)return null;G=g;break}
   if(!G)return null;const g=G,z=g.z,fy0=(la0-g.lat0)/g.dlat,fx0=(lo0-g.lon0)/g.dlon,dy=(la1-la0)/g.dlat,dx=(lo1-lo0)/g.dlon;
@@ -698,7 +771,7 @@ function segCells4(la0,lo0,la1,lo1,fn){const a=Math.min(la0,la1),b=Math.max(la0,
   return null}
 
 /* wie segCells4, aber mit den Zellen der Rechenpunkte und dem Anteil f0…f1 je Zelle (Startphase Eco) */
-function segCells4All(la0,lo0,la1,lo1,cb){const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);let G=null;
+function segCells4All(la0,lo0,la1,lo1,cb){if(fcOn()){const r=fcSeg(la0,lo0,la1,lo1,(T,M,f0,f1)=>cb(T,f0,f1));if(r!=null)return r}const a=Math.min(la0,la1),b=Math.max(la0,la1),c=Math.min(lo0,lo1),d=Math.max(lo0,lo1);let G=null;
   for(const g of DEM.grids){const y0=(a-g.lat0)/g.dlat,y1=(b-g.lat0)/g.dlat,x0=(c-g.lon0)/g.dlon,x1=(d-g.lon0)/g.dlon;if(y1<0||x1<0||y0>g.ny-1||x0>g.nx-1)continue;
     if(g.mx||y0<0||x0<0||y1>g.ny-1||x1>g.nx-1)return null;G=g;break}
   if(!G)return null;const g=G,z=g.z,fy0=(la0-g.lat0)/g.dlat,fx0=(lo0-g.lon0)/g.dlon,dy=(la1-la0)/g.dlat,dx=(lo1-lo0)/g.dlon;
@@ -927,7 +1000,8 @@ function segFull(o,F,pl,n,a,lat,lon,dt){const wk=o.wk==null?15:o.wk,lo=Math.min(
   let prev=0;for(const s of segSamples(n.lat,n.lon,lat,lon).concat([[lat,lon,1]])){const T=terrMax(s[0],s[1]),g=elev(s[0],s[1],false);if(T==null)return noDem(o,s);if(!chk(T,g==null?T:g,prev,s[2]))return false;prev=s[2]}return true}
 /* G2-01: zweiter Lauf, wenn die Startphase Fahrten verworfen hat und keine zulässige Fahrt übrig ist – Klassen b/c gelten dann als befahrbar, die Fahrt
    kommt aber nur als «nicht beurteilbar» (nb, ok=false) zurück. Ein Weg ganz ohne Erleichterung hat alle Regeln erfüllt und bleibt zulässig. */
-function simulate(o){const r=simulate0(o,false);if(r.ok)return spFinish(r,r,r.SP);if(!r.spFail){delete r._best;return r}const q=simulate0(o,true);if(!q.ok){delete q._best;return relaxNo(r,q)}return spFinish(q,r,q.SP)}
+function simulate(o){const f0=DEM.fcR;try{return simulate1(o)}finally{DEM.fcR=f0}}
+function simulate1(o){const r=simulate0(o,false);if(r.ok)return spFinish(r,r,r.SP);if(!r.spFail){delete r._best;return r}const q=simulate0(o,true);if(!q.ok){delete q._best;return relaxNo(r,q)}return spFinish(q,r,q.SP)}
 /* zweiter Lauf erfolglos: Ergebnis des ersten Laufs, die Meldung sagt dazu, dass es auch mit der Erleichterung nicht ginge */
 function relaxNo(r,q){if(q.why&&q.why!==r.why&&r.SP&&r.SP.fail&&r.SP.fail.cls!=='a')r.why+=' · auch mit Gelände-Hülle ausser Acht: '+q.why;return r}
 function simulate0(o,relax){
@@ -946,9 +1020,12 @@ function simulate0(o,relax){
         const a=clamp(n.alt+j*300,o.elev+10,o.ceil);if(a===last)continue;last=a;
         if(o.shear&&a!==n.alt){const sf=n.sf||(n.sf=shearFn(F,n.lat,n.lon,n.t,o.elev,o.ceil));if(sf(n.alt,a)>o.shear){pruneS=(pruneS||0)+1;continue}}
         /* G2-04: Startphase (k ≤ 3) in Teilschritten mit dem Wind der erreichten Höhe und der Startphasen-Regel je Teilstück */
+        /* Korridorbreite (feines Gelände, FCR): bis zum neuen Punkt die des Vorgängers, danach der grössere Wert aus Vorgänger und Modellstreuung am neuen Punkt */
+        DEM.fcR=n.r!=null?n.r:o.ens&&o.ens.length?FCR.R0:null;
         let p,sx=null;if(k<=3){const st=startStep(F,SP,n,a,dt,'max');if(!st){pruneT++;continue}if(st.out)continue;p=[st.lat,st.lon];sx=st.sx}
         else{const w=(n.wc||(n.wc=windCol(F,n.lat,n.lon,n.t+dt*500)))((n.alt+a)/2);p=advance(n.lat,n.lon,w[0],w[1],dt)}const lat=p[0],lon=p[1];
         if(!pl.inside(lat,lon))continue;
+        const es=fcOn()?ensStep(o,n,(n.alt+a)/2,dt,lat,lon):null;if(es)DEM.fcR=Math.max(es.r,n.r||0);
         if(o.cloud&&(cloudBlockC(n.cc||(n.cc=cloudCol(F,n.lat,n.lon,n.t)),n.alt,a,o.cloud)||cloudF(F,lat,lon,a,n.t+dt*1000)>=o.cloud.cov)){pruneC=(pruneC||0)+1;continue}
         const g=elev(lat,lon,false);if(g==null){noDem(o,[lat,lon]);continue}
         const flat=pl.isFlat(lat,lon),tm=flat?g:(terrMax(lat,lon)||g);
@@ -960,7 +1037,7 @@ function simulate0(o,relax){
         const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin);
         if(hit.hard){pruneZ++;continue}
         const exc=a-(tm+rq);let pen=n.pen+(hit.warn.length?3:0)+(a>4500?(a-4500)/1000*0.3:0)+(k>=3&&exc>300?(exc-300)/1000*0.25:0);
-        const d=pl.d(lat,lon),pv=o.pot?o.pot.at(lat,lon,n.t+dt*1000):NaN,nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,sp:(pv===pv?Math.min(d,Math.max(0,-pv)):d)+pen,mx:Math.max(n.mx,a),sx,wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat};
+        const d=pl.d(lat,lon),pv=o.pot?o.pot.at(lat,lon,n.t+dt*1000):NaN,nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,sp:(pv===pv?Math.min(d,Math.max(0,-pv)):d)+pen,mx:Math.max(n.mx,a),sx,wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat,en:es?es.en:null,r:es?es.r:n.r};
         const key=((Math.round(lat*30)+10000)*20000+Math.round(lon*22)+10000)*100+Math.round(a/600)+50,old=nx.get(key);/* gleiche Zellen wie früher der Text «lat|lon|höhe», ohne Zeichenketten */
         if(!old||nd.sp+nd.s<old.sp+old.s)nx.set(key,nd);
       }
@@ -974,7 +1051,7 @@ function simulate0(o,relax){
   /* Landekandidaten: Abstieg rechnen, beste zulässige Landung wählen */
   let chosen=null,land=null,bc=1e9,tried=0;const reasons={};
   cand.sort((a,b)=>a.s-b.s);
-  for(const c of cand){if(++tried>2500)break;const L=descend(o,c);
+  for(const c of cand){if(++tried>2500)break;DEM.fcR=c.r!=null?c.r:null;const L=descend(o,c);
     if(L.ok&&L.end.t>tLim){L.ok=false;L.why=L.end.t>sunSet-o.sunBuf*60000?'Landung zu spät (Sonnenuntergang)':'maximale Fahrzeit überschritten'}
     if(!L.ok){reasons[L.why]=(reasons[L.why]||0)+1;continue}
     const cost=c.pen+L.warn.length*2+(L.end.t-o.t0)/3600000+Math.max(0,c.mx-4000)/1000*0.5-Math.min(L.depth,10)*0.15;
@@ -986,7 +1063,7 @@ function simulate0(o,relax){
     why=top?top[0]:died?'Weg endet nach '+died.min+' min vor dem Gelände: Gelände-Hülle + Überhöhung zwischen den Rechenpunkten '+(died.alt>=o.ceil-1?'höher als die eingestellte Höchsthöhe '+Math.round(o.ceil)+' m':'höher als erreichbar (höchste Fahrt '+Math.round(died.alt)+' m, Steigen höchstens 900 m je 10 min)'):(best.d>6?'flaches Gelände in Italien nicht erreicht (noch '+Math.round(best.d)+' km)':'keine zulässige Landung gefunden');
     if(beam.length===0||best===root)why=pruneC>pruneT+pruneZ+pruneS?'kein wolkenfreier Weg (Wolken in Fahrhöhe)':pruneS>pruneT+pruneZ?'nur durch starke Windscherung (Turbulenz) möglich':SP.fail?startWhy(SP):'kein zulässiger Weg (Gelände/Luftraum/Windfeld)'}
   if(!ok&&(o.nodem||SP.nodem))why=demWhy(SP.nodem?SP:o)+' · '+why;
-  const path=[];for(let n=chosen;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,tw:n.tw,rq:n.rq,tm:n.tm,mt:n.mt});path.reverse();
+  const path=[];for(let n=chosen;n;n=n.par){path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,tw:n.tw,rq:n.rq,tm:n.tm,mt:n.mt});if(n.r!=null)path[path.length-1].fr=n.r;}path.reverse();
   land.pts.forEach(p=>path.push(p));
   const warns=new Set(land.warn);path.forEach(p=>{if(p.wn)p.wn.forEach(x=>warns.add(x))});
   for(let i=0;i<path.length;i++){const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)],s=(b.t-a.t)/1000||1;path[i].u=(b.lon-a.lon)*111320*Math.cos(path[i].lat*R)/s;path[i].v=(b.lat-a.lat)*111320/s;path[i].it=isIt(path[i].lat,path[i].lon)}
@@ -1056,6 +1133,6 @@ function osmParseApi(j){
 
 root.B={tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
-  DEM,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
+  DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

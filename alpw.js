@@ -3,16 +3,19 @@
    Die Seite schickt Gelände, Windfeld (ein flacher Puffer), Flachland-Maske, Lufträume und Vorausschau einmal; danach nur noch Aufträge.
    Gleiche Eingaben, gleicher Code, gleiche Reihenfolge der Rechenschritte – die Ergebnisse sind dieselben wie auf der Seite (test/t_perfgleich.mjs). */
 'use strict';
-let B=null;const S={F:null,plain:null,idx:{},pot:{}};
+let B=null;const S={F:null,plain:null,idx:{},pot:{},ens:null};
 /* Windfeld aus {meta, packs}: je Teilfeld (tab, cl, tt) ein Puffer, je Rasterpunkt eine Ansicht darauf (Länge aus L, -1 = fehlt) */
 function unpackField(m){const F=Object.assign({},m.meta);
   for(const k in m.packs){const P=m.packs[k],C=self[P.ctor],buf=P.buf,BY=C.BYTES_PER_ELEMENT;let o=0;F[k]=P.L.map(row=>row==null?undefined:row.map(n=>{if(n<0)return undefined;const a=new C(buf,o*BY,n);o+=n;return a}))}
   return F}
-function sim(o){return B.simulate(Object.assign({},o,{F:S.F,plain:S.plain,idx:S.idx[o.ceil],pot:o.potKey!=null?S.pot[o.potKey]:undefined}))}
+function sim(o){return B.simulate(Object.assign({},o,{F:S.F,plain:S.plain,idx:S.idx[o.ceil],pot:o.potKey!=null?S.pot[o.potKey]:undefined,ens:S.ens||undefined}))}
 self.onmessage=e=>{const m=e.data;try{
   if(m.core&&!B){importScripts(m.core);B=self.B}
   if(m.dem){B.DEM.grids=m.dem.grids;B.DEM.noAlp=m.dem.noAlp;B.DEM.ver++}
   if(m.corr)Object.assign(B.CORR,m.corr);
+  /* feines Gelände (Höchstwert-Kacheln) und Modellstreuung für den Gelände-Korridor (core.js FCR) */
+  if(m.mt){for(const x of m.mt)B.DEM.mt.set(x.t,{z:x.z,la:x.la,lo:x.lo,lv:{}});B.DEM.noFc=m.noFc?1:0;B.DEM.ver++}
+  if('ens' in m)S.ens=m.ens?m.ens.map(unpackField):null;
   if(m.field)S.F=unpackField(m.field);
   if(m.plain)S.plain=B.plainFns(m.plain);
   if(m.zones)for(const c in m.zones)S.idx[c]=B.buildIndex(m.zones[c]);
