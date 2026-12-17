@@ -34,8 +34,15 @@ const OMB = []; let omQ = Promise.resolve();
 const omSlot = w => { if (!w) return Promise.resolve(0); const job = omQ.then(async () => { const t0 = Date.now(); for (;;) { const now = Date.now(); while (OMB.length && now - OMB[0].t > 60000) OMB.shift(); const m = OMB.reduce((a, x) => a + x.w, 0); if (m + w <= 480 || m === 0) { OMB.push({ t: now, w }); return Date.now() - t0 } await new Promise(r => setTimeout(r, 1000)) } }); omQ = job.catch(() => 0); return job };
 /* Zwischenserver nachgebildet: echter Abruf aus dem Netz, gemessen (Netz, Wartezeit Budget, 429 mit Retry-After, Wiederholungen) */
 await ctx.route(/\/api\/get\?/, async r => { const u = new URL(r.request().url()).searchParams.get('url') || '', t0 = Date.now(), rec = { step: cur && cur.name, host: hostOf(u), path: (() => { try { return new URL(u).pathname } catch (e) { return '' } })(), via: 'proxy', t0 };
-  try { rec.waitMs = await omSlot(omW(u)); const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 30000); let x = await fetch(u, { signal: ac.signal, headers: { 'user-agent': 'balloon-manager-echtlauf' } }); clearTimeout(tm);
-    if (x.status === 429) { rec.r429 = 1; rec.retry = 1; const ra = Math.min(60, +x.headers.get('retry-after') || 15) * 1000; rec.waitMs += ra; await new Promise(r => setTimeout(r, ra)); x = await fetch(u, { headers: { 'user-agent': 'balloon-manager-echtlauf' } }) } const b = Buffer.from(await x.arrayBuffer());
+  try { rec.waitMs = await omSlot(omW(u));
+    /* Netzfehler (TypeError «fetch failed», Abbruch nach 60 s) auf geteilten Runner-Adressen: bis 3 Versuche mit Pause; 429 einmal nach Retry-After.
+       Jeder Versuch mit Frist (auch der nach 429). Pausen zählen als Warten (Testaufbau). */
+    const get1 = async () => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 60000); try { const x = await fetch(u, { signal: ac.signal, headers: { 'user-agent': 'balloon-manager-echtlauf' } }); const b = Buffer.from(await x.arrayBuffer()); return { x, b } } finally { clearTimeout(tm) } };
+    let got = null, lastErr = null;
+    for (let i = 0; i < 3 && !got; i++) { try { got = await get1() } catch (e) { lastErr = e; rec.retry = (rec.retry || 0) + (i < 2 ? 1 : 0); if (i < 2) { const pz = 5000 * (i + 1); rec.waitMs += pz; await new Promise(r => setTimeout(r, pz)) } } }
+    if (!got) throw lastErr;
+    if (got.x.status === 429) { rec.r429 = 1; rec.retry = (rec.retry || 0) + 1; const ra = Math.min(60, +got.x.headers.get('retry-after') || 15) * 1000; rec.waitMs += ra; await new Promise(r => setTimeout(r, ra)); got = await get1() }
+    const x = got.x, b = got.b;
     Object.assign(rec, { status: x.status, bytes: b.length, raw: b.length, gz: zlib.gzipSync(b).length, enc: x.headers.get('content-encoding') || '', ms: Date.now() - t0, t1: Date.now() }); NET.push(rec); return r.fulfill({ status: x.status, body: b, headers: { 'content-type': x.headers.get('content-type') || 'application/json' } }) }
   catch (e) { Object.assign(rec, { status: 0, err: String(e.name || e.message).slice(0, 60), ms: Date.now() - t0, t1: Date.now() }); NET.push(rec); return r.fulfill({ status: 502, body: '{}' }) } });
 const p = await ctx.newPage();
@@ -70,8 +77,10 @@ const end = async shot => { cur.ms = Date.now() - cur.t0; if (shot) { try { awai
   cur.state = cur.checks.some(c => !c.ok) ? 'ROT' : cur.warn.length || cur.console.length ? 'GELB' : 'GRÜN';
   console.log('   ' + cur.state + ' · ' + (cur.ms / 1000).toFixed(1) + ' s · ' + cur.calls + ' Abrufe · ' + Math.round(cur.bytes / 1024) + ' KB · längste Blockade ' + Math.round(cur.lt) + ' ms') };
 const tab = async t => { await p.evaluate(t => { const b = document.querySelector('#tabs button[data-tab="' + t + '"]'); if (b) { b.hidden = false; b.click() } }, t); await p.waitForTimeout(800) };
-const LIM = 600000;
-const waitRun = async (btn, ms) => { const t0 = Date.now(); await p.waitForTimeout(1500); while (Date.now() - t0 < ms) { const busy = await p.evaluate(s => { const b = document.querySelector(s); return !b || b.disabled || /Rechne|…/.test(b.textContent) }, btn); if (!busy) break; await p.waitForTimeout(1000) } return Date.now() - t0 };
+const LIM = 600000, HARD = 900000;
+/* Wartezeit auf das nachgebildete Minutenbudget (Testaufbau, nicht die App) im laufenden Schritt, als Wandzeit (überlappende Abrufe einmal gezählt) */
+const budgetWait = () => { const wv = NET.filter(x => x.step === cur.name && x.waitMs).map(x => [x.t0, x.t0 + x.waitMs]).sort((a, b) => a[0] - b[0]); let w = 0, e = 0; for (const [a, b] of wv) { const s0 = Math.max(a, e); if (b > s0) { w += b - s0; e = b } } return w };
+const waitRun = async (btn, ms, own) => { const t0 = Date.now(); await p.waitForTimeout(1500); while (Date.now() - t0 < ms && !(own && Date.now() - t0 - budgetWait() >= own)) { const busy = await p.evaluate(s => { const b = document.querySelector(s); return !b || b.disabled || /Rechne|…/.test(b.textContent) }, btn); if (!busy) break; await p.waitForTimeout(1000) } return Date.now() - t0 };
 try {
   /* 1 Start: Anmeldung (Testkonto), Startplatz (öffentlicher Ort) über den CSV-Import im Profil */
   begin('Start'); const t0 = Date.now(); await p.goto(H + '/__login?u=thomas'); await p.waitForLoadState('domcontentloaded');
@@ -108,12 +117,14 @@ try {
     for (const k of d.fieldErr) warn('Modellquelle antwortet nicht: ' + k);
     if (!d.run && d.models.length) warn('Laufzeit des Modells im Schichten-Baustein nicht gefunden (Statusdatei nicht abrufbar?)'); /* ohne Modellfeld zeigt der Baustein «Punktwind am Startplatz», keine Laufzeit (E-D) */
     if (d.stn) chk(true, 'Messstationen geladen (' + d.stn + ')'); else warn('Messstationen nicht geladen');
-    /* Schichten-Baustein: Ballon auf drei Höhen ziehen; Linie und Wind wechseln, passen zur Höhe und stimmen mit der Fächer-Fusszeile überein (eine Wahrheit) */
-    if (await p.$('#r-lay svg')) { const L = await p.evaluate(() => { const st = window.BWLAY.state('region'), c = st.c, foot = (document.querySelector('#r-foot') || {}).innerText || '', out = [];
-        for (const off of [250, 1000, 2000]) { window.BWLAY.setZ('region', c.elev + 10 + off); const e = st.path[st.path.length - 1], w = c.wind(c.lat, c.lon, st.z, c.t0), wt = st.root.querySelector('[data-ly="w"]').textContent, dt = st.root.querySelector('[data-ly="d"]').textContent;
-          const mine = (dt.match(/→\s*([\d.]+)/) || [])[1], fan = (foot.match(new RegExp('\\+' + off + ' m → ([\\d.]+)')) || [])[1];
-          out.push({ off, z: st.z, end: [e.lat, e.lon], kmh: Math.round(Math.hypot(w[0], w[1]) * 3.6), wt, mine, fan, start: window.B.dist(c.lat, c.lon, st.path[0].lat, st.path[0].lon) }) } return out });
-      chk(L.every(x => x.mine && x.mine === x.fan), 'Schichten: Distanz = Fächer-Fusszeile auf ' + L.map(x => '+' + x.off + ' m ' + x.mine + '/' + x.fan + ' km').join(', '));
+    /* Schichten-Baustein: Ballon auf drei Höhen ziehen. Seit 15.12. (Register «Höhenwind», ganze Fahrt) rechnet die gewählte Höhe die ganze Fahrt ab dem
+       echten Start, gedrosselt (setZ wirkt erst nach ~150 ms) – darum je Höhe warten. Eine Wahrheit: Distanz im Text = Ende der gezeichneten Bahn. */
+    if (await p.$('#r-lay svg')) { const L = [];
+      for (const off of [250, 1000, 2000]) { await p.evaluate(off => { const c = window.BWLAY.state('region').c; window.BWLAY.setZ('region', c.elev + 10 + off) }, off); await p.waitForTimeout(700);
+        L.push(await p.evaluate(off => { const st = window.BWLAY.state('region'), c = st.c, F = c.full || c, e = st.path[st.path.length - 1], w = c.wind(c.lat, c.lon, st.z, c.t0), wt = st.root.querySelector('[data-ly="w"]').textContent, dt = st.root.querySelector('[data-ly="d"]').textContent;
+          const mine = (dt.match(/(?:→|:)\s*([\d.]+)\s*km/) || [])[1];
+          return { off, z: st.z, end: [e.lat, e.lon], kmh: Math.round(Math.hypot(w[0], w[1]) * 3.6), wt, mine, path: window.B.dist(F.lat, F.lon, e.lat, e.lon).toFixed(1), top: Math.max(...st.path.map(q => q.alt || 0)), start: window.B.dist(c.lat, c.lon, st.path[0].lat, st.path[0].lon) } }, off)) }
+      chk(L.every(x => x.mine && x.mine === x.path && Math.abs(x.top - x.z) < 1), 'Schichten: Distanz im Text = Ende der Bahn, Bahn erreicht die gewählte Höhe (' + L.map(x => '+' + x.off + ' m ' + x.mine + '/' + x.path + ' km').join(', ') + ')');
       chk(L.every(x => x.start < 0.01 && x.kmh >= 0 && x.kmh <= 200 && new RegExp('\\b' + x.kmh + '\\s*km/h').test(x.wt)), 'Schichten: Linie beginnt am Startplatz, Wind passt zur Höhe (' + L.map(x => Math.round(x.z) + ' m ' + x.kmh + ' km/h').join(', ') + ')');
       chk(new Set(L.map(x => x.end.join())).size === 3, 'Schichten: Fahrtlinie wechselt mit der Höhe');
       try { await (await p.$('#r-trajcard')).screenshot({ path: OUT + 'region-schichten.png' }) } catch (e) {} }
@@ -128,7 +139,12 @@ try {
   /* 4–6 Alpen, Weit, Eco: je eine Rechnung */
   for (const [t, btn, det, name] of [['alpen', '#a-run', '#a-detail', 'Alpen'], ['weit', '#w-run', '#w-detail', 'Weit'], ['eco', '#e-run', '#e-detail', 'Eco']]) {
     begin(name); await tab(t); await p.evaluate(b => { const x = document.querySelector(b); if (x) { const w = x.closest('[data-wz]'); x.click() } }, btn);
-    const ms = await waitRun(btn, LIM); cur.runMs = ms; chk(ms < LIM, ms < LIM ? name + ': Rechnung fertig nach ' + (ms / 1000).toFixed(1) + ' s' : name + ': Rechnung nicht fertig innerhalb ' + LIM / 1000 + ' s');
+    /* Grenze LIM gilt für die Zeit der App ohne das Warten auf das nachgebildete Budget (Produktion ruft mit Schlüssel ab, ohne dieses Warten).
+       Fertig → ok; nicht fertig und App-Zeit ≥ LIM → ROT; nicht fertig nur wegen Budget im Testaufbau (Wandzeit HARD erreicht) → GELB. */
+    const ms = await waitRun(btn, HARD, LIM), wt = budgetWait(), own = ms - wt, done = await p.evaluate(s => { const b = document.querySelector(s); return !!b && !b.disabled && !/Rechne|…/.test(b.textContent) }, btn); cur.runMs = ms; cur.runOwnMs = own;
+    if (done) chk(own < LIM, name + ': Rechnung fertig nach ' + (ms / 1000).toFixed(1) + ' s (davon Warten Budget Testaufbau ' + (wt / 1000).toFixed(0) + ' s)');
+    else if (own >= LIM) chk(false, name + ': Rechnung nicht fertig innerhalb ' + LIM / 1000 + ' s App-Zeit (' + (ms / 1000).toFixed(0) + ' s gesamt, Warten Budget ' + (wt / 1000).toFixed(0) + ' s)');
+    else warn(name + ': nach ' + HARD / 1000 + ' s nicht fertig, davon ' + (wt / 1000).toFixed(0) + ' s Warten auf das Budget im Testaufbau (freies Open-Meteo ohne Schlüssel) – App-Zeit ' + (own / 1000).toFixed(0) + ' s, nicht beurteilbar');
     const txt = await textOf('#t-' + t); if (/Keine Startzeit|keine Fahrt|Fehler/i.test(txt)) warn(name + ': Hinweis im Ergebnis – ' + (txt.match(/[^\n]*(Keine Startzeit|keine Fahrt|Fehler)[^\n]*/i) || [''])[0].slice(0, 100));
     await noJunk('#t-' + t, name); await end(t) }
   /* 7 Nachrechnen (eingebaute Spuren) */
@@ -155,9 +171,16 @@ try {
     else { chk(gr.rules, 'Gebirge Tatra: Hinweis «keine Fachregeln» sichtbar'); chk(!!gr.hero || !!gr.err, 'Gebirge Tatra gerechnet: ' + (gr.hero || gr.err)) } }
   /* E4: Luftraum je Land – Länderdaten vorhanden? Denver liegt in einem Land mit Daten oder bekommt den Hinweis */
   { const ar = await p.evaluate(async () => { const F = window.BWF; F.airWorldLoad(); for (let i = 0; i < 50; i++) { await new Promise(r => setTimeout(r, 200)) } const ix = await fetch('luftraum/index.json').then(r => r.ok ? r.json() : null).catch(() => null), L = await fetch('luftraum/laender.json').then(r => r.ok ? r.json() : null).catch(() => null);
-      if (!ix || !L) return { none: true }; const c = F.ccAt(L.c.map(c => Object.assign({}, c, { bb: (() => { let a = 90, b = -90, x = 180, y = -180; for (const R of c.p) for (const q of R) { a = Math.min(a, q[1]); b = Math.max(b, q[1]); x = Math.min(x, q[0]); y = Math.max(y, q[0]) } return [a, b, x, y] })() })), 39.7475, -104.95);
-      return { n: Object.keys(ix.laender || {}).length, cc: c && c.cc, has: !!(c && ix.laender[c.cc]) } });
-    if (ar.none) warn('Welt: luftraum/index.json oder laender.json fehlt – Workflow «Welt-Daten» noch nicht gelaufen'); else { chk(ar.n >= 50, 'Welt: Luftraum für ' + ar.n + ' Länder'); chk(ar.cc === 'US', 'Welt: Denver liegt in ' + ar.cc + (ar.has ? ' (Luftraumdaten vorhanden)' : ' (keine Luftraumdaten – App zeigt Hinweis)')) } }
+      if (!ix || !L) return { none: true }; const LB = L.c.map(c => Object.assign({}, c, { bb: (() => { let a = 90, b = -90, x = 180, y = -180; for (const R of c.p) for (const q of R) { a = Math.min(a, q[1]); b = Math.max(b, q[1]); x = Math.min(x, q[0]); y = Math.max(y, q[0]) } return [a, b, x, y] })() })), c = F.ccAt(LB, 39.7475, -104.95),
+        g = F.airGaps([{ lat: 39.7475, lon: -104.95 }], LB, new Set(Object.keys(ix.laender || {})));
+      return { n: Object.keys(ix.laender || {}).length, cc: c && c.cc, has: !!(c && ix.laender[c.cc]), keys: Object.keys(ix.laender || {}), unknown: !!(g && g.unknown), miss: g && g.miss } });
+    if (ar.none) warn('Welt: luftraum/index.json oder laender.json fehlt – Workflow «Welt-Daten» noch nicht gelaufen'); else {
+      /* Umfang der Länderdaten bestimmt David über .github/welt-daten.txt (Stand 13.12.: Europa). Der Index muss genau diese Liste abdecken;
+         Länder der Liste ohne Daten bei openAIP (z.B. Kleinstaaten) sind nur ein Hinweis. Ausserhalb (Denver): App meldet «Land nicht sicher bestimmbar» bzw. «keine Luftraumdaten». */
+      const lst = ((fs.readFileSync(R + '.github/welt-daten.txt', 'utf8').match(/^luftraum:(.*)$/m) || [])[1] || '').trim().split(/\s+/).filter(Boolean), miss = lst.filter(c => !ar.keys.includes(c)), extra = ar.keys.filter(c => !lst.includes(c));
+      chk(ar.n >= 1 && !extra.length && miss.length <= lst.length / 4, 'Welt: Luftraum für ' + ar.n + ' von ' + lst.length + ' Ländern der Liste' + (extra.length ? ', nicht in der Liste: ' + extra.join(' ') : ''));
+      if (miss.length) warn('Welt: Länder der Liste ohne Luftraumdaten: ' + miss.join(' '));
+      chk(ar.cc ? (ar.has || (ar.miss || []).length > 0) : ar.unknown, 'Welt: Denver liegt in ' + (ar.cc || 'keinem Land der Länderdaten') + (ar.has ? ' (Luftraumdaten vorhanden)' : ar.cc ? ' (keine Luftraumdaten – App nennt das Land)' : ' – App meldet «Land nicht sicher bestimmbar»')) } }
   /* E4: Region-Modell ausserhalb Europas (ICON global, Denver) liefert Höhenwinde */
   { const mr = await p.evaluate(async () => { try { const F = await window.BW.fetchField([39.70, 39.80], [-105.00, -104.90], 'icon_global', window.B.PL_REG, false, undefined, 'Welt'); return { ok: isFinite(F.tv0) && isFinite(F.tv1), h: Math.round((F.tv1 - F.tv0) / 36e5) } } catch (e) { return { err: String(e && e.message || e) } } });
     if (mr.err) warn('Welt: ICON global Denver – ' + mr.err.slice(0, 100)); else chk(mr.ok && mr.h >= 24, 'Welt: ICON global liefert Höhenwinde in Denver (' + mr.h + ' h)') }

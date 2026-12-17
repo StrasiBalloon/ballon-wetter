@@ -3,6 +3,8 @@
 # behält nur die Grössen (keine Ablage, kein Geheimnis). Ergebnis im Protokoll und als Artefakt «gelaende-europa-messung».
 # Startet bei einer Änderung von .github/gelaende-europa.txt auf dev oder von Hand.
 name: Gelände Europa messen
+permissions:
+  contents: read
 on:
   push:
     branches: [dev]
@@ -16,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 330
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Blätter und Grössen (Abdeckungskarten)
         run: node tools/dem-vfp.js measure /tmp/blaetter.json
       - name: Alle Europa-Blätter laden und packen (nur Grössen)
@@ -39,7 +41,7 @@ jobs:
           echo "Dauer: $(( ($(date +%s)-t0)/60 )) min"
       - name: Zusammenfassung
         run: node tools/dem-vfp.js summary /tmp/m /tmp/europa.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: gelaende-europa-messung
           path: |

@@ -1,8 +1,12 @@
 # Automatische Tests: alle test/t_* einzeln über test/alle.js (Testwetter, ohne Netz), Ergebnis als Job-Zusammenfassung und Artefakt testlauf.json.
 # Dazu der «Echtlauf» (test/echt.mjs): die App einmal mit echten Wetter- und Kartendaten, Artefakte echtlauf.json und Bilder.
 # Läuft bei Push auf dev, main, pro und von Hand. Kein Zeitplan (sparsam mit fremden Diensten). Keine Schlüssel nötig.
+# Die Suite läuft in drei Teilen nebeneinander (SHARD=1/3 … 3/3, test/alle.js verteilt nach Dauer): am Stück dauerte sie ~58 min und
+# wurde an der Grenze von 60 min abgebrochen (17.12.2026). Artefakte je Teil: testlauf-1 … testlauf-3.
 # Protokolle sind öffentlich: Tests geben nur Zahlen und technische Meldungen aus (Testkonten @example.org, öffentlicher Ort als Startplatz).
 name: Tests
+permissions:
+  contents: read
 on:
   push:
     branches: [dev, main, pro]
@@ -10,15 +14,20 @@ on:
   workflow_dispatch:
 jobs:
   tests:
+    name: tests (${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     concurrency:
-      group: tests-${{ github.ref }}
+      group: tests-${{ github.ref }}-${{ matrix.shard }}
       # E-E: laufenden Lauf nie abbrechen (mehrere Pushes je Stunde) – GitHub ersetzt nur einen noch wartenden durch den neuesten
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Playwright
@@ -26,14 +35,16 @@ jobs:
           npm i -g playwright@1
           node "$(npm root -g)/playwright/cli.js" install --with-deps chromium
       - name: Tests
+        env:
+          SHARD: ${{ matrix.shard }}/3
         run: |
           export NODE_PATH=$(npm root -g)
           node test/alle.js
       - name: Ergebnis sichern
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
-          name: testlauf
+          name: testlauf-${{ matrix.shard }}
           path: testlauf.json
           if-no-files-found: ignore
   echtlauf:
@@ -45,10 +56,11 @@ jobs:
       group: echtlauf-${{ github.ref }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Alpen/Weit/Eco je bis 15 min Wandzeit (Warten auf das nachgebildete Budget zählt nicht als App-Zeit, test/echt.mjs)
+    timeout-minutes: 75
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
       - name: Playwright
@@ -63,7 +75,7 @@ jobs:
           node test/echt.mjs
       - name: Ergebnis sichern
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: echtlauf
           path: |

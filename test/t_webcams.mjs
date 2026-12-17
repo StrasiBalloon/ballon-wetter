@@ -103,14 +103,18 @@ await ctx.route(u => !/\/api\//.test(u.pathname) && /tile\.|opentopomap|overpass
 await ctx.route(/imgproxy\.windy\.com/, r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="224"><rect width="400" height="224" fill="#6a8caf"/><text x="200" y="118" font-size="22" text-anchor="middle" fill="#fff">Webcam-Attrappe</text></svg>' }));
 await ctx.route(/webcams\.windy\.com/, r => r.fulfill({ contentType: 'text/html', body: '<html><body style="margin:0;background:#123;color:#fff">Windy-Player-Attrappe</body></html>' }));
 await ctx.route(/\/api\/webcams/, r => { const u = new URL(r.request().url()); CALLS.push(u.search); const la = +u.searchParams.get('lat'), lo = +u.searchParams.get('lon');
+  if (camMode === 'nokey') return r.fulfill({ status: 503, json: { err: 'nokey' } }); if (camMode === 'empty') return r.fulfill({ json: { cams: [] } });
+  /* Bildauswertung (fog=1) ausserhalb von Teil 3: am Fahrtag bei Tageslicht ruft die App sie von selbst ab (autoCheck) und das Register nutzt
+     dieselbe Antwort – dann dieselbe Liste wie ohne fog, je Bild «klar» (wie die echte Schnittstelle: gleiche Webcams, zusätzlich Einstufung) */
+  if (u.searchParams.get('fog') === '1' && fakeNow == null && !NOAI) return r.fulfill({ json: { ai: true, cams: camList(la, lo).map(c => Object.assign(c, { fog: { z: 'klar', s: 'sure' } })), at: Date.now() } });
   if (u.searchParams.get('fog') === '1') { const now = fakeNow || Date.now(); if (NOAI) return r.fulfill({ json: { cams: [{ id: '70', title: 'X', km: 1, lat: la, lon: lo, elev: 500, upd: new Date(now - 5 * 60e3).toISOString() }], ai: false } });
     return r.fulfill({ json: { ai: true, cams: FOGZ.map((z, i) => ({ id: String(60 + i), title: 'Nebelcam ' + i, city: 'Ort', region: 'Bern', country: 'CH', lat: la + 0.01 * i, lon: lo, elev: FOGEL[i], km: 2 + i, upd: new Date(now - 5 * 60e3).toISOString(), active: true,
       img: { u: 'https://imgproxy.windy.com/i/' + (60 + i) + '/preview.jpg', w: 400, h: 224 }, thumb: { u: 'https://imgproxy.windy.com/i/' + (60 + i) + '/thumb.jpg', w: 200, h: 112 }, player: {}, link: 'https://www.windy.com/webcams/' + (60 + i), fog: { z, s: 'sure' } })) } }) }
-  if (camMode === 'nokey') return r.fulfill({ status: 503, json: { err: 'nokey' } }); if (camMode === 'empty') return r.fulfill({ json: { cams: [] } });
+  return r.fulfill({ json: { cams: camList(la, lo), at: Date.now() } }) });
+function camList(la, lo) {
   const mk = (id, t, km, ageMin, el) => ({ id: String(id), title: t, city: 'Ort', region: 'Bern', country: 'CH', lat: la, lon: lo, elev: el, km, upd: new Date(Date.now() - ageMin * 60e3).toISOString(), active: true,
     img: { u: 'https://imgproxy.windy.com/i/' + id + '/preview.jpg', w: 400, h: 224 }, thumb: { u: 'https://imgproxy.windy.com/i/' + id + '/thumb.jpg', w: 200, h: 112 }, player: { day: 'https://webcams.windy.com/webcams/public/embed/player/' + id + '/day', live: 'https://webcams.windy.com/webcams/public/embed/player/' + id + '/live' }, link: 'https://www.windy.com/webcams/' + id });
-  const L = Math.abs(la - 46.9585) > 0.05 ? [mk(50, 'Landecam Nord', 1.2, 10, 480)] : [mk(1, 'Kamera nah', 0.8, 4, 760), mk(2, 'Kamera alt', 3.1, 200, null), mk(3, 'Kamera tief', 7.5, 30, 400), mk(4, 'Kamera gleich', 9, 59, 520)];
-  return r.fulfill({ json: { cams: L, at: Date.now() } }) });
+  return Math.abs(la - 46.9585) > 0.05 ? [mk(50, 'Landecam Nord', 1.2, 10, 480)] : [mk(1, 'Kamera nah', 0.8, 4, 760), mk(2, 'Kamera alt', 3.1, 200, null), mk(3, 'Kamera tief', 7.5, 30, 400), mk(4, 'Kamera gleich', 9, 59, 520)] }
 const p = await ctx.newPage(), ERR = []; p.on('pageerror', e => ERR.push(String(e))); p.on('dialog', d => d.dismiss());
 const ev = (f, a) => p.evaluate(f, a), wait = ms => p.waitForTimeout(ms);
 await p.goto(H + '/__login?u=thomas'); await wait(5000);
@@ -119,7 +123,7 @@ await p.goto(H + '/profil.html#startplaetze'); await wait(1200);
 await p.setInputFiles('#ps-imp', { name: 'p.csv', mimeType: 'text/csv', buffer: Buffer.from('name;lat;lon;elev_m;gruppe;favorit;berg\nTestwiese;46.9585;7.4650;560;Tal;0;0\nGrünenmatt Test;47.0090;7.7250;640;Tal;0;0\n') }); await wait(1200);
 await p.goto(H + '/#region'); await wait(3000);
 await ev(() => { BW.SET.setup = Object.assign({}, BW.SET.setup, { done: Date.now() }); BW.saveSet() });
-await p.reload(); await wait(1500);
+await p.reload(); CALLS.length = 0; await wait(1500); /* Abrufe der Seite vor dem Neuladen zählen nicht */
 await ev(() => { const b = document.querySelector('#tabs button[data-tab="region"]'); if (b) { b.hidden = false; b.click() } }); await wait(900);
 for (let i = 0; i < 60 && !(await ev(() => { const f = BWFL.FL.region; if (f.has && document.querySelector('#t-region').dataset.stage !== 'res') { const b = document.querySelector('#t-region [data-flart="region"]'); if (b) b.click(); else BWFL.go('region', 'res') } return document.querySelector('#t-region').dataset.stage === 'res' && !!document.querySelector('#r-sites') })); i++) await wait(500);
 ok(await ev(() => !!BWFL.cur() || !!BWFL.FL.region.info), 'Region gerechnet, Fahrt gewählt');
@@ -129,7 +133,12 @@ ok(SITE && Math.abs(SITE.lat - 46.9585) < 0.01 && SITE.elev != null, 'Startplatz
 const REGB = '#wx-reg [data-wxr="webcams"]', reg = await ev(() => [...document.querySelectorAll('#wx-reg [role="tab"]')].map(b => b.dataset.wxr));
 ok(reg.join() === 'fahrt,hoehe,karte,stationen,webcams' && await ev(b => !!document.querySelector(b) && /Webcams/.test(document.querySelector(b).textContent), REGB), 'Reiter Wetter: Register «Webcams» rechts neben «Stationen» (' + reg.join(' · ') + ')');
 ok(!(await ev(() => document.querySelector('[data-bwcam-btn]'))), 'kein separater Knopf mehr');
-ok(!CALLS.length, 'vor dem Antippen des Registers: kein Abruf');
+/* Fahrtag bei Tageslicht (gleiche Bedingung wie fogCond in webcam.js): die App holt die Nebel-Einstufung von selbst (genau ein Abruf mit fog=1),
+   sonst gar nichts. Die Liste selbst wird nie vor dem Antippen geholt. Ergebnis hängt von der Uhrzeit des Laufs ab, die Prüfung nicht. */
+await ev(() => BWCAM.autoCheck()); await wait(800);
+{ const fogDay = await ev(() => { try { const S = BW.S1(BW.Q.site), e = B.evalWin(S, BW.Q.day || 0, BW.Q.win || 'am', BW.SET.th), tz = B.zoneAt ? B.zoneAt(S) : null, t = Date.now(), s = B.sunTimes(t, S.lat, S.lon);
+    return !!(e && !e.past && B.zday(e.start, tz) === B.zday(t, tz) && t >= s.rise - 30 * 60e3 && t <= s.set) } catch (x) { return false } });
+  ok(!CALLS.some(c => !/fog=1/.test(c)) && CALLS.length === (fogDay ? 1 : 0), 'vor dem Antippen des Registers: kein Abruf der Liste' + (fogDay ? ' (Fahrtag, hell: nur die eine Nebel-Einstufung)' : '') + ': ' + JSON.stringify(CALLS)) }
 /* ohne Landegebiet */
 await ev(() => { const w = BWCAM.where; BWCAM.hook.where = () => { const x = w(); return x && { c: x.c, S: x.S, L: null } } });
 await ev(b => document.querySelector(b).click(), REGB); await wait(1200);

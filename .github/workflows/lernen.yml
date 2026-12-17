@@ -1,6 +1,8 @@
 # Strasi-Lernmodell: fasst einmal pro Woche alle gespeicherten Nachrechnungen zusammen und legt die Windkorrektur ab.
 # Braucht die Secrets CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID. Das Protokoll enthält nur Zahlen.
 name: Lernen
+permissions:
+  contents: read
 on:
   schedule:
     - cron: '41 3 * * 1'   # montags 03:41 UTC
@@ -10,10 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: dev
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Nachrechnungen auswerten

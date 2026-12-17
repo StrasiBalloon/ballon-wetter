@@ -14,7 +14,17 @@ const LONG = { 't_page.js': 600, 't_ueberlauf.mjs': 900, 't_i18n_mix.mjs': 450, 
 const FLAKY = new Set(['t_edit.js', 't_watch.js', 't_livesend.mjs']);
 const START = /EADDRINUSE|browserType\.launch|Failed to launch|ECONNREFUSED|Target page, context or browser has been closed|net::ERR_CONNECTION_REFUSED/;
 const want = process.argv.slice(2);
-const files = fs.readdirSync(T).filter(f => /^t_.*\.(m?js)$/.test(f) && !SKIP.has(f) && (!want.length || want.some(w => f.startsWith(w)))).sort();
+let files = fs.readdirSync(T).filter(f => /^t_.*\.(m?js)$/.test(f) && !SKIP.has(f) && (!want.length || want.some(w => f.startsWith(w)))).sort();
+/* Aufteilen auf mehrere GitHub-Jobs (SHARD=i/n, i ab 1): die ganze Suite dauerte am Stück ~58 min und lief in die Grenze von 60 min.
+   Verteilung nach ungefährer Dauer (gemessen auf GitHub 17.12.2026, Sekunden; nicht genannte ~10 s), jeder Test landet genau einmal. */
+const DUR = { 't_ablauf.mjs': 112, 't_ansicht.mjs': 132, 't_artsprung.mjs': 51, 't_balloons.mjs': 27, 't_dark.mjs': 130, 't_fahrtansicht.mjs': 39, 't_flow.mjs': 103, 't_gaswx.mjs': 35, 't_hoehenganz.mjs': 92, 't_hoehenkarte.mjs': 36,
+  't_i18n_mix.mjs': 36, 't_kartelage.mjs': 41, 't_kartenwahl.mjs': 77, 't_kartenwind.mjs': 82, 't_layers.mjs': 89, 't_luftprofil.mjs': 55, 't_meinefahrten.mjs': 36, 't_modelle.mjs': 97, 't_modellkarte.mjs': 42, 't_page.js': 131,
+  't_perfgleich.mjs': 84, 't_regionlayout.mjs': 54, 't_remind_once.mjs': 25, 't_scale.mjs': 163, 't_schichten.mjs': 143, 't_setup.mjs': 38, 't_sitepick.mjs': 78, 't_sites.mjs': 48, 't_spalten.mjs': 182, 't_stdfahrt_ui.mjs': 55,
+  't_sync.mjs': 62, 't_ueberlauf.mjs': 502, 't_verfolgen.mjs': 58, 't_watch.js': 76, 't_wettercheck.mjs': 80 };
+const SH = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+if (SH && +SH[2] > 1) { const k = +SH[1] - 1, n = +SH[2], load = Array(n).fill(0), mine = new Set();
+  for (const f of files.slice().sort((a, b) => (DUR[b] || 10) - (DUR[a] || 10) || (a < b ? -1 : 1))) { const j = load.indexOf(Math.min(...load)); load[j] += DUR[f] || 10; if (j === k) mine.add(f) }
+  files = files.filter(f => mine.has(f)); console.log('Teil ' + (k + 1) + ' von ' + n + ': ' + files.length + ' Tests, geschätzt ' + Math.round(load[k] / 60) + ' min') }
 function run(f) {
   const t0 = Date.now(), r = cp.spawnSync(process.execPath, (process.env.ECHT ? [] : ['--require', path.join(T, 'offline.cjs')]).concat([f]), { cwd: T, encoding: 'utf8', timeout: (LONG[f] || 300) * 1000, maxBuffer: 64 * 1024 * 1024, env: process.env });
   /* öffentliche Protokolle: Abfrageteil von Adressen (Koordinaten, Schlüssel) und E-Mail-Adressen ausblenden */
@@ -33,14 +43,14 @@ for (const f of files) {
   res.push({ test: f, ok: r.ok, secs: r.secs, tries, flaky: FLAKY.has(f), timeout: r.timeout, code: r.code, last: r.last, fails: r.fails });
 }
 const bad = res.filter(x => !x.ok), sum = Math.round(res.reduce((a, x) => a + x.secs, 0));
-const J = { when: new Date().toISOString(), commit: process.env.GITHUB_SHA || (() => { try { return cp.execSync('git rev-parse --short HEAD', { cwd: R }).toString().trim() } catch (e) { return null } })(), node: process.version, total: res.length, failed: bad.length, secs: sum, tests: res };
+const J = { when: new Date().toISOString(), shard: process.env.SHARD || null, commit: process.env.GITHUB_SHA || (() => { try { return cp.execSync('git rev-parse --short HEAD', { cwd: R }).toString().trim() } catch (e) { return null } })(), node: process.version, total: res.length, failed: bad.length, secs: sum, tests: res };
 fs.writeFileSync(path.join(R, 'testlauf.json'), JSON.stringify(J, null, 1));
 const pad = (s, n) => String(s).padEnd(n);
 console.log('\n' + pad('Test', 22) + pad('Ergebnis', 10) + pad('Dauer', 9) + 'Letzte Zeile');
 for (const x of res) console.log(pad(x.test, 22) + pad(x.ok ? 'ok' : 'FEHLER', 10) + pad(x.secs + ' s', 9) + (x.tries > 1 ? '[2. Versuch] ' : '') + x.last);
 console.log('\n' + (bad.length ? bad.length + ' von ' + res.length + ' Tests fehlgeschlagen: ' + bad.map(x => x.test).join(', ') : 'alle ' + res.length + ' Tests bestanden') + ' · ' + sum + ' s');
 if (process.env.GITHUB_STEP_SUMMARY) {
-  const md = ['## Testlauf ' + (bad.length ? '– ' + bad.length + ' von ' + res.length + ' fehlgeschlagen' : '– alle ' + res.length + ' bestanden') + ' (' + sum + ' s)', '', '| Test | Ergebnis | Dauer | Letzte Zeile |', '|---|---|---|---|']
+  const md = ['## Testlauf ' + (SH ? 'Teil ' + SH[1] + '/' + SH[2] + ' ' : '') + (bad.length ? '– ' + bad.length + ' von ' + res.length + ' fehlgeschlagen' : '– alle ' + res.length + ' bestanden') + ' (' + sum + ' s)', '', '| Test | Ergebnis | Dauer | Letzte Zeile |', '|---|---|---|---|']
     .concat(res.map(x => '| ' + x.test + ' | ' + (x.ok ? '✅' : '❌') + (x.tries > 1 ? ' (2. Versuch)' : '') + ' | ' + x.secs + ' s | ' + x.last.replace(/\|/g, '/') + ' |'));
   for (const x of bad) md.push('', '### ' + x.test, '```', ...(x.fails.length ? x.fails : [x.last]), '```');
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md.join('\n') + '\n');

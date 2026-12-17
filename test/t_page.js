@@ -472,8 +472,8 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    window.Strasi.PRIOR=null;window.Strasi.PRIOR_T={hot:{icon_seamless:1.8},gas:null};const ah=sh(F0.strasiBlend(XS,fl,{lat:47,lon:8,elev:500},'hot')),ag=sh(F0.strasiBlend(XS,fl,{lat:47,lon:8,elev:500},'gas'));window.Strasi.PRIOR_T=null;
    ok(ah.icon_seamless>0.45&&Math.abs(ag.icon_seamless-1/3)<0.01,'gelernte Gewichte wirken je Ballonart (Heissluft ICON '+Math.round(ah.icon_seamless*100)+' %, Gas unverändert)')}
   /* Startzeit bei «Bestimmter Tag» */
-  {const W=window.BW,now=Date.UTC(2026,11,12,6,0),x=W.startFix({when:'day',dayOff:1,tStart:'09:15'},1,now),dt=new Date(x);
-   ok(x&&dt.getHours()===9&&dt.getMinutes()===15&&Math.round((x-now)/36e5)>=20&&W.startFix({when:'day',dayOff:1,tStart:''},1,now)===null&&W.startFix({when:'days',dayOff:1,tStart:'09:15'},1,now)===null&&W.startFix({when:'day',dayOff:1,tStart:'09:15'},0,now)===null,'Startzeit: fester Start am gewählten Tag (09:15), sonst wie bisher');
+  {const W=window.BW,now=Date.UTC(2026,11,12,6,0),x=W.startFix({when:'day',dayOff:1,tStart:'09:15'},1,now),dt=B.zparts(x);/* 09:15 Ortszeit des Startplatzes (B.zone), nicht Gerätezeit: CI läuft in UTC */
+   ok(x&&dt.h===9&&dt.mi===15&&Math.round((x-now)/36e5)>=20&&W.startFix({when:'day',dayOff:1,tStart:''},1,now)===null&&W.startFix({when:'days',dayOff:1,tStart:'09:15'},1,now)===null&&W.startFix({when:'day',dayOff:1,tStart:'09:15'},0,now)===null,'Startzeit: fester Start am gewählten Tag (09:15), sonst wie bisher');
    const ST1=globalThis.BWSTEP,o=window.BW.SET.far,keep={when:o.when,dayOff:o.dayOff,tStart:o.tStart,days:o.days};o.when='day';o.dayOff=1;const h=ST1.when('far');
    ok((h.match(/<option value="\d\d:\d\d"/g)||[]).length===96&&/automatisch/.test(h)&&/data-wh="far\|tstart"/.test(h)&&!/tstart/.test((()=>{o.when='days';return ST1.when('far')})())&&!/tstart/.test((()=>{const r=window.BW.SET.reg,w=r.when;r.when='day';const q=ST1.when('reg');r.when=w;return q})()),'Zeitraum: Uhrzeit in 15-min-Schritten nur bei bestimmtem Tag (nicht in Region)');
    Object.assign(o,keep);

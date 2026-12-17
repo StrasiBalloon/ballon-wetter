@@ -22,10 +22,10 @@ jobs:
       TAG: gelaende-v1
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Version und Gebiet
         run: |
           t=$(grep -oE '^TAG=gelaende-v[0-9]+' .github/gelaende-vfp.txt | cut -d= -f2 || true); [ -n "$t" ] && echo "TAG=$t" >> $GITHUB_ENV

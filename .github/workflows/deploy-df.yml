@@ -5,9 +5,13 @@
 # Optional: Secret DEM_KEY = Schlüssel für das feine Gelände (api/dem.php); wird als api/dem_key.php auf den Server geschrieben, nie ins Protokoll.
 # Der Ordner gelaende/ (Pakete, Lauf «Gelände Ablage df.eu») wird hier nie angefasst.
 name: Deploy df.eu
+permissions:
+  contents: read
 on:
   push:
     branches: [main, dev]
+    # nur Dateien, die nie ins Paket kommen (rsync schliesst sie aus): kein Hochladen, z.B. beim Freigeben einer einzelnen Workflow-Datei auf main
+    paths-ignore: ['.github/**', 'test/**', 'tools/**', '**.md']
   workflow_dispatch:
 concurrency:
   group: deploy-df-${{ github.ref_name }}
@@ -15,6 +19,7 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       HOST: ${{ secrets.DF_FTP_HOST }}
       DIR: ${{ github.ref_name == 'main' && secrets.DF_DIR_PROD || secrets.DF_DIR_DEV }}
@@ -23,7 +28,7 @@ jobs:
         id: chk
         run: |
           if [ -n "$HOST" ] && [ -n "$DIR" ]; then echo "go=1" >> "$GITHUB_OUTPUT"; else echo "Keine df.eu-Zugangsdaten hinterlegt – übersprungen."; fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: steps.chk.outputs.go == '1'
       - name: Paket bauen
         if: steps.chk.outputs.go == '1'

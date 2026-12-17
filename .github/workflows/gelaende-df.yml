@@ -31,10 +31,10 @@ jobs:
       DIRDEM: ${{ secrets.DF_DIR_DEM }}
       MAXMB: ${{ vars.DEM_MAX_MB || '3000' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '22'
       - name: Pakete der aktuellen Version holen
         run: |
           TAG=$(node -e "console.log(require('./dem_vfp/index.json').ver)"); echo "TAG=$TAG" >> $GITHUB_ENV; echo "Version $TAG"

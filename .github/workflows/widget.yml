@@ -3,6 +3,8 @@
 # Braucht dieselben Secrets wie die Überwachung: CF_API_TOKEN (nur Workers KV Storage: Edit), CF_ACCOUNT_ID, CF_KV_ID; OM_KEY ist freiwillig.
 # Ohne diese Secrets tut die Aktion nichts. Das Protokoll enthält nur Zahlen, keine Nutzerdaten und keine Schlüssel.
 name: Widget
+permissions:
+  contents: read
 on:
   schedule:
     - cron: '47 2,5,8,11,14,17,20 * * *'   # alle 3 Stunden tagsüber (UTC)
@@ -15,15 +17,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: dev
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       # feines Gelände (tools/dem-node.js): Pakete im Runner behalten, Schlüssel = Version im Verzeichnis dem_vfp/index.json
       - name: Gelände-Zwischenspeicher
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/bm-dem
           key: bm-dem-${{ hashFiles('dem_vfp/index.json') }}-${{ github.run_id }}
