@@ -164,7 +164,10 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const lev=[{z:1000,T:2},{z:2000,T:-4},{z:3000,T:-10}],wx=[{p:P[0],lev,t2:5,elev:500,w:3,gu:6,wd10:90,cl:20,vis:20000,pr:0},{p:P[6],lev,t2:7,elev:450,w:8,gu:15,wd10:270,cl:60,vis:8000,pr:0}];
    const H=F.tripSum({kind:'hot',path:P,t0,dist:60,site:{n:'Hasle'}},wx,'#a-detail'),G=F.tripSum({kind:'gas',path:P,t0,dist:60,site:{n:'Gladbeck'}},wx,'#g-detail');
    ok(/Zusammenfassung/.test(H)&&/Ø <b>\d+ m<\/b>/.test(H)&&/min\. \d+ m · max\. 2500 m/.test(H)&&/Ø <b>\d+ km\/h<\/b>/.test(H)&&/Wetter Landung/.test(H)&&/8\/15 km\/h aus W/.test(H)&&/Gas \(Propan\)/.test(H)&&/je Drittel: 1\. [\d.]+ l\/min/.test(H)&&!/NaN|undefined/.test(H)
-     &&/Ballast<\/th><td>gesamt <b>120 kg<\/b>/.test(G)&&/kg\/min/.test(G),'Fahrt-Zusammenfassung: Start, Höhe, Fahrt, Landung, Gas/Ballast je Drittel')}
+     &&/Ballast<\/th><td>gesamt <b>120 kg<\/b>/.test(G)&&/je Zeitdrittel \(1:00 h\): 1\. \d+ kg \([\d.]+ kg\/h\)/.test(G)&&!/kg\/min/.test(G),'Fahrt-Zusammenfassung: Start, Höhe, Fahrt, Landung, Gas/Ballast je Zeitdrittel (Ballast kg/h)');
+   /* Einheit ft (Meldung David 17.12.): keine doppelte Angabe wie «8'422 ft (8400 ft)» (Umsetzung Audit C: U.fmt aus exakten Metern) */
+   {const sv=window.U;window.U={unit:k=>k==='alt'?'ft':null,fmt:(k,m)=>Math.round(m/0.3048)+' ft'};let Gf='';try{Gf=F.tripSum({kind:'gas',path:P,t0,dist:60,site:{n:'Gladbeck'}},wx,'#g-detail')}finally{window.U=sv}const row=(/<th>Höhe<\/th><td>(.*?)<\/td>/.exec(Gf)||[])[1]||'';
+     ok(/Ø <b>\d+ ft<\/b> · min\. 4265 ft · max\. 8202 ft/.test(row)&&!/\d m\b|\(/.test(row),'Höhe in ft: eine Angabe je Wert, keine Meter und keine ft in Klammern ('+row.replace(/<[^>]+>/g,'')+')')}}
   {const F=window.BWF,d=new Date();d.setUTCHours(12,0,0,0);const P=Array.from({length:25},(_,i)=>({lat:51.5,lon:7,t:d.getTime()+i*3600000}));const s=F.dnBands(P,t=>(t-P[0].t)/1e5,0,100);
    const S=window.BW.SET;S.far.cust={n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205};const g1=F.wGrid();S.far.cust=null;const g0=F.wGrid();
    ok(/☾ SU \d\d:\d\d/.test(s)&&/☀ SA \d\d:\d\d/.test(s)&&/<title>Nacht /.test(s)&&/<title>Dämmerung /.test(s)&&g1===F.WGRID_E&&g0===F.WGRID,'Tag/Nacht im Profil; Weitfahrt ab Toblach mit Windfeld Ost')}

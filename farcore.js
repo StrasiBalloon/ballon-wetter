@@ -107,7 +107,11 @@ const GAS_T={
   invMinDTCloud:2, /* K Mindeststärke am Tag bei Wolken über dem Ballon (Schatten). Annahme, Frage an David offen */
   stabMin:2,       /* Stabilität S der Schicht unter der Oberkante nachts mindestens (S = 2 ⇔ Γ ≤ 3,2 K/km). Annahme, Frage an David offen */
   rTyp:0.006,      /* 1/h erwarteter Verbrauch je Stunde (Anteil Startmasse) – nur für «Ballaststunden» in Wertung und Meeresreserve. Annahme, Frage an David offen */
-  cloudCut:0.7     /* Wolken über dem Ballon mindern die Überhitzung um bis zu 70 %. Annahme (Vorschlag 3.1 «optional») */
+  cloudCut:0.7,    /* Wolken über dem Ballon mindern die Überhitzung um bis zu 70 %. Annahme (Vorschlag 3.1 «optional») */
+  /* --- Nachtrag 17.12.2026 (Meldung David «Sandberechnung passt nicht», Augsburg 72:30 h: 188 kg gerechnet, David erwartet «alles bis auf die Reserve» ≈ 650 kg) --- */
+  wUp:1,           /* m/s Steiggeschwindigkeit beim gewollten Aufstieg ohne Sonne. Praxisregel David («Sand für ~1 m/s»). Kostet Bremsballast wUp² × Widerstandszahl (NL-STU 2.10) */
+  gamD:9.76,       /* K/km trockenadiabatische Abkühlung des Gases beim Steigen (g/cp; TM 1-325 § 44: Gas 1 °F je 200 ft). Physik, keine Annahme */
+  preH:3           /* h Vorlauf für die Überhitzung beim Start: das Gas steht während des Füllens in der Sonne (Trägheit tau wie in der Luft). Herleitung aus tau, Füllzeit ≥ 3 h Annahme, Frage an David offen */
 };
 /* Bremsballast-Widerstandszahl je Hüllengrösse (NL-STU 2.10, S. 2-6), linear dazwischen */
 const WZ=[[380,2.0],[510,2.4],[640,2.8],[840,3.4],[1000,4.0]];
@@ -144,7 +148,8 @@ function invTopsF(F,lat,lon,t,zmax,minAGL,minDT){const col=B.tempCol(F,lat,lon,t
 const stabC=(col,z)=>{const L=(tK(col,z-200)-tK(col,z))/0.2;return clamp((9.8-L)/3.3,0.3,6)};
 function stabBelow(F,lat,lon,z,t){return stabC(B.tempCol(F,lat,lon,t),z)}
 /* Zielwert der Überhitzung je Sonnenstand (−3° … 10° linear), Wolken darüber mindern den Tagesanteil */
-function sTarget(e,cov){const P=GAS_T;if(e<=-3)return P.sNacht;const w=e>=10?1:(e+3)/13;return P.sNacht+(P.sTag-P.sNacht)*w*(1-P.cloudCut*clamp(cov/100,0,1))}
+/* P: Annahmen der Rechnung (opt.gasT wirkt so auch auf sTag/sNacht/cloudCut – vorher immer GAS_T, Fehler gefunden 17.12.2026) */
+function sTarget(e,cov,P){P=P||GAS_T;if(e<=-3)return P.sNacht;const w=e>=10?1:(e+3)/13;return P.sNacht+(P.sTag-P.sNacht)*w*(1-P.cloudCut*clamp(cov/100,0,1))}
 /* Temperaturprofil vorhanden und ohne Lücke im Zeitraum? */
 function ttOk(F,t0,t1){const G=F&&F.blend?F.blend[0].F:F;if(!G||!G.tt||G.tt.length!==G.lats.length)return false;
   for(const row of G.tt)if(!row||row.length!==G.lons.length||row.some(c=>!c))return false;if(!G.ttv)return true;
@@ -170,15 +175,20 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
   const elevAt=(a,b)=>{const h=B.fcHull?B.fcHull(a,b):null;if(h!=null)return h;/* feines Gelände: Korridor-Hülle (Ersatzbreite FCR.RFB, Gasballon ohne Modellstreuung) */const e=B.elev?B.elev(a,b):null;return e==null?0:e},fsh=1-Math.exp(-dth*60/P.tau),fkd=Math.exp(-P.kd*dth);
   const z0=opt&&opt.startFt?opt.startFt*FT:levels[0],col0=B.tempCol(F,lat0,lon0,t0),cc0=B.cloudCol(F,lat0,lon0,t0);
   const cov=(cc,z)=>{if(cc.none)return 0;let m=0;for(let k=1;k<=8;k++)m=Math.max(m,cc(z+k*300));return m};
-  const sh0=sTarget(sunE(lat0,lon0,t0),cov(cc0,z0));
-  const root0={lat:lat0,lon:lon0,z:z0,tag:'',M:M0,G:M0/(1+1.075*sh0/tK(col0,z0)),sh:sh0,t:t0,par:null,sea:0,seaSeen:false,best:null,d:0,ds:0,pT:0,pS:0,pN:0,pW:0,be:null};
+  /* Überhitzung beim Start: nicht der Zielwert im Startaugenblick, sondern über die Füllzeit (P.preH) mit der Trägheit tau nachgeführt.
+     Start kurz nach Sonnenuntergang: das Gas ist noch vom Nachmittag warm, die Abkühlung nach dem Start kostet Sand (Regel David: Start bei Sonnenuntergang = 1. Abend) */
+  const cv0=cov(cc0,z0);let sh0=sTarget(sunE(lat0,lon0,t0-P.preH*36e5),cv0,P);for(let q=P.preH*2-1;q>=0;q--)sh0+=(sTarget(sunE(lat0,lon0,t0-q*dt*1000),cv0,P)-sh0)*fsh;
+  /* Aufschlüsselung je Posten (kg): kd Gasverlust nachts, hn Halten nachts, sk Unterkühlung/Abkühlung nachts (ohne Sonnenuntergang), lg Höhenwechsel thermisch,
+     br Bremsen/Anfahren, iv Durchsteigen Inversion, pr über Prallhöhe */
+  const Q0={kd:0,hn:0,sk:0,lg:0,br:0,iv:0,pr:0},bu=P.wUp*P.wUp*wzahl(V),gD=P.gamD/1000,wtU=P.wUp*P.tau*60,wtD=P.vSink*P.tau*60;
+  const root0={lat:lat0,lon:lon0,z:z0,tag:'',M:M0,G:M0/(1+1.075*sh0/tK(col0,z0)),sh:sh0,t:t0,par:null,sea:0,seaSeen:false,best:null,d:0,ds:0,pT:0,pS:0,pN:0,pW:0,be:null,q:Q0};
   let beam=[root0],bestAll=null,islSeen=false;const nStep=Math.floor((tEnd-t0)/1000/dt);
   for(let i=0;i<nStep;i++){
     const decide=i%6===0,next=[];
     for(const n of beam){
       const t=n.t,ta=t+dt*1000,eT=n.e!=null?n.e:(n.e=sunE(n.lat,n.lon,t)),eA=sunE(n.lat,n.lon,ta),g0=elevAt(n.lat,n.lon);
       const col=B.tempCol(F,n.lat,n.lon,ta),cc=n.cc||(n.cc=B.cloudCol(F,n.lat,n.lon,t)),cv=eA<=-3?0:decide||n.cv==null?cov(cc,n.z):n.cv;
-      const sh=n.sh+(sTarget(eA,cv)-n.sh)*fsh,night=eA<=0,dayN=eA>0&&sh>2,eve=eT>0&&eA<=0;
+      const sh=n.sh+(sTarget(eA,cv,P)-n.sh)*fsh,night=eA<=0,dayN=eA>0&&sh>2,eve=eT>0&&eA<=0;
       let opts=[{z:n.z,tag:n.tag==='Prall'&&!dayN?'':n.tag}],inv=null;
       if(decide||eve){
         /* Oberkanten bis zur höchsten zulässigen Höhe (maxFt, z. B. Absinkinversion um FL100); liegt die Oberkante knapp darunter, fährt der Ballon auf maxFt */
@@ -195,12 +205,22 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
         const z=op.z,T=tK(col,z),f=1+1.075*sh/T;let M=n.M,G=n.G*fkd,sa=0,sc=0,sn=0;
         /* a) Durchsteigen von Inversionen: je durchstiegener Schicht einmal M·dT/T unten (Anteil, falls nur teilweise) */
         /*    (nicht beim Prall-Steigen am Tag: dort steckt die echte Temperatur schon in der Prallhöhe) */
-        if(z>n.z+50&&inv&&op.tag!=='Prall'){for(const v of inv)if(v.top>n.z&&v.base<z){const fr=clamp((Math.min(z,v.top)-Math.max(n.z,v.base))/(v.top-v.base),0,1);sa+=invBal(M,v.dT*fr,v.Tlo)}}
+        let dTi=0;if(z>n.z+50&&inv&&op.tag!=='Prall'){for(const v of inv)if(v.top>n.z&&v.base<z){const fr=clamp((Math.min(z,v.top)-Math.max(n.z,v.base))/(v.top-v.base),0,1);sa+=invBal(M,v.dT*fr,v.Tlo);dTi+=v.dT*fr}}
+        const sInv=sa;
+        /* a2) Höhenwechsel thermisch (Nachtrag 17.12.2026): der unpralle Ballon hat höhenunabhängigen Auftrieb, aber das Gas kühlt beim Steigen
+           trockenadiabatisch (gamD), die Luft nur mit dem Gradienten Γ. Das Gas hinkt mit der Trägheit tau nach: bei gleichmässiger Fahrt w beträgt
+           der Rückstand nach Δz  s = (gamD − Γ)·w·tau·(1 − e^(−Δz/(w·tau))). Dieser Auftrieb fehlt (Steigen) bzw. ist zu viel (Sinken) und muss mit Sand
+           gegeben bzw. mit dem Ventil abgelassen werden; nach dem Angleichen der Gastemperatur ist er als Gas (Ventil oben) bzw. als Sand (Abfangen unten)
+           endgültig verbraucht: 1,075·M·s/T. Γ ohne die schon in a) gezählten Inversionen (keine Doppelzählung). Kein Posten für das Steigen auf Prallhöhe
+           am Tag (Sonne heizt, Regel David) und für das Absinken am Abend (die Abkühlung treibt es, Sand steckt in c)). Steigen zusätzlich Anfahren mit wUp. */
+        let sl=0;const dz=Math.abs(z-n.z);
+        if(dz>50&&op.tag!=='Prall'&&!(op.eve&&z<n.z)){const zl=Math.min(z,n.z),zh=Math.max(z,n.z),gam=(tK(col,zl)-tK(col,zh)+(z>n.z?dTi:0))/dz,wt=z>n.z?wtU:wtD;
+          sl=1.075*M*Math.max(0,gD-gam)*wt*(1-Math.exp(-dz/wt))/T+(z>n.z?bu:0);sa+=sl}
         /* b) über der Prallhöhe: Gas strömt aus, Sand bis auf die Tragkraft prall */
-        const Cf=carryC(col,V,z,sh);if(M-sa>Cf){sa=M-Cf;G=Math.min(G,Cf/f)}
+        const Cf=carryC(col,V,z,sh);let sPr=0;if(M-sa>Cf){sPr=M-Cf-sa;sa=M-Cf;G=Math.min(G,Cf/f)}
         M-=sa;
         /* c) Auftrieb unprall mit Überhitzung: Überschuss → Gas geht ab (kein Sand); Mangel → Sand (Sonnenuntergang, Unterkühlung, Gasverlust) */
-        if(G*f>M)G=M/f;else{sc=M-G*f;M=G*f}
+        const gkd=n.G*(1-fkd)*f;if(G*f>M)G=M/f;else{sc=M-G*f;M=G*f}
         /* d) Abfangen nach Sinken (NL-STU 2.10) */
         let sd=z<n.z-50?bz:0;
         /* e) nachts unprall: Halteverbrauch ∝ 1/Stabilität der Schicht darunter */
@@ -214,11 +234,15 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
         if(opt&&opt.idx){const h=B.zoneHit(opt.idx,p[0],p[1],z-60,z+60,g||200,1);if(h.hard)continue}
         /* Phasen: Sonnenuntergang = Auftriebsverlust, solange die Überhitzung fällt; Höhenwechsel = a, b, d */
         /* Inselregel: Land auf einer Insel unter etwa 50 × 50 km zählt wie Meer (kein Landeort, Meeresreserve) */
-        const sunset=sh<n.sh-0.01,ds=sa+sc+sd+sn,land0=isLand(p[0],p[1]),isl=land0===true&&smallIsle(p[0],p[1]),land=isl?false:land0;
+        /* Sonnenuntergang nur der Anteil aus dem Rückgang der Überhitzung (1,075·G·Δs/T), der Rest (Gasverlust, Halten) zählt zu Tag bzw. Nacht */
+        const sunset=sh<n.sh-0.01,sss=sunset?Math.min(sc,Math.max(0,1.075*G*(n.sh-sh)/T)):0,ds=sa+sc+sd+sn,land0=isLand(p[0],p[1]),isl=land0===true&&smallIsle(p[0],p[1]),land=isl?false:land0;
         const c={lat:p[0],lon:p[1],z,tag:op.tag,eve:op.eve,M,G,sh,cv:z===n.z&&eA>-3?cv:null,t:ta,par:n,sea:n.sea+(land===false?0.5:0),seaSeen:n.seaSeen||land===false,best:n.best,d:B.dist(lat0,lon0,p[0],p[1]),ds,
-          pT:n.pT+(!night&&!sunset?sc:0),pS:n.pS+(sunset?sc:0),pN:n.pN+sn+(night&&!sunset?sc:0),pW:n.pW+sa+sd,be:null,isl:n.isl||(isl&&ta-t0>=3*3600000&&sunE(p[0],p[1],ta)>-6)};if(c.isl)islSeen=true;
+          pT:n.pT+(!night?sc-sss:0),pS:n.pS+sss,pN:n.pN+sn+(night?sc-sss:0),pW:n.pW+sa+sd,be:null,ssk:sss,
+          qa:[sa,sc-sss,sd,sn,sInv,sl,sPr,gkd,night,z>n.z],isl:n.isl||(isl&&ta-t0>=3*3600000&&sunE(p[0],p[1],ta)>-6)};if(c.isl)islSeen=true;
         /* Gewinnschwelle beim Aufstieg nachts auf eine Inversionsoberkante: einmaliger Sand gegen gesparten Halteverbrauch */
-        if(night&&op.tag==='Inv'&&z>n.z+50&&op.v){const rLo=P.c0*M/sLo,rTop=P.c0*M/Sz;c.be={E:sa,h:rLo>rTop?sa/(rLo-rTop):Infinity,dT:op.v.dT,top:op.v.top}}
+        /* (auch eine feste Stufe bis 200 m über einer Oberkante liegt «oben auf der Inversion», Nachtrag 17.12.2026) */
+        const vOn=op.v||(night&&inv&&z>n.z+50?inv.find(v=>z>=v.top&&z<=v.top+200):null);
+        if(night&&vOn&&z>n.z+50){const rLo=P.c0*M/sLo,rTop=P.c0*M/Sz;c.be={E:sa,h:rLo>rTop?sa/(rLo-rTop):Infinity,dT:vOn.dT,top:vOn.top}}
         const hrs=c.t-t0,left=(c.M-Mend)/rTyp;
         if(land===true&&hrs>=3*3600000&&(c.e=sunE(c.lat,c.lon,c.t))>-6&&(!c.seaSeen||left>=s.seaReserveH)){const v0=dur?hrs/36e5:c.d,v=hiMtn(c.lat,c.lon)?v0*MTN_F:v0;if(!c.best||v>c.best.v)c.best={lat:c.lat,lon:c.lon,t:c.t,d:c.d,v,mtn:v<v0,M:c.M,left,node:c}}
         next.push(c)}}
@@ -233,17 +257,26 @@ function gasSimT(F,lat0,lon0,t0,s0,opt){
     for(const c of beam)if(c.best&&(!bestAll||c.best.v>bestAll.v))bestAll=c.best;
   }
   if(!bestAll)return{ok:false,thermo:true,goal,why:'keine Landung an Land zwischen bürgerlicher Morgen- und Abenddämmerung gefunden'+(islSeen?' (Insel zu klein für die Landung: Inseln unter etwa 50 × 50 km zählen nicht)':''),t0};
-  const path=[],nd=bestAll.node;for(let n=nd;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.z,ft:n.z/FT,t:n.t,sea:isLand(n.lat,n.lon)===false||smallIsle(n.lat,n.lon),M:n.M,tag:n.tag||'',sand:n.ds,eve:!!n.eve,be:n.be||undefined});path.reverse();
+  const path=[],nd=bestAll.node,Q=Object.assign({},Q0),eves=[],chg=[];
+  for(let n=nd;n;n=n.par)path.push({lat:n.lat,lon:n.lon,alt:n.z,ft:n.z/FT,t:n.t,sea:isLand(n.lat,n.lon)===false||smallIsle(n.lat,n.lon),M:n.M,tag:n.tag||'',sand:n.ds,eve:!!n.eve,be:n.be||undefined,qa:n.qa,ssk:n.ssk||0});path.reverse();
+  /* Aufschlüsselung entlang der gewählten Bahn (nur hier, nicht je Knoten im Strahl) */
+  let lastSS=-1e15;for(let i=1;i<path.length;i++){const p=path[i],a=p.qa;delete p.qa;const ssk=p.ssk;delete p.ssk;if(!a)continue;const[sa,sc,sd,sn,sInv,sl,sPr,gkd,nq,up]=a;
+    Q.iv+=sInv;Q.lg+=sl-(up&&sl>0?bu:0);Q.br+=sd+(up&&sl>0?bu:0);Q.pr+=sPr;Q.hn+=sn;if(nq){const k=Math.min(sc,gkd);Q.kd+=k;Q.sk+=sc-k}
+    if(ssk>0){if(p.t-lastSS>6*36e5)eves.push({t:p.t,kg:0});eves[eves.length-1].kg+=ssk;lastSS=p.t}
+    if(Math.abs(p.alt-path[i-1].alt)>50)chg.push({t:p.t,from:path[i-1].alt,to:p.alt,kg:sa+sd})}
   let seaH=0,maxSea=0,cur=0;for(const p of path){if(p.sea){cur+=0.5;seaH+=0.5;maxSea=Math.max(maxSea,cur)}else cur=0}
   return{ok:true,thermo:true,goal,t0,land:{lat:bestAll.lat,lon:bestAll.lon,t:bestAll.t},mtn:!!bestAll.mtn,dist:B.distG?B.distG(lat0,lon0,bestAll.lat,bestAll.lon):bestAll.d,dur:bestAll.t-t0,leftH:bestAll.left,
     ballastUsed:M0-bestAll.M,ballastLeft:bestAll.M-fixMass(s),seaH,maxSea,path,maxFt:Math.max.apply(null,path.map(p=>p.ft)),
-    isle:!!nd.isl,phase:{tag:nd.pT,ss:nd.pS,nacht:nd.pN,wech:nd.pW},invUp:path.filter(p=>p.be).map(p=>({t:p.t,z:p.alt,E:p.be.E,h:p.be.h,dT:p.be.dT}))};
+    isle:!!nd.isl,phase:{tag:nd.pT,ss:nd.pS,nacht:nd.pN,wech:nd.pW,det:Q,eves,chg},invUp:path.filter(p=>p.be).map(p=>({t:p.t,z:p.alt,E:p.be.E,h:p.be.h,dT:p.be.dT}))};
 }
 /* Sand je Phase (kg) einer Fahrt; null beim Rückfall */
 function gasPhase(r){return r&&r.thermo&&r.phase?r.phase:null}
 /* Text für das Gas-Detail (Zeile «Ballast»): Sand je Phase, Gewinnschwelle beim Inversionsaufstieg, Hinweis beim Rückfall. fT: Zeitformat der Seite */
 function gasNote(r,fT){if(!r)return'';if(r.tNote)return'<br><b>'+r.tNote+'</b>';const P=gasPhase(r);if(!P)return'';const k=v=>Math.round(v)+' kg';fT=fT||(t=>new Date(t).toISOString().slice(11,16)+' UTC');
   let h='<br>Sand je Phase: Tag '+k(P.tag)+' · Sonnenuntergang '+k(P.ss)+' · Nacht '+k(P.nacht)+' · Höhenwechsel '+k(P.wech);
+  /* je Abend einzeln (Start bei Sonnenuntergang = 1. Abend) und die Höhenwechsel mit Anzahl (Nachtrag 17.12.2026) */
+  if(P.eves&&P.eves.length)h+='<br>Abende einzeln: '+P.eves.map(e=>fT(e.t)+' '+k(e.kg)).join(' · ');
+  if(P.chg&&P.chg.length){const c=P.chg.filter(x=>x.kg>=0.5);h+='<br>'+P.chg.length+' Höhenwechsel'+(c.length?', davon '+c.length+' mit Sand (Steigen ohne Sonne, Sinken mit Ventil): '+c.map(x=>Math.round(x.from)+'→'+Math.round(x.to)+' m '+k(x.kg)).join(' · '):'')}
   if(r.isle)h+='<br>Insel zu klein für die Landung (unter etwa 50 × 50 km): dort nicht gelandet, weitergerechnet.';
   for(const u of r.invUp||[])h+='<br>Aufstieg auf Inversion ('+Math.round(u.z)+' m, +'+u.dT.toFixed(1)+' K) '+fT(u.t)+': einmalig '+k(u.E)+(isFinite(u.h)?', lohnt nach '+u.h.toFixed(1)+' h':', spart nichts');
   return h+'<div class="note" style="white-space:normal">Gerechnet mit dem Temperaturprofil: am Tag Prallhöhe, Sand bei Sonnenuntergang und fürs Halten in der Nacht (oben auf einer Inversion weniger). Annahmen zu Überhitzung und Verbrauch vorläufig.</div>'}

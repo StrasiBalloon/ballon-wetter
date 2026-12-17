@@ -959,7 +959,7 @@ async function airZonesFor(ccs){airWorldLoad();for(let i=0;i<40&&AW.st<2;i++)awa
   return{zones,miss}}
 function safetyHtml(r,wx){const s=safety(r,wx),id=ptReg({sf:1,r,wx});if(!s.length)return'<div class="box l0" data-sf="'+id+'" style="margin:8px 0"><b>Sicherheit:</b> keine Hinweise.</div>';
   const lv=Math.max(...s.map(x=>x[0]));return'<div class="box l'+lv+'" data-sf="'+id+'" style="margin:8px 0"><b>Sicherheit</b><ul style="margin:4px 0 0 18px;padding:0">'+s.map(x=>'<li data-lv="'+x[0]+'">'+esc(x[1])+'</li>').join('')+'</ul><div class="note">DABS '+(dabsItems().meta&&dabsItems().meta.length?dabsItems().meta.map(m=>m.date+' V'+m.version).join(', '):'nicht geladen')+'. Ersetzt nicht das offizielle Briefing.</div></div>'}
-/* Kurzbericht der Fahrt: Start, Wetter, Höhe und Fahrt (Ø, min, max), Landung, Gas bzw. Ballast gesamt und je Drittel */
+/* Kurzbericht der Fahrt: Start, Wetter, Höhe und Fahrt (Ø, min, max), Landung, Gas bzw. Ballast gesamt und je Zeitdrittel (Ballast in kg/h, Propan in l/min) */
 function tripSum(r,wx,sel){try{
   const P=r.path,n=P.length;if(n<2)return'';const Z=p=>p.alt!=null?p.alt:(p.ft||0)*FT,T0=P[0].t,T1=P[n-1].t,dur=(T1-T0)/36e5;if(!(dur>0))return'';
   const W0=(wx||[]).filter(Boolean),near=t=>{let b=null,bd=1e15;for(const x of W0){const d=Math.abs(x.p.t-t);if(d<bd){bd=d;b=x}}return b};
@@ -976,7 +976,7 @@ function tripSum(r,wx,sel){try{
   const addT=(a,b,val)=>{for(const q of thirds){const o=Math.max(0,Math.min(b,q.b)-Math.max(a,q.a));if(o>0)q.v+=val*o/(b-a)}};
   let gas='';
   if(r.kind==='gas'){if(P[0].M!=null&&P[n-1].M!=null){for(const g of seg)if(g.a.M!=null&&g.b.M!=null)addT(g.a.t,g.b.t,Math.max(0,g.a.M-g.b.M));const tot=thirds.reduce((s,q)=>s+q.v,0);
-      gas='<tr><th>Ballast</th><td>gesamt <b>'+f0(tot)+' kg</b> · je Drittel '+thirds.map(q=>q.v.toFixed(0)+' kg ('+(q.v/min3).toFixed(2)+' kg/min)').join(' · ')+(FAR.gasNote?FAR.gasNote(r,fDH):'')+'</td></tr>'}}
+      gas='<tr><th>Ballast</th><td>gesamt <b>'+f0(tot)+' kg</b> · je Zeitdrittel ('+hm((T1-T0)/3)+'): '+thirds.map((q,k)=>(k+1)+'. '+q.v.toFixed(0)+' kg ('+(q.v/(dur/3)).toFixed(1)+' kg/h)').join(' · ')+(FAR.gasNote?FAR.gasNote(r,fDH):'')+'</td></tr>'}}
   else{const lk=sel==='#a-detail'?'alpen':sel==='#e-detail2'?'eco':sel==='#w-detail'?'weit':null;
     try{const X=lk&&W.liftFor(lk),R=X&&X.R;if(R&&window.BWE&&window.BWE.rateLh){let miss=0;
       for(const g of seg){const q=window.BWE.rateLh(Tat(g.zm,(g.a.t+g.b.t)/2),g.zm,R.total,R.b.vol);if(q&&q.lh>0)addT(g.a.t,g.b.t,q.lh*g.dt);else miss++}

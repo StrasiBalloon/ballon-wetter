@@ -65,10 +65,12 @@ ok(Math.abs(FAR.invBal(1100,1.8,10)-1100*1.8/283.15)<1e-9,'Durchsteige-Ballast M
  ok(b.dur>a.dur&&onInv(b)>onInv(a)&&onInv(b)>=4,'Dauer fährt länger und nachts auf Inversionsoberkanten');
  /* Ziel aus den Einstellungen (SET.gas.goal), wenn opt.goal fehlt – so rechnen auch «Neu planen in der Luft» und die Nachrechnung mit dem Ziel */
  const c=sim(GL,t0,{},{goal:'dur'});ok(c.goal==='dur'&&JSON.stringify(c.path)===JSON.stringify(b.path),'ohne opt.goal gilt SET.gas.goal')}
-/* Gewinnschwelle beim Aufstieg auf eine Inversion: Attrappe mit dem schnellsten Wind knapp über der Oberkante 1500 m (über 1535 m); Start nachts auf 600 m mit 500 kg Ballast */
-{const F5=field({wind:(la,lo,z)=>z>1535&&z<1700?{sp:45,dir:265}:{sp:15,dir:240}}),rs=[22,20].map(h=>FAR.gasSim(F5,GL[0],GL[1],T0+h*36e5,Object.assign({},G0,{ballastKg:500}),{K:40,startFt:Math.round(600/FT)})).filter(r=>r.ok);
+/* Gewinnschwelle beim Aufstieg auf eine Inversion: Attrappe mit dem schnellsten Wind auf der Oberkante 1500 m (1400–1700 m); Start nachts auf 600 m mit 500 kg Ballast.
+   (17.12.2026: das Band begann vorher bei 1535 m und lag damit ganz zwischen 850 hPa ≈ 1457 m und 800 hPa ≈ 1949 m – im Feld gab es den schnellen Wind gar nicht,
+   der Aufstieg wurde nur gewählt, weil er fast nichts kostete. Mit dem Höhenwechsel-Posten kostet er rund 27 kg und lohnt nur mit echtem Windvorteil.) */
+{const F5=field({wind:(la,lo,z)=>z>1400&&z<1700?{sp:45,dir:265}:{sp:15,dir:240}}),rs=[22,20].map(h=>FAR.gasSim(F5,GL[0],GL[1],T0+h*36e5,Object.assign({},G0,{ballastKg:500}),{K:40,startFt:Math.round(600/FT)})).filter(r=>r.ok);
  const u=rs.flatMap(r=>r.invUp),M=1000,t=T0+22*36e5,v=FAR.invTopsF(F,GL[0],GL[1],t,3048).find(x=>x.top>=1300),E=FAR.invBal(M,v.dT,v.Tlo),rLo=FAR.GAS_T.c0*M/FAR.stabBelow(F,GL[0],GL[1],600,t),rTop=FAR.GAS_T.c0*M/FAR.stabBelow(F,GL[0],GL[1],v.top+50,t);
- console.log('     Lohnt-sich-Fall (Vorschlag 6): 600 m → '+(v.top+50)+' m, einmalig '+E.toFixed(1)+' kg, Halten '+rLo.toFixed(2)+' → '+rTop.toFixed(2)+' kg/h, lohnt nach '+(E/(rLo-rTop)).toFixed(1)+' h');
+ console.log('     Lohnt-sich-Fall (Vorschlag 6): 600 m → '+(v.top+50)+' m, einmalig '+E.toFixed(1)+' kg (nur Inversionsanteil, dazu Höhenwechsel thermisch und Anfahren), Halten '+rLo.toFixed(2)+' → '+rTop.toFixed(2)+' kg/h, lohnt nach '+(E/(rLo-rTop)).toFixed(1)+' h');
  ok(u.length>0&&u.every(x=>x.E>0&&x.h>0&&isFinite(x.h)),'Gewinnschwelle beim Inversionsaufstieg in der Rechnung: '+u.map(x=>Math.round(x.z)+' m, '+x.E.toFixed(1)+' kg → '+x.h.toFixed(1)+' h').slice(0,3).join('; '));
  const rs0=[[GL,T0+16*36e5],[AU,T0+21*36e5],[GL,T0+31*36e5]].flatMap(([ll,t0])=>['dist','dur'].map(g=>sim(ll,t0,{goal:g}))).filter(r=>r.ok);
  const r=rs0[0],P=r.phase,sum=P.tag+P.ss+P.nacht+P.wech;ok(Math.abs(sum-r.ballastUsed)<0.01,'Sand je Phase ergibt den Gesamtverbrauch ('+Math.round(sum)+' kg)');
