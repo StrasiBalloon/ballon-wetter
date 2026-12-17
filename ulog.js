@@ -36,6 +36,27 @@ function flush(bye){if(!me()||!me().feat||sent>=BUF.length)return;const ev=BUF.s
 setInterval(()=>flush(false),300000);window.addEventListener('pagehide',()=>flush(true));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
 add('App geöffnet',(window.BW_VER?'v'+window.BW_VER.v:'')+' · '+location.pathname);
 
+/* Nutzungsstatistik (nur angemeldet, nur Zählwerte und Dauern – keine Orte, kein Wetter, keine Fahrdaten):
+   welche Funktion wie oft angetippt wurde (a) und wie viele Sekunden aktiv in welchem Reiter (s). «Aktiv» = Seite sichtbar und in den letzten 60 s bedient.
+   Gebündelt: ein Versand alle 5 min (nur wenn sich etwas getan hat) und beim Verlassen per sendBeacon – nie je Klick. */
+const SA={},SS={},SID=Math.random().toString(36).slice(2,6);let sTot=0,lastI=Date.now(),sDirty=false,sSent=0;
+const fnOf=t=>{const q=s=>t.closest(s);
+  if(q('#tabs')&&t.dataset&&t.dataset.tab)return'tab:'+t.dataset.tab;
+  if(q('[data-tripsave]'))return'beobachten';
+  if(q('[data-crewsend],[data-ck="link"],[data-ck="mklink"]'))return'crew';
+  if(q('[data-gpxr],[data-mfvx],[data-mfgpx],[data-ckgpx],[data-brief],[data-ck="gpx"],[data-ck="gapx"],[data-ck="prex"]'))return'export';
+  if(q('[data-ck]'))return'cockpit';
+  if(q('[data-cam],[data-camopen],[data-camplay],[data-wxp="webcams"]'))return'webcams';
+  if(q('[data-wgcopy],[data-wgk],[data-wsi]'))return'widget';
+  if(q('[data-share]'))return'teilen';return''};
+document.addEventListener('click',e=>{lastI=Date.now();try{const t=e.target;if(!t||!t.closest)return;const f=fnOf(t);if(f){SA[f]=(SA[f]||0)+1;sDirty=true}}catch(_){}},true);
+['keydown','touchstart','scroll','pointerdown'].forEach(ev=>document.addEventListener(ev,()=>{lastI=Date.now()},{passive:true,capture:true}));
+setInterval(()=>{if(document.visibilityState==='visible'&&Date.now()-lastI<60000&&me()){const k=tabNow()||'app';SS[k]=(SS[k]||0)+10;sTot+=10;sDirty=true}},10000);
+function statFlush(bye){if(!sDirty||!me())return;const dv=innerWidth<600?'h':innerWidth<1000?'t':'d',body=JSON.stringify({a:SA,s:SS,ss:{id:SID,sec:sTot},dv});
+  for(const k in SA)delete SA[k];for(const k in SS)delete SS[k];sDirty=false;sSent++;
+  try{if(bye&&navigator.sendBeacon)navigator.sendBeacon('/api/use',new Blob([body],{type:'application/json'}));else F0('/api/use',{method:'POST',headers:{'content-type':'application/json'},body,keepalive:true}).catch(()=>{})}catch(e){}}
+setInterval(()=>statFlush(false),300000);window.addEventListener('pagehide',()=>statFlush(true));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')statFlush(true)});
+
 /* Einstellungen ohne Schlüssel */
 function safeSet(){try{const S=window.BW&&window.BW.SET;if(!S)return null;const walk=o=>{if(!o||typeof o!=='object')return o;if(Array.isArray(o))return o.length>60?'['+o.length+' Einträge]':o.map(walk);const r={};for(const k of Object.keys(o)){if(/key|token|secret|pass/i.test(k))continue;r[k]=walk(o[k])}return r};const j=JSON.stringify(walk(Object.assign({},S,{crew:undefined})));/* Crew-Kontakte nie im Fehlerbericht */return j.length>30000?j.slice(0,30000)+'…':j}catch(e){return null}}
 function info(){const W=window.BW||{},ST=W.ST||{},m=me()||{};return{ver:window.BW_VER?window.BW_VER.v:'',page:location.pathname+cut(location.hash,60),tab:tabNow(),ua:navigator.userAgent,lang:navigator.language,screen:screen.width+'×'+screen.height+' @'+(window.devicePixelRatio||1),view:innerWidth+'×'+innerHeight,dark:!!(window.matchMedia&&matchMedia('(prefers-color-scheme:dark)').matches),online:navigator.onLine,standalone:!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode:standalone)').matches)),
@@ -48,5 +69,5 @@ function open(){let ov=$('#bugbox');if(ov){ov.style.display='flex';return}ov=doc
     try{const r=await F0('/api/bug',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text:txt,info:info(),ev:BUF.slice(-200)})}),j=await r.json();
       if(j.ok){msg.textContent='Danke – der Bericht ist angekommen (Nr. '+j.id+').';$('#bug-txt').value='';setTimeout(()=>{ov.style.display='none';msg.textContent=''},2500)}else msg.textContent=j.reason||'Senden nicht möglich'}catch(e){msg.textContent='Server nicht erreichbar'}$('#bug-send').disabled=false}}
 document.addEventListener('click',e=>{if(e.target&&e.target.closest&&e.target.closest('[data-bug]'))open()});
-window.BWU={add,flush,open,info,BUF};
+window.BWU={add,flush,open,info,BUF,statFlush,SA,SS};
 })();

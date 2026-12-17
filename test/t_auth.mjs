@@ -130,7 +130,7 @@ setU('neu@example.org',u=>{u.per='y';u.until=Date.now()+29*864e5;u.remDay='2000-
 setU('neu@example.org',u=>{u.until=Date.now()+6*864e5;u.remDay='2000-01-01'});ok(await remindDue(envM,H,true)===1,'Jahr: zweite Aufforderung 7 Tage vorher');
 ok(await remindDue(envM,H)===0,'Erinnerungslauf höchstens einmal am Tag');
 setU('neu@example.org',u=>{u.until=Date.now()+20*864e5;u.trial=true;u.remFor=0});ok(await remindDue(envM,H,true)===0,'keine Erinnerung in der Testphase');
-const cron=await import(R+'functions/api/cron/remind.js');store.delete('cron:remind');setU('neu@example.org',u=>{u.trial=false;u.rem=null;u.remDay='2000-01-01';u.until=Date.now()+6*864e5});sent.length=0;
+const cron=await import(R+'functions/api/cron/remind.js');store.delete('cron:remind');{const WK=await import(R+'lib/weekly.js');store.set('wk:'+new Date(WK.lastWeek(Date.now()).from).toISOString().slice(0,10),'{}')}/* Wochenauswertung gilt hier als schon verschickt (eigener Test: t_wochenstat) */setU('neu@example.org',u=>{u.trial=false;u.rem=null;u.remDay='2000-01-01';u.until=Date.now()+6*864e5});sent.length=0;
 r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===1&&sent.length===1,'Zeitplaner: Aufruf ohne Anmeldung verschickt die fällige Erinnerung');
 r=await mw.onRequest({request:new Request(H+'/api/cron/remind'),env:envM,next:q=>cron.onRequest({request:q,env:envM})});j=await r.json();ok(j.ok&&j.sent===0&&sent.length===1,'Zeitplaner: zweiter Aufruf am selben Tag verschickt nichts');
 /* Ende der Testphase: je eine Mail 3 Tage vorher und am Tag danach, mit Paketen und Rabatt; nie doppelt, nie nach einer Zahlung */
