@@ -81,8 +81,8 @@ async function proxy(ctx) {
      (x-bw-stale, x-bw-age, x-bw-t) und höchstens bis zur Obergrenze der Datenart (freshOf). Die App zeigt das an. */
   const P = freshOf(t, ttl), keep = P.keep, now0 = Date.now();
   /* Zwischenspeicher in zwei Stufen. Stufe 1: der Cloudflare-Cache des Rechenzentrums (kostenlos, ohne Tagesgrenze) – dort liegt alles.
-     Stufe 2: der gemeinsame Speicher KV (weltweit gleich, für alle Nutzer) – seit dem bezahlten Workers-Tarif (8.12.2026, 1 Mio. Schreibvorgänge
-     pro Monat) landet dort wieder alles. Im Gratis-Tarif (1000 Schreibvorgänge pro Tag) sprengten die Wetterabrufe die Tagesgrenze:
+     Stufe 2: der gemeinsame Speicher KV (weltweit gleich, für alle Nutzer) – seit dem bezahlten Workers-Tarif (8.12.2026, von David am 17.12.2026 bestätigt; 1 Mio. Schreibvorgänge
+     pro Monat inbegriffen, darüber nur Kosten, kein Ausfall) landet dort wieder alles. Im Gratis-Tarif (1000 Schreibvorgänge pro Tag) sprengten die Wetterabrufe die Tagesgrenze:
      mit der Variable KV_WEATHER=off kommt nur noch ins KV, was mindestens einen Tag gilt (Gelände, Lufträume, Landnutzung). */
   const edge = typeof caches !== 'undefined' && caches.default ? caches.default : null, ereq = new Request(new URL('/__bwcache/' + key, request.url).toString());
   const kvAll = String(env.KV_WEATHER || '').toLowerCase() !== 'off', kvStore = kvAll || ttl >= 86400;

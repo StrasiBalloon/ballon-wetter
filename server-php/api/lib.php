@@ -18,12 +18,10 @@ function J($o, int $status = 200): void {
   exit;
 }
 function lst($s): array { return array_values(array_filter(preg_split('/[,;\s]+/', strtolower((string)$s)))); }
-/* Eigene Anmeldung (Registrierung, Passwort, zwei Kreise – wie bei Cloudflare, siehe konto.php). Eingeschaltet mit 'AUTH' => 'on' in config.php
-   oder von selbst auf der Test-Adresse b-dev.…; 'AUTH' => 'off' schaltet aus. Ausgeschaltet gilt der Verzeichnisschutz des Hosters. */
-function auth_on(array $CFG): bool {
-  $a = strtolower((string)($CFG['AUTH'] ?? '')); if ($a === 'off') return false; if ($a === 'on') return true;
-  return (bool)preg_match('/^b-dev\./', strtolower((string)($_SERVER['HTTP_HOST'] ?? '')));
-}
+/* Früher: eigene Anmeldung (api/konto.php) auf b-dev. Die Sitzungs-Hilfen unten sind nur noch Rest und werden nie aktiv (auth_on = false). */
+/* Seit 17.12.2026 (Entscheid David) gibt es auf df.eu keine eigenen Konten mehr (api/konto.php entfernt): immer aus, es gilt der Verzeichnisschutz
+   bzw. beim Gelände der Schlüssel im Kopf X-BM-Dem-Key. 'AUTH' in config.php wird nicht mehr beachtet. */
+function auth_on(array $CFG): bool { return false; }
 function norm_mail($m): string { return strtolower(trim((string)$m)); }
 /* kleine Ablage: eine JSON-Datei je Thema im Ordner api/cache (wird nie ausgeliefert); Ändern unter Dateisperre */
 function kv_all(string $name): array { $j = jget($name); return is_array($j) ? $j : []; }

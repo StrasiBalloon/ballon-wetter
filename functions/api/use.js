@@ -2,6 +2,8 @@
    POST { om, omw, mb, x, hit } – das Tool meldet gebündelt (einmal je Klick), was es wirklich beim Anbieter abgerufen hat:
      om = Open-Meteo-Abrufe, omw = dieselben nach Open-Meteo-Zählweise gewichtet, mb = meteoblue, x = übrige Quellen, hit = aus dem gemeinsamen Speicher.
      Jede Meldung wird als eigener kleiner Eintrag abgelegt (Zahlen in den Metadaten) – so geht bei gleichzeitigen Meldungen nichts verloren.
+     Ein KV-Schreibvorgang je Meldung: im bezahlten Workers-Tarif (seit 8.12.2026, bestätigt von David 17.12.2026: 1 Mio. Schreibvorgänge im Monat inbegriffen,
+     darüber nur Kosten, kein Ausfall) bewusst so belassen. Im Gratis-Tarif (1000 pro Tag) wäre das die grösste Quelle – dann bündeln.
    GET – nur für den Admin: { months: { "2026-12": { "mail": { om, omw, mb, x, hit, t } } } } für den laufenden und den letzten Monat. */
 const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 const num = (v, max) => { v = +v; return v > 0 && isFinite(v) ? Math.min(v, max) : 0 };

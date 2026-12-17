@@ -11,8 +11,11 @@ RewriteRule ^api/(get|ping|frei|use)$ api/$1.php [L,QSA]
 RewriteRule ^api/dem/(gelaende-v[0-9]+)/([aem])/([NS][0-9][0-9][EW][0-9][0-9][0-9])/([0-9]{1,2})$ api/dem.php?v=$1&l=$2&t=$3&c=$4 [L]
 # Ablage des feinen Geländes nie direkt ausliefern (nur über api/dem.php mit Anmeldung bzw. Schlüssel)
 RewriteRule ^gelaende(/|$) - [F,L]
-# Konto: Anmeldung, Registrierung, Tarife, Verwaltung
-RewriteRule ^api/(me|trips|nach|learn|log|bug|auth/[a-z]+|admin/[a-z]+|pay/[a-z]+|cron/remind)$ api/konto.php?r=$1 [L,QSA]
+# Konten gibt es auf df.eu nicht mehr (17.12.2026, nur noch Gelände und Zwischenserver): /api/me sagt «keine eigene Anmeldung»,
+# alle übrigen Konto-, Tarif- und Verwaltungsadressen sind weg (410). Konten, Zahlungen und Verwaltung laufen nur bei Cloudflare.
+RewriteRule ^api/me$ api/me.php [L]
+RewriteRule ^api/(trips|nach|learn|log|bug|auth/[a-z]+|admin/[a-z]+|pay/[a-z]+|cron/remind)$ - [G,L]
+RewriteRule ^api/konto\.php$ - [G,L]
 </IfModule>
 # Schlüssel, Vorlagen und Speicher nie ausliefern
 <FilesMatch "^(config(\.sample)?\.php|dem_key\.php|lib\.php|getlist\.php|.*\.(md|py|yml|sh))$">

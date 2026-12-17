@@ -45,7 +45,8 @@ jobs:
           cp server-php/htaccess.txt out/.htaccess
           # Verzeichnisschutz: eingeschaltet, sobald das Secret DF_HTPASSWD (Pfad der Passwortdatei auf dem Server) gesetzt ist.
           # Nach dem Einschalten liegt auch die Einrichtungsseite api/schutz.php hinter der Anmeldung.
-          # Die DEV-Seite (b-dev) hat die eigene Anmeldung mit Registrierung – dort kein zusätzlicher Verzeichnisschutz.
+          # Konten gibt es auf df.eu nicht mehr (17.12.2026): auf b-dev nur Gelände per Schlüssel (api/dem.php); der Zwischenserver braucht dort den Verzeichnisschutz.
+          rm -f out/api/konto.php
           if [ -n "$HTP" ] && [ "${{ github.ref_name }}" = "main" ]; then
             printf '\n# Verzeichnisschutz\nAuthType Basic\nAuthName "Balloon Manager"\nAuthUserFile "%s"\nRequire valid-user\n' "$HTP" >> out/.htaccess
           fi
