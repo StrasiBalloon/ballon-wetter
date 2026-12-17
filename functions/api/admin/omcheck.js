@@ -15,5 +15,6 @@ export async function onRequestGet(ctx) {
   const no = await adminOnly(ctx); if (no) return no; const env = ctx.env;
   const free = await probe('https://api.open-meteo.com' + Q);
   const cust = env.OM_KEY ? await probe('https://customer-api.open-meteo.com' + Q + '&apikey=' + encodeURIComponent(env.OM_KEY)) : { skip: 'OM_KEY nicht gesetzt' };
-  return J({ at: new Date().toISOString(), frei: free, kunde: cust }, 200);
+  const fehler = ((await env.CACHE.get('omerr', { type: 'json' }).catch(() => null)) || []).map(e => ({ ...e, t: new Date(e.t).toISOString() }));
+  return J({ at: new Date().toISOString(), frei: free, kunde: cust, fehler }, 200);
 }

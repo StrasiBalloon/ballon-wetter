@@ -174,11 +174,16 @@ export async function onRequest(ctx) {
     }
   }
 
+  /* Diagnose (nur Admin sichtbar, /api/admin/omcheck): die letzten 30 Fehlschläge beim Anbieter – Host, Pfad, Länge der Adresse, Status bzw.
+     Fehlertext, Zeit; ohne Abfrage-Teil (Koordinaten, Schlüssel) */
+  const errLog = (st, msg) => { if (!env.CACHE || Date.now() - (globalThis.__omErrT || 0) < 30000) return; globalThis.__omErrT = Date.now(); /* höchstens ein KV-Eintrag je 30 s und Instanz (Schreibkontingent) */ try { const ent = { t: Date.now(), h: t.hostname, p: t.pathname, len: t.toString().length, st, m: String(msg || '').replace(/apikey=[^&\s]+/gi, 'apikey=…').replace(/https?:\/\/\S+/g, '[url]').slice(0, 160) };
+    waitUntil(env.CACHE.get('omerr', { type: 'json' }).then(L => env.CACHE.put('omerr', JSON.stringify([ent].concat(Array.isArray(L) ? L : []).slice(0, 30)), { expirationTtl: 7 * 86400 })).catch(() => {})) } catch (e) {} };
   let x;
   try { x = await shared().p }
-  catch (e) { if (old) return staleR(old, 'down'); return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
+  catch (e) { errLog(0, (e && e.name || '') + ': ' + (e && e.message || e)); if (old) return staleR(old, 'down'); return J({ error: true, reason: 'Quelle nicht erreichbar: ' + String(e && e.message || e).slice(0, 100) }, 502) }
   /* Anbieter überlastet oder gestört: lieber der gekennzeichnete ältere Eintrag als nichts */
   /* Grund unterscheiden: 429 = Anbieter weist ab (überlastet bzw. Kontingent des Schlüssels), 5xx = Anbieter gestört */
+  if (!x.ok && (x.status >= 400)) errLog(x.status, String(x.body || '').slice(0, 300));
   if (!x.ok && (x.status >= 500 || x.status === 429) && old) return staleR(old, x.status === 429 ? 'busy' : 'down');
   const headers = { 'content-type': x.ctype, 'x-bw-cache': 'MISS', 'x-bw-t': String(x.t), ...(rlN != null ? { 'x-bw-rl': String(rlN) } : {}), 'cache-control': x.ok ? 'private, max-age=' + Math.min(ttl, 600) : 'no-store' };
   return new Response(x.body, { status: x.status, headers });
