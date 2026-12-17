@@ -109,7 +109,7 @@ function starts(){
   const E=SET.eco,now=Date.now(),out=[];
   if(E.mode==='date'&&E.when==null){if(!E.date)throw new Error('Bitte ein Datum eingeben.');const t=B.zinput(E.date,E.time||'08:00',B.zoneAt(E));if(!(t>0))throw new Error('Datum/Startzeit ungültig.');
     if(t<now-3600000)throw new Error('Das Datum liegt in der Vergangenheit – gerechnet wird mit der Prognose.');if(t>now+15.5*864e5)throw new Error('Die Prognose reicht nur rund 16 Tage voraus.');out.push(t);return out}
-  for(let d=0;d<E.days;d++){if(W.dayIn&&!W.dayIn(E,d,B.zoneAt(E)))continue;const su=B.sunTimes(now+d*864e5,E.lat,E.lon);const FX=W.startFix&&W.startFix(E,d,now,B.zoneAt(E));if(FX){if(FX>now)out.push(FX);continue}for(let t=Math.ceil((su.rise+E.from*36e5)/(15*60000))*15*60000;t<=su.rise+E.to*36e5;t+=E.step*60000)if(t>now)out.push(t)}
+  for(let d=0;d<E.days;d++){if(W.dayIn&&!W.dayIn(E,d,B.zoneAt(E)))continue;const su=B.sunDay(now,d,E.lat,E.lon,B.zoneAt(E));const FX=W.startFix&&W.startFix(E,d,now,B.zoneAt(E));if(FX){if(FX>now)out.push(FX);continue}for(let t=Math.ceil((su.rise+E.from*36e5)/(15*60000))*15*60000;t<=su.rise+E.to*36e5;t+=E.step*60000)if(t>now)out.push(t)}
   return out;
 }
 /* feines Gelände entlang grob gerechneter Wege nachladen und einmal neu rechnen (BWF.fineAlong) */
@@ -182,7 +182,7 @@ function detail0(r,ttl){
   const t=$('#e-maptitle');if(t)t.innerHTML='<span class="seltag">'+(ttl?'Neu geplant':'Ausgewählt')+'</span>Eco Flight · Start '+esc(fDH(r.t0))+' · '+hm(r.dur)+' · '+f0(r.dist)+' km';
   const rows=r.path.filter((p,i)=>i===0||i%3===0||i===r.path.length-1);
   const tb='<div class="card"><h2>Gas &amp; Verbrauch über die Fahrt</h2>'+gasSvg(r)+'<details class="more" data-open="ecoTab"'+(W.ST.open.ecoTab?' open':'')+'><summary>Fahrtverlauf (alle 30 min) – Tabelle</summary><div class="tw"><table><tr><th>Zeit</th><th>Ort</th><th>Höhe</th><th>Luft</th><th>Hülle</th><th>Gas l/h</th><th>Gas Rest</th></tr>'+
-    rows.map(p=>'<tr><td>'+fDH(p.t)+'</td><td>'+esc(BF.placeTxt(p.lat,p.lon))+'</td><td>'+f0(p.alt)+' m / '+f0(p.alt/0.3048/100)*100+' ft</td><td>'+(p.T!=null?p.T.toFixed(1)+' °C':'–')+'</td><td>'+(p.Te!=null?f0(p.Te)+' °C':'–')+'</td><td>'+(p.lh!=null?f0(p.lh):'–')+'</td><td>'+(p.fuel!=null?f0(p.fuel)+' l':'–')+'</td></tr>').join('')+'</table></div></details></div>';
+    rows.map(p=>'<tr><td>'+fDH(p.t)+'</td><td>'+esc(BF.placeTxt(p.lat,p.lon))+'</td><td>'+(window.U&&window.U.unit&&window.U.unit('alt')==='ft'?window.U.fmt('alt',p.alt):f0(p.alt)+' m / '+f0(p.alt/0.3048/100)*100+' ft')+'</td><td>'+(p.T!=null?p.T.toFixed(1)+' °C':'–')+'</td><td>'+(p.Te!=null?f0(p.Te)+' °C':'–')+'</td><td>'+(p.lh!=null?f0(p.lh):'–')+'</td><td>'+(p.fuel!=null?f0(p.fuel)+' l':'–')+'</td></tr>').join('')+'</table></div></details></div>';
   const d=$('#e-detail');if(d){d.innerHTML=tb+'<div id="e-detail2"></div>';BF.routeDetail(BF.asRoute(r,ttl||('Eco Flight · '+fDH(r.t0)+' · '+f0(r.dist)+' km'),'hot',r.site),'#e-detail2')}
 }
 /* Gasvorrat und Verbrauch als Grafik */

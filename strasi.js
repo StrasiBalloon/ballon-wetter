@@ -6,7 +6,9 @@ const MODS=[['icon_d2','ICON-D2'],['icon_eu','ICON-EU'],['ecmwf_ifs025','ECMWF']
 const VARS=['wind_speed_10m','wind_direction_10m','wind_gusts_10m','temperature_2m','dew_point_2m'];
 const R=Math.PI/180,clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const angd=(a,b)=>{let d=(a-b)%360;if(d>180)d-=360;if(d<-180)d+=360;return d};
-let _off=null;function locHour(t){if(_off==null){try{const h=+new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hour12:false,timeZone:'Europe/Zurich'}).format(new Date(t));_off=((h-new Date(t).getUTCHours())+24)%24}catch(e){_off=1}}return(new Date(t).getUTCHours()+_off)%24}
+/* Ortsstunde (Zürich) je Zeitpunkt. Audit C 17.12.2026: vorher wurde der Versatz einmal gemerkt – über die Sommer-/Winterzeit-Umstellung
+   (Messreihe der letzten 3 Tage, lange offene Sitzung) lagen die Stunden dann um 1 h in der falschen Tageszeit-Klasse */
+let _hf=null;function locHour(t){try{_hf=_hf||new Intl.DateTimeFormat('en-GB',{hour:'2-digit',hourCycle:'h23',timeZone:'Europe/Zurich'});return(+_hf.format(new Date(t)))%24}catch(e){return(new Date(t).getUTCHours()+1)%24}}
 /* Tageszeit-Klassen: 0 Nacht, 1 Morgen (5–10), 2 Tag (10–16), 3 Abend (16–21) */
 const bucket=t=>{const h=locHour(t);return h>=5&&h<10?1:h>=10&&h<16?2:h>=16&&h<21?3:0};
 /* 10-Minuten-Messreihe -> Stundenwerte (Mittel der Stunde ±30 min, Böe = Maximum, Richtung vektoriell) */

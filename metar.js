@@ -71,8 +71,10 @@ function assess(list){let lv=0;const why=[];for(const s of list){const ends=s.ro
   return{lv,why}}
 /* ---------- Anzeige ---------- */
 const fHM=t=>W.fHM?W.fHM(t):new Date(t).toISOString().slice(11,16),lamp=l=>'<span class="mlamp l'+l+'"></span>';
-function row(v,lab,tip){if(!v)return'';const cl=v.clouds.length?v.clouds.map(c=>(COV[c.cover]||c.cover)+(c.base!=null?' ab '+c.base+' ft ('+Math.round(c.base*0.3048/10)*10+' m) über Platz':'')).join('; '):'keine Wolken gemeldet';
-  const wt=v.kt==null?'':'Wind '+(v.dir==='VRB'?'aus wechselnden Richtungen':'aus '+(v.dir!=null?B.rose(+v.dir)+' ('+v.dir+'°)':'?'))+' mit '+Math.round(v.w)+' km/h ('+v.kt+' kt)'+(v.gkt?', Böen '+Math.round(v.g)+' km/h ('+v.gkt+' kt)':'');
+/* Audit C 17.12.2026: Einheit ft bzw. kt gewählt – die METAR-Werte sind dort schon exakt; die Klammer aus gerundeten m bzw. km/h würde sonst zu «ab 2000 ft (2'001 ft)» umgerechnet */
+const uIs=(k,u)=>{try{return!!(window.U&&window.U.unit&&window.U.unit(k)===u)}catch(e){return false}},altFt=()=>uIs('alt','ft'),wKt=()=>uIs('wind','kt');
+function row(v,lab,tip){if(!v)return'';const cl=v.clouds.length?v.clouds.map(c=>(COV[c.cover]||c.cover)+(c.base!=null?' ab '+c.base+' ft'+(altFt()?'':' ('+Math.round(c.base*0.3048/10)*10+' m)')+' über Platz':'')).join('; '):'keine Wolken gemeldet';
+  const wt=v.kt==null?'':'Wind '+(v.dir==='VRB'?'aus wechselnden Richtungen':'aus '+(v.dir!=null?B.rose(+v.dir)+' ('+v.dir+'°)':'?'))+' mit '+(wKt()?v.kt+' kt':Math.round(v.w)+' km/h ('+v.kt+' kt)')+(v.gkt?', Böen '+(wKt()?v.gkt+' kt':Math.round(v.g)+' km/h ('+v.gkt+' kt)'):'');
   const T='<b>'+lab+'</b><br>'+(wt?wt+'<br>':'')+(v.vis!=null?'Sicht '+(v.vis>=10?'10 km oder mehr':v.vis.toFixed(1)+' km')+'<br>':'')+(v.wx?'Wetter: '+esc(wxText(v.wx))+'<br>':'')+'Wolken: '+esc(cl)+(v.T!=null?'<br>Temperatur '+v.T+' °C, Taupunkt '+v.Td+' °C':'')+(tip?'<br><span style="opacity:.75">'+esc(tip)+'</span>':'');
   return'<div class="mrow" data-tip="'+esc(T)+'"><span class="mlab">'+lab+'</span>'+(v.kt!=null?'<span class="mit">'+S.barb(v.dir,v.kt)+'<b>'+Math.round(v.w)+(v.gkt?'/'+Math.round(v.g):'')+'</b><small>km/h</small></span>':'')+
     (v.vis!=null?'<span class="mit"><b>'+(v.vis>=10?'≥10':v.vis.toFixed(1))+'</b><small>km Sicht</small></span>':'')+(v.wx?'<span class="mit">'+S.wx(v.wx)+'<small>'+esc(v.wx)+'</small></span>':'')+

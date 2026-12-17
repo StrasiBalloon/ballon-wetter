@@ -211,7 +211,7 @@ async function runNacht(){W.newAct&&W.newAct('runNacht');
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
     const P=SET.far,sites=nSites().filter(s=>P.prog==='toblach'||P.nSites.includes(s.id));if(!sites.length)throw new Error('Kein Startplatz gewählt.');
     await demEast();await alpAround(HASLE.lat,HASLE.lon);const ens=await ensLoad(wGrid(),false,t=>{st.msg=t;renderWeit()}),idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
-    for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d,B.zoneAt(s)))continue;const ss=B.sunTimes(now+d*864e5,s.lat,s.lon).set;
+    for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d,B.zoneAt(s)))continue;const ss=B.sunDay(now,d,s.lat,s.lon,B.zoneAt(s)).set;
       const FX=W.startFix&&W.startFix(P,d,now,B.zoneAt(s));for(const off of(FX?[Math.round((ss-FX)/60000)]:P.nOff)){const t=FX||Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
@@ -253,7 +253,7 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
       if(cand.length<=700)break;const f=Math.sqrt(cand.length/650);sy*=f;sx*=f}
     if(!cand.length)throw new Error('Keine Startplätze unter '+P.cMaxElev+' m gefunden.');
     const now=Date.now(),cLat=(a+b)/2,cLon=(c+d)/2,jobs=[];
-    for(let dd=0;dd<P.days;dd++){if(W.dayIn&&!W.dayIn(P,dd,B.zoneAt({lat:cLat,lon:cLon})))continue;const su=B.sunTimes(now+dd*864e5,cLat,cLon),tEnd=su.set-P.sunBuf*60000-2*36e5;
+    for(let dd=0;dd<P.days;dd++){if(W.dayIn&&!W.dayIn(P,dd,B.zoneAt({lat:cLat,lon:cLon})))continue;const su=B.sunDay(now,dd,cLat,cLon),tEnd=su.set-P.sunBuf*60000-2*36e5;
       const FX=W.startFix&&W.startFix(P,dd,now,B.zoneAt({lat:cLat,lon:cLon}));for(let t=FX||Math.ceil((su.rise+20*60000)/36e5)*36e5;FX?t===FX:t<=tEnd;t=FX?t+1:t+P.cStep*60000){if(t<=now||t<F.tv0||t>=F.tv1)continue;
         /* Vorauswahl: wie weit trägt der Wind (ca. 800 m über Grund) bis zur Grenze? */
         const sc=cand.map(p=>{const w=B.windF(F,p.lat,p.lon,p.elev+800,t),sp=Math.hypot(w[0],w[1])*3.6,h=B.heading(w[0],w[1]);let run=0,q=[p.lat,p.lon];
@@ -302,7 +302,7 @@ async function runGas(){W.newAct&&W.newAct('runGas');
     const G=SET.gas,now=Date.now(),jobs=[];
     /* Startzeiten automatisch je Startort: Sonnenuntergang, Nacht (Sonnenuntergang + 4 h) und Sonnenaufgang (30 min davor) */
     if(!G.slots||!G.slots.length)G.slots=['ss','night','sr'];
-    for(const s of gSites().filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){if(G.when==='day'&&d!==(+G.dayOff||0))continue;const su=B.sunTimes(now+d*864e5,s.lat,s.lon,true),q=900000,rd=t=>Math.round(t/q)*q;
+    for(const s of gSites().filter(x=>G.sites.includes(x.id)))for(let d=0;d<=G.days;d++){if(G.when==='day'&&d!==(+G.dayOff||0))continue;const su=B.sunDay(now,d,s.lat,s.lon,B.zoneAt(s)),q=900000,rd=t=>Math.round(t/q)*q;
       const FX=W.startFix&&W.startFix(G,d,now,(st.surf[s.id]||{}).tz||B.zoneAt(s)),cand=FX?[['fix',FX]]:[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
       for(const[k,tl]of cand)if((k==='fix'||G.slots.includes(k))&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
@@ -967,7 +967,9 @@ function tripSum(r,wx,sel){try{
   let dsum=0,zt=0,tt=0;const sp=[],seg=[];
   for(let i=1;i<n;i++){const a=P[i-1],b=P[i],dt=(b.t-a.t)/36e5;if(!(dt>0))continue;const d=B.dist(a.lat,a.lon,b.lat,b.lon),zm=(Z(a)+Z(b))/2;dsum+=d;zt+=zm*dt;tt+=Tat(zm,(a.t+b.t)/2)*dt;seg.push({a,b,dt,zm});if(dt>=0.04)sp.push(d/dt)}
   const air=P.slice(1,-1).map(Z),zmin=air.length?Math.min(...air):Z(P[0]),zmax=air.length?Math.max(...air):Z(P[0]);
-  const f0=v=>v==null||v!==v?'–':Math.round(v),ft=m=>Math.round(m/FT/100)*100,dir=d=>d==null?'':' aus '+B.rose(d);
+  const f0=v=>v==null||v!==v?'–':Math.round(v),ft=m=>Math.round(m/FT/100)*100,
+    /* Audit C 17.12.2026: bei Höhe in ft direkt aus den exakten Metern (Gasstufe 1800 ft = 548,64 m wurde «549 m» → «1'801 ft (1800 ft)») */
+    hA=(m,bare,bold)=>{const B0=bold?'<b>':'',B1=bold?'</b>':'';return m==null||m!==m?'–':altFt()&&window.U&&window.U.fmt?B0+window.U.fmt('alt',m)+B1:B0+f0(m)+' m'+B1+(bare?'':' ('+ft(m)+' ft)')},dir=d=>d==null?'':' aus '+B.rose(d);
   const wxT=x=>x?f0(x.w)+'/'+f0(x.gu)+' km/h'+dir(x.wd10)+' · '+(x.t2!=null?x.t2.toFixed(1)+' °C':'–')+' · tiefe Wolken '+f0(x.cl)+' %'+(x.vis!=null?' · Sicht '+(x.vis>=10000?'>10':(x.vis/1000).toFixed(1))+' km':'')+(x.pr>0.1?' · Niederschlag '+x.pr.toFixed(1)+' mm':''):'–';
   const ws=W0[0],wl=W0[W0.length-1],el0=ws&&ws.elev!=null?ws.elev:(B.elev(P[0].lat,P[0].lon,false)||Z(P[0])),ell=wl&&wl.elev!=null?wl.elev:(B.elev(P[n-1].lat,P[n-1].lon,false)||0);
   const thirds=[0,1,2].map(k=>({a:T0+(T1-T0)*k/3,b:T0+(T1-T0)*(k+1)/3,v:0})),min3=dur*60/3;
@@ -984,7 +986,7 @@ function tripSum(r,wx,sel){try{
   return'<div class="box l0 tripsum"><b>Zusammenfassung</b><div class="tw"><table class="kv">'+
     '<tr><th>Start</th><td>'+fDH(T0)+' · '+esc((r.site&&r.site.n)||placeTxt(P[0].lat,P[0].lon)||'')+' · '+f0(el0)+' m</td></tr>'+
     '<tr><th>Wetter Start</th><td>'+wxT(ws)+'</td></tr>'+
-    '<tr><th>Höhe</th><td>Ø <b>'+f0(zt/dur)+' m</b> ('+ft(zt/dur)+' ft) · min. '+f0(zmin)+' m · max. '+f0(zmax)+' m ('+ft(zmax)+' ft)</td></tr>'+
+    '<tr><th>Höhe</th><td>Ø '+hA(zt/dur,0,1)+' · min. '+hA(zmin,1)+' · max. '+hA(zmax)+'</td></tr>'+
     '<tr><th>Fahrt</th><td>Ø <b>'+f0(dsum/dur)+' km/h</b> · min. '+f0(sp.length?Math.min(...sp):null)+' · max. '+f0(sp.length?Math.max(...sp):null)+' km/h · '+f0(dsum)+' km Weg, '+f0(r.dist)+' km Luftlinie, '+hm(T1-T0)+'</td></tr>'+
     '<tr><th>Temperatur</th><td>auf Fahrhöhe Ø '+(tt/dur).toFixed(1)+' °C</td></tr>'+
     '<tr><th>Landung</th><td>'+fDH(T1)+' · '+esc(placeTxt(P[n-1].lat,P[n-1].lon)||(P[n-1].lat.toFixed(3)+'°N '+P[n-1].lon.toFixed(3)+'°E'))+' · '+f0(ell)+' m</td></tr>'+

@@ -442,7 +442,9 @@ function judge(m,th){
 }
 function evalWin(S,d,win,th,now){
   if(!S.daily||!S.daily.time[d])return null;
-  const date=S.daily.time[d],sr=S.daily.sunrise[d],ss=S.daily.sunset[d];
+  const date=S.daily.time[d],sr=S.daily.sunrise&&S.daily.sunrise[d],ss=S.daily.sunset&&S.daily.sunset[d];
+  /* Audit C 17.12.2026: ohne Sonnenauf-/untergang (Polartag/-nacht, Lücke im Modell) kein Fenster statt Absturz */
+  if(typeof sr!=='string'||typeof ss!=='string'||sr.length<16||ss.length<16)return null;
   const srH=+sr.slice(11,13)+(+sr.slice(14,16)>30?1:0),ssH=+ss.slice(11,13);
   const hrs=win==='am'?[srH,srH+1,srH+2]:[ssH-3,ssH-2,ssH-1];
   const idx=hrs.map(h=>S.hIdx[date+'T'+String(h).padStart(2,'0')+':00']).filter(i=>i!=null);
@@ -450,8 +452,8 @@ function evalWin(S,d,win,th,now){
   const g=k=>idx.map(i=>S.h[k]?S.h[k][i]:null).filter(x=>!noVal(x)),mx=k=>{const a=g(k);return a.length?Math.max.apply(null,a):null},mn=k=>{const a=g(k);return a.length?Math.min.apply(null,a):null};
   const pr=g('precipitation');
   const m={idx,hrs,date,sr,ss,start:S.t[idx[0]],end:S.t[idx[idx.length-1]]+3600000,wind:mx('wind_speed_10m'),gust:mx('wind_gusts_10m'),precip:pr.length?pr.reduce((a,b)=>a+b,0):null,
-    cl:mx('cloud_cover_low'),cc:mx('cloud_cover'),vis:mn('visibility'),cape:mx('cape'),dir:S.h.wind_direction_10m[idx[0]]};
-  const sp=idx.filter(i=>!noVal(S.h.temperature_2m[i])&&!noVal(S.h.dew_point_2m[i])).map(i=>S.h.temperature_2m[i]-S.h.dew_point_2m[i]);m.spread=sp.length?Math.min.apply(null,sp):null;
+    cl:mx('cloud_cover_low'),cc:mx('cloud_cover'),vis:mn('visibility'),cape:mx('cape'),dir:S.h.wind_direction_10m?S.h.wind_direction_10m[idx[0]]:null};
+  const sp=idx.filter(i=>S.h.temperature_2m&&S.h.dew_point_2m&&!noVal(S.h.temperature_2m[i])&&!noVal(S.h.dew_point_2m[i])).map(i=>S.h.temperature_2m[i]-S.h.dew_point_2m[i]);m.spread=sp.length?Math.min.apply(null,sp):null;
   /* fehlt ein Wert in einer Stunde des Fensters, gilt er als fehlend (das Maximum der übrigen Stunden könnte zu tief sein) */
   m.nd=[['wind_speed_10m','Bodenwind'],['wind_gusts_10m','Böen'],['precipitation','Niederschlag'],['visibility','Sicht'],['cape','CAPE']].filter(([k])=>g(k).length<idx.length).map(x=>x[1]);
   if(sp.length<idx.length)m.nd.push('Taupunktabstand');
@@ -465,7 +467,7 @@ function evalHour(S,t,th){
   if(!S||t>S.t[S.t.length-1]+3600000||t<S.t[0]-3600000)return null;
   const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),h=S.h;
   const v=k=>h[k]?h[k][i]:null,sp=noVal(v('temperature_2m'))||noVal(v('dew_point_2m'))?null:h.temperature_2m[i]-h.dew_point_2m[i];
-  const m={wind:v('wind_speed_10m'),gust:v('wind_gusts_10m'),precip:v('precipitation'),vis:v('visibility'),cape:th.nd===false?(h.cape?h.cape[i]:0):v('cape'),spread:th.nd===false?h.temperature_2m[i]-h.dew_point_2m[i]:sp,dir:h.wind_direction_10m[i]};
+  const m={wind:v('wind_speed_10m'),gust:v('wind_gusts_10m'),precip:v('precipitation'),vis:v('visibility'),cape:th.nd===false?(h.cape?h.cape[i]:0):v('cape'),spread:th.nd===false?(h.temperature_2m&&h.dew_point_2m?h.temperature_2m[i]-h.dew_point_2m[i]:null):sp,dir:v('wind_direction_10m')};
   Object.assign(m,judge(m,th));m.cll=h.cloud_cover_low?h.cloud_cover_low[i]:null;const M=mtnCheck(S,[i],th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
   return m;
 }
@@ -499,12 +501,17 @@ function sunTimes(t,lat,lon,utcDay){
   const Bq=(360/365*(doy-81))*R,et=9.87*Math.sin(2*Bq)-7.53*Math.cos(Bq)-1.5*Math.sin(Bq),dec=23.45*R*Math.sin(Bq);
   const c=(Math.sin(-0.833*R)-Math.sin(lat*R)*Math.sin(dec))/(Math.cos(lat*R)*Math.cos(dec));
   const H=Math.acos(clamp(c,-1,1))/R,noon=720-4*lon-et;
-  return{rise:day0+(noon-4*H)*60000,set:day0+(noon+4*H)*60000};
+  /* Audit C 17.12.2026: Polartag (c < −1, Sonne geht nicht unter) bzw. Polarnacht (c > 1) kennzeichnen – rise/set sind dann nur Tagesgrenzen bzw. Mittag */
+  const o={rise:day0+(noon-4*H)*60000,set:day0+(noon+4*H)*60000};if(c<-1)o.polar='day';else if(c>1)o.polar='night';return o;
 }
+/* Sonnenzeiten am Ortstag d (0 = heute) des Ortes, gezählt wie W.dayIn (B.zday in der Zone des Ortes). Audit C 17.12.2026: sunTimes(now+d·24 h) lieferte
+   zwischen Mitternacht und 01:00 (Sommer 02:00) Ortszeit den Vortag – «heute» war leer und «morgen» rechnete den heutigen Tag. */
+function sunDay(now,d,lat,lon,tz){tz=tz||zoneAt({lat,lon});const s=zday(now,tz),D=new Date(Date.parse(s+'T12:00:00Z')+(d||0)*864e5).toISOString().slice(0,10);return sunTimes(dayNoon(D,lon,okTz(tz)?tz:null),lat,lon)}
 
 /* ---------- Nebel / Hochnebel am Landeort ---------- */
 function fogAt(P,i,minBase){
-  const h=P.h,e=P.elev||0,vis=h.visibility?h.visibility[i]:null,t=h.temperature_2m[i],td=h.dew_point_2m[i],rh0=h.relative_humidity_2m[i],cl=(h.cloud_cover_low&&h.cloud_cover_low[i])||0,spread=t-td;
+  /* Audit C 17.12.2026: fehlende Felder ohne Absturz lesen; fehlt «tiefe Wolken», gilt sie als unbekannt (vorher 0 % → «nebelfrei») */
+  const h=P.h||{},g=k=>h[k]?h[k][i]:null,e=P.elev||0,vis=g('visibility'),t=g('temperature_2m'),td=g('dew_point_2m'),rh0=g('relative_humidity_2m'),cl0=g('cloud_cover_low'),clN=noVal(cl0),cl=clN?0:cl0,spread=t-td;
   if((vis!=null&&vis<1000)||(rh0>=98&&spread<0.6))return{lv:2,short:'Nebel',base:0,txt:'Bodennebel'+(vis!=null?' (Sicht '+Math.round(vis)+' m)':'')};
   /* R-03: ohne Feuchte oder Temperatur/Taupunkt lässt sich Nebel nicht ausschliessen – nie «nebelfrei» */
   if(noVal(rh0)||noVal(t)||noVal(td))return{lv:1,short:'Daten fehlen',base:null,nd:true,txt:'Nebeldaten fehlen (Feuchte/Taupunkt) – Nebel nicht beurteilbar'};
@@ -516,6 +523,7 @@ function fogAt(P,i,minBase){
     if(rh[i]>=94){base=pH+(agl-pH)*(94-pR)/((rh[i]-pR)||1);break}
     pH=agl;pR=rh[i];
   }
+  if(base!=null&&clN&&base<minBase+100)return{lv:1,short:'Daten fehlen',base,nd:true,txt:'Nebeldaten fehlen (tiefe Wolken) – Basis feucht ≈ '+Math.round(base/10)*10+' m über Grund, Nebel/Hochnebel nicht beurteilbar'};
   if(base!=null&&cl>=50){
     const b10=Math.round(base/10)*10;
     if(base<minBase)return{lv:2,short:'Stratus '+b10+' m',base,txt:'tiefe Wolkendecke, Basis ≈ '+b10+' m über Grund (unter '+minBase+' m)'};
@@ -530,7 +538,7 @@ function landingWx(P,t,minBase){
   if(!P||t>P.t[P.t.length-1]+3600000)return null;
   const ix=x=>clamp(Math.round((x-P.t[0])/3600000),0,P.t.length-1);let w=null;
   for(const dh of[-1,0,1]){const f=fogAt(P,ix(t+dh*3600000),minBase);if(!w||f.lv>w.lv)w=f}
-  const i=ix(t);return{fog:w,wind:P.h.wind_speed_10m[i],gust:P.h.wind_gusts_10m[i],dir:P.h.wind_direction_10m[i],precip:P.h.precipitation[i],cl:P.h.cloud_cover_low?P.h.cloud_cover_low[i]:null,vis:P.h.visibility?P.h.visibility[i]:null};
+  const i=ix(t),g=k=>P.h&&P.h[k]?P.h[k][i]:null;return{fog:w,wind:g('wind_speed_10m'),gust:g('wind_gusts_10m'),dir:g('wind_direction_10m'),precip:g('precipitation'),cl:g('cloud_cover_low'),vis:g('visibility')};
 }
 
 /* ---------- Gelände ----------
@@ -1132,7 +1140,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={sunDay,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});

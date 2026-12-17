@@ -259,7 +259,7 @@ function tipData(Fd,k,lat,lon){if(!Fd)return null;const el=Fd.el?at(Object.assig
     return{lev,ft,lab:hShort(ft),m:Math.round(ft*FT),on:lev===M.lev,sp:w?w.sp:null,kt:w?kt(w.sp):null,dir:w?w.dir:null,rose:w&&B.rose?B.rose(w.dir):'',why:w?'':ld?'lädt …':el!=null&&ft&&ft*FT<el?'unter Gelände':'keine Daten'}});
   const g=at(Fd,'wind_gusts_10m',k,lat,lon);return{t:Fd.t[k],lat,lon,el,hs,gust:g,gustKt:g!=null?kt(g):null,model:modelLabel(Fd)}}
 function tipHtml(d){if(!d)return'';const r=Math.round;
-  return'<b>'+esc(W.fDH?W.fDH(d.t):'')+'</b><br>'+d.hs.map(h=>'<span class="wxtr'+(h.on?' on':'')+'"><b>'+esc(h.lab)+(h.ft?' <small>'+h.m+' m</small>':'')+'</b> '+(h.sp!=null?r(h.sp)+' km/h · '+r(h.kt)+' kt aus '+String(r(h.dir)%360).padStart(3,'0')+'° '+esc(h.rose):'<i>'+esc(h.why)+'</i>')+'</span>').join('<br>')+
+  return'<b>'+esc(W.fDH?W.fDH(d.t):'')+'</b><br>'+d.hs.map(h=>'<span class="wxtr'+(h.on?' on':'')+'"><b>'+esc(h.lab)+(h.ft&&!ftU()?' <small>'+h.m+' m</small>':'')+'</b> '+(h.sp!=null?r(h.sp)+' km/h · '+r(h.kt)+' kt aus '+String(r(h.dir)%360).padStart(3,'0')+'° '+esc(h.rose):'<i>'+esc(h.why)+'</i>')+'</span>').join('<br>')+
     (d.gust!=null?'<br>Böen am Boden '+r(d.gust)+' km/h · '+r(d.gustKt)+' kt':'')+'<br><span class="vm-dim">'+esc(d.model)+(d.el!=null?' · Gelände ≈ '+r(d.el)+' m':'')+'</span>'}
 function info(k){const Fd=F();if(!Fd)return'';const t=Fd.t[k],r=curRoute(),b=r&&posAt(r,t),q=M.pt||b;let h='';
   const line=(nm,la,lo)=>{const p=at(Fd,'pressure_msl',k,la,lo),c=at(Fd,'cloud_cover',k,la,lo),rr=at(Fd,'precipitation',k,la,lo);if(p==null)return'<div class="note">'+esc(nm)+': ausserhalb des Kartenfelds.</div>';

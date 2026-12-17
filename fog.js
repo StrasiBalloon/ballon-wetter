@@ -18,6 +18,8 @@ function layer(P,i,elev){
   const rh2=g('relative_humidity_2m'),t2=g('temperature_2m'),td=g('dew_point_2m'),vis=g('visibility'),cl=g('cloud_cover_low')||0;
   const L=[{z:(P.elev||0)+2,rh:rh2}];for(const p of PL){const z=g('geopotential_height_'+p+'hPa'),rh=g('relative_humidity_'+p+'hPa');if(z!=null&&rh!=null&&z>(P.elev||0)+20)L.push({z,rh})}
   L.sort((a,b)=>a.z-b.z);
+  /* Audit C 17.12.2026: ohne jede Feuchteangabe (Boden und Druckflächen) ist der Punkt nicht beurteilbar – nie «frei» (R-03) */
+  if(!L.some(l=>l.rh!=null)&&!(vis!=null&&vis<1000))return{lv:1,nd:true};
   const ground=(vis!=null&&vis<1000)||(rh2>=97&&t2-td<1);
   let k=L.findIndex(l=>l.rh>=SAT);
   if(k<0){if(!ground)return{lv:0};return{lv:2,base:P.elev||0,top:(P.elev||0)+100,flach:true,ground:true}}
@@ -108,20 +110,20 @@ function html(S,ev){
   if(FOG[k].busy)return hd+'<div class="note">Lade Nebelschicht im Umkreis von '+R_KM+' km …</div></div>';
   if(FOG[k].err)return hd+'<div class="box l1">Nebeldaten nicht geladen: '+esc(FOG[k].err)+'</div></div>';
   const A=analyse(S,ev),f=A.site,hm=W.fHM;
-  const lvTxt=x=>x.above?'über dem Nebel':x.lv===2?(x.ground?'Nebel am Boden':'Decke tief, Basis '+r10(Math.max(0,x.base-(x.elev!=null?x.elev:0)))+' m ü. G.'):x.lv===1?'knapp':x.base!=null&&x.top!=null?'Hochnebel darüber':'frei';
+  const lvTxt=x=>x.nd?'Nebeldaten fehlen':x.above?'über dem Nebel':x.lv===2?(x.ground?'Nebel am Boden':'Decke tief, Basis '+r10(Math.max(0,x.base-(x.elev!=null?x.elev:0)))+' m ü. G.'):x.lv===1?'knapp':x.base!=null&&x.top!=null?'Hochnebel darüber':'frei';
   let h='<div class="card"><h2>Nebel · '+W.fDay(ev.start)+' '+(W.Q.win==='am'?'Morgen':'Abend')+'</h2>';
   if(A.top==null&&!A.nFog){h+='<div class="box l0">Im Umkreis von '+R_KM+' km kein Nebel im Modell (nur feuchte Luft).</div>'}
   else{
-    h+='<div class="box l'+f.lv+'"><b>'+esc(S.n.split(' (')[0])+': '+(f.above?'über dem Nebel':f.lv===2?'im Nebel':f.lv===1?'knapp unter der Nebeldecke':'nebelfrei')+'</b>'+
+    h+='<div class="box l'+f.lv+'"><b>'+esc(S.n.split(' (')[0])+': '+(f.nd?'Nebeldaten fehlen – nicht beurteilbar':f.above?'über dem Nebel':f.lv===2?'im Nebel':f.lv===1?'knapp unter der Nebeldecke':'nebelfrei')+'</b>'+
       (A.top!=null?' · Nebelobergrenze ≈ <b>'+r10(A.top)+' m ü. M.</b>'+(A.topHi-A.topLo>=60?' ('+r10(A.topLo)+'–'+r10(A.topHi)+' m)':''):(A.nFog?' · flacher Bodennebel (≈ 100 m dick)':''))+
       (A.base!=null&&A.base>(S.elev||0)+30?' · Basis ≈ '+r10(A.base)+' m ü. M.':'')+
       (f.lv>0&&A.clearAt&&A.clearAt>ev.start?' · frei ab ≈ '+hm(A.clearAt):f.lv>0&&!A.clearAt?' · löst sich bis Mittag kaum auf':'')+'</div>';
-    if(f.lv>=1&&!f.above){const Lg=legal(S,ev,A),Ld=landing(S,A),pl=Ld&&Ld.p!=null?Ld.p:null,lv=!Lg.ok?2:pl==null?1:pl>=70?0:pl>=40?1:2;
+    if(f.lv>=1&&!f.above&&!f.nd){const Lg=legal(S,ev,A),Ld=landing(S,A),pl=Ld&&Ld.p!=null?Ld.p:null,lv=!Lg.ok?2:pl==null?1:pl>=70?0:pl>=40?1:2;
       h+='<div class="box l'+lv+'"><b>Nebelstart (Durchstoss): '+(!Lg.ok?'nach den Vorgaben nicht zulässig':pl==null?'zulässig, Landeraum noch offen':pl>=70?'zulässig, nebelfreie Landung wahrscheinlich':pl>=40?'zulässig, nebelfreie Landung unsicher':'zulässig, aber Landeraum voraussichtlich im Nebel')+'</b>'+
         '<div class="fogchk">'+Lg.c.map(x=>'<div><span class="'+(x.ok?'fok':'fno')+'">'+(x.ok?'✔':'✘')+'</span> '+esc(x.t)+': <b>'+esc(x.v)+'</b></div>').join('')+'</div>'+
         (Ld?(Ld.p!=null?'<div class="fogp"><b>Nebelfreie Landung: ca. '+Ld.p+' %</b> · Landeraum der Trajektorien um '+hm(Ld.t)+': '+Ld.free+' von '+Ld.n+' Rasterpunkten frei'+(Ld.knapp?', '+Ld.knapp+' knapp':'')+'</div>':'<div class="fogp">Landeraum liegt ausserhalb des Nebelrasters ('+R_KM+' km) – Nebel dort nicht geprüft.</div>'):'<div class="fogp">Landeraum: erst sichtbar, wenn die Trajektorien gerechnet sind.</div>')+
         '<div class="note">Vorgaben: VRV-L Art. 24 und 29, VABFP Art. 53. Zusätzlich nötig: Nebelstartberechtigung, Transponder Mode S, Abflugverfahren nach Luftfahrthandbuch. Die Prozentzahl ist eine Schätzung aus einem Modell; Hochnebel wird oft unterschätzt – Webcams und Stationen im Landeraum prüfen.</div></div>'}
-    h+='<div class="note">Nebelfrei: '+(A.n-A.nFog)+' von '+A.n+' Punkten im Umkreis '+R_KM+' km. Karte (Raster ca. 1 km, mit Gelände): grün = frei, hellgelb = über der Nebeldecke (Sonne), gelb = knapp, grau = Nebel.</div>';
+    h+='<div class="note">Nebelfrei: '+A.cells.filter(c=>c.lv===0).length+' von '+A.n+' Punkten im Umkreis '+R_KM+' km. Karte (Raster ca. 1 km, mit Gelände): grün = frei, hellgelb = über der Nebeldecke (Sonne), gelb = knapp, grau = Nebel.</div>';
   }
   if(A.alts.length)h+='<div class="tw"><table><tr><th></th><th>Startplatz im Umkreis</th><th>Distanz</th><th>Höhe</th><th>Nebel</th><th>Fenster</th></tr>'+
     A.alts.map(x=>'<tr><td>'+W.lamp(x.f.lv)+'</td><td><b>'+esc(x.s.n.split(' (')[0])+'</b></td><td>'+x.d.toFixed(0)+' km '+B.rose(B.bearing(S.lat,S.lon,x.s.lat,x.s.lon))+'</td><td>'+Math.round(x.s.elev||0)+' m</td><td>'+

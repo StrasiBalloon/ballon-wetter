@@ -7,6 +7,8 @@ const colorOf = (lv, nd) => lv == null ? 'n' : lv >= 2 ? 'r' : nd && nd.length ?
 const RANK = { g: 0, y: 1, n: 1.5, r: 2 };
 const zday = (t, tz) => new Date(t).toLocaleDateString('sv', { timeZone: tz || 'Europe/Zurich' });
 const zhour = (t, tz) => +new Date(t).toLocaleTimeString('de-CH', { timeZone: tz || 'Europe/Zurich', hour: '2-digit', hourCycle: 'h23' }).slice(0, 2);
+/* Datum + n Tage (Audit C 17.12.2026: «now + n·24 h» trifft in der Nacht der Sommerzeit-Umstellung einen Tag zu weit) */
+const dayAdd = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const why = a => (a || []).slice(0, 3).map(x => String(x).slice(0, 80)).join(' · ');
 /* Startplätze für die Region-Ampel: eigene (Eig/Fav), sonst die im Tal – wie die Kopfkarte «Bestes Fenster» im Reiter Region; sonst alle */
 function regSites(surf) { const own = surf.filter(s => s.g === 'Eig' || s.g === 'Fav'); if (own.length) return own; const tal = surf.filter(s => s.g === 'Tal'); return tal.length ? tal : surf }
@@ -14,7 +16,7 @@ function regSites(surf) { const own = surf.filter(s => s.g === 'Eig' || s.g === 
 function regionCells(B, surf, th, N, now) {
   now = now || Date.now(); const out = new Map();
   for (const S of regSites(surf || [])) { if (!S.daily || !S.daily.time) continue;
-    const today = zday(now, S.tz), lastD = zday(now + (N - 1) * 864e5, S.tz);
+    const today = zday(now, S.tz), lastD = dayAdd(today, N - 1);
     for (let d = 0; d < S.daily.time.length; d++) { const date = S.daily.time[d]; if (date < today || date > lastD) continue;
       for (const w of ['am', 'pm']) { const e = B.evalWin(S, d, w, th, now); if (!e || e.past) continue;
         const c = colorOf(e.lv, e.nd), k = date + w, o = out.get(k);
@@ -28,9 +30,9 @@ function resCells(B, res, N, now) {
   now = now || Date.now(); const out = new Map();
   for (const r of res || []) { if (!r || !r.t0 || r.adjOf) continue;
     const tz = (r.site && (r.site.tz || (B.zoneAt && B.zoneAt(r.site)))) || 'Europe/Zurich', date = zday(r.t0, tz);
-    if (date < zday(now, tz) || date > zday(now + (N - 1) * 864e5, tz)) continue;
+    if (date < zday(now, tz) || date > dayAdd(zday(now, tz), N - 1)) continue;
     const lv = lvOf(r), w = zhour(r.t0, tz) < 12 ? 'am' : 'pm', ok = !!(r.ok && lv < 2 && r.path && r.path.length > 1), nd = ndOf(r), c = ok ? colorOf(lv, nd) : 'r', k = date + w, o = out.get(k);
     if (!o || RANK[c] < RANK[o.c] || (RANK[c] === RANK[o.c] && r.t0 < o.t0)) out.set(k, { d: date, w, c, site: r.site ? String(r.site.n || '').split(' (')[0] : '', sid: r.site && r.site.id, t0: r.t0, why: c === 'n' ? 'Daten fehlen: ' + nd.join(', ') : ok ? why(r.notes) : why([r.why].concat(r.warns || []).filter(Boolean)) }) }
   return [...out.values()].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.w < b.w ? -1 : 1);
 }
-module.exports = { colorOf, regionCells, resCells, regSites, zday, lvOf };
+module.exports = { colorOf, regionCells, resCells, regSites, zday, lvOf, dayAdd };

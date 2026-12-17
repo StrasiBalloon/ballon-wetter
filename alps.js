@@ -138,7 +138,7 @@ async function runGeb(){const id=gebId();W.newAct&&W.newAct('alpen');
     const plain=A.plain=B.buildPlain({lat0:bb[0],lon0:bb[2],lat1:bb[1],lon1:bb[3],maxElev:P.flatMax,lakes:[],side:(la,lo)=>crestSide(D.crest,la,lo)===-side0});
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m auf der anderen Seite gefunden – Grenzwert prüfen.');
     const step=P.step*60000,now=Date.now(),starts=[];
-    for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d,A.tz))continue;const t=now+d*864e5,su=B.sunTimes(t,S.lat,S.lon),FX=W.startFix&&W.startFix(P,d,now,A.tz);
+    for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d,A.tz))continue;const su=B.sunDay(now,d,S.lat,S.lon,A.tz),FX=W.startFix&&W.startFix(P,d,now,A.tz);
       for(let s=FX||Math.ceil(Math.max(su.rise,now+15*60000)/step)*step;FX?s===FX:s<=su.set-P.sunBuf*60000-90*60000;s=FX?s+1:s+step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000&&(!FX||s>now))starts.push({t:s,ss:su.set,S})}
     if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');
     const res=[];
@@ -185,7 +185,7 @@ async function run(){if(gebId()!=='alpen')return runGeb();W.newAct&&W.newAct('al
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m gefunden – Grenzwert prüfen.');
     await yieldUI();const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
     const step=P.step*60000,now=Date.now(),starts=[];
-    for(const S of SS)for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d,B.zoneAt(S)))continue;const t=now+d*864e5,sr=B.sunTimes(t,S.lat,S.lon).rise,ss=B.sunTimes(t,45.4,S.lon>10?S.lon:8.4).set;
+    for(const S of SS)for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d,B.zoneAt(S)))continue;const sr=B.sunDay(now,d,S.lat,S.lon).rise,ss=B.sunDay(now,d,45.4,S.lon>10?S.lon:8.4,B.zoneAt(S)).set;
       const FX=W.startFix&&W.startFix(P,d,now,B.zoneAt(S));for(let s=FX||Math.ceil(Math.max(sr,now+15*60000)/step)*step;FX?s===FX:s<=ss-P.sunBuf*60000-90*60000;s=FX?s+1:s+step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000&&(!FX||s>now))starts.push({t:s,ss,S})}
     starts.sort((x,y)=>x.t-y.t);
     if(!starts.length)throw new Error('Kein Startzeitpunkt zwischen Sonnenaufgang und Sonnenuntergang im Prognosezeitraum.');

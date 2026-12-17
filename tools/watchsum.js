@@ -31,4 +31,7 @@ function remindOf(t, now, site, tz) { if (!t || !t.watch || t.cancel || t.arch |
   return { k, subj: 'Balloon Manager – ' + when + ': deine Fahrt', lines: [when + ': «' + t.title + '».', '', 'Stand: ' + standTxt(t.sum || {}), '',
     'Am Fahrtag öffnest du «Meine Fahrten» und tippst «Cockpit starten»: kurze Startliste (Briefing, Gas/Ballast, Crew-Link), die Aufzeichnung beginnt von selbst beim Abheben.',
     (site || '') + '/#fahrten&mail', '', 'Planungshilfe – die Entscheidung über die Fahrt liegt bei dir als Pilot. Erinnerungen kommen nur für beobachtete Fahrten; die Überwachung schaltest du in «Meine Fahrten» aus.', '', 'Balloon Manager'] } }
-module.exports = { good, AIR, sumOf, diff, standTxt, ndOf, remindOf };
+/* Tag der Fahrt ab heute (0 = heute) in der Zone des Startplatzes – wie W.dayIn in der App (Audit C 17.12.2026: vorher immer Zürich;
+   Lauf 05:23 UTC ist in Denver noch der Vortag → falscher Tag gerechnet, Meldung «kein Start mehr möglich») */
+function dayOff(t0, now, tz) { const Z = tz || 'Europe/Zurich', day = x => new Date(x).toLocaleDateString('sv', { timeZone: Z }); return Math.round((Date.parse(day(t0)) - Date.parse(day(now))) / 864e5) }
+module.exports = { good, AIR, sumOf, diff, standTxt, ndOf, remindOf, dayOff };

@@ -5,8 +5,7 @@
    Das Protokoll dieser Aktion ist öffentlich – darum stehen hier nur Zahlen, nie E-Mail-Adressen, Orte oder Fahrtdaten. */
 const { make, mail } = require('./kv.js'), { boot } = require('./headless.js');
 const SITE = process.env.SITE_URL || 'https://dev.balloonmanager.com', DAY = 864e5;
-const zday = t => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Zurich' });
-const { good, sumOf, diff, standTxt, remindOf } = require('./watchsum.js');
+const { good, sumOf, diff, standTxt, remindOf, dayOff } = require('./watchsum.js');
 const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
 (async () => {
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – übersprungen.'); return }
@@ -30,7 +29,7 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
     try {
       /* Schangnau = Räbloch (David 16.12.2026): alter Startplatz der Vorlage → Räbloch */
       if (t.site && t.site.id === 'schangnau') { Object.assign(t.site, { id: 'raebloch', n: 'Räbloch', lat: 46.82093, lon: 7.84607 }); if (/Schangnau/.test(t.title || '')) t.title = t.title.replace(/Schangnau/g, 'Räbloch') }
-      const d = Math.round((Date.parse(zday(t.t0)) - Date.parse(zday(now))) / DAY);
+      const d = dayOff(t.t0, now, B.zoneOf ? B.zoneOf(t) : null);
       if (d > 7) { t.note = 'Start liegt noch ausserhalb der Prognose (über 7 Tage)'; t.last = now; await kv.put(k, t, ttl(t)); console.log('Fahrt ' + n + ': noch ausserhalb der Prognose'); continue }
       const day = { when: 'day', dayOff: d, days: d + 1 }, isW = t.kind === 'weit';
       for (const key of Object.keys(PA)) delete PA[key]; Object.assign(PA, JSON.parse(JSON.stringify(DEF)), JSON.parse(JSON.stringify(t.set.A || {})), isW ? {} : day, isW ? {} : { sites: [t.site.id] });
