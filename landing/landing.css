@@ -1,6 +1,6 @@
 /* Balloon Manager – Einstiegsseite: leicht, ohne Drittanbieter, Systemschriften, Handy zuerst */
 :root{--b1:#008bd2;--b2:#003a75;--bg:#f6f9fc;--fg:#10223a;--mut:#56657a;--line:#dbe5ef;--card:#fff;--ok:#18864b}
-@media(prefers-color-scheme:dark){:root{--bg:#0a1420;--fg:#e8eef4;--mut:#9fb0c2;--line:#233446;--card:#111d2a;--b1:#0a6fa8;--b1t:#5cb8ee}}
+@media(prefers-color-scheme:dark){:root{--bg:#0a1420;--fg:#e8eef4;--mut:#9fb0c2;--line:#233446;--card:#111d2a;--b1:#0a6fa8;--b1t:#5cb8ee;--ok:#4cc27e}}
 *{box-sizing:border-box}html{scroll-behavior:smooth}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--fg);font-size:17px;line-height:1.6;-webkit-font-smoothing:antialiased}
 a{color:var(--b1t,var(--b1))}img,video{max-width:100%;height:auto;display:block}picture{display:block}
