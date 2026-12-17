@@ -149,7 +149,7 @@ ok(await ev(() => document.querySelectorAll('.bwcam-c').length) === 4 && /Kamera
 ok(await ev(() => document.querySelectorAll('.bwcam-th img').length) === 4 && await ev(() => [...document.querySelectorAll('.bwcam-th')].every(a => /^https:\/\/www\.windy\.com\/webcams\//.test(a.href))), 'Vorschaubilder da, jedes Bild ist auf windy.com verlinkt');
 ok(/vor 4 min/.test(T) && /vor 3,3 h/.test(T), 'Zeitpunkt der Aufnahme als Alter (vor 4 min, vor 3,3 h)');
 { const cs = await ev(() => [...document.querySelectorAll('.bwcam-c')].map(c => ({ t: c.querySelector('b').textContent, old: !!c.querySelector('.bwcam-b.old'), ok: !!c.querySelector('.bwcam-b.ok'), h: [...c.querySelectorAll('.bwcam-b.hi')].map(x => x.textContent).join() })));
-  ok(cs[1].old && !cs[0].old && !cs[2].old && !cs[3].old && cs[0].ok, 'älter als 1 h: «veraltet» rot markiert, 59 min noch nicht: ' + JSON.stringify(cs.map(c => c.old)));
+  ok(cs[1].old && !cs[0].old && !cs[2].old && !cs[3].old && cs[0].ok, 'älter als 1 h: «veraltet» gelb markiert (D-12, rot nur Wetter/Luftraum), 59 min noch nicht: ' + JSON.stringify(cs.map(c => c.old)));
   ok(/über dem Start/.test(cs[0].h) && /unter dem Start/.test(cs[2].h) && /Starthöhe/.test(cs[3].h), 'Höhe relativ zum Start: ' + cs.map(c => c.h).join(' | '));
   ok(cs[1].h === '' || /dem Start|Starthöhe/.test(cs[1].h), 'Kamera ohne Windy-Höhe: Höhenmodell oder «unbekannt», nichts erfunden') }
 ok(/kein Nebel- oder Hochnebel-Hinweis in den Wetterdaten/.test(T) && !/Landegebiet/.test(T), 'Nebel-Hinweis: ohne Nennung in den Wetterdaten steht das ehrlich da; ohne Landegebiet kein 2. Abschnitt');

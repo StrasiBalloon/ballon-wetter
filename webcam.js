@@ -75,7 +75,7 @@ function css(){if($('#bwcam-css'))return;const s=document.createElement('style')
 '.bwcam-c{border:1px solid var(--line,#dfe4ea);background:var(--card,#fff);border-radius:10px;margin:8px 0;padding:8px}.bwcam-r{display:flex;gap:10px;align-items:flex-start}'+
 '.bwcam-th{flex:0 0 auto;display:block;line-height:0}.bwcam-th img{max-width:132px;height:auto;border-radius:6px;background:#0002}'+
 '.bwcam-tx{min-width:0;flex:1}.bwcam-tx b{display:block;overflow-wrap:anywhere}.bwcam-b{display:inline-block;font-size:11px;border-radius:9px;padding:1px 8px;margin:2px 4px 0 0;border:1px solid var(--line,#dfe4ea)}'+
-'.bwcam-b.old{background:#cf2e22;color:#fff;border-color:#cf2e22;font-weight:700}.bwcam-b.ok{border-color:#18864b;color:#18864b}.bwcam-b.hi{border-color:var(--acc,#007fd1);color:var(--acc,#007fd1)}.bwcam-b.ki{border-style:dashed}.bwcam-b.kif{border-color:#b97a00;color:#b97a00;font-weight:600}'+
+'.bwcam-b.old{background:#f2c200;color:#1b2733;border-color:#b97a00;font-weight:700}.bwcam-b.ok{border-color:#18864b;color:#18864b}.bwcam-b.hi{border-color:var(--acc,#007fd1);color:var(--acc,#007fd1)}.bwcam-b.ki{border-style:dashed}.bwcam-b.kif{border-color:#b97a00;color:#b97a00;font-weight:600}'+
 '.bwcam-d{margin-top:8px}.bwcam-d img{max-width:100%;height:auto;display:block;border-radius:6px}.bwcam-d iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:6px;background:#000}'+
 '.bwcam-pl{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.bwcam-fog{border-left:4px solid #b97a00;padding:6px 10px;margin:8px 0;background:var(--card,#fff);border-radius:6px;font-size:13px}.bwcam-ft{margin-top:12px}'+
 '.bwcam-fog.none{border-left-color:var(--line,#dfe4ea)}.bwcam-fog.red{border-left-color:#cf2e22}.bwcam-sec{margin:14px 0 4px;font-size:15px}';document.head.appendChild(s)}
@@ -87,7 +87,7 @@ function card(w,ref,now,i){const a=age(w,now),old=a==null||a>STALE,rh=relH(w,ref
     '<div class="bwcam-tx"><b>'+esc(w.title||'Webcam')+'</b><span class="note">'+(loc?esc(loc)+' · ':'')+'<b>'+String(w.km).replace('.',',')+' km</b> vom '+esc(i)+(num(w.elev)!=null?' · '+Math.round(w.elev)+' m':'')+'</span><br>'+
     '<span class="note">Aufnahme: '+esc(ageTxt(a))+(stamp(w)?' ('+esc(stamp(w))+')':'')+'</span><br>'+bs+'<br><button type="button" data-camopen="'+esc(w.id)+'">'+(o?'Schliessen':'Gross ansehen')+'</button></div></div>';
   if(o){const im=w.img||w.thumb,pl=w.player||{},sel=o.p;
-    h+='<div class="bwcam-d">'+(old?'<div class="note" style="color:#cf2e22"><b>Vorsicht: Aufnahme '+(a==null?'ohne bekannten Zeitpunkt':'älter als 1 h')+' – zeigt nicht die Lage jetzt.</b></div>':'')+
+    h+='<div class="bwcam-d">'+(old?'<div class="box l1 bwcam-old"><b>Vorsicht: Aufnahme '+(a==null?'ohne bekannten Zeitpunkt':'älter als 1 h')+' – zeigt nicht die Lage jetzt.</b></div>':'')+
       (sel&&pl[sel]?'<iframe src="'+esc(pl[sel])+'" title="Windy Zeitraffer" loading="lazy" allowfullscreen referrerpolicy="origin" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"></iframe>':
         im?'<a href="'+esc(w.link||'https://www.windy.com/webcams')+'" target="_blank" rel="noopener"><img src="'+esc(im.u)+'" alt="'+esc(w.title)+'"'+(im.w?' width="'+im.w+'"':'')+(im.h?' height="'+im.h+'"':'')+' data-camimg="1"></a>':'<div class="note">Kein Bild verfügbar.</div>')+
       (w.fog&&ZL[w.fog.z]?'<div class="note">KI-Einschätzung: automatische Schätzung, kann irren – das Bild selbst zählt.</div>':'')+
