@@ -8,15 +8,15 @@ const realFetch = globalThis.fetch;
 async function direct(url) {
   const u = new URL(url); if (!ALLOW.some(r => r.test(u.hostname))) throw new Error('Quelle nicht erlaubt: ' + u.hostname);
   if (process.env.OM_KEY && u.hostname === 'api.open-meteo.com') { u.hostname = 'customer-api.open-meteo.com'; u.searchParams.set('apikey', process.env.OM_KEY) }
-  /* Netzfehler («fetch failed», Zeitüberschreitung) wie Serverfehler wiederholen: im GitHub-Runner brechen einzelne Verbindungen ab, ohne Frist hing ein
+  /* Netzfehler («fetch failed», UND_ERR_CONNECT_TIMEOUT, ECONNREFUSED, Zeitüberschreitung) bis 5× mit wachsender Pause wiederholen: im GitHub-Runner brechen einzelne Verbindungen ab, ohne Frist hing ein
      Abruf bis zu 5 Minuten (undici) und die ganze Art fiel aus (Widget 16.12.2026) */
   for (let i = 0; ; i++) { let r = null, ne = null;
     try { r = await realFetch(u, { headers: { 'user-agent': 'BalloonManager-Watch' }, signal: AbortSignal.timeout(+process.env.FETCH_MS || 90000) }) } catch (e) { ne = e }
     if (r && r.ok) { try { return await r.text() } catch (e) { ne = e } }
     const retry = ne ? true : [429, 500, 502, 503, 504].includes(r.status);
-    if (ne) (globalThis.__netErr = globalThis.__netErr || []).push({ code: String(ne.name === 'TimeoutError' ? 'Timeout' : (ne.cause && ne.cause.code) || ne.name || '?').replace(/[^\w]/g, ''), path: u.pathname.replace(/[^\w/]/g, ''), len: u.href.length, pts: (u.searchParams.get('latitude') || '').split(',').length, try: i });
-    if (i >= 3 || !retry) throw new Error(ne ? 'Netzfehler ' + u.hostname + ' (' + String(ne.name === 'TimeoutError' ? 'Zeitüberschreitung' : (ne.cause && ne.cause.code) || ne.message || ne).slice(0, 60) + ')' : 'HTTP ' + r.status + ' ' + u.hostname);
-    await new Promise(z => setTimeout(z, 4000 * (i + 1))) }
+    if (ne) (globalThis.__netErr = globalThis.__netErr || []).push(String((ne.cause && ne.cause.code) || ne.name || '?'));
+    if (i >= (ne ? 5 : 3) || !retry) throw new Error(ne ? 'Netzfehler ' + u.hostname + ' (' + String(ne.name === 'TimeoutError' ? 'Zeitüberschreitung' : (ne.cause && ne.cause.code) || ne.message || ne).slice(0, 60) + ')' : 'HTTP ' + r.status + ' ' + u.hostname);
+    await new Promise(z => setTimeout(z, (ne ? 10000 : 4000) * (i + 1))) }
 }
 async function boot(opts) {
   opts = opts || {}; const fetchText = opts.fetchText || globalThis.__fetchText || direct, calls = [];

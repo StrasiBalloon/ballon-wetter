@@ -212,7 +212,7 @@ function heroText(st, b, big) {
   const row = () => { const r = v.addStack(); r.layoutHorizontally(); return r }, end = r => r.addSpacer();
   let r = row(); txt(r, b.c === 'r' ? X.none : X.best, big ? 12 : 11, 's', INK2, { min: 0.6 }); end(r);
   if (b.c === 'r') { r = row(); txt(r, X.soon, big ? 17 : 14, 'b', INK, { lines: 2, min: 0.8 }); end(r) }
-  else { r = row(); txt(r, X.arts[b.k] || b.k, big ? 24 : 19, 'h', INK); end(r); r = row(); txt(r, X.when(dayName(b.d), X.win[b.wi]), big ? 15 : 13, 's', INK); end(r) }
+  else { r = row(); txt(r, X.arts[b.k] || b.k, big ? 24 : 19, 'h', INK); end(r); r = row(); txt(r, X.when(dayName(b.d), X.win[b.wi]), big ? 15 : 13, 's', INK, { min: 0.6 }); end(r) }
   return v;
 }
 // Raster Art × Tage: je Tag eine Säule (heute hervorgehoben) mit Morgen ☀︎↑ und Abend ☀︎↓; alle Breiten fest, Kürzel einzeilig
