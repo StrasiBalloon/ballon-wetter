@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     env:
+      # Version und Gebiet aus .github/gelaende-vfp.txt (Zeilen «TAG=…», «GEBIET=europa»); ohne Angabe wie bisher gelaende-v1, Kernraum
       TAG: gelaende-v1
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -25,13 +26,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Version und Gebiet
+        run: |
+          t=$(grep -oE '^TAG=gelaende-v[0-9]+' .github/gelaende-vfp.txt | cut -d= -f2 || true); [ -n "$t" ] && echo "TAG=$t" >> $GITHUB_ENV
+          grep -q '^GEBIET=europa' .github/gelaende-vfp.txt && echo "DEM_GEBIET=europa" >> $GITHUB_ENV || true
       - name: Download-Links von den Abdeckungskarten
         run: node tools/dem-vfp.js discover /tmp/links.json && cat /tmp/links.json
       - name: Blätter laden und packen
         run: |
           mkdir -p out
           get() { for k in 1 2 3 4 5; do curl -fsSL --retry 3 --connect-timeout 30 -A 'Balloon-Manager-Daten/1.0' -o z.zip "$1" && return 0; sleep $((k*20)); done; return 1; }
-          for lv in e a; do
+          for lv in a e; do  # zuerst 1", dann 3" (bei GEBIET=europa nur wo 1" fehlt)
             key=$([ $lv = e ] && echo dem3 || echo dem1)
             for s in $(node -e "const j=require('/tmp/links.json');console.log(Object.keys(j['$key']).join(' '))"); do
               url=$(node -e "console.log(require('/tmp/links.json')['$key']['$s'])")
@@ -49,7 +54,7 @@ jobs:
           node tools/dem-vfp.js check out
       - name: Veröffentlichung (Anhänge)
         run: |
-          gh release view $TAG >/dev/null 2>&1 || gh release create $TAG --prerelease --target "${GITHUB_SHA}" --title "Gelände viewfinderpanoramas (v1)" --notes "Feines Gelände für Balloon Manager. Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti), Nutzung mit Erlaubnis. Format: demv.js, erzeugt von tools/dem-vfp.js."
+          gh release view $TAG >/dev/null 2>&1 || gh release create $TAG --prerelease --target "${GITHUB_SHA}" --title "Gelände viewfinderpanoramas ($TAG)" --notes "Feines Gelände für Balloon Manager. Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti), Nutzung mit Erlaubnis. Format: demv.js, erzeugt von tools/dem-vfp.js."
           t0=$(date +%s); gh release upload $TAG out/*.bin --clobber; echo "Hochgeladen in $(( $(date +%s)-t0 )) s"
       - name: Abruf wie der Zwischenserver (Range über die Weiterleitung)
         run: |

@@ -17,6 +17,10 @@ const fs = require('fs'), path = require('path'), zlib = require('zlib'), ROOT =
 /* Gebiete: Europa-Kernraum 3" (Blätter K–N × 30–33 = 40–56° N, 6° W – 18° O), Alpen 1" (44–48° N, 5–17° O) */
 const AREA = { e: { la: [40, 55], lo: [-6, 17], sheets: ['K30', 'K31', 'K32', 'K33', 'L30', 'L31', 'L32', 'L33', 'M30', 'M31', 'M32', 'M33', 'N30', 'N31', 'N32', 'N33'] },
   a: { la: [44, 47], lo: [5, 16], sheets: ['L31', 'L32', 'L33'] } };
+/* DEM_GEBIET=europa (Auftrag David 17.12.: «Europa hochaufgelöst bauen»): ganz Europa 35–71° N, 11° W – 39° O, Stufe a = 1" überall wo vorhanden (Messung 17.12.2026:
+   58 Blätter, 916 Kacheln, ~2,6 GB), Stufe e = 3" nur noch dort, wo 1" fehlt (vor allem östlich 30° O; 379 Kacheln, ~0,25 GB). Die Blätter kommen aus den Abdeckungskarten. */
+const EUROPA = process.env.DEM_GEBIET === 'europa';
+if (EUROPA) { AREA.e = { la: [35, 71], lo: [-11, 39], sheets: null }; AREA.a = { la: [35, 71], lo: [-11, 39], sheets: null } }
 const [, , mode, A1, A2, A3] = process.argv;
 async function discover(out) {
   const res = {};
@@ -25,6 +29,7 @@ async function discover(out) {
     const h = await r.text(), L = [...h.matchAll(/href\s*=\s*"([^"]+\.zip)"/gi)].map(m => m[1]); res[k] = {};
     for (const x of L) { const m = /\/([A-Z0-9-]+)\.zip$/i.exec(x); if (m) res[k][m[1].toUpperCase()] = x }
     console.log(k + ': ' + L.length + ' ZIP-Links, z. B. ' + L.slice(0, 3).join(' ')) }
+  if (EUROPA) for (const [k, L] of [['dem3', 'e'], ['dem1', 'a']]) AREA[L].sheets = Object.keys(res[k]).filter(x => inEU(sheetBox(x))).sort();
   const need = { dem3: AREA.e.sheets, dem1: AREA.a.sheets };
   for (const k of Object.keys(need)) { const miss = need[k].filter(s => !res[k][s]); console.log(k + ' benötigt: ' + need[k].map(s => s + (res[k][s] ? '' : ' (fehlt)')).join(', ')); if (miss.length) console.log('  ohne Link: ' + miss.join(', ')) }
   fs.writeFileSync(out, JSON.stringify({ dem3: Object.fromEntries(AREA.e.sheets.filter(s => res.dem3[s]).map(s => [s, res.dem3[s]])), dem1: Object.fromEntries(AREA.a.sheets.filter(s => res.dem1[s]).map(s => [s, res.dem1[s]])) }, null, 1)) }
@@ -40,6 +45,7 @@ function build(dir, L, out) { const A = AREA[L]; fs.mkdirSync(out, { recursive: 
   for (const f of fs.readdirSync(dir)) { const m = /^([NS])(\d\d)([EW])(\d\d\d)\.hgt$/i.exec(f); if (!m) continue; const la = (m[1].toUpperCase() === 'S' ? -1 : 1) * +m[2], lo = (m[3].toUpperCase() === 'W' ? -1 : 1) * +m[4];
     if (la < A.la[0] || la > A.la[1] || lo < A.lo[0] || lo > A.lo[1]) continue; const h = readHgt(path.join(dir, f)), want = L === 'a' ? 3601 : 1201;
     if (h.S !== want) { console.log(f + ': ' + h.S + ' Punkte statt ' + want + ' – übersprungen'); continue }
+    if (L === 'e' && EUROPA && fs.existsSync(path.join(out, 'a_' + D.tileName(la, lo) + '.bin'))) continue;/* 1" vorhanden: 3" nicht nötig */
     const p = pack(h), t = D.tileName(la, lo); fs.writeFileSync(path.join(out, L + '_' + t + '.bin'), p.buf); n++; bytes += p.buf.length;
     let mn = 1e9, mx = -1e9; for (const v of h.z) if (v !== D.NODATA) { if (v < mn) mn = v; if (v > mx) mx = v }
     console.log(L + '_' + t + ': ' + (p.buf.length / 1048576).toFixed(2) + ' MB, ' + mn + '…' + mx + ' m' + (p.voids ? ', ' + p.voids + ' Lücken' : '')) }
