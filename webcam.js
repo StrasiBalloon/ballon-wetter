@@ -96,7 +96,7 @@ function card(w,ref,now,i){const a=age(w,now),old=a==null||a>STALE,rh=relH(w,ref
   return h+'</div>'}
 function section(title,P,res,now){let h='<h3 class="bwcam-sec">'+esc(title)+'</h3>';
   if(!res)return h+'<div class="note">Lade Webcams …</div>';
-  if(res.err)return h+'<div class="note">'+(res.err==='net'?'Webcams nicht geladen (keine Verbindung).':'Webcams konnten nicht geladen werden ('+esc(res.err)+').')+'</div>';
+  if(res.err)return h+'<div class="note">'+(res.err==='net'?'Webcams nicht geladen (keine Verbindung).':'Webcams konnten nicht geladen werden <span data-noi18n>('+esc(res.err)+')</span>.')+'</div>';
   if(!res.cams.length)return h+'<div class="note">Keine Webcam im Umkreis von '+R_KM+' km bei Windy.</div>';
   return h+res.cams.map(w=>card(w,P.elev,now,P.n||'Landegebiet')).join('')}
 function box(){return $('#wx-cams')}

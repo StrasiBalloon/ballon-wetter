@@ -38,4 +38,11 @@ ok(/<input type="time" data-rtv="'\+v\+'"[^>]*aria-label="Startzeit"/.test(fs.re
   ok(/s\.polar==='day'\?'Mitternachtssonne/.test(tk), 'D-06 track.html: Polartag/-nacht als Text statt Auf-/Untergang');
   ok(/s\.st\.polar==='day'\?'☀ '\+T\('Mitternachtssonne'\)/.test(gw), 'D-06 Gas-Wetter: Polartag/-nacht als Text');
   for (const k of ['Mitternachtssonne', 'Polarnacht', 'Mitternachtssonne – die Sonne geht heute nicht unter.', 'Polarnacht – die Sonne geht heute nicht auf.']) ok(D[k] && D[k][0] && D[k][1], 'D-06 i18n en/fr: «' + k + '»') }
+/* D-07 Neue Texte von heute (Webcams, Checkliste «Zu prüfen», Entscheidung, Widget-Anleitung) haben en und fr */
+{ const D = JSON.parse(fs.readFileSync(R + '/i18n.json', 'utf8'));
+  for (const k of ['Zu prüfen', 'von {} geprüft', 'Zu prüfen: keine kritischen Punkte bei dieser Fahrt', 'Haken gelten für diese Fahrt und diesen Datenstand', 'zeigt zuerst die Stelle',
+    'Nebel am Startplatz (aus den Wetterdaten)', 'Einordnung ohne eigene Bilderkennung: Alter der Aufnahme und Höhe der Kamera gegenüber dem Start', 'Keine Webcam im Umkreis von {} km bei Windy',
+    'Vorsicht: Aufnahme älter als 1 h – zeigt nicht die Lage jetzt', 'm über dem Start', 'Webcams noch nicht eingerichtet', 'Go trotz Vorbehalt der Systemempfehlung', 'App «Scriptable» aus dem App Store laden (gratis)'])
+    ok(D[k] && D[k][0] && D[k][1] && D[k][0] !== k, 'D-07 en/fr: «' + k + '»');
+  ok(/Webcams konnten nicht geladen werden <span data-noi18n>/.test(fs.readFileSync(R + '/webcam.js', 'utf8')), 'D-07 Fehlercode der Webcams bleibt unübersetzt, der Satz wird übersetzt') }
 console.log(bad ? bad + ' von ' + n + ' Oberflächen-Tests fehlgeschlagen' : 'alle ' + n + ' Oberflächen-Tests bestanden'); process.exit(bad ? 1 : 0);
