@@ -35,7 +35,7 @@ function html(r,wx,o){o=o||{};const L=(wx||[]).filter(x=>x&&x.p);if(!L.length)re
   h+=crit.length?'<ul class="gwcrit">'+crit.slice(0,8).map(c=>'<li class="l'+c.lv+'"><span class="lamp l'+c.lv+'"></span> <b>'+esc(c.why)+'</b> '+esc(c.pl)+(c.pl2&&c.pl2!==c.pl?' – '+esc(c.pl2):'')+', '+esc(dh(c.t0))+'–'+esc(hh(c.t1))+'</li>').join('')+'</ul>':'<div class="box l0">'+T('Keine Beanstandung entlang der Fahrt (nach deinen Grenzwerten).')+'</div>';
   /* Abschnitte */
   h+='<div class="gwlist">'+S.map(s=>{const x=s.x,lb=x.lb||{},inC=n(lb.cc)?lb.cc>=(o.cov||60):null;
-    const sunTxt=s.st&&n(s.st.rise)&&n(s.st.set)?' · ☀ '+hh(s.st.rise)+' / ☾ '+hh(s.st.set):'';
+    const sunTxt=s.st&&s.st.polar?' · '+(s.st.polar==='day'?'☀ '+T('Mitternachtssonne'):'☾ '+T('Polarnacht')):s.st&&n(s.st.rise)&&n(s.st.set)?' · ☀ '+hh(s.st.rise)+' / ☾ '+hh(s.st.set):'';
     return'<div class="gwsec l'+s.lv+'"><div class="gwh"><span class="lamp l'+s.lv+'"></span><b>'+esc(dh(s.t0))+'–'+esc(hh(s.t1))+'</b> <span class="note">'+esc(s.pl)+'</span>'+
       '<span class="gwdn">'+(s.day==null?'':s.day?'☀ '+T('Tag'):'☾ '+T('Nacht'))+'</span></div>'+
       (s.J.length?'<div class="gwwhy">'+s.J.map(j=>esc(j[1])).join(' · ')+'</div>':'')+

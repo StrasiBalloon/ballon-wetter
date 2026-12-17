@@ -31,4 +31,11 @@ ok(/<input type="time" data-rtv="'\+v\+'"[^>]*aria-label="Startzeit"/.test(fs.re
   if (m) { const root = global, plc = eval('(' + m[0].replace(/^const plc=/, '').replace(/;$/, '') + ')');
     const a = plc(47.0567, 7.6279), b = plc(47.15, 7.63), c = plc(52, 13);
     ok(a === 'bei Burgdorf', 'D-05 nahe am Ort: «' + a + '»'); ok(/^\d+ km [NOSW]+ von /.test(b), 'D-05 abseits: «' + b + '»'); ok(/°N .*°E$/.test(c), 'D-05 ohne Ort im Umkreis: Koordinaten «' + c + '»') } }
+/* D-06 Polartag/Polarnacht (core.js sunTimes .polar, Teil C): Anzeige «Mitternachtssonne»/«Polarnacht» statt Zeiten, de/en/fr */
+{ const st = B.sunTimes(Date.UTC(2026, 11, 17, 12), 78.2, 15.6), sd = B.sunTimes(Date.UTC(2026, 5, 21, 12), 78.2, 15.6);
+  ok(st.polar === 'night' && sd.polar === 'day', 'D-06 sunTimes Spitzbergen: Dezember Polarnacht, Juni Polartag');
+  const tk = fs.readFileSync(R + '/track.js', 'utf8'), gw = fs.readFileSync(R + '/gaswx.js', 'utf8'), D = JSON.parse(fs.readFileSync(R + '/i18n.json', 'utf8'));
+  ok(/s\.polar==='day'\?'Mitternachtssonne/.test(tk), 'D-06 track.html: Polartag/-nacht als Text statt Auf-/Untergang');
+  ok(/s\.st\.polar==='day'\?'☀ '\+T\('Mitternachtssonne'\)/.test(gw), 'D-06 Gas-Wetter: Polartag/-nacht als Text');
+  for (const k of ['Mitternachtssonne', 'Polarnacht', 'Mitternachtssonne – die Sonne geht heute nicht unter.', 'Polarnacht – die Sonne geht heute nicht auf.']) ok(D[k] && D[k][0] && D[k][1], 'D-06 i18n en/fr: «' + k + '»') }
 console.log(bad ? bad + ' von ' + n + ' Oberflächen-Tests fehlgeschlagen' : 'alle ' + n + ' Oberflächen-Tests bestanden'); process.exit(bad ? 1 : 0);
