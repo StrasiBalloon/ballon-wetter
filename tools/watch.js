@@ -5,12 +5,7 @@
    Das Protokoll dieser Aktion ist öffentlich – darum stehen hier nur Zahlen, nie E-Mail-Adressen, Orte oder Fahrtdaten. */
 const { make, mail } = require('./kv.js'), { boot } = require('./headless.js');
 const SITE = process.env.SITE_URL || 'https://dev.balloonmanager.com', DAY = 864e5;
-<<<<<<< HEAD
-const { good, sumOf, diff, standTxt, remindOf, dayOff } = require('./watchsum.js');
-=======
-const zday = t => new Date(t).toLocaleDateString('sv', { timeZone: 'Europe/Zurich' });
-const { good, sumOf, diff, standTxt, remindOf, altUnitOf } = require('./watchsum.js');
->>>>>>> 2442ad1 (Überwachungs- und Nachrechnungs-Mail: Höhen in der Einheit des Kontos (m oder ft))
+const { good, sumOf, diff, standTxt, remindOf, dayOff, altUnitOf } = require('./watchsum.js');
 const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
 (async () => {
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – übersprungen.'); return }
