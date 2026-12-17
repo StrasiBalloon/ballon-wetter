@@ -417,17 +417,7 @@ class VMap{
       for(const L of[N.east,N.kal]){if(!L||L.length<2)continue;cx.beginPath();L.forEach((q,i)=>{const x=this.X(q[1]),y=this.Y(q[0]);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke()}
       cx.setLineDash([]);cx.restore();
       const q0=N.east&&N.east[0];if(q0)labs.push({t:'Red PZ',x:this.X(q0[1])+7,y:this.Y(q0[0])-5,p:2,col:'#d0021b',font:'700 12px system-ui,sans-serif',left:true})}
-    for(const l of this.ov.lines||[]){const p=l.pts;if(!p||p.length<2)continue;if(l.iso?!WX:!LON('route'))continue;const w=l.width||3;
-      if(l.iso){cx.beginPath();p.forEach((q,i)=>{const x=this.X(q.lon),y=this.Y(q.lat);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.strokeStyle=l.color;cx.globalAlpha=dk?0.95:0.8;cx.lineWidth=l.width||1.1;cx.lineJoin='round';cx.stroke();cx.globalAlpha=1;
-        if(l.isoLabel){let last=-130,acc=0;for(let i=1;i<p.length;i++){const x=this.X(p[i].lon),y=this.Y(p[i].lat);acc+=Math.hypot(x-this.X(p[i-1].lon),y-this.Y(p[i-1].lat));if(acc-last>260&&x>30&&x<W-30&&y>16&&y<H-16){last=acc;labs.push({t:l.isoLabel,x,y:y+4,p:1,center:true,col:l.color,font:'700 11px system-ui,sans-serif'})}}}
-        continue}
-      cx.lineWidth=w+2.4;cx.strokeStyle=dk?'rgba(0,0,0,.6)':'rgba(255,255,255,.85)';cx.beginPath();p.forEach((q,i)=>{const x=this.X(q.lon),y=this.Y(q.lat);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();
-      if(l.colorFn){for(let i=1;i<p.length;i++){cx.beginPath();cx.moveTo(this.X(p[i-1].lon),this.Y(p[i-1].lat));cx.lineTo(this.X(p[i].lon),this.Y(p[i].lat));cx.strokeStyle=l.colorFn(p[i]);cx.lineWidth=w;cx.stroke()}}
-      else{cx.strokeStyle=l.color;cx.lineWidth=w;if(l.dash)cx.setLineDash(l.dash);cx.stroke();cx.setLineDash([])}
-      for(const t of l.ticks||[]){const x=this.X(t.lon),y=this.Y(t.lat);cx.beginPath();cx.arc(x,y,3.6,0,7);cx.fillStyle='#fff';cx.fill();cx.strokeStyle=l.color||'#222';cx.lineWidth=1.6;cx.stroke();if(t.label)labs.push({t:t.label,x:x+6,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}
-      if(l.label){const e=p[p.length-1];labs.push({t:l.label,x:this.X(e.lon)+7,y:this.Y(e.lat)-5,p:2,col:l.color||(dk?'#fff':'#111'),font:'700 12px system-ui,sans-serif',left:true})}
-    }
-    if(window.BWKW&&LON('route'))try{window.BWKW.draw(this,cx,labs,dk)}catch(e){}
+    this._ovLines(cx,this.ov,labs,dk,WX);
     /* Messstationen (aktuelle Werte): Pfeil = wohin der Wind weht, Farbe nach Ampel-Grenzwerten; ausgedünnt auf ein 30-px-Raster */
     if(MD.stations&&MD.showSt!==false&&LON('stn')){const th=MD.stTh||{wGo:8,wNo:15,gGo:15,gNo:25},seen=new Set(),now=Date.now()/1000;
       for(const st of MD.stations){if(st.lat<v.minLat||st.lat>v.maxLat||st.lon<v.minLon||st.lon>v.maxLon||st.wind_mean==null)continue;
@@ -438,14 +428,7 @@ class VMap{
         if(!(w<2||st.wind_dir==null))cx.rotate((st.wind_dir+180)*Math.PI/180);
         cx.strokeStyle=dk?'rgba(0,0,0,.7)':'rgba(255,255,255,.9)';cx.lineWidth=4.6;shape();cx.stroke();cx.strokeStyle=col;cx.lineWidth=2.4;shape();cx.stroke();cx.restore();
         if(s>=700)labs.push({t:Math.round(w)+(g!=null?'|'+Math.round(g):'')+(s>=2500?' '+st.name:''),x:x+9,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}}
-    for(const m of this.ov.marks||[]){if(m.kind==='hl'?!WX:!LON('mark'))continue;const x=this.X(m.lon),y=this.Y(m.lat);
-      if(m.kind==='hl'){const c=m.hl==='H'?'#1f5fbf':'#c0392b';cx.font='800 26px system-ui,sans-serif';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle=dk?'rgba(0,0,0,.75)':'rgba(255,255,255,.9)';cx.strokeText(m.hl,x,y+9);cx.fillStyle=c;cx.fillText(m.hl,x,y+9);cx.font='700 12px system-ui,sans-serif';cx.strokeText(m.label,x,y+24);cx.fillText(m.label,x,y+24);cx.textAlign='left';continue}
-      if((m.kind==='hot'||m.kind==='gas')&&balloonDraw(cx,x,y,m.kind,m.color)){labs.push({t:m.label,x:x+15,y:y-14,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true});continue}
-      /* Marker zur gewählten Zeit auf einer Modellbahn (Karte, Lage & Modelle): kleiner Punkt ohne Schild */
-      if(m.kind==='dot'){cx.beginPath();cx.arc(x,y,5,0,7);cx.fillStyle=m.color||'#111';cx.fill();cx.strokeStyle=dk?'#111':'#fff';cx.lineWidth=2;cx.stroke();if(m.label)labs.push({t:m.label,x:x+8,y:y+4,p:2,col:dk?'#fff':'#111',font:'600 11px system-ui,sans-serif',left:true});continue}
-      cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
-      /* Modellschilder (rob, z. B. «GFS 198 km») kommen in die Kollisionsliste: bei Enge weglassen, Antippen zeigt sie */
-      labs.push({t:m.label,x:x+11,y:y+4,p:m.rob?2:0,col:dk?'#fff':'#111',font:(m.rob?'600 11.5px':'700 12.5px')+' system-ui,sans-serif',left:true})}
+    this._ovMarks(cx,this.ov,labs,dk,WX);
     if(this.mark){const x=this.X(this.mark.lon),y=this.Y(this.mark.lat);cx.strokeStyle=dk?'#fff':'#000';cx.lineWidth=1.5;cx.beginPath();cx.moveTo(x-7,y);cx.lineTo(x+7,y);cx.moveTo(x,y-7);cx.lineTo(x,y+7);cx.stroke()}
     /* Beschriftungen: wachsen und rücken mit dem Zoom nach */
     const minS=[0,300,1100,2500,6000],fsz=[13,12,11.5,11,10.5],grow=s>=9000?2:s>=3000?1:0;
@@ -458,14 +441,7 @@ class VMap{
       labs.push({t:l.t,x,y,p:10+l.r*3+(pk?2:0)+(l.src==='live'?4:0),dot:l.k==='pl',tri:l.k==='peak',col:pk?(dk?'#e8c9a0':'#6b3f12'):l.k==='apt'?(dk?'#c9b6ff':'#4a2c8f'):(dk?'#f0f3f7':'#16202c'),font:(l.r<=1&&!pk?'600 ':pk?'italic ':'')+(fsz[Math.min(l.r,4)]+grow)+'px system-ui,sans-serif'})}
     if(!TB&&s>=250)for(const l of MD.lakeLab)labs.push({t:l[0],x:this.X(l[2]),y:this.Y(l[1]),p:14,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(11+grow)+'px system-ui,sans-serif',center:true});
     if(!TB)for(const l of MD.rivLab)if(s>=(l[3]||500))labs.push({t:l[0],x:this.X(l[2]),y:this.Y(l[1]),p:22,col:dk?'#bfe0ff':'#1d5c94',font:'italic '+(10.5+grow)+'px system-ui,sans-serif',center:true});
-    labs.sort((a,b)=>a.p-b.p);const used=[];cx.textBaseline='alphabetic';
-    for(const l of labs){if(l.x<-60||l.x>W+20||l.y<-10||l.y>H+14)continue;cx.font=l.font;const tw=cx.measureText(l.t).width,h=13;
-      let bx=l.left?l.x:l.center?l.x-tw/2:l.x+6,by=l.left?l.y:l.center?l.y+4:l.y+4;const box=[bx-2,by-h,bx+tw+2,by+(l.t2?14:3)];
-      if(l.p>1&&used.some(u=>box[0]<u[2]&&box[2]>u[0]&&box[1]<u[3]&&box[3]>u[1]))continue;used.push(box);
-      if(l.dot){cx.beginPath();cx.arc(l.x,l.y,2.6,0,7);cx.fillStyle=dk?'#fff':'#222';cx.fill();cx.strokeStyle=dk?'#222':'#fff';cx.lineWidth=1;cx.stroke()}
-      if(l.tri){cx.beginPath();cx.moveTo(l.x,l.y-4);cx.lineTo(l.x+4,l.y+3);cx.lineTo(l.x-4,l.y+3);cx.closePath();cx.fillStyle=l.col;cx.fill()}
-      cx.lineWidth=3;cx.strokeStyle=dk?'rgba(15,20,26,.85)':'rgba(255,255,255,.88)';cx.strokeText(l.t,bx,by);cx.fillStyle=l.col;cx.fillText(l.t,bx,by);
-      if(l.t2){cx.font='10px system-ui,sans-serif';cx.strokeText(l.t2,bx,by+12);cx.fillText(l.t2,bx,by+12)}}
+    this._labs(cx,labs,dk);
     /* Massstab + Nordpfeil */
     const kmpp=111.32*Math.cos(this.c.lat*R)/s,sb=[0.1,0.2,0.5,1,2,5,10,20,50,100,200].find(k=>k/kmpp>=70)||200,bw=sb/kmpp,bx=W-bw-14,by=H-26;
     cx.fillStyle=dk?'rgba(20,26,33,.8)':'rgba(255,255,255,.85)';cx.fillRect(bx-6,by-16,bw+12,24);cx.strokeStyle=dk?'#fff':'#111';cx.lineWidth=2;cx.beginPath();cx.moveTo(bx,by-4);cx.lineTo(bx,by+2);cx.lineTo(bx+bw,by+2);cx.lineTo(bx+bw,by-4);cx.stroke();
@@ -475,6 +451,52 @@ class VMap{
     /* Steuerbereich beim Ziehen: nur die Grenzen als Zahlen am Punkt, kein Balken und kein Mouseover */
     if(this.gauge){const g=this.gauge,px=this.X(g.lon),py=this.Y(g.lat);cx.save();cx.font='bold 13px system-ui,sans-serif';cx.lineWidth=4;cx.strokeStyle='#fff';cx.fillStyle='#0e6b3a';
       const lab=(t,y)=>{cx.strokeText(t,px+12,y);cx.fillText(t,px+12,y)};lab('max '+Math.round(g.hi)+' m',py-14);lab('min '+Math.round(g.lo)+' m',py+22);cx.restore()}
+
+    this._dk=dk;this._WX=WX;if(this._live)this._drawLive();else if(this._lv&&this._lv.style.display!=='none'){this._lv.style.display='none';this._lv.getContext('2d').clearRect(0,0,this._lv.width,this._lv.height)}
+  }
+  /* Zieh-Ebene (Höhenprofil ziehen, layers.js): eine bewegliche Überlagerung {lines,marks} auf einer eigenen, durchsichtigen Leinwand über der Karte.
+     Beim Ziehen zeichnet nur sie neu (Linie, Windpfeile, Landepunkt); Kacheln, Gelände, Lufträume und Beschriftungen der Karte bleiben stehen.
+     setLive(null) räumt sie weg (danach zeichnet setOverlay die Karte wie immer). */
+  setLive(ov){if(!ov){if(this._live){this._live=null;this.draw()}return}/* weg erst mit dem nächsten Bild der Karte (sonst fehlt die Bahn ein Bild lang) */
+    this._live=ov;if(!this._lv){const c=document.createElement('canvas');c.className='vm-live';c.setAttribute('aria-hidden','true');c.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none';this.cv.after(c);this._lv=c}
+    this._lv.style.display='';if(this._lv.width!==this.cv.width||this._lv.height!==this.cv.height){this._lv.width=this.cv.width;this._lv.height=this.cv.height}
+    if(this._dk===undefined)this.draw();else this._drawLive()}
+  _drawLive(){const lv=this._lv,ov=this._live;if(!lv||!ov||!this.dpr)return;if(lv.width!==this.cv.width||lv.height!==this.cv.height){lv.width=this.cv.width;lv.height=this.cv.height}
+    const cx=lv.getContext('2d');cx.setTransform(1,0,0,1,0,0);cx.clearRect(0,0,lv.width,lv.height);cx.setTransform(this.dpr,0,0,this.dpr,0,0);this._cy=my(this.c.lat);cx.lineJoin='round';cx.lineCap='round';
+    const labs=[];this._ovLines(cx,ov,labs,this._dk,this._WX);this._ovMarks(cx,ov,labs,this._dk,this._WX);this._labs(cx,labs,this._dk)}
+  /* Fahrwege, Windpfeile (kartenwind.js) und Punkte einer Überlagerung – für die Karte selbst (this.ov) und die Zieh-Ebene (setLive) */
+  _ovLines(cx,ov,labs,dk,WX){const W=this.W,H=this.H;
+    for(const l of ov.lines||[]){const p=l.pts;if(!p||p.length<2)continue;if(l.iso?!WX:!LON('route'))continue;const w=l.width||3;
+      if(l.iso){cx.beginPath();p.forEach((q,i)=>{const x=this.X(q.lon),y=this.Y(q.lat);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.strokeStyle=l.color;cx.globalAlpha=dk?0.95:0.8;cx.lineWidth=l.width||1.1;cx.lineJoin='round';cx.stroke();cx.globalAlpha=1;
+        if(l.isoLabel){let last=-130,acc=0;for(let i=1;i<p.length;i++){const x=this.X(p[i].lon),y=this.Y(p[i].lat);acc+=Math.hypot(x-this.X(p[i-1].lon),y-this.Y(p[i-1].lat));if(acc-last>260&&x>30&&x<W-30&&y>16&&y<H-16){last=acc;labs.push({t:l.isoLabel,x,y:y+4,p:1,center:true,col:l.color,font:'700 11px system-ui,sans-serif'})}}}
+        continue}
+      cx.lineWidth=w+2.4;cx.strokeStyle=dk?'rgba(0,0,0,.6)':'rgba(255,255,255,.85)';cx.beginPath();p.forEach((q,i)=>{const x=this.X(q.lon),y=this.Y(q.lat);i?cx.lineTo(x,y):cx.moveTo(x,y)});cx.stroke();
+      if(l.colorFn){for(let i=1;i<p.length;i++){cx.beginPath();cx.moveTo(this.X(p[i-1].lon),this.Y(p[i-1].lat));cx.lineTo(this.X(p[i].lon),this.Y(p[i].lat));cx.strokeStyle=l.colorFn(p[i]);cx.lineWidth=w;cx.stroke()}}
+      else{cx.strokeStyle=l.color;cx.lineWidth=w;if(l.dash)cx.setLineDash(l.dash);cx.stroke();cx.setLineDash([])}
+      for(const t of l.ticks||[]){const x=this.X(t.lon),y=this.Y(t.lat);cx.beginPath();cx.arc(x,y,3.6,0,7);cx.fillStyle='#fff';cx.fill();cx.strokeStyle=l.color||'#222';cx.lineWidth=1.6;cx.stroke();if(t.label)labs.push({t:t.label,x:x+6,y:y+4,p:3,col:dk?'#fff':'#111',font:'11px system-ui,sans-serif',left:true})}
+      if(l.label){const e=p[p.length-1];labs.push({t:l.label,x:this.X(e.lon)+7,y:this.Y(e.lat)-5,p:2,col:l.color||(dk?'#fff':'#111'),font:'700 12px system-ui,sans-serif',left:true})}
+    }
+    if(window.BWKW&&LON('route'))try{window.BWKW.draw(ov===this.ov?this:Object.assign(Object.create(this),{ov}),cx,labs,dk)}catch(e){}
+  }
+  _ovMarks(cx,ov,labs,dk,WX){
+    for(const m of ov.marks||[]){if(m.kind==='hl'?!WX:!LON('mark'))continue;const x=this.X(m.lon),y=this.Y(m.lat);
+      if(m.kind==='hl'){const c=m.hl==='H'?'#1f5fbf':'#c0392b';cx.font='800 26px system-ui,sans-serif';cx.textAlign='center';cx.lineWidth=4;cx.strokeStyle=dk?'rgba(0,0,0,.75)':'rgba(255,255,255,.9)';cx.strokeText(m.hl,x,y+9);cx.fillStyle=c;cx.fillText(m.hl,x,y+9);cx.font='700 12px system-ui,sans-serif';cx.strokeText(m.label,x,y+24);cx.fillText(m.label,x,y+24);cx.textAlign='left';continue}
+      if((m.kind==='hot'||m.kind==='gas')&&balloonDraw(cx,x,y,m.kind,m.color)){labs.push({t:m.label,x:x+15,y:y-14,p:0,col:dk?'#fff':'#111',font:'700 12.5px system-ui,sans-serif',left:true});continue}
+      /* Marker zur gewählten Zeit auf einer Modellbahn (Karte, Lage & Modelle): kleiner Punkt ohne Schild */
+      if(m.kind==='dot'){cx.beginPath();cx.arc(x,y,5,0,7);cx.fillStyle=m.color||'#111';cx.fill();cx.strokeStyle=dk?'#111':'#fff';cx.lineWidth=2;cx.stroke();if(m.label)labs.push({t:m.label,x:x+8,y:y+4,p:2,col:dk?'#fff':'#111',font:'600 11px system-ui,sans-serif',left:true});continue}
+      cx.beginPath();if(m.kind==='land'){cx.arc(x,y,7,0,7)}else{cx.moveTo(x,y-10);cx.lineTo(x+8,y+6);cx.lineTo(x-8,y+6);cx.closePath()}cx.fillStyle=m.color||'#1a9850';cx.fill();cx.strokeStyle='#fff';cx.lineWidth=2;cx.stroke();
+      /* Modellschilder (rob, z. B. «GFS 198 km») kommen in die Kollisionsliste: bei Enge weglassen, Antippen zeigt sie */
+      labs.push({t:m.label,x:x+11,y:y+4,p:m.rob?2:0,col:dk?'#fff':'#111',font:(m.rob?'600 11.5px':'700 12.5px')+' system-ui,sans-serif',left:true})}
+  }
+  _labs(cx,labs,dk){const W=this.W,H=this.H;
+    labs.sort((a,b)=>a.p-b.p);const used=[];cx.textBaseline='alphabetic';
+    for(const l of labs){if(l.x<-60||l.x>W+20||l.y<-10||l.y>H+14)continue;cx.font=l.font;const tw=cx.measureText(l.t).width,h=13;
+      let bx=l.left?l.x:l.center?l.x-tw/2:l.x+6,by=l.left?l.y:l.center?l.y+4:l.y+4;const box=[bx-2,by-h,bx+tw+2,by+(l.t2?14:3)];
+      if(l.p>1&&used.some(u=>box[0]<u[2]&&box[2]>u[0]&&box[1]<u[3]&&box[3]>u[1]))continue;used.push(box);
+      if(l.dot){cx.beginPath();cx.arc(l.x,l.y,2.6,0,7);cx.fillStyle=dk?'#fff':'#222';cx.fill();cx.strokeStyle=dk?'#222':'#fff';cx.lineWidth=1;cx.stroke()}
+      if(l.tri){cx.beginPath();cx.moveTo(l.x,l.y-4);cx.lineTo(l.x+4,l.y+3);cx.lineTo(l.x-4,l.y+3);cx.closePath();cx.fillStyle=l.col;cx.fill()}
+      cx.lineWidth=3;cx.strokeStyle=dk?'rgba(15,20,26,.85)':'rgba(255,255,255,.88)';cx.strokeText(l.t,bx,by);cx.fillStyle=l.col;cx.fillText(l.t,bx,by);
+      if(l.t2){cx.font='10px system-ui,sans-serif';cx.strokeText(l.t2,bx,by+12);cx.fillText(l.t2,bx,by+12)}}
   }
   _grid(v,dk){
     const cx=this.cx,span=v.maxLon-v.minLon,st=[5,2,1,0.5,0.2,0.1,0.05,0.02,0.01,0.005].find(x=>span/x>=3)||0.005,dg=st<0.01?3:st<0.1?2:st<1?1:0;

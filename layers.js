@@ -52,7 +52,8 @@ function bandAt(c,z){const s=ST[c.id];return s.bands.find(b=>Math.abs(b.z-z)<1)}
 /* Ganze Fahrt mit dieser Höhe (Wunsch David 15.12.2026 14:18, ctx.full): ab dem echten Start (Ort, Zeit der gewählten Fahrt) mit der Steigrate aus den
    Einstellungen auf die Höhe, dann konstant bis zum Ende der geplanten Fahrtdauer – mit dem zeitabhängigen Windfeld des Reiters (full.wind(lat,lon,z,t)).
    Nur Anzeige: die Rechnung und die Ampel der gewählten Fahrt bleiben unverändert. */
-function fullPath(c,z){return pathFull(c.full,z)}
+/* Bahn je Höhe merken (Raster 50 m): beim Ziehen über dieselben Höhen wird nichts doppelt gerechnet; dieselbe Rechnung, also bitgleich. Neu je render (Kontext). */
+function fullPath(c,z){const s=ST[c.id],pc=s&&s.pc;if(!pc)return pathFull(c.full,z);let p=pc.get(z);if(!p){p=pathFull(c.full,z);if(pc.size>=160)pc.delete(pc.keys().next().value);pc.set(z,p);s.nPath=(s.nPath||0)+1}return p}
 function pathFull(F,z){const dt=60,end=F.t0+F.dur*60000,cl=Math.max(0.3,+F.climb||3),W=(a,b,h,t)=>F.wind(a,b,h,t)||[0,0];
   let lat=F.lat,lon=F.lon,alt=F.alt0!=null?F.alt0:F.elev,t=F.t0;const out=[{lat,lon,min:0,t,alt}];
   while(t<end&&Math.abs(alt-z)>1){const w=W(lat,lon,alt,t),n=B.advance(lat,lon,w[0],w[1],dt);lat=n[0];lon=n[1];alt=alt<z?Math.min(z,alt+cl*dt):Math.max(z,alt-cl*dt);t+=dt*1000;out.push({lat,lon,min:(t-F.t0)/60000,t,alt})}
@@ -90,21 +91,33 @@ function update(c,fire){const s=ST[c.id];const y=Y(c,s.z);if(s.mk)s.mk.setAttrib
 /* ganze Fahrt: Kopf (Ballon, Höhe, Wind) sofort, Bahn und Karte gedrosselt (150 ms) – flüssig beim Ziehen, auch am Handy */
 function setZ(c,z){const s=ST[c.id];z=snap(c,z);if(z===s.z)return;s.z=z;if(!c.full){update(c,true);return}
   head(c);const now=Date.now(),go=()=>{s.tt=0;s.tl=Date.now();update(c,true)};if(s.tt)return;const w=150-(now-(s.tl||0));if(w<=0)go();else s.tt=setTimeout(go,w)}
+/* Ziehen mit Finger oder Maus (Wunsch David 17.12.2026: «die Karte ist sehr hackelig, das muss flüssig laufen»): höchstens eine Rechnung je Bildschirmbild
+   (requestAnimationFrame), dann nur Ballon, Höhe/Wind und die gewählte Bahn in der Karte (Zieh-Ebene, map.js setLive) – Kacheln, Lufträume und Beschriftungen bleiben stehen.
+   Texte zur ganzen Fahrt, Gelände-Linie und Lufträume entlang der Bahn kommen, sobald der Finger kurz ruht (220 ms) und beim Loslassen; Loslassen zeichnet alles
+   wie bisher (update + onPick), das Ergebnis ist dasselbe wie ohne Ziehen. */
+function dragZ(c,z){const s=ST[c.id];z=snap(c,z);if(z===s.z)return;s.z=z;s.nDrag=(s.nDrag||0)+1;head(c);
+  const p=c.full?fullPath(c,z):B.traj(c.wind,c.lat,c.lon,z,c.t0,c.dur);s.path=p;
+  if(c.onPick)try{c.onPick(z,p)}catch(e){}
+  if(s.dt)clearTimeout(s.dt);s.dt=setTimeout(()=>{s.dt=0;if(s.live&&s.c===c)update(c,false)},220)}
+function dragEnd(c){const s=ST[c.id];if(!s.live)return;s.live=false;if(s.dt){clearTimeout(s.dt);s.dt=0}update(c,true)}
 function fitVH(c,root){const s=ST[c.id],w=root.querySelector('.lysvgw');if(!w||!s.svg)return false;const r=w.getBoundingClientRect();
   if(getComputedStyle(s.svg).position!=='absolute'||r.width<40||r.height<120){if(s.VH!==360){s.VH=360;s.svg.setAttribute('viewBox','0 0 '+VW+' 360');return true}return false}
   const v=Math.max(280,Math.min(1600,Math.round(VW*r.height/r.width)));if(Math.abs(v-(s.VH||360))<8)return false;s.VH=v;s.svg.setAttribute('viewBox','0 0 '+VW+' '+v);return true}
 function watch(c,root){const s=ST[c.id];if(s.ro)try{s.ro.disconnect()}catch(e){}if(!window.ResizeObserver)return;const w=root.querySelector('.lysvgw');if(!w)return;
   s.ro=new ResizeObserver(()=>{const cc=s.c||c;if(!s.svg||!s.svg.isConnected)return;if(fitVH(cc,root)){drawProf(cc);update(cc,false)}});s.ro.observe(w)}
-function render(root,c){if(!root||!B||!c||!c.wind)return null;const s=ST[c.id]=Object.assign(ST[c.id]||{},{root});s.z=snap(c,c.z!=null?c.z:(s.z!=null?s.z:c.zMin+500));
+function render(root,c){if(!root||!B||!c||!c.wind)return null;const s=ST[c.id]=Object.assign(ST[c.id]||{},{root,pc:new Map(),live:false});if(s.dt){clearTimeout(s.dt);s.dt=0}s.z=snap(c,c.z!=null?c.z:(s.z!=null?s.z:c.zMin+500));
   root.innerHTML='<div class="lywrap"><div class="lysvgw"><svg class="lyprof" viewBox="0 0 '+VW+' '+vhOf(c)+'" role="slider" tabindex="0" aria-label="'+T('Höhenprofil: Ballon nach oben oder unten ziehen')+'"></svg></div>'+
     '<div class="lyinfo"><div class="lyz" data-ly="z"></div><div data-ly="w"></div><div data-ly="d"></div>'+(c.full?'<div class="note" data-ly="p" hidden></div><div class="note lyair" data-ly="a" hidden></div>':'')+'<div class="note lyg2" data-ly="g"></div><div class="lywhy" data-ly="why" hidden></div>'+
     '<div class="note lymodel">'+(c.model&&c.model.n?c.model.n:T('Punktwind am Startplatz'))+(c.run?' · '+T('Lauf')+' '+c.run:'')+' · '+T('Start')+' '+(c.fHM?c.fHM(c.t0):'')+'</div>'+
     (c.cloud||c.shear||c.idx?'<div class="note lyleg"><i class="lysw"></i>'+T('gesperrt nach deinen Regeln')+' ('+[c.cloud?T('Wolken'):null,c.shear?T('Scherung'):null,c.idx?T('Luftraum'):null].filter(Boolean).join(', ')+')</div>':'')+'</div></div>';
   if(s.tt){clearTimeout(s.tt);s.tt=0}s.svg=root.querySelector('svg');fitVH(c,root);compute(c);drawProf(c);update(c,false);watch(c,root);
-  const yOf=ev=>{const b=s.svg.getBoundingClientRect();return (ev.clientY-b.top)/b.height*vhOf(c)};let drag=false;
-  s.svg.addEventListener('pointerdown',ev=>{drag=true;try{s.svg.setPointerCapture(ev.pointerId)}catch(e){}setZ(c,Zy(c,yOf(ev)));ev.preventDefault()});
-  s.svg.addEventListener('pointermove',ev=>{if(drag)setZ(c,Zy(c,yOf(ev)))});
-  const up=()=>{drag=false};s.svg.addEventListener('pointerup',up);s.svg.addEventListener('pointercancel',up);
+  /* Lage des Profils nur beim Anfassen messen (kein Layout je Bewegung); Bewegungen sammeln, je Bild höchstens eine verarbeiten */
+  let drag=false,pend=null,rq=0,rect=null;const yOf=ev=>{const b=rect||s.svg.getBoundingClientRect();return (ev.clientY-b.top)/b.height*vhOf(c)};
+  const tick=()=>{rq=0;if(!drag||pend==null)return;const y=pend;pend=null;dragZ(c,Zy(c,y))};
+  s.svg.addEventListener('pointerdown',ev=>{drag=true;rect=s.svg.getBoundingClientRect();try{s.svg.setPointerCapture(ev.pointerId)}catch(e){}if(s.tt){clearTimeout(s.tt);s.tt=0}s.live=true;pend=null;dragZ(c,Zy(c,yOf(ev)));ev.preventDefault()});
+  s.svg.addEventListener('pointermove',ev=>{if(!drag)return;pend=yOf(ev);if(!rq)rq=requestAnimationFrame(tick)});
+  const up=()=>{if(!drag)return;drag=false;if(rq){cancelAnimationFrame(rq);rq=0}if(pend!=null){const z=snap(c,Zy(c,pend));pend=null;if(z!==s.z){s.z=z;head(c)}}rect=null;dragEnd(c)};
+  s.svg.addEventListener('pointerup',up);s.svg.addEventListener('pointercancel',up);s.svg.addEventListener('lostpointercapture',up);
   s.svg.addEventListener('keydown',ev=>{const k=ev.key,st=ev.shiftKey?250:50;let z=null;if(k==='ArrowUp'||k==='ArrowRight'||k==='PageUp')z=s.z+(k==='PageUp'?250:st);else if(k==='ArrowDown'||k==='ArrowLeft'||k==='PageDown')z=s.z-(k==='PageDown'?250:st);else if(k==='Home')z=c.zMin;else if(k==='End')z=c.zMax;
     if(z!=null){setZ(c,z);ev.preventDefault()}});
   return{z:s.z,path:s.path}}
@@ -130,9 +143,16 @@ function paintMap(box,id,o){if(!box||!window.VMap)return;LMP[id]={box,o};const m
   const all=[];for(const l of o.lines)for(const q of l.pts)all.push(q);if(o.start)all.push(o.start);const b=window.boundsOf?window.boundsOf(all,0.07,0.15):null,fk=o.key||'';
   /* Gasballon: Sperrgebiet Red PZ (Gordon Bennett) auch auf der Karte neben den Schichten (Wunsch David 16.12.2026); lädt nofly.json bei Bedarf einmal nach */
   const F=window.FAR;if(o.nofly&&F){if(F.NOFLY)m.nofly=F.NOFLY;else if(window.BWNOFLY&&!o._nfw){o._nfw=1;window.BWNOFLY().then(j=>{if(j&&j.rows)repaint()})}}else m.nofly=null;
-  m.resize();m.setOverlay({lines:o.lines,marks:o.marks||[]},b,fk)}
+  /* beim Ziehen (ST[id].live): Karte nur neu, wenn sich der feste Teil ändert (sonst bleibt sie stehen, kein Einpassen); gewählte Bahn und ihr Landepunkt auf die Zieh-Ebene */
+  const S=ST[id];if(S&&S.live&&m.setLive){const sel=o.lines.filter(l=>l.sel),base=o.lines.filter(l=>!l.sel),ends=sel.map(l=>l.pts[l.pts.length-1]).filter(Boolean),
+      isL=k=>ends.some(e=>k.lat===e.lat&&k.lon===e.lon),bm=(o.marks||[]).filter(k=>!isL(k)),lm=(o.marks||[]).filter(isL),B0=m._lyBase,mk=x=>x.map(k=>k.label+'|'+k.lat+'|'+k.lon).join(';');
+    if(!B0||B0.key!==fk||B0.lines.length!==base.length||B0.lines.some((l,i)=>l!==base[i])||B0.mk!==mk(bm)||B0.nf!==m.nofly){m._lyBase={key:fk,lines:base,mk:mk(bm),nf:m.nofly};m.setOverlay({lines:base,marks:bm});S.nBase=(S.nBase||0)+1}
+    m.setLive({lines:sel,marks:lm});S.nLive=(S.nLive||0)+1;return}
+  m._lyBase=null;if(m._live)m.setLive(null);
+  /* Grösse nur neu setzen, wenn sie sich geändert hat (neu setzen leert die Leinwand – das war das Flackern beim Ziehen) */
+  const hr=m.host.getBoundingClientRect(),rs=m._pendFit||!m.cv.width||Math.abs(hr.width-m.W)>0.5||Math.abs(hr.height-m.H)>0.5;if(rs)m.resize();m.setOverlay({lines:o.lines,marks:o.marks||[]},b,fk);if(!rs)m._settle()}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-lymaptg]');if(!b)return;const g=b.closest('.lymapw'),on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on?'true':'false');g.classList.toggle('lyoff',!on);if(on){const h=g.querySelector('.lymap'),m=LM[h.dataset.lymap];if(m)setTimeout(()=>{m.resize();m.draw()},30)}});
-window.BWLAY={repaint,paintMap,LM,mount,fromLevels,render,pathFull,setZ:(id,z)=>{const s=ST[id];if(s&&s.c)setZ(s.c,z)},state:id=>ST[id]};
+window.BWLAY={repaint,paintMap,LM,mount,fromLevels,render,pathFull,setZ:(id,z)=>{const s=ST[id];if(s&&s.c)setZ(s.c,z)},state:id=>ST[id],live:id=>!!(ST[id]&&ST[id].live)};
 /* setZ von aussen (Tests, Echtlauf) braucht den Kontext */
 const r0=render;window.BWLAY.render=(root,c)=>{const o=r0(root,c);if(ST[c&&c.id])ST[c.id].c=c;/* Fahrreiter: Karte neben den Schichten gleich zeichnen (Region zeichnet selbst) */if(o&&c&&c.onPick&&c.id!=='region')try{c.onPick(o.z,o.path)}catch(e){}return o};
 })();

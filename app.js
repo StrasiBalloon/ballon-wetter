@@ -7,7 +7,8 @@ const B=window.B,MD=window.MapData,clamp=B.clamp;
 const $=s=>document.querySelector(s);
 {const e=$('#ver');if(e){e.textContent='v'+window.BW_VER.v;e.title='Version '+window.BW_VER.v+' vom '+window.BW_VER.d.split('-').reverse().join('.')}}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fT=(ms,o)=>new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:B.TZ},o)).format(ms);
+/* Formatierer je Zone und Form merken (neu anlegen ist teuer; gleiche Ausgabe) */
+const FTC=new Map(),fT=(ms,o)=>{const tz=B.TZ,k=tz+'|'+JSON.stringify(o);let f=FTC.get(k);if(!f){f=new Intl.DateTimeFormat('de-CH',Object.assign({timeZone:tz},o));if(FTC.size>60)FTC.clear();FTC.set(k,f)}return f.format(ms)};
 /* Uhrzeiten in der Ortszeit des Startorts (ST.ltz = B.Z.site, gesetzt beim Zeichnen der Ansicht), im Profil wahlweise UTC («14:55 Z») */
 const fHM=ms=>fT(ms,{hour:'2-digit',minute:'2-digit',hourCycle:'h23'})+(B.Z&&B.Z.utc?' Z':'');
 const fDay=ms=>fT(ms,{weekday:'short',day:'2-digit',month:'2-digit'});
@@ -1030,7 +1031,7 @@ function renderTraj0(){
   lines.forEach(l=>{l.pts.forEach(p=>all.push(p));const e=l.pts[l.pts.length-1];if(prim&&!prim.F.single&&B.fieldOutside(prim.F,e.lat,e.lon))out=true});
   ST.gpxR={site:S.id,name:'Trajektorien '+S.n.split(' (')[0]+' '+fDay(t0)+' '+fHM(t0),t0,tracks:lines.map(l=>({name:l.label,path:l.pts.map(q=>({lat:q.lat,lon:q.lon,alt:q.alt!=null?q.alt:q.z!=null?q.z:l.z!=null?l.z:S.elev,t:t0+(q.min||0)*60000}))}))};
   lines.forEach(l=>{l.t0=t0});const FGo=window.BWFOG?window.BWFOG.cellsFor(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):null;if(FGo){const dk=FGo.circle.km/111;all.push({lat:S.lat+dk,lon:S.lon},{lat:S.lat-dk,lon:S.lon})}
-  const bnds=window.boundsOf(all,0.07,0.3),paint=(ls,xm)=>{/* auch die Karte neben den Schichten (Register «Höhenwind»), dort mit Landepunkt der gewählten Höhe */try{if(LAY&&window.BWLAY&&window.BWLAY.paintMap)window.BWLAY.paintMap($('#r-lay .lybox'),'region',{lines:ls,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}].concat(xm||[]),start:S,key:S.id+'|'+t0+'|'+Q.dur})}catch(e){}if(mapR)mapR.setOverlay({lines:ls,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}].concat(FGo&&FGo.marks||[]),cells:FGo?FGo.cells:null,circle:FGo?FGo.circle:null},bnds,S.id+'|'+S.lat+(FGo?'|fog':''))};
+  const bnds=window.boundsOf(all,0.07,0.3),paint=(ls,xm)=>{/* auch die Karte neben den Schichten (Register «Höhenwind»), dort mit Landepunkt der gewählten Höhe */try{if(LAY&&window.BWLAY&&window.BWLAY.paintMap)window.BWLAY.paintMap($('#r-lay .lybox'),'region',{lines:ls,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}].concat(xm||[]),start:S,key:S.id+'|'+t0+'|'+Q.dur})}catch(e){}/* beim Ziehen im Höhenprofil nur die Karte daneben; die Hauptkarte folgt beim Loslassen */if(mapR&&!(window.BWLAY&&window.BWLAY.live&&window.BWLAY.live('region')))mapR.setOverlay({lines:ls,marks:[{lat:S.lat,lon:S.lon,label:'Start '+S.n.split(' (')[0],color:'#18864b'}].concat(FGo&&FGo.marks||[]),cells:FGo?FGo.cells:null,circle:FGo?FGo.circle:null},bnds,S.id+'|'+S.lat+(FGo?'|fog':''))};
   /* Schichten-Baustein: gewählte Höhe kräftig mit Zeitmarken, die übrigen Höhen als blasser Fächer; dieselbe Rechnung (B.traj, gleicher Wind, gleiche Dauer) */
   if(LAY){const pale=lines.map(l=>({pts:l.pts,z:l.z,color:l.color+'80',width:2,dash:[3,5],t0}));
     const sel=(z,p)=>({pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',kw:1,t0,sel:1});

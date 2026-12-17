@@ -286,6 +286,8 @@ function flowSample(Fd,lat,lon){const fy=(lat-Fd.lat0)/Fd.d,fx=(lon-Fd.lon0)/Fd.
 function flowSeed(Fd,p){const m=M.map,b=m.bounds(),la0=Math.max(b.minLat,Fd.lat0),la1=Math.min(b.maxLat,Fd.lat0+(Fd.ny-1)*Fd.d),lo0=Math.max(b.minLon,Fd.lon0),lo1=Math.min(b.maxLon,Fd.lon0+(Fd.nx-1)*Fd.dlon);
   p=p||{};if(la1<=la0||lo1<=lo0){p.lat=NaN;p.age=0;return p}p.lat=imyd(myd(la0)+Math.random()*(myd(la1)-myd(la0)));p.lon=lo0+Math.random()*(lo1-lo0);p.age=0;p.max=40+Math.random()*80;return p}
 function flowStep(now){FLW.raf=0;if(!flowOK()){flowSync();return}FLW.raf=requestAnimationFrame(flowStep);
+  /* Karte gerade nicht sichtbar (anderes Register, z. B. «Höhenwind»): Schleife läuft weiter, rechnet und zeichnet aber nichts (sparsam beim Ziehen im Höhenprofil) */
+  if(M.map&&M.map.host&&!M.map.host.getClientRects().length)return;
   const mob=mobile();if(mob&&(FLW.skip=(FLW.skip+1)%2))return;/* Handy: halbe Bildrate, ruhiger und sparsamer */
   const Fd=F(),m=M.map,cv=FLW.cv,cx=FLW.cx,d=m.dpr||1;if(!flowUV(Fd))return;
   const w=Math.round(m.W*d),h=Math.round(m.H*d);if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;FLW.view=''}

@@ -40,7 +40,8 @@ const TZ='Europe/Zurich';/* Rückfall, wenn kein Startort bekannt ist */
    (ST.ltz in app.js zeigt hierher), Z.fb: Rückfall (gewählte Fahrt im Ablauf), Z.utc: Profil «Zeiten anzeigen in: UTC».
    Zone aus den Koordinaten: Open-Meteo liefert sie mit jedem Bodenwetter-Abruf (timezone=auto) – zoneAt nimmt den nächsten bekannten Ort. */
 const Z={utc:false,site:null,fb:null,pts:[]};
-const okTz=tz=>{if(!tz||typeof tz!=='string'||tz==='GMT')return false;try{new Intl.DateTimeFormat('en',{timeZone:tz});return true}catch(e){return false}};
+/* Ergebnis je Zone merken: ein neues Intl.DateTimeFormat je Aufruf kostete beim Ziehen im Höhenprofil spürbar Zeit (jede Uhrzeit fragt die Zone ab) */
+const OKTZ=new Map(),okTz=tz=>{if(!tz||typeof tz!=='string'||tz==='GMT')return false;let r=OKTZ.get(tz);if(r===undefined){try{new Intl.DateTimeFormat('en',{timeZone:tz});r=true}catch(e){r=false}if(OKTZ.size<200)OKTZ.set(tz,r)}return r};
 function zone(tz){if(Z.utc)return'UTC';if(okTz(tz))return tz;if(okTz(Z.site))return Z.site;let f=null;try{f=Z.fb&&Z.fb()}catch(e){}return okTz(f)?f:TZ}
 function zoneLearn(lat,lon,tz){if(!okTz(tz)||!isFinite(+lat)||!isFinite(+lon))return;if(Z.pts.some(p=>Math.abs(p[0]-lat)<1e-3&&Math.abs(p[1]-lon)<1e-3))return;Z.pts.push([+lat,+lon,tz]);if(Z.pts.length>400)Z.pts.shift()}
 /* Zone am Ort (Startplatz): eigene Angabe s.tz, sonst nächster bekannter Ort bis 150 km, sonst null */
