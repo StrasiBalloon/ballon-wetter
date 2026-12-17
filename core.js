@@ -551,7 +551,46 @@ function fineVal(L,lat,lon){
   if(a!=null&&b!=null&&c!=null&&d!=null)return(a*(1-wx)+b*wx)*(1-wy)+(c*(1-wx)+d*wx)*wy;
   const n=fineGet(L,Math.round(gy),Math.round(gx));return n==null?null:n;
 }
+/* ---------- Feines Gelände viewfinderpanoramas.org (Jonathan de Ferranti): Alpen 1" (a), Europa 3" (e), Teilstücke 0,1° (demv.js lädt sie) ----------
+   DEM.vfIdx = {a:Set, e:Set} vorhandene 1°-Kacheln je Stufe, DEM.vf = Map «Stufe+Kachel/Teilstück» → {la1 (Nordrand), lo0 (Westrand), d (Punktabstand °), n, z}.
+   Die Fahrtsuche (terrMax, segEnv, elev(…,false)) bleibt beim eingebauten Raster mit der Hülle ±2 Zellen – das ist der Spielraum für die Prognose-Abweichung.
+   Fein gerechnet werden: Gelände unter dem Fahrweg (elevV), die Korridor-Hülle eng um den Fahrweg (hullC) und die Sicherheitsprüfung (terrSafe). Gasballon unverändert (DEM.noAlp). */
+DEM.vf=new Map();DEM.vfIdx=null;
+const vfTile=(la,lo)=>(la>=0?'N':'S')+String(Math.abs(la)).padStart(2,'0')+(lo>=0?'E':'W')+String(Math.abs(lo)).padStart(3,'0');
+function vfLevel(lat,lon){const I=DEM.vfIdx;if(!I||DEM.noAlp)return null;const t=vfTile(Math.floor(lat),Math.floor(lon));return I.a.has(t)?'a':I.e.has(t)?'e':null}
+/* Teilstück am Ort (geladen) oder null; iy/ix: Index des Teilstücks (0,1°-Raster), damit Randpunkte eindeutig sind */
+function vfAt(iy,ix){if(!DEM.vfIdx||DEM.noAlp)return null;const la=Math.floor(iy/10),lo=Math.floor(ix/10),t=vfTile(la,lo),L=DEM.vfIdx.a.has(t)?'a':DEM.vfIdx.e.has(t)?'e':null;if(!L)return null;
+  return DEM.vf.get(L+t+'/'+((iy-la*10)*10+(ix-lo*10)))||null}
+function vfVal(lat,lon){if(!DEM.vf.size||DEM.noAlp)return null;const c=vfAt(Math.floor(lat*10+1e-9),Math.floor(lon*10+1e-9));if(!c)return null;
+  const n=c.n,fy=clamp((c.la1-lat)/c.d,0,n-1),fx=clamp((lon-c.lo0)/c.d,0,n-1),iy=Math.min(fy|0,n-2),ix=Math.min(fx|0,n-2),wy=fy-iy,wx=fx-ix,z=c.z,k=iy*n+ix,a=z[k],b=z[k+1],e=z[k+n],f=z[k+n+1];
+  if(a===-32768||b===-32768||e===-32768||f===-32768){const v=z[Math.round(fy)*n+Math.round(fx)];return v===-32768?null:v}
+  return(a*(1-wx)+b*wx)*(1-wy)+(e*(1-wx)+f*wx)*wy}
+/* alle feinen Punkte im Rechteck [a,b]×[c,d] → fn(h,lat,lon); false, wenn ein nötiges Teilstück fehlt (nicht geladen oder ausserhalb) */
+function vfRect(a,b,c,d,fn){if(!DEM.vf.size||DEM.noAlp)return false;for(let iy=Math.floor(a*10+1e-9);iy<=Math.floor(b*10-1e-9);iy++)for(let ix=Math.floor(c*10+1e-9);ix<=Math.floor(d*10-1e-9);ix++){const C=vfAt(iy,ix);if(!C)return false;
+    const n=C.n,r0=Math.max(0,Math.ceil((C.la1-b)/C.d-1e-9)),r1=Math.min(n-1,Math.floor((C.la1-a)/C.d+1e-9)),c0=Math.max(0,Math.ceil((c-C.lo0)/C.d-1e-9)),c1=Math.min(n-1,Math.floor((d-C.lo0)/C.d+1e-9));
+    for(let r=r0;r<=r1;r++){const la=C.la1-r*C.d,o=r*n;for(let q=c0;q<=c1;q++){const v=C.z[o+q];if(v!==-32768)fn(v,la,C.lo0+q*C.d)}}}return true}
+/* Korridor-Hülle: höchster feiner Punkt im Umkreis R (Meter) – entlang des Fahrwegs abgetastet ergibt das die Hülle ±R quer zur Bahn. null = feines Gelände fehlt dort. */
+function hullC(lat,lon,rm){const dl=rm/111320,cs=Math.max(0.05,Math.cos(lat*R)),dlo=dl/cs,R2=rm*rm;let m=-1e9;const v0=vfVal(lat,lon);if(v0==null)return null;
+  const ok=vfRect(lat-dl,lat+dl,lon-dlo,lon+dlo,(h,a,b)=>{if(h<=m)return;const y=(a-lat)*111320,x=(b-lon)*111320*cs;if(y*y+x*x<=R2)m=h});return ok?Math.max(m,v0):null}
+/* höchster bzw. tiefster feiner Punkt im Umkreis R mit Lage (Prüfpunkte, Protokoll) */
+function vfPeak(lat,lon,rm,low){const dl=rm/111320,cs=Math.max(0.05,Math.cos(lat*R)),dlo=dl/cs;let best=null;
+  const ok=vfRect(lat-dl,lat+dl,lon-dlo,lon+dlo,(h,a,b)=>{const y=(a-lat)*111320,x=(b-lon)*111320*cs;if(y*y+x*x>rm*rm)return;if(!best||(low?h<best.h:h>best.h))best={h,lat:a,lon:b}});return ok?best:null}
+/* Gelände unter dem Fahrweg: fein, wo geladen, sonst wie die Fahrtsuche (eingebaute Raster) */
+function elevV(lat,lon){const v=vfVal(lat,lon);return v!=null?v:elev(lat,lon,false)}
+/* Sicherheitsprüfung Gelände entlang eines Fahrwegs P [{t,lat,lon,alt}] mit feinem Gelände (alle ~100 m):
+   - in der Luft = zwischen dem ersten und letzten Punkt mehr als 30 m über Grund (Start und Landung zählen nicht);
+   - hit: in der Luft tiefer als das Gelände im Umkreis rHit (Standard 100 m) – echtes Hindernis an der Bahn (Warnung);
+   - low: in der Luft unter der Korridor-Hülle ±rHull (Standard 400 m) – Hänge nahe der Bahn (Hinweis).
+   Rückgabe {n, miss (Punkte ohne feines Gelände), hit:[{t,alt,T,lat,lon}], low:[…]} – miss > 0: nicht vollständig beurteilbar (Aufrufer bleibt beim bisherigen Hinweis). */
+function terrSafe(P,o){o=o||{};const rHit=o.rHit||100,rHull=o.rHull||400,st=(o.step||100)/1000,S=[];if(!P||!P.length)return{n:0,miss:0,hit:[],low:[]};
+  for(let i=0;i<P.length;i++){const p=P[i],q=P[i+1];S.push(p);if(!q)break;const m=Math.ceil(dist(p.lat,p.lon,q.lat,q.lon)/st);for(let k=1;k<m;k++){const f=k/m;S.push({t:p.t+(q.t-p.t)*f,lat:p.lat+(q.lat-p.lat)*f,lon:p.lon+(q.lon-p.lon)*f,alt:p.alt+(q.alt-p.alt)*f})}}
+  let miss=0;const G=S.map(s=>{const g=vfVal(s.lat,s.lon);if(g==null)miss++;return g});let i0=-1,i1=-1;S.forEach((s,i)=>{if(G[i]!=null&&s.alt>G[i]+30){if(i0<0)i0=i;i1=i}});
+  const hit=[],low=[];if(miss||i0<0)return{n:S.length,miss,hit,low};
+  for(let i=i0;i<=i1;i++){const s=S[i],H=hullC(s.lat,s.lon,rHit);if(H==null){miss++;continue}if(s.alt<H){hit.push({t:s.t,alt:s.alt,T:H,lat:s.lat,lon:s.lon});continue}
+    if(s.alt>=G[i]+rHull*3)continue;/* weit über Grund: Hänge im Korridor erreichen die Bahn erst ab ~70° Neigung – Rechenzeit sparen */const W=hullC(s.lat,s.lon,rHull);if(W==null){miss++;continue}if(s.alt<W)low.push({t:s.t,alt:s.alt,T:W,lat:s.lat,lon:s.lon})}
+  return{n:S.length,miss,hit,low}}
 function elev(lat,lon,fine){
+  if(fine!==false&&DEM.vf.size){const v=vfVal(lat,lon);if(v!=null)return v}
   if(fine!==false&&DEM.fine.size)for(let L=DEM.FL.length-1;L>=0;L--){const v=fineVal(L,lat,lon);if(v!=null)return v}
   for(const g of DEM.grids){if(g.alp&&DEM.noAlp)continue;/* Gasballon rechnet unverändert ohne das Alpen-Raster */const v=gridVal(g,lat,lon);if(v!=null)return v}
   return null;
@@ -1015,6 +1054,6 @@ function osmParseApi(j){
 
 root.B={tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
-  DEM,gridVal,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
+  DEM,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

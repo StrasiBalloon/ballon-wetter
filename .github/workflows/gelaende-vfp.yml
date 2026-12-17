@@ -1,0 +1,67 @@
+# Feines Gelände aus viewfinderpanoramas.org (Jonathan de Ferranti; Nutzung in Balloon Manager mit Erlaubnis, docs/lizenzen.md).
+# Lädt die HGT-Blätter (Europa 3", Alpen 1"), packt sie mit tools/dem-vfp.js in Teilstücke 0,1° und legt sie als Anhänge der
+# GitHub-Veröffentlichung «gelaende-v1» ab (keine Kosten, kein Geheimnis). dem_vfp/index.json kommt ins Repository.
+# Startet bei einer Änderung von .github/gelaende-vfp.txt auf dev oder von Hand.
+name: Gelände viewfinderpanoramas
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/gelaende-vfp.txt']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: gelaende-vfp
+  cancel-in-progress: false
+jobs:
+  gelaende:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      TAG: gelaende-v1
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Download-Links von den Abdeckungskarten
+        run: node tools/dem-vfp.js discover /tmp/links.json && cat /tmp/links.json
+      - name: Blätter laden und packen
+        run: |
+          mkdir -p out
+          get() { for k in 1 2 3 4 5; do curl -fsSL --retry 3 --connect-timeout 30 -A 'Balloon-Manager-Daten/1.0' -o z.zip "$1" && return 0; sleep $((k*20)); done; return 1; }
+          for lv in e a; do
+            key=$([ $lv = e ] && echo dem3 || echo dem1)
+            for s in $(node -e "const j=require('/tmp/links.json');console.log(Object.keys(j['$key']).join(' '))"); do
+              url=$(node -e "console.log(require('/tmp/links.json')['$key']['$s'])")
+              t0=$(date +%s); get "$url" || { echo "$s: nicht ladbar"; continue; }
+              echo "$s ($key): $(du -m z.zip | cut -f1) MB in $(( $(date +%s)-t0 )) s"
+              rm -rf h && mkdir h && unzip -q -o -j -C z.zip '*.hgt' -d h || echo "$s: unzip-Warnung"
+              node tools/dem-vfp.js build h $lv out
+              rm -rf h z.zip
+            done
+          done
+          du -sh out; ls out | wc -l
+      - name: Verzeichnis und Prüfpunkte
+        run: |
+          node tools/dem-vfp.js index out dem_vfp/index.json $TAG
+          node tools/dem-vfp.js check out
+      - name: Veröffentlichung (Anhänge)
+        run: |
+          gh release view $TAG >/dev/null 2>&1 || gh release create $TAG --prerelease --target "${GITHUB_SHA}" --title "Gelände viewfinderpanoramas (v1)" --notes "Feines Gelände für Balloon Manager. Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti), Nutzung mit Erlaubnis. Format: demv.js, erzeugt von tools/dem-vfp.js."
+          t0=$(date +%s); gh release upload $TAG out/*.bin --clobber; echo "Hochgeladen in $(( $(date +%s)-t0 )) s"
+      - name: Abruf wie der Zwischenserver (Range über die Weiterleitung)
+        run: |
+          node -e "
+          const D=require('./demv.js'),zlib=require('zlib'),R='https://github.com/${GITHUB_REPOSITORY}/releases/download/'+process.env.TAG+'/';
+          (async()=>{for(const f of ['a_N46E007.bin','e_N47E007.bin','e_N48E010.bin']){const t0=Date.now();let r=await fetch(R+f,{headers:{Range:'bytes=0-'+(D.HDR-1)}});const hb=new Uint8Array(await r.arrayBuffer());
+            console.log(f+': Kopf HTTP '+r.status+', '+hb.length+' Bytes, '+(Date.now()-t0)+' ms');if(hb.length<D.HDR){console.log('  ohne Range: ganze Datei');}
+            const h=D.header(hb.subarray(0,D.HDR)),ci=55,a=h.off[ci],b=h.off[ci+1];const t1=Date.now();r=await fetch(R+f,{headers:{Range:'bytes='+a+'-'+(b-1)}});const cb=new Uint8Array(await r.arrayBuffer());
+            const z=D.decode(new Uint8Array(zlib.gunzipSync(cb.length===b-a?cb:cb.subarray(a,b))),h.n);console.log('  Teilstück 55: HTTP '+r.status+', '+cb.length+' Bytes, '+(Date.now()-t1)+' ms, '+h.n+'×'+h.n+' Punkte, Mitte '+z[(h.n*h.n)>>1]+' m')}})().catch(e=>{console.log('Fehler: '+e.message);process.exit(1)})"
+      - name: Verzeichnis speichern
+        run: |
+          git config user.name "Gelände-Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add dem_vfp/index.json
+          git diff --cached --quiet || (git commit -m "Gelände viewfinderpanoramas: Verzeichnis $(date +%F)" && git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME})

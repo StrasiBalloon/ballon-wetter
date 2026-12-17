@@ -1,0 +1,2 @@
+# Gelände viewfinderpanoramas (Workflow «Gelände viewfinderpanoramas», läuft bei jeder Änderung dieser Datei auf dev)
+# Europa 3" (Blätter K–N × 30–33), Alpen 1" (44–48° N, 5–17° O), Teilstücke 0,1°, Veröffentlichung gelaende-v1. Stand: 17.12.2026, erster Lauf
