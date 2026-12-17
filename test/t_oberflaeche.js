@@ -14,10 +14,10 @@ global.window = global; require(R + '/core.js'); require(R + '/map.js');
   ok(new RegExp('clip-path="url\\(#' + a + '\\)"').test(MapData.balloonSvg('hot', 30).replace(/bmc-hot-\d+/g, a)), 'D-01 Ballonsymbol verweist auf die eigene id') }
 { const far = fs.readFileSync(R + '/far.js', 'utf8');
   ok(/replace\(\/\(id="\|url\\\(#\)\(bmSky\|bmTerr\|bmHull\|bmPZ\|xlice\)/.test(far), 'D-01 Vertikalprofil: Kennungen bmSky/bmTerr/bmHull/bmPZ/xlice werden je Bild nummeriert') }
-{ const h = fs.readFileSync(R + '/index.html', 'utf8'), nav = h.slice(h.indexOf('<nav id="tabs">'), h.indexOf('</nav>', h.indexOf('<nav id="tabs">')));
-  const B = [...nav.matchAll(/<button data-tab="([a-z]+)"([^>]*)>.*?<span>([^<]+)<\/span>/gs)];
-  ok(B.length >= 10, 'D-02 ' + B.length + ' Reiterknöpfe gefunden');
-  for (const m of B) { const al = (m[2].match(/aria-label="([^"]*)"/) || [])[1]; ok(al === m[3], 'D-02 Reiter ' + m[1] + ': aria-label «' + al + '» = Text «' + m[3] + '»') } }
+{ const h = fs.readFileSync(R + '/index.html', 'utf8'), nav = h.slice(h.indexOf('<nav id="tabs">'), h.indexOf('</nav>', h.indexOf('<nav id="tabs">'))), app = fs.readFileSync(R + '/app.js', 'utf8');
+  const B = [...nav.matchAll(/<button data-tab="([a-z]+)"[^>]*>.*?<span>([^<]+)<\/span>/gs)];
+  ok(B.length >= 10, 'D-02 ' + B.length + ' Reiterknöpfe mit Textspanne');
+  ok(/querySelectorAll\('#tabs button\[data-tab\]'\)\.forEach\(b=>\{const s=b\.querySelector\('span'\);if\(!s\)return;if\(!s\.id\)s\.id='tabl-'\+b\.dataset\.tab;b\.setAttribute\('aria-labelledby',s\.id\)/.test(app), 'D-02 app.js: jeder Reiterknopf aria-labelledby → seine Textspanne (auch wenn verborgen)') }
 for (const l of ['de', 'en', 'fr']) { const h = fs.readFileSync(R + '/' + l + '/index.html', 'utf8'); ok(/<a class="brand" href="\/[a-z]{2}\/" aria-label="Balloon Manager">/.test(h), 'D-03 ' + l + '/index.html: Markenlink mit Namen') }
 ok(/<a class="brand" href="\$\{base\}" aria-label="Balloon Manager">/.test(fs.readFileSync(R + '/tools/landing.js', 'utf8')), 'D-03 Vorlage tools/landing.js: Markenlink mit Namen');
 ok(/\.dl input\{width:100%;margin:0/.test(fs.readFileSync(R + '/landing/landing.css', 'utf8')), 'D-03 Höhenregler der Einstiegsseite ohne Standard-Rand (ragte 2 px über)');

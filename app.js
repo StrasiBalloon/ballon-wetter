@@ -1315,3 +1315,7 @@ document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')ret
     if(tt&&tt.textContent){show({getAttribute:()=>esc(tt.textContent)},e.clientX,e.clientY)}else tip.hidden=true});
   document.addEventListener('scroll',()=>{tip.hidden=true},true)})();
 if(typeof window!=='undefined'&&window.addEventListener){window.addEventListener('error',e=>{try{if(!e||!e.message||/ResizeObserver|Script error/i.test(e.message))return;stat('Fehler: '+String((e&&e.message)||'unbekannt').slice(0,140)+' – Seite neu laden hilft meist.')}catch(_){}});window.addEventListener('unhandledrejection',e=>{try{const r=e&&e.reason;if(r&&(r.code==='login'||r.code==='stale'))return;console.error(r)}catch(_){}})}
+/* Reiterknöpfe mit Namen für Screenreader: auf dem Handy steht nur beim aktiven Reiter der Text (übrige Spannen display:none) – aria-labelledby
+   liest den verborgenen Text trotzdem, in der gewählten Sprache (Prüfung 17.12.2026, Teil D) */
+(function(){if(typeof document==='undefined')return;const go=()=>document.querySelectorAll('#tabs button[data-tab]').forEach(b=>{const s=b.querySelector('span');if(!s)return;if(!s.id)s.id='tabl-'+b.dataset.tab;b.setAttribute('aria-labelledby',s.id)});
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go()})();
