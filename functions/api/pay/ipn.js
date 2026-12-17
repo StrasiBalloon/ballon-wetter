@@ -1,9 +1,9 @@
-import { DB, getUser, credit, DAYS_OF, payEmail, notify, amtOk, paidBefore } from '../../../lib/auth.js';
+import { tSig, DB, getUser, credit, DAYS_OF, payEmail, notify, amtOk, paidBefore } from '../../../lib/auth.js';
 /* PayPal-Zahlungsmeldung (IPN). Jeder kann diese Adresse aufrufen – darum zählt nur, was PayPal selbst bestätigt:
    die Meldung wird unverändert an PayPal zurückgeschickt; nur bei "VERIFIED" und passendem Empfänger, Betrag, Währung und Bestellung wird freigeschaltet. Jede Zahlung nur einmal. */
 export async function onRequestPost({ request, env }) {
   const raw = await request.text(), ok = new Response('OK');
-  let v = ''; try { const r = await fetch('https://ipnpb.paypal.com/cgi-bin/webscr', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'BalloonManager-IPN' }, body: 'cmd=_notify-validate&' + raw }); v = (await r.text()).trim() } catch (e) { return new Response('später nochmals', { status: 503 }) }
+  let v = ''; try { const r = await fetch('https://ipnpb.paypal.com/cgi-bin/webscr', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'BalloonManager-IPN' }, body: 'cmd=_notify-validate&' + raw, ...tSig(15000) }); v = (await r.text()).trim() } catch (e) { return new Response('später nochmals', { status: 503 }) }
   if (v !== 'VERIFIED') return ok;
   const p = new URLSearchParams(raw), txn = String(p.get('txn_id') || '').replace(/[^A-Z0-9]/gi, ''), tok = String(p.get('custom') || '').replace(/[^a-f0-9]/g, '');
   if (!txn || !tok || p.get('payment_status') !== 'Completed') return ok;

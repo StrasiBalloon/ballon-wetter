@@ -1,4 +1,4 @@
-import { J, session, credit, ppBase, ppToken, pub, body, DB, DAYS_OF, notify, amtOk, paidBefore } from '../../../lib/auth.js';
+import { tSig, J, session, credit, ppBase, ppToken, pub, body, DB, DAYS_OF, notify, amtOk, paidBefore } from '../../../lib/auth.js';
 /* Zahlung abschliessen und prüfen (Status, Betrag, Währung, Konto) – erst dann gilt der Tarif für 365 Tage */
 export async function onRequestPost({ request, env }) {
   const s = await session(request, env); if (!s) return J({ error: true, reason: 'Bitte zuerst anmelden' }, 401);
@@ -11,7 +11,7 @@ export async function onRequestPost({ request, env }) {
   if (ord.intro && paidBefore(s.u)) return J({ error: true, code: 'intro', reason: 'Der Willkommensrabatt wurde schon genutzt – bitte neu bestellen (voller Preis).' }, 409);
   try {
     const tok = await ppToken(env);
-    const r = await fetch(ppBase(env) + '/v2/checkout/orders/' + id + '/capture', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' } });
+    const r = await fetch(ppBase(env) + '/v2/checkout/orders/' + id + '/capture', { method: 'POST', headers: { authorization: 'Bearer ' + tok, 'content-type': 'application/json' }, ...tSig(25000) });
     const j = await r.json(), pu = j.purchase_units && j.purchase_units[0], cap = pu && pu.payments && pu.payments.captures && pu.payments.captures[0];
     if (j.status !== 'COMPLETED' || !cap || cap.status !== 'COMPLETED') return J({ error: true, reason: 'Zahlung nicht abgeschlossen (' + (cap && cap.status || j.status || j.name || 'unbekannt') + ')' }, 402);
     if (cap.amount.currency_code !== ord.cur || !amtOk(env, ord, cap.amount.value, cap.amount.currency_code)) return J({ error: true, reason: 'Betrag stimmt nicht' }, 402);

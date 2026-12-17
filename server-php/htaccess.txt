@@ -15,7 +15,7 @@ RewriteRule ^gelaende(/|$) - [F,L]
 RewriteRule ^api/(me|trips|nach|learn|log|bug|auth/[a-z]+|admin/[a-z]+|pay/[a-z]+|cron/remind)$ api/konto.php?r=$1 [L,QSA]
 </IfModule>
 # Schlüssel, Vorlagen und Speicher nie ausliefern
-<FilesMatch "^(config(\.sample)?\.php|dem_key\.php|lib\.php|.*\.(md|py|yml|sh))$">
+<FilesMatch "^(config(\.sample)?\.php|dem_key\.php|lib\.php|getlist\.php|.*\.(md|py|yml|sh))$">
   Require all denied
 </FilesMatch>
 <IfModule mod_headers.c>

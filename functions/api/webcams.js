@@ -81,7 +81,7 @@ export async function onRequestGet(ctx) {
   const ck = new Request('https://webcams.cache.invalid/v3/' + lat.toFixed(2) + '/' + lon.toFixed(2) + '/' + r + '/' + n), C = typeof caches !== 'undefined' && caches.default ? caches.default : null;
   if (C) { try { const hit = await C.match(ck); if (hit) { const j = await hit.json(); j.age = Math.max(0, Math.round((Date.now() - j.at) / 1000)); return J(wantFog ? await withFog(ctx.env, j) : j, 200, NS) } } catch (e) {} }
   let res;
-  try { res = await fetch(API + '?' + new URLSearchParams({ nearby: lat.toFixed(4) + ',' + lon.toFixed(4) + ',' + r, limit: '30', include: 'images,location,player,urls', lang: 'de' }), { headers: { 'x-windy-api-key': key, accept: 'application/json' } }) }
+  try { res = await fetch(API + '?' + new URLSearchParams({ nearby: lat.toFixed(4) + ',' + lon.toFixed(4) + ',' + r, limit: '30', include: 'images,location,player,urls', lang: 'de' }), Object.assign({ headers: { 'x-windy-api-key': key, accept: 'application/json' } }, (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(10000) } : {}))) }
   catch (e) { return J({ err: 'upstream' }, 502, NS) }
   if (res.status === 429) return J({ err: 'limit' }, 503, NS);
   if (res.status === 401 || res.status === 403) return J({ err: 'badkey' }, 503, NS);

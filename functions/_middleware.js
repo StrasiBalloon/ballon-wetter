@@ -60,7 +60,7 @@ async function inner(ctx) {
    Sicherheitsköpfe: nosniff, Referrer, Rahmen, Berechtigungen, HSTS, noindex für alles ausser der Einstiegsseite, CSP zuerst nur meldend. */
 const DENY = /^\/(docs|test|tools|lib|functions|server-php|\.github|\.git)(\/|$)|^\/(README\.md|CLAUDE\.md|EINRICHTUNG-BALLOONMANAGER\.md|LIESMICH\.txt|package\.json|package-lock\.json|schluessel\.js|dem-build\.html|wrangler\.toml)$/;
 export const APP = /^\/(app|demv|far|farcore|alps|alpw|strasi|setup|eco|nach|fog|praxis|cockpit|edit|land|step|flow|feedback|kartenwind|stdfahrt|wxsnap|modelle|spalten|gaswx|site|synop|meteo|wxmap|fahrten|live|scenes|metar|stationen|oa|net|tour|ulog|log|konto|i18n|sonde|sondeui|sync|units|sites-tpl|profil-sites|fleet-tpl|profil-balloons|profil-setup|maker-tpl|mina|layers|crew|meine|webcam|widgetsel|profil-widget)\.js$|^\/i18n\.json$/;
-const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.paypal.com https://www.sandbox.paypal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://*.open-meteo.com https://api.rainviewer.com https://ballonfrieden.ch https://my.meteoblue.com https://www.paypal.com https://www.sandbox.paypal.com; media-src 'self'; worker-src 'self'; frame-src 'self' https://www.paypal.com https://www.sandbox.paypal.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://www.paypal.com https://www.sandbox.paypal.com";
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.paypal.com https://www.sandbox.paypal.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' https://api.open-meteo.com https://*.open-meteo.com https://api.rainviewer.com https://ballonfrieden.ch https://my.meteoblue.com https://www.paypal.com https://www.sandbox.paypal.com; media-src 'self'; worker-src 'self'; frame-src 'self' https://webcams.windy.com https://www.windy.com https://www.paypal.com https://www.sandbox.paypal.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https://www.paypal.com https://www.sandbox.paypal.com";
 export async function notFound(env, url) {
   let body = 'Not Found'; try { if (env && env.ASSETS) { const r = await env.ASSETS.fetch(new Request(new URL('/404.html', url))); if (r.ok) body = await r.text() } } catch (e) {}
   return new Response(body, { status: 404, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
@@ -71,6 +71,10 @@ export function burst(request, now) {
   let e = HITS.get(ip); if (!e || now - e.t > 10000) { e = { t: now, n: 0 }; HITS.set(ip, e) } e.n++;
   if (HITS.size > 5000) for (const [k, v] of HITS) if (now - v.t > 10000) HITS.delete(k);
   return e.n > (bot ? 40 : BURST);
+}
+export function crossPost(request, url) {
+  if (/^(GET|HEAD|OPTIONS)$/.test(request.method)) return false; const o = request.headers.get('origin');
+  if (!o) return false; if (o === 'null') return true; try { return new URL(o).origin !== url.origin } catch (e) { return true }
 }
 export function secure(r, p) {
   const h = new Headers(r.headers);
@@ -83,6 +87,9 @@ export function secure(r, p) {
 export async function onRequest(ctx) {
   const url = new URL(ctx.request.url), p = url.pathname;
   if (DENY.test(p)) return secure(await notFound(ctx.env, url), p);
+  /* B-12: Schreibende Anfragen an /api/ aus dem Browser nur von dieser Seite. Das Sitzungs-Cookie (SameSite=Lax) geht auch bei Formularen anderer
+     Seiten derselben Domain mit (z. B. b-dev.balloonmanager.com); der Browser schickt bei POST immer Origin mit. Ohne Origin (Geräte, PayPal, Zeitplaner) wie bisher. */
+  if (p.startsWith('/api/') && crossPost(ctx.request, url)) return secure(J({ error: true, code: 'origin', reason: 'Anfrage nicht von dieser Seite' }, 403), p);
   if (p.startsWith('/api/') && burst(ctx.request)) return secure(J({ error: true, code: 'limit', reason: 'Zu viele Anfragen in kurzer Zeit – bitte einen Moment warten.' }, 429, { 'retry-after': '10' }), p);
   return secure(await inner(ctx), p);
 }

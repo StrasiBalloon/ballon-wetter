@@ -7,6 +7,7 @@ $who = who();
 if (!cache_ok()) J(['error' => true, 'reason' => 'kein Speicher (Ordner api/cache nicht beschreibbar)'], 500);
 $mo = gmdate('Y-m');
 $num = fn($v, $max) => (is_numeric($v) && $v > 0) ? min((float)$v, $max) : 0;
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !same_origin()) J(['ok' => false, 'code' => 'origin'], 403);
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
   if ($who === '') J(['ok' => false]);
   $b = json_decode((string)file_get_contents('php://input'), true) ?: [];

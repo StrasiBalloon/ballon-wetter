@@ -7,6 +7,8 @@ export async function onRequestPost({ request, env }) {
   const b0 = await body(request), email = norm(b0.email);
   if (b0.website) return J({ ok: true, mail: mailReady(env) }); /* Honigtopf */
   if (!okMail(email)) return J({ error: true, reason: 'Bitte eine gültige E-Mail-Adresse angeben' }, 400);
+  /* zuerst je Adresse (B-07): sonst schrieb jede Anfrage mit einer neuen, erfundenen E-Mail einen KV-Eintrag und verschickte bei bestehenden Konten Mails ohne Grenze */
+  if (await tooMany(env, 'fgip:' + (request.headers.get('cf-connecting-ip') || 'x'), 12)) return J({ ok: true, mail: mailReady(env) });
   if (await tooMany(env, 'fg:' + email, 4)) return J({ ok: true, mail: mailReady(env) });
   const u = await getUser(env, email);
   if (u) {

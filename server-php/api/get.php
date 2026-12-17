@@ -12,6 +12,14 @@ $host = strtolower($t['host']); $path = $t['path'] ?? '/'; parse_str($t['query']
 $okHost = false; foreach ($ALLOW as $r) if (preg_match($r, $host)) { $okHost = true; break; }
 if (!preg_match('/^https?$/', strtolower($t['scheme'])) || !$okHost || isset($t['user']) || isset($t['port'])) J(['error' => true, 'reason' => 'Quelle nicht erlaubt: ' . $host], 403);
 if ($host === 'www.meteoblue.com' && !preg_match('#^/[a-z]{2}/server/search/query3$#', $path)) J(['error' => true, 'reason' => 'nur die meteoblue-Ortssuche ist erlaubt'], 403);
+/* Pfad-Positivliste und Overpass nur mit selbst gebauter Abfrage – wie bei Cloudflare (lib/getlist.js, B-10) */
+require __DIR__ . '/getlist.php';
+if (strtolower($t['scheme']) !== 'https' || !gl_path_ok($host, $path)) J(['error' => true, 'reason' => 'Abruf nicht erlaubt: ' . $host . substr($path, 0, 60)], 403);
+if (preg_match('/overpass/', $host)) { $ovq = []; foreach (explode('&', (string)($t['query'] ?? '')) as $kv) { if ($kv === '') continue; $pp = explode('=', $kv, 2); $ovq[] = [urldecode($pp[0]), urldecode($pp[1] ?? '')]; }
+  $oq = (count($ovq) === 1 && $ovq[0][0] === 'data') ? gl_ovp_build($ovq[0][1]) : null; if ($oq === null) J(['error' => true, 'reason' => 'Overpass-Abfrage nicht erlaubt'], 403);
+  $t['query'] = 'data=' . rawurlencode($oq); $q = ['data' => $oq]; }
+/* meteoblue über den Server-Schlüssel (Credits kosten Geld) nur für den Admin – wie bei Cloudflare (mbOf); mit eigenem Schlüssel des Nutzers bleibt es erlaubt */
+if ($host === 'my.meteoblue.com' && (($q['apikey'] ?? '') === '@server' || empty($q['apikey'])) && !is_admin($CFG)) J(['error' => true, 'code' => 'mb_paket', 'error_message' => 'meteoblue ist nicht im Paket'], 403);
 
 function ttl_for(string $h, string $p, array $q): int {
   if (preg_match('/historical-forecast-api/', $h)) return 30 * 86400;
@@ -42,7 +50,7 @@ if ($hasCache && is_file($file . '.gz')) {
     $ct = (string)@file_get_contents($file . '.ct');
     header('content-type: ' . ($ct !== '' ? $ct : 'application/json; charset=utf-8'));
     header('cache-control: private, max-age=' . min($ttl, 600));
-    header('x-bw-cache: HIT'); header('x-bw-age: ' . $age);
+    header('x-bw-cache: HIT'); header('x-bw-age: ' . $age); header("content-security-policy: sandbox; default-src 'none'");
     $raw = @file_get_contents($file . '.gz');
     if ($raw !== false) { $accept = $_SERVER['HTTP_ACCEPT_ENCODING'] ?? ''; if (strpos($accept, 'gzip') !== false && !ini_get('zlib.output_compression')) { header('content-encoding: gzip'); header('vary: accept-encoding'); echo $raw; } else echo gzdecode($raw); exit; }
   }
@@ -87,7 +95,7 @@ if ($freeGeo && !$ok) { $r2 = fetch_url($freeGeo); if ($r2['body'] !== null && $
 
 http_response_code($r['status'] ?: 502);
 $ct = $r['ct'] !== '' ? $r['ct'] : 'application/json; charset=utf-8';
-header('content-type: ' . $ct); header('x-bw-cache: MISS');
+header('content-type: ' . $ct); header('x-bw-cache: MISS'); header("content-security-policy: sandbox; default-src 'none'");
 if ($rlN !== null) header('x-bw-rl: ' . $rlN);
 header('cache-control: ' . ($ok ? 'private, max-age=' . min($ttl, 600) : 'no-store'));
 /* nc=1: nicht zwischenspeichern (einmalige Massenabrufe) */

@@ -16,8 +16,14 @@ async function byKey(request, env, url) {
   const cfg = rec && rec.email ? await kv.get(cfgKey(rec.email), { type: 'json' }).catch(() => null) : null;
   if (!rec || !cfg || cfg.kh !== h) { await strike(kv, 'wgbad', ip); return J({ error: true, code: 'key' }, 401, NOCACHE) }
   /* je Schlüssel gebremst (Widget aktualisiert ohnehin höchstens alle 15–30 min) */
-  { const rk = 'try:wgk:' + h, now = Date.now(); const a = ((await kv.get(rk, { type: 'json' }).catch(() => null)) || []).filter(t => now - t < 900000);
-    if (a.length >= RATE) return J({ error: true, code: 'limit' }, 429, { 'retry-after': '600' }); a.push(now); await kv.put(rk, JSON.stringify(a.slice(-RATE)), { expirationTtl: 900 }).catch(() => {}) }
+  /* Zähler im Cloudflare-Zwischenspeicher des Rechenzentrums statt im KV (B-09): jedes Widget aktualisiert alle 15–30 min – ein KV-Schreibvorgang je Abruf
+     hätte das Schreibkontingent mit wenigen Widgets verbraucht. Ohne Zwischenspeicher (Tests, lokal) wie bisher im KV. */
+  { const now = Date.now(), C = typeof caches !== 'undefined' && caches.default ? caches.default : null, rk = 'try:wgk:' + h, ck = C ? new Request('https://widget-rate.invalid/' + h) : null;
+    let a = []; if (C) { try { const x = await C.match(ck); if (x) a = await x.json() } catch (e) {} } else a = (await kv.get(rk, { type: 'json' }).catch(() => null)) || [];
+    a = (Array.isArray(a) ? a : []).filter(t => now - t < 900000);
+    if (a.length >= RATE) return J({ error: true, code: 'limit' }, 429, { 'retry-after': '600' }); a.push(now); a = a.slice(-RATE);
+    if (C) await C.put(ck, new Response(JSON.stringify(a), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900' } })).catch(() => {});
+    else await kv.put(rk, JSON.stringify(a), { expirationTtl: 900 }).catch(() => {}) }
   const dat = await kv.get(datKey(rec.email), { type: 'json' }).catch(() => null), j = compact(cfg, dat, Date.now(), url.origin);
   if (url.searchParams.get('fmt') === 'png') {
     /* Bild zeichnen kostet Rechenzeit (rund 30–80 ms): fertige Bilder im Cloudflare-Zwischenspeicher, Schlüssel = Hash aus Ampeln, Tageszeit-Himmel,

@@ -9,7 +9,7 @@ const BASE = 'https://github.com/StrasiBalloon/ballon-wetter/releases/download/'
 const PATH = /^\/api\/dem\/(gelaende-v\d{1,3})\/([aem])\/([NS]\d\d[EW]\d\d\d)\/(\d{1,2})$/;
 const IMM = { 'cache-control': 'public, max-age=31536000, immutable' };
 const no = (st, why) => new Response(JSON.stringify({ error: true, reason: why }), { status: st, headers: { 'content-type': 'application/json', 'cache-control': st === 404 ? 'public, max-age=3600' : 'no-store' } });
-async function range(url, a, b) { const r = await fetch(url, { headers: { Range: 'bytes=' + a + '-' + b }, cf: { cacheTtl: 86400, cacheEverything: true } });
+async function range(url, a, b) { const r = await fetch(url, Object.assign({ headers: { Range: 'bytes=' + a + '-' + b }, cf: { cacheTtl: 86400, cacheEverything: true } }, (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(20000) } : {})));
   if (r.status === 404) return null; if (r.status !== 206 && r.status !== 200) throw new Error('HTTP ' + r.status);
   const u = new Uint8Array(await r.arrayBuffer()); return r.status === 206 ? u : u.subarray(a, b + 1) }
 export async function onRequestGet(ctx) {
@@ -20,7 +20,7 @@ export async function onRequestGet(ctx) {
   const src = (env.DEM_BASE || BASE) + tag + '/' + L + '_' + t + '.bin';
   /* 1. Ballonmanager-Server (df.eu) */
   if (env.DEM_SRV && env.DEM_KEY) try {
-    const r = await fetch(String(env.DEM_SRV).replace(/\/?$/, '/') + tag + '/' + L + '/' + t + '/' + ci, { headers: { 'X-BM-Dem-Key': env.DEM_KEY }, cf: { cacheTtl: 86400, cacheEverything: true } });
+    const r = await fetch(String(env.DEM_SRV).replace(/\/?$/, '/') + tag + '/' + L + '/' + t + '/' + ci, Object.assign({ headers: { 'X-BM-Dem-Key': env.DEM_KEY }, cf: { cacheTtl: 86400, cacheEverything: true } }, (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {})));
     if (r.status === 404) return no(404, 'keine Geländedaten für ' + t);
     if (r.ok) { const body = new Uint8Array(await r.arrayBuffer()), res = new Response(body, { headers: Object.assign({ 'content-type': 'application/octet-stream', 'x-bm-dem': L + ' ' + t + ' ' + ci + ' df' }, IMM) });
       if (cache) ctx.waitUntil(cache.put(key, res.clone())); return res }

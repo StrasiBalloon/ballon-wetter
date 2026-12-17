@@ -9,6 +9,8 @@ $POST = ($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST';
 $now = (int)round(microtime(true) * 1000);
 if (!auth_on($CFG)) { if ($r === 'me') J(['auth' => false]); J(['error' => true, 'reason' => 'Anmeldung ist hier nicht eingeschaltet'], 404); }
 if (!cache_ok()) J(['error' => true, 'reason' => 'kein Speicher (Ordner api/cache nicht beschreibbar)'], 503);
+/* POST nur von dieser Seite (B-11) – ausser der Zahlungsmeldung von PayPal und dem Zeitplaner */
+if ($POST && $r !== 'pay/ipn' && $r !== 'cron/remind' && !same_origin()) J(['error' => true, 'code' => 'origin', 'reason' => 'Anfrage nicht von dieser Seite'], 403);
 $B = []; if ($POST && $r !== 'pay/ipn') { $B = json_decode((string)file_get_contents('php://input'), true); if (!is_array($B)) $B = []; }
 
 const BASE_TABS = ['region', 'lift', 'setup', 'annahmen'];

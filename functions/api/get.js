@@ -17,6 +17,10 @@ function ttlFor(u) {
   if (/meteoblue/.test(h)) return 60 * 60;
   return 5 * 60;                                                             // Messstationen
 }
+/* Frist für Anbieter-Abrufe (AbortSignal.timeout gibt es in Workers und Node 18+) */
+export const toSig = ms => typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {};
+/* Antworten fremder Quellen laufen über die eigene Adresse: nie als Seite ausführen lassen (B-04) */
+export const SANDBOX = { 'content-security-policy': "sandbox; default-src 'none'" };
 const J = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
 
 async function sha(s) {
@@ -37,6 +41,10 @@ export function freshOf(u, ttl) {
   return { ttl, swr: 2 * ttl, sos: 6 * 3600, keep: 6 * 3600 };
 }
 export async function onRequest(ctx) {
+  const r = await proxy(ctx), h = new Headers(r.headers); for (const [k, v] of Object.entries(SANDBOX)) h.set(k, v);
+  return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+}
+async function proxy(ctx) {
   const { request, env } = ctx, waitUntil = typeof ctx.waitUntil === 'function' ? ctx.waitUntil : (p => p);
   const target = new URL(request.url).searchParams.get('url');
   if (!target) return J({ error: true, reason: 'Parameter url fehlt' }, 400);
@@ -108,8 +116,9 @@ export async function onRequest(ctx) {
       if (env.CACHE && await env.CACHE.get('mb:block').catch(() => null)) return { status: 503, ok: false, ctype: 'application/json; charset=utf-8', body: JSON.stringify({ error: true, code: 'mb_credits', error_message: 'meteoblue-Guthaben aufgebraucht – später wieder' }), t: Date.now() };
       u.searchParams.set('apikey', env.MB_KEY);
     }
-    let r = await fetch(u.toString(), { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0', 'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8' } });
-    if (freeGeo && !r.ok) { try { const r2 = await fetch(freeGeo, { headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }); if (r2.ok) r = r2 } catch (e) {} }
+    /* Zeitlimit (B-03): ohne Frist hing ein Abruf, bis Cloudflare die Anfrage abbrach – der Nutzer bekam weder Daten noch den älteren Eintrag. Overpass rechnet bis 45 s. */
+    let r = await fetch(u.toString(), Object.assign({ headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0', 'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8' } }, toSig(/overpass/.test(u.hostname) ? 55000 : 30000)));
+    if (freeGeo && !r.ok) { try { const r2 = await fetch(freeGeo, Object.assign({ headers: { 'User-Agent': 'Blaser-Ballooning-Wetter/1.0' } }, toSig(15000))); if (r2.ok) r = r2 } catch (e) {} }
     if (mbServer && (r.status === 429 || r.status === 402) && env.CACHE) { try { await env.CACHE.put('mb:block', String(Date.now()), { expirationTtl: 3600 }) } catch (e) {} }
     const tF = Date.now(), body = await r.text(), ctype = r.headers.get('content-type') || 'application/json; charset=utf-8';
     if (r.ok) {
@@ -126,7 +135,7 @@ export async function onRequest(ctx) {
   const shared = () => { let p = INFLIGHT.get(key); if (p) return { p, lead: false }; p = fetchStore().finally(() => INFLIGHT.delete(key)); INFLIGHT.set(key, p); return { p, lead: true } };
   /* Diagnose (nur Admin sichtbar, /api/admin/omcheck): die letzten 30 Fehlschläge beim Anbieter – Host, Pfad, Länge der Adresse, Status bzw.
      Fehlertext, Zeit; ohne Abfrage-Teil (Koordinaten, Schlüssel) */
-  const errLog = (st, msg) => { const ek = t.hostname + '|' + st, EL = globalThis.__omErr || (globalThis.__omErr = {}); if (!env.CACHE || Date.now() - (EL[ek] || 0) < 30000) return; EL[ek] = Date.now(); /* höchstens ein KV-Eintrag je Anbieter, Status, 30 s und Instanz (Schreibkontingent) */ try { const ent = { t: Date.now(), h: t.hostname, p: t.pathname, len: t.toString().length, st, m: String(msg || '').replace(/apikey=[^&\s]+/gi, 'apikey=…').replace(/https?:\/\/\S+/g, '[url]').slice(0, 160) };
+  const errLog = (st, msg) => { const ek = t.hostname + '|' + st, EL = globalThis.__omErr || (globalThis.__omErr = {}); if (!env.CACHE || Date.now() - (EL[ek] || 0) < 300000) return; EL[ek] = Date.now(); /* höchstens ein KV-Eintrag je Anbieter, Status, 5 min und Instanz (Schreibkontingent, B-05) */ try { const ent = { t: Date.now(), h: t.hostname, p: t.pathname, len: t.toString().length, st, m: String(msg || '').replace(/apikey=[^&\s]+/gi, 'apikey=…').replace(/https?:\/\/\S+/g, '[url]').slice(0, 160) };
     waitUntil(env.CACHE.get('omerr', { type: 'json' }).then(L => env.CACHE.put('omerr', JSON.stringify([ent].concat(Array.isArray(L) ? L : []).slice(0, 30)), { expirationTtl: 7 * 86400 })).catch(() => {})) } catch (e) {} };
   /* noch jung genug (Prognose bis 2 × Frist): sofort ausliefern, einmal im Hintergrund neu holen (zählt nicht ins Kontingent des Nutzers) */
   if (old && now0 - old.t <= P.swr * 1000) { if (!INFLIGHT.has(key)) waitUntil(shared().p.then(y => { if (!y.ok) errLog(y.status, 'Hintergrund: ' + String(y.body || '').slice(0, 200)) }, e => errLog(0, 'Hintergrund: ' + (e && e.name || '') + ': ' + (e && e.message || e)))); return staleR(old, 'swr') }

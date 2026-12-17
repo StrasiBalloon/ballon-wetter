@@ -12,6 +12,7 @@ if (is_file($file)) foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY
 $first = count($users) === 0;
 if (!$first && !is_admin($CFG)) { http_response_code(403); exit('Der Schutz ist eingerichtet. Änderungen nur für den Admin (an der Seite anmelden).'); }
 $msg = ''; $ok = false;
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !same_origin()) { http_response_code(403); exit('Änderungen nur über das Formular dieser Seite.'); }
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
   $mail = strtolower(trim((string)($_POST['mail'] ?? ''))); $pw = (string)($_POST['pw'] ?? ''); $pw2 = (string)($_POST['pw2'] ?? '');
   if (!empty($_POST['del'])) { $d = strtolower((string)$_POST['del']); if ($d === who()) $msg = 'Das eigene Konto kann nicht entfernt werden.'; else { unset($users[$d]); $ok = true; $msg = 'Benutzer entfernt.'; } }

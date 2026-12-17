@@ -5,6 +5,7 @@ $who = who();
 if ($who === '' || !in_array($who, lst($CFG['ADMIN']), true)) J(['error' => true, 'reason' => 'nur für den Admin'], 403);
 if (!cache_ok()) J(['error' => true, 'reason' => 'kein Speicher (Ordner api/cache nicht beschreibbar)'], 500);
 $list = array_map('strtolower', array_map('strval', jget('cfg_frei') ?? []));
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && !same_origin()) J(['error' => true, 'code' => 'origin', 'reason' => 'Anfrage nicht von dieser Seite'], 403);
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
   $b = json_decode((string)file_get_contents('php://input'), true) ?: [];
   $m = strtolower(trim((string)($b['add'] ?? $b['del'] ?? '')));

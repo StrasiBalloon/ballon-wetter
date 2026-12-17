@@ -68,3 +68,11 @@ function cache_ok(): bool {
 function jget(string $name) { $f = CACHE_DIR . '/' . $name . '.json'; if (!is_file($f)) return null; $j = json_decode((string)@file_get_contents($f), true); return is_array($j) ? $j : null; }
 function jput(string $name, $v): void { @file_put_contents(CACHE_DIR . '/' . $name . '.json', json_encode($v), LOCK_EX); }
 function frei_list(array $CFG): array { return array_merge(lst($CFG['FREI']), array_map('strtolower', array_map('strval', cache_ok() ? (jget('cfg_frei') ?? []) : []))); }
+/* Formular kommt von dieser Seite? (B-11) Der Verzeichnisschutz (HTTP-Anmeldung) schickt der Browser bei jeder Anfrage mit – auch bei einem
+   Formular, das eine fremde Seite abschickt. Darum gelten POST-Änderungen nur, wenn Origin (oder ersatzweise Referer) auf diese Seite zeigt. */
+function same_origin(): bool {
+  $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? '')); if ($host === '') return false;
+  $o = (string)($_SERVER['HTTP_ORIGIN'] ?? ''); if ($o === '' || $o === 'null') $o = (string)($_SERVER['HTTP_REFERER'] ?? '');
+  $h = strtolower((string)parse_url($o, PHP_URL_HOST)); $p = parse_url($o, PHP_URL_PORT);
+  return $h !== '' && ($p ? $h . ':' . $p : $h) === $host;
+}
