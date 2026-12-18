@@ -231,6 +231,17 @@ async function proxyOK(){
 }
 /* Abrufbegrenzung (eigene Seite): jede Nutzeraktion (berechnen, Region laden) bekommt eine Kennung. Der Server zählt je Nutzer
    die Aktionen, die wirklich neue Daten holen müssen (nicht aus dem gemeinsamen Speicher): 5 in 10 min, danach Pause oder Spende. */
+/* Rechnung abbrechen (Wunsch David 18.12.2026): jede lange Rechnung (Alpen, Gebirge, Weit, Nacht, Region, Gas, Eco, Nachrechnen) holt sich beim Start
+   einen Auftrag (jobStart) und prüft ihn an jedem Zwischenschritt (jobLive, bei jeder Statusmeldung und Pause). «Abbrechen» (jobCancel) setzt den Reiter
+   sofort auf den Anfang zurück; die alte Rechnung bricht am nächsten Zwischenschritt ab und schreibt nichts mehr in den Reiter.
+   Eine neue Rechnung kann sofort starten – Ergebnisse der abgebrochenen werden nie angezeigt. */
+const JOBS=new WeakMap();
+function jobStart(st){const j={c:false};JOBS.set(st,j);return j}
+function jobLive(j){if(j&&j.c){const e=new Error('abgebrochen');e.cancel=true;throw e}}
+function jobOf(st){return JOBS.get(st)||null}
+function jobCancel(st,key,reset){const j=JOBS.get(st);if(j)j.c=true;st.busy=false;st.msg='';st.err='';st.res=null;st.sel=null;if(reset)try{reset(st)}catch(e){}
+  try{if(window.BWNET&&BWNET.flight)BWNET.flight('',key)}catch(e){}}
+const stopBtn=id=>' <button type="button" class="stopbtn" id="'+id+'">'+((window.BWT||(x=>x))('Abbrechen'))+'</button>';
 function newAct(n){ST.act=n+'-'+Date.now();try{if(window.BWNET&&BWNET.mark)BWNET.mark()}catch(e){}wxBox()}
 /* Notfall-Hinweis: lieferte der Zwischenserver für diese Rechnung ältere Wetterdaten (Quelle nicht erreichbar oder Abrufgrenze), steht das deutlich unter der Statuszeile.
    Über der Obergrenze (Prognose 6 h, METAR/Stationen 60 min) liefert der Server gar nichts mehr; Antworten aus dem Browser- oder Service-Worker-Speicher
@@ -1288,7 +1299,7 @@ async function regionTrip(o){const s=Object.assign({},o.site),P=B.parseOM(await 
   for(let i=0;i<240&&ST.fields[g.id]&&ST.fields[g.id].busy;i++)await new Promise(r=>setTimeout(r,500));
   if(ST.fields[g.id]&&!Object.keys(ST.fields[g.id].m||{}).some(k=>ST.fields[g.id].m[k]&&!ST.fields[g.id].m[k].err&&B.fieldCovers(ST.fields[g.id].m[k],o.t0,o.t0+(+o.dur||90)*60000)))delete ST.fields[g.id];
   await loadFields(g);return regSum(S,ST.fields[g.id],o)}
-window.BW={regMtn,loadStations,whyW,regionRide,regionAir,regionNow,regionTrip,regSum,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={jobStart,jobLive,jobOf,jobCancel,stopBtn,regMtn,loadStations,whyW,regionRide,regionAir,regionNow,regionTrip,regSum,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});

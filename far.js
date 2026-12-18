@@ -86,15 +86,15 @@ function startEval(S,t){return S?B.evalHour(S,t,SET.th):null}
 /* ---------- Weitfahrt (Heissluft ab Hasle oder eigenem Startplatz) ---------- */
 const wStart=()=>{const c=SET.far.cust;return c&&isFinite(+c.lat)&&isFinite(+c.lon)?{id:'cust',n:c.n||'Eigener Startplatz',lat:+c.lat,lon:+c.lon,elev0:Math.round(B.elev(+c.lat,+c.lon)!=null?B.elev(+c.lat,+c.lon):(c.elev!=null?c.elev:500))}:Object.assign({n:'Hasle'},HASLE)};
 async function runWeit(){W.newAct&&W.newAct('runWeit');
-  const st=FG.weit;if(st.busy)return;st.busy=true;st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa …';renderWeit();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
+  const st=FG.weit;if(st.busy)return;st.busy=true;const JB=W.jobStart(st),ck=()=>W.jobLive(JB);st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa …';(ck(),renderWeit());try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
   try{
-    const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{st.msg=t;renderWeit()})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
-    const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';renderWeit();S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
-    await demEast();await alpAround(S0.lat,S0.lon);const ens=await ensLoad(WG,false,t=>{st.msg=t;renderWeit()});st.msg='Lade Lufträume …';renderWeit();const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
+    const S0=wStart(),cust=S0.id==='cust',WG=wGrid();try{await ensureDemAround(S0.lat,S0.lon,t=>{if(!JB.c){st.msg=t;renderWeit()}})}catch(e){}if(S0.lat<WG.lats[0]+0.3||S0.lat>WG.lats[WG.lats.length-1]-0.3||S0.lon<WG.lons[0]+0.3||S0.lon>WG.lons[WG.lons.length-1]-0.3)throw new Error('Der Startplatz liegt ausserhalb des Windfelds (44–51° N, 2–14° E).');
+    const F=await weitField();let S;if(cust){st.msg='Lade Wetter am Startplatz …';(ck(),renderWeit());S=B.parseOM(await W.om(B.urlSurface([S0])))[0]}else{if(!ST.surf)await W.loadSurface();S=W.S1('hasle')}if(!S||!S.daily)throw new Error('Wetter am Startplatz fehlt');st.tz=S.tz||null;
+    await demEast();await alpAround(S0.lat,S0.lon);const ens=await ensLoad(WG,false,t=>{if(!JB.c){st.msg=t;renderWeit()}});st.msg='Lade Lufträume …';(ck(),renderWeit());const idx=await weitIdx(S0.lat,S0.lon),P=SET.far,res=[],now=Date.now();
     const jobs=[];for(let d=0;d<Math.min(P.days,S.daily.time.length);d++){if(W.dayIn&&!W.dayIn(P,d,S.tz))continue;const tt=B.dayNoon(S.daily.time[d],S0.lon,S.tz),su=B.sunTimes(tt,S0.lat,S0.lon);
       const FX=W.startFix&&W.startFix(P,d,now,S.tz);for(let t=FX||Math.ceil((su.rise+20*60000)/3600000)*3600000;FX?t===FX:t<=su.set-P.minH*3600000-P.sunBuf*60000;t=FX?t+1:t+P.step*60000)if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({t,tLand:su.set-P.sunBuf*60000,ss:su.set})}
     const POT={};
-    for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
+    for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';(ck(),renderWeit());(await yieldUI(),ck())}
       const j=jobs[i],dk=new Date(j.tLand).toISOString().slice(0,10);if(!POT[dk]){const t0d=Math.min(...jobs.filter(q=>new Date(q.tLand).toISOString().slice(0,10)===dk).map(q=>q.t));POT[dk]=FAR.hotPot(F,S0.lat,S0.lon,t0d,Math.min(j.tLand+20*60000,t0d+W.hotMaxH(P.maxH)*36e5+36e5),{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf})}
       const r=FAR.longSim(F,S0.lat,S0.lon,S0.elev0,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,ens,K:80,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[dk],fuel:fuelOpt(F)});lockAlp(r);r.i=i;r.ss=j.ss;r.sv=startEval(S,j.t);if(r.ok){r.ss=B.sunTimes(r.end.t,r.end.lat,r.end.lon).set;if(r.end.t>r.ss-P.sunBuf*60000){r.ok=false;r.why='Landung zu nahe am Sonnenuntergang'}}
       if(r.ok){const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};if(r.spWarn)up(1,B.spWarnTxt(r.spWarn));
@@ -106,9 +106,9 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
         if(FG.gas.airErr)nm.push('Luftraum Europa nicht geladen – nur CH/IT/AT geprüft');
         r.lv=lv;r.notes=nm}else{r.lv=2;r.notes=[r.why]}
       r.site=S0;res.push(r)}
-    st.res=res;st.start=S0;st.sel=null;st.msg='';
-  }catch(e){st.err=W.errText(e)}
-  st.busy=false;renderWeit();autoHero('#w-head');
+    ck();st.res=res;st.start=S0;st.sel=null;st.msg='';
+  }catch(e){if(JB.c){if(W.jobOf(st)===JB){st.msg='';renderWeit()}return}st.err=W.errText(e)}
+  if(JB.c)return;st.busy=false;renderWeit();autoHero('#w-head');
 }
 /* ---------- Nachtfahrt (Heissluft ab Hasle, Mond) ---------- */
 function nightEval(){
@@ -180,7 +180,9 @@ const FINE_MAX=6;
 async function fineAlong(list,say){const ids=new Map();for(const r of list||[])if(r&&r.nb&&r.nb.cls==='g'&&r.path)for(const p of r.path){if(ids.size>=FINE_MAX)break;if(!B.coarseRough||!B.coarseRough(p.lat,p.lon)||fineCovers(p.lat,p.lon,0.05))continue;const G=demLocalSpec(p.lat,p.lon);if(!ids.has(G.id))ids.set(G.id,[p.lat,p.lon])}
   let n=0;for(const q of ids.values()){try{await ensureDemLocal(q[0],q[1],say);n++}catch(e){}}return n}
 async function runMode(){await runMode0();const m=SET.far.mode||'weit',st=m==='weit'?FG.weit:m==='nacht'?FG.night:FG[m];if(!st||!st.res)return;
-  const n=await fineAlong(st.res,t=>{st.msg=t.replace('am Startplatz','entlang der Fahrten');renderWeit()});if(n)await runMode0()}
+  /* feines Gelände entlang der Fahrten nachladen: läuft als Teil der Rechnung (Abbrechen möglich) */
+  const J=W.jobStart(st);st.busy=true;let n=0;try{n=await fineAlong(st.res,t=>{if(J.c)return;st.msg=t.replace('am Startplatz','entlang der Fahrten');renderWeit()})}catch(e){}
+  if(J.c)return;st.busy=false;if(n)await runMode0();else renderWeit()}
 /* G2-11: Weit- und Nachtfahrt prüfen den Luftraum aller Länder mit Daten: CH/IT/AT wie bisher aus airspace.json, die übrigen (DE, FR, NL, BE, PL, CZ, DK) aus
    airspace_eu.json, dazu weitere Länder (airIdxPlus). Fehlt ein Land, meldet es airGapHtml in den Details. */
 function weitZones(ch,eu){const own=new Set((ch||[]).map(z=>z.cc).filter(Boolean));const O=own.size?own:new Set(['CH','IT','AT']);return(ch||[]).concat((eu||[]).filter(z=>!O.has(z.cc)))}
@@ -207,23 +209,23 @@ async function demEast(){try{if(window.BWA&&window.BWA.ensureDemEast)await windo
 function chIdx(){return ST.air?B.buildIndex(B.prepZones(ST.air.zones,SET.A.cat,2,SET.far.maxAlt+500)):null}
 
 async function runNacht(){W.newAct&&W.newAct('runNacht');
-  const st=FG.night;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld …';renderWeit();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
+  const st=FG.night;if(st.busy)return;st.busy=true;const JB=W.jobStart(st),ck=()=>W.jobLive(JB);st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld …';(ck(),renderWeit());try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
   try{
     const F=await weitField();if(!ST.surf)await W.loadSurface();
     if(!st.belp){try{const P0=B.parseOM(await W.om(B.urlSurface([BELP])));st.belp=P0[0]?Object.assign(P0[0],BELP,{elev:P0[0].elev!=null?P0[0].elev:510}):null}catch(e){st.belp=null}}
     const P=SET.far,sites=nSites().filter(s=>P.prog==='toblach'||P.nSites.includes(s.id));if(!sites.length)throw new Error('Kein Startplatz gewählt.');
-    await demEast();await alpAround(HASLE.lat,HASLE.lon);const ens=await ensLoad(wGrid(),false,t=>{st.msg=t;renderWeit()}),idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
+    await demEast();await alpAround(HASLE.lat,HASLE.lon);const ens=await ensLoad(wGrid(),false,t=>{if(!JB.c){st.msg=t;renderWeit()}}),idx=await weitIdx(HASLE.lat,HASLE.lon),now=Date.now(),jobs=[];
     for(const s of sites)for(let d=0;d<P.days;d++){if(W.dayIn&&!W.dayIn(P,d,B.zoneAt(s)))continue;const ss=B.sunDay(now,d,s.lat,s.lon,B.zoneAt(s)).set;
       const FX=W.startFix&&W.startFix(P,d,now,B.zoneAt(s));for(const off of(FX?[Math.round((ss-FX)/60000)]:P.nOff)){const t=FX||Math.round((ss-off*60000)/9e5)*9e5;if(t>now&&t>=F.tv0&&t<F.tv1)jobs.push({s,t,off,ss})}}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
-    for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';renderWeit();await yieldUI()}
+    for(let i=0;i<jobs.length;i++){if(i%3===0){st.msg='Berechne '+jobs[i].s.n+' '+fDH(jobs[i].t)+' ('+(i+1)+' von '+jobs.length+') …';(ck(),renderWeit());(await yieldUI(),ck())}
       const j=jobs[i],S=j.s.id==='belp'?st.belp:W.S1(j.s.id),el=S&&S.elev!=null?S.elev:j.s.elev0;
       const pk=j.s.id+'|'+Math.floor(j.ss/864e5);if(!POT[pk]){const T=jobs.filter(q=>q.s.id===j.s.id&&Math.floor(q.ss/864e5)===Math.floor(j.ss/864e5)).map(q=>q.t);POT[pk]=FAR.hotPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.max(...T)+W.hotMaxH(P.nMaxH)*36e5,{maxAlt:P.maxAlt,clr:P.clr,sunBuf:null})}
       const r=FAR.longSim(F,j.s.lat,j.s.lon,el,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.nMaxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.t+W.hotMaxH(P.nMaxH)*36e5,sunBuf:null,idx,ens,K:60,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POT[pk],fuel:fuelOpt(F)});lockAlp(r);
       r.i=i;r.site=j.s;r.off=j.off;r.ss=j.ss;judgeNight(r,S);res.push(r)}
-    st.res=res;st.msg='';
-  }catch(e){st.err=W.errText(e)}
-  st.busy=false;renderWeit();autoHero('#w-head');
+    ck();st.res=res;st.msg='';
+  }catch(e){if(JB.c){if(W.jobOf(st)===JB){st.msg='';renderWeit()}return}st.err=W.errText(e)}
+  if(JB.c)return;st.busy=false;renderWeit();autoHero('#w-head');
 }
 function judgeNight(r,S){
   const P=SET.far,nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
@@ -242,12 +244,12 @@ function judgeNight(r,S){
 }
 
 async function runRegion(m){W.newAct&&W.newAct('runRegion');
-  const st=FG[m];if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Landesgrenzen und Windfeld …';renderWeit();
+  const st=FG[m];if(st.busy)return;st.busy=true;const JB=W.jobStart(st),ck=()=>W.jobLive(JB);st.sel=null;st.err='';st.res=null;st.msg='Lade Landesgrenzen und Windfeld …';(ck(),renderWeit());
   try{
     const GZ=await grenzen(),rings=GZ[m];if(!rings||!rings.length)throw new Error('Landesgrenze fehlt');
     const inside=(la,lo)=>rings.some(r=>B.pip(r,la,lo));
     const F=await fineField(m);if(m!=='ch')await ensureDemRegion('de'===m||'bw'===m?'de':'fr',st);
-    await demEast();{const S1=wStart();if(S1)await alpAround(S1.lat,S1.lon)}const ens=await ensLoad(wGrid(),false,t=>{st.msg=t;renderWeit()});let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';renderWeit();await loadAirEU();idx=FG.gas.idx||null;const S1=wStart();if(S1)idx=await airIdxPlus(S1.lat,S1.lon,idx)}
+    await demEast();{const S1=wStart();if(S1)await alpAround(S1.lat,S1.lon)}const ens=await ensLoad(wGrid(),false,t=>{if(!JB.c){st.msg=t;renderWeit()}});let idx=null;if(m==='ch')idx=chIdx();else{st.msg='Lade Lufträume …';(ck(),renderWeit());await loadAirEU();idx=FG.gas.idx||null;const S1=wStart();if(S1)idx=await airIdxPlus(S1.lat,S1.lon,idx)}
     const P=SET.far,R0=rings[0];let a=90,b=-90,c=180,d=-180;for(const q of R0){a=Math.min(a,q[1]);b=Math.max(b,q[1]);c=Math.min(c,q[0]);d=Math.max(d,q[0])}
     /* Kandidaten-Startplätze: Raster ~10 km innerhalb der Grenze, nicht höher als die Vorgabe */
     /* grosse Länder: Raster so vergröbern, dass höchstens ~700 Kandidaten bleiben */
@@ -264,18 +266,18 @@ async function runRegion(m){W.newAct&&W.newAct('runRegion');
         const pick=[];for(const x of sc){if(pick.length>=P.cCand)break;if(pick.every(y=>B.dist(y.p.lat,y.p.lon,x.p.lat,x.p.lon)>25))pick.push(x)}
         for(const x of pick)jobs.push({p:x.p,t,tLand:su.set-P.sunBuf*60000})}}
     const res=[],POTR={};
-    for(let i=0;i<jobs.length;i++){if(i%2===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';renderWeit();await yieldUI()}
+    for(let i=0;i<jobs.length;i++){if(i%2===0){st.msg='Berechne Start '+(i+1)+' von '+jobs.length+' …';(ck(),renderWeit());(await yieldUI(),ck())}
       const j=jobs[i],pk=j.p.lat.toFixed(2)+'|'+j.p.lon.toFixed(2)+'|'+new Date(j.tLand).toISOString().slice(0,10);if(!POTR[pk]){try{POTR[pk]=FAR.hotPot(F,j.p.lat,j.p.lon,j.t,j.tLand+20*60000,{maxAlt:P.maxAlt,clr:P.clr,sunBuf:P.sunBuf,inside,res:0.25})}catch(_){POTR[pk]=null}}
       const r=FAR.longSim(F,j.p.lat,j.p.lon,j.p.elev,j.t,{climb:SET.th&&SET.th.mRateNo,maxH:W.hotMaxH(P.maxH),maxAlt:P.maxAlt,clr:P.clr,tLand:j.tLand+20*60000,sunBuf:P.sunBuf,idx,ens,K:50,inside,cloud:W.cloudOpt(),shear:W.shearLim(),pot:POTR[pk],fuel:fuelOpt(F)});lockAlp(r);
       r.i=i;r.site={id:'p'+i,n:placeTxt(j.p.lat,j.p.lon),lat:j.p.lat,lon:j.p.lon,elev0:j.p.elev};res.push(r)}
     /* Startwetter für die besten Kandidaten (ein Abruf für alle) */
     const top=res.filter(r=>r.ok).sort((x,y)=>y.dist-x.dist).slice(0,40);
-    if(top.length){st.msg='Prüfe Startwetter …';renderWeit();
+    if(top.length){st.msg='Prüfe Startwetter …';(ck(),renderWeit());
       try{const P0=B.parseOM(await W.om(B.urlSurface(top.map(r=>({lat:r.site.lat,lon:r.site.lon})))));top.forEach((r,k)=>{r.S=P0[k]||null})}catch(e){}}
     for(const r of res)judgeRegion(r,m);
-    st.res=res;st.msg='';
-  }catch(e){st.err=W.errText(e)}
-  st.busy=false;renderWeit();autoHero('#w-head');
+    ck();st.res=res;st.msg='';
+  }catch(e){if(JB.c){if(W.jobOf(st)===JB){st.msg='';renderWeit()}return}st.err=W.errText(e)}
+  if(JB.c)return;st.busy=false;renderWeit();autoHero('#w-head');
 }
 function judgeRegion(r,m){
   const nm=[];let lv=0;const up=(l,x)=>{lv=Math.max(lv,l);nm.push(x)};
@@ -290,15 +292,15 @@ function judgeRegion(r,m){
 
 /* ---------- Gasballon ---------- */
 async function runGas(){W.newAct&&W.newAct('runGas');
-  const st=FG.gas;if(st.busy)return;st.busy=true;st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Europa …';renderGas();
+  const st=FG.gas;if(st.busy)return;st.busy=true;const JB=W.jobStart(st),ck=()=>W.jobLive(JB);st.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Europa …';(ck(),renderGas());
   try{
     if(!FAR.LAND.j)throw new Error('Land/Meer-Daten (land.json) nicht geladen – Seite neu öffnen.');
-    if((SET.gas.forbid||[]).includes('GB')&&!FAR.NOFLY){st.msg='Lade Red PZ …';renderGas();await noflyLoad()}
-    st.msg='Lade Lufträume Europa …';renderGas();await loadAirEU();
+    if((SET.gas.forbid||[]).includes('GB')&&!FAR.NOFLY){st.msg='Lade Red PZ …';(ck(),renderGas());await noflyLoad()}
+    st.msg='Lade Lufträume Europa …';(ck(),renderGas());await loadAirEU();
     if(!st.F)st.F=await grid(GGRID,GPL,false);const F=st.F;
     /* feines Gelände (Höchstwerte m) um die gewählten Startplätze – weiter weg rechnet der Gasballon wie bisher */
-    if(window.BWDEM&&BWDEM.mBox)try{st.msg='Lade Gelände …';renderGas();const sel=new Set(SET.gas.sites||[]);for(const s of gSites().filter(x=>!sel.size||sel.has(x.id)).slice(0,4))await BWDEM.mBox(s.lat-2.5,s.lat+2.5,s.lon-3.5,s.lon+3.5,80)}catch(e){}
-    if(!st.surf){st.msg='Lade Startwetter …';renderGas();const P0=B.parseOM(await W.om(B.urlSurface(GSITES)));st.surf={};GSITES.forEach((s,i)=>{if(P0[i])st.surf[s.id]=P0[i]})}
+    if(window.BWDEM&&BWDEM.mBox)try{st.msg='Lade Gelände …';(ck(),renderGas());const sel=new Set(SET.gas.sites||[]);for(const s of gSites().filter(x=>!sel.size||sel.has(x.id)).slice(0,4))await BWDEM.mBox(s.lat-2.5,s.lat+2.5,s.lon-3.5,s.lon+3.5,80)}catch(e){}
+    if(!st.surf){st.msg='Lade Startwetter …';(ck(),renderGas());const P0=B.parseOM(await W.om(B.urlSurface(GSITES)));st.surf={};GSITES.forEach((s,i)=>{if(P0[i])st.surf[s.id]=P0[i]})}
     /* eigener Gas-Startplatz (auf der Karte gewählt, weltweit): Startwetter einmal je Ort nachladen */
     {const c=gSites().find(x=>x.id==='cust');if(c&&st.surfC!==c.lat+','+c.lon){st.surfC=c.lat+','+c.lon;try{const P1=B.parseOM(await W.om(B.urlSurface([c])));if(P1[0])st.surf.cust=P1[0];else delete st.surf.cust}catch(e){delete st.surf.cust}}}
     const G=SET.gas,now=Date.now(),jobs=[];
@@ -308,14 +310,14 @@ async function runGas(){W.newAct&&W.newAct('runGas');
       const FX=W.startFix&&W.startFix(G,d,now,(st.surf[s.id]||{}).tz||B.zoneAt(s)),cand=FX?[['fix',FX]]:[['ss',rd(su.set)],['night',rd(su.set+4*3600000)],['sr',rd(su.rise-30*60000)]];
       for(const[k,tl]of cand)if((k==='fix'||G.slots.includes(k))&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
-    for(let i=0;i<jobs.length;i++){const j=jobs[i];st.msg='Berechne '+j.s.n+' '+fDH(j.t)+' ('+(i+1)+' von '+jobs.length+') …';if(i%2===0){renderGas();await yieldUI()}
-      if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';renderGas();await yieldUI();const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=FAR.gasPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000)}
+    for(let i=0;i<jobs.length;i++){const j=jobs[i];st.msg='Berechne '+j.s.n+' '+fDH(j.t)+' ('+(i+1)+' von '+jobs.length+') …';if(i%2===0){(ck(),renderGas());(await yieldUI(),ck())}
+      if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';(ck(),renderGas());(await yieldUI(),ck());const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=FAR.gasPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000)}
       let r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[j.s.id],goal:G.goal});
-      try{if(gasBlocked(r)){st.msg='Fahrt endet an der Red PZ – prüfe Umfahrung West und Ost ('+j.s.n+' '+fDH(j.t)+') …';renderGas();await yieldUI();r=gasTactics(F,j,r,POT,st)}}catch(e){}
+      try{if(gasBlocked(r)){st.msg='Fahrt endet an der Red PZ – prüfe Umfahrung West und Ost ('+j.s.n+' '+fDH(j.t)+') …';(ck(),renderGas());(await yieldUI(),ck());r=gasTactics(F,j,r,POT,st)}}catch(e){}
       r.i=i;r.site=j.s;r.slot=j.slot;r.we=isWeekend(j.t);judgeGas(r,st.surf[j.s.id]);res.push(r)}
-    st.res=res;st.sel=null;st.msg='';
-  }catch(e){st.err=W.errText(e)}
-  st.busy=false;renderGas();autoHero('#g-head');
+    ck();st.res=res;st.sel=null;st.msg='';
+  }catch(e){if(JB.c){if(W.jobOf(st)===JB){st.msg='';renderGas()}return}st.err=W.errText(e)}
+  if(JB.c)return;st.busy=false;renderGas();autoHero('#g-head');
 }
 /* Endet die Fahrt am Sperrgebiet (Landung näher als 120 km, im Raum Kaliningrad / Ostgrenze)? Dann andere Taktiken rechnen:
    West = Kaliningrad über die Ostsee umfahren (Korridor nach Osten gesperrt), Ost = durch den Korridor zwischen Kaliningrad und der Ostgrenze (Abstand zur Grenze nur 4 km). */
@@ -441,15 +443,15 @@ function renderWeit0(){
     s2+=(pr==='toblach'?'<div class="note">Start ab Toblach.</div>':'<div class="row" style="margin:6px 0"><b>Startplätze:</b>'+nSites().map(s=>'<label><input type="checkbox" data-nsite="'+s.id+'"'+(P.nSites.includes(s.id)?' checked':'')+'> '+esc(s.n)+'</label>').join('')+'</div>'+W.pickBox('far'))+
       '<div class="row" style="margin:6px 0"><b>Start vor Sonnenuntergang:</b>'+[60,120,180].map(o=>'<label><input type="checkbox" data-noff="'+o+'"'+(P.nOff.includes(o)?' checked':'')+'> '+o+' min</label>').join('')+'</div>';
     s3='<div class="grid2 stepgrid">'+num('nMaxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Max. Höhe (MSL)',100)+num('moonMin','Mond mind. (%)',5)+'</div><details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('clr','Abstand Gelände (m)',50)+'</div></details>';
-    run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Nachtfahrten berechnen</button>'}
+    run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Nachtfahrten berechnen</button>'+(st.busy?W.stopBtn('w-stop'):'')}
   else if(m==='weit'){
     s2+=(pr==='toblach'?'':W.pickBox('far'))+'<div class="note">Start ab '+esc(wStart().n)+' – Richtung egal, Hauptsache weit.</div>';
     s3='<div class="grid2 stepgrid">'+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Max. Höhe (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div><details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('target','Mindestdistanz (km)',10)+num('minH','Fahrzeit mind. (h)',0.5)+num('clr','Abstand Gelände (m)',50)+'</div></details>';
-    run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Weitfahrten berechnen</button>'}
+    run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Weitfahrten berechnen</button>'+(st.busy?W.stopBtn('w-stop'):'')}
   else{
     s2+='<div class="note">Ganze Fahrt innerhalb '+RNAME[m]+' – das Tool sucht den besten Startplatz.</div>';
     s3='<div class="grid2 stepgrid">'+num('maxH','Fahrzeit max. (h)',0.5)+num('maxAlt','Max. Höhe (MSL)',100)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div><details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('clr','Abstand Gelände (m)',50)+num('cMaxElev','Startplatz höchstens (m ü. M.)',50)+num('cStep','Startzeiten alle (min)',30)+num('cCand','Startplätze je Startzeit',1)+'</div></details>';
-    run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Besten Startplatz suchen</button>'}
+    run='<button id="w-run" class="pri"'+(st.busy?' disabled':'')+'>Besten Startplatz suchen</button>'+(st.busy?W.stopBtn('w-stop'):'')}
   let h='<div class="card fl-in">'+(Z?Z.wizard('weit',[['Ballon',Z.load('std')],['Startplatz',s2],['Eckdaten','<div class="grid2 stepgrid">'+nSel+'</div>'+s3],['Zeitraum',Z.when('far')]],run):s2+s3+run)+
     (window.BWNET&&window.BWNET.flight?window.BWNET.flight(st.msg,'weit'):'')+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
   if(st.err&&st.res)h+='<div class="box l2 fl-res fl-hero">'+esc(st.err)+'</div>';
@@ -482,7 +484,7 @@ function renderGas0(){
     '<div class="lblx">Startzeiten<span class="slots">'+Object.keys(SLOTN).map(k=>'<label class="slot"><input type="checkbox" data-gslot="'+k+'"'+((G.slots||[]).includes(k)?' checked':'')+'> '+SLOTN[k]+'</label>').join('')+'</span></div>';
   const s3='<div class="grid2 stepgrid"><label>Leistungsfahrt-Ziel<select data-ggoal="1"><option value="dist"'+(G.goal!=='dur'?' selected':'')+'>Strecke (weiteste)</option><option value="dur"'+(G.goal==='dur'?' selected':'')+'>Zeit (längste Dauer)</option></select></label>'+num('maxH','Fahrzeit max. (h)',1)+num('maxFt','Max. Höhe (ft)',500)+'</div>'+
     '<details class="more"><summary>Weitere Einstellungen</summary><div class="grid2">'+num('minH','Fahrzeit mind. (h)',1)+num('goodH','Fahrzeit Ziel (h)',1)+num('moonMin','Mond mind. (%)',5)+'</div></details>';
-  const run='<button id="g-run" class="pri"'+(st.busy?' disabled':'')+'>Gasfahrten berechnen</button>';
+  const run='<button id="g-run" class="pri"'+(st.busy?' disabled':'')+'>Gasfahrten berechnen</button>'+(st.busy?W.stopBtn('g-stop'):'');
   let h='<div class="card fl-in">'+(Z?Z.wizard('gas',[['Ballon',Z.load('gas')],['Startplatz',s2],['Eckdaten',Z.load('gasb')+s3],['Zeitraum',Z.when('gas')]],run):s2+s3+run)+(window.BWNET&&window.BWNET.flight?window.BWNET.flight(st.msg,'gas'):'')+(st.err?'<div class="box l2">'+esc(st.err)+'</div>':'')+'</div>';
   if(st.res){
     const gl=G.goal==='dur',okS=st.res.filter(r=>goodR(r)&&r.land).sort(gasRank),b0=okS[0];
@@ -1176,6 +1178,8 @@ function bindFar(){
     {const rb=t&&t.closest&&t.closest('[data-robust]');if(rb){robust(rb.dataset.robust);return}}
     const gd=t.closest&&t.closest('[data-gpxd]');if(gd){const r=DET[gd.dataset.gpxd];if(r){const m=document.querySelector('[data-gpxm="'+gd.dataset.gpxd+'"]');W.saveFile(W.gpxName((r.kind==='gas'?'gasfahrt-':'fahrt-')+((r.site&&r.site.n)||'').split(' (')[0],r.t0),B.gpxMulti(r.title||'Fahrt',[{name:r.title||'Fahrt',path:r.path}]),'application/gpx+xml',m)}return}
     if(t.closest('#w-run'))runMode();else if(t.closest('#g-run'))runGas();
+    else if(t.closest('#w-stop')){const m=SET.far.mode||'weit',s2=m==='weit'?FG.weit:m==='nacht'?FG.night:FG[m];if(s2){W.jobCancel(s2,'weit');renderWeit()}}
+    else if(t.closest('#g-stop')){W.jobCancel(FG.gas,'gas');renderGas()}
     
     const ri=t.closest('[data-ri]');if(ri){const a=ri.dataset.ri.split('|'),m=a[0],st=m==='nacht'?FG.night:FG[m],r=st.res&&st.res[+a[1]];
       if(r&&r.ok){FG.rsel=ri.dataset.ri;FG.weit.sel=null;const nm=m==='nacht'?'Nachtfahrt':'Weitfahrt innerhalb '+RNAME[m];

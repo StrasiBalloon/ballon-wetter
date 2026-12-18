@@ -120,30 +120,30 @@ async function optimum(F,tr,gas){
   const P=SET.far||{},o={maxH:Math.max(2,(tr.t1-tr.t0)/36e5+1),maxAlt:P.maxAlt||4000,clr:P.clr||300,tLand:tr.t1+36e5,sunBuf:null};
   const pot=FAR.hotPot(F,s.lat,s.lon,tr.t0,o.tLand,o);return FAR.longSim(F,s.lat,s.lon,B.elev(s.lat,s.lon)||400,tr.t0,Object.assign({},o,{pot,K:60,climb:SET.th&&SET.th.mRateNo}))}
 
-async function run(){if(N.busy)return;N.busy=true;N.err='';N.res=null;N.sel=null;N.msg='Lade Spuren …';render();
+async function run(){if(N.busy)return;N.busy=true;const JB=W.jobStart(N),ck=()=>W.jobLive(JB);N.err='';N.res=null;N.sel=null;N.msg='Lade Spuren …';(ck(),render());
   try{let set;if(N.src==='gbr')set=await loadGBR();else{if(!N.gpx||!N.gpx.length)throw new Error('Bitte zuerst GPX-Dateien wählen');set={name:'Eigene Spuren',tracks:N.gpx}}
     const tracks=set.tracks.filter(t=>t.pts.length>=3);if(!tracks.length)throw new Error('Keine brauchbare Spur');
     const gas=tracks.some(t=>t.t1-t.t0>12*36e5);
     /* Standardfahrt lernen (stdfahrt.js): nur eigene Heissluft-Spuren, 30–120 min; gespeichert werden nur Kennwerte, nie die Spur oder der Ort */
     N.std=null;if(N.src!=='gbr'&&!gas&&window.BWSTD)try{N.std=window.BWSTD.learn(tracks.map(t=>({pts:t.all||t.pts})),(a,b)=>B.elev(a,b))}catch(e){N.std=null}
-    if(W.newAct)W.newAct('nach');N.msg='Lade damalige Prognose ('+MODELS.find(m=>m[0]===N.model)[1]+') …';render();
+    if(W.newAct)W.newAct('nach');N.msg='Lade damalige Prognose ('+MODELS.find(m=>m[0]===N.model)[1]+') …';(ck(),render());
     const F=await histField(tracks,N.model,gas);
     const out=[];let all=[];
-    for(const tr of tracks){N.msg='Rechne '+tr.id+' nach …';render();await yieldUI();
+    for(const tr of tracks){N.msg='Rechne '+tr.id+' nach …';(ck(),render());(await yieldUI(),ck());
       const seg=drift(F,tr),st=stats(seg),rp=replay(F,tr);all=all.concat(seg);out.push({tr,seg,st,rp,opt:null})}
     out.sort((a,b)=>b.tr.dist-a.tr.dist);
     const bands=BANDS.map(b=>Object.assign({b},stats(all.filter(x=>x.z>=b[0]&&x.z<b[1])))),tot=stats(all);
-    N.res={set,F,out,bands,tot,gas};N.sel=0;
+    ck();N.res={set,F,out,bands,tot,gas};N.sel=0;
     /* Korrektur gegenprüfen: Nachfahren mit Korrektur */
     if(isFinite(tot.k)&&isFinite(tot.dd)){const c={k:tot.k,dd:tot.dd};for(const r of out)r.rpc=replay(F,r.tr,c)}
-    render();
+    (ck(),render());
     /* eigene Spuren: Vergleichswerte automatisch auf dem Server ablegen (Grundlage für das Strasi-Lernmodell) */
-    if(N.src!=='gbr'){N.msg='Vergleiche alle Modelle (Wetterarchiv) …';render();try{N.res.cmp=await archCmp(tracks,gas)}catch(e){N.res.cmp=null}N.res.mods=cmpMods(N.res.cmp);N.msg='';render()}
+    if(N.src!=='gbr'){N.msg='Vergleiche alle Modelle (Wetterarchiv) …';(ck(),render());try{N.res.cmp=await archCmp(tracks,gas)}catch(e){N.res.cmp=null}N.res.mods=cmpMods(N.res.cmp);N.msg='';(ck(),render())}
     if(N.src!=='gbr'&&window.BWTRIP&&window.BWTRIP.nachSave)window.BWTRIP.nachSave(N.res,N.model);
-    for(const r of out){N.msg='Optimum der Rechnung für '+r.tr.id+' …';render();await yieldUI();try{r.opt=await optimum(F,r.tr,gas)}catch(e){r.opt={ok:false,why:String(e.message||e)}}}
+    for(const r of out){N.msg='Optimum der Rechnung für '+r.tr.id+' …';(ck(),render());(await yieldUI(),ck());try{r.opt=await optimum(F,r.tr,gas)}catch(e){r.opt={ok:false,why:String(e.message||e)}}}
     N.msg='';
-  }catch(e){N.err=W.errText?W.errText(e):String(e&&e.message||e);N.msg=''}
-  N.busy=false;render()}
+  }catch(e){if(JB.c){if(W.jobOf(N)===JB){N.msg='';render()}return}N.err=W.errText?W.errText(e):String(e&&e.message||e);N.msg=''}
+  if(JB.c)return;N.busy=false;render()}
 
 /* ---------- Darstellung ---------- */
 function cmpHtml(C){if(!C||!C.rows)return'';const pc=k=>k==null||!isFinite(k)?'–':(k>=1?'+':'')+Math.round((k-1)*100)+' %',dg=d=>d==null||!isFinite(d)?'–':(d>=0?'+':'')+Math.round(d)+'°',src=r=>r.src==='archiv'?'Archiv':r.src==='om'?'Open-Meteo':'–';
@@ -171,7 +171,7 @@ function render0(){const el=$('#n-main');if(!el)return;
   let h='<div class="card"><h2><span class="stn">1</span>Fahrten wählen</h2><div class="grid2"><label>Spuren<select data-n="src"><option value="gbr"'+(N.src==='gbr'?' selected':'')+'>Gordon Bennett 2026 ab Gladbeck (23 Teams)</option><option value="gpx"'+(N.src==='gpx'?' selected':'')+'>Eigene GPX-Dateien</option></select></label>'+
     '<label>Modell der damaligen Prognose<select data-n="model">'+MODELS.map(m=>'<option value="'+m[0]+'"'+(N.model===m[0]?' selected':'')+'>'+esc(m[1])+'</option>').join('')+'</select></label></div>'+
     (N.src==='gpx'?'<div class="row" style="margin-top:8px"><input type="file" id="n-file" accept=".gpx,.kml,.igc,application/gpx+xml,application/vnd.google-earth.kml+xml" multiple> <span class="note">'+(N.gpx?N.gpx.length+' Spur(en) gelesen: '+N.gpx.map(t=>esc(t.id)+' '+Math.round(t.dist)+' km').join(', '):'GPX, KML, IGC oder die Aufzeichnung des Cockpits (GPX) – Heissluft oder Gas, mit Zeit und Höhe je Punkt')+'</span></div><p class="note">Dein Track hilft dem Strasi-Modell: gespeichert werden nur anonyme Vergleichswerte (echter gegen vorhergesagten Wind je Höhe), nicht die Spur. Höchstens 5 Dateien zu je 5 MB.</p>':'')+
-    '<div class="row" style="margin-top:10px"><button class="pri" data-nrun="1"'+(N.busy?' disabled':'')+'>Nachrechnen</button><span class="note">'+esc(N.msg||'')+'</span></div>'+(N.err?'<div class="box l2">'+esc(N.err)+'</div>':'')+
+    '<div class="row" style="margin-top:10px"><button class="pri" data-nrun="1"'+(N.busy?' disabled':'')+'>Nachrechnen</button>'+(N.busy?W.stopBtn('n-stop').replace('id=','data-nstop="1" id='):'')+'<span class="note">'+esc(N.msg||'')+'</span></div>'+(N.err?'<div class="box l2">'+esc(N.err)+'</div>':'')+
     '<div class="note">GPS-Störungen werden gefiltert.</div></div>';
   if(N.std&&window.BWSTD){const L=N.std,SD=window.BWSTD,ig=L.res.filter(x=>!x.ok);h+='<div class="card" id="n-std"><h3>Meine Standardfahrt</h3><div class="note">'+(L.added?L.added+' Fahrt'+(L.added>1?'en':'')+' für die Standardfahrt gelernt (nur Kennwerte).':SET.stdLearnOff===true?'Lernen ist ausgeschaltet (Profil).':'Nicht gelernt.')+(ig.length?' Nicht gezählt: '+ig.map(x=>esc(x.why)).join(', ')+'.':'')+' <a href="profil.html#stdfahrt">Profil</a></div>'+(SET.stdMode==='learn'&&SD.sugOpen()?SD.suggestHtml():'')+'</div>'}
   const R=N.res;
@@ -202,6 +202,7 @@ document.addEventListener('change',async e=>{const t=e.target;if(!t)return;
   if(t.id==='n-file'&&t.files){const out=[];for(const f of [...t.files].slice(0,5)){if(f.size>5*1024*1024)continue;try{const tr=parseTrack(await f.text(),f.name);if(tr&&!out.some(o=>o.t0===tr.t0&&o.t1===tr.t1))out.push(tr)}catch(_){}}N.gpx=out;render()}});
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if(t.closest('[data-nrun]')){run();return}
+  if(t.closest('[data-nstop]')){W.jobCancel(N,'nach');render();return}
   const c=t.closest('[data-ncorr]');if(c){const R=N.res;if(c.dataset.ncorr==='on'&&R){SET.corr={on:true,k:+R.tot.k.toFixed(3),dd:+R.tot.dd.toFixed(1),src:R.set.name+', '+MODELS.find(m=>m[0]===N.model)[1]};B.CORR.k=SET.corr.k;B.CORR.dd=SET.corr.dd;B.CORR.on=true}else{SET.corr=null;B.CORR.on=false;B.CORR.k=1;B.CORR.dd=0}W.saveSet();render();return}
   const r=t.closest('[data-ni]');if(r&&N.res){N.sel=+r.dataset.ni;render()}});
 /* Nur für den Admin sichtbar (david@strasmann.eu, Server-Variable ADMIN); im privaten Claude-Artefakt immer */
