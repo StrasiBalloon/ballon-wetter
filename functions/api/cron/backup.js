@@ -7,7 +7,7 @@ import { J, DB } from '../../../lib/auth.js';
    Gesichert werden nur Nutzerdaten. Nicht gesichert: Wetter-Zwischenspeicher, Fehlerprotokolle, Passwort-Links (rst/rstq),
    Bremsen und Tageszähler (rl, nachday, mina, fbn …), der Signierschlüssel der Sitzungen (cfg:secret – nach einer Wiederherstellung meldet man sich einfach neu an) und die Access-Zertifikate. */
 export const GRUPPEN = ['u:', 'uname:', 'trip:', 'tripk:', 'tidx:', 'wxs:', 'log:', 'nach:', 'pref:', 'prefold:', 'pay:', 'paid:', 'ord:', 'fol:', 'shr:', 'shrx:', 'trk:', 'trka:', 'trkb:', 'tc:', 'use:', 'lrn:',
-  'push:', 'bug:', 'fb:', 'sd:', 'wk:', 'wgk:', 'wgd:', 'wgc:', 'ev:', 'try:', 'cfg:frei', 'cfg:learn', 'cfg:pay', 'cfg:team', 'cfg:vapid'];
+  'push:', 'bug:', 'fb:', 'sd:', 'wk:', 'wgk:', 'wgd:', 'wgc:', 'ev:', 'try:', 'cfg:frei', 'cfg:learn', 'cfg:pay', 'cfg:team', 'cfg:vapid', 'cfg:wa'];
 const SEITE = 400;
 /* Vergleich in gleichbleibender Zeit, damit die Antwortzeit nichts über den Schlüssel verrät */
 function gleich(a, b) { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0 }
