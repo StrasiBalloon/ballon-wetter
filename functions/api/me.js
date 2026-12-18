@@ -1,5 +1,5 @@
 import { J, session, pub, enabled, mailReady, ppReady, remindDue, trackOk, payFix } from '../../lib/auth.js';
-import { waLink } from './admin/wa.js';
+import { waLink, waGroup } from './admin/wa.js';
 /* Wer ist angemeldet, welcher Tarif? auth:false = eigene Anmeldung ist hier nicht eingeschaltet. */
 const FIX = new Map();
 export async function onRequest({ request, env, waitUntil }) {
@@ -8,5 +8,5 @@ export async function onRequest({ request, env, waitUntil }) {
   /* fehlende Gutschriften aus den Zahlungsbelegen nachtragen (höchstens alle 10 min je Konto und Instanz – kostet eine Liste im KV) */
   try { const t = FIX.get(s.email) || 0; if (Date.now() - t > 600000) { FIX.set(s.email, Date.now()); if (FIX.size > 5000) FIX.clear(); await payFix(env, s.u) } } catch (e) {}
   try { const job = remindDue(env, new URL(request.url).origin).catch(() => 0); if (waitUntil) waitUntil(job) } catch (e) {}
-  return J(Object.assign({ auth: true, login: true, feat: true, mail: mailReady(env), pay: ppReady(env), track: await trackOk(env, s.email, s.u), wa: await waLink(env) || undefined }, pub(env, s.u, s.email)));
+  return J(Object.assign({ auth: true, login: true, feat: true, mail: mailReady(env), pay: ppReady(env), track: await trackOk(env, s.email, s.u), wa: await waLink(env) || undefined, waGroup: await waGroup(env, s.u) || undefined }, pub(env, s.u, s.email)));
 }

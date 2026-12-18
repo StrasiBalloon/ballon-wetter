@@ -18,8 +18,20 @@ ok(JSON.parse(store.get('cfg:wa')).num === '41790000001', 'im Speicher cfg:wa');
 r = await post(ADM, '0041 79 000 00 02'); j = await r.json(); ok(j.ok && j.wa.num === '41790000002', '0041 wird wie +41 gelesen');
 r = await post(ADM, ''); j = await r.json(); ok(j.ok && !j.wa.num && (await W.waLink(env)) === '', 'leer schaltet den Knopf aus');
 ok((await import(R + 'functions/api/cron/backup.js')).GRUPPEN.includes('cfg:wa'), 'Nummer ist in der nächtlichen Sicherung');
+/* Beta-Gruppe (erfundener Einladungslink) */
+const G = 'https://chat.whatsapp.com/TestGruppe0123456789';
+const postG = (body) => W.onRequestPost(Object.assign({ request: new Request('https://x/api/admin/wa', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), env }, ADM));
+ok((await postG({ group: 'https://evil.example.org/chat' })).status === 400, 'Gruppe: fremder Link abgelehnt');
+r = await postG({ num: '+41790000001', group: G + '?s=sh&p=i&iam=2' }); j = await r.json(); ok(j.ok && j.wa.group === G && !j.wa.bis, 'Gruppe: Link gespeichert, Anhängsel (?s=…) entfernt');
+ok(await W.waGroup(env, { created: Date.UTC(2027, 5, 1) }) === G, 'ohne Stichtag: alle Konten sehen die Gruppe');
+r = await postG({ num: '+41790000001', group: G, bis: '2026-12-18' }); j = await r.json(); ok(j.ok && j.wa.bis === Date.UTC(2026, 11, 18, 23, 59, 59), 'Stichtag gespeichert (Ende des Tages)');
+ok(await W.waGroup(env, { created: Date.UTC(2026, 11, 18, 15) }) === G, 'Konto bis zum Stichtag: sieht die Gruppe');
+ok(await W.waGroup(env, { created: Date.UTC(2026, 11, 19, 8) }) === '', 'Konto nach dem Stichtag: keine Gruppe');
+ok(await W.waGroup(env, {}) === '', 'Konto ohne Anlagedatum bei Stichtag: keine Gruppe');
+ok((await postG({ group: G, bis: 'gestern' })).status === 400, 'unlesbarer Stichtag abgelehnt');
+r = await postG({ num: '', group: '' }); j = await r.json(); ok(j.ok && (await W.waGroup(env, { created: 1 })) === '', 'leer schaltet die Gruppe aus');
 const src = ['feedback.js', 'konto.js', 'index.html', 'admin.html'].map(f => fs.readFileSync(R + f, 'utf8')).join('\n');
-ok(!/wa\.me\/\d/.test(src), 'keine Nummer im öffentlichen Code');
+ok(!/wa\.me\/\d/.test(src) && !/chat\.whatsapp\.com\/[A-Za-z0-9]{10}/.test(src), 'keine Nummer und kein Einladungslink im öffentlichen Code');
 /* Teil 2: Browser */
 const { chromium } = require('playwright');
 const PORT = 8000 + Math.floor(Math.random() * 800), H = 'http://localhost:' + PORT;
@@ -31,20 +43,22 @@ const mkp = async u => { const c = await br.newContext({ serviceWorkers: 'block'
   await c.route(/open-meteo|tile\.|opentopomap|overpass|meteoblue|rainviewer|google|gstatic|aviationweather|maptiler/, q => q.abort());
   const p = await c.newPage(); p.on('dialog', d => d.dismiss()); await p.goto(H + '/__login?u=' + u); await p.waitForTimeout(4000); return p };
 const pa = await mkp('david');
-const set = async num => pa.evaluate(async num => (await (await fetch('/api/admin/wa', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ num }) })).json()), num);
+const set = async (num, group) => pa.evaluate(async ([num, group]) => (await (await fetch('/api/admin/wa', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ num, group }) })).json()), [num, group || '']);
 /* ohne Nummer: kein Knopf */
 await set('');
 let pt = await mkp('thomas');
 let s = await pt.evaluate(() => { window.BWFB.open(); const a = document.querySelector('#fb-wa'), m = document.querySelector('[data-wa]'); return { dlg: !!a && a.hidden, menu: !m || m.hidden } });
-ok(s.dlg && s.menu, 'ohne Nummer: kein WhatsApp-Knopf (Fenster und Menü)');
+ok(s.dlg && s.menu && await pt.evaluate(() => document.querySelector('#fb-wg').hidden), 'ohne Nummer und Gruppe: keine WhatsApp-Knöpfe (Fenster und Menü)');
 /* mit Nummer */
-ok((await set('+41 79 000 00 01')).ok, 'Admin speichert Nummer (Browser)');
+ok((await set('+41 79 000 00 01', 'https://chat.whatsapp.com/TestGruppe0123456789')).ok, 'Admin speichert Nummer und Gruppe (Browser)');
 pt = await mkp('thomas');
 s = await pt.evaluate(async () => { const me = await (await fetch('/api/me')).json(); window.BWFB.open(); const a = document.querySelector('#fb-wal'), m = document.querySelector('[data-wa]');
-  return { me: me.wa, vis: !document.querySelector('#fb-wa').hidden, href: a && a.href, tgt: a && a.target, rel: a && a.rel, menu: m && !m.hidden && m.href } });
+  const g = document.querySelector('#fb-wgl'), gm = document.querySelector('#acct .acct-wg[data-wg]'), gr = gm && gm.getBoundingClientRect();
+  return { grp: !document.querySelector('#fb-wg').hidden && g.href, grpm: gm && !gm.hidden && gr.width > 20 && !!gm.querySelector('svg') && /Beta-Gruppe/.test(gm.title) && gm.href, me: me.wa, vis: !document.querySelector('#fb-wa').hidden, href: a && a.href, tgt: a && a.target, rel: a && a.rel, menu: m && !m.hidden && m.href } });
 ok(s.me === 'https://wa.me/41790000001', '/api/me liefert den Chat-Link für angemeldete Nutzer');
 ok(s.vis && /^https:\/\/wa\.me\/41790000001\?text=Balloon%20Manager/.test(s.href) && s.tgt === '_blank' && /noopener/.test(s.rel), 'Rückmeldungs-Fenster: Knopf «Per WhatsApp schreiben» mit vorbereitetem Text');
 ok(/^https:\/\/wa\.me\/41790000001\?text=/.test(s.menu || ''), 'Konto-Menü: «Per WhatsApp schreiben» sichtbar');
+ok(s.grp === 'https://chat.whatsapp.com/TestGruppe0123456789' && s.grpm === s.grp, 'Rückmeldungs-Fenster: «Beta-Gruppe auf WhatsApp»; Kopfzeile: WhatsApp-Zeichen neben dem Konto');
 const anon = await (await br.newContext()).newPage(); await anon.goto(H + '/index.html'); await anon.waitForTimeout(1500);
 const am = await anon.evaluate(async () => (await (await fetch('/api/me')).json()).wa); ok(!am, 'ohne Anmeldung kein Link');
 await set('');
