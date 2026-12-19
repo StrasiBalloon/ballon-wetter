@@ -1,10 +1,13 @@
 import { J, DB, session, body, sha, rnd, norm } from '../../lib/auth.js';
 import { blocked, strike } from '../../lib/track.js';
-import { okCfg, compact, choices, png, pngKey, cfgKey, keyKey, datKey, KEY_RE } from '../../lib/widget.js';
+import { okCfg, okLoc, locMoved, compact, choices, png, pngKey, cfgKey, keyKey, datKey, KEY_RE } from '../../lib/widget.js';
 /* Widget für den Startbildschirm (lib/widget.js). Zwei Zugänge:
    1) Mit Widget-Schlüssel (Scriptable, KWGT – ohne Anmelde-Cookie): GET ?k=<Schlüssel>[&fmt=png&l=de|en|fr&t=dark|light&g=s|m|l] → nur die Ampeln (kompakt) bzw. ein Bild.
       Der Schlüssel erlaubt NUR das Lesen der Ampeln. Er wird nie gespeichert (nur sein SHA-256) und nie protokolliert. Falsche Schlüssel werden je Adresse gebremst,
       gültige je Schlüssel (höchstens RATE Abrufe in 15 min).
+      Startplatz «aktueller Ort» (cfg.site = 'here', Wunsch David 19.12.2026): das Widget schickt la/lo mit (Scriptable: Ort des iPhones; KWGT: $li(lat)$/$li(lon)$).
+      Gespeichert wird nur auf 0,02° gerundet (rund 2 km) unter wgc:<email>.here und nur bei deutlicher Verschiebung; die nächste Vorberechnung rechnet dafür.
+      Wird ein anderer Startplatz gewählt, wird der Ort gelöscht. Nie protokolliert.
    2) Mit Sitzung (App): GET → Einstellungen, ob ein Schlüssel besteht, und die Auswahl für #widget; POST { act:'cfg', kinds, days } | { act:'key' } (neuer Schlüssel,
       wird genau einmal zurückgegeben; der alte gilt sofort nicht mehr) | { act:'revoke' }. */
 export const RATE = 60;
@@ -24,6 +27,8 @@ async function byKey(request, env, url) {
     if (a.length >= RATE) return J({ error: true, code: 'limit' }, 429, { 'retry-after': '600' }); a.push(now); a = a.slice(-RATE);
     if (C) await C.put(ck, new Response(JSON.stringify(a), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900' } })).catch(() => {});
     else await kv.put(rk, JSON.stringify(a), { expirationTtl: 900 }).catch(() => {}) }
+  if (okCfg(cfg).site === 'here') { const L = okLoc(url.searchParams.get('la'), url.searchParams.get('lo')), now = Date.now();
+    if (L && locMoved(cfg.here, L, now)) { cfg.here = Object.assign(L, { at: now }); await kv.put(cfgKey(rec.email), JSON.stringify(cfg)).catch(() => {}) } }
   const dat = await kv.get(datKey(rec.email), { type: 'json' }).catch(() => null), j = compact(cfg, dat, Date.now(), url.origin);
   if (url.searchParams.get('fmt') === 'png') {
     /* Bild zeichnen kostet Rechenzeit (rund 30–80 ms): fertige Bilder im Cloudflare-Zwischenspeicher, Schlüssel = Hash aus Ampeln, Tageszeit-Himmel,
@@ -53,6 +58,7 @@ export async function onRequestPost({ request, env }) {
   if (s.u && s.u.ver === false) return J({ error: true, code: 'verify', reason: 'Bitte zuerst die E-Mail-Adresse bestätigen' }, 403);
   const kv = DB(env), e = norm(s.email), b = await body(request), now = Date.now();
   const old = (await kv.get(cfgKey(e), { type: 'json' }).catch(() => null)) || {}, next = Object.assign({}, old, okCfg(b.act === 'cfg' ? b : old), { at: now });
+  if (next.site !== 'here') delete next.here;
   let key = '';
   if (b.act === 'key') { if (old.kh) await kv.delete(keyKey(old.kh)); key = 'bmw_' + rnd(16); next.kh = await sha(key); next.kAt = now; await kv.put(keyKey(next.kh), JSON.stringify({ email: e, at: now })) }
   else if (b.act === 'revoke') { if (old.kh) await kv.delete(keyKey(old.kh)); next.kh = null; next.kAt = 0 }

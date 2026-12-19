@@ -22,21 +22,21 @@ const NOW = new Date();
 
 /* ---------- Texte ---------- */
 const TX = {
-  de: { days: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], win: ['Morgen', 'Abend'], today: 'Heute', best: 'Beste Chance', none: 'Keine Chance', soon: 'in den nächsten Tagen',
+  de: { here: 'Standort', allS: c => 'Bester von ' + c + ' Startplätzen', multiS: c => c + ' Startplätze', days: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], win: ['Morgen', 'Abend'], today: 'Heute', best: 'Beste Chance', none: 'Keine Chance', soon: 'in den nächsten Tagen',
     stand: 'Stand', arts: { region: 'Region', alpen: 'Alpen', weit: 'Weit', eco: 'Eco', gas: 'Gas' }, leg: ['Gut', 'Knapp', 'Nein', 'Keine Daten'],
     emptyT: 'Noch keine Ampeln', emptyX: 'Ampeln folgen nach der ersten Vorberechnung.',
     failT: 'Ampeln konnten nicht berechnet werden', failX: 'In der App öffnen – dort steht der Grund.',
     keyT: 'Widget einrichten', keyX: 'Balloon Manager → Mein Profil → Widget → «Skript mit Schlüssel kopieren».',
     badT: 'Schlüssel gilt nicht mehr', badX: 'Im Profil das Skript mit Schlüssel neu kopieren.',
     offT: 'Keine Verbindung', offX: 'Tippen öffnet Balloon Manager.', ask: 'Widget-Schlüssel aus «Mein Profil → Widget» einfügen', cancel: 'Abbrechen', when: (d, w) => d + ' ' + w },
-  en: { days: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], win: ['Morning', 'Evening'], today: 'Today', best: 'Best chance', none: 'No chance', soon: 'in the coming days',
+  en: { here: 'Location', allS: c => 'Best of ' + c + ' sites', multiS: c => c + ' sites', days: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], win: ['Morning', 'Evening'], today: 'Today', best: 'Best chance', none: 'No chance', soon: 'in the coming days',
     stand: 'As of', arts: { region: 'Region', alpen: 'Alps', weit: 'Distance', eco: 'Eco', gas: 'Gas' }, leg: ['Go', 'Marginal', 'No-go', 'No data'],
     emptyT: 'No lights yet', emptyX: 'Lights follow after the first pre-calculation.',
     failT: 'Lights could not be calculated', failX: 'Open the app to see why.',
     keyT: 'Set up the widget', keyX: 'Balloon Manager → My profile → Widget → “Copy script with key”.',
     badT: 'Key no longer valid', badX: 'Copy the script with key again in your profile.',
     offT: 'No connection', offX: 'Tap to open Balloon Manager.', ask: 'Paste the widget key from “My profile → Widget”', cancel: 'Cancel', when: (d, w) => d + ' ' + w.toLowerCase() },
-  fr: { days: ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'], win: ['Matin', 'Soir'], today: 'Auj.', best: 'Meilleure chance', none: 'Aucune chance', soon: 'les prochains jours',
+  fr: { here: 'Position', allS: c => 'Meilleur de ' + c + ' sites', multiS: c => c + ' sites', days: ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'], win: ['Matin', 'Soir'], today: 'Auj.', best: 'Meilleure chance', none: 'Aucune chance', soon: 'les prochains jours',
     stand: 'État', arts: { region: 'Région', alpen: 'Alpes', weit: 'Distance', eco: 'Eco', gas: 'Gaz' }, leg: ['Bon', 'Limite', 'Non', 'Sans données'],
     emptyT: 'Pas encore de feux', emptyX: 'Les feux suivent après le premier calcul.',
     failT: 'Les feux n’ont pas pu être calculés', failX: 'Ouvrir l’app pour voir la raison.',
@@ -77,10 +77,14 @@ async function getKey() {
 
 /* ---------- Daten (mit Zwischenspeicher für Funklöcher) ---------- */
 function cacheFile() { try { const fm = FileManager.local(); return { fm, p: fm.joinPath(fm.cacheDirectory(), 'balloon-manager-widget.json') } } catch (e) { return null } }
+// Startplatz «aktueller Ort» (in der App eingestellt): Ort des iPhones grob (rund 3 km) mitschicken; der Server rundet nochmals auf rund 2 km.
+async function where() { try { Location.setAccuracyToThreeKilometers(); const l = await Location.current(); return l && isFinite(l.latitude) ? '?la=' + l.latitude.toFixed(2) + '&lo=' + l.longitude.toFixed(2) : '' } catch (e) { return '' } }
+function wantLoc() { const c = cacheFile(); try { if (c && c.fm.fileExists(c.p)) return !!JSON.parse(c.fm.readString(c.p)).loc } catch (e) {} return false }
+async function fetchJ(k, q) { const r = new Request(k.host + '/api/widget' + (q || '')); r.headers = { 'x-bm-widget': k.key, accept: 'application/json' }; r.timeoutInterval = 20;
+  try { return await r.loadJSON() } catch (e) { return null } }
 async function load(k) {
-  const r = new Request(k.host + '/api/widget'); r.headers = { 'x-bm-widget': k.key, accept: 'application/json' }; r.timeoutInterval = 20;
-  let j = null;
-  try { j = await r.loadJSON() } catch (e) { j = null }
+  let q = wantLoc() ? await where() : '', j = await fetchJ(k, q);
+  if (j && j.loc && !q) { q = await where(); if (q) { const j2 = await fetchJ(k, q); if (j2) j = j2 } }
   if (j && !j.error && Array.isArray(j.rows)) { const c = cacheFile(); if (c) try { c.fm.writeString(c.p, JSON.stringify(j)) } catch (e) {} return { j } }
   if (j && j.code === 'key') return { bad: true };
   const c = cacheFile();
@@ -192,11 +196,18 @@ function dayBest(j, di) { let c = null; for (const r of rowsOf(j)) for (let wi =
 const isEmpty = j => !j || !j.rows || !j.rows.length || j.rows.every(r => r.c.every(c => !c || c === 'n'));
 const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') };
 
+function labTxt(x) { if (!x) return ''; if (x.m === 'all') return X.allS(x.c || 0); if (x.m === 'multi') return X.multiS(x.c || 0); if (x.m === 'here') return X.here + (x.n ? ' · ' + x.n : ''); return String(x.n || '') }
+function placeLine(j) { const R = (j && j.rows || []).filter(r => r.s); if (!R.length) return ''; const t = R.map(r => labTxt(r.s)), same = t.every(x => x === t[0]);
+  return same && R.length === j.rows.length ? t[0] : R.map((r, i) => r.a + ' ' + t[i]).join(' · ') }
 /* ---------- Bausteine ---------- */
 function header(w, j, o, small) {
   const h = w.addStack(); h.layoutHorizontally(); h.centerAlignContent();
   img(h, balloon(), small ? 13 : 12, small ? 16 : 15, INK);
-  if (!small) { h.addSpacer(6); txt(h, 'Balloon Manager', 13, 'b', INK) }
+  // Startplatz statt «Balloon Manager», sobald die Vorberechnung ihn liefert (Wunsch David 19.12.2026)
+  // (klein: eigene Zeile unter dem Kopf, siehe placeRow)
+  const pl = small ? '' : placeLine(j);
+  if (pl) { h.addSpacer(6); if (j.loc) { img(h, symImg('location.fill', 10), 10, 10, INK); h.addSpacer(3) } txt(h, pl, 13, 'b', INK, { min: 0.6 }); h.addSpacer(4) }
+  else if (!small) { h.addSpacer(6); txt(h, 'Balloon Manager', 13, 'b', INK) }
   h.addSpacer();
   if (o && o.off) { img(h, symImg('wifi.slash', 10), 11, 11, INK2); h.addSpacer(4) }
   if (j && j.at) txt(h, X.stand + ' ' + hm(j.at), small ? 10 : 11, 's', INK2);
@@ -281,7 +292,10 @@ function build(R, k) {
   }
   const b = best(j);
   if (small) {
-    header(w, j, R, true); w.addSpacer();
+    header(w, j, R, true);
+    { const row = b && j.rows.find(r => r.k === b.k) || j.rows[0], t = row && row.s ? labTxt(row.s) : '';
+      if (t) { w.addSpacer(3); const pr = w.addStack(); pr.layoutHorizontally(); pr.centerAlignContent(); if (j.loc) { img(pr, symImg('location.fill', 9), 9, 9, INK2); pr.addSpacer(3) } txt(pr, t, 11, 's', INK2, { min: 0.6 }); pr.addSpacer() } }
+    w.addSpacer();
     const hr = w.addStack(); hr.layoutHorizontally(); hr.centerAlignContent();
     if (b) { heroLight(hr, b, 50); hr.addSpacer(4); heroText(hr, b, false) } else { txt(hr, X.emptyT, 14, 'b', INK, { lines: 2 }); hr.addSpacer() }
     w.addSpacer();

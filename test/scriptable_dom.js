@@ -16,6 +16,7 @@ const SIZES = { 430: { small: [170, 170], medium: [364, 170], large: [364, 382] 
 function pageCode() {
   /* läuft im Browser */
   const SVG = {
+    'location.fill': '<path d="M21 3 3 10.5l7.5 2.9L13.4 21z"/>',
     'mappin.and.ellipse': '<path d="M12 2a6 6 0 0 0-6 6c0 4.2 6 10 6 10s6-5.8 6-10a6 6 0 0 0-6-6zm0 8.3a2.3 2.3 0 1 1 0-4.6 2.3 2.3 0 0 1 0 4.6z"/><ellipse cx="12" cy="20.5" rx="7" ry="2" fill="none" stroke="currentColor" stroke-width="1.6"/>',
     'mappin': '<path d="M12 2a6 6 0 0 0-6 6c0 4.2 6 12 6 12s6-7.8 6-12a6 6 0 0 0-6-6z"/>',
     'mountain.2.fill': '<path d="M1 20 8.5 7l4 6.8L15.5 9 23 20z"/>', 'mountain.2': '<path d="M1 20 8.5 7l4 6.8L15.5 9 23 20z" fill="none" stroke="currentColor" stroke-width="1.8"/>',
@@ -76,6 +77,7 @@ function pageCode() {
       args: { widgetParameter: o.param == null ? null : o.param }, config: { runsInWidget: o.inWidget !== false, widgetFamily: o.fam },
       Script: { setWidget: w => { log.set = w }, complete: () => {} },
       Keychain: { contains: () => !!o.kc, get: () => o.kc, set: (k, v) => { log.kcSet = v } },
+      Location: { setAccuracyToThreeKilometers: () => { log.locAcc = 3 }, current: async () => { log.locAsked = (log.locAsked || 0) + 1; if (!o.loc) throw new Error('Standort nicht erlaubt'); return { latitude: o.loc[0], longitude: o.loc[1] } } },
       Alert: class { constructor() { log.alert = this } addTextField() {} addAction() {} addCancelAction() {} async present() { return 0 } textFieldValue() { return o.typed || '' } },
       Request: class { constructor(u) { this.url = u; log.req.push(this) } async loadJSON() { if (o.fail) throw new Error('offline'); return o.data } },
       FileManager: { local: () => ({ cacheDirectory: () => 'c', joinPath: (a, b) => a + '/' + b, writeString: (p, s) => { store[p] = s; log.cacheW = s }, readString: p => store[p], fileExists: p => p in store }) }
@@ -162,7 +164,7 @@ async function render(page, o) {
     const AF = Object.getPrototypeOf(async function () {}).constructor;
     try { await new AF(...names, src)(...names.map(n => env.G[n])) } catch (e) { return { err: String(e && e.stack || e) } }
     const out = window.SMOCK.draw(env, W, H, o.font || 'Inter');
-    const L = env.log; return Object.assign(out, { req: L.req.map(r => ({ url: r.url, headers: r.headers })), url: L.set && L.set.url, kcSet: L.kcSet || null, alert: !!L.alert, allTexts: L.texts.map(t => t.text), syms: L.syms, cacheW: !!L.cacheW});
+    const L = env.log; return Object.assign(out, { req: L.req.map(r => ({ url: r.url, headers: r.headers })), url: L.set && L.set.url, kcSet: L.kcSet || null, alert: !!L.alert, allTexts: L.texts.map(t => t.text), syms: L.syms, cacheW: !!L.cacheW, locAsked: L.locAsked || 0});
   }, { src: o.src, o: Object.assign({}, o, { src: undefined }), W, H });
   if (res.err) throw new Error(res.err);
   if (o.shot) await page.locator('#wroot').screenshot({ path: o.shot, omitBackground: false });

@@ -1,0 +1,84 @@
+/* Widget: Startplatz anzeigen und «aktueller Ort» (Wunsch David 19.12.2026). Teil 1 ohne Browser: Einstellungen, Rundung des Orts, Speichern nur bei
+   Verschiebung, Löschen beim Wechsel, Antwort mit Startplatz; Teil 2: Vorberechnung ohne Netz (erfundenes Wetter) für «ein Startplatz», «aktueller Ort», «alle»;
+   Teil 3: Bild (KWGT) und Scriptable-Skript mit Attrappe – Kopfzeile zeigt den Startplatz, das Skript schickt bei «aktueller Ort» den Ort mit.
+   Echte iPhones und Android-Geräte prüft dieser Test NICHT. Aufruf: NODE_PATH=$(npm root -g) node test/t_widget_ort.mjs */
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { execFileSync } from 'node:child_process'; import { createRequire } from 'node:module';
+const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url);
+let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FAIL', t) } else console.log('ok  ', t) };
+const A = await import(R + 'lib/auth.js'), api = await import(R + 'functions/api/widget.js'), WL = await import(R + 'lib/widget.js');
+/* ---------- 1 ---------- */
+ok(WL.okCfg({ site: 'here' }).site === 'here' && WL.okCfg({ site: 'hasle' }).site === 'hasle' && WL.okCfg({ site: '<script>' }).site === '' && WL.okCfg({}).site === '', 'Einstellung Startplatz: here, Kennung oder leer; Unsinn wird leer');
+{ const L = WL.okLoc('47.0193', '7.6563'); ok(L.lat === 47.02 && L.lon === 7.66 && WL.okLoc('x', 1) === null && WL.okLoc(0, 0) === null && WL.okLoc(95, 7) === null, 'Ort auf 0,02° gerundet (rund 2 km); ungültige Werte verworfen') }
+ok(!WL.locMoved({ lat: 47.02, lon: 7.66, at: Date.now() }, { lat: 47.02, lon: 7.68 }) && WL.locMoved({ lat: 47.02, lon: 7.66, at: Date.now() }, { lat: 47.1, lon: 7.66 }) && WL.locMoved({ lat: 47.02, lon: 7.66, at: Date.now() - 13 * 3600e3 }, { lat: 47.02, lon: 7.66 }), 'neuer Ort nur bei > 2,5 km Verschiebung oder nach 12 h gespeichert');
+const store = new Map(), CACHE = { get: async (k, o) => { const v = store.get(k); return v == null ? null : (o && o.type === 'json' ? JSON.parse(v) : v) }, put: async (k, v) => { store.set(k, v) }, delete: async k => { store.delete(k) } };
+const env = { CACHE, AUTH: 'on' }, H = 'https://dev.balloonmanager.com', E = 'o@example.org';
+await CACHE.put('u:' + E, JSON.stringify({ email: E, vorname: 'O', name: 'X', pv: 0, ver: true, plan: 'full', until: Date.now() + 864e5 }));
+const ck = (await A.makeCookie(env, { email: E, pv: 0 })).split(';')[0];
+const rq = (p, o = {}) => new Request(H + p, { method: o.body ? 'POST' : 'GET', headers: Object.assign({ 'content-type': 'application/json', 'cf-connecting-ip': '10.0.0.7' }, o.cookie ? { cookie: o.cookie } : {}, o.h || {}), body: o.body ? JSON.stringify(o.body) : undefined });
+const G = async (p, o) => { const r = await api.onRequestGet({ request: rq(p, o), env }); return { st: r.status, j: /json/.test(r.headers.get('content-type') || '') ? await r.json() : new Uint8Array(await r.arrayBuffer()) } };
+const P = async b => (await api.onRequestPost({ request: rq('/api/widget', { body: b, cookie: ck }), env })).json();
+const key = (await P({ act: 'key' })).key, cfg = () => JSON.parse(store.get('wgc:' + E));
+await P({ act: 'cfg', kinds: ['region'], days: 3, site: 'hasle' });
+ok(cfg().site === 'hasle', 'Startplatz in den Einstellungen gespeichert');
+await G('/api/widget?la=47.0193&lo=7.6563', { h: { 'x-bm-widget': key } });
+ok(!cfg().here, 'Ort wird nur bei «aktueller Ort» gespeichert');
+await P({ act: 'cfg', kinds: ['region'], days: 3, site: 'here' });
+let r = await G('/api/widget', { h: { 'x-bm-widget': key } }); ok(r.j.loc === 1 && !cfg().here, 'Antwort sagt dem Widget «Ort mitschicken» (loc), noch kein Ort gespeichert');
+r = await G('/api/widget?la=47.0193&lo=7.6563', { h: { 'x-bm-widget': key } }); const h1 = cfg().here;
+ok(h1 && h1.lat === 47.02 && h1.lon === 7.66 && h1.at > 0 && !JSON.stringify(cfg()).includes('47.0193'), 'Ort gerundet gespeichert (nie genauer)');
+await G('/api/widget?la=47.025&lo=7.67', { h: { 'x-bm-widget': key } }); ok(cfg().here.at === h1.at, 'kleine Bewegung: nichts neu gespeichert');
+await G('/api/widget?la=46.95&lo=7.44', { h: { 'x-bm-widget': key } }); ok(cfg().here.lat === 46.94 || cfg().here.lat === 46.96, 'grosse Bewegung: neuer Ort gespeichert');
+await P({ act: 'cfg', kinds: ['region'], days: 3, site: '' }); ok(!('here' in cfg()), 'anderer Startplatz gewählt: gespeicherter Ort gelöscht');
+{ const now = Date.now(), d0 = WL.zday(now); await CACHE.put('wgd:' + E, JSON.stringify({ at: now, kinds: { region: { at: now, cells: [{ d: d0, w: 'pm', c: 'g', site: 'Waldhaus' }], lab: { m: 'site', n: 'Waldhaus' } } } }));
+  r = await G('/api/widget', { h: { 'x-bm-widget': key } }); ok(r.j.rows[0].s && r.j.rows[0].s.n === 'Waldhaus' && !/example\.org/.test(JSON.stringify(r.j)), 'Antwort enthält den Startplatz der Zeile, keine E-Mail') }
+const X = { here: 'Standort', allS: c => 'Bester von ' + c + ' Startplätzen', multiS: c => c + ' Startplätze' };
+ok(WL.placeLine({ rows: [{ a: 'R', s: { m: 'here', n: 'bei Waldhaus' } }] }, X) === 'Standort · bei Waldhaus' && WL.placeLine({ rows: [{ a: 'R', s: { m: 'all', c: 5 } }, { a: 'A', s: { m: 'site', n: 'Hasle' } }] }, X) === 'R Bester von 5 Startplätzen · A Hasle' && WL.placeLine({ rows: [{ a: 'R' }] }, X) === '', 'Kopfzeile: ein Startplatz → Name; mehrere Arten → je Kürzel; ohne Angabe leer (dann «Balloon Manager»)');
+/* ---------- 2 Vorberechnung ---------- */
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bmwg-')), KV = path.join(dir, 'kv.json'), pre = path.join(dir, 'pre.js');
+const WX = '(la,lo,z)=>({sp:z<1200?9:z<3000?28:45,dir:z<1500?300:340})';
+fs.writeFileSync(pre, `const mock=require(${JSON.stringify(R + 'test/mock.js')});const wx=${WX};
+globalThis.__fetchText=async url=>{if(/overpass|ballonfrieden|ensemble-api|past_days=3/.test(url))throw new Error('im Test nicht verfügbar');
+  const M=mock.make(wx,{elev:()=>500}),j=M(url),d=Math.floor((Date.now()-Date.UTC(2026,10,30))/864e5)*864e5;
+  (Array.isArray(j)?j:[j]).forEach(o=>{if(o.hourly)o.hourly.time=o.hourly.time.map(s=>new Date(Date.parse(s+':00Z')+d).toISOString().slice(0,16));if(o.daily){o.daily.time=o.daily.time.map(s=>new Date(Date.parse(s+'T00:00Z')+d).toISOString().slice(0,10));o.daily.sunrise=o.daily.sunrise.map(s=>new Date(Date.parse(s+'Z')+d).toISOString().slice(0,16));o.daily.sunset=o.daily.sunset.map(s=>new Date(Date.parse(s+'Z')+d).toISOString().slice(0,16))}});return JSON.stringify(j)};`);
+const T = Date.now();
+fs.writeFileSync(KV, JSON.stringify({ 'u:a@example.org': JSON.stringify({ team: true }), 'u:b@example.org': JSON.stringify({ team: true }), 'u:c@example.org': JSON.stringify({ team: true }), 'u:d@example.org': JSON.stringify({ team: true }),
+  'wgc:a@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h1', site: 'waldhaus' }),
+  'wgc:b@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h2', site: 'here', here: { lat: 47.02, lon: 7.66, at: T } }),
+  'wgc:c@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h3' }),
+  'wgc:d@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h4', site: 'here' }) }));
+let out = ''; try { out = execFileSync('node', ['-r', pre, R + 'tools/widget.js'], { env: Object.assign({}, process.env, { KV_FILE: KV, RETRY_MS: '10' }), encoding: 'utf8', timeout: 300000 }) } catch (e) { out = (e.stdout || '') + (e.stderr || '') }
+console.log(out.trim().split('\n').map(l => '    | ' + l).join('\n'));
+const K = JSON.parse(fs.readFileSync(KV, 'utf8')), D = e => K['wgd:' + e] && JSON.parse(K['wgd:' + e]).kinds.region;
+const a = D('a@example.org'), b = D('b@example.org'), c = D('c@example.org'), d = D('d@example.org');
+ok(a && a.lab && a.lab.m === 'site' && a.lab.n === 'Waldhaus' && a.cells.length && a.cells.every(x => x.site === 'Waldhaus'), 'ein Startplatz gewählt: nur dieser gerechnet, Name im Widget');
+ok(b && b.lab && b.lab.m === 'here' && b.lab.n === 'bei Ballonwiese Blaser' && b.cells.length > 0 && b.cells.every(x => x.sid === 'here'), 'aktueller Ort: am gemeldeten Ort gerechnet, Name vom nächsten Startplatz (' + (b && b.lab && b.lab.n) + ')');
+ok(c && c.lab && (c.lab.m === 'all' ? c.lab.c > 1 : c.lab.m === 'site') && c.cells.length > 0, 'alle Startplätze: bester je Fenster, Widget zeigt «Bester von N» (' + JSON.stringify(c && c.lab) + ')');
+ok(d && !d.err && !d.cells.length && d.lab && d.lab.m === 'here', 'aktueller Ort ohne gemeldeten Ort: keine erfundene Ampel, kein Fehler (Leerzustand)');
+ok(!/example\.org|47\.02|7\.66|Waldhaus|Blaser/.test(out), 'Protokoll ohne Adressen, Orte und Koordinaten');
+/* ---------- 3 Bild und Scriptable ---------- */
+const now = Date.now(), d0 = WL.zday(now + 864e5), dat = { at: now, kinds: { region: { at: now, cells: [{ d: d0, w: 'am', c: 'g' }], lab: { m: 'here', n: 'bei Waldhaus' } } } };
+const J1 = WL.compact({ kinds: ['region'], days: 5, site: 'here' }, dat, now, H), J0 = WL.compact({ kinds: ['region'], days: 5 }, { at: now, kinds: { region: { at: now, cells: [{ d: d0, w: 'am', c: 'g' }] } } }, now, H);
+ok(WL.pngKey(J1, {}, now) !== WL.pngKey(J0, {}, now), 'Bild wird neu gezeichnet, wenn sich der Startplatz ändert (Zwischenspeicher-Schlüssel)');
+{ const p1 = await WL.png(J1, { now, size: 'm' }), p0 = await WL.png(J0, { now, size: 'm' }); ok(p1.length > 1000 && Buffer.compare(Buffer.from(p1), Buffer.from(p0)) !== 0, 'Bild (KWGT) zeichnet den Kopf mit Startplatz') }
+const { render } = require(R + 'test/scriptable_dom.js'), { chromium } = require('playwright'), SRC = fs.readFileSync(R + 'widget/balloon-manager-widget.js', 'utf8');
+const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+try {
+  const wp = await (await br.newContext({ deviceScaleFactor: 1, timezoneId: 'Europe/Zurich' })).newPage(), KEY = 'bmw_' + 'c'.repeat(32);
+  let s = await render(wp, { src: SRC, data: J1, param: KEY, fam: 'medium', loc: [47.0193, 7.6563] });
+  ok(s.allTexts.includes('Standort · bei Waldhaus') && !s.allTexts.includes('Balloon Manager') && s.syms.includes('location.fill') && !s.issues.length, 'iPhone mittel: Kopf «Standort · bei Waldhaus» mit Ortszeichen statt «Balloon Manager»' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
+  ok(s.req.length === 2 && !/la=/.test(s.req[0].url) && /\?la=47\.02&lo=7\.66$/.test(s.req[1].url), 'iPhone: bei «aktueller Ort» Ort grob (2 Stellen) mitschicken – ' + s.req.map(x => x.url.replace(/^https:\/\/[^/]+/, '')).join(' , '));
+  s = await render(wp, { src: SRC, data: J1, param: KEY, fam: 'medium', cache: JSON.stringify(J1), loc: [47.0193, 7.6563] });
+  ok(s.req.length === 1 && /\?la=47\.02&lo=7\.66$/.test(s.req[0].url), 'iPhone: weiss es schon (letzte Antwort), Ort gleich beim ersten Abruf');
+  s = await render(wp, { src: SRC, data: J1, param: KEY, fam: 'medium' });
+  ok(s.req.length === 1 && s.allTexts.includes('Standort · bei Waldhaus'), 'iPhone: Standort nicht erlaubt → Widget zeigt trotzdem die letzten Ampeln, kein Absturz');
+  s = await render(wp, { src: SRC, data: J0, param: KEY, fam: 'medium', loc: [47, 7] });
+  ok(s.req.length === 1 && !s.locAsked && s.allTexts.includes('Balloon Manager'), 'ohne «aktueller Ort»: kein Standort abgefragt, Kopf «Balloon Manager»');
+  const J2 = WL.compact({ kinds: ['region', 'alpen'], days: 5 }, { at: now, kinds: { region: { cells: [{ d: d0, w: 'am', c: 'g' }], lab: { m: 'all', c: 5 } }, alpen: { cells: [{ d: d0, w: 'am', c: 'y' }], lab: { m: 'site', n: 'Ballonwiese Blaser' } } } }, now, H);
+  for (const fam of ['small', 'medium', 'large']) { s = await render(wp, { src: SRC, data: J2, param: KEY, fam });
+    if (fam === 'small') ok(s.allTexts.includes('Bester von 5 Startplätzen') && !s.issues.length, 'iPhone klein: eigene Zeile mit dem Startplatz der Art des grossen Lichts, passt' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
+    else ok(s.allTexts.some(t => /Bester von 5 Startplätzen/.test(t) && /Ballonwiese Blaser/.test(t)) && !s.issues.length, 'iPhone ' + fam + ': zwei Arten → «R Bester von 5 Startplätzen · A Ballonwiese Blaser», passt' + (s.issues.length ? ': ' + s.issues.join('; ') : '')) }
+  s = await render(wp, { src: SRC, data: J1, param: KEY, fam: 'small', loc: [47.0193, 7.6563] });
+  ok(s.allTexts.includes('Standort · bei Waldhaus') && !s.issues.length, 'iPhone klein: «Standort · bei Waldhaus» unter dem Kopf' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
+} finally { await br.close() }
+console.log(bad ? bad + ' von ' + n + ' fehlgeschlagen' : n + '/' + n + ' Startplatz-Tests bestanden'); process.exit(bad ? 1 : 0);

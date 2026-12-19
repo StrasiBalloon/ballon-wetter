@@ -35,4 +35,6 @@ function resCells(B, res, N, now) {
     if (!o || RANK[c] < RANK[o.c] || (RANK[c] === RANK[o.c] && r.t0 < o.t0)) out.set(k, { d: date, w, c, site: r.site ? String(r.site.n || '').split(' (')[0] : '', sid: r.site && r.site.id, t0: r.t0, why: c === 'n' ? 'Daten fehlen: ' + nd.join(', ') : ok ? why(r.notes) : why([r.why].concat(r.warns || []).filter(Boolean)) }) }
   return [...out.values()].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.w < b.w ? -1 : 1);
 }
-module.exports = { colorOf, regionCells, resCells, regSites, zday, lvOf, dayAdd };
+/* Zahl der Startplätze, über die die Region-Ampel das beste Fenster nimmt (für «Bester von N Startplätzen» im Widget) */
+const regSitesN = surf => regSites(surf || []).filter(S => S.daily && S.daily.time).length;
+module.exports = { colorOf, regionCells, resCells, regSites, regSitesN, zday, lvOf, dayAdd };
