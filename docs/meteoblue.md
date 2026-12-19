@@ -2,6 +2,12 @@
 
 Stand 16.12.2026 (Entscheid David 13:21): meteoblue-Abrufe über den Server-Schlüssel (`MB_KEY`) gibt es nur für berechtigte Konten, heute nur für den Admin (`david@strasmann.eu`, Umgebungsvariable `ADMIN`). Alle anderen lösen 0 Abrufe aus.
 
+## Nur Vergleich (Entscheid David 19.12.2026)
+
+- meteoblue zählt **nicht mehr für Urteil und Ergebnis**. Im Reiter Region steht es als «meteoblue (Vergleich)» in Karte und Tabelle, fliesst aber nicht in Streuung, Richtungsspanne, Urteil und Standardfahrt ein (`ref` in `app.js` `trajCtx`, `B.compare` in `core.js`). Das gilt für den Server-Schlüssel (Admin) und für eigene Schlüssel.
+- Unter den Trajektorien steht «Vergleich mit meteoblue»: ein Link auf die Trajektorien-Seite von meteoblue für den abgefragten Startplatz (`B.mbWebUrl`). Nur ein Link, kein Abruf, keine Credits – für alle sichtbar.
+- Konten ohne Zugang sehen sonst nichts mehr von meteoblue: kein Hinweis «nicht im Paket», keine Karte unter Datenquellen. Der eigene Schlüssel in den Einstellungen bleibt.
+
 ## Berechtigung
 
 - Prüfung **auf dem Server**, in `/api/get` (`functions/api/get.js`), vor dem Zwischenspeicher: ein Konto ohne Berechtigung bekommt auch keine gespeicherten Antworten. Antwort: HTTP 403, `code: 'mb_paket'`, «meteoblue ist nicht im Paket».

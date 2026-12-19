@@ -38,6 +38,8 @@ F=field(()=>({sp:36,dir:270}),{noLevels:B.PL_REG});ok(F.valid.every(x=>x===0),'M
 const F1=field(()=>({sp:20,dir:270})),F2=field(()=>({sp:22,dir:265})),F3=field(()=>({sp:20,dir:180}));
 let c=B.compare([{id:'a',F:F1},{id:'b',F:F2}],47.019,7.656,[1000,1500],F1.t0+8*3600e3,90);ok(c.lv===0,'Modellvergleich: ähnlich -> einig (Streuung '+c.rows[0].sep.toFixed(1)+' km)');
 c=B.compare([{id:'a',F:F1},{id:'c',F:F3}],47.019,7.656,[1000],F1.t0+8*3600e3,90);ok(c.lv===2&&near(c.rows[0].dsp,90,2),'Modellvergleich: 90° verschieden -> uneinig');
+c=B.compare([{id:'a',F:F1},{id:'b',F:F2},{id:'mb',F:F3,ref:true}],47.019,7.656,[1000],F1.t0+8*3600e3,90);ok(c.lv===0&&c.rows[0].ends.length===3&&c.rows[0].ends[2].ref,'Modellvergleich: meteoblue als Vergleich (ref) steht in der Tabelle, zählt aber nicht fürs Urteil');
+ok(B.mbWebUrl(47.019,7.656,'de')==='https://www.meteoblue.com/de/wetter/aviation/trajectories/47.019N7.656E'&&B.mbWebUrl(-33.9,-70.5)==='https://www.meteoblue.com/en/weather/aviation/trajectories/33.900S70.500W','Vergleich mit meteoblue: Link auf den abgefragten Ort (N/S, E/W, Sprache)');
 /* Strasi-Mischfeld für Fahrten: Bodenkorrektur gilt nur am Startort (voll bis 30 km, weg ab 60 km) und klingt bis 600 m über Grund aus */
 {const cb={k:2,dd:0},FB={blend:[{F:F1,share:1,corr:{b:[cb,cb,cb,cb]}}],elev:500,near:{lat:47.019,lon:7.656},bucket:()=>0,lats:F1.lats,lons:F1.lons},t=F1.t0+8*3600e3,sp=w=>Math.hypot(w[0],w[1]);
   const w0=sp(B.windF0(F1,47.019,7.656,510,t)),a=sp(B.windF0(FB,47.019,7.656,510,t)),hi=sp(B.windF0(FB,47.019,7.656,1200,t)),w1=sp(B.windF0(F1,47.019,8.6,510,t)),far=sp(B.windF0(FB,47.019,8.6,510,t));

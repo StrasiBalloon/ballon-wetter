@@ -130,6 +130,8 @@ function urlLanding(pts){return FC+qs({latitude:pts.map(p=>p[0]).join(','),longi
 /* ---------- meteoblue Forecast API (Pakete profilewind-1h + profileheight-1h, je Abruf ein Punkt) ---------- */
 const PL_MB=[950,900,850,800,750,700,650,600,550,500];
 function mbUrl(lat,lon,key,domain){return'https://my.meteoblue.com/packages/profilewind-1h_profileheight-1h?'+qs({lat,lon,domain:domain||undefined,tz:'UTC',timeformat:'timestamp_utc',windSpeedUnit:'km/h',forecastDays:7,format:'json',apikey:key})}
+/* Vergleich mit meteoblue: Trajektorien-Seite von meteoblue für genau diesen Ort (nur ein Link, kein Abruf, keine Credits) */
+function mbWebUrl(lat,lon,lang){const p={de:'de/wetter',fr:'fr/meteo'}[lang]||'en/weather';return'https://www.meteoblue.com/'+p+'/aviation/trajectories/'+Math.abs(lat).toFixed(3)+(lat<0?'S':'N')+Math.abs(lon).toFixed(3)+(lon<0?'W':'E')}
 function mbFind(v,d){d=d||0;if(d>12||v==null)return null;
   if(typeof v==='string'){const i=v.indexOf('{');if(i<0)return null;const e=v.lastIndexOf('}');if(e<i)return null;try{return mbFind(JSON.parse(v.slice(i,e+1)),d+1)}catch(_){return null}}
   if(Array.isArray(v)){for(const x of v){const r=mbFind(x,d+1);if(r)return r}return null}
@@ -361,12 +363,13 @@ function flight(wind,ground,lat0,lon0,elev0,t0,P){
 /* nLv: nur die ersten nLv Höhen zählen fürs Gesamturteil (die hohen Stufen sind Zusatzinfo) */
 function compare(models,lat0,lon0,alts,t0,durMin,nLv){
   const rows=alts.map(z=>{
-    const ends=models.map(m=>{const p=traj((a,b,c,d)=>windF(m.F,a,b,c,d),lat0,lon0,z,t0,durMin),e=p[p.length-1];return{id:m.id,path:p,e,d:dist(lat0,lon0,e.lat,e.lon),br:bearing(lat0,lon0,e.lat,e.lon)}});
+    const ends=models.map(m=>{const p=traj((a,b,c,d)=>windF(m.F,a,b,c,d),lat0,lon0,z,t0,durMin),e=p[p.length-1];return{id:m.id,ref:!!m.ref,path:p,e,d:dist(lat0,lon0,e.lat,e.lon),br:bearing(lat0,lon0,e.lat,e.lon)}});
     /* Wolken: höchste Bedeckung entlang der Wege auf dieser Höhe */
-    let cl=0;for(let q=0;q<ends.length;q++){const F=models[q].F;for(const pp of ends[q].path)cl=Math.max(cl,cloudF(F,pp.lat,pp.lon,z,t0+(pp.min||0)*60000))}
-    let sep=0,dsp=0;for(let a=0;a<ends.length;a++)for(let c=a+1;c<ends.length;c++){sep=Math.max(sep,dist(ends[a].e.lat,ends[a].e.lon,ends[c].e.lat,ends[c].e.lon));if(ends[a].d>1.5&&ends[c].d>1.5)dsp=Math.max(dsp,angDiff(ends[a].br,ends[c].br))}
-    const mean=ends.reduce((s,x)=>s+x.d,0)/(ends.length||1);
-    const lv=ends.length<2?1:sep<=Math.max(3,0.35*mean)?0:sep<=Math.max(6,0.7*mean)?1:2;
+    /* Vergleichsmodelle (ref, z. B. meteoblue) stehen in ends, zählen aber weder für Wolken noch für Streuung, Richtungsspanne und Urteil */
+    let cl=0;for(let q=0;q<ends.length;q++){if(ends[q].ref)continue;const F=models[q].F;for(const pp of ends[q].path)cl=Math.max(cl,cloudF(F,pp.lat,pp.lon,z,t0+(pp.min||0)*60000))}
+    const cal=ends.filter(x=>!x.ref);let sep=0,dsp=0;for(let a=0;a<cal.length;a++)for(let c=a+1;c<cal.length;c++){sep=Math.max(sep,dist(cal[a].e.lat,cal[a].e.lon,cal[c].e.lat,cal[c].e.lon));if(cal[a].d>1.5&&cal[c].d>1.5)dsp=Math.max(dsp,angDiff(cal[a].br,cal[c].br))}
+    const mean=cal.reduce((s,x)=>s+x.d,0)/(cal.length||1);
+    const lv=cal.length<2?1:sep<=Math.max(3,0.35*mean)?0:sep<=Math.max(6,0.7*mean)?1:2;
     return{z,ends,sep,mean,dsp,lv,cl};
   });
   return{rows,lv:rows.slice(0,nLv||rows.length).reduce((m,r)=>Math.max(m,r.lv),0)};
@@ -1198,7 +1201,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
