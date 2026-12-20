@@ -147,6 +147,9 @@ function pageCode() {
       if (b.width < 0.5 && t.textContent) issues.push('unsichtbar (0 breit): «' + t.textContent + '»');
       if (b.right > R.right + 0.5 || b.bottom > R.bottom + 0.5 || b.left < R.left - 0.5 || b.top < R.top - 0.5) issues.push('ausserhalb: «' + t.textContent + '»') }
     for (const i of root.querySelectorAll('[data-k=lamp],[data-k=img]')) { const b = i.getBoundingClientRect(); if (b.right > R.right + 0.5 || b.bottom > R.bottom + 0.5 || b.top < R.top - 0.5 || b.left < R.left - 0.5) issues.push('Bild ausserhalb') }
+    /* Lampe muss in ihrer Stapel-Box mit fester Breite liegen (Fehler 20.12.2026: Lampen ragten im grossen Widget aus den Tagesspalten) */
+    for (const i of root.querySelectorAll('[data-k=lamp]')) { const b = i.getBoundingClientRect(); let p = i.parentElement; while (p && p !== root && !(p.style && p.style.width)) p = p.parentElement;
+      if (p && p !== root) { const q = p.getBoundingClientRect(); if (b.left < q.left - 0.5 || b.right > q.right + 0.5) { issues.push('Lampe ragt aus ihrer Spalte'); break } } }
     /* Inhalt über die Polsterung hinaus (Stack zu gross) */
     const ib = inner.getBoundingClientRect(); for (const s of inner.querySelectorAll('[data-k=stack]')) { const b = s.getBoundingClientRect(); if (b.width && (b.right > ib.right - (w.pad ? w.pad[3] : 16) + 1 || b.bottom > ib.bottom - (w.pad ? w.pad[2] : 16) + 1)) { issues.push('Stack über den Rand'); break } }
     return { issues, texts, lamps: LC.length, lampColors: LC };

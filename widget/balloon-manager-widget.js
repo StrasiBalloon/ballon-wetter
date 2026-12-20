@@ -237,7 +237,8 @@ function heroText(st, b, big) {
 function grid(w, j, o) {
   const rows = rowsOf(j), nD = Math.min(o.days, j.days.length), P = o.pad;
   const panel = w.addStack(); panel.layoutHorizontally(); panel.topAlignContent(); panel.backgroundColor = GLASS; panel.cornerRadius = 16; panel.setPadding(P[0], P[1], P[2], P[1]);
-  const inner = o.w - 2 * P[1], colW = Math.floor((inner - o.lab) / nD), cg = 3, cw = colW - cg, D = o.D, gap = Math.max(2, Math.min(5, cw - 2 * D - 8)), rh = D + o.rg;
+  // Lampen nie breiter als die Tagesspalte (Fehler 20.12.2026: grosses Widget mit nur einer Art → 22-pt-Lampen in 45-pt-Spalten, iOS schob sie aus den Spalten)
+  const inner = o.w - 2 * P[1], colW = Math.floor((inner - o.lab) / nD), cg = 3, cw = colW - cg, D = Math.max(8, Math.min(o.D, Math.floor((cw - 8) / 2))), gap = Math.max(2, Math.min(5, cw - 2 * D - 6)), rh = D + o.rg;
   // Spalte links: Art (Symbol und Kürzel bzw. Name)
   // Zeilen verteilen sich mit dehnenden Abständen auf die ganze Höhe; alle Säulen sind gleich gebaut, darum bleiben die Zeilen bündig
   const lc = panel.addStack(); lc.layoutVertically(); lc.size = new Size(o.lab, 0); lc.setPadding(o.top, 0, o.rg, 0); lc.addSpacer(o.dh + o.sh);

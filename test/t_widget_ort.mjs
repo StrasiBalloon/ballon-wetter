@@ -89,6 +89,10 @@ try {
     else ok(s.allTexts.some(t => /Bester von 5 Startplätzen/.test(t) && /Ballonwiese Blaser/.test(t)) && !s.issues.length, 'iPhone ' + fam + ': zwei Arten → «R Bester von 5 Startplätzen · A Ballonwiese Blaser», passt' + (s.issues.length ? ': ' + s.issues.join('; ') : '')) }
   s = await render(wp, { src: SRC, data: J1, param: KEY, fam: 'small', loc: [47.0193, 7.6563] });
   ok(s.allTexts.includes('Region · Standort bei Waldhaus') && !s.issues.length, 'iPhone klein: «Region · Standort bei Waldhaus» unter dem Kopf' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
+  /* Fehler 20.12.2026 (iPhone, gross, nur Region): Lampen ragten aus den Tagesspalten – auf allen iPhone-Breiten prüfen */
+  { const J5 = WL.compact({ kinds: ['region'], days: 5 }, { at: now, kinds: { region: { cells: [0, 1, 2, 3, 4].flatMap(i => ['am', 'pm'].map(w => ({ d: WL.zday(now + i * 864e5), w, c: 'g' }))), lab: { m: 'all', c: 7 } } } }, now, H);
+    for (const scr of [430, 393, 375]) for (const fam of ['medium', 'large']) { s = await render(wp, { src: SRC, data: J5, param: KEY, fam, screen: scr });
+      ok(!s.err && !s.issues.length && s.lamps >= 10, 'iPhone ' + scr + ' ' + fam + ', eine Art: alle Lampen in ihren Tagesspalten' + (s.issues.length ? ': ' + s.issues.join('; ') : '')) } }
   /* iPad: alle Grössen inkl. «extra gross» */
   for (const scr of [1024, 834]) for (const fam of ['small', 'medium', 'large', 'extraLarge']) { s = await render(wp, { src: SRC, data: J2, param: KEY, fam, screen: scr });
     ok(!s.err && !s.issues.length && s.lamps > 0, 'iPad ' + (scr === 1024 ? '12,9″' : '11″') + ' ' + fam + ': passt, Ampeln sichtbar' + (s.err ? ': ' + s.err.slice(0, 200) : s.issues.length ? ': ' + s.issues.join('; ') : '')) }
