@@ -23,6 +23,7 @@ function draw(){const c=S.cfg;
     '<div class="pf"><label>'+esc(T('Tage im Voraus'))+'<select id="wg-days">'+[1,2,3,4,5].map(d=>'<option value="'+d+'"'+(d===c.days?' selected':'')+'>'+d+'</option>').join('')+'</select></label>'+
       '<label>'+esc(T('Startplatz für die Region'))+'<select id="wg-site"><option value="">'+esc(T('Bester aus allen Startplätzen'))+'</option><option value="here"'+(c.site==='here'?' selected':'')+'>'+esc(T('Aktueller Ort (Standort des Handys)'))+'</option>'+
         regList().map(x=>'<option value="'+esc(x.id)+'"'+(c.site===x.id?' selected':'')+'>'+esc(String(x.n||x.id).split(' (')[0])+'</option>').join('')+'</select></label></div>'+
+    '<p class="note">'+esc(T('Mehrere Widgets, z. B. eines für die Alpen und eines für die Region: hier alle Arten anhaken, dann im Widget nur das Kürzel als Parameter eintragen – iPhone: Widget lange drücken → «Widget bearbeiten» → Parameter «A» (nur Alpen) oder «R» (nur Region); Android: an die Bild-Adresse «&a=A» anhängen.'))+'</p>'+
     (c.site==='here'?'<p class="note">'+esc(T('Das Widget schickt dafür den ungefähren Standort des Handys mit (auf rund 2 km gerundet). Die Ampeln für einen neuen Ort folgen mit der nächsten Vorberechnung (alle 3 Stunden). iPhone: Scriptable fragt einmal nach dem Standort. Android: die Bild-Adresse unten enthält dafür den Standort von KWGT.'))+'</p>':'')+
     '<p><button type="button" id="wg-save">'+esc(T('Widget speichern'))+'</button></p>'+
     '<h3>'+esc(T('iPhone und iPad'))+'</h3>'+
@@ -31,7 +32,7 @@ function draw(){const c=S.cfg;
     (MAN?'<label>'+esc(T('Von Hand kopieren'))+'<textarea id="wg-man" readonly rows="4" style="width:100%;font:12px monospace">'+esc(MAN)+'</textarea></label>':'')+
     '<ol id="wg-ios">'+ios.map(x=>'<li>'+esc(T(x))+'</li>').join('')+'</ol>'+
     '<h3>'+esc(T('Widget-Schlüssel'))+'</h3><p class="note">'+esc(T('Der Schlüssel erlaubt nur das Lesen der Ampeln und des Startplatz-Namens – keine Fahrten, kein Konto. Wir speichern ihn nur verschlüsselt (Hash) und zeigen ihn genau einmal.'))+'</p>'+
-    '<div class="ro" id="wg-st">'+(S.on?esc(T('Aktiv seit'))+' '+esc(new Date(S.kAt).toLocaleDateString(LOC())):esc(T('Kein Schlüssel – Widget aus')))+'</div>'+
+    '<div class="ro" id="wg-st">'+(S.on?esc(T('Aktiv seit'))+' '+esc(new Date(S.kAt).toLocaleDateString(LOC()))+(S.dev>1?' · '+esc(T('auf {} Geräten').replace('{}',S.dev)):''):esc(T('Kein Schlüssel – Widget aus')))+'</div>'+
     '<p><button type="button" class="sec" id="wg-new">'+esc(T(S.on?'Neuen Schlüssel erzeugen':'Schlüssel erzeugen'))+'</button> '+(S.on?'<button type="button" class="sec" id="wg-rev">'+esc(T('Widerrufen'))+'</button>':'')+'</p>'+
     (KEY?'<p class="note">'+esc(T('Jetzt kopieren: Nach dem Verlassen der Seite ist der Schlüssel nicht mehr sichtbar. Verloren? Einfach neu erzeugen.'))+'</p>':'')+
     '<details id="wg-adv"><summary>'+esc(T('Fortgeschritten: Skript ohne Schlüssel, Parameter'))+'</summary>'+
@@ -51,7 +52,8 @@ async function copy(t,el){try{await navigator.clipboard.writeText(t);m(T('Kopier
 /* Skript mit Schlüssel: braucht es zuerst einen Schlüssel, hält ClipboardItem mit einem Versprechen die Erlaubnis des Tipps (Safari) */
 async function copyScript(){
   const need=!KEY;if(need&&S.on&&!confirm(T('Dafür wird ein neuer Schlüssel erzeugt. Der bisherige gilt sofort nicht mehr – ein schon eingerichtetes Widget braucht dann das neue Skript.')))return;
-  const make=async()=>{if(!KEY){const j=await api({act:'key'});KEY=j.key||'';Object.assign(S,j)}return withKey(await getScr())};
+  /* weiteres Gerät (iPad, zweites Handy): eigener Schlüssel dazu, die bisherigen Geräte laufen weiter (Wunsch David 20.12.2026) */
+  const make=async()=>{if(!KEY){const j=await api({act:S.on?'add':'key'});KEY=j.key||'';Object.assign(S,j);try{draw()}catch(e){}}return withKey(await getScr())};
   const done=()=>{draw();m(T('Skript mit Schlüssel kopiert. Jetzt in Scriptable einfügen.'),'ok')};
   if(window.ClipboardItem&&navigator.clipboard&&navigator.clipboard.write){const p=make();
     try{await navigator.clipboard.write([new ClipboardItem({'text/plain':p.then(t=>new Blob([t],{type:'text/plain'}))})]);await p;MAN='';done();return}catch(e){}
@@ -61,7 +63,7 @@ box.addEventListener('click',async e=>{const t=e.target;if(!t||!t.closest)return
   try{
     if(t.id==='wg-save'){const c=cfgNow();if(!c.kinds.length)return m(T('Mindestens eine Art wählen.'));const j=await api(Object.assign({act:'cfg'},c));Object.assign(S,j);draw();m(T('Gespeichert.'),'ok')}
     else if(t.id==='wg-copyscript')await copyScript();
-    else if(t.id==='wg-new'){if(S.on&&!confirm(T('Neuen Schlüssel erzeugen? Der bisherige gilt sofort nicht mehr.')))return;const j=await api({act:'key'});KEY=j.key||'';MAN='';Object.assign(S,j);draw();m(T('Schlüssel erzeugt.'),'ok')}
+    else if(t.id==='wg-new'){if(S.on&&!confirm(T('Neuen Schlüssel erzeugen? Alle bisherigen Geräte (iPhone, iPad, Android) zeigen sofort nichts mehr, bis du dort das Skript bzw. die Adresse neu einträgst.')))return;const j=await api({act:'key'});KEY=j.key||'';MAN='';Object.assign(S,j);draw();m(T('Schlüssel erzeugt.'),'ok')}
     else if(t.id==='wg-rev'){if(!confirm(T('Schlüssel widerrufen? Das Widget zeigt danach nichts mehr.')))return;const j=await api({act:'revoke'});KEY='';MAN='';Object.assign(S,j);draw();m(T('Widerrufen.'),'ok')}
     else if(t.dataset.wgcopy==='key')copy(param(),$('#wg-key'));
     else if(t.dataset.wgcopy==='png')copy(pngUrl(),$('#wg-png'));

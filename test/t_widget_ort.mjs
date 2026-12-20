@@ -32,8 +32,17 @@ await G('/api/widget?la=46.95&lo=7.44', { h: { 'x-bm-widget': key } }); ok(cfg()
 await P({ act: 'cfg', kinds: ['region'], days: 3, site: '' }); ok(!('here' in cfg()), 'anderer Startplatz gewählt: gespeicherter Ort gelöscht');
 { const now = Date.now(), d0 = WL.zday(now); await CACHE.put('wgd:' + E, JSON.stringify({ at: now, kinds: { region: { at: now, cells: [{ d: d0, w: 'pm', c: 'g', site: 'Waldhaus' }], lab: { m: 'site', n: 'Waldhaus' } } } }));
   r = await G('/api/widget', { h: { 'x-bm-widget': key } }); ok(r.j.rows[0].s && r.j.rows[0].s.n === 'Waldhaus' && !/example\.org/.test(JSON.stringify(r.j)), 'Antwort enthält den Startplatz der Zeile, keine E-Mail') }
+/* Widget auf mehreren Geräten (Wunsch David 20.12.2026): weiteres Gerät bekommt einen eigenen Schlüssel, die anderen laufen weiter */
+{ const okK = async k => (await G('/api/widget', { h: { 'x-bm-widget': k } })).st === 200;
+  const k1 = (await P({ act: 'key' })).key, r2 = await P({ act: 'add' }), k2 = r2.key;
+  ok(k1 !== k2 && await okK(k1) && await okK(k2) && r2.dev === 2, 'zweites Gerät (iPad): eigener Schlüssel, das iPhone läuft weiter (2 Geräte)');
+  const ks = [k1, k2]; for (let i = 0; i < 4; i++) ks.push((await P({ act: 'add' })).key);
+  ok(!(await okK(k1)) && await okK(ks[5]) && (await P({ act: 'cfg', kinds: ['region'], days: 3 })).cfg && JSON.parse(store.get('wgc:' + E)).khs.length === 5, 'höchstens 5 Geräte: das älteste fällt weg');
+  const k7 = (await P({ act: 'key' })).key; ok(await okK(k7) && !(await okK(ks[5])) && !(await okK(k2)), '«Neuer Schlüssel»: alle bisherigen Geräte abgeschaltet');
+  await P({ act: 'revoke' }); ok(!(await okK(k7)) && ![...store.keys()].some(x => x.startsWith('wgk:')), 'Widerrufen: kein Schlüssel mehr gültig, keine Reste im Speicher');
+  await P({ act: 'key' }); await P({ act: 'add' }); await A.wipeUser(env, E).catch(() => {}); ok(![...store.keys()].some(x => x.startsWith('wgk:')), 'Konto gelöscht: alle Geräte-Schlüssel entfernt') }
 const X = { here: 'Standort', allS: c => 'Bester von ' + c + ' Startplätzen', multiS: c => c + ' Startplätze' };
-ok(WL.placeLine({ rows: [{ a: 'R', s: { m: 'here', n: 'bei Waldhaus' } }] }, X) === 'Standort · bei Waldhaus' && WL.placeLine({ rows: [{ a: 'R', s: { m: 'all', c: 5 } }, { a: 'A', s: { m: 'site', n: 'Hasle' } }] }, X) === 'R Bester von 5 Startplätzen · A Hasle' && WL.placeLine({ rows: [{ a: 'R' }] }, X) === '', 'Kopfzeile: ein Startplatz → Name; mehrere Arten → je Kürzel; ohne Angabe leer (dann «Balloon Manager»)');
+ok(WL.placeLine({ rows: [{ k: 'region', a: 'R', s: { m: 'here', n: 'bei Waldhaus' } }] }, Object.assign({ kn: { region: 'Region' } }, X)) === 'Region · Standort bei Waldhaus' && WL.placeLine({ rows: [{ a: 'R', s: { m: 'all', c: 5 } }, { a: 'A', s: { m: 'site', n: 'Hasle' } }] }, X) === 'R Bester von 5 Startplätzen · A Hasle' && WL.placeLine({ rows: [{ k: 'alpen', a: 'A' }] }, Object.assign({ kn: { alpen: 'Alpenüberquerung' } }, X)) === 'Alpenüberquerung' && WL.placeLine({ rows: [{ a: 'R' }, { a: 'A' }] }, X) === '', 'Kopfzeile: eine Art → «Art · Startplatz» (Art ausgeschrieben); mehrere Arten → je Kürzel; ohne Angabe leer (dann «Balloon Manager»)');
 /* ---------- 2 Vorberechnung ---------- */
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bmwg-')), KV = path.join(dir, 'kv.json'), pre = path.join(dir, 'pre.js');
 const WX = '(la,lo,z)=>({sp:z<1200?9:z<3000?28:45,dir:z<1500?300:340})';
@@ -66,19 +75,30 @@ const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
 try {
   const wp = await (await br.newContext({ deviceScaleFactor: 1, timezoneId: 'Europe/Zurich' })).newPage(), KEY = 'bmw_' + 'c'.repeat(32);
   let s = await render(wp, { src: SRC, data: J1, param: KEY, fam: 'medium', loc: [47.0193, 7.6563] });
-  ok(s.allTexts.includes('Standort · bei Waldhaus') && !s.allTexts.includes('Balloon Manager') && s.syms.includes('location.fill') && !s.issues.length, 'iPhone mittel: Kopf «Standort · bei Waldhaus» mit Ortszeichen statt «Balloon Manager»' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
+  ok(s.allTexts.includes('Region · Standort bei Waldhaus') && !s.allTexts.includes('Balloon Manager') && s.syms.includes('location.fill') && !s.issues.length, 'iPhone mittel: Kopf «Region · Standort bei Waldhaus» mit Ortszeichen statt «Balloon Manager»' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
   ok(s.req.length === 2 && !/la=/.test(s.req[0].url) && /\?la=47\.02&lo=7\.66$/.test(s.req[1].url), 'iPhone: bei «aktueller Ort» Ort grob (2 Stellen) mitschicken – ' + s.req.map(x => x.url.replace(/^https:\/\/[^/]+/, '')).join(' , '));
   s = await render(wp, { src: SRC, data: J1, param: KEY, fam: 'medium', cache: JSON.stringify(J1), loc: [47.0193, 7.6563] });
   ok(s.req.length === 1 && /\?la=47\.02&lo=7\.66$/.test(s.req[0].url), 'iPhone: weiss es schon (letzte Antwort), Ort gleich beim ersten Abruf');
   s = await render(wp, { src: SRC, data: J1, param: KEY, fam: 'medium' });
-  ok(s.req.length === 1 && s.allTexts.includes('Standort · bei Waldhaus'), 'iPhone: Standort nicht erlaubt → Widget zeigt trotzdem die letzten Ampeln, kein Absturz');
+  ok(s.req.length === 1 && s.allTexts.includes('Region · Standort bei Waldhaus'), 'iPhone: Standort nicht erlaubt → Widget zeigt trotzdem die letzten Ampeln, kein Absturz');
   s = await render(wp, { src: SRC, data: J0, param: KEY, fam: 'medium', loc: [47, 7] });
-  ok(s.req.length === 1 && !s.locAsked && s.allTexts.includes('Balloon Manager'), 'ohne «aktueller Ort»: kein Standort abgefragt, Kopf «Balloon Manager»');
+  ok(s.req.length === 1 && !s.locAsked && s.allTexts.includes('Region'), 'ohne «aktueller Ort»: kein Standort abgefragt, Kopf nennt die Art');
   const J2 = WL.compact({ kinds: ['region', 'alpen'], days: 5 }, { at: now, kinds: { region: { cells: [{ d: d0, w: 'am', c: 'g' }], lab: { m: 'all', c: 5 } }, alpen: { cells: [{ d: d0, w: 'am', c: 'y' }], lab: { m: 'site', n: 'Ballonwiese Blaser' } } } }, now, H);
   for (const fam of ['small', 'medium', 'large']) { s = await render(wp, { src: SRC, data: J2, param: KEY, fam });
-    if (fam === 'small') ok(s.allTexts.includes('Bester von 5 Startplätzen') && !s.issues.length, 'iPhone klein: eigene Zeile mit dem Startplatz der Art des grossen Lichts, passt' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
+    if (fam === 'small') ok(s.allTexts.some(t => /^(Region · Bester von 5 Startplätzen|Alpen · Ballonwiese Blaser)$/.test(t)) && !s.issues.length, 'iPhone klein: eigene Zeile mit dem Startplatz der Art des grossen Lichts, passt' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
     else ok(s.allTexts.some(t => /Bester von 5 Startplätzen/.test(t) && /Ballonwiese Blaser/.test(t)) && !s.issues.length, 'iPhone ' + fam + ': zwei Arten → «R Bester von 5 Startplätzen · A Ballonwiese Blaser», passt' + (s.issues.length ? ': ' + s.issues.join('; ') : '')) }
   s = await render(wp, { src: SRC, data: J1, param: KEY, fam: 'small', loc: [47.0193, 7.6563] });
-  ok(s.allTexts.includes('Standort · bei Waldhaus') && !s.issues.length, 'iPhone klein: «Standort · bei Waldhaus» unter dem Kopf' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
+  ok(s.allTexts.includes('Region · Standort bei Waldhaus') && !s.issues.length, 'iPhone klein: «Region · Standort bei Waldhaus» unter dem Kopf' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
+  /* iPad: alle Grössen inkl. «extra gross» */
+  for (const scr of [1024, 834]) for (const fam of ['small', 'medium', 'large', 'extraLarge']) { s = await render(wp, { src: SRC, data: J2, param: KEY, fam, screen: scr });
+    ok(!s.err && !s.issues.length && s.lamps > 0, 'iPad ' + (scr === 1024 ? '12,9″' : '11″') + ' ' + fam + ': passt, Ampeln sichtbar' + (s.err ? ': ' + s.err.slice(0, 200) : s.issues.length ? ': ' + s.issues.join('; ') : '')) }
+  /* mehrere Widgets mit einem Schlüssel: Parameter «A» zeigt nur die Alpen */
+  s = await render(wp, { src: SRC, data: J2, param: KEY + ' A', fam: 'medium' });
+  ok(s.allTexts.includes('Alpenüberquerung · Ballonwiese Blaser') && !s.allTexts.includes('R') && s.allTexts.includes('A') && !s.issues.length, 'Parameter «A»: nur Alpenüberquerung, Kopf «Alpenüberquerung · Ballonwiese Blaser»' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));
+  s = await render(wp, { src: SRC, data: J2, param: KEY + ' R fr', fam: 'medium' });
+  ok(s.allTexts.includes('Région · Meilleur de 5 sites'), 'Parameter «R» mit Sprache: nur Region (' + s.allTexts[0] + ')');
+  s = await render(wp, { src: SRC, data: J2, param: KEY + ' G', fam: 'medium' });
+  ok(s.allTexts.some(t => /R Bester von 5/.test(t)), 'Parameter mit nicht gewählter Art: alle Zeilen statt leeres Widget');
+  { const k2 = WL.onlyRows(J2, 'a'), k3 = WL.onlyRows(J2, 'x;drop'); ok(k2.rows.length === 1 && k2.rows[0].k === 'alpen' && k3.rows.length === 2, 'Bild-Adresse &a=A: nur Alpen; Unsinn ignoriert') }
 } finally { await br.close() }
 console.log(bad ? bad + ' von ' + n + ' fehlgeschlagen' : n + '/' + n + ' Startplatz-Tests bestanden'); process.exit(bad ? 1 : 0);

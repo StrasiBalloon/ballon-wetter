@@ -11,7 +11,8 @@
    des Lichts = Kernfarbe, bei Grau die Schattenfarbe).
    Nutzung: const { render } = require('./scriptable_dom.js'); await render(page, { src, fam:'medium', dark:false, data, ... }) */
 'use strict';
-const SIZES = { 430: { small: [170, 170], medium: [364, 170], large: [364, 382] }, 393: { small: [158, 158], medium: [338, 158], large: [338, 354] }, 375: { small: [155, 155], medium: [329, 155], large: [329, 345] } };
+const SIZES = { 430: { small: [170, 170], medium: [364, 170], large: [364, 382] }, 393: { small: [158, 158], medium: [338, 158], large: [338, 354] }, 375: { small: [155, 155], medium: [329, 155], large: [329, 345] },
+  /* iPad (ungefähr nach Apple): 12,9″ und 11″ */ 1024: { small: [170, 170], medium: [379, 170], large: [379, 379], extraLarge: [795, 379] }, 834: { small: [155, 155], medium: [342, 155], large: [342, 342], extraLarge: [715, 342] } };
 
 function pageCode() {
   /* läuft im Browser */
@@ -67,7 +68,7 @@ function pageCode() {
       addImage(i) { const e = new El('img'); e.image = i; this.kids.push(e); if (i && i.fills && i.fills.length > 3) log.lamps.push(e); return e } addSpacer(n) { const e = new El('sp'); e.len = n == null ? null : n; this.kids.push(e); return e }
       addDate(d) { return this.addText(String(d)) } layoutHorizontally() { this.dir = 'h' } layoutVertically() { this.dir = 'v' } topAlignContent() { this.al = 'flex-start' } centerAlignContent() { this.al = 'center' } bottomAlignContent() { this.al = 'flex-end' }
       setPadding(t, l, b, r) { this.pad = [t, l, b, r] } useDefaultPadding() { this.pad = null } }
-    class ListWidget extends Stack { constructor() { super('widget'); this.dir = 'v' } async presentSmall() { log.set = this } async presentMedium() { log.set = this } async presentLarge() { log.set = this } }
+    class ListWidget extends Stack { constructor() { super('widget'); this.dir = 'v' } async presentSmall() { log.set = this } async presentMedium() { log.set = this } async presentLarge() { log.set = this } async presentExtraLarge() { log.set = this } }
     const RealDate = Date, T0 = o.now || RealDate.now();
     class FDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(T0) } static now() { return T0 } }
     const store = o.cache ? { 'c/balloon-manager-widget.json': o.cache } : {};

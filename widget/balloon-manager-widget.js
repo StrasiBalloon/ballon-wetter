@@ -22,21 +22,21 @@ const NOW = new Date();
 
 /* ---------- Texte ---------- */
 const TX = {
-  de: { here: 'Standort', allS: c => 'Bester von ' + c + ' Startplätzen', multiS: c => c + ' Startplätze', days: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], win: ['Morgen', 'Abend'], today: 'Heute', best: 'Beste Chance', none: 'Keine Chance', soon: 'in den nächsten Tagen',
+  de: { kn: { region: 'Region', alpen: 'Alpenüberquerung', weit: 'Weitfahrt', eco: 'Eco Flight', gas: 'Gasballon' }, here: 'Standort', allS: c => 'Bester von ' + c + ' Startplätzen', multiS: c => c + ' Startplätze', days: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], win: ['Morgen', 'Abend'], today: 'Heute', best: 'Beste Chance', none: 'Keine Chance', soon: 'in den nächsten Tagen',
     stand: 'Stand', arts: { region: 'Region', alpen: 'Alpen', weit: 'Weit', eco: 'Eco', gas: 'Gas' }, leg: ['Gut', 'Knapp', 'Nein', 'Keine Daten'],
     emptyT: 'Noch keine Ampeln', emptyX: 'Ampeln folgen nach der ersten Vorberechnung.',
     failT: 'Ampeln konnten nicht berechnet werden', failX: 'In der App öffnen – dort steht der Grund.',
     keyT: 'Widget einrichten', keyX: 'Balloon Manager → Mein Profil → Widget → «Skript mit Schlüssel kopieren».',
     badT: 'Schlüssel gilt nicht mehr', badX: 'Im Profil das Skript mit Schlüssel neu kopieren.',
     offT: 'Keine Verbindung', offX: 'Tippen öffnet Balloon Manager.', ask: 'Widget-Schlüssel aus «Mein Profil → Widget» einfügen', cancel: 'Abbrechen', when: (d, w) => d + ' ' + w },
-  en: { here: 'Location', allS: c => 'Best of ' + c + ' sites', multiS: c => c + ' sites', days: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], win: ['Morning', 'Evening'], today: 'Today', best: 'Best chance', none: 'No chance', soon: 'in the coming days',
+  en: { kn: { region: 'Region', alpen: 'Alps crossing', weit: 'Distance flight', eco: 'Eco flight', gas: 'Gas balloon' }, here: 'Location', allS: c => 'Best of ' + c + ' sites', multiS: c => c + ' sites', days: ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], win: ['Morning', 'Evening'], today: 'Today', best: 'Best chance', none: 'No chance', soon: 'in the coming days',
     stand: 'As of', arts: { region: 'Region', alpen: 'Alps', weit: 'Distance', eco: 'Eco', gas: 'Gas' }, leg: ['Go', 'Marginal', 'No-go', 'No data'],
     emptyT: 'No lights yet', emptyX: 'Lights follow after the first pre-calculation.',
     failT: 'Lights could not be calculated', failX: 'Open the app to see why.',
     keyT: 'Set up the widget', keyX: 'Balloon Manager → My profile → Widget → “Copy script with key”.',
     badT: 'Key no longer valid', badX: 'Copy the script with key again in your profile.',
     offT: 'No connection', offX: 'Tap to open Balloon Manager.', ask: 'Paste the widget key from “My profile → Widget”', cancel: 'Cancel', when: (d, w) => d + ' ' + w.toLowerCase() },
-  fr: { here: 'Position', allS: c => 'Meilleur de ' + c + ' sites', multiS: c => c + ' sites', days: ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'], win: ['Matin', 'Soir'], today: 'Auj.', best: 'Meilleure chance', none: 'Aucune chance', soon: 'les prochains jours',
+  fr: { kn: { region: 'Région', alpen: 'Traversée des Alpes', weit: 'Vol de distance', eco: 'Vol éco', gas: 'Ballon à gaz' }, here: 'Position', allS: c => 'Meilleur de ' + c + ' sites', multiS: c => c + ' sites', days: ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'], win: ['Matin', 'Soir'], today: 'Auj.', best: 'Meilleure chance', none: 'Aucune chance', soon: 'les prochains jours',
     stand: 'État', arts: { region: 'Région', alpen: 'Alpes', weit: 'Distance', eco: 'Eco', gas: 'Gaz' }, leg: ['Bon', 'Limite', 'Non', 'Sans données'],
     emptyT: 'Pas encore de feux', emptyX: 'Les feux suivent après le premier calcul.',
     failT: 'Les feux n’ont pas pu être calculés', failX: 'Ouvrir l’app pour voir la raison.',
@@ -120,6 +120,9 @@ function famSize(f) {
   let sw = 430; try { const s = Device.screenSize(); sw = Math.min(s.width, s.height) } catch (e) {}
   const T = [[430, 170, 364, 382], [428, 170, 364, 382], [414, 169, 360, 379], [393, 158, 338, 354], [390, 158, 338, 354], [375, 155, 329, 345], [360, 155, 329, 345], [320, 141, 292, 311]];
   let r = T[0]; for (const t of T) if (sw >= t[0]) { r = t; break } else r = t;
+  // iPad (Wunsch David 20.12.2026): grössere Widgets, dazu «extra gross» (nur iPad) – Masse ungefähr nach Apple (12,9″ bzw. 11″/10,9″/mini)
+  if (sw >= 1000) r = [sw, 170, 379, 379]; else if (sw >= 744) r = [sw, 155, 342, 342];
+  if (f === 'extraLarge') return { w: 2 * r[2] + (sw >= 1000 ? 37 : 31), h: r[3] };
   return f === 'small' ? { w: r[1], h: r[1] } : f === 'large' ? { w: r[2], h: r[3] } : { w: r[2], h: r[1] };
 }
 
@@ -196,9 +199,13 @@ function dayBest(j, di) { let c = null; for (const r of rowsOf(j)) for (let wi =
 const isEmpty = j => !j || !j.rows || !j.rows.length || j.rows.every(r => r.c.every(c => !c || c === 'n'));
 const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') };
 
-function labTxt(x) { if (!x) return ''; if (x.m === 'all') return X.allS(x.c || 0); if (x.m === 'multi') return X.multiS(x.c || 0); if (x.m === 'here') return X.here + (x.n ? ' · ' + x.n : ''); return String(x.n || '') }
-function placeLine(j) { const R = (j && j.rows || []).filter(r => r.s); if (!R.length) return ''; const t = R.map(r => labTxt(r.s)), same = t.every(x => x === t[0]);
-  return same && R.length === j.rows.length ? t[0] : R.map((r, i) => r.a + ' ' + t[i]).join(' · ') }
+function labTxt(x) { if (!x) return ''; if (x.m === 'all') return X.allS(x.c || 0); if (x.m === 'multi') return X.multiS(x.c || 0); if (x.m === 'here') return X.here + (x.n ? ' ' + x.n : ''); return String(x.n || '') }
+function placeLine(j) { const A = j && j.rows || []; if (A.length === 1) { const r = A[0], t = labTxt(r.s), k = X.kn[r.k] || r.k; return t ? k + ' · ' + t : k }
+  const R = A.filter(r => r.s); if (!R.length) return ''; const t = R.map(r => labTxt(r.s)), same = t.every(x => x === t[0]);
+  return same && R.length === A.length ? t[0] : R.map((r, i) => r.a + ' ' + t[i]).join(' · ') }
+// Mehrere Widgets: Parameter mit Kürzeln (z. B. «A» = nur Alpenüberquerung, «RA» = Region und Alpen). Gerechnet wird, was im Profil gewählt ist.
+function paramOnly() { for (const t of PTOK) if (/^[RAWEG]{1,5}$/.test(t)) return t; return '' }
+function onlyRows(j) { const m = paramOnly(); if (!j || !m || !j.rows) return j; const rows = j.rows.filter(r => m.includes(r.a)); return rows.length ? Object.assign({}, j, { rows }) : j }
 /* ---------- Bausteine ---------- */
 function header(w, j, o, small) {
   const h = w.addStack(); h.layoutHorizontally(); h.centerAlignContent();
@@ -286,14 +293,14 @@ function build(R, k) {
   else if (isEmpty(j)) state = j.rows && j.rows.some(r => r.f) ? ['exclamationmark.triangle.fill', X.failT, X.failX] : ['bal', X.emptyT, X.emptyX];
   if (state) {
     header(w, j, R, small); w.addSpacer();
-    note(w, state[0], state[1], state[2], small ? 'small' : FAM === 'large');
+    note(w, state[0], state[1], state[2], small ? 'small' : FAM === 'large' || FAM === 'extraLarge');
     w.addSpacer();
     return w;
   }
   const b = best(j);
   if (small) {
     header(w, j, R, true);
-    { const row = b && j.rows.find(r => r.k === b.k) || j.rows[0], t = row && row.s ? labTxt(row.s) : '';
+    { const row = b && j.rows.find(r => r.k === b.k) || j.rows[0], t = row ? (X.arts[row.k] || row.k) + (row.s ? ' · ' + labTxt(row.s) : '') : '';
       if (t) { w.addSpacer(3); const pr = w.addStack(); pr.layoutHorizontally(); pr.centerAlignContent(); if (j.loc) { img(pr, symImg('location.fill', 9), 9, 9, INK2); pr.addSpacer(3) } txt(pr, t, 11, 's', INK2, { min: 0.6 }); pr.addSpacer() } }
     w.addSpacer();
     const hr = w.addStack(); hr.layoutHorizontally(); hr.centerAlignContent();
@@ -307,7 +314,7 @@ function build(R, k) {
     return w;
   }
   const n = Math.max(1, j.rows.length);
-  if (FAM === 'large') {
+  if (FAM === 'large' || FAM === 'extraLarge') {
     header(w, j, R, false); w.addSpacer(10);
     const card = w.addStack(); card.layoutHorizontally(); card.centerAlignContent(); card.backgroundColor = GLASS; card.cornerRadius = 20; card.setPadding(10, 10, 10, 12);
     if (b) { heroLight(card, b, 64); card.addSpacer(12); heroText(card, b, true) } else txt(card, X.emptyT, 16, 'b', INK);
@@ -327,7 +334,7 @@ function build(R, k) {
 }
 
 const k = await getKey();
-const R = k ? await load(k) : null;
+const R0 = k ? await load(k) : null, R = R0 && R0.j ? Object.assign({}, R0, { j: onlyRows(R0.j) }) : R0;
 const widget = build(R, k);
-if (config.runsInWidget) Script.setWidget(widget); else if (FAM === 'small') await widget.presentSmall(); else if (FAM === 'large') await widget.presentLarge(); else await widget.presentMedium();
+if (config.runsInWidget) Script.setWidget(widget); else if (FAM === 'small') await widget.presentSmall(); else if (FAM === 'large') await widget.presentLarge(); else if (FAM === 'extraLarge') await widget.presentExtraLarge(); else await widget.presentMedium();
 Script.complete();
