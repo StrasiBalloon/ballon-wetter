@@ -40,8 +40,8 @@ async function ensureDemEast(){
   /* vor die groben Raster (eu2), sonst gewinnt in terrMax das grobe Raster */g.z=z;const i=B.DEM.grids.findIndex(q=>q.coarse);if(i<0)B.DEM.grids.push(g);else B.DEM.grids.splice(i,0,g);B.DEM.ver++;try{MD.redraw(true)}catch(e){}
 }
 /* Startorte der Alpenüberquerung (Ortslage, nicht die genaue Startwiese) */
-const STARTS=[{id:'lausanne',n:'Lausanne',lat:46.545,lon:6.640,elev0:600},{id:'fribourg',n:'Fribourg',lat:46.806,lon:7.161,elev0:630},{id:'thun',n:'Thun',lat:46.758,lon:7.628,elev0:560},
-  {id:'hasle',n:'Hasle (Ballonwiese)',lat:HASLE.lat,lon:HASLE.lon,elev0:HASLE.elev0},{id:'buochs',n:'Buochs',lat:46.974,lon:8.420,elev0:450},{id:'ebnat',n:'Ebnat-Kappel',lat:47.262,lon:9.125,elev0:640},{id:'gossau',n:'Gossau SG',lat:47.416,lon:9.250,elev0:640},{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220},{id:'filzmoos',n:'Filzmoos (Salzburg)',lat:47.4335,lon:13.5180,elev0:1057}];
+/* Liste in sites-tpl.js (ALP_STARTS), damit auch «Mein Profil → Widget» die Startorte kennt (20.12.2026) */
+const STARTS=window.ALP_STARTS;
 /* eigener Startplatz (SET.A.cust) zusätzlich zu den festen Startorten */
 const allS=()=>STARTS.concat(P.cust&&isFinite(+P.cust.lat)?[{id:'cust',n:P.cust.n||'Eigener Startplatz',lat:+P.cust.lat,lon:+P.cust.lon,elev0:Math.round(B.elev(+P.cust.lat,+P.cust.lon)||500)}]:[]);
 if(P.wk==null)P.wk=15;if(!P.sites)P.sites=STARTS.map(s=>s.id);if(!P.tobl){P.tobl=1;if(!P.sites.includes('toblach'))P.sites.push('toblach')}if(!P.apV1){P.apV1=1;P.cat=P.cat||{};for(const a of B.APS)if(P.cat['AP_'+a[0]]==null)P.cat['AP_'+a[0]]=a[0]==='MXP'?'hard':(['MXP','LIN','BGY'].includes(a[0])?(P.cat.MIL||a[3]):(P.cat.CTR||a[3]))}if(!P.filz){P.filz=1;if(!P.sites.includes('filzmoos'))P.sites.push('filzmoos')}if(!P.days)P.days=3;

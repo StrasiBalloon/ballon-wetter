@@ -200,7 +200,11 @@ const isEmpty = j => !j || !j.rows || !j.rows.length || j.rows.every(r => r.c.ev
 const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') };
 
 function labTxt(x) { if (!x) return ''; if (x.m === 'all') return X.allS(x.c || 0); if (x.m === 'multi') return X.multiS(x.c || 0); if (x.m === 'here') return X.here + (x.n ? ' ' + x.n : ''); return String(x.n || '') }
+// Beschriftung einer Zeile mit fest gewähltem Startplatz (Wunsch David 20.12.2026: vorne sehen, welche Reihe wofür gilt)
+function rowSite(r) { if (!r || !r.i || !r.s) return ''; return labTxt(r.s).replace(/^(Standort|Location|Position) /, '') }
 function placeLine(j) { const A = j && j.rows || []; if (A.length === 1) { const r = A[0], t = labTxt(r.s), k = X.kn[r.k] || r.k; return t ? k + ' · ' + t : k }
+  if (A.every(r => r.k === A[0].k) && A.some(r => r.i)) return X.kn[A[0].k] || A[0].k;
+  if (A.some(r => r.i)) return '';
   const R = A.filter(r => r.s); if (!R.length) return ''; const t = R.map(r => labTxt(r.s)), same = t.every(x => x === t[0]);
   return same && R.length === A.length ? t[0] : R.map((r, i) => r.a + ' ' + t[i]).join(' · ') }
 // Mehrere Widgets: Parameter mit Kürzeln (z. B. «A» = nur Alpenüberquerung, «RA» = Region und Alpen). Gerechnet wird, was im Profil gewählt ist.
@@ -243,7 +247,10 @@ function grid(w, j, o) {
   // Zeilen verteilen sich mit dehnenden Abständen auf die ganze Höhe; alle Säulen sind gleich gebaut, darum bleiben die Zeilen bündig
   const lc = panel.addStack(); lc.layoutVertically(); lc.size = new Size(o.lab, 0); lc.setPadding(o.top, 0, o.rg, 0); lc.addSpacer(o.dh + o.sh);
   for (const r of rows) { lc.addSpacer(); const b = lc.addStack(); b.size = new Size(o.lab, rh); b.layoutHorizontally(); b.centerAlignContent();
-    img(b, symImg(SYM[r.k], o.fs), o.fs + 2, o.fs + 2, INK); b.addSpacer(4); txt(b, o.names ? (X.arts[r.k] || r.k) : (r.a || '?'), o.fs, 'b', INK, { min: 0.65 }); b.addSpacer() }
+    img(b, symImg(SYM[r.k], o.fs), o.fs + 2, o.fs + 2, INK); b.addSpacer(4); const st = rowSite(r);
+    // gross: Zeichen der Art + Startplatz; mittel: Kürzel + Startplatz
+    txt(b, st ? (o.names ? st : (r.a || '?') + ' ' + st) : o.names ? (X.arts[r.k] || r.k) : (r.a || '?'), o.fs, 'b', INK, { min: st ? 0.55 : 0.65 });
+    b.addSpacer() }
   lc.addSpacer();
   const sU = symImg('sunrise.fill', o.sh), sD = symImg('sunset.fill', o.sh);
   for (let i = 0; i < nD; i++) {
@@ -322,7 +329,7 @@ function build(R, k) {
     card.addSpacer(); img(card, balloon(), 40, 50, C('#0D1B31', '#FFFFFF', 0.12, 0.16));
     w.addSpacer(10);
     const rg = 5, avail = S.h - 2 * pad - 16 - 10 - 84 - 10 - 16 - 6 - 18 - 11 - 8 - 34 - 2 * rg, rh = Math.max(16, Math.min(34, Math.floor(avail / n))), D = Math.min(22, rh - rg);
-    grid(w, j, { w: IW, days: 5, lab: 70, D, dh: 18, sh: 11, fs: 13, rg, top: 6, names: true, pad: [8, 8, 8] });
+    grid(w, j, { w: IW, days: 5, lab: j.rows.some(r => r.i) ? 96 : 70, D, dh: 18, sh: 11, fs: 13, rg, top: 6, names: true, pad: [8, 8, 8] });
     w.addSpacer(8);
     legend(w, 11); w.addSpacer(5); legend2(w, 11);
     return w;
@@ -330,7 +337,7 @@ function build(R, k) {
   // mittel
   header(w, j, R, false); w.addSpacer(7);
   const rg = 3, avail = S.h - 2 * pad - 16 - 7 - 10 - 4 - 15 - 10 - 2 * rg, rh = Math.max(12, Math.min(28, Math.floor(avail / n))), D = Math.min(20, rh - rg);
-  grid(w, j, { w: IW, days: 5, lab: 32, D, dh: 15, sh: 10, fs: 11, rg, top: 4, names: false, pad: [5, 6, 5] });
+  grid(w, j, { w: IW, days: 5, lab: j.rows.some(r => r.i) ? 76 : 32, D, dh: 15, sh: 10, fs: 11, rg, top: 4, names: false, pad: [5, 6, 5] });
   return w;
 }
 

@@ -1,6 +1,11 @@
 /* Vorlage «Blaser Ballooning Team»: die bisherigen festen Startplätze. Koordinaten Waldhaus, Grünenmatt, Zollbrück, Affoltern, Weyer, Räbloch und Flugplatz Thun von David bestätigt (15.12.2026). Nur noch Vorlage (Team/Admin, Migration bestehender Geräte) – geladen von app.js und Mein Profil. */
 (function(r){
 const HASLE={id:'hasle',n:'Ballonwiese Blaser (Hasle)',lat:47.019,lon:7.656,g:'Tal',elev0:569};
+/* Startorte der Alpenüberquerung (Ortslage, nicht die genaue Startwiese) – genutzt von alps.js und vom Widget im Profil */
+r.ALP_STARTS=[{id:'lausanne',n:'Lausanne',lat:46.545,lon:6.640,elev0:600},{id:'fribourg',n:'Fribourg',lat:46.806,lon:7.161,elev0:630},{id:'thun',n:'Thun',lat:46.758,lon:7.628,elev0:560},
+  {id:'hasle',n:'Hasle (Ballonwiese)',lat:HASLE.lat,lon:HASLE.lon,elev0:HASLE.elev0},{id:'buochs',n:'Buochs',lat:46.974,lon:8.420,elev0:450},{id:'ebnat',n:'Ebnat-Kappel',lat:47.262,lon:9.125,elev0:640},{id:'gossau',n:'Gossau SG',lat:47.416,lon:9.250,elev0:640},{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220},{id:'filzmoos',n:'Filzmoos (Salzburg)',lat:47.4335,lon:13.5180,elev0:1057}];
+/* Startorte Gasballon – genutzt von far.js und vom Widget im Profil */
+r.GAS_STARTS=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80},{id:'stuttgart',n:'Stuttgart (Cannstatter Wasen)',lat:48.7935,lon:9.2197,elev0:225}];
 r.SITES_TPL_BLASER=[HASLE,
  {id:'waldhaus',n:'Waldhaus',lat:47.00582,lon:7.70335,g:'Tal'},{id:'gruenenmatt',n:'Grünenmatt',lat:47.01175,lon:7.73237,g:'Tal'},{id:'zollbrueck',n:'Zollbrück',lat:46.98384,lon:7.74461,g:'Tal'},
  {id:'affoltern',n:'Affoltern i.E.',lat:47.06165,lon:7.73111,g:'Tal'},{id:'weyer',n:'Weyer (Weier i.E.)',lat:47.06314,lon:7.75046,g:'Tal'},

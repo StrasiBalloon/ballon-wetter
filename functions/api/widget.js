@@ -33,7 +33,9 @@ async function byKey(request, env, url) {
   /* Karte der Möglichkeiten (Wunsch David 20.12.2026): ?map=A|W|E|G → Kartenbild der Art (nur wenn sie im Profil gewählt ist) */
   const mk = MAPKIND[String(url.searchParams.get('map') || '').toUpperCase()];
   if (mk) {
-    const row = (compact(cfg, dat, Date.now(), url.origin).rows || []).find(r => r.k === mk) || { k: mk, a: String(url.searchParams.get('map')).toUpperCase() }, D = dat && dat.kinds && dat.kinds[mk];
+    const RR = (compact(cfg, dat, Date.now(), url.origin).rows || []).filter(r => r.k === mk), D = dat && dat.kinds && dat.kinds[mk];
+    /* mehrere fest gewählte Startplätze: ein Kopf mit allen Namen, Karte mit allen Starts */
+    const row = RR.length > 1 ? { k: mk, a: RR[0].a, s: { m: 'site', n: RR.map(r => r.s && r.s.n).filter(Boolean).join(' / ') } } : RR[0] || { k: mk, a: String(url.searchParams.get('map')).toUpperCase() };
     const o = { lang: url.searchParams.get('l'), theme: url.searchParams.get('t'), scale: url.searchParams.get('s'), size: url.searchParams.get('g'), w: url.searchParams.get('w'), h: url.searchParams.get('h'), now: Date.now(), at: D && D.at || dat && dat.at || 0 };
     const M = okCfg(cfg).kinds.includes(mk) && D && D.map || null, H = { 'content-type': 'image/png', 'cache-control': 'private, max-age=300', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' };
     const cache = typeof caches !== 'undefined' && caches.default, ck = cache ? new Request('https://widget-png.invalid/' + await sha(mapKey(row, M, o, o.now) + o.at)) : null;
