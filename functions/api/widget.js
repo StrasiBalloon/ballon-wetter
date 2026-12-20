@@ -33,7 +33,7 @@ async function byKey(request, env, url) {
   { const now = Date.now(), have = okCfg(cfg).kinds, w = cfg.want && typeof cfg.want === 'object' ? cfg.want : {}, add = wantOf(url.searchParams.get('a'), url.searchParams.get('map')).filter(k => !have.includes(k) && !(+w[k] > now - 864e5));
     if (add.length) { cfg.want = Object.assign({}, w); for (const k of add) cfg.want[k] = now; await kv.put(cfgKey(rec.email), JSON.stringify(cfg)).catch(() => {}) } }
   const cfgE = Object.assign({}, cfg, { kinds: effKinds(cfg, Date.now()) });
-  const dat = await kv.get(datKey(rec.email), { type: 'json' }).catch(() => null), j = onlyRows(compact(cfgE, dat, Date.now(), url.origin), url.searchParams.get('a'));
+  const dat = await kv.get(datKey(rec.email), { type: 'json' }).catch(() => null), j = onlyRows(compact(url.searchParams.get('a') ? cfgE : cfg, dat, Date.now(), url.origin), url.searchParams.get('a')); /* vorgemerkte Arten nur im Widget, das sie verlangt */
   /* Karte der Möglichkeiten (Wunsch David 20.12.2026): ?map=A|W|E|G → Kartenbild der Art (nur wenn sie im Profil gewählt ist) */
   const mk = MAPKIND[String(url.searchParams.get('map') || '').toUpperCase()];
   if (mk) {

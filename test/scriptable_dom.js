@@ -12,7 +12,8 @@
    Nutzung: const { render } = require('./scriptable_dom.js'); await render(page, { src, fam:'medium', dark:false, data, ... }) */
 'use strict';
 const SIZES = { 430: { small: [170, 170], medium: [364, 170], large: [364, 382] }, 393: { small: [158, 158], medium: [338, 158], large: [338, 354] }, 375: { small: [155, 155], medium: [329, 155], large: [329, 345] },
-  /* iPad (ungefähr nach Apple): 12,9″ und 11″ */ 1024: { small: [170, 170], medium: [379, 170], large: [379, 379], extraLarge: [795, 379] }, 834: { small: [155, 155], medium: [342, 155], large: [342, 342], extraLarge: [715, 342] } };
+  /* iPad (ungefähr nach Apple): 12,9″ und 11″ */ 1024: { small: [160, 160], medium: [356, 160], large: [356, 356], extraLarge: [742, 356] },
+  /* 11″ quer, gemessen auf Davids iPad (20.12.2026) */ 834: { small: [136, 136], medium: [306, 136], large: [306, 306], extraLarge: [642, 306] } };
 
 function pageCode() {
   /* läuft im Browser */

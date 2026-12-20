@@ -121,8 +121,9 @@ function famSize(f) {
   const T = [[430, 170, 364, 382], [428, 170, 364, 382], [414, 169, 360, 379], [393, 158, 338, 354], [390, 158, 338, 354], [375, 155, 329, 345], [360, 155, 329, 345], [320, 141, 292, 311]];
   let r = T[0]; for (const t of T) if (sw >= t[0]) { r = t; break } else r = t;
   // iPad (Wunsch David 20.12.2026): grössere Widgets, dazu «extra gross» (nur iPad) – Masse ungefähr nach Apple (12,9″ bzw. 11″/10,9″/mini)
-  if (sw >= 1000) r = [sw, 170, 379, 379]; else if (sw >= 744) r = [sw, 155, 342, 342];
-  if (f === 'extraLarge') return { w: 2 * r[2] + (sw >= 1000 ? 37 : 31), h: r[3] };
+  /* quer gemessen auf Davids iPad 11″ (Bildschirmfoto 20.12.2026): klein 136, gross 306 – hochkant sind die Widgets grösser, darum die kleineren Querformat-Masse */
+  if (sw >= 1000) r = [sw, 160, 356, 356]; else if (sw >= 744) r = [sw, 136, 306, 306];
+  if (f === 'extraLarge') return { w: 2 * r[2] + (sw >= 1000 ? 30 : 30), h: r[3] };
   return f === 'small' ? { w: r[1], h: r[1] } : f === 'large' ? { w: r[2], h: r[3] } : { w: r[2], h: r[1] };
 }
 
@@ -186,6 +187,11 @@ const TODAY = loc(NOW);
 function past(d, wi) { if (d < TODAY) return true; if (d > TODAY) return false; const h = NOW.getHours(); return wi === 0 ? h >= 11 : h >= 21 }
 const dayName = d => d === TODAY ? X.today : X.days[new Date(d + 'T12:00:00Z').getUTCDay()];
 const dayAbbr = d => X.days[new Date(d + 'T12:00:00Z').getUTCDay()];
+/* Zeilen derselben Art zu einer zusammenfassen: je Fenster die beste Ampel (wie «bester von» in der Region) */
+function fold(j) { const out = []; for (const r of j.rows || []) { const o = out.find(x => x.k === r.k);
+    if (!o) out.push(Object.assign({}, r, { c: r.c.slice(), i: undefined, s: r.i ? null : r.s }));
+    else o.c = o.c.map((c, x) => { const d = r.c[x] || 'n', R = { g: 0, y: 1, n: 1.5, r: 2 }; return (R[d] ?? 3) < (R[c] ?? 3) ? d : c }) }
+  return Object.assign({}, j, { rows: out }) }
 function rowsOf(j) { return (j.rows || []).slice().sort((a, b) => ORDER.indexOf(a.k) - ORDER.indexOf(b.k)) }
 function best(j) {
   let b = null;
@@ -309,7 +315,7 @@ function build(R, k) {
   if (small) {
     header(w, j, R, true);
     { const row = b && j.rows.find(r => r.k === b.k) || j.rows[0], t = row ? (X.arts[row.k] || row.k) + (row.s ? ' · ' + labTxt(row.s) : '') : '';
-      if (t) { w.addSpacer(3); const pr = w.addStack(); pr.layoutHorizontally(); pr.centerAlignContent(); if (j.loc) { img(pr, symImg('location.fill', 9), 9, 9, INK2); pr.addSpacer(3) } txt(pr, t, 11, 's', INK2, { min: 0.6 }); pr.addSpacer() } }
+      if (t) { w.addSpacer(3); const pr = w.addStack(); pr.layoutHorizontally(); pr.centerAlignContent(); if (j.loc) { img(pr, symImg('location.fill', 9), 9, 9, INK2); pr.addSpacer(3) } txt(pr, t, 11, 's', INK2, { lines: 2, min: 0.75 }); pr.addSpacer() } } /* iPad quer: kleines Widget nur 136 pt breit → zweizeilig */
     w.addSpacer();
     const hr = w.addStack(); hr.layoutHorizontally(); hr.centerAlignContent();
     if (b) { heroLight(hr, b, 50); hr.addSpacer(4); heroText(hr, b, false) } else { txt(hr, X.emptyT, 14, 'b', INK, { lines: 2 }); hr.addSpacer() }
@@ -324,20 +330,26 @@ function build(R, k) {
   const n = Math.max(1, j.rows.length);
   if (FAM === 'large' || FAM === 'extraLarge') {
     header(w, j, R, false); w.addSpacer(10);
-    const card = w.addStack(); card.layoutHorizontally(); card.centerAlignContent(); card.backgroundColor = GLASS; card.cornerRadius = 20; card.setPadding(10, 10, 10, 12);
-    if (b) { heroLight(card, b, 64); card.addSpacer(12); heroText(card, b, true) } else txt(card, X.emptyT, 16, 'b', INK);
-    card.addSpacer(); img(card, balloon(), 40, 50, C('#0D1B31', '#FFFFFF', 0.12, 0.16));
-    w.addSpacer(10);
-    const rg = 5, avail = S.h - 2 * pad - 16 - 10 - 84 - 10 - 16 - 6 - 18 - 11 - 8 - 34 - 2 * rg, rh = Math.max(16, Math.min(34, Math.floor(avail / n))), D = Math.min(22, rh - rg);
-    grid(w, j, { w: IW, days: 5, lab: j.rows.some(r => r.i) ? 96 : 70, D, dh: 18, sh: 11, fs: 13, rg, top: 6, names: true, pad: [8, 8, 8] });
+    /* viele Zeilen (David 20.12.2026: 7 Zeilen sprengten das grosse Widget): ohne «Beste Chance»-Karte, Zeilen enger, Schrift kleiner */
+    const base = S.h - 2 * pad - 16 - 10 - 16 - 6 - 18 - 11 - 8 - 34 - 10, hero = Math.floor(base - 94) / n >= 26;
+    if (hero) {
+      const card = w.addStack(); card.layoutHorizontally(); card.centerAlignContent(); card.backgroundColor = GLASS; card.cornerRadius = 20; card.setPadding(10, 10, 10, 12);
+      if (b) { heroLight(card, b, 64); card.addSpacer(12); heroText(card, b, true) } else txt(card, X.emptyT, 16, 'b', INK);
+      card.addSpacer(); img(card, balloon(), 40, 50, C('#0D1B31', '#FFFFFF', 0.12, 0.16));
+      w.addSpacer(10) }
+    const rg = 5, avail = base - (hero ? 94 : 0), rh = Math.max(12, Math.min(34, Math.floor(avail / n))), D = Math.max(8, Math.min(22, rh - rg)), fs = Math.max(10, Math.min(13, rh - 4));
+    grid(w, j, { w: IW, days: 5, lab: j.rows.some(r => r.i) ? (FAM === 'extraLarge' ? 140 : 96) : 70, D, dh: 18, sh: 11, fs, rg: Math.min(rg, Math.max(2, rh - D)), top: 6, names: true, pad: [8, 8, 8] });
     w.addSpacer(8);
     legend(w, 11); w.addSpacer(5); legend2(w, 11);
     return w;
   }
   // mittel
   header(w, j, R, false); w.addSpacer(7);
-  const rg = 3, avail = S.h - 2 * pad - 16 - 7 - 10 - 4 - 15 - 10 - 2 * rg, rh = Math.max(12, Math.min(28, Math.floor(avail / n))), D = Math.min(20, rh - rg);
-  grid(w, j, { w: IW, days: 5, lab: j.rows.some(r => r.i) ? 76 : 32, D, dh: 15, sh: 10, fs: 11, rg, top: 4, names: false, pad: [5, 6, 5] });
+  const rg = 3, avail = S.h - 2 * pad - 16 - 7 - 10 - 4 - 15 - 10 - 2 * rg;
+  /* zu viele Zeilen für «mittel» (unter 14 pt je Zeile): Startplätze einer Art zu einer Zeile «bester Platz» zusammenfassen */
+  const jm = Math.floor(avail / n) < 14 ? fold(j) : j, nm = Math.max(1, jm.rows.length);
+  const rh = Math.max(12, Math.min(28, Math.floor(avail / nm))), D = Math.min(20, rh - rg);
+  grid(w, jm, { w: IW, days: 5, lab: jm.rows.some(r => r.i) ? 76 : 32, D, dh: 15, sh: 10, fs: 11, rg, top: 4, names: false, pad: [5, 6, 5] });
   return w;
 }
 
