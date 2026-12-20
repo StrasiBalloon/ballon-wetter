@@ -32,6 +32,10 @@ await G('/api/widget?la=46.95&lo=7.44', { h: { 'x-bm-widget': key } }); ok(cfg()
 await P({ act: 'cfg', kinds: ['region'], days: 3, site: '' }); ok(!('here' in cfg()), 'anderer Startplatz gewählt: gespeicherter Ort gelöscht');
 { const now = Date.now(), d0 = WL.zday(now); await CACHE.put('wgd:' + E, JSON.stringify({ at: now, kinds: { region: { at: now, cells: [{ d: d0, w: 'pm', c: 'g', site: 'Waldhaus' }], lab: { m: 'site', n: 'Waldhaus' } } } }));
   r = await G('/api/widget', { h: { 'x-bm-widget': key } }); ok(r.j.rows[0].s && r.j.rows[0].s.n === 'Waldhaus' && !/example\.org/.test(JSON.stringify(r.j)), 'Antwort enthält den Startplatz der Zeile, keine E-Mail') }
+{ const r1 = await G('/api/widget?a=G', { h: { 'x-bm-widget': key } }), w1 = cfg().want;
+  ok(r1.st === 200 && w1 && +w1.gas > Date.now() - 60000 && !cfg().kinds.includes('gas') && r1.j.rows.length === 1 && r1.j.rows[0].a === 'G', 'Widget mit Parameter G, Gas nicht angehakt: Gas wird vorgemerkt und als eigene Zeile geliefert');
+  await G('/api/widget?map=G', { h: { 'x-bm-widget': key } }); ok(cfg().want.gas === w1.gas, 'gleicher Tag: nicht erneut geschrieben');
+  ok(WL.effKinds({ kinds: ['region'], want: { gas: Date.now(), eco: Date.now() - 15 * 864e5 } }).join() === 'region,gas' && WL.wantOf('', 'g').join() === 'gas' && !WL.wantOf('<x>', '').length, 'vorgemerkte Arten gelten 14 Tage') }
 /* Widget auf mehreren Geräten (Wunsch David 20.12.2026): weiteres Gerät bekommt einen eigenen Schlüssel, die anderen laufen weiter */
 { const okK = async k => (await G('/api/widget', { h: { 'x-bm-widget': k } })).st === 200;
   const k1 = (await P({ act: 'key' })).key, r2 = await P({ act: 'add' }), k2 = r2.key;
@@ -60,7 +64,7 @@ fs.writeFileSync(KV, JSON.stringify({ 'u:a@example.org': JSON.stringify({ team: 
   'wgc:d@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h4', site: 'here' }),
   'u:e@example.org': JSON.stringify({ team: true }), 'wgc:e@example.org': JSON.stringify({ kinds: ['alpen'], days: 2, kh: 'h5', asite: 'thun' }),
   'u:f@example.org': JSON.stringify({ team: true }), 'wgc:f@example.org': JSON.stringify({ kinds: ['region', 'alpen'], days: 2, kh: 'h6', sel: { region: ['waldhaus', 'gruenenmatt'], alpen: ['thun', 'hasle'] } }),
-  'u:g@example.org': JSON.stringify({ team: true }), 'wgc:g@example.org': JSON.stringify({ kinds: ['weit', 'eco'], days: 2, kh: 'h7', sel: { weit: ['waldhaus'], eco: ['gruenenmatt'] } }) }));
+  'u:g@example.org': JSON.stringify({ team: true }), 'wgc:g@example.org': JSON.stringify({ kinds: ['weit', 'eco'], days: 2, kh: 'h7', sel: { weit: ['waldhaus'], eco: ['gruenenmatt'] }, want: { gas: Date.now() } }) }));
 let out = ''; try { out = execFileSync('node', ['-r', pre, R + 'tools/widget.js'], { env: Object.assign({}, process.env, { KV_FILE: KV, RETRY_MS: '10' }), encoding: 'utf8', timeout: 300000 }) } catch (e) { out = (e.stdout || '') + (e.stderr || '') }
 console.log(out.trim().split('\n').map(l => '    | ' + l).join('\n'));
 const K = JSON.parse(fs.readFileSync(KV, 'utf8')), D = e => K['wgd:' + e] && JSON.parse(K['wgd:' + e]).kinds.region;
@@ -80,7 +84,8 @@ ok(!/example\.org|47\.02|7\.66|Waldhaus|Blaser/.test(out), 'Protokoll ohne Adres
   const j = WL.compact({ kinds: ['region', 'alpen'], days: 2 }, JSON.parse(K['wgd:f@example.org']), Date.now(), H);
   ok(j.rows.length === 4 && j.rows.map(x => x.a + ' ' + WL.rowSite(x, X0)).join(' | ') === 'R Waldhaus | R Grünenmatt | A Thun | A Hasle', 'Widget: vier Zeilen, vorne je Art und Startplatz – ' + j.rows.map(x => x.a + ' ' + WL.rowSite(x, X0)).join(' | '));
   const G2 = K['wgd:g@example.org'] && JSON.parse(K['wgd:g@example.org']).kinds;
-  ok(G2 && G2.weit && G2.weit.lab && G2.weit.lab.n === 'Waldhaus' && !G2.weit.err && G2.eco && G2.eco.lab && G2.eco.lab.n === 'Grünenmatt' && !G2.eco.err, 'Weit ab Waldhaus und Eco ab Grünenmatt fest gewählt (' + JSON.stringify(G2 && [G2.weit.lab, G2.eco.lab, G2.weit.err, G2.eco.err]) + ')') }
+  ok(G2 && G2.weit && G2.weit.lab && G2.weit.lab.n === 'Waldhaus' && !G2.weit.err && G2.eco && G2.eco.lab && G2.eco.lab.n === 'Grünenmatt' && !G2.eco.err, 'Weit ab Waldhaus und Eco ab Grünenmatt fest gewählt (' + JSON.stringify(G2 && [G2.weit.lab, G2.eco.lab, G2.weit.err, G2.eco.err]) + ')') 
+  ok(G2 && G2.gas && G2.gas.cells.length && !G2.gas.err && G2.gas.map && G2.gas.map.p.length, 'vom Widget verlangtes Gas wird vorberechnet, mit Karte (' + JSON.stringify(G2 && G2.gas && [G2.gas.cells.length, G2.gas.err, G2.gas.map && G2.gas.map.p.length]) + ')') }
 /* ---------- 3 Bild und Scriptable ---------- */
 { const M = globalThis.__MAP || { s: [46.76, 7.63, 'Thun'], p: [{ d: WL.zday(Date.now() + 864e5), w: 'am', c: 'g', q: [[46.76, 7.63], [46.2, 8.0], [45.8, 8.4]] }] };
   const kk = (await P({ act: 'key' })).key; await P({ act: 'cfg', kinds: ['alpen', 'region'], days: 3, sel: { alpen: ['thun'] } });

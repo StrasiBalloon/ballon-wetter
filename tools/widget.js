@@ -24,7 +24,8 @@ const errClass = e => String(e && (e.code || (e.constructor && e.constructor.nam
   const BASE = clone(W.SET); for (const k in OBJ) delete BASE[k];
   let n = 0, fail = 0;
   for (const [email, c] of todo) { n++;
-    const kinds = [...new Set((c.kinds || ['region']).filter(k => KINDS.includes(k)))], N = Math.max(1, Math.min(5, Math.round(+c.days || 3)));
+    const want = Object.keys(c.want && typeof c.want === 'object' ? c.want : {}).filter(k => +c.want[k] > Date.now() - 14 * 864e5); /* vom Widget verlangte Arten (G, «G K»), 14 Tage */
+    const kinds = [...new Set((c.kinds || ['region']).concat(want).filter(k => KINDS.includes(k)))], N = Math.max(1, Math.min(5, Math.round(+c.days || 3)));
     let u = null, P = null; try { u = await kv.get('u:' + email) } catch (e) {} try { P = await kv.get('pref:' + email) } catch (e) {}
     const plan = planOfU(u, email), f = (P && P.f) || {}, us = {}; for (const k in f) if (k.startsWith('set.') && f[k] && f[k].v != null) us[k.slice(4)] = f[k].v;
     /* Einstellungen des Kontos: Objekte der Reiter an Ort und Stelle (die Reiter halten Verweise darauf), übrige Felder ersetzen */
