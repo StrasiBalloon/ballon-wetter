@@ -35,6 +35,17 @@ function resCells(B, res, N, now) {
     if (!o || RANK[c] < RANK[o.c] || (RANK[c] === RANK[o.c] && r.t0 < o.t0)) out.set(k, { d: date, w, c, site: r.site ? String(r.site.n || '').split(' (')[0] : '', sid: r.site && r.site.id, t0: r.t0, why: c === 'n' ? 'Daten fehlen: ' + nd.join(', ') : ok ? why(r.notes) : why([r.why].concat(r.warns || []).filter(Boolean)) }) }
   return [...out.values()].sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : a.w < b.w ? -1 : 1);
 }
+/* Karte der Möglichkeiten (Wunsch David 20.12.2026): je Fenster die beste Fahrt als vereinfachte Linie (höchstens 32 Punkte, 3 Stellen)
+   plus Startort – daraus zeichnet der Server das Kartenbild fürs Widget. Klein gehalten: rund 10 Linien, wenige kB. */
+function mapOf(B, res, cells) {
+  const keep = new Set(cells.map(x => x.t0)), P = [], seen = new Set(); let site = null;
+  for (const r of res || []) { if (!r || r.adjOf || !keep.has(r.t0) || seen.has(r.t0) || !r.path || r.path.length < 2) continue; seen.add(r.t0);
+    const c = cells.find(x => x.t0 === r.t0), n = r.path.length, k = Math.max(1, Math.ceil(n / 31)), q = [];
+    for (let i = 0; i < n; i += k) q.push([+r.path[i].lat.toFixed(3), +r.path[i].lon.toFixed(3)]);
+    const L = r.path[n - 1]; if (q[q.length - 1][0] !== +L.lat.toFixed(3) || q[q.length - 1][1] !== +L.lon.toFixed(3)) q.push([+L.lat.toFixed(3), +L.lon.toFixed(3)]);
+    P.push({ d: c.d, w: c.w, c: c.c, q }); if (!site && r.site && isFinite(r.site.lat)) site = [+r.site.lat.toFixed(3), +r.site.lon.toFixed(3), String(r.site.n || '').split(' (')[0]] }
+  return P.length ? { s: site, p: P } : null;
+}
 /* Zahl der Startplätze, über die die Region-Ampel das beste Fenster nimmt (für «Bester von N Startplätzen» im Widget) */
 const regSitesN = surf => regSites(surf || []).filter(S => S.daily && S.daily.time).length;
-module.exports = { colorOf, regionCells, resCells, regSites, regSitesN, zday, lvOf, dayAdd };
+module.exports = { colorOf, regionCells, resCells, regSites, regSitesN, mapOf, zday, lvOf, dayAdd };

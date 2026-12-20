@@ -1,8 +1,8 @@
 import { J, DB, session, body, sha, rnd, norm } from '../../lib/auth.js';
 import { blocked, strike } from '../../lib/track.js';
-import { okCfg, okLoc, locMoved, onlyRows, compact, choices, png, pngKey, cfgKey, keyKey, datKey, KEY_RE } from '../../lib/widget.js';
+import { okCfg, okLoc, locMoved, onlyRows, mapPng, mapKey, MAPKIND, compact, choices, png, pngKey, cfgKey, keyKey, datKey, KEY_RE } from '../../lib/widget.js';
 /* Widget für den Startbildschirm (lib/widget.js). Zwei Zugänge:
-   1) Mit Widget-Schlüssel (Scriptable, KWGT – ohne Anmelde-Cookie): GET ?k=<Schlüssel>[&a=RAWEG (nur diese Arten, für mehrere Widgets)][&fmt=png&l=de|en|fr&t=dark|light&g=s|m|l] → nur die Ampeln (kompakt) bzw. ein Bild.
+   1) Mit Widget-Schlüssel (Scriptable, KWGT – ohne Anmelde-Cookie): GET ?k=<Schlüssel>[&a=RAWEG (nur diese Arten, für mehrere Widgets)][&map=A|W|E|G (Karte der Möglichkeiten, &w=&h= Grösse in pt)][&fmt=png&l=de|en|fr&t=dark|light&g=s|m|l] → nur die Ampeln (kompakt) bzw. ein Bild.
       Der Schlüssel erlaubt NUR das Lesen der Ampeln. Er wird nie gespeichert (nur sein SHA-256) und nie protokolliert. Falsche Schlüssel werden je Adresse gebremst,
       gültige je Schlüssel (höchstens RATE Abrufe in 15 min).
       Startplatz «aktueller Ort» (cfg.site = 'here', Wunsch David 19.12.2026): das Widget schickt la/lo mit (Scriptable: Ort des iPhones; KWGT: $li(lat)$/$li(lon)$).
@@ -30,6 +30,18 @@ async function byKey(request, env, url) {
   if (okCfg(cfg).site === 'here') { const L = okLoc(url.searchParams.get('la'), url.searchParams.get('lo')), now = Date.now();
     if (L && locMoved(cfg.here, L, now)) { cfg.here = Object.assign(L, { at: now }); await kv.put(cfgKey(rec.email), JSON.stringify(cfg)).catch(() => {}) } }
   const dat = await kv.get(datKey(rec.email), { type: 'json' }).catch(() => null), j = onlyRows(compact(cfg, dat, Date.now(), url.origin), url.searchParams.get('a'));
+  /* Karte der Möglichkeiten (Wunsch David 20.12.2026): ?map=A|W|E|G → Kartenbild der Art (nur wenn sie im Profil gewählt ist) */
+  const mk = MAPKIND[String(url.searchParams.get('map') || '').toUpperCase()];
+  if (mk) {
+    const row = (compact(cfg, dat, Date.now(), url.origin).rows || []).find(r => r.k === mk) || { k: mk, a: String(url.searchParams.get('map')).toUpperCase() }, D = dat && dat.kinds && dat.kinds[mk];
+    const o = { lang: url.searchParams.get('l'), theme: url.searchParams.get('t'), scale: url.searchParams.get('s'), size: url.searchParams.get('g'), w: url.searchParams.get('w'), h: url.searchParams.get('h'), now: Date.now(), at: D && D.at || dat && dat.at || 0 };
+    const M = okCfg(cfg).kinds.includes(mk) && D && D.map || null, H = { 'content-type': 'image/png', 'cache-control': 'private, max-age=300', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' };
+    const cache = typeof caches !== 'undefined' && caches.default, ck = cache ? new Request('https://widget-png.invalid/' + await sha(mapKey(row, M, o, o.now) + o.at)) : null;
+    const hit = ck ? await cache.match(ck).catch(() => null) : null; if (hit) return new Response(hit.body, { headers: H });
+    const img = await mapPng(row, M, o);
+    if (ck) await cache.put(ck, new Response(img, { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=1800' } })).catch(() => {});
+    return new Response(img, { headers: H });
+  }
   if (url.searchParams.get('fmt') === 'png') {
     /* Bild zeichnen kostet Rechenzeit (rund 30–80 ms): fertige Bilder im Cloudflare-Zwischenspeicher, Schlüssel = Hash aus Ampeln, Tageszeit-Himmel,
        vorbei-Stand und Einstellungen (kein Widget-Schlüssel, keine E-Mail). Neu gezeichnet wird nur, wenn sich etwas davon ändert. */

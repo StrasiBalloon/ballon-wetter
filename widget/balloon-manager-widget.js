@@ -204,7 +204,7 @@ function placeLine(j) { const A = j && j.rows || []; if (A.length === 1) { const
   const R = A.filter(r => r.s); if (!R.length) return ''; const t = R.map(r => labTxt(r.s)), same = t.every(x => x === t[0]);
   return same && R.length === A.length ? t[0] : R.map((r, i) => r.a + ' ' + t[i]).join(' · ') }
 // Mehrere Widgets: Parameter mit Kürzeln (z. B. «A» = nur Alpenüberquerung, «RA» = Region und Alpen). Gerechnet wird, was im Profil gewählt ist.
-function paramOnly() { for (const t of PTOK) if (/^[RAWEG]{1,5}$/.test(t)) return t; return '' }
+function paramOnly() { for (const t of PTOK) { if (/^[RAWEG]{1,5}$/.test(t)) return t; if (/^[AWEG]K$/.test(t)) return t[0] } return '' }
 function onlyRows(j) { const m = paramOnly(); if (!j || !m || !j.rows) return j; const rows = j.rows.filter(r => m.includes(r.a)); return rows.length ? Object.assign({}, j, { rows }) : j }
 /* ---------- Bausteine ---------- */
 function header(w, j, o, small) {
@@ -336,6 +336,20 @@ function build(R, k) {
 
 const k = await getKey();
 const R0 = k ? await load(k) : null, R = R0 && R0.j ? Object.assign({}, R0, { j: onlyRows(R0.j) }) : R0;
-const widget = build(R, k);
+// Karte der Möglichkeiten (Wunsch David 20.12.2026): Parameter «K» (z. B. «A K» = Karte der Alpenüberquerung). Das Bild zeichnet der Server
+// in der Grösse des Widgets; ohne Netz oder bei Fehler zeigt das Widget wie gewohnt die Ampeln.
+function paramMap() { return PTOK.some(t => /^(K|KARTE|MAP)$/i.test(t) || /^[AWEG]K$/i.test(t)) }
+function mapKind(j) { const t = PTOK.find(x => /^[AWEG]K?$/i.test(x)); if (t) return t[0].toUpperCase(); const r = j && (j.rows || []).find(x => x.k !== 'region'); return r ? r.a : 'A' }
+async function mapWidget(R, k) {
+  if (!k || !paramMap() || !R || R.off) return null;
+  const S = famSize(FAM), g = FAM === 'small' ? 's' : FAM === 'large' ? 'l' : FAM === 'extraLarge' ? 'xl' : 'm';
+  let dark = false; try { dark = Device.isUsingDarkAppearance() } catch (e) {}
+  let sc = 2; try { sc = Math.min(3, Math.max(1, Math.round(Device.screenScale()))) } catch (e) {}
+  const r = new Request(k.host + '/api/widget?map=' + mapKind(R.j) + '&g=' + g + '&w=' + Math.round(S.w) + '&h=' + Math.round(S.h) + '&t=' + (dark ? 'dark' : 'light') + '&l=' + LANG + '&s=' + sc);
+  r.headers = { 'x-bm-widget': k.key }; r.timeoutInterval = 20;
+  let im = null; try { im = await r.loadImage() } catch (e) { im = null } if (!im) return null;
+  const w = new ListWidget(); w.backgroundImage = im; w.setPadding(0, 0, 0, 0); w.url = (R.j && R.j.open) || k.host + '/login.html?r=%2F%23widget'; return w;
+}
+const widget = (await mapWidget(R0, k)) || build(R, k);
 if (config.runsInWidget) Script.setWidget(widget); else if (FAM === 'small') await widget.presentSmall(); else if (FAM === 'large') await widget.presentLarge(); else if (FAM === 'extraLarge') await widget.presentExtraLarge(); else await widget.presentMedium();
 Script.complete();

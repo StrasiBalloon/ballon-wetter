@@ -74,13 +74,13 @@ function pageCode() {
     const store = o.cache ? { 'c/balloon-manager-widget.json': o.cache } : {};
     const G = {
       Color, Size, Point, Rect, LinearGradient, Font, SFSymbol, Path, DrawContext, ListWidget, Date: FDate,
-      Device: { language: () => 'en', preferredLanguages: () => o.prefLangs || ['de-CH'], locale: () => o.locale || 'de_CH', screenSize: () => ({ width: o.screen || 430, height: 932 }), isUsingDarkAppearance: () => false },
+      Device: { language: () => 'en', preferredLanguages: () => o.prefLangs || ['de-CH'], locale: () => o.locale || 'de_CH', screenSize: () => ({ width: o.screen || 430, height: 932 }), screenScale: () => 3, isUsingDarkAppearance: () => false },
       args: { widgetParameter: o.param == null ? null : o.param }, config: { runsInWidget: o.inWidget !== false, widgetFamily: o.fam },
       Script: { setWidget: w => { log.set = w }, complete: () => {} },
       Keychain: { contains: () => !!o.kc, get: () => o.kc, set: (k, v) => { log.kcSet = v } },
       Location: { setAccuracyToThreeKilometers: () => { log.locAcc = 3 }, current: async () => { log.locAsked = (log.locAsked || 0) + 1; if (!o.loc) throw new Error('Standort nicht erlaubt'); return { latitude: o.loc[0], longitude: o.loc[1] } } },
       Alert: class { constructor() { log.alert = this } addTextField() {} addAction() {} addCancelAction() {} async present() { return 0 } textFieldValue() { return o.typed || '' } },
-      Request: class { constructor(u) { this.url = u; log.req.push(this) } async loadJSON() { if (o.fail) throw new Error('offline'); return o.data } },
+      Request: class { constructor(u) { this.url = u; log.req.push(this) } async loadJSON() { if (o.fail) throw new Error('offline'); return o.data } async loadImage() { if (o.fail || !o.mapImg) throw new Error('kein Bild'); log.mapReq = this.url; return { kind: 'img', url: o.mapImg, w: 100, h: 100 } } },
       FileManager: { local: () => ({ cacheDirectory: () => 'c', joinPath: (a, b) => a + '/' + b, writeString: (p, s) => { store[p] = s; log.cacheW = s }, readString: p => store[p], fileExists: p => p in store }) }
     };
     return { G, log, cs, dark, SC };
@@ -168,7 +168,7 @@ async function render(page, o) {
     const AF = Object.getPrototypeOf(async function () {}).constructor;
     try { await new AF(...names, src)(...names.map(n => env.G[n])) } catch (e) { return { err: String(e && e.stack || e) } }
     const out = window.SMOCK.draw(env, W, H, o.font || 'Inter');
-    const L = env.log; return Object.assign(out, { req: L.req.map(r => ({ url: r.url, headers: r.headers })), url: L.set && L.set.url, kcSet: L.kcSet || null, alert: !!L.alert, allTexts: L.texts.map(t => t.text), syms: L.syms, cacheW: !!L.cacheW, locAsked: L.locAsked || 0});
+    const L = env.log; return Object.assign(out, { req: L.req.map(r => ({ url: r.url, headers: r.headers })), url: L.set && L.set.url, kcSet: L.kcSet || null, alert: !!L.alert, allTexts: L.texts.map(t => t.text), syms: L.syms, cacheW: !!L.cacheW, locAsked: L.locAsked || 0, mapReq: L.mapReq || null, bgImg: !!(L.set && L.set.backgroundImage)});
   }, { src: o.src, o: Object.assign({}, o, { src: undefined }), W, H });
   if (res.err) throw new Error(res.err);
   if (o.shot) await page.locator('#wroot').screenshot({ path: o.shot, omitBackground: false });

@@ -41,6 +41,7 @@ await P({ act: 'cfg', kinds: ['region'], days: 3, site: '' }); ok(!('here' in cf
   const k7 = (await P({ act: 'key' })).key; ok(await okK(k7) && !(await okK(ks[5])) && !(await okK(k2)), '«Neuer Schlüssel»: alle bisherigen Geräte abgeschaltet');
   await P({ act: 'revoke' }); ok(!(await okK(k7)) && ![...store.keys()].some(x => x.startsWith('wgk:')), 'Widerrufen: kein Schlüssel mehr gültig, keine Reste im Speicher');
   await P({ act: 'key' }); await P({ act: 'add' }); await A.wipeUser(env, E).catch(() => {}); ok(![...store.keys()].some(x => x.startsWith('wgk:')), 'Konto gelöscht: alle Geräte-Schlüssel entfernt') }
+ok(WL.okCfg({ asite: 'thun' }).asite === 'thun' && WL.okCfg({ asite: '../x' }).asite === '', 'Einstellung Startort Alpen: Kennung oder leer');
 const X = { here: 'Standort', allS: c => 'Bester von ' + c + ' Startplätzen', multiS: c => c + ' Startplätze' };
 ok(WL.placeLine({ rows: [{ k: 'region', a: 'R', s: { m: 'here', n: 'bei Waldhaus' } }] }, Object.assign({ kn: { region: 'Region' } }, X)) === 'Region · Standort bei Waldhaus' && WL.placeLine({ rows: [{ a: 'R', s: { m: 'all', c: 5 } }, { a: 'A', s: { m: 'site', n: 'Hasle' } }] }, X) === 'R Bester von 5 Startplätzen · A Hasle' && WL.placeLine({ rows: [{ k: 'alpen', a: 'A' }] }, Object.assign({ kn: { alpen: 'Alpenüberquerung' } }, X)) === 'Alpenüberquerung' && WL.placeLine({ rows: [{ a: 'R' }, { a: 'A' }] }, X) === '', 'Kopfzeile: eine Art → «Art · Startplatz» (Art ausgeschrieben); mehrere Arten → je Kürzel; ohne Angabe leer (dann «Balloon Manager»)');
 /* ---------- 2 Vorberechnung ---------- */
@@ -55,7 +56,8 @@ fs.writeFileSync(KV, JSON.stringify({ 'u:a@example.org': JSON.stringify({ team: 
   'wgc:a@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h1', site: 'waldhaus' }),
   'wgc:b@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h2', site: 'here', here: { lat: 47.02, lon: 7.66, at: T } }),
   'wgc:c@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h3' }),
-  'wgc:d@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h4', site: 'here' }) }));
+  'wgc:d@example.org': JSON.stringify({ kinds: ['region'], days: 2, kh: 'h4', site: 'here' }),
+  'u:e@example.org': JSON.stringify({ team: true }), 'wgc:e@example.org': JSON.stringify({ kinds: ['alpen'], days: 2, kh: 'h5', asite: 'thun' }) }));
 let out = ''; try { out = execFileSync('node', ['-r', pre, R + 'tools/widget.js'], { env: Object.assign({}, process.env, { KV_FILE: KV, RETRY_MS: '10' }), encoding: 'utf8', timeout: 300000 }) } catch (e) { out = (e.stdout || '') + (e.stderr || '') }
 console.log(out.trim().split('\n').map(l => '    | ' + l).join('\n'));
 const K = JSON.parse(fs.readFileSync(KV, 'utf8')), D = e => K['wgd:' + e] && JSON.parse(K['wgd:' + e]).kinds.region;
@@ -65,7 +67,23 @@ ok(b && b.lab && b.lab.m === 'here' && b.lab.n === 'bei Ballonwiese Blaser' && b
 ok(c && c.lab && (c.lab.m === 'all' ? c.lab.c > 1 : c.lab.m === 'site') && c.cells.length > 0, 'alle Startplätze: bester je Fenster, Widget zeigt «Bester von N» (' + JSON.stringify(c && c.lab) + ')');
 ok(d && !d.err && !d.cells.length && d.lab && d.lab.m === 'here', 'aktueller Ort ohne gemeldeten Ort: keine erfundene Ampel, kein Fehler (Leerzustand)');
 ok(!/example\.org|47\.02|7\.66|Waldhaus|Blaser/.test(out), 'Protokoll ohne Adressen, Orte und Koordinaten');
+{ const e = K['wgd:e@example.org'] && JSON.parse(K['wgd:e@example.org']).kinds.alpen;
+  ok(e && e.cells.length > 0 && e.cells.every(x => x.site === 'Thun') && e.lab && e.lab.n === 'Thun', 'Alpen: Startort fürs Widget (Thun) statt der Liste im Reiter (' + (e && e.cells.length) + ' Fenster)');
+  const M = e && e.map; ok(M && M.s && M.s[2] === 'Thun' && M.p.length > 0 && M.p.every(p => p.q.length >= 2 && p.q.length <= 33 && /^[gyrn]$/.test(p.c)) && JSON.stringify(M).length < 12000, 'Karte: je Fenster eine vereinfachte Linie (≤ 33 Punkte), Startort, klein (' + (M ? JSON.stringify(M).length : 0) + ' Zeichen)');
+  globalThis.__MAP = M }
 /* ---------- 3 Bild und Scriptable ---------- */
+{ const M = globalThis.__MAP || { s: [46.76, 7.63, 'Thun'], p: [{ d: WL.zday(Date.now() + 864e5), w: 'am', c: 'g', q: [[46.76, 7.63], [46.2, 8.0], [45.8, 8.4]] }] };
+  const kk = (await P({ act: 'key' })).key; await P({ act: 'cfg', kinds: ['alpen', 'region'], days: 3, asite: 'thun' });
+  await CACHE.put('wgd:' + E, JSON.stringify({ at: Date.now(), kinds: { alpen: { at: Date.now(), cells: [], map: M, lab: { m: 'site', n: 'Thun' } } } }));
+  const png1 = await G('/api/widget?map=A&g=l&t=dark', { h: { 'x-bm-widget': kk } }), sig = b => b && b[0] === 137 && b[1] === 80;
+  ok(png1.st === 200 && sig(png1.j) && png1.j.length > 5000, 'Schnittstelle ?map=A: Kartenbild (PNG, ' + (png1.j.length || 0) + ' Byte)');
+  const png2 = await G('/api/widget?map=A&g=m&w=338&h=158&t=light&l=fr', { h: { 'x-bm-widget': kk } }); const dims = b => [new DataView(b.buffer, b.byteOffset).getUint32(16), new DataView(b.buffer, b.byteOffset).getUint32(20)];
+  ok(png2.st === 200 && sig(png2.j) && dims(png2.j)[0] === 676 && dims(png2.j)[1] === 316, 'Grösse aus w/h (338×158 pt, 2-fach) ' + dims(png2.j));
+  ok((await G('/api/widget?map=A')).st === 401, 'Kartenbild nur mit Widget-Schlüssel');
+  await P({ act: 'cfg', kinds: ['region'], days: 3 }); const png3 = await G('/api/widget?map=A&g=m', { h: { 'x-bm-widget': kk } });
+  ok(png3.st === 200 && sig(png3.j), 'Art nicht gewählt: Bild mit Hinweis statt Fehler');
+  for (const g of ['s', 'm', 'l', 'xl']) { const b = await WL.mapPng({ k: 'alpen', a: 'A', s: { m: 'site', n: 'Thun' } }, M, { size: g, now: Date.now() }); ok(sig(b) && b.length > 2000, 'Kartenbild Grösse ' + g) }
+  ok(sig(await WL.mapPng({ k: 'alpen', a: 'A' }, null, { size: 'm' })) && sig(await WL.mapPng(null, { s: null, p: [{ d: '2020-01-01', w: 'am', c: 'r', q: [[46, 7], [46, 7]] }] }, { size: 's' })), 'Kartenbild ohne Daten oder mit Unsinn: kein Absturz') }
 const now = Date.now(), d0 = WL.zday(now + 864e5), dat = { at: now, kinds: { region: { at: now, cells: [{ d: d0, w: 'am', c: 'g' }], lab: { m: 'here', n: 'bei Waldhaus' } } } };
 const J1 = WL.compact({ kinds: ['region'], days: 5, site: 'here' }, dat, now, H), J0 = WL.compact({ kinds: ['region'], days: 5 }, { at: now, kinds: { region: { at: now, cells: [{ d: d0, w: 'am', c: 'g' }] } } }, now, H);
 ok(WL.pngKey(J1, {}, now) !== WL.pngKey(J0, {}, now), 'Bild wird neu gezeichnet, wenn sich der Startplatz ändert (Zwischenspeicher-Schlüssel)');
@@ -96,6 +114,11 @@ try {
   /* iPad: alle Grössen inkl. «extra gross» */
   for (const scr of [1024, 834]) for (const fam of ['small', 'medium', 'large', 'extraLarge']) { s = await render(wp, { src: SRC, data: J2, param: KEY, fam, screen: scr });
     ok(!s.err && !s.issues.length && s.lamps > 0, 'iPad ' + (scr === 1024 ? '12,9″' : '11″') + ' ' + fam + ': passt, Ampeln sichtbar' + (s.err ? ': ' + s.err.slice(0, 200) : s.issues.length ? ': ' + s.issues.join('; ') : '')) }
+  /* Karte im Widget: Parameter «A K» */
+  s = await render(wp, { src: SRC, data: J2, param: KEY + ' A K', fam: 'large', screen: 393, mapImg: 'data:image/png;base64,iVBORw0KGgo=' });
+  ok(s.bgImg && /\/api\/widget\?map=A&g=l&w=338&h=354&t=(dark|light)&l=de&s=3$/.test(s.mapReq || ''), 'Parameter «A K»: Widget zeigt das Kartenbild in seiner Grösse – ' + (s.mapReq || '').replace(/^https:\/\/[^/]+/, ''));
+  s = await render(wp, { src: SRC, data: J2, param: KEY + ' AK', fam: 'medium', mapImg: 'x' }); ok(s.bgImg && /map=A&g=m/.test(s.mapReq || ''), 'auch «AK» zusammengeschrieben');
+  s = await render(wp, { src: SRC, data: J2, param: KEY + ' A K', fam: 'medium' }); ok(!s.bgImg && s.lamps > 0 && !s.issues.length, 'Kartenbild nicht ladbar: Widget zeigt die Ampeln');
   /* mehrere Widgets mit einem Schlüssel: Parameter «A» zeigt nur die Alpen */
   s = await render(wp, { src: SRC, data: J2, param: KEY + ' A', fam: 'medium' });
   ok(s.allTexts.includes('Alpenüberquerung · Ballonwiese Blaser') && !s.allTexts.includes('R') && s.allTexts.includes('A') && !s.issues.length, 'Parameter «A»: nur Alpenüberquerung, Kopf «Alpenüberquerung · Ballonwiese Blaser»' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));

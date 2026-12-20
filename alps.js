@@ -491,6 +491,6 @@ const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegi
 async function tabLoad(id){const T=TABPRE[id];if(!T||TABDONE[T[0]])return;TABDONE[T[0]]=1;
   if(T[0]==='Region')return T[1]();
   try{if(!await W.proxyOK())return;W.stat('Lade Wetter: '+T[0]+' …');await T[1]();W.stat(T[0]+': Wetter geladen.')}catch(e){TABDONE[T[0]]=0}}
-window.BWA={AW,ensureDemEast,southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad,altTxt,TIGHT};
+window.BWA={STARTS,allS,ensureDemEast,southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad,altTxt,TIGHT};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

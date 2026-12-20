@@ -6,7 +6,7 @@
    - Alpen, Weit, Eco, Gas: die Rechnung des Reiters mit den Einstellungen des Kontos über «die nächsten N Tage», Ampel je Fenster = beste Startzeit (tools/widgetcalc.js).
    - Arten ausserhalb des Pakets: grau mit Grund «nicht im Paket». Fehler: grau mit Grund. Nie eine erfundene Ampel.
    Das Protokoll ist öffentlich – darum nur Zahlen, nie E-Mail-Adressen, Orte oder Schlüssel. */
-const { make } = require('./kv.js'), { boot } = require('./headless.js'), { regionCells, resCells, regSitesN } = require('./widgetcalc.js');
+const { make } = require('./kv.js'), { boot } = require('./headless.js'), { regionCells, resCells, regSitesN, mapOf } = require('./widgetcalc.js');
 const DAY = 864e5, clone = o => JSON.parse(JSON.stringify(o == null ? {} : o));
 const km = (a, b) => { const R = Math.PI / 180, x = (b.lon - a.lon) * R * Math.cos((a.lat + b.lat) / 2 * R), y = (b.lat - a.lat) * R; return Math.hypot(x, y) * 6371 };
 const KINDS = ['region', 'alpen', 'weit', 'eco', 'gas'];
@@ -56,13 +56,14 @@ const errClass = e => String(e && (e.code || (e.constructor && e.constructor.nam
           const cells = regionCells(B, surf, W.SET.th, N), names = [...new Set(cells.map(x => x.site).filter(Boolean))];
           return { at, cells, note: 'ohne Strasi-Bodenkorrektur', lab: names.length === 1 ? { m: 'site', n: names[0] } : { m: 'all', c: regSitesN(surf) } } }
         let st;
-        if (k === 'alpen') { setObj('A', span); st = A.A; st.busy = false; await A.run() }
+        /* Startort der Alpenüberquerung fürs Widget (Wunsch David 20.12.2026): asite = Kennung aus den Startorten des Reiters Alpen, leer = wie im Reiter */
+        if (k === 'alpen') { const as = String(c.asite || ''), ok = as && A.allS && A.allS().some(x => x.id === as); setObj('A', Object.assign({}, span, ok ? { sites: [as] } : {})); st = A.A; st.busy = false; await A.run() }
         else if (k === 'weit') { setObj('far', Object.assign({}, span, { mode: 'weit' })); st = BWF.weitSt(); st.busy = false; await BWF.runWeit() }
         else if (k === 'eco') { setObj('eco', Object.assign({}, span, { mode: 'days' })); st = BWE.ST; st.busy = false; await BWE.run() }
         else if (k === 'gas') { setObj('gas', span); st = BWF.FG.gas; st.busy = false; await BWF.runGas() }
         if (st.err) throw new Error(st.err);
-        const cells = resCells(B, st.res, N), names = [...new Set(cells.map(x => x.site).filter(Boolean))];
-        return Object.assign({ at, cells }, names.length === 1 ? { lab: { m: 'site', n: names[0] } } : names.length > 1 ? { lab: { m: 'multi', c: names.length } } : {}) };
+        const cells = resCells(B, st.res, N), names = [...new Set(cells.map(x => x.site).filter(Boolean))], map = mapOf(B, st.res, cells);
+        return Object.assign({ at, cells }, map ? { map } : {}, names.length === 1 ? { lab: { m: 'site', n: names[0] } } : names.length > 1 ? { lab: { m: 'multi', c: names.length } } : {}) };
       for (let t = 0; ; t++) {
         try { out.kinds[k] = await calc(); break }
         catch (e) {

@@ -6,12 +6,13 @@ const $=s=>document.querySelector(s),T=s=>window.BWT?window.BWT(s):s,box=$('#wg-
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const KN=[['region','Region (Standardfahrt)','R'],['alpen','Alpenüberquerung','A'],['weit','Weitfahrt','W'],['eco','Eco Flight','E'],['gas','Gasballon','G']];
 const DEV=/^dev\./.test(location.hostname),LOC=()=>({en:'en-GB',fr:'fr-CH'})[window.BWI&&BWI.lang]||'de-CH';
-let S={cfg:{kinds:['region'],days:3,site:''},on:false,kAt:0},KEY='',SCR=null,MAN='';
+let S={cfg:{kinds:['region'],days:3,site:'',asite:''},on:false,kAt:0},KEY='',SCR=null,MAN='';
 const m=(t,c)=>{const e=$('#wg-m');e.className='note '+(c||'');e.textContent=t};
 const lang=()=>(window.BWI&&BWI.lang)||'de';
 const param=()=>KEY?(DEV?'dev:':'')+KEY:'';
 /* Startplätze der Region (wie die Region-Ampel: eigene/Favoriten, sonst Tal-Plätze, sonst alle) für die Auswahl «Startplatz» (Wunsch David 19.12.2026) */
 const regList=()=>{let L=[];try{L=(window.BW&&BW.sites&&BW.sites())||[]}catch(e){}const own=L.filter(s=>s.g==='Eig'||s.g==='Fav');if(own.length)return own;const tal=L.filter(s=>s.g==='Tal');return tal.length?tal:L};
+const aList=()=>{try{return (window.BWA&&BWA.allS&&BWA.allS())||[]}catch(e){return []}};
 const pngUrl=()=>KEY?location.origin+'/api/widget?k='+KEY+'&fmt=png&g=m&l='+lang()+'&t=dark'+(S.cfg.site==='here'?'&la=$li(lat)$&lo=$li(lon)$':''):'';
 /* Skript aus dem Repository holen (dort ohne Schlüssel) und hier, nur in der Zwischenablage, Schlüssel und Sprache eintragen */
 const getScr=()=>SCR||(SCR=fetch('widget/balloon-manager-widget.js',{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('Skript nicht erreichbar');return r.text()}).catch(e=>{SCR=null;throw e}));
@@ -22,7 +23,11 @@ function draw(){const c=S.cfg;
   let h='<div class="pf">'+KN.map(k=>'<label class="sw"><input type="checkbox" data-wgk="'+k[0]+'"'+(c.kinds.includes(k[0])?' checked':'')+'><span><b>'+esc(k[2])+'</b> · '+esc(T(k[1]))+'</span></label>').join('')+'</div>'+
     '<div class="pf"><label>'+esc(T('Tage im Voraus'))+'<select id="wg-days">'+[1,2,3,4,5].map(d=>'<option value="'+d+'"'+(d===c.days?' selected':'')+'>'+d+'</option>').join('')+'</select></label>'+
       '<label>'+esc(T('Startplatz für die Region'))+'<select id="wg-site"><option value="">'+esc(T('Bester aus allen Startplätzen'))+'</option><option value="here"'+(c.site==='here'?' selected':'')+'>'+esc(T('Aktueller Ort (Standort des Handys)'))+'</option>'+
-        regList().map(x=>'<option value="'+esc(x.id)+'"'+(c.site===x.id?' selected':'')+'>'+esc(String(x.n||x.id).split(' (')[0])+'</option>').join('')+'</select></label></div>'+
+        regList().map(x=>'<option value="'+esc(x.id)+'"'+(c.site===x.id?' selected':'')+'>'+esc(String(x.n||x.id).split(' (')[0])+'</option>').join('')+'</select></label>'+
+      /* Startort der Alpenüberquerung fürs Widget (Wunsch David 20.12.2026) */
+      '<label>'+esc(T('Startort der Alpenüberquerung'))+'<select id="wg-asite"><option value="">'+esc(T('Wie im Reiter Alpen'))+'</option>'+
+        aList().map(x=>'<option value="'+esc(x.id)+'"'+(c.asite===x.id?' selected':'')+'>'+esc(String(x.n||x.id).split(' (')[0])+'</option>').join('')+'</select></label></div>'+
+    '<p class="note">'+esc(T('Karte der Möglichkeiten: als Parameter «A K» eintragen (Karte der Alpenüberquerung; ebenso «W K», «E K», «G K»). Sie zeigt je Fenster die beste Fahrt in der Farbe ihrer Ampel, die beste Chance dick. Android: Bild-Adresse mit «&map=A» statt «&fmt=png».'))+'</p>'+
     '<p class="note">'+esc(T('Mehrere Widgets, z. B. eines für die Alpen und eines für die Region: hier alle Arten anhaken, dann im Widget nur das Kürzel als Parameter eintragen – iPhone: Widget lange drücken → «Widget bearbeiten» → Parameter «A» (nur Alpen) oder «R» (nur Region); Android: an die Bild-Adresse «&a=A» anhängen.'))+'</p>'+
     (c.site==='here'?'<p class="note">'+esc(T('Das Widget schickt dafür den ungefähren Standort des Handys mit (auf rund 2 km gerundet). Die Ampeln für einen neuen Ort folgen mit der nächsten Vorberechnung (alle 3 Stunden). iPhone: Scriptable fragt einmal nach dem Standort. Android: die Bild-Adresse unten enthält dafür den Standort von KWGT.'))+'</p>':'')+
     '<p><button type="button" id="wg-save">'+esc(T('Widget speichern'))+'</button></p>'+
@@ -47,7 +52,7 @@ function draw(){const c=S.cfg;
     '<p class="note">'+esc(T('Das Widget zeigt nur Ampeln: grün, gelb, rot, grau = keine Daten. Tippen öffnet die App mit der Auswahl der Fahrten. Die Ampeln rechnet der Server alle 3 Stunden vor, mit deinen Grenzwerten, ohne Strasi-Bodenkorrektur.'))+'</p>';
   box.innerHTML=h}
 async function api(b){const r=await fetch('/api/widget',b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}:{cache:'no-store'});const j=await r.json().catch(()=>({error:true}));if(j.error)throw new Error(j.reason||'Fehler');return j}
-const cfgNow=()=>({kinds:[...box.querySelectorAll('[data-wgk]:checked')].map(x=>x.dataset.wgk),days:+$('#wg-days').value,site:($('#wg-site')||{}).value||''});
+const cfgNow=()=>({kinds:[...box.querySelectorAll('[data-wgk]:checked')].map(x=>x.dataset.wgk),days:+$('#wg-days').value,site:($('#wg-site')||{}).value||'',asite:($('#wg-asite')||{}).value||''});
 async function copy(t,el){try{await navigator.clipboard.writeText(t);m(T('Kopiert.'),'ok');return true}catch(e){if(el){el.focus();el.select()}m(T('Bitte markieren und von Hand kopieren.'));return false}}
 /* Skript mit Schlüssel: braucht es zuerst einen Schlüssel, hält ClipboardItem mit einem Versprechen die Erlaubnis des Tipps (Safari) */
 async function copyScript(){
