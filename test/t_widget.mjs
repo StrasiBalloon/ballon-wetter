@@ -172,6 +172,16 @@ try {
     const want = 'lamp l' + ({ g: '0', y: '1', r: '2', n: 'nd' })[x.c];
     ok(st.tab === 'region' && !st.sheet && st.site === x.sid && st.date === x.d && st.win === x.w, 'Tipp → Reiter Region mit Startplatz, Tag und Fenster der Wahl (' + x.site + ', ' + x.d + ' ' + x.w + ')');
     ok(st.cls === want, 'gleiche Ampel wie in der App: Widget «' + x.c + '», Fensterliste «' + st.cls + '»') }
+  /* fest gewählte Startplätze (sub) mit «aktueller Ort»: je Startplatz eine Gruppe; Tipp auf «bei X» springt zum Startplatz X (Fehler 20.12.2026: Tipp blieb ohne Wirkung) */
+  { const c0 = cells.find(c => c.sid && c.c !== 'n' && Date.parse(c.d + 'T23:00:00') > Date.now()), hc = cells.map(c => Object.assign({}, c, { site: 'bei ' + c.site, sid: 'here' }));
+    await p.evaluate(async d => { await fetch('/__kv?k=' + encodeURIComponent('wgd:fremd@example.org'), { method: 'POST', body: JSON.stringify(d) }) }, { at: Date.now(), kinds: { region: { at: Date.now(), cells: hc, sub: [{ id: 'here', n: 'bei ' + c0.site, cells: hc, lab: { m: 'here', n: 'bei ' + c0.site } }, { id: c0.sid, n: c0.site, cells, lab: { m: 'site', n: c0.site } }] } } });
+    await p.evaluate(() => { location.hash = '#region' }); await p.waitForTimeout(300); await p.evaluate(() => { location.hash = '#widget' }); await p.waitForSelector('#wsel .wsi', { timeout: 20000 });
+    const H = await p.locator('#wsel .wsk').allTextContents(), L2 = await p.evaluate(() => window.BWWSEL.data.list), j = L2.findIndex(x => x.gid === 'here' && x.d === c0.d && x.w === c0.w);
+    ok(H.filter(t => /^Region · /.test(t)).length === 2 && H.some(t => t === 'Region · bei ' + c0.site) && j >= 0, 'Auswahl #widget: je fest gewählten Startplatz eine Gruppe (' + H.join(' | ') + ')');
+    await p.evaluate(() => { const W = window.BW; W.Q.site = ''; W.Q.win = '' });
+    await p.locator('#wsel .wsi').nth(j).click();
+    const ok2 = await p.waitForFunction(x => { const W = window.BW; return W && W.Q.site === x.sid && W.Q.win === x.w && !document.querySelector('#wsel') }, c0, { timeout: 25000 }).then(() => true).catch(() => false);
+    ok(ok2, 'Tipp auf «bei ' + c0.site + '» (aktueller Ort) → Reiter Region mit Startplatz ' + c0.site + ', Tag und Fenster') }
   /* ohne Anmeldung: Tippen aufs Widget führt über die Anmeldung zurück zur Auswahl */
   const c2 = await br2.newContext({ serviceWorkers: 'block' }), p2 = await c2.newPage(); await p2.goto(HB + '/login.html?r=%2F%23widget'); await p2.waitForTimeout(800);
   ok(/login\.html/.test(p2.url()) && await p2.evaluate(() => back()) === '/#widget', 'ohne Anmeldung: Anmeldeseite, danach zurück zu /#widget');

@@ -29,7 +29,7 @@ function render(){css();close();const e=document.createElement('div');e.id='wsel
     h+='<p class="note" data-wsstand>'+(D.at?esc(T('Stand'))+' '+esc(hm(D.at))+' · ':'')+esc(T('vorberechnet, ohne Strasi-Bodenkorrektur – die Rechnung im Reiter kann leicht abweichen.'))+'</p>';
     if(!D.on)h+='<p class="note">'+esc(T('Widget noch nicht eingerichtet: «Mein Profil» → Widget.'))+' <a href="profil.html#widget">'+esc(T('Einrichten'))+'</a></p>';
     if(!L.length)h+='<p class="note">'+esc(T('Noch keine Ampeln – die erste Vorberechnung läuft alle 3 Stunden.'))+'</p>';
-    let k0='';L.forEach((x,i)=>{if(x.k!==k0){k0=x.k;h+='<div class="wsk">'+esc(T(NAME[x.k]||x.k))+'</div>'+(x.err?'<p class="note" data-wserr="'+esc(x.k)+'">'+esc(x.err)+'</p>':'')}
+    let k0='';L.forEach((x,i)=>{const kk=x.k+'|'+(x.gid||'');if(kk!==k0){k0=kk;h+='<div class="wsk">'+esc(T(NAME[x.k]||x.k))+(x.gn?' · '+esc(x.gn):'')+'</div>'+(x.err?'<p class="note" data-wserr="'+esc(x.k)+'">'+esc(x.err)+'</p>':'')}
       h+='<button type="button" class="wsi" data-wsi="'+i+'">'+lamp(x.c)+'<span><b>'+esc(dayTxt(x.d))+' · '+esc(T(x.w==='am'?'Morgen':'Abend'))+'</b>'+(x.site?' <span class="note">'+esc(x.site)+(x.t0?' '+esc(hm(x.t0)):'')+'</span>':'')+(x.why?'<small>'+esc(x.why)+'</small>':'')+'</span></button>'})}
   e.innerHTML=h+'</div>';document.body.appendChild(e)}
 async function load(){D=null;render();
@@ -39,10 +39,18 @@ async function load(){D=null;render();
 const wait=async(f,ms)=>{for(let i=0;i<(ms||20000)/250;i++){const v=f();if(v)return v;await new Promise(z=>setTimeout(z,250))}return null};
 async function jump(x){close();try{history.replaceState(history.state,'',location.pathname+location.search+'#'+x.k)}catch(e){}
   const b=$('#tabs button[data-tab="'+x.k+'"]');if(b)b.click();const w=W();
-  if(x.k==='region'){const S=await wait(()=>w.ST&&w.ST.surf&&(w.S1(x.sid||(w.Q&&w.Q.site))||null));if(!S||!S.daily)return;const d=S.daily.time.indexOf(x.d);if(d<0)return;
+  /* Startplatz finden: Kennung, sonst Name («bei Affoltern i.E.» beim aktuellen Ort), sonst der im Reiter gewählte (Fehler 20.12.2026: «aktueller Ort» hat
+     keine Kennung in der Liste – der Tipp blieb ohne Wirkung) */
+  const nm=v=>String(v||'').replace(/^bei /,'').split(' (')[0].trim().toLowerCase();
+  const pick=()=>{const L=(w.sites&&w.sites())||[];for(const id of [x.gid,x.sid])if(id&&id!=='here'&&id!=='cust'&&L.some(s=>s.id===id))return L.find(s=>s.id===id);
+    for(const n of [x.gn,x.site])if(n){const f=L.find(s=>nm(s.n)===nm(n));if(f)return f}return null};
+  if(x.k==='region'){const S=await wait(()=>{if(!(w.ST&&w.ST.surf))return null;const P=pick();return w.S1(P?P.id:(w.Q&&w.Q.site))||null});if(!S||!S.daily)return;const d=S.daily.time.indexOf(x.d);if(d<0)return;
     const el=$('#t-region'),g=document.createElement('button');g.hidden=true;g.dataset.go=S.id+'|'+d+'|'+x.w;el.appendChild(g);g.click();g.remove();return}
   const key={alpen:'A',weit:'far',eco:'eco',gas:'gas'}[x.k],o=w.SET&&w.SET[key];if(!o)return;const off=Math.max(0,Math.round((Date.parse(x.d)-Date.parse(zday(Date.now())))/864e5));
-  Object.assign(o,{when:'day',dayOff:off,days:off+1,tStart:''});if(x.k==='weit')o.mode='weit';if(x.k==='eco')o.mode='days';try{w.saveSet()}catch(e){}
+  Object.assign(o,{when:'day',dayOff:off,days:off+1,tStart:''});if(x.k==='weit')o.mode='weit';if(x.k==='eco')o.mode='days';
+  /* fest gewählter Startplatz der Widget-Zeile übernehmen (wie die Vorberechnung) */
+  if(x.gid){if(x.k==='alpen'||x.k==='gas')o.sites=[x.gid];
+    else{const P=pick();if(P){const n=String(P.n||'').split(' (')[0];o.cust={n,lat:P.lat,lon:P.lon};if(x.k==='weit')o.nSites=['cust'];else Object.assign(o,{name:n,lat:P.lat,lon:P.lon})}}}try{w.saveSet()}catch(e){}
   const run=await wait(()=>$({alpen:'#a-run',weit:'#w-run',eco:'#e-run',gas:'#g-run'}[x.k]));if(run&&!run.disabled)run.click()}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest||!$('#wsel'))return;
   if(t.closest('[data-wsx]')||t.id==='wsel'){close();try{history.replaceState(history.state,'',location.pathname+location.search+'#region')}catch(_){}return}
