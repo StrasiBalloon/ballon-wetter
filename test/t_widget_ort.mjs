@@ -35,6 +35,7 @@ await P({ act: 'cfg', kinds: ['region'], days: 3, site: '' }); ok(!('here' in cf
 { const r1 = await G('/api/widget?a=G', { h: { 'x-bm-widget': key } }), w1 = cfg().want;
   ok(r1.st === 200 && w1 && +w1.gas > Date.now() - 60000 && !cfg().kinds.includes('gas') && r1.j.rows.length === 1 && r1.j.rows[0].a === 'G', 'Widget mit Parameter G, Gas nicht angehakt: Gas wird vorgemerkt und als eigene Zeile geliefert');
   await G('/api/widget?map=G', { h: { 'x-bm-widget': key } }); ok(cfg().want.gas === w1.gas, 'gleicher Tag: nicht erneut geschrieben');
+  { const EU = (await import(R + 'lib/widgeteu.js')).EU; ok(EU.land.length > 150 && EU.places.some(p => p[0] === 'Hamburg') && EU.places.some(p => p[0] === 'Kyiv'), 'Widget-Karte: Europa-Grundkarte (Länder, Städte) für weite Fahrten vorhanden') }
   ok(WL.effKinds({ kinds: ['region'], want: { gas: Date.now(), eco: Date.now() - 15 * 864e5 } }).join() === 'region,gas' && WL.wantOf('', 'g').join() === 'gas' && !WL.wantOf('<x>', '').length, 'vorgemerkte Arten gelten 14 Tage') }
 /* Widget auf mehreren Geräten (Wunsch David 20.12.2026): weiteres Gerät bekommt einen eigenen Schlüssel, die anderen laufen weiter */
 { const okK = async k => (await G('/api/widget', { h: { 'x-bm-widget': k } })).st === 200;
