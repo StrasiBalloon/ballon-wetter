@@ -26,3 +26,7 @@
   ! Referrer-Policy
   Referrer-Policy: no-referrer
   Cache-Control: no-cache
+
+/ebt.html
+  Referrer-Policy: no-referrer
+  Cache-Control: no-cache

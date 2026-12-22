@@ -18,6 +18,8 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.me
   if(u.pathname==='/api/maptiler'||u.pathname==='/api/webcams')return;/* Webcams: Bild-Adressen laufen nach 10 min ab – nie im Gerätespeicher */
   /* Feines Gelände (/api/dem/<Version>/…, demv.js): unveränderlich (Version im Pfad) – zuerst aus dem Speicher, sonst übers Netz und ablegen; höchstens ~4000 Teilstücke (älteste zuerst weg) */
   if(u.pathname.startsWith('/api/dem/')){e.respondWith(caches.open('bw-dem').then(c=>c.match(e.request).then(hit=>hit||fetch(e.request).then(r=>{if(r.ok&&!r.redirected){const cp=r.clone();c.put(e.request,cp).then(()=>{if(Math.random()<0.02)c.keys().then(K=>{if(K.length>4000)return Promise.all(K.slice(0,K.length-3500).map(q=>c.delete(q)))})}).catch(()=>{})}return r}))).catch(()=>fetch(e.request)));return}
+  /* Anmeldungen Ballontage (ebt.html): Schlüssel und Daten nie im Gerätespeicher, und die Seite selbst nie als App speichern */
+  if(u.pathname.startsWith('/api/ebt')||u.pathname==='/ebt.html'||u.pathname==='/ebt.js')return;
   if(u.pathname.startsWith('/api/')){e.respondWith(fetch(new Request(e.request,{redirect:'manual'})).then(r=>{if(r.type==='opaqueredirect'||(r.status>=300&&r.status<400))return sw('login',401);if(r.ok){const c=r.clone();caches.open(C).then(x=>x.put(e.request,c))}return r})
     .catch(()=>caches.match(e.request).then(r=>r?mark(r):sw('offline',503))));return}
   /* T-06: Dateien mit Inhaltskennung (?v=…, setzt tools/build.js) ändern sich nie – zuerst aus dem Speicher, ohne Nachfrage. Ältere Fassungen derselben

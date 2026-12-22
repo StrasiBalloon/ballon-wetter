@@ -12,7 +12,8 @@ const TABJS = { '/alps.js': 'alpen', '/eco.js': 'eco' };
    cron/backup: nächtliche Sicherung – nur mit dem Schlüssel BACKUP_TOKEN, sonst 404 wie ein unbekannter Pfad (functions/api/cron/backup.js).
    shared: geteilte Momentaufnahme einer geplanten Fahrt ohne Konto – nur mit gültiger Kennung, nur diese Fahrt (functions/api/shared.js); share.html und share-view.js sind statisch.
    Die Ansichtsseite track.html und ihre Skripte, Stile und Kartendaten sind statische Dateien und laufen laut _routes.json gar nicht durch diesen Türsteher. */
-const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/(remind|backup)|track\/ingest|track\/view|shared|widget)$/;
+const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/(remind|backup)|track\/ingest|track\/view|shared|widget|ebt)$/;
+/* ebt: Anmeldungen Ballontage – die Funktion prüft Schlüssel oder Admin selbst (ebt.html ist nicht verlinkt). */
 async function inner(ctx) {
   const { request, env, next } = ctx, data = ctx.data && typeof ctx.data === 'object' ? ctx.data : null;
   if (!enabled(env, request.url)) {
@@ -87,6 +88,8 @@ export function secure(r, p) {
 }
 export async function onRequest(ctx) {
   const url = new URL(ctx.request.url), p = url.pathname;
+  /* ebt.balloonmanager.com: alles auf die Seite auf www weiterleiten (302); der Teil hinter # bleibt im Browser erhalten */
+  if (url.hostname === 'ebt.balloonmanager.com') return new Response(null, { status: 302, headers: { location: 'https://www.balloonmanager.com/ebt.html', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow' } });
   if (DENY.test(p)) return secure(await notFound(ctx.env, url), p);
   /* B-12: Schreibende Anfragen an /api/ aus dem Browser nur von dieser Seite. Das Sitzungs-Cookie (SameSite=Lax) geht auch bei Formularen anderer
      Seiten derselben Domain mit (z. B. b-dev.balloonmanager.com); der Browser schickt bei POST immer Origin mit. Ohne Origin (Geräte, PayPal, Zeitplaner) wie bisher. */
