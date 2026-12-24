@@ -1,4 +1,5 @@
 import { J, DB, adminOnly, planOf, PLANS, isAdmin, mailReady } from '../../lib/auth.js';
+import { collect, sumRows, LABEL } from '../../lib/weekly.js';
 /* Liegt bewusst NICHT unter /api/admin/ (dort steht auf www zusätzlich Cloudflare Access davor): David will das Dashboard nur mit der eigenen Anmeldung (24.12.2026).
    Geschützt durch Sitzung des Admin-Kontos (adminOnly) – ohne Sitzung 401 vom Türsteher, ohne Admin-Recht 403.
    Nur Admin: alle Zahlen für das Admin-Dashboard (dashboard.html) in einer Antwort – nur lesend.
@@ -17,11 +18,13 @@ export async function onRequestGet(ctx) {
   let hook = false; try { hook = (await kv.list({ prefix: 'cfg:ppsub:', limit: 1 })).keys.length > 0 } catch (e) {}
   const status = { at: now, kv: { ok: kvOk, ms: kvMs }, wetter: om, auth: String(env.AUTH || '') === 'on', paypal: { env: String(env.PAYPAL_ENV || ''), id: !!env.PAYPAL_CLIENT_ID, secret: !!env.PAYPAL_SECRET, abo: hook }, mail: mailReady(env), omKey: !!env.OM_KEY, widget: wg, host: new URL(request.url).host };
   /* ---- Konten, Pakete, Zahlungen, Abos ---- */
-  const users = [], pays = [], subs = [], plans = {}, regDay = {}, kinds = { team: 0, trial: 0, paid: 0, std: 0, unverified: 0 };
+  const users = [], pays = [], subs = [], plans = {}, regDay = {}, lands = {}, soon = [], stale = [], kinds = { team: 0, trial: 0, paid: 0, std: 0, unverified: 0 };
   for (const k of await all(kv, 'u:', 20000)) { const u = await kv.get(k.name, { type: 'json' }).catch(() => null); if (!u || !u.email) continue;
     const plan = planOf(env, u, u.email), adm = isAdmin(env, u.email), trial = !u.team && !!u.trial && u.until > now;
     users.push({ email: u.email, name: [u.vorname, u.name].filter(Boolean).join(' '), land: u.land || '', created: u.created || 0, plan, team: !!u.team, trial, verify: u.ver === false, until: u.until || 0 });
-    plans[plan] = (plans[plan] || 0) + 1; if (u.created) { const d = day(u.created); regDay[d] = (regDay[d] || 0) + 1 }
+    plans[plan] = (plans[plan] || 0) + 1; lands[u.land || '–'] = (lands[u.land || '–'] || 0) + 1;
+    if (!u.team && !adm && plan !== 'std' && u.until > now && u.until < now + 14 * 864e5 && !(u.sub && /ACTIVE/i.test(u.sub.st || ''))) soon.push({ email: u.email, plan, until: u.until, trial });
+    if (u.ver === false && u.created && u.created < now - 2 * 864e5) stale.push({ email: u.email, created: u.created }); if (u.created) { const d = day(u.created); regDay[d] = (regDay[d] || 0) + 1 }
     if (u.ver === false) kinds.unverified++; if (u.team || adm) kinds.team++; else if (trial) kinds.trial++; else if (plan !== 'std') kinds.paid++; else kinds.std++;
     for (const p of u.pays || []) if (p && +p.amt > 0) pays.push({ at: p.at || 0, email: u.email, plan: p.plan, days: p.days || 0, amt: +p.amt, cur: p.cur || 'CHF', id: String(p.id || '').slice(0, 40), via: p.sub ? 'Abo' : (p.via || (/^I-/.test(String(p.id || '')) ? 'Abo' : 'Einmalig')) });
     if (u.sub && u.sub.id) subs.push({ email: u.email, plan: u.sub.plan, per: u.sub.per, amt: u.sub.amt, cur: u.sub.cur, st: u.sub.st, next: u.sub.next || 0, fail: u.sub.fail || 0 }) }
@@ -43,7 +46,28 @@ export async function onRequestGet(ctx) {
   const ev = []; for (const n of keys.slice(0, 120)) { const r = await kv.get(n, { type: 'json' }).catch(() => null), em = n.split(':').slice(1, -2).join(':'); if (Array.isArray(r)) for (const e of r) ev.push({ t: e.t, email: em, k: cut(e.k, 40), d: cut(e.d, 240), s: e.s ? 1 : 0 }) }
   ev.sort((a, b) => b.t - a.t); const isErr = e => /fehl|error|abgelehnt|nicht erreichbar/i.test(e.k + ' ' + e.d);
   const log = { keys: keys.length, active: new Set(keys.filter(n => n.split(':').slice(-2)[0] === d0).map(n => n.split(':').slice(1, -2).join(':'))).size, ev: ev.slice(0, 150), err: ev.filter(isErr).slice(0, 60) };
+  /* ---- Umsatz je Monat (6 Monate), Länder, Quote ---- */
+  const months = []; for (let i = 5; i >= 0; i--) { const d = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() - i, 1)), m = d.toISOString().slice(0, 7), o = {}; let c = 0; for (const p of pays) if (new Date(p.at).toISOString().slice(0, 7) === m) { o[p.cur] = Math.round(((o[p.cur] || 0) + p.amt) * 100) / 100; c++ } months.push({ m, n: c, sum: o }) }
+  const payers = new Set(pays.map(p => p.email)).size, real = users.filter(u => !u.team && !isAdmin(env, u.email)).length;
+  /* ---- Nutzung: aktive Konten je Tag (14 Tage), Funktionen, Geräte, Sitzungen (7 Tage) – aus den Tagessätzen sd:<Tag>:<Konto>, nur Metadaten ---- */
+  const act = []; for (let i = 13; i >= 0; i--) { const d = day(now - i * 864e5); let c = 0; try { c = (await all(kv, 'sd:' + d + ':', 3000)).length } catch (e) {} act.push({ d, n: c }) }
+  let usage = null; try { const S = sumRows(await collect(env, now - 6 * 864e5));
+    const fn = Object.entries(S.fn).map(([k, v]) => ({ k: LABEL[k] || k, tab: /^tab:/.test(k) || k === 'app', n: v.n, u: v.u.size, sec: v.sec }));
+    usage = { users: Object.keys(S.users).length, sessions: S.sessions, median: S.median, total: S.total, dev: S.dev, tabs: fn.filter(f => f.tab).sort((a, b) => b.sec - a.sec).slice(0, 12), fn: fn.filter(f => !f.tab).sort((a, b) => b.n - a.n).slice(0, 12),
+      top: Object.entries(S.users).map(([e, v]) => ({ email: e, sec: v.sec, n: v.n, days: v.days.size, ses: v.ses })).sort((a, b) => b.sec - a.sec).slice(0, 10) } } catch (e) {}
+  /* ---- Abrufe bei den Wetterdiensten im laufenden Monat (use:<Monat>:…, Zahlen in den Metadaten) ---- */
+  const api = { om: 0, omw: 0, mb: 0, x: 0, hit: 0, n: 0, by: {} }; try { const mo = new Date(now).toISOString().slice(0, 7); for (const k of await all(env.CACHE || kv, 'use:' + mo + ':', 8000)) { const m = k.metadata || {}, who = k.name.split(':').slice(2, -1).join(':'); api.n++; for (const f of ['om', 'omw', 'mb', 'x', 'hit']) api[f] += +m[f] || 0; api.by[who] = (api.by[who] || 0) + (+m.omw || +m.om || 0) }
+    api.top = Object.entries(api.by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([email, n]) => ({ email, n: Math.round(n) })); delete api.by; for (const f of ['om', 'omw', 'mb', 'x', 'hit']) api[f] = Math.round(api[f]) } catch (e) {}
+  /* ---- Bestand im Speicher: gespeicherte Fahrten, Live-Fahrten, Widgets, Mitteilungen, geteilte Fahrten, Nachrechnungen, Passwort-Anfragen ---- */
+  const cnt = async pre => { try { return (await all(kv, pre, 5000)).length } catch (e) { return 0 } };
+  const stock = { trips: await cnt('trip:'), rides: await cnt('trk:'), widgets: await cnt('wgc:'), push: await cnt('push:'), shares: await cnt('shrx:'), nach: await cnt('nach:'), resets: await cnt('rstq:') };
+  /* ---- Fehler zusammengefasst: gleiche Meldung = eine Zeile mit Anzahl und betroffenen Konten ---- */
+  const eg = {}; for (const e of ev.filter(isErr)) { const k = (e.k + ' ' + e.d).replace(/[0-9]{3,}/g, '#').slice(0, 140), g = eg[k] = eg[k] || { msg: k, n: 0, u: new Set(), last: 0 }; g.n++; g.u.add(e.email); if (e.t > g.last) g.last = e.t }
+  log.groups = Object.values(eg).map(g => ({ msg: g.msg, n: g.n, users: g.u.size, last: g.last })).sort((a, b) => b.n - a.n).slice(0, 15);
+  const tabsToday = {}; for (const e of ev) if (e.k === 'Reiter' && day(e.t) === d0) tabsToday[e.d] = (tabsToday[e.d] || 0) + 1; log.tabs = tabsToday;
+  soon.sort((a, b) => a.until - b.until); const failed = subs.filter(s => s.fail || /SUSPEND|CANCEL|EXPIRED/i.test(s.st || ''));
   return J({ status, counts: { users: users.length, plans, kinds, week: users.filter(u => u.created > now - 7 * 864e5).length, today: regDay[d0] || 0 }, reg, last: users.slice(0, 15),
+    lands, months, conv: { payers, real, pct: real ? Math.round(payers / real * 1000) / 10 : 0 }, act, usage, api, stock, todo: { soon: soon.slice(0, 20), stale: stale.slice(0, 20), failed },
     pay: { n: pays.length, total: sum(0), d30: sum(now - 30 * 864e5), d7: sum(now - 7 * 864e5), list: pays.slice(0, 25), mix }, subs: { n: subs.length, active: subs.filter(s => /ACTIVE/i.test(s.st || '')).length, list: subs, mix: subMix }, orders, bugs, fb, log },
     200, { 'cache-control': 'no-store' });
 }
