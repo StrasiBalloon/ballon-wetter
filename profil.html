@@ -58,7 +58,8 @@ f.onsubmit=async e=>{e.preventDefault();const d={vorname:f.vorname.value,name:f.
   if(f.neu.value||f.alt.value){d.alt=f.alt.value;d.neu=f.neu.value}msg('Speichere …','note');
   try{const r=await fetch('/api/auth/profile',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)}),j=await r.json();
     if(!j.ok)return msg(j.reason||'Speichern nicht möglich – bitte nochmals versuchen.');f.alt.value='';f.neu.value='';fill(j.me);DIRTY=false;msg('Gespeichert.','ok');if(window.__LANGRELOAD)sy().then(()=>location.reload())}catch(err){msg('Server nicht erreichbar')}};
-$('#p-outall').onclick=async()=>{if(!confirm(TT('Auf allen Geräten abmelden?')))return;try{await fetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({all:true})})}catch(e){}location.href='/login.html'};
+const outTo=window.outTo||(()=>{const l=String(document.documentElement.lang||'de').slice(0,2);return'/'+(['de','en','fr'].includes(l)?l:'de')+'/'});
+$('#p-outall').onclick=async()=>{if(!confirm(TT('Auf allen Geräten abmelden?')))return;try{await fetch('/api/auth/logout',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({all:true})})}catch(e){}location.href=outTo()};
 
 /* Einheiten und Sprache: direkt in den Einstellungen des Kontos (bw2set.units, bwLang) – sync.js gleicht sie mit dem Konto ab */
 const LSG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},LSS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};

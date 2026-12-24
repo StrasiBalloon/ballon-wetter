@@ -1,3 +1,5 @@
+/* nach dem Abmelden auf die Einstiegsseite in der Sprache der App, nicht aufs Login (David 24.12.2026) */
+window.outTo=()=>{const l=String(document.documentElement.lang||'de').slice(0,2);return'/'+(['de','en','fr'].includes(l)?l:'de')+'/'};
 /* Balloon Manager – Konto in der App: Name, Tarif und Abmelden in der Kopfzeile; Reiter, die der Tarif nicht enthält, sind gesperrt.
    Läuft nur, wenn der Server die eigene Anmeldung eingeschaltet hat (/api/me → auth:true). Sonst passiert hier nichts. */
 (function(){
@@ -24,7 +26,7 @@ function verBox(){if($('#verbox'))return;const ov=document.createElement('div');
   const chk=async()=>{try{const m=await(await fetch('/api/me',{cache:'no-store'})).json();if(m&&m.login&&!m.verify){ME=m;ov.remove();clearInterval(t);document.removeEventListener('visibilitychange',vc);hdr();gate();window.dispatchEvent(new Event('bm-verified'));return true}}catch(e){}return false};
   const t=setInterval(chk,6000),vc=()=>{if(document.visibilityState==='visible')chk()};document.addEventListener('visibilitychange',vc);
   $('#ver-ok').onclick=async()=>{const m=$('#ver-msg');m.textContent='Prüfe …';if(!(await chk()))m.textContent='Noch nicht bestätigt – bitte den Link in der E-Mail öffnen (auch im Spam-Ordner nachsehen).'};
-  $('#ver-out').onclick=async()=>{try{if(window.BWSYNC&&window.BWSYNC.logout)await window.BWSYNC.logout()}catch(e){}try{await fetch('/api/auth/logout',{method:'POST'})}catch(e){}location.href='/login.html'};
+    $('#ver-out').onclick=async()=>{try{if(window.BWSYNC&&window.BWSYNC.logout)await window.BWSYNC.logout()}catch(e){}try{await fetch('/api/auth/logout',{method:'POST'})}catch(e){}location.href=outTo()};
   $('#ver-again').onclick=async()=>{const m=$('#ver-msg');m.textContent='Sende …';try{const j=await(await fetch('/api/auth/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({resend:true})})).json();m.textContent=j.done?'Schon bestätigt – «weiter» antippen.':j.ok?'E-Mail ist unterwegs.':(j.reason||'Senden gerade nicht möglich – bitte in einer Minute nochmals.')}catch(e){m.textContent='Server nicht erreichbar'}}}
 /* Verlängerung fällig: dezenter Hinweis mit Knopf, kein Sperren */
 function renewBar(){const R=ME&&ME.renew;let b=$('#renewbar');if(!R){if(b)b.remove();return}try{if(sessionStorage.getItem('bmRenewX')===String(R.until)&&!R.grace)return}catch(e){}
@@ -68,7 +70,7 @@ function hdr(){const el=$('#acct');if(!el)return;const soon=!ME.admin&&!ME.team&
   if(!hdr.doc){hdr.doc=1;document.addEventListener('click',e=>{const m=$('#acct-menu');if(m&&!m.hidden&&!(e.target.closest&&e.target.closest('#acct')))m.hidden=true;const i=$('#acct-ic');if(i&&m&&m.hidden)i.setAttribute('aria-expanded','false')});document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('#acct-menu');if(m)m.hidden=true}});const shut=()=>{const m=$('#acct-menu');if(m&&!m.hidden){m.hidden=true;const i=$('#acct-ic');if(i)i.setAttribute('aria-expanded','false')}};window.addEventListener('resize',shut);window.addEventListener('scroll',shut,{passive:true})}
   const v=$('#acct-view');if(v){v.value=view||'';v.onchange=()=>{view=v.value||null;try{sessionStorage.setItem('bmView',view||'')}catch(e){}const u=$('#upsell');if(u)u.hidden=true;gate()}}
   const tc=$('#acct-tc');if(tc)tc.onclick=async()=>{tc.disabled=true;try{const j=await(await fetch('/api/auth/confirm',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({resend:true})})).json();tc.textContent=j.ok?'E-Mail ist unterwegs':(j.reason||'Fehler')}catch(e){tc.textContent='Server nicht erreichbar'}};
-  $('#acct-out').onclick=async()=>{try{if(window.BWSYNC&&window.BWSYNC.logout)await window.BWSYNC.logout()}catch(e){}try{await fetch('/api/auth/logout',{method:'POST'})}catch(e){}location.href='/login.html'}}
+  $('#acct-out').onclick=async()=>{try{if(window.BWSYNC&&window.BWSYNC.logout)await window.BWSYNC.logout()}catch(e){}try{await fetch('/api/auth/logout',{method:'POST'})}catch(e){}location.href=outTo()}}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if(t.closest('[data-upx]')){$('#upsell').hidden=true;return}
   if(!ME)return;const b=t.closest('#tabs button[data-tab]');
