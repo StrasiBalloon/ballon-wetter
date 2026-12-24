@@ -19,9 +19,10 @@ put('fb:f1', { id: 'f1', at: now - 8000, email: 'ben@example.org', text: 'Tolle 
 put('log:anna@example.org:' + day(now) + ':' + now.toString(36) + 'aa', [{ t: now - 100, k: 'Fehler', d: 'x is not defined @ app.js:5' }, { t: now - 200, k: 'Reiter', d: 'wetter' }]);
 put('log:ben@example.org:' + day(now - 9 * 864e5) + ':' + (now - 9 * 864e5).toString(36) + 'bb', [{ t: now - 9 * 864e5, k: 'alt', d: '' }]);
 put('wgd:anna@example.org', { at: now - 3600e3, kinds: {} }); put('cfg:ppsub:live:GEHEIM', { product: 'P' });
-const meta = new Map(), putM = (k, m) => { store.set(k, '1'); meta.set(k, m) }; CACHE.list = async ({ prefix }) => ({ keys: [...store.keys()].filter(k => k.startsWith(prefix || '')).map(name => ({ name, metadata: meta.get(name) })), list_complete: true });
+const meta = new Map(), putM = (k, m) => { store.set(k, '1'); meta.set(k, m) }; CACHE.put = async (k, v, o) => { store.set(k, v); if (o && o.metadata) meta.set(k, o.metadata) }; CACHE.list = async ({ prefix }) => ({ keys: [...store.keys()].filter(k => k.startsWith(prefix || '')).map(name => ({ name, metadata: meta.get(name) })), list_complete: true });
 putM('sd:' + day(now) + ':anna@example.org', { a: { webcams: 3, cockpit: 1 }, s: { region: 600, wetter: 120 }, x: { ab12: 700 }, d: 'h' }); putM('sd:' + day(now - 864e5) + ':ben@example.org', { a: { webcams: 1 }, s: { gas: 300 }, x: { cd34: 300 }, d: 'd' });
 putM('use:' + new Date(now).toISOString().slice(0, 7) + ':anna@example.org:abc1', { om: 10, omw: 25, mb: 1, hit: 30 });
+putM('geo:' + day(now) + ':a1', { g: { '47,7.5|region': 5, '47,7.5|wetter': 2, '40.5,-74|gas': 1 }, c: 'CH' }); putM('geo:' + day(now - 3 * 864e5) + ':a2', { g: { '47,7.5|region': 1 }, c: 'US' }); putM('geo:' + day(now - 40 * 864e5) + ':a3', { g: { '10,10|region': 9 }, c: 'DE' });
 put('trip:anna@example.org:1', {}); put('trip:ben@example.org:2', {}); put('wgc:anna@example.org', {}); put('rstq:cleo@example.org', {});
 put('u:dora@example.org', { email: 'dora@example.org', land: 'DE', created: now - 20 * 864e5, plan: 'pro', trial: true, until: now + 3 * 864e5 });
 const H = 'https://www.balloonmanager.com', call = email => DS.onRequestGet({ request: new Request(H + '/api/dash'), env, data: { bmWho: { email } } });
@@ -40,18 +41,27 @@ ok(j.act.length === 14 && j.act[13].n === 1 && j.act[12].n === 1 && j.usage.user
 ok(j.api.om === 10 && j.api.omw === 25 && j.api.hit === 30 && j.api.top[0].email === 'anna@example.org' && j.stock.trips === 2 && j.stock.widgets === 1 && j.stock.resets === 1 && j.lands.CH === 1 && j.lands.DE === 1, 'Wetterdienst-Abrufe, Bestand, Länder');
 ok(j.months.length === 6 && j.months[5].n === 2 && j.conv.payers === 2 && j.conv.real === 4 && j.conv.pct === 50, 'Umsatz je Monat (6) und Quote zahlender Konten');
 ok(j.todo.soon.length === 1 && j.todo.soon[0].email === 'dora@example.org' && j.todo.soon[0].trial && j.todo.stale[0].email === 'cleo@example.org' && j.log.groups[0].n === 1 && j.log.tabs.wetter === 1, 'Zu erledigen: Probezeit endet, unbestätigt; Fehler zusammengefasst');
+ok(j.geo.n === 9 && j.geo.cells.length === 2 && j.geo.cells[0].la === 47 && j.geo.cells[0].lo === 7.5 && j.geo.cells[0].n === 8 && j.geo.cells[0].t.region === 6 && j.geo.tabs.gas === 1 && j.geo.lands.CH === 1 && j.geo.lands.US === 1 && !j.geo.lands.DE && !/example\.org/.test(JSON.stringify(j.geo)), 'Orte der Abfragen: Zellen 0,5°, je Reiter, Länder, nur 30 Tage, ohne Konto');
+/* Erfassung: /api/use legt die Orte ohne Konto ab und verwirft Unsinn */
+{ const US = await import(R + 'functions/api/use.js'), before = [...store.keys()].filter(k => k.startsWith('geo:')).length;
+  const rq = new Request(H + '/api/use', { method: 'POST', body: JSON.stringify({ om: 1, p: { '46.5,8|alpen': 3, 'x<script>|a': 1, '99,8|region': 1, '46.512,8.1|eco': 1 } }) }); Object.defineProperty(rq, 'cf', { value: { country: 'CH' } });
+  await US.onRequest({ request: rq, env, data: { bmWho: { email: 'anna@example.org' } } });
+  const nk = [...store.keys()].filter(k => k.startsWith('geo:')), last = nk[nk.length - 1], m = meta.get(last) || {};
+  ok(nk.length === before + 1 && JSON.stringify(m.g) === '{"46.5,8|alpen":3}' && m.c === 'CH' && !/anna/.test(last + JSON.stringify(m)), 'Erfassung: grobe Zelle und Land gespeichert, ohne Konto; ungültige Angaben verworfen') }
 /* Seite im Browser */
 const require = createRequire(import.meta.url), { chromium } = require('playwright'), html = fs.readFileSync(R + 'dashboard.html', 'utf8');
 const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'de-CH' }), p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
 let mode = 'ok'; await ctx.route('**/*', rt => { const u = new URL(rt.request().url()).pathname;
   if (u === '/dashboard.html') return rt.fulfill({ contentType: 'text/html', body: html });
   if (u === '/api/dash') return mode === 'ok' ? rt.fulfill({ json: j }) : rt.fulfill({ status: mode === '401' ? 401 : 403, json: { error: true, reason: 'nur Admin' } });
-  if (u === '/changelog.json') return rt.fulfill({ json: [{ t: '2026-12-24T12:41', m: 'Testeintrag Änderung' }, { t: '2026-12-24T12:40', m: 'Changelog' }] }); if (u === '/sw.js') return rt.fulfill({ body: "const C='bw-3.0.0';" }); if (u === '/de/' || u === '/api/pay/config') return rt.fulfill({ body: '{}' }); return rt.fulfill({ status: 404, body: '' }) });
+  if (u === '/changelog.json') return rt.fulfill({ json: [{ t: '2026-12-24T12:41', m: 'Testeintrag Änderung' }, { t: '2026-12-24T12:40', m: 'Changelog' }] }); if (u === '/dashwelt.js') return rt.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(R + 'dashwelt.js', 'utf8') }); if (u === '/sw.js') return rt.fulfill({ body: "const C='bw-3.0.0';" }); if (u === '/de/' || u === '/api/pay/config') return rt.fulfill({ body: '{}' }); return rt.fulfill({ status: 404, body: '' }) });
 await p.goto(H + '/dashboard.html'); await p.waitForSelector('#kpis .kpi');
 const T = await p.locator('main').innerText(), big = await p.locator('#big').innerText();
 ok(/^Online/.test(big) && /v3\.0\.0/.test(T), 'Seite: «Online» und Version'); ok(/anna@example\.org/.test(T) && /190\.00 EUR/.test(T) && /Höhenflug · Abo · Jahr/.test(T) && /Karte bleibt leer/.test(T) && /Tolle App/.test(T) && /x is not defined/.test(T) && /twint/.test(T) && /Probezeit endet: dora@example\.org/.test(T) && /Webcams/.test(T) && /Testeintrag Änderung/.test(T) && /2 von 4 Konten/.test(T), 'Seite: Konten, Zahlungen, Modelle, Nachrichten, Fehler, Bestellung');
+ok(await p.locator('#map path.land').count() === 1 && await p.locator('#map circle.cell').count() === 2 && /9 Abfragen in 2 Gebieten/.test(await p.locator('#mapnote').innerText()) && /Gasballon/.test(await p.locator('#geolist').innerText()), 'Weltkarte: Land und 2 Gebiete, Liste je Reiter');
+await p.locator('#mapsel [data-gt=gas]').click(); ok(await p.locator('#map circle.cell').count() === 1, 'Karte nach Reiter filtern'); await p.locator('#mapsel [data-gt=""]').click();
 await p.locator('#lq').fill('wetter'); ok(await p.locator('#log tr').count() === 2, 'Protokoll filtern');
-if (process.argv.includes('--shot')) { await p.locator('#lq').fill(''); await p.setViewportSize({ width: 1440, height: 2100 }); await p.screenshot({ path: '/tmp/dashboard.png' }); await p.setViewportSize({ width: 1440, height: 1000 }) };
+if (process.argv.includes('--shot')) { await p.locator('#lq').fill(''); await p.setViewportSize({ width: 1440, height: 2700 }); await p.screenshot({ path: '/tmp/dashboard.png' }); await p.setViewportSize({ width: 1440, height: 1000 }) };
 mode = '403'; await p.reload(); await p.waitForSelector('#gate:not([hidden])'); ok(/nur für den Betreiber/.test(await p.locator('#gate').innerText()) && await p.locator('main').isHidden(), 'ohne Admin-Recht: kein Inhalt, Hinweis');
 mode = '401'; await p.reload(); await p.waitForSelector('#gate:not([hidden])'); ok(/anmelden/i.test(await p.locator('#gate').innerText()), 'ohne Anmeldung: Hinweis und Knopf «Anmelden»');
 ok(!errs.length, 'keine Skriptfehler ' + errs.join(' | '));

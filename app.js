@@ -274,9 +274,13 @@ function limitBox(){let el=$('#limitbox');if(!el){const h=$('#stat');if(!h||!h.p
   clearTimeout(ST.limitT);ST.limitT=setTimeout(limitBox,30000)}
 /* Verbrauch je Nutzer: echte Abrufe beim Anbieter (nicht aus dem gemeinsamen Speicher) sammeln und gebündelt an /api/use melden – ein Eintrag je Klick statt je Abruf */
 const USE={om:0,omw:0,mb:0,x:0,hit:0};let useT=0;
-function useAdd(url,hit){try{let miss=0;if(hit)USE.hit++;else{miss=1;const h=new URL(url).hostname;if(/open-meteo\.com$/.test(h)){USE.om++;USE.omw+=omWeight(url)||1}else if(/meteoblue/.test(h))USE.mb++;else USE.x++}
+/* Wo wird abgefragt (Admin-Dashboard, Wunsch David 24.12.2026): erster Punkt der Abfrage auf 0,5° gerundet (rund 50 km) und der Reiter – nur als Zähler, ohne Konto gespeichert. */
+const USEP={};
+function usePlace(url){try{const la=/[?&]latitude=(-?\d+(?:\.\d+)?)/.exec(url),lo=/[?&]longitude=(-?\d+(?:\.\d+)?)/.exec(url);if(!la||!lo)return;const y=Math.round(+la[1]*2)/2,x=Math.round(+lo[1]*2)/2;if(!(Math.abs(y)<=90&&Math.abs(x)<=180))return;
+  const s=typeof document!=='undefined'&&[...document.querySelectorAll('main section[id^="t-"]')].find(e=>!e.hidden),k=y+','+x+'|'+(s?s.id.slice(2):'');if(USEP[k]||Object.keys(USEP).length<40)USEP[k]=(USEP[k]||0)+1}catch(e){}}
+function useAdd(url,hit){try{usePlace(url);let miss=0;if(hit)USE.hit++;else{miss=1;const h=new URL(url).hostname;if(/open-meteo\.com$/.test(h)){USE.om++;USE.omw+=omWeight(url)||1}else if(/meteoblue/.test(h))USE.mb++;else USE.x++}
   if(miss||!useT){clearTimeout(useT);useT=setTimeout(useSend,miss?90000:300000)}}catch(e){}}
-function useSend(){useT=0;const b=Object.assign({},USE);if(!(b.om+b.mb+b.x+b.hit))return;USE.om=USE.omw=USE.mb=USE.x=USE.hit=0;b.omw=Math.round(b.omw*10)/10;
+function useSend(){useT=0;const b=Object.assign({},USE);if(!(b.om+b.mb+b.x+b.hit))return;USE.om=USE.omw=USE.mb=USE.x=USE.hit=0;b.omw=Math.round(b.omw*10)/10;if(Object.keys(USEP).length){b.p=Object.assign({},USEP);for(const k in USEP)delete USEP[k]}
   /* nie auf die Antwort warten: abschicken und vergessen (5 s Obergrenze) */
   try{const o={method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),keepalive:true};if(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)o.signal=AbortSignal.timeout(5000);fetch('/api/use',o).catch(()=>{})}catch(e){}}
 if(typeof addEventListener==='function')addEventListener('pagehide',()=>{try{useSend()}catch(e){}});

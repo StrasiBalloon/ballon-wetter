@@ -58,6 +58,11 @@ export async function onRequestGet(ctx) {
   /* ---- Abrufe bei den Wetterdiensten im laufenden Monat (use:<Monat>:…, Zahlen in den Metadaten) ---- */
   const api = { om: 0, omw: 0, mb: 0, x: 0, hit: 0, n: 0, by: {} }; try { const mo = new Date(now).toISOString().slice(0, 7); for (const k of await all(env.CACHE || kv, 'use:' + mo + ':', 8000)) { const m = k.metadata || {}, who = k.name.split(':').slice(2, -1).join(':'); api.n++; for (const f of ['om', 'omw', 'mb', 'x', 'hit']) api[f] += +m[f] || 0; api.by[who] = (api.by[who] || 0) + (+m.omw || +m.om || 0) }
     api.top = Object.entries(api.by).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([email, n]) => ({ email, n: Math.round(n) })); delete api.by; for (const f of ['om', 'omw', 'mb', 'x', 'hit']) api[f] = Math.round(api[f]) } catch (e) {}
+  /* ---- Wo wird abgefragt: Zellen von 0,5° je Reiter und Länder der Aufrufe, 30 Tage (geo:<Tag>:…, nur Metadaten, ohne Konto) ---- */
+  const geo = { cells: [], lands: {}, tabs: {}, n: 0, reports: 0 }; try { const C = {}, from = day(now - 30 * 864e5);
+    for (const k of await all(env.CACHE || kv, 'geo:', 20000)) { if (k.name.slice(4, 14) < from) continue; const m = k.metadata || {}; geo.reports++; if (m.c) geo.lands[m.c] = (geo.lands[m.c] || 0) + 1;
+      for (const [key, v] of Object.entries(m.g || {})) { const [pos, tab] = key.split('|'), c = C[pos] = C[pos] || { n: 0, t: {} }; c.n += +v || 0; c.t[tab || '–'] = (c.t[tab || '–'] || 0) + (+v || 0); geo.tabs[tab || '–'] = (geo.tabs[tab || '–'] || 0) + (+v || 0); geo.n += +v || 0 } }
+    geo.cells = Object.entries(C).map(([pos, c]) => { const [la, lo] = pos.split(',').map(Number); return { la, lo, n: c.n, t: c.t } }).sort((a, b) => b.n - a.n).slice(0, 1500) } catch (e) {}
   /* ---- Bestand im Speicher: gespeicherte Fahrten, Live-Fahrten, Widgets, Mitteilungen, geteilte Fahrten, Nachrechnungen, Passwort-Anfragen ---- */
   const cnt = async pre => { try { return (await all(kv, pre, 5000)).length } catch (e) { return 0 } };
   const stock = { trips: await cnt('trip:'), rides: await cnt('trk:'), widgets: await cnt('wgc:'), push: await cnt('push:'), shares: await cnt('shrx:'), nach: await cnt('nach:'), resets: await cnt('rstq:') };
@@ -67,7 +72,7 @@ export async function onRequestGet(ctx) {
   const tabsToday = {}; for (const e of ev) if (e.k === 'Reiter' && day(e.t) === d0) tabsToday[e.d] = (tabsToday[e.d] || 0) + 1; log.tabs = tabsToday;
   soon.sort((a, b) => a.until - b.until); const failed = subs.filter(s => s.fail || /SUSPEND|CANCEL|EXPIRED/i.test(s.st || ''));
   return J({ status, counts: { users: users.length, plans, kinds, week: users.filter(u => u.created > now - 7 * 864e5).length, today: regDay[d0] || 0 }, reg, last: users.slice(0, 15),
-    lands, months, conv: { payers, real, pct: real ? Math.round(payers / real * 1000) / 10 : 0 }, act, usage, api, stock, todo: { soon: soon.slice(0, 20), stale: stale.slice(0, 20), failed },
+    lands, months, conv: { payers, real, pct: real ? Math.round(payers / real * 1000) / 10 : 0 }, act, usage, api, geo, stock, todo: { soon: soon.slice(0, 20), stale: stale.slice(0, 20), failed },
     pay: { n: pays.length, total: sum(0), d30: sum(now - 30 * 864e5), d7: sum(now - 7 * 864e5), list: pays.slice(0, 25), mix }, subs: { n: subs.length, active: subs.filter(s => /ACTIVE/i.test(s.st || '')).length, list: subs, mix: subMix }, orders, bugs, fb, log },
     200, { 'cache-control': 'no-store' });
 }

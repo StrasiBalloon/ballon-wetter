@@ -22,6 +22,9 @@ export async function onRequest(ctx) {
     let b = {}; try { b = await request.json() } catch (e) {}
     const m = { om: num(b.om, 5000), w: Math.round(num(b.omw, 500000) * 10) / 10, mb: num(b.mb, 5000), x: num(b.x, 5000), h: num(b.hit, 50000), t: now.getTime() };
     if ((b.a && typeof b.a === 'object') || (b.s && typeof b.s === 'object')) { const w0 = statMerge(env, who, b, now.getTime()).catch(() => {}); if (typeof waitUntil === 'function') waitUntil(w0); else await w0 }
+    /* Orte der Abfragen fürs Admin-Dashboard: grobe Zellen (0,5°) je Reiter und das Land des Aufrufs (Cloudflare) – eigener Schlüssel geo:<Tag>:<Zufall>, bewusst OHNE Konto, 90 Tage */
+    if (b.p && typeof b.p === 'object') { const g = {}; let n = 0; for (const k of Object.keys(b.p)) { if (n >= 40) break; const mm = /^(-?\d{1,2}(?:\.5)?),(-?\d{1,3}(?:\.5)?)\|([a-z]{0,10})$/.exec(k); if (!mm || Math.abs(+mm[1]) > 90 || Math.abs(+mm[2]) > 180) continue; g[k] = num(b.p[k], 500); n++ }
+      if (n) { const c = String((request.cf && request.cf.country) || '').replace(/[^A-Z]/g, '').slice(0, 2), w2 = env.CACHE.put('geo:' + now.toISOString().slice(0, 10) + ':' + now.getTime().toString(36) + Math.random().toString(36).slice(2, 6), '1', { expirationTtl: 90 * 86400, metadata: { g, c } }).catch(() => {}); if (typeof waitUntil === 'function') waitUntil(w2); else await w2 } }
     if (!(m.om + m.mb + m.x + m.h)) return J({ ok: true });
     const key = 'use:' + mon(now) + ':' + who + ':' + now.getTime().toString(36) + Math.random().toString(36).slice(2, 6);
     /* sofort antworten; das Schreiben läuft im Hintergrund (ein eigener kleiner Schlüssel je Meldung, keine Sperre) */
