@@ -42,11 +42,19 @@ const sel = await A.p.evaluate(() => { const s = document.querySelector('select[
 ok(sel[0] === 'Hügelwiese' && sel.length === 4 && await A.p.$('a[href="profil.html#startplaetze"]') && !sel.some(x => /Blaser|Hasle/.test(x)), 'Region: Startplätze des Kontos (Favorit zuerst), Link ins Profil, keine Blaser-Plätze');
 /* 6 zweites Gerät: dieselben Plätze aus dem Konto */
 const B = await dev('thomas'); await B.p.waitForTimeout(7000); const LB = await sitesOf(B.p); ok(LB && LB.length === 4 && LB[0].n === 'Hügelwiese', 'zweites Gerät: dieselben Startplätze aus dem Konto');
-/* 7 Team-Konto: Vorlage Blaser vorbelegt */
-const T = await dev('fremd'); await T.p.waitForTimeout(6000); const LT = await sitesOf(T.p); ok(LT && LT.some(s => s.tpl === 'blaser' && s.n === 'Ballonwiese Blaser (Hasle)') && LT.length === 13 && !LT.some(s => s.id === 'schangnau') && LT.some(s => s.id === 'zollbrueck') && LT.some(s => s.id === 'raebloch'), 'Team-Konto: Vorlage «Blaser Ballooning Team» vorbelegt (13 Plätze inkl. Zollbrück, Räbloch; Schangnau = Räbloch, nicht mehr doppelt)');
+/* 7 Team-Konto: keine Vorlage mehr (David 24.12.2026) – neues Konto startet leer, Plätze kommen mit dem Stern */
+const T = await dev('fremd'); await T.p.waitForTimeout(6000); const LT = await sitesOf(T.p); ok(Array.isArray(LT) && LT.length === 0, 'neues Team-Konto: eigene, leere Liste (keine Vorlage Blaser)');
 /* 8 Migration eines bestehenden Geräts (Davids Bestand): bisherige Plätze + Favoriten + eigener Startplatz bleiben */
 const D = await dev('david', { bw2set: JSON.stringify({ wald: [47.17, 7.77], favs: [{ n: 'Meine Wiese', lat: 47.1, lon: 7.7, elev: 650 }], cust: { n: 'Spezialplatz', lat: 46.5, lon: 8.1 } }) }); await D.p.waitForTimeout(7000);
-const LD = await sitesOf(D.p); ok(LD && LD.length === 15 && LD.find(s => s.id === 'waldhaus').lat === 47.17 && LD.some(s => s.n === 'Meine Wiese' && s.fav) && LD.some(s => s.n === 'Spezialplatz'), 'Migration: 13 Vorlage-Plätze (Waldhaus mit eigenen Koordinaten), Favorit und eigener Startplatz übernommen – nichts verloren');
+const LD = await sitesOf(D.p); ok(LD && !LD.some(s => s.tpl || /Vorlage/.test(s.grp || '')), 'bestehende Plätze sind eigene (keine Vorlage-Kennzeichen mehr)'); ok(LD && LD.length === 17 && LD.some(s => s.n === 'Pontarlier (F)' && s.fav) && LD.some(s => /Montbéliard/.test(s.n) && s.fav) && LD.find(s => s.id === 'waldhaus').lat === 47.17 && LD.some(s => s.n === 'Meine Wiese' && s.fav) && LD.some(s => s.n === 'Spezialplatz'), 'Migration: 13 bisherige Plätze + 2 Eco-Startplätze fürs Admin-Konto (Waldhaus mit eigenen Koordinaten), Favorit und eigener Startplatz übernommen – nichts verloren');
+/* 8b Stern am gewählten Startplatz: Favorit speichern/entfernen, Auswahl ohne Vorlage-Gruppen */
+{ await D.p.evaluate(() => { location.hash = '#region' }); await D.p.waitForTimeout(4000);
+  const g = await D.p.evaluate(() => [...document.querySelectorAll('select[data-q="site"] optgroup')].map(o => o.label));
+  ok(g.length && g.every(x => x === 'Favoriten' || x === 'Meine Startplätze'), 'Auswahl: nur «Favoriten» und «Meine Startplätze» (' + g.join(', ') + ')');
+  const st = await D.p.$('[data-favtog]'); const t0 = st && await st.getAttribute('title'), id = st && await st.getAttribute('data-favtog');
+  if (st) await st.evaluate(b => b.click()); await D.p.waitForTimeout(800);
+  const f = await D.p.evaluate(id => { const s = (window.BW.SET.sites || []).find(x => String(x.id) === id); return s && s.fav }, id);
+  ok(st && /Favorit/.test(t0) && typeof f === 'boolean', 'Stern neben dem Startplatz (' + t0 + ') schaltet den Favoriten um (jetzt ' + f + ')') }
 /* 9 Bestätigte Lagen (David 15.12.2026): alte Vorlage-Koordinaten werden ersetzt, selbst geänderte bleiben, Zollbrück/Räbloch kommen dazu */
 { const old = [{ id: 'waldhaus', n: 'Waldhaus', lat: 47.16161, lon: 7.76475, tpl: 'blaser' }, { id: 'gruenenmatt', n: 'Grünenmatt', lat: 47.00899, lon: 7.7234, tpl: 'blaser' }, { id: 'weyer', n: 'Weyer (Weier i.E.)', lat: 47.06242, lon: 7.75061, tpl: 'blaser' }, { id: 'affoltern', n: 'Affoltern i.E.', lat: 47.06, lon: 7.70, tpl: 'blaser' }, { id: 'thun', n: 'Thun', lat: 46.758, lon: 7.628, tpl: 'blaser' }];
   const M = await dev('david', { bw2set: JSON.stringify({ fleetTpl: 'blaser', wald: [47.16161, 7.76475], sites: old }) }); await M.p.waitForTimeout(6000);

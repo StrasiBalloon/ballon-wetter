@@ -58,7 +58,7 @@ function box(key){const P=W.PK&&W.PK[key],C=P&&P.cur(),m=W.PKM&&W.PKM[key];if(PI
     '<div class="sbfav">'+(key==='reg'||key==='alp'?[]:favs().slice(0,24)).map(x=>'<button type="button" class="chip sbc" data-sbfav="'+key+'|'+x.i+'">'+(x.f.fav?'★ ':'')+esc(String(x.f.n||'').split(' (')[0])+'</button>').join('')+
       recent(C).map(x=>'<button type="button" class="chip sbc" title="zuletzt gewählt (in allen Reitern)" data-sbrec="'+key+'|'+x.i+'">⟲ '+esc(x.f.n)+'</button>').join('')+
       (key==='reg'||key==='alp'?'':' <a class="note" href="profil.html#startplaetze">im Profil bearbeiten</a>')+'</div>'+
-    (C?'<div class="note sbact">Aktiv: <b>'+esc(C.n)+'</b> · '+(+C.lat).toFixed(4)+'°, '+(+C.lon).toFixed(4)+'°'+(C.elev!=null?' · '+Math.round(C.elev)+' m':'')+' <button type="button" data-sbstar="'+key+'">zu meinen Startplätzen</button> <button type="button" data-pk="del|'+key+'">entfernen</button></div>':
+    (C?'<div class="note sbact">Aktiv: <b>'+esc(C.n)+'</b> · '+(+C.lat).toFixed(4)+'°, '+(+C.lon).toFixed(4)+'°'+(C.elev!=null?' · '+Math.round(C.elev)+' m':'')+(my().some(f=>same(f,C))?' <span class="favstar on" title="in deinen Startplätzen">★</span>':' <button type="button" class="favstar" data-sbstar="'+key+'" title="Als Favorit speichern" aria-label="Als Favorit speichern">☆</button>')+' <button type="button" data-pk="del|'+key+'">entfernen</button></div>':
       '<div class="note">Ort, Flugplatz (ICAO), Dezimal 47.019, 7.656 · 47°01′08″N 7°39′22″E · LV95 2\'614\'500 / 1\'208\'300 · UTM 32T 412345 5208765</div>')+'</div>'}
 /* Karte zum Wählen direkt im Schritt «Startplatz» (Bug David 15.12.2026 14:35: der Knopf schaltete auf die Trajektorien-Karte, die erst in Schritt 6 sichtbar ist).
    Mitte: aktiver Startplatz, sonst Gerätestandort (nur wenn schon erlaubt – keine Nachfrage), sonst die eigenen Startplätze. Antippen setzt den Startplatz
@@ -109,7 +109,7 @@ document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.targ
   if(b.dataset.sbrec){const a=b.dataset.sbrec.split('|'),f=SET.recent[+a[1]];if(f)apply(a[0],f);return}
   if(b.dataset.sbfav){const a=b.dataset.sbfav.split('|'),f=my()[+a[1]];if(f)apply(a[0],f);return}
   if(b.dataset.sbfix){const a=b.dataset.sbfix.split('|'),s=(W.sites?W.sites():[]).find(x=>x.id===a[1]);if(s)apply(a[0],{n:s.n,lat:s.lat,lon:s.lon,elev:s.elev0});return}
-  if(b.dataset.sbstar){const P=W.PK[b.dataset.sbstar],C=P&&P.cur();if(C&&!my().some(f=>same(f,C))){if(!Array.isArray(SET.sites))SET.sites=[];SET.sites.push({id:'s'+Date.now().toString(36),n:C.n,lat:+C.lat,lon:+C.lon,elev:C.elev!=null?C.elev:null,tz:C.tz});W.saveSet();rr();if(W.stat)W.stat('«'+C.n+'» ist jetzt in deinen Startplätzen (Mein Profil).')}}});
+  if(b.dataset.sbstar){const P=W.PK[b.dataset.sbstar],C=P&&P.cur();if(C&&!my().some(f=>same(f,C))){if(!Array.isArray(SET.sites))SET.sites=[];SET.sites.push({id:'s'+Date.now().toString(36),n:C.n,lat:+C.lat,lon:+C.lon,elev:C.elev!=null?C.elev:null,tz:C.tz,fav:true});W.saveSet();rr();if(W.stat)W.stat('«'+C.n+'» ist als Favorit in deinen Startplätzen gespeichert.')}}});
 function rr(){if(window.BWSTEP&&window.BWSTEP.rerender)window.BWSTEP.rerender()}
 window.BWSITE={box,PICK,PM,pickMap,parseCoord,search,swiss,utm,lev,run,RES,nameAt};
 })();

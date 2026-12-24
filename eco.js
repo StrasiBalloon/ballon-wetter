@@ -15,7 +15,6 @@ const REF0={l:480,h:9.42,T:12.7,z:345,m:734,V:3680,climb:4116,note:'Referenzfahr
 if(!SET.eco.ref||!SET.eco.ref.climb)SET.eco.ref=Object.assign({},REF0);SET.eco.ref=Object.assign({},REF0,SET.eco.ref);
 /* Eco Race (Reglement 2025): gewertet wird die Luftlinie Start → Landung pro verbrauchtem kg Gas (Volumen/Isolation der Hülle fliessen
    bei der Organisation ein). Nachtfahrt ist Pflichtausrüstung, Höhe bis FL195, ganz Europa. */
-const SITES_E=[{n:'Pontarlier (F)',lat:46.9035,lon:6.3547,elev:840},{n:'Montbéliard-Courcelles (LFSM)',lat:47.4870,lon:6.7906,elev:317}];
 if(!SET.eco.v3){Object.assign(SET.eco,{score:'ratio',night:true,maxAlt:5900,launchKg:6,reserve:10,v3:1})}
 SET.eco=Object.assign({launchKg:6},SET.eco);SET.eco.score='ratio';SET.eco.night=false;/* nie in die Nacht: Landung vor Sonnenuntergang, dafür Start auch vor Sonnenaufgang */
 if(!SET.eco.v5){if(!(SET.eco.from<=-2))SET.eco.from=-3;SET.eco.v5=1}/* einzige Wertung: Luftlinie pro kg Gas */
@@ -151,7 +150,7 @@ function render0(){
   const el=$('#e-head');if(!el)return;const E=SET.eco,S=setup(),fl=W.fleet().map(b=>b.id);
   const num=(k,l,st,u)=>'<label>'+l+'<input type="number" data-eco="'+k+'"'+(u?' data-u="'+u+'"':'')+' step="'+st+'" value="'+(E[k]==null?'':E[k])+'"></label>';
   const Z=window.BWSTEP;
-  const s2='<div class="row" style="margin-bottom:6px"><span class="note">Wertung: km Luftlinie pro kg Gas. Start:</span>'+SITES_E.map((s,i)=>'<button data-ecosite="'+i+'">'+esc(s.n)+'</button>').join('')+'</div>'+W.pickBox('eco')+
+  const s2='<div class="row" style="margin-bottom:6px"><span class="note">Wertung: km Luftlinie pro kg Gas.</span></div>'+W.pickBox('eco')+
     '<div class="row" style="margin:8px 0"><label>Ort<input type="text" data-eco="name" data-str="1" value="'+esc(E.name)+'" style="width:150px"></label>'+num('lat','Breite',0.001)+num('lon','Länge',0.001)+num('elev','Höhe Startplatz',10,'m')+'</div>';
   const s3='<div class="grid2 stepgrid">'+num('maxAlt','Max. Höhe (MSL)',100,'m')+num('reserve','Landereserve Gas (%)',5)+num('sunBuf','Landung vor Sonnenuntergang (min)',5)+'</div>'+
     '<div class="note">Startmasse '+f0(S.m0)+' kg, Gas bis Reserve '+f0(S.fuelL-S.resL)+' l.</div>'+
@@ -209,10 +208,9 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset)return
 /* Startzeit der gewählten Fahrt ändern: ganze Eco-Rechnung mit dieser Startzeit (BWF.retimeIn), Rangliste unverändert */
 setTimeout(()=>{const F=window.BWF;if(F&&F.RT)F.RT['#e-detail2']={go:async(x,t)=>{await F.retimeIn(ST,x,t,()=>run(),i=>{ST.sel=i},()=>ST.sel);render()},reset:x=>{F.retimeReset(ST,x,i=>{ST.sel=i});render()}}},0);
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;if(t.closest('#e-run'))runFine();else if(t.closest('#e-stop')){W.jobCancel(ST,'eco');render();return}
-  const es=t.closest('[data-ecosite]');if(es){const s=SITES_E[+es.dataset.ecosite];Object.assign(SET.eco,{name:s.n,lat:s.lat,lon:s.lon,elev:s.elev,cust:null});W.saveSet();render();try{W.mapE.fit({minLat:s.lat-1.2,maxLat:s.lat+1.2,minLon:s.lon-1.9,maxLon:s.lon+1.9})}catch(_){}return}
   if(t.closest('[data-ecolift]')){W.SET.lift.src='eco';W.saveSet()}
   const r=t.closest('[data-ei]');if(r){ST.sel=+r.dataset.ei;ST.rp=null;render();const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}});
-function boot(){try{W.mapE=new window.VMap($('#e-map'),{eu:true});if(window.BWKW)window.BWKW.attach(W.mapE,()=>ST.F?{F:ST.F,idx:ST.kwIdx||null,cloud:W.cloudOpt(),shear:W.shearLim(),zMax:SET.eco.maxAlt,maxMin:10*60}:null);W.pkRegister('eco',{map:()=>W.mapE,cur:()=>SET.eco.cust||null,set:(n,lat,lon)=>{const el=B.elev(lat,lon);SET.eco.cust={n,lat,lon};Object.assign(SET.eco,{name:n,lat,lon,elev:el!=null?Math.round(el):SET.eco.elev});ST.res=null;ST.sel=null},del:()=>{SET.eco.cust=null;Object.assign(SET.eco,{name:SITES_E[0].n,lat:SITES_E[0].lat,lon:SITES_E[0].lon,elev:SITES_E[0].elev})},render:()=>{render();try{W.mapE.setOverlay({lines:[],marks:[{lat:SET.eco.lat,lon:SET.eco.lon,label:'Start '+SET.eco.name,color:'#18864b'}]})}catch(e){}}});W.mapE.fit({minLat:SET.eco.lat-1.2,maxLat:SET.eco.lat+1.2,minLon:SET.eco.lon-1.9,maxLon:SET.eco.lon+1.9})}catch(e){}render()}
+function boot(){try{W.mapE=new window.VMap($('#e-map'),{eu:true});if(window.BWKW)window.BWKW.attach(W.mapE,()=>ST.F?{F:ST.F,idx:ST.kwIdx||null,cloud:W.cloudOpt(),shear:W.shearLim(),zMax:SET.eco.maxAlt,maxMin:10*60}:null);W.pkRegister('eco',{map:()=>W.mapE,cur:()=>SET.eco.cust||null,set:(n,lat,lon)=>{const el=B.elev(lat,lon);SET.eco.cust={n,lat,lon};Object.assign(SET.eco,{name:n,lat,lon,elev:el!=null?Math.round(el):SET.eco.elev});ST.res=null;ST.sel=null},del:()=>{SET.eco.cust=null;Object.assign(SET.eco,{name:PONT.n,lat:PONT.lat,lon:PONT.lon,elev:PONT.elev0})},render:()=>{render();try{W.mapE.setOverlay({lines:[],marks:[{lat:SET.eco.lat,lon:SET.eco.lon,label:'Start '+SET.eco.name,color:'#18864b'}]})}catch(e){}}});W.mapE.fit({minLat:SET.eco.lat-1.2,maxLat:SET.eco.lat+1.2,minLon:SET.eco.lon-1.9,maxLon:SET.eco.lon+1.9})}catch(e){}render()}
 async function prefetch(){const T=starts();if(!T.length)return;const fd=Math.min(16,Math.max(8,Math.ceil((Math.max(...T)-Date.now())/864e5)+2));await field(fd)}
 window.BWE={detail,field,prefetch,run,render,ecoSim,rateLh,need,get CAL(){return CAL},CAL0,refHours,calib,ST,setup,boot};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);

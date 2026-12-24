@@ -151,25 +151,33 @@ const custOK=()=>SET.cust&&isFinite(+SET.cust.lat)&&isFinite(+SET.cust.lon)&&Mat
    SET.sites = [{ id, n, lat, lon, elev, berg, grp, fav, note }]; Bergstartplätze (berg) bekommen die Bergregeln (Sektor, Steigen).
    Vorlage «Blaser Ballooning Team» = die bisherigen Plätze (SITES0): Team- und Admin-Konten bekommen sie vorbelegt,
    bestehende Geräte übernehmen sie einmalig samt Favoriten und eigenem Startplatz (Migration, nichts geht verloren). Neue Konten starten leer. */
-const SITE_TPL=()=>SITES0.map(s=>({id:s.id,n:s.n,lat:s.id==='waldhaus'?+SET.wald[0]:s.lat,lon:s.id==='waldhaus'?+SET.wald[1]:s.lon,elev:s.elev0!=null?s.elev0:null,berg:s.g==='Berg',grp:s.g==='Berg'?'Berge / Voralpen':'Tal (Vorlage Blaser Ballooning Team)',fav:s.id==='hasle',tpl:'blaser'}));
+const SITE_TPL=()=>SITES0.map(s=>({id:s.id,n:s.n,lat:s.id==='waldhaus'?+SET.wald[0]:s.lat,lon:s.id==='waldhaus'?+SET.wald[1]:s.lon,elev:s.elev0!=null?s.elev0:null,berg:s.g==='Berg',fav:s.id==='hasle'}));
 const legacySites=()=>(Array.isArray(SET.favs)?SET.favs:[]).map((f,i)=>({id:'fav'+i,n:f.n,lat:+f.lat,lon:+f.lon,elev:f.elev!=null?f.elev:null,fav:true})).concat(custOK()?[{id:'cust',n:SET.cust.n||'Eigener Startplatz',lat:+SET.cust.lat,lon:+SET.cust.lon,elev:null}]:[]);
 function initSites(me){let fl=false;if(SET.fleetTpl==null){const pre0=window.__bwPre;if(!pre0||pre0.s!=null)SET.fleetTpl='blaser';else if(me)SET.fleetTpl=(me.team||me.admin)?'blaser':'none';if(SET.fleetTpl!=null){fl=true;saveSet()}}
   if(Array.isArray(SET.sites))return fl;const pre=window.__bwPre,had=!pre||pre.s!=null;
   if(!me&&!had)return false;/* neues Gerät: erst mit dem Konto entscheiden */
-  SET.sites=(had||(me&&(me.team||me.admin)))?SITE_TPL().concat(legacySites()):[];saveSet();return true}
+  SET.sites=had?SITE_TPL().concat(legacySites()):[];ownSites();saveSet();return true}
+/* Eigene Liste statt Vorlage (David 24.12.2026): Einträge der früheren Vorlage «Blaser Ballooning Team» werden zu gewöhnlichen eigenen Startplätzen
+   (Kennzeichen tpl und Gruppe weg, Bergstartplatz bleibt). Neue Konten – auch im Team – starten leer und sammeln ihre Plätze mit dem Stern. */
+function ownSites(){if(!Array.isArray(SET.sites))return false;let ch=false;SET.sites.forEach(s=>{if(s&&s.tpl){delete s.tpl;if(/Vorlage|Berge \/ Voralpen/.test(s.grp||''))delete s.grp;ch=true}});if(!SET.sitesV17){SET.sitesV17=1;ch=true}return ch}
 /* Startplätze der Blaser-Vorlage: von David bestätigte Lagen (15.12.2026). Einmalig: unveränderte alte Vorlage-Koordinaten ersetzen (selbst geänderte bleiben), neue Plätze Zollbrück und Räbloch bei der Blaser-Vorlage ergänzen. */
 (function(){const OLD={waldhaus:[47.16161,7.76475],gruenenmatt:[47.00899,7.7234],affoltern:[47.06496,7.73395],weyer:[47.06242,7.75061],thun:[46.758,7.628]},
   T={};(window.SITES_TPL_BLASER||[]).forEach(s=>T[s.id]=s);const eq=(a,b)=>Math.abs(+a-b)<1e-4;let ch=false;
   if(Array.isArray(SET.wald)&&eq(SET.wald[0],OLD.waldhaus[0])&&eq(SET.wald[1],OLD.waldhaus[1])&&T.waldhaus){SET.wald=[T.waldhaus.lat,T.waldhaus.lon];ch=true}
   if(Array.isArray(SET.sites)){SET.sites.forEach(s=>{const o=s&&OLD[s.id],n=s&&T[s.id];if(o&&n&&eq(s.lat,o[0])&&eq(s.lon,o[1])){s.lat=n.lat;s.lon=n.lon;if(s.id==='thun'&&s.n==='Thun')s.n=n.n;if('elev' in s)s.elev=null;ch=true}});
-    if(SET.fleetTpl==='blaser'&&!SET.sitesV15)['zollbrueck','raebloch'].forEach(id=>{const n=T[id];if(n&&!SET.sites.some(s=>s&&s.id===id)){SET.sites.push({id:n.id,n:n.n,lat:n.lat,lon:n.lon,elev:null,berg:n.g==='Berg',grp:n.g==='Berg'?'Berge / Voralpen':'Tal (Vorlage Blaser Ballooning Team)',tpl:'blaser'});ch=true}});
+    if(SET.fleetTpl==='blaser'&&!SET.sitesV15)['zollbrueck','raebloch'].forEach(id=>{const n=T[id];if(n&&!SET.sites.some(s=>s&&s.id===id)){SET.sites.push({id:n.id,n:n.n,lat:n.lat,lon:n.lon,elev:null,berg:n.g==='Berg'});ch=true}});
     if(!SET.sitesV15){SET.sitesV15=1;ch=true}}
   /* Schangnau = Räbloch (16.12.2026): unveränderten Vorlage-Eintrag entfernen, Verweise umbiegen (sites-tpl.js migRaebloch) */
   if(window.migRaebloch&&window.migRaebloch(SET))ch=true;
+  if(ownSites())ch=true;
   if(ch)try{saveSet()}catch(e){}})();
 initSites(null);
+/* Eco-Flight-Startplätze (Pontarlier, Montbéliard-Courcelles) einmalig in die eigene Liste des Betreibers (David 24.12.2026; die festen Knöpfe im Reiter Eco sind weg) */
+function ecoAdmin(me){if(!me.admin||SET.ecoSitesV1||!Array.isArray(SET.sites))return;const L=window.ECO_STARTS||[];
+  L.forEach(x=>{if(!SET.sites.some(s=>s&&Math.abs(+s.lat-x.lat)<1e-3&&Math.abs(+s.lon-x.lon)<1e-3))SET.sites.push({id:x.id,n:x.n,lat:x.lat,lon:x.lon,elev:x.elev0,fav:true})});
+  SET.ecoSitesV1=1;saveSet()}
 /* sobald das Konto bekannt ist: neues Gerät → Vorlage (Team/Admin) oder leer; danach Region neu */
-(function waitMe(n){const K=window.BWK,me=K&&K.me&&K.me();if(me&&me.login){if(initSites(me)&&ST){ST.surf=null;try{loadRegion()}catch(e){}/* A-01: Flotte steht erst jetzt fest – Ballonauswahl in Alpen, Weit, Eco neu zeichnen */try{window.BWSTEP&&window.BWSTEP.refresh()}catch(e){}}setTimeout(()=>setupOffer(me),2500);setTimeout(legacyHint,3000);return}if((n||0)<60)setTimeout(()=>waitMe((n||0)+1),250)})();
+(function waitMe(n){const K=window.BWK,me=K&&K.me&&K.me();if(me&&me.login){ecoAdmin(me);if(initSites(me)&&ST){ST.surf=null;try{loadRegion()}catch(e){}/* A-01: Flotte steht erst jetzt fest – Ballonauswahl in Alpen, Weit, Eco neu zeichnen */try{window.BWSTEP&&window.BWSTEP.refresh()}catch(e){}}setTimeout(()=>setupOffer(me),2500);setTimeout(legacyHint,3000);return}if((n||0)<60)setTimeout(()=>waitMe((n||0)+1),250)})();
 /* Einrichtung anbieten: neues Konto (noch kein Startplatz, kein Ballon) → kurzer Dialog, höchstens einmal am Tag; bestehendes Konto → einmal ein Hinweis. Nie Zwang. */
 window.IB=h=>'<details class="ib"><summary aria-label="Info" title="Info">i</summary><div class="note">'+h+'</div></details>';
 /* Hinweis beim Öffnen, solange ein Ballon noch die alte Höchstmasse der Teamvorlage trägt (bis «übernehmen» im Reiter Tragkraft) */
@@ -188,7 +196,7 @@ function setupOffer(me){if(!me||me.verify||SET.setup&&(SET.setup.done||SET.setup
   b.querySelector('button').onclick=()=>{SET.setup=Object.assign({},SET.setup,{hinted:Date.now()});saveSet();b.remove()}}
 const MAXREG=16;
 const sites=()=>{const pre=window.__bwPre,L=Array.isArray(SET.sites)?SET.sites:(pre&&pre.s==null)?[]:SITE_TPL();
-  return L.filter(s=>s&&isFinite(+s.lat)&&isFinite(+s.lon)).slice().sort((a,b)=>(b.fav?1:0)-(a.fav?1:0)).slice(0,MAXREG).map(s=>{const o={id:String(s.id),n:s.n||'Startplatz',lat:+s.lat,lon:+s.lon,g:s.berg?'Berg':'Tal',grp:s.fav?'Favoriten':s.grp||(s.berg?'Berge / Voralpen':'Meine Startplätze'),fav:!!s.fav};if(s.elev!=null)o.elev0=+s.elev;if(s.berg)o.mtn=mtnCfg(o.id);return o}).concat(custOK()&&!L.some(x=>Math.abs(+x.lat-+SET.cust.lat)<1e-4&&Math.abs(+x.lon-+SET.cust.lon)<1e-4)?[{id:'cust',n:SET.cust.n||'Gewählter Ort',lat:+SET.cust.lat,lon:+SET.cust.lon,g:'Tal',grp:'Gewählter Ort (nicht gespeichert)'}]:[])};
+  return L.filter(s=>s&&isFinite(+s.lat)&&isFinite(+s.lon)).slice().sort((a,b)=>(b.fav?1:0)-(a.fav?1:0)).slice(0,MAXREG).map(s=>{const o={id:String(s.id),n:s.n||'Startplatz',lat:+s.lat,lon:+s.lon,g:s.berg?'Berg':'Tal',grp:s.fav?'Favoriten':'Meine Startplätze',fav:!!s.fav};if(s.elev!=null)o.elev0=+s.elev;if(s.berg)o.mtn=mtnCfg(o.id);return o}).concat(custOK()&&!L.some(x=>Math.abs(+x.lat-+SET.cust.lat)<1e-4&&Math.abs(+x.lon-+SET.cust.lon)<1e-4)?[{id:'cust',n:SET.cust.n||'Gewählter Ort',lat:+SET.cust.lat,lon:+SET.cust.lon,g:'Tal',grp:'Gewählter Ort (nicht gespeichert)'}]:[])};
 
 /* ---------- Zustand ---------- */
 const ST={surf:null,surfErr:null,surfAt:0,prof:{},fields:{},air:null,base:null,calls:0,open:{}};
@@ -705,6 +713,13 @@ const gpxName=(s,t)=>(s+'-'+new Date(t||Date.now()).toISOString().slice(0,16).re
 /* ---------- Eigener Startplatz für Alpen, Weitfahrt, Eco Flight (gleiche Bedienung wie in der Region) ----------
    PK[key]={map:()=>VMap, cur:()=>{n,lat,lon}|null, set:(n,lat,lon)=>…, del:()=>…, render:()=>…} */
 const PK={},PKM={};
+/* Stern am gewählten Startplatz: Favorit speichern/entfernen (David 24.12.2026 – direkt dort, wo man plant) */
+function favStar(id){const e=(Array.isArray(SET.sites)?SET.sites:[]).find(x=>x&&String(x.id)===String(id));if(!e)return'';const f=!!e.fav;
+  return' <button type="button" class="favstar'+(f?' on':'')+'" data-favtog="'+esc(String(id))+'" aria-pressed="'+f+'" title="'+esc(f?'Favorit entfernen':'Als Favorit speichern')+'" aria-label="'+esc(f?'Favorit entfernen':'Als Favorit speichern')+'">'+(f?'★':'☆')+'</button>'}
+document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('[data-favtog]');if(!b)return;ev.preventDefault();
+  const e=(Array.isArray(SET.sites)?SET.sites:[]).find(x=>x&&String(x.id)===b.dataset.favtog);if(!e)return;e.fav=!e.fav;saveSet();
+  if(ST.surf)ST.surf.forEach(x=>{if(x.id===String(e.id)){x.fav=e.fav;x.grp=e.fav?'Favoriten':'Meine Startplätze'}});try{render()}catch(_){}
+  if(window.BW&&window.BW.stat)window.BW.stat(e.fav?'«'+e.n+'» ist jetzt Favorit.':'«'+e.n+'» ist kein Favorit mehr.')});
 function pickBox(key,open){const P=PK[key];if(!P)return'';if(window.BWSITE)return window.BWSITE.box(key);const C=P.cur(),m=PKM[key],map=P.map&&P.map(),pick=map&&map.onPick;
   return'<details class="cust"'+(open||pick||m?' open':'')+'><summary><b>Eigener Startplatz</b> – Google-Maps-Link, Koordinaten oder Klick auf die Karte</summary><div class="row" style="margin:6px 0">'+
     '<label>Name<input type="text" id="pk-n-'+key+'" value="'+esc(C&&C.n||'')+'" placeholder="z. B. Napf" style="width:140px"></label>'+
@@ -920,7 +935,7 @@ function renderHead(){
     if(L.length>1){const lo=Math.min.apply(null,L.map(x=>x.e.lv)),best=L.find(x=>x.e.lv===lo),why=e=>{const w=e.why.length?whyW(e.why):(e.lv?'Vorbehalt':'keine Beanstandung');return w.length>48?w.slice(0,46)+'…':w};
       h+='<div class="card fl-res fl-sites" id="r-sites"><h2>'+esc('Startplätze')+' <span class="note">· '+fDay(L[0].e.start)+' '+(Q.win==='am'?'Morgen':'Abend')+'</span></h2><div class="sitesg">'+
         L.map(x=>'<button type="button" class="sitec l'+x.e.lv+(x.s.id===Q.site?' sel':'')+(x===best?' best':'')+'" data-site="'+esc(x.s.id)+'"'+(x.s.id===Q.site?' aria-pressed="true"':'')+(x.e.why.length?' title="'+whyT(x.e.why)+'"':'')+'>'+lamp(x.e.lv,x.e.past,x.e.nd)+'<span><b>'+esc(x.s.n.split(' (')[0])+'</b>'+(x.s.g==='Berg'?' <span class="note">'+esc('Berg')+'</span>':'')+(x===best?' <span class="chip l0">'+esc('bester')+'</span>':'')+'<small>'+esc(why(x.e))+(x.s.g==='Berg'&&x.e.drift?' · '+esc('Fahrt nach')+' '+B.rose(x.e.drift.hd):'')+'</small></span></button>').join('')+'</div></div>'}}
-  {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+[...new Set(ST.surf.map(s=>s.grp||'Meine Startplätze'))].map(g=>'<optgroup label="'+esc(g)+'">'+ST.surf.filter(s=>(s.grp||'Meine Startplätze')===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label> <a href="profil.html#startplaetze" class="note">im Profil bearbeiten</a><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
+  {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+[...new Set(ST.surf.map(s=>s.grp||'Meine Startplätze'))].map(g=>'<optgroup label="'+esc(g)+'">'+ST.surf.filter(s=>(s.grp||'Meine Startplätze')===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'+favStar(Q.site)+' <a href="profil.html#startplaetze" class="note">im Profil bearbeiten</a><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
     const wz=Z?Z.wizard('region',[['Ballon',Z.load('reg')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button type="button" class="pri" data-flgo="res">Fenster ansehen →</button>'):s2;
     h='<div class="card fl-in">'+wz+'</div>'+h}
   h+='<div class="card fl-res fl-list" id="r-wins"><h2>Fenster – Go/No-Go</h2><div class="days">';

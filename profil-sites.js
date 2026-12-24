@@ -19,7 +19,7 @@ async function search(q){const lang=(document.documentElement.lang||'de').slice(
   return((j&&j.results)||[]).map(r=>({n:r.name,sub:[r.admin1,r.country].filter(Boolean).join(', '),lat:r.latitude,lon:r.longitude,elev:r.elevation}))}
 let ED=null;/* Formular: neuer oder bearbeiteter Platz */
 function draw(){const L=list(),el=$('#ps-list');if(!el)return;const me=window.__ME||{};
-  const tpl=(me.team||me.admin)&&!L.some(s=>s.tpl==='blaser');
+  const tpl=false;/* Vorlage abgeschafft (David 24.12.2026): jeder pflegt seine eigene Liste */
   el.innerHTML=(L.length?'<div class="pstab">'+L.map((s,i)=>'<div class="psrow'+(s.fav?' fav':'')+'"><button type="button" class="psfav" data-psfav="'+i+'" aria-pressed="'+!!s.fav+'" title="Favorit">'+(s.fav?'★':'☆')+'</button><div class="psn"><b>'+esc(s.n)+'</b>'+(s.berg?' <span class="pstag">Berg</span>':'')+'<br><span class="note">'+(+s.lat).toFixed(5)+', '+(+s.lon).toFixed(5)+' · '+alt(s.elev)+(s.grp?' · '+esc(s.grp):'')+(s.note?' · '+esc(s.note):'')+'</span></div><button type="button" class="sec" data-psed="'+i+'">ändern</button><button type="button" class="sec" data-psdel="'+i+'" aria-label="löschen">×</button></div>').join('')+'</div>':'<p class="note">Noch keine Startplätze.</p>')+
     '<p class="note">'+L.length+' / '+MAX+' · ★ = in den Reitern zuerst</p>'+
     (tpl?'<p><button type="button" class="sec" id="ps-tpl">Vorlage «Blaser Ballooning Team» übernehmen</button></p>':'')}
