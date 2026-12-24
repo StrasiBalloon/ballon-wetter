@@ -32,6 +32,7 @@ jobs:
           else node tools/luftraum-welt.js --datei .github/welt-daten.txt; fi
       - name: Gebirge (E5)
         if: ${{ github.event_name == 'push' }}
+        continue-on-error: true   # ohne Secret OM_KEY scheitert der Gebirgs-Teil – die Lufträume sollen trotzdem gespeichert werden (24.12.2026)
         env:
           OM_KEY: ${{ secrets.OM_KEY }}
         run: if grep -q '^gebirge:' .github/welt-daten.txt; then node tools/gebirge.js --datei .github/welt-daten.txt; else echo "keine Gebirge in der Liste"; fi
