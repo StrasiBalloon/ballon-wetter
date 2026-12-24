@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: dev
+          ref: main
       - uses: actions/setup-node@v5
         with:
           node-version: 22
