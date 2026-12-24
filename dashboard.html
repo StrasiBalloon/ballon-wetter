@@ -50,8 +50,8 @@ input[type=search]{padding:6px 9px;border:1px solid var(--ln);border-radius:8px;
 <section class="card"><h2>Fehler (heute und gestern)</h2><div class="scroll"><table id="errg"></table><table id="errs" style="margin-top:12px"></table></div></section>
 <section class="card"><h2>Protokoll (neueste Schritte) <input type="search" id="lq" placeholder="filtern …" aria-label="Protokoll filtern"></h2><div class="scroll"><table id="log"></table></div></section>
 </main>
-<script src="dashwelt.js"></script>
-<script src="dashorte.js"></script>
+<script src="dashwelt.js" charset="utf-8"></script>
+<script src="dashorte.js" charset="utf-8"></script>
 <script>
 (function(){'use strict';
 const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
