@@ -50,3 +50,37 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.targ
 document.addEventListener('bm:me',()=>{document.querySelectorAll('[data-fb-foot]').forEach(x=>{x.hidden=!me()});waSync()});
 window.BWFB={open,close,ctx,send,waUrl,waGrp,waSync,WAICON};
 })();
+
+/* ---------- Hilfe (David 24.12.2026): Knopf «Hilfe» in der Kopfzeile öffnet Suche, häufige Fragen, alle Touren und den Draht zum Betreiber ---------- */
+(function(){
+'use strict';
+const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const FAQ=[["Wie lege ich einen Startplatz an?", "Im Schritt «Startplatz» einen Ort suchen, Koordinaten eingeben oder auf der Karte wählen. Mit dem Stern ☆ speicherst du ihn als Favorit. Alle Startplätze verwaltest du unter «Mein Profil»."], ["Wie lege ich meinen Ballon an?", "Unter «Mein Profil» → Ballone: eine Vorlage des Herstellers wählen oder Volumen, Gewichte, Brenner und Flaschen selbst eintragen. Die Kennung hilft beim Wiederfinden."], ["Was bedeuten die Ampeln?", "Grün: innerhalb deiner Grenzwerte. Gelb: mit Vorbehalt. Rot: nicht fahren. Grau mit Fragezeichen: Daten fehlen. Deine Grenzwerte stellst du unter «Einstellungen» ein."], ["Was heisst «Fahrt beobachten»?", "Die App rechnet die gespeicherte Fahrt alle 12 Stunden neu und schickt dir eine Mail, wenn sich etwas Wesentliches ändert. Du findest sie unter «Meine Fahrten»."], ["Wie starte ich das Cockpit?", "Am Fahrtag unter «Meine Fahrten» auf «Cockpit starten». Die Aufzeichnung beginnt von selbst beim Abheben. «Cockpit ohne Plan» geht immer."], ["Wie ändere ich Sprache und Einheiten?", "Unter «Mein Profil»: Sprache, Einheiten (m oder ft, km/h oder kt, °C oder °F), Zeitanzeige und Währung."], ["Wie funktioniert das Abo und wie kündige ich?", "Im Konto-Menü die Pakete öffnen, Paket wählen und im Abo oder einmalig mit PayPal bezahlen. Kündigen geht jederzeit auf derselben Seite mit «Abo kündigen»; der Zugang bleibt bis zum Ende der bezahlten Zeit."], ["Wie bekomme ich das Widget aufs Handy?", "Unter «Mein Profil» → Widget: Arten und Startplätze wählen, speichern und der Anleitung für iPhone (Scriptable) oder Android (KWGT) folgen."], ["Warum ist ein Reiter gesperrt?", "Ein Schloss heisst: nicht in deinem Paket enthalten. Auf der Seite der Pakete siehst du, welches Paket was enthält."], ["Etwas klappt nicht – was tun?", "Bitte melde es uns: «Problem melden» schickt uns die nötigen Angaben gleich mit. Oder schreib uns über «Rückmeldung» oder WhatsApp. Wir entwickeln die App laufend weiter und sind froh um jeden Hinweis."], ["Kann ich mich auf die Berechnung verlassen?", "Balloon Manager ist eine Planungshilfe aus Modelldaten. Sie ersetzt weder Flugwetter, AIP und NOTAM noch deine eigene Beurteilung. Die Entscheidung über jede Fahrt liegt bei dir als Pilot."]];
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+function fab(){if($('#help-fab'))return;const a=$('#acct');if(!a||a.hidden)return;const b=document.createElement('button');b.type='button';b.id='help-fab';b.className='helpfab';b.setAttribute('data-help','1');b.setAttribute('aria-haspopup','dialog');b.title='Hilfe';b.innerHTML='<span class="helpq" aria-hidden="true">?</span><span class="helpt">Hilfe</span>';a.parentNode.insertBefore(b,a)}
+function close(){const p=$('#help-pan');if(p)p.remove();document.removeEventListener('keydown',key)}
+function key(e){if(e.key==='Escape')close()}
+function list(q){const T=(window.BWTOUR&&BWTOUR.T)||{},N=(window.BWTOUR&&BWTOUR.NAME)||{},n=norm(q).trim();
+  const fq=FAQ.map((f,i)=>({f,i})).filter(x=>!n||norm(x.f[0]+' '+x.f[1]).includes(n));
+  let h=fq.length?'<h3>Häufige Fragen</h3>'+fq.map(x=>'<details class="helpf"'+(n&&fq.length<4?' open':'')+'><summary>'+esc(x.f[0])+'</summary><p>'+esc(x.f[1])+'</p></details>').join(''):'';
+  if(n){const hit=[];for(const k in T)for(const s of T[k])if(norm(s.t+' '+s.x).includes(n))hit.push({k,s});
+    if(hit.length)h+='<h3>Touren je Reiter</h3>'+hit.slice(0,12).map(x=>'<button type="button" class="helph" data-helptour="'+esc(x.k)+'"><b>'+esc(N[x.k]||x.k)+' · '+esc(String(x.s.t).replace(/^\d+b? · /,''))+'</b><span>'+esc(x.s.x.length>150?x.s.x.slice(0,148)+'…':x.s.x)+'</span></button>').join('');
+    if(!fq.length&&!hit.length)h='<p class="note">Nichts gefunden – schreib uns über «Rückmeldung».</p>'}
+  else h+='<h3>Touren je Reiter</h3><div class="helpch">'+Object.keys(T).filter(k=>k!=='start'&&k!=='app'&&$('#tabs button[data-tab="'+k+'"]')).map(k=>'<button type="button" class="chip" data-helptour="'+esc(k)+'">'+esc(N[k]||k)+'</button>').join('')+'</div>';
+  return h}
+function open(){close();const feat=!!$('[data-bug]');const p=document.createElement('div');p.id='help-pan';p.className='helppan';p.setAttribute('role','dialog');p.setAttribute('aria-modal','true');p.setAttribute('aria-label','Hilfe');
+  p.innerHTML='<div class="helpin"><div class="helphd"><h2>Hilfe</h2><button type="button" class="helpx" data-helpx="1" aria-label="Schliessen" title="Schliessen">×</button></div>'+
+    '<input type="search" id="help-q" placeholder="Hilfe durchsuchen …" aria-label="Hilfe durchsuchen …" autocomplete="off">'+
+    '<div id="help-top"><h3>Loslegen</h3><div class="helpgo"><button type="button" class="pri" data-helptour="app">Rundgang durch die App</button><button type="button" data-helptour="start">Erste Fahrt rechnen</button><button type="button" data-helptour="">Tour zu diesem Reiter</button></div></div>'+
+    '<div id="help-res">'+list('')+'</div>'+
+    '<h3>Wir helfen weiter</h3><p class="note">Wenn etwas nicht klappt oder dir etwas fehlt: bitte melden. Die App wird laufend weiterentwickelt.</p><div class="helpgo"><button type="button" data-fb="1" data-helpx="1">Rückmeldung</button>'+(feat?'<button type="button" data-helpbug="1">Problem melden</button>':'')+'<a class="wabtn" data-wa="1" target="_blank" rel="noopener" hidden>Per WhatsApp schreiben</a><a href="hilfe.html" target="_blank" rel="noopener">Anleitung mit Bildern</a></div></div>';
+  document.body.appendChild(p);document.addEventListener('keydown',key);try{window.BWFB&&BWFB.waSync()}catch(e){}
+  const q=$('#help-q');q.oninput=()=>{$('#help-res').innerHTML=list(q.value);$('#help-top').hidden=!!q.value.trim()};if(innerWidth>700)q.focus()}
+document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
+  if(t.closest('[data-help]')){e.preventDefault();const m=$('#acct-menu');if(m)m.hidden=true;open();return}
+  const tr=t.closest('[data-helptour]');if(tr){const k=tr.dataset.helptour;close();if(window.BWTOUR){if(k&&k!=='start'&&k!=='app'){const b=$('#tabs button[data-tab="'+k+'"]');if(b&&BWTOUR.cur()!==k){b.click();setTimeout(()=>BWTOUR.start(k),900);return}}BWTOUR.start(k||BWTOUR.cur())}return}
+  if(t.closest('[data-helpbug]')){close();const b=$('#acct-menu [data-bug]');if(b)b.click();return}
+  if(t.closest('[data-helpx]')||t.id==='help-pan'){if(!t.closest('[data-fb]'))e.preventDefault();close()}});
+document.addEventListener('bm:me',()=>setTimeout(fab,50));let n=0;const iv=setInterval(()=>{fab();if($('#help-fab')||++n>120)clearInterval(iv)},500);
+window.BWHELP={open,close,FAQ,list};
+})();
