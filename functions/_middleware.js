@@ -12,7 +12,7 @@ const TABJS = { '/alps.js': 'alpen', '/eco.js': 'eco' };
    cron/backup: nächtliche Sicherung – nur mit dem Schlüssel BACKUP_TOKEN, sonst 404 wie ein unbekannter Pfad (functions/api/cron/backup.js).
    shared: geteilte Momentaufnahme einer geplanten Fahrt ohne Konto – nur mit gültiger Kennung, nur diese Fahrt (functions/api/shared.js); share.html und share-view.js sind statisch.
    Die Ansichtsseite track.html und ihre Skripte, Stile und Kartendaten sind statische Dateien und laufen laut _routes.json gar nicht durch diesen Türsteher. */
-const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|cron\/(remind|backup)|track\/ingest|track\/view|shared|widget|ebt)$/;
+const OPEN = /^\/api\/(auth\/[a-z]+|me|pay\/config|pay\/ipn|pay\/hook|cron\/(remind|backup)|track\/ingest|track\/view|shared|widget|ebt)$/;
 /* ebt: Anmeldungen Ballontage – die Funktion prüft Schlüssel oder Admin selbst (ebt.html ist nicht verlinkt). */
 async function inner(ctx) {
   const { request, env, next } = ctx, data = ctx.data && typeof ctx.data === 'object' ? ctx.data : null;

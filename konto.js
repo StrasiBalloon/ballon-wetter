@@ -51,7 +51,7 @@ function upAsk(force){if(!ME||ME.admin||ME.team||ME.verify||ME.plan!=='std'||ME.
     '<p>Du fährst jetzt kostenlos mit «'+esc(NAMES.std)+'»: Region, Tragkraft, Nachrechnen. Deine Daten und Fahrten bleiben.</p>'+
     (lost.length?'<p class="note">Nicht mehr dabei: '+lost.map(esc).join(', ')+'.</p>':'')+
     '<div style="display:grid;gap:8px;margin:10px 0"><div style="border:2px solid #008bd2;border-radius:10px;padding:8px 10px"><b>'+esc(NAMES.pro)+'</b> <span class="note">beliebt</span><br>'+pr('pro')+' oder '+P.pro.m+' im Monat ('+esc(ME.cur||'CHF')+')</div><div style="border:1px solid #ccd5de;border-radius:10px;padding:8px 10px"><b>'+esc(NAMES.full)+'</b><br>'+pr('full')+' oder '+P.full.m+' im Monat ('+esc(ME.cur||'CHF')+')</div></div>'+
-    (I?'<p class="note">'+I.pct+' % Willkommensrabatt auf das erste Jahr bei Jahresabschluss. Danach voller Preis; nichts wird automatisch abgebucht.</p>':'')+
+    (I?'<p class="note">'+I.pct+' % Willkommensrabatt auf das erste Jahr bei Jahresabschluss. Danach voller Preis.</p>':'')+
     '<div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap"><button type="button" class="sec" id="upask-stay">Bei Startwiese bleiben</button><a href="abo.html" class="btn pri" id="upask-go" style="padding:8px 14px;border-radius:8px;background:var(--b1w,var(--b1,#0072ad));color:#fff;text-decoration:none;font-weight:700">Aufwind / Höhenflug wählen</a></div></div>';
   document.body.appendChild(ov);const close=()=>{ov.remove();document.removeEventListener('keydown',esck)},esck=e=>{if(e.key==='Escape')close()};
   $('#upask-stay').onclick=close;ov.addEventListener('click',e=>{if(e.target===ov)close()});document.addEventListener('keydown',esck);try{$('#upask-stay').focus()}catch(e){}return true}
