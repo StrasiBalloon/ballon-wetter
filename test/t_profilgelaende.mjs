@@ -51,7 +51,7 @@ const G = await ev(() => {
   const L = ln ? num(ln.getAttribute('points')) : [], Tg = tg ? num(tg.getAttribute('points')).slice(1, -1) : [];
   const yAt = x => { for (let i = 1; i < L.length; i++) if (x <= L[i][0] + 1e-6) { const a = L[i - 1], b = L[i], f = b[0] > a[0] ? (x - a[0]) / (b[0] - a[0]) : 1; return a[1] + (b[1] - a[1]) * f } return L.length ? L[L.length - 1][1] : NaN };
   let worst = 0, wx = null; for (const q of Tg) { const d = yAt(q[0]) - q[1]; if (d > worst) { worst = d; wx = q[0] } }
-  const hull = s.querySelector('polygon.phull'), pat = hull && /url\(#bmHull\)/.test(hull.getAttribute('fill')) && s.querySelector('pattern#bmHull');
+  const hull = s.querySelector('polygon.phull'), pat = hull && /url\(#bmHull/.test(hull.getAttribute('fill')) && s.querySelector('pattern[id^="bmHull"]');
   const lg = (s.parentNode.querySelector('.proflg') || {}).textContent || '';
   const yl = [...s.querySelectorAll('text')].filter(t => +t.getAttribute('x') < 60).map(t => t.textContent.trim()).filter(Boolean);
   const kms = [...s.querySelectorAll('text')].filter(t => /^\d+ km$|^\d+k ft$|^\d\d:\d\d$/.test(t.textContent.trim()));
@@ -59,7 +59,7 @@ const G = await ev(() => {
   let bg = null; for (let e = s.parentElement; e && !bg; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (c && !/rgba\(0, 0, 0, 0\)|transparent/.test(c)) bg = rgb(c) }
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) };
   const kr = kms.length ? Math.min(...kms.map(t => ratio(rgb(getComputedStyle(t).fill), bg))) : 0;
-  const sky = s.querySelector('rect[fill="url(#bmSky)"]').getBoundingClientRect(), sa = [...s.querySelectorAll('text')].filter(t => /SA \d/.test(t.textContent)).map(t => t.getBoundingClientRect());
+  const sky = s.querySelector('rect[fill^="url(#bmSky"]').getBoundingClientRect(), sa = [...s.querySelectorAll('text')].filter(t => /SA \d/.test(t.textContent)).map(t => t.getBoundingClientRect());
   return { worst, wx, hull: !!hull, pat: !!pat, dash: !!(hull && hull.getAttribute('stroke-dasharray')), lg, yl, km: kms.length, kr, bg, sa: sa.map(r => r.bottom <= sky.top + 1) } });
 ok(G.hull && G.pat && G.dash, 'Gelände-Hülle schraffiert und gestrichelt (nicht wie ein zweites Gelände)');
 ok(/schraffiert = Gelände-Hülle/.test(G.lg) && /Gelände unter dem Fahrweg/.test(G.lg), 'Legende erklärt Gelände und Gelände-Hülle');

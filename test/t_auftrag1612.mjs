@@ -25,7 +25,7 @@ ok(B.MTN0.raebloch && B.MTN0.raebloch.sec && B.MTN0.raebloch.hz && B.MTN0.raeblo
   ok(/t\.site\.id === 'schangnau'/.test(fs.readFileSync(R + 'tools/watch.js', 'utf8')), 'Überwachung biegt Schangnau ebenfalls um') }
 
 /* ---------- Landegebiet: grösserer Ort statt Dorf ---------- */
-{ const src = fs.readFileSync(R + 'far.js', 'utf8'), code = src.slice(src.indexOf('const placeW='), src.indexOf('window.BWF.placeTxt=')), MD = {};
+{ const src = fs.readFileSync(R + 'far.js', 'utf8'), code = src.slice(src.indexOf('const placeW='), src.indexOf('window.BWF.placeAt=')), MD = {};
   const F = new Function('B', 'MD', code + ';return{placeOf,placeTxt}')(B, MD);
   MD.labels = [{ t: 'Plauen', lat: 50.497, lon: 12.138, need: 140, r: 2, k: 'pl' }, { t: 'Auerbach', lat: 50.512, lon: 12.401, need: 280, r: 3, k: 'pl' }, { t: 'Treuen', lat: 50.542, lon: 12.302, r: 3, k: 'pl' }, { t: 'Zwickau', lat: 50.718, lon: 12.496, need: 90, r: 1, k: 'pl' }];
   const p = { lat: 50.596, lon: 12.17 }, tx = F.placeTxt(p.lat, p.lon);
