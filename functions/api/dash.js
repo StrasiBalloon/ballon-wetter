@@ -1,5 +1,7 @@
-import { J, DB, adminOnly, planOf, PLANS, isAdmin, mailReady } from '../../../lib/auth.js';
-/* Nur Admin: alle Zahlen für das Admin-Dashboard (dashboard.html) in einer Antwort – nur lesend.
+import { J, DB, adminOnly, planOf, PLANS, isAdmin, mailReady } from '../../lib/auth.js';
+/* Liegt bewusst NICHT unter /api/admin/ (dort steht auf www zusätzlich Cloudflare Access davor): David will das Dashboard nur mit der eigenen Anmeldung (24.12.2026).
+   Geschützt durch Sitzung des Admin-Kontos (adminOnly) – ohne Sitzung 401 vom Türsteher, ohne Admin-Recht 403.
+   Nur Admin: alle Zahlen für das Admin-Dashboard (dashboard.html) in einer Antwort – nur lesend.
    Zustand der App (Speicher, Wetterdienst, Zahlung, Mail, Widget-Vorberechnung), Konten und Registrierungen, Pakete, Zahlungen, Abos,
    offene Bestellungen, Problemberichte, Rückmeldungen und die neuesten Einträge des Nutzer-Protokolls (mit Fehlern der Browser).
    Schlüssel und Passwörter erscheinen nie in der Antwort – nur «hinterlegt ja/nein». Hinweis Skalierung: liest alle Konten (wie die Verwaltung). */

@@ -1,8 +1,8 @@
-/* Admin-Dashboard (David 24.12.2026): /api/admin/dash nur für den Admin, Zahlen stimmen, keine Schlüssel in der Antwort;
+/* Admin-Dashboard (David 24.12.2026): /api/dash nur für den Admin, Zahlen stimmen, keine Schlüssel in der Antwort;
    dashboard.html zeigt Zustand, Kennzahlen, Zahlungen, Abos, Nachrichten, Fehler und Protokoll. Speicher und Netz nachgestellt.
    Aufruf: NODE_PATH=$(npm root -g) node test/t_dash.mjs [--shot] */
 import { createRequire } from 'node:module'; import fs from 'node:fs';
-const R = new URL('..', import.meta.url).pathname, A = await import(R + 'lib/auth.js'), DS = await import(R + 'functions/api/admin/dash.js');
+const R = new URL('..', import.meta.url).pathname, A = await import(R + 'lib/auth.js'), DS = await import(R + 'functions/api/dash.js');
 let n = 0, bad = 0; const ok = (c, t) => { n++; if (!c) { bad++; console.log('FAIL', t) } else console.log('ok  ', t) };
 const store = new Map(), CACHE = { get: async (k, o) => { const v = store.get(k); return v == null ? null : (o && o.type === 'json' ? JSON.parse(v) : v) }, put: async (k, v) => { store.set(k, v) }, delete: async k => { store.delete(k) }, list: async ({ prefix }) => ({ keys: [...store.keys()].filter(k => k.startsWith(prefix || '')).map(name => ({ name })), list_complete: true }) };
 const env = { CACHE, AUTH: 'on', ADMIN: 'chef@example.org', PAYPAL_ENV: 'live', PAYPAL_CLIENT_ID: 'GEHEIM-ID-123', PAYPAL_SECRET: 'GEHEIM-SECRET-456', RESEND_KEY: 'GEHEIM-MAIL-789', MAIL_FROM: 'noreply@example.org', OM_KEY: 'GEHEIM-OM-000' };
@@ -19,7 +19,7 @@ put('fb:f1', { id: 'f1', at: now - 8000, email: 'ben@example.org', text: 'Tolle 
 put('log:anna@example.org:' + day(now) + ':' + now.toString(36) + 'aa', [{ t: now - 100, k: 'Fehler', d: 'x is not defined @ app.js:5' }, { t: now - 200, k: 'Reiter', d: 'wetter' }]);
 put('log:ben@example.org:' + day(now - 9 * 864e5) + ':' + (now - 9 * 864e5).toString(36) + 'bb', [{ t: now - 9 * 864e5, k: 'alt', d: '' }]);
 put('wgd:anna@example.org', { at: now - 3600e3, kinds: {} }); put('cfg:ppsub:live:GEHEIM', { product: 'P' });
-const H = 'https://www.balloonmanager.com', call = email => DS.onRequestGet({ request: new Request(H + '/api/admin/dash'), env, data: { bmWho: { email } } });
+const H = 'https://www.balloonmanager.com', call = email => DS.onRequestGet({ request: new Request(H + '/api/dash'), env, data: { bmWho: { email } } });
 ok((await call('anna@example.org')).status === 403 && (await call('')).status === 403, 'nur Admin: Nutzerin und Unangemeldete bekommen 403');
 const r = await call('chef@example.org'), raw = await r.text(), j = JSON.parse(raw);
 ok(r.status === 200 && /no-store/.test(r.headers.get('cache-control')), 'Admin bekommt die Daten, nicht zwischengespeichert');
@@ -36,7 +36,7 @@ const require = createRequire(import.meta.url), { chromium } = require('playwrig
 const br = await chromium.launch(), ctx = await br.newContext({ viewport: { width: 1440, height: 1000 }, locale: 'de-CH' }), p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(String(e)));
 let mode = 'ok'; await ctx.route('**/*', rt => { const u = new URL(rt.request().url()).pathname;
   if (u === '/dashboard.html') return rt.fulfill({ contentType: 'text/html', body: html });
-  if (u === '/api/admin/dash') return mode === 'ok' ? rt.fulfill({ json: j }) : rt.fulfill({ status: mode === '401' ? 401 : 403, json: { error: true, reason: 'nur Admin' } });
+  if (u === '/api/dash') return mode === 'ok' ? rt.fulfill({ json: j }) : rt.fulfill({ status: mode === '401' ? 401 : 403, json: { error: true, reason: 'nur Admin' } });
   if (u === '/sw.js') return rt.fulfill({ body: "const C='bw-3.0.0';" }); if (u === '/de/' || u === '/api/pay/config') return rt.fulfill({ body: '{}' }); return rt.fulfill({ status: 404, body: '' }) });
 await p.goto(H + '/dashboard.html'); await p.waitForSelector('#kpis .kpi');
 const T = await p.locator('main').innerText(), big = await p.locator('#big').innerText();

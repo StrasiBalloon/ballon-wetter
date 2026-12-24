@@ -82,9 +82,8 @@ function draw(){const S=D.status,C=D.counts,P=PING;
   logs()}
 function logs(){const q=($('#lq').value||'').toLowerCase();$('#log').innerHTML='<tr><th>Zeit</th><th>Konto</th><th>Schritt</th></tr>'+(D.log.ev.filter(e=>!q||(e.email+' '+e.k+' '+e.d).toLowerCase().includes(q)).map(e=>'<tr><td>'+dt(e.t)+'</td><td>'+esc(e.email)+'</td><td><b>'+esc(e.k)+'</b> '+esc(e.d)+(e.s?' <span class="tag">Server</span>':'')+'</td></tr>').join('')||'<tr><td colspan="3" class="mu">keine Einträge</td></tr>')}
 async function load(){$('#re').disabled=true;
-  try{const [r,land,api,sw]=await Promise.all([fetch('/api/admin/dash',{cache:'no-store',credentials:'same-origin',redirect:'manual'}),ping('/de/'),ping('/api/pay/config'),ping('/sw.js')]);PING={land,api,sw};
-    if(r.type==='opaqueredirect'||r.status===0){gate('<h2>Admin-Dashboard</h2><p>Die Admin-Schnittstelle verlangt zuerst die Cloudflare-Anmeldung.</p><a href="admin.html">Verwaltung öffnen und anmelden</a><p class="mu">Danach hierher zurück und neu laden.</p>');return}
-    if(r.status===401){gate('<h2>Admin-Dashboard</h2><p>Bitte zuerst mit dem Admin-Konto anmelden.</p><a href="/login.html">Anmelden</a><p class="mu">Danach diese Seite neu laden.</p>');return}
+  try{const [r,land,api,sw]=await Promise.all([fetch('/api/dash',{cache:'no-store',credentials:'same-origin',redirect:'manual'}),ping('/de/'),ping('/api/pay/config'),ping('/sw.js')]);PING={land,api,sw};
+    if(r.status===401){gate('<h2>Admin-Dashboard</h2><p>Bitte zuerst mit dem Admin-Konto anmelden.</p><a href="/login.html" target="_blank" rel="noopener">Anmelden</a><p class="mu">Danach diese Seite neu laden.</p>');return}
     if(r.status===403){const j=await r.json().catch(()=>({}));gate('<h2>Kein Zugang</h2><p>Dieses Dashboard ist nur für den Betreiber.</p><p class="mu">'+esc(j.reason||'')+'</p><a href="/">Zur App</a>');return}
     if(!r.ok)throw new Error('HTTP '+r.status);D=await r.json();$('#gate').hidden=true;$('#m').hidden=false;draw()}
   catch(e){big('r','Dashboard-Daten nicht erreichbar');$('#upd').textContent=String(e.message||e)}
