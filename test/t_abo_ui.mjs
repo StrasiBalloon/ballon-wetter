@@ -14,9 +14,9 @@ await p.route('**/*',async r=>{const u=new URL(r.request().url());
 await p.goto('http://bm.test/abo.html'); await p.waitForSelector('.ppx');
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 ok(await p.evaluate(()=>/vault=true&intent=subscription/.test(window.__sdk))&&await p.locator('.ppx').count()===2&&await p.locator('[data-mode=abo][aria-pressed=true]').count()===1&&/bucht den Betrag/.test(await p.locator('#terms').textContent()),'Standard: Abo – PayPal im Abo-Modus geladen, zwei Knöpfe, Hinweistext zum Abo');
-await p.locator('[data-per=m]').click(); await p.waitForSelector('.ppx'); await p.locator('#pp-pro .ppx').click(); await p.waitForTimeout(300);
-ok(calls.length===0&&/Haken/.test(await p.locator('#msg').textContent()),'ohne Haken: kein Abo, Hinweis');
-await p.locator('#vz').check(); await p.locator('#pp-pro .ppx').click(); await p.waitForSelector('[data-subcancel]');
+await p.locator('[data-per=m]').click(); await p.waitForSelector('.ppx'); await p.locator('#pp-pro').locator('xpath=..').locator('.ppcover').click(); await p.waitForTimeout(300);
+ok(calls.length===0&&await p.locator('#vz-l.pulse').count()===1&&await p.locator('.ppcover:visible').count()===2&&await p.evaluate(()=>document.querySelector('#vz-l').compareDocumentPosition(document.querySelector('#plans'))&4),'ohne Haken: Knöpfe abgedeckt («Zuerst oben Schritt 1 bestätigen»), Antippen hebt Schritt 1 hervor; Schritt 1 steht über den Paketen');
+await p.locator('#vz').check(); ok(await p.locator('.ppcover:visible').count()===0&&await p.locator('#vz-l.ok').count()===1,'Haken gesetzt: Abdeckung weg, Schritt 1 grün'); await p.locator('#pp-pro .ppx').click(); await p.waitForSelector('[data-subcancel]');
 ok(calls[0].act==='create'&&calls[0].plan==='pro'&&calls[0].per==='m'&&calls[1].act==='ok'&&calls[1].subscriptionID==='I-TEST123'&&/Abo aktiv/.test(await p.locator('[data-substate]').textContent())&&await p.locator('.ppx').count()===0&&/Zum Wechseln/.test(await p.locator('[data-plan=full] .act').textContent()),'Abo abgeschlossen: «Abo aktiv · nächste Abbuchung», «Abo kündigen», keine weiteren Knöpfe');
 p.on('dialog',d=>d.accept()); await p.locator('[data-subcancel]').click(); await p.waitForSelector('.ppx');
 ok(calls[2].act==='cancel'&&/Abo beendet/.test(await p.locator('[data-substate]').textContent())&&/gekündigt/.test(await p.locator('#msg').textContent()),'Kündigen: «Abo beendet», Knöpfe wieder da');
@@ -25,4 +25,4 @@ ok(await p.locator('.ppx').first().textContent()==='PAY'&&/Einmalig:/.test(await
 await p.locator('[data-mode=abo]').click();await p.waitForSelector('.ppx');await p.locator('[data-mode=einmal]').click();await p.waitForSelector('.ppx');await p.locator('[data-mode=abo]').click();await p.waitForTimeout(500);
 ok(await p.locator('.ppx').count()===2&&await p.locator('.ppx').first().textContent()==='ABO'&&await p.evaluate(()=>window.__n)===2,'mehrmals umschalten: Knöpfe bleiben, PayPal je Zahlart nur einmal geladen');
 ok(!errs.length,'keine Skriptfehler '+errs.join(' | '));
-await br.close(); console.log(bad?bad+' FEHLER':'alle '+n+' ok'); process.exit(bad?1:0);
+if(process.env.SHOT){await p.locator('[data-mode=abo]').click();await p.waitForSelector('.ppx');await p.evaluate(()=>{document.querySelector('#vz').click()});await p.waitForTimeout(2500);await p.setViewportSize({width:1100,height:820});await p.screenshot({path:process.env.SHOT})}console.log(bad?bad+' FEHLER':'alle '+n+' ok'); process.exit(bad?1:0);
