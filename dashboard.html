@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Balloon Manager – Admin-Dashboard</title><link rel="icon" href="bm_logo.svg">
+<style>
+:root{--bg:#eef3f8;--card:#fff;--tx:#16202c;--mu:#5b6b7c;--ln:#dbe4ee;--bl:#00559b;--g:#1a9b54;--y:#d99a00;--r:#d23a3a}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1620;--card:#16202c;--tx:#e6eef6;--mu:#9fb0c2;--ln:#2a394b;--bl:#6fb6ee}}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{background:linear-gradient(120deg,#003a70,#00559b);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;flex:1}header a,header button{color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);border-radius:8px;padding:6px 11px;font:inherit;text-decoration:none;cursor:pointer}
+#big{display:inline-flex;align-items:center;gap:8px;font-weight:700;padding:5px 12px;border-radius:99px;background:rgba(255,255,255,.16)}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:#94a3b8;flex:none}.dot.g{background:var(--g)}.dot.y{background:var(--y)}.dot.r{background:var(--r)}
+main{max-width:1500px;margin:0 auto;padding:14px;display:grid;gap:14px;grid-template-columns:repeat(12,1fr)}
+.card{background:var(--card);border:1px solid var(--ln);border-radius:14px;padding:14px 16px;grid-column:span 6;min-width:0}.w12{grid-column:span 12}.w4{grid-column:span 4}.w8{grid-column:span 8}
+@media(max-width:1000px){.card,.w4,.w8{grid-column:span 12}}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin:0 0 10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}.kpi{border:1px solid var(--ln);border-radius:12px;padding:10px 12px}.kpi b{display:block;font-size:22px;line-height:1.2}.kpi b.m{font-size:15px;line-height:1.35}.kpi span{color:var(--mu);font-size:12.5px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:5px 8px 5px 0;border-bottom:1px solid var(--ln);vertical-align:top}th{color:var(--mu);font-weight:600;font-size:12px}td.n{text-align:right;white-space:nowrap}
+.scroll{max-height:340px;overflow:auto}.st{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--ln)}.st:last-child{border:0}.st span:last-child{margin-left:auto;color:var(--mu);font-size:12.5px;text-align:right}
+.tag{display:inline-block;white-space:nowrap;padding:1px 7px;border-radius:99px;font-size:11.5px;background:var(--ln)}.tag.r{background:var(--r);color:#fff}.tag.g{background:var(--g);color:#fff}.tag.y{background:var(--y);color:#fff}
+.bars{display:flex;align-items:flex-end;gap:4px;height:90px}.bars div{flex:1;background:var(--bl);border-radius:3px 3px 0 0;min-height:2px;position:relative}.bars div span{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10.5px;color:var(--mu)}
+.axis{display:flex;gap:4px;font-size:10px;color:var(--mu);margin-top:3px}.axis span{flex:1;text-align:center}
+.mu{color:var(--mu)}.err{color:var(--r)}#gate{max-width:460px;margin:12vh auto;text-align:center}#gate a{display:inline-block;margin-top:12px;background:var(--bl);color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:700}
+input[type=search]{padding:6px 9px;border:1px solid var(--ln);border-radius:8px;background:var(--card);color:var(--tx);font:inherit;float:right;margin-top:-6px}
+</style></head><body>
+<header><h1>Balloon Manager · Admin-Dashboard</h1><span id="big"><i class="dot"></i><span>prüfe …</span></span><span id="upd" style="font-size:12.5px;opacity:.85"></span><button id="re" type="button">Aktualisieren</button><a href="admin.html">Verwaltung</a><a href="/">Zur App</a></header>
+<div id="gate" class="card" hidden></div>
+<main id="m" hidden>
+<section class="card w12"><h2>Auf einen Blick</h2><div class="kpis" id="kpis"></div></section>
+<section class="card w4"><h2>Zustand der App</h2><div id="status"></div></section>
+<section class="card w4"><h2>Registrierungen · 14 Tage</h2><div class="bars" id="regbars"></div><div class="axis" id="regaxis"></div><p class="mu" id="regnote"></p></section>
+<section class="card w4"><h2>Pakete und Abo-Modelle</h2><div id="plans"></div></section>
+<section class="card"><h2>Zahlungen</h2><div id="paysum" class="mu" style="margin-bottom:8px"></div><div class="scroll"><table id="pays"></table></div></section>
+<section class="card"><h2>Abos und offene Bestellungen</h2><div class="scroll"><table id="subs"></table><table id="orders" style="margin-top:12px"></table></div></section>
+<section class="card"><h2>Neue Konten</h2><div class="scroll"><table id="users"></table></div></section>
+<section class="card"><h2>Nachrichten: Problemberichte und Rückmeldungen</h2><div class="scroll"><table id="msgs"></table></div></section>
+<section class="card"><h2>Fehler (heute und gestern)</h2><div class="scroll"><table id="errs"></table></div></section>
+<section class="card"><h2>Protokoll (neueste Schritte) <input type="search" id="lq" placeholder="filtern …" aria-label="Protokoll filtern"></h2><div class="scroll"><table id="log"></table></div></section>
+</main>
+<script>
+(function(){'use strict';
+const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dt=t=>t?new Date(t).toLocaleString('de-CH',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'–',d0=t=>t?new Date(t).toLocaleDateString('de-CH',{day:'2-digit',month:'2-digit',year:'2-digit'}):'–';
+const money=o=>Object.keys(o||{}).length?Object.keys(o).map(c=>o[c].toFixed(2)+' '+c).join(' · '):'0';
+const PN={std:'Startwiese',pro:'Aufwind',full:'Höhenflug'},ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'gerade eben':m<90?'vor '+m+' min':m<2880?'vor '+Math.round(m/60)+' h':'vor '+Math.round(m/1440)+' Tagen'};
+let D=null,PING={};
+function gate(h){$('#m').hidden=true;const g=$('#gate');g.hidden=false;g.innerHTML=h;big('y','kein Zugang')}
+function big(c,t){$('#big').innerHTML='<i class="dot '+c+'"></i><span>'+esc(t)+'</span>'}
+async function ping(u){const t0=performance.now();try{const r=await fetch(u,{cache:'no-store',credentials:'same-origin'});return{ok:r.ok,status:r.status,ms:Math.round(performance.now()-t0),txt:u==='/sw.js'?await r.text():''}}catch(e){return{ok:false,status:0,ms:Math.round(performance.now()-t0)}}}
+function row(c,name,info){return'<div class="st"><i class="dot '+c+'"></i><span>'+esc(name)+'</span><span>'+esc(info)+'</span></div>'}
+function draw(){const S=D.status,C=D.counts,P=PING;
+  const ver=(/bw-([0-9.]+)/.exec((P.sw&&P.sw.txt)||'')||[])[1]||'?';
+  const wgAge=S.widget.at?Date.now()-S.widget.at:0;
+  const checks=[
+    [P.land&&P.land.ok?'g':'r','Startseite','HTTP '+(P.land?P.land.status:'?')+' · '+(P.land?P.land.ms:'?')+' ms'],
+    [P.api&&P.api.ok?'g':'r','Schnittstelle (API)','HTTP '+(P.api?P.api.status:'?')+' · '+(P.api?P.api.ms:'?')+' ms'],
+    [S.kv.ok?(S.kv.ms>1500?'y':'g'):'r','Speicher (KV)',S.kv.ok?S.kv.ms+' ms':'Fehler'],
+    [!S.wetter?'':S.wetter.ok?(S.wetter.ms>4000?'y':'g'):'r','Wetterdienst Open-Meteo',S.wetter?(S.wetter.ok?S.wetter.ms+' ms':'HTTP '+S.wetter.status+' '+(S.wetter.err||'')):'nicht geprüft'],
+    [S.auth?'g':'y','Eigene Anmeldung',S.auth?'eingeschaltet':'aus (Cloudflare Access)'],
+    [S.paypal.id&&S.paypal.secret?(S.paypal.env==='live'?'g':'y'):'r','PayPal',S.paypal.id&&S.paypal.secret?(S.paypal.env||'sandbox')+(S.paypal.abo?' · Abo eingerichtet':' · Abo noch nie benutzt'):'Schlüssel fehlen'],
+    [S.mail?'g':'r','E-Mail-Versand',S.mail?'bereit':'nicht eingerichtet'],
+    [!S.widget.n?'':wgAge<8*36e5?'g':wgAge<30*36e5?'y':'r','Widget-Vorberechnung',S.widget.n?S.widget.n+' Konten · '+ago(S.widget.at):'keine Widgets'],
+    [S.omKey?'g':'y','Wetter-Kundenschlüssel',S.omKey?'hinterlegt':'fehlt (kostenloser Zugang)'],
+    ['g','Version','v'+ver+' · '+S.host]];
+  $('#status').innerHTML=checks.map(c=>row(c[0],c[1],c[2])).join('');
+  const bad=checks.filter(c=>c[0]==='r').length,warn=checks.filter(c=>c[0]==='y').length,core=P.land&&P.land.ok&&P.api&&P.api.ok&&S.kv.ok;
+  big(!core?'r':bad?'y':'g',!core?'App gestört':bad?'Online – '+bad+' Punkt'+(bad>1?'e':'')+' rot':'Online'+(warn?' · '+warn+' Hinweis'+(warn>1?'e':''):''));
+  $('#upd').textContent='Stand '+new Date(S.at).toLocaleTimeString('de-CH');
+  const k=(v,t,cls)=>'<div class="kpi"><b'+(cls?' class="'+cls+'"':'')+'>'+esc(v)+'</b><span>'+esc(t)+'</span></div>';
+  $('#kpis').innerHTML=k(C.users,'Konten')+k(C.today,'neu heute')+k(C.week,'neu in 7 Tagen')+k(D.log.active,'aktiv heute')+k(C.kinds.paid,'zahlende Konten')+k(D.subs.active,'laufende Abos')+k(money(D.pay.d30),'Umsatz 30 Tage','m')+k(money(D.pay.total),'Umsatz gesamt','m')+k(D.bugs.open,'offene Problemberichte',D.bugs.open?'err':'')+k(D.fb.unread,'ungelesene Rückmeldungen',D.fb.unread?'err':'')+k(D.log.err.length,'Fehler heute/gestern',D.log.err.length?'err':'')+k(D.orders.length,'offene Bestellungen');
+  const mx=Math.max(1,...D.reg.map(r=>r.n));$('#regbars').innerHTML=D.reg.map(r=>'<div style="height:'+Math.round(r.n/mx*100)+'%" title="'+r.d+': '+r.n+'">'+(r.n?'<span>'+r.n+'</span>':'')+'</div>').join('');
+  $('#regaxis').innerHTML=D.reg.map(r=>'<span>'+r.d.slice(8)+'.</span>').join('');$('#regnote').textContent=C.kinds.unverified+' Konto/Konten mit unbestätigter E-Mail';
+  const kv=(o,lab)=>Object.keys(o).length?Object.keys(o).sort((a,b)=>o[b]-o[a]).map(x=>'<div class="st"><span>'+esc(lab?lab(x):x)+'</span><span><b>'+o[x]+'</b></span></div>').join(''):'<p class="mu">noch keine</p>';
+  $('#plans').innerHTML='<b>Konten nach Paket</b>'+kv(C.plans,x=>PN[x]||x)+'<div class="st"><span>davon Team/Admin</span><span>'+C.kinds.team+'</span></div><div class="st"><span>davon in der Probezeit</span><span>'+C.kinds.trial+'</span></div><p style="margin:12px 0 0"><b>Gekaufte Modelle</b></p>'+kv(D.pay.mix)+'<p style="margin:12px 0 0"><b>Abos</b></p>'+kv(D.subs.mix);
+  $('#paysum').textContent=D.pay.n+' Zahlungen · 7 Tage: '+money(D.pay.d7)+' · 30 Tage: '+money(D.pay.d30)+' · gesamt: '+money(D.pay.total);
+  $('#pays').innerHTML='<tr><th>Datum</th><th>Konto</th><th>Paket</th><th>Art</th><th class="n">Betrag</th></tr>'+(D.pay.list.map(p=>'<tr><td>'+dt(p.at)+'</td><td>'+esc(p.email)+'</td><td>'+esc(PN[p.plan]||p.plan)+' · '+(p.days>=300?'Jahr':'Monat')+'</td><td>'+esc(p.via)+'</td><td class="n">'+p.amt.toFixed(2)+' '+esc(p.cur)+'</td></tr>').join('')||'<tr><td colspan="5" class="mu">noch keine Zahlungen</td></tr>');
+  $('#subs').innerHTML='<tr><th>Abo</th><th>Paket</th><th>Status</th><th>nächste Zahlung</th><th class="n">Betrag</th></tr>'+(D.subs.list.map(s=>'<tr><td>'+esc(s.email)+'</td><td>'+esc(PN[s.plan]||s.plan)+' · '+(s.per==='y'?'Jahr':'Monat')+'</td><td><span class="tag '+(/ACTIVE/i.test(s.st||'')?'g':s.fail?'r':'')+'">'+esc(s.st||'?')+'</span></td><td>'+d0(s.next)+'</td><td class="n">'+esc(s.amt)+' '+esc(s.cur)+'</td></tr>').join('')||'<tr><td colspan="5" class="mu">noch keine Abos</td></tr>');
+  $('#orders').innerHTML='<tr><th>Offene Bestellung</th><th>Konto</th><th>Weg</th><th class="n">Betrag</th></tr>'+(D.orders.map(o=>'<tr><td>'+dt(o.t)+(o.note?'<br><span class="err">'+esc(o.note)+'</span>':'')+'</td><td>'+esc(o.email)+'</td><td>'+esc(o.via)+' · '+esc(PN[o.plan]||o.plan)+'</td><td class="n">'+esc(o.amt)+' '+esc(o.cur)+'</td></tr>').join('')||'<tr><td colspan="4" class="mu">keine offenen Bestellungen</td></tr>');
+  $('#users').innerHTML='<tr><th>Angelegt</th><th>Konto</th><th>Land</th><th>Paket</th></tr>'+D.last.map(u=>'<tr><td>'+dt(u.created)+'</td><td>'+esc(u.email)+(u.name?'<br><span class="mu">'+esc(u.name)+'</span>':'')+'</td><td>'+esc(u.land)+'</td><td>'+esc(PN[u.plan]||u.plan)+(u.team?' <span class="tag">Team</span>':'')+(u.trial?' <span class="tag y">Probe</span>':'')+(u.verify?' <span class="tag r">unbestätigt</span>':'')+'</td></tr>').join('');
+  const msgs=D.bugs.list.map(b=>({at:b.at,h:'<span class="tag '+(b.done?'':'r')+'">Problem'+(b.done?' erledigt':'')+'</span>',e:b.email,t:b.txt+(b.err?' — Fehler: '+b.err:'')+(b.tab?' ('+b.tab+')':'')})).concat(D.fb.list.map(f=>({at:f.at,h:'<span class="tag '+(f.read?'':'y')+'">Rückmeldung'+(f.read?'':' neu')+'</span>',e:f.email,t:f.txt}))).sort((a,b)=>b.at-a.at);
+  $('#msgs').innerHTML='<tr><th>Datum</th><th>Art</th><th>Von</th><th>Text</th></tr>'+(msgs.map(m=>'<tr><td>'+dt(m.at)+'</td><td>'+m.h+'</td><td>'+esc(m.e)+'</td><td>'+esc(m.t)+'</td></tr>').join('')||'<tr><td colspan="4" class="mu">keine Nachrichten</td></tr>');
+  $('#errs').innerHTML='<tr><th>Zeit</th><th>Konto</th><th>Fehler</th></tr>'+(D.log.err.map(e=>'<tr><td>'+dt(e.t)+'</td><td>'+esc(e.email)+'</td><td><b>'+esc(e.k)+'</b> '+esc(e.d)+'</td></tr>').join('')||'<tr><td colspan="3" class="mu">keine Fehler gemeldet</td></tr>');
+  logs()}
+function logs(){const q=($('#lq').value||'').toLowerCase();$('#log').innerHTML='<tr><th>Zeit</th><th>Konto</th><th>Schritt</th></tr>'+(D.log.ev.filter(e=>!q||(e.email+' '+e.k+' '+e.d).toLowerCase().includes(q)).map(e=>'<tr><td>'+dt(e.t)+'</td><td>'+esc(e.email)+'</td><td><b>'+esc(e.k)+'</b> '+esc(e.d)+(e.s?' <span class="tag">Server</span>':'')+'</td></tr>').join('')||'<tr><td colspan="3" class="mu">keine Einträge</td></tr>')}
+async function load(){$('#re').disabled=true;
+  try{const [r,land,api,sw]=await Promise.all([fetch('/api/admin/dash',{cache:'no-store',credentials:'same-origin',redirect:'manual'}),ping('/de/'),ping('/api/pay/config'),ping('/sw.js')]);PING={land,api,sw};
+    if(r.type==='opaqueredirect'||r.status===0){gate('<h2>Admin-Dashboard</h2><p>Die Admin-Schnittstelle verlangt zuerst die Cloudflare-Anmeldung.</p><a href="admin.html">Verwaltung öffnen und anmelden</a><p class="mu">Danach hierher zurück und neu laden.</p>');return}
+    if(r.status===401){gate('<h2>Admin-Dashboard</h2><p>Bitte zuerst mit dem Admin-Konto anmelden.</p><a href="/login.html">Anmelden</a><p class="mu">Danach diese Seite neu laden.</p>');return}
+    if(r.status===403){const j=await r.json().catch(()=>({}));gate('<h2>Kein Zugang</h2><p>Dieses Dashboard ist nur für den Betreiber.</p><p class="mu">'+esc(j.reason||'')+'</p><a href="/">Zur App</a>');return}
+    if(!r.ok)throw new Error('HTTP '+r.status);D=await r.json();$('#gate').hidden=true;$('#m').hidden=false;draw()}
+  catch(e){big('r','Dashboard-Daten nicht erreichbar');$('#upd').textContent=String(e.message||e)}
+  finally{$('#re').disabled=false}}
+$('#re').onclick=load;$('#lq').oninput=()=>D&&logs();load();setInterval(()=>{if(!document.hidden)load()},120000);
+})();
+</script></body></html>
