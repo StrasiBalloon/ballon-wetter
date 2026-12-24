@@ -44,6 +44,8 @@ async function jump(x){close();try{history.replaceState(history.state,'',locatio
   const nm=v=>String(v||'').replace(/^bei /,'').split(' (')[0].trim().toLowerCase();
   const pick=()=>{const L=(w.sites&&w.sites())||[];for(const id of [x.gid,x.sid])if(id&&id!=='here'&&id!=='cust'&&L.some(s=>s.id===id))return L.find(s=>s.id===id);
     for(const n of [x.gn,x.site])if(n){const f=L.find(s=>nm(s.n)===nm(n));if(f)return f}return null};
+  /* Region noch nie geladen (Seite direkt mit #widget geöffnet, Startplätze schon da): jetzt laden, sonst wartet der Sprung vergeblich (24.12.2026) */
+  if(x.k==='region'&&w.ST&&!w.ST.surf&&!w.ST.surfAt&&w.loadRegion)try{w.loadRegion()}catch(e){}
   if(x.k==='region'){const S=await wait(()=>{if(!(w.ST&&w.ST.surf))return null;const P=pick();return w.S1(P?P.id:(w.Q&&w.Q.site))||null});if(!S||!S.daily)return;const d=S.daily.time.indexOf(x.d);if(d<0)return;
     const el=$('#t-region'),g=document.createElement('button');g.hidden=true;g.dataset.go=S.id+'|'+d+'|'+x.w;el.appendChild(g);g.click();g.remove();return}
   const key={alpen:'A',weit:'far',eco:'eco',gas:'gas'}[x.k],o=w.SET&&w.SET[key];if(!o)return;const off=Math.max(0,Math.round((Date.parse(x.d)-Date.parse(zday(Date.now())))/864e5));

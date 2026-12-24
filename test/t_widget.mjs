@@ -160,6 +160,9 @@ try {
   ok(viaKey[0] === 200 && viaKey[1].rows.map(r => r.a).join() === 'R,W' && viaKey[1].days.length === 2, 'Widget-Abruf mit dem neuen Schlüssel: Region und Weit, 2 Tage');
   /* Vorberechnete Region-Ampeln (aus Teil 2, gleiche Wetter-Attrappe) für dieses Konto ablegen, dann #widget öffnen */
   const cells = DA.kinds.region.cells; await p.evaluate(async d => { await fetch('/__kv?k=' + encodeURIComponent('wgd:fremd@example.org'), { method: 'POST', body: JSON.stringify(d) }) }, { at: Date.now(), kinds: { region: { at: Date.now(), cells, note: 'ohne Strasi-Bodenkorrektur' }, weit: { at: Date.now(), cells: [], err: 'Rechnung fehlgeschlagen: Windfeld fehlt' } } });
+  /* seit 24.12.2026 starten auch Team-Konten ohne Startplätze: die bisherigen Plätze als eigene Liste anlegen (wie bei bestehenden Konten) */
+  await p.goto(HB + '/'); await p.waitForFunction(() => window.BW && window.BW.SET && Array.isArray(window.BW.SET.sites), null, { timeout: 20000 });
+  await p.evaluate(() => { const W = window.BW; W.SET.sites = (window.SITES_TPL_BLASER || []).map(x => ({ id: x.id, n: x.n, lat: x.lat, lon: x.lon, elev: x.elev0 != null ? x.elev0 : null, berg: x.g === 'Berg', fav: x.id === 'hasle' })); W.saveSet() }); await p.waitForTimeout(2500);
   await p.goto(HB + '/#widget'); await p.waitForSelector('#wsel .wsi', { timeout: 20000 });
   const items = await p.locator('#wsel .wsi').count(), stand = await p.locator('[data-wsstand]').textContent();
   ok(items === 2 * 2 * 2 && /Stand \d\d:\d\d/.test(stand) && /ohne Strasi-Bodenkorrektur/.test(stand), 'Auswahl #widget: ' + items + ' Fenster (Region und Weit × 2 Tage × Morgen/Abend), «Stand hh:mm, ohne Strasi-Bodenkorrektur»');

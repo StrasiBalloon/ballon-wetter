@@ -1,5 +1,5 @@
 /* Versionsnummer: bei jeder Veröffentlichung erhöhen (auch C in sw.js). */
-window.BW_VER={v:'2.5.0',d:'2026-12-06'};
+window.BW_VER={v:'3.0.0',d:'2026-12-24'};
 /* Ballon-Wetter – Daten laden, Oberfläche. Rechenkern: core.js (B), Karte: map.js (VMap, MapData). */
 (function(){
 'use strict';
