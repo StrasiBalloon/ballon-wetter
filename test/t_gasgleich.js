@@ -5,8 +5,9 @@
    kein Benutzerschalter) und wird hier weiter bitgleich zu main geprüft; Temperaturmodell: test/t_gastemp.js. */
 const fs=require('fs'),vm=require('vm'),path=require('path'),{execFileSync}=require('child_process'),R=path.join(__dirname,'..'),mock=require('./mock.js');
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
-let main;try{main=f=>execFileSync('git',['show','origin/main:'+f],{cwd:R,encoding:'utf8',maxBuffer:64e6})}catch(e){}
-try{main('core.js')}catch(e){console.log('übersprungen: origin/main nicht verfügbar');process.exit(0)}
+/* Vergleichsstand seit dem Livegang 3.0 (24.12.2026): der letzte Stand von main davor (5924803), fest abgelegt in test/basis/ –
+   origin/main ist seither der neue Stand und taugt nicht mehr als Vergleich. */
+const main=f=>fs.readFileSync(path.join(__dirname,'basis',f),'utf8');
 const mk=get=>{const c={console,Math,Date,JSON,Float32Array,Int16Array,Uint8Array,Map,Set,Array,Object,Number,String,isFinite,isNaN,parseInt,parseFloat,Infinity,NaN};c.window=c;c.globalThis=c;vm.createContext(c);
   for(const f of['core.js','farcore.js'])vm.runInContext(get(f),c,{filename:f});c.B.DEM.grids=JSON.parse(fs.readFileSync(R+'/dem.json','utf8')).grids;c.FAR.setLand(JSON.parse(fs.readFileSync(R+'/land.json','utf8')));return c};
 const A=mk(main),Bn=mk(f=>fs.readFileSync(R+'/'+f,'utf8'));
