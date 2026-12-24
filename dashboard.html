@@ -51,6 +51,7 @@ input[type=search]{padding:6px 9px;border:1px solid var(--ln);border-radius:8px;
 <section class="card"><h2>Protokoll (neueste Schritte) <input type="search" id="lq" placeholder="filtern …" aria-label="Protokoll filtern"></h2><div class="scroll"><table id="log"></table></div></section>
 </main>
 <script src="dashwelt.js"></script>
+<script src="dashorte.js"></script>
 <script>
 (function(){'use strict';
 const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -111,15 +112,21 @@ function draw(){const S=D.status,C=D.counts,P=PING;
   geoDraw();logs()}
 const TN={region:'Region',wetter:'Wetter',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',live:'Live-Cockpit',fahrten:'Meine Fahrten',setup:'Einstellungen','–':'ohne Reiter'};
 let GT='',VB=[-180,-84,360,144];
+/* Gebiet → Name der nächsten Stadt (dashorte.js). Grössere Städte gewinnen leicht, damit «Bern» statt eines Vororts steht; weit weg von jeder Stadt: «bei … (km)». */
+let ORTE=null;const ONAME={};
+function ort(la,lo){const key=la+','+lo;if(ONAME[key])return ONAME[key];if(!ORTE)ORTE=String(window.DASH_ORTE||'').split(';').filter(Boolean).map(x=>{const p=x.split('|');return{n:p[0],c:p[1],la:p[2]/100,lo:p[3]/100,s:+p[4]}});
+  let best=null,bd=1e9,bs=1e9;const k=Math.cos(la*Math.PI/180);for(const o of ORTE){const dy=(o.la-la)*111,dx=(o.lo-lo)*111*k;if(Math.abs(dy)>400||Math.abs(dx)>400)continue;const d=Math.sqrt(dx*dx+dy*dy),sc=d-o.s*6;if(sc<bs){bs=sc;bd=d;best=o}}
+  return ONAME[key]=best?(bd>90?'bei '+best.n+' ('+Math.round(bd/10)*10+' km)':'Raum '+best.n)+(best.c?' · '+best.c:''):la+'° / '+lo+'° (abgelegen)'}
+window.ort=ort;
 function geoDraw(){const G=D.geo,m=$('#map');if(!m)return;const tabs=Object.keys(G.tabs).sort((a,b)=>G.tabs[b]-G.tabs[a]);
   $('#mapsel').innerHTML='<button type="button" data-gt="" class="'+(GT?'':'on')+'">alle</button>'+tabs.map(t=>'<button type="button" data-gt="'+esc(t)+'" class="'+(GT===t?'on':'')+'">'+esc(TN[t]||t)+'</button>').join('')+'<button type="button" data-zoom="eu">Europa</button><button type="button" data-zoom="w">Welt</button>';
   const cells=G.cells.map(c=>({la:c.la,lo:c.lo,n:GT?(c.t[GT]||0):c.n,t:c.t})).filter(c=>c.n>0),mx=Math.max(1,...cells.map(c=>c.n)),zoom=VB[2]/360;
   const land=(window.DASH_LAND||[]).map(r=>{let d='';for(let i=0;i<r.length;i+=2)d+=(i?'L':'M')+(r[i]/10)+' '+(-r[i+1]/10);return d+'Z'}).join('');
   m.setAttribute('viewBox',VB.join(' '));
-  m.innerHTML='<path class="land" d="'+land+'"/>'+cells.sort((a,b)=>b.n-a.n).map(c=>'<circle class="cell" cx="'+c.lo+'" cy="'+(-c.la)+'" r="'+((0.9+3.2*Math.sqrt(c.n/mx))*Math.max(.25,zoom)).toFixed(2)+'"><title>'+esc(c.la+'° / '+c.lo+'° – '+c.n+' Abfragen'+(GT?'':' ('+Object.keys(c.t).map(t=>(TN[t]||t)+' '+c.t[t]).join(', ')+')'))+'</title></circle>').join('');
-  $('#mapnote').textContent=G.n?G.n+' Abfragen in '+G.cells.length+' Gebieten aus '+G.reports+' Meldungen. Ein Punkt = Gebiet von 0,5° (rund 50 km), ohne Zuordnung zu einem Konto. Mausrad zoomt, Ziehen verschiebt.':'Noch keine Daten – die Erfassung der Orte läuft erst seit dieser Version. Die Karte füllt sich, sobald Nutzer Fahrten rechnen.';
+  m.innerHTML='<path class="land" d="'+land+'"/>'+cells.sort((a,b)=>b.n-a.n).map(c=>'<circle class="cell" cx="'+c.lo+'" cy="'+(-c.la)+'" r="'+((0.9+3.2*Math.sqrt(c.n/mx))*Math.max(.25,zoom)).toFixed(2)+'"><title>'+esc(ort(c.la,c.lo)+' – '+c.n+' Abfragen'+(GT?'':' ('+Object.keys(c.t).map(t=>(TN[t]||t)+' '+c.t[t]).join(', ')+')'))+'</title></circle>').join('');
+  $('#mapnote').textContent=G.n?G.n+' Abfragen in '+G.cells.length+' Gebieten aus '+G.reports+' Meldungen. Ein Punkt = Gebiet von rund 50 km, benannt nach der nächsten grösseren Stadt, ohne Zuordnung zu einem Konto. Mausrad zoomt, Ziehen verschiebt.':'Noch keine Daten – die Erfassung der Orte läuft erst seit dieser Version. Die Karte füllt sich, sobald Nutzer Fahrten rechnen.';
   const kv=(o,lab)=>Object.keys(o).sort((a,b)=>o[b]-o[a]).map(x=>'<div class="st"><span>'+esc(lab?lab(x):x)+'</span><span><b>'+o[x]+'</b></span></div>').join('')||'<p class="mu">noch keine</p>';
-  $('#geolist').innerHTML='<b>Abfragen je Reiter</b>'+kv(G.tabs,t=>TN[t]||t)+'<p style="margin:12px 0 0"><b>Aufrufe aus Ländern</b> <span class="mu">(Meldungen)</span></p>'+kv(G.lands)+'<p style="margin:12px 0 0"><b>Häufigste Gebiete</b></p>'+(cells.slice(0,15).map(c=>'<div class="st"><span><a href="https://www.openstreetmap.org/?mlat='+c.la+'&mlon='+c.lo+'#map=9/'+c.la+'/'+c.lo+'" target="_blank" rel="noopener">'+c.la+'° / '+c.lo+'°</a></span><span><b>'+c.n+'</b></span></div>').join('')||'<p class="mu">noch keine</p>')}
+  $('#geolist').innerHTML='<b>Abfragen je Reiter</b>'+kv(G.tabs,t=>TN[t]||t)+'<p style="margin:12px 0 0"><b>Aufrufe aus Ländern</b> <span class="mu">(Meldungen)</span></p>'+kv(G.lands)+'<p style="margin:12px 0 0"><b>Häufigste Gebiete</b></p>'+(cells.slice(0,25).map(c=>'<div class="st"><span><a href="https://www.openstreetmap.org/?mlat='+c.la+'&mlon='+c.lo+'#map=9/'+c.la+'/'+c.lo+'" target="_blank" rel="noopener">'+esc(ort(c.la,c.lo))+'</a></span><span><b>'+c.n+'</b></span></div>').join('')||'<p class="mu">noch keine</p>')}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-gt],[data-zoom]');if(!b||!D)return;if(b.dataset.zoom){VB=b.dataset.zoom==='eu'?[-14,-64,50,30]:[-180,-84,360,144]}else GT=b.dataset.gt;geoDraw()});
 (function(){const m=$('#map');if(!m)return;const pt=e=>{const r=m.getBoundingClientRect();return[VB[0]+(e.clientX-r.left)/r.width*VB[2],VB[1]+(e.clientY-r.top)/r.height*VB[3]]};
   m.addEventListener('wheel',e=>{if(!D)return;e.preventDefault();const p=pt(e),f=e.deltaY<0?.75:1.33,w=Math.min(360,Math.max(6,VB[2]*f)),k=w/VB[2];VB=[p[0]-(p[0]-VB[0])*k,p[1]-(p[1]-VB[1])*k,w,VB[3]*k];geoDraw()},{passive:false});
