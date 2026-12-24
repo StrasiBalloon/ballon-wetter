@@ -63,6 +63,11 @@ export async function onRequestGet(ctx) {
     for (const k of await all(env.CACHE || kv, 'geo:', 20000)) { if (k.name.slice(4, 14) < from) continue; const m = k.metadata || {}; geo.reports++; if (m.c) geo.lands[m.c] = (geo.lands[m.c] || 0) + 1;
       for (const [key, v] of Object.entries(m.g || {})) { const [pos, tab] = key.split('|'), c = C[pos] = C[pos] || { n: 0, t: {} }; c.n += +v || 0; c.t[tab || '–'] = (c.t[tab || '–'] || 0) + (+v || 0); geo.tabs[tab || '–'] = (geo.tabs[tab || '–'] || 0) + (+v || 0); geo.n += +v || 0 } }
     geo.cells = Object.entries(C).map(([pos, c]) => { const [la, lo] = pos.split(',').map(Number); return { la, lo, n: c.n, t: c.t } }).sort((a, b) => b.n - a.n).slice(0, 1500) } catch (e) {}
+  /* ---- Token-Verbrauch der KI-Funktionen (ai:<Tag>:…, lib/aiuse.js): je Tag (30 Tage), je Funktion und Modell, laufender Monat und gesamt ---- */
+  const ai = { days: [], kinds: {}, models: {}, month: { n: 0, i: 0, o: 0 }, total: { n: 0, i: 0, o: 0 }, nousage: 0, mina: String(env.MINA || '') === 'on', bound: !!(env.AI && typeof env.AI.run === 'function') }; try { const D = {}, mo = new Date(now).toISOString().slice(0, 7);
+    for (const k of await all(kv, 'ai:', 50000)) { const d = k.name.slice(3, 13), m = k.metadata || {}, i = +m.i || 0, o = +m.o || 0, x = D[d] = D[d] || { n: 0, i: 0, o: 0 }; x.n++; x.i += i; x.o += o; ai.total.n++; ai.total.i += i; ai.total.o += o; if (!m.u) ai.nousage++;
+      if (d.slice(0, 7) === mo) { ai.month.n++; ai.month.i += i; ai.month.o += o } const K = ai.kinds[m.k || '?'] = ai.kinds[m.k || '?'] || { n: 0, i: 0, o: 0 }; K.n++; K.i += i; K.o += o; const M = ai.models[m.m || '?'] = ai.models[m.m || '?'] || { n: 0, i: 0, o: 0 }; M.n++; M.i += i; M.o += o }
+    for (let j = 29; j >= 0; j--) { const d = day(now - j * 864e5); ai.days.push(Object.assign({ d }, D[d] || { n: 0, i: 0, o: 0 })) } } catch (e) {}
   /* ---- Bestand im Speicher: gespeicherte Fahrten, Live-Fahrten, Widgets, Mitteilungen, geteilte Fahrten, Nachrechnungen, Passwort-Anfragen ---- */
   const cnt = async pre => { try { return (await all(kv, pre, 5000)).length } catch (e) { return 0 } };
   const stock = { trips: await cnt('trip:'), rides: await cnt('trk:'), widgets: await cnt('wgc:'), push: await cnt('push:'), shares: await cnt('shrx:'), nach: await cnt('nach:'), resets: await cnt('rstq:') };
@@ -72,7 +77,7 @@ export async function onRequestGet(ctx) {
   const tabsToday = {}; for (const e of ev) if (e.k === 'Reiter' && day(e.t) === d0) tabsToday[e.d] = (tabsToday[e.d] || 0) + 1; log.tabs = tabsToday;
   soon.sort((a, b) => a.until - b.until); const failed = subs.filter(s => s.fail || /SUSPEND|CANCEL|EXPIRED/i.test(s.st || ''));
   return J({ status, counts: { users: users.length, plans, kinds, week: users.filter(u => u.created > now - 7 * 864e5).length, today: regDay[d0] || 0 }, reg, last: users.slice(0, 15),
-    lands, months, conv: { payers, real, pct: real ? Math.round(payers / real * 1000) / 10 : 0 }, act, usage, api, geo, stock, todo: { soon: soon.slice(0, 20), stale: stale.slice(0, 20), failed },
+    lands, months, conv: { payers, real, pct: real ? Math.round(payers / real * 1000) / 10 : 0 }, act, usage, api, geo, ai, stock, todo: { soon: soon.slice(0, 20), stale: stale.slice(0, 20), failed },
     pay: { n: pays.length, total: sum(0), d30: sum(now - 30 * 864e5), d7: sum(now - 7 * 864e5), list: pays.slice(0, 25), mix }, subs: { n: subs.length, active: subs.filter(s => /ACTIVE/i.test(s.st || '')).length, list: subs, mix: subMix }, orders, bugs, fb, log },
     200, { 'cache-control': 'no-store' });
 }

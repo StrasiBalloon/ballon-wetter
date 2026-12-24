@@ -3,6 +3,7 @@
    POST { lang, tab, msg, hist, facts, applied? } → { text } oder { calls } (geprüfte Werkzeugaufrufe, der Browser führt sie aus und fragt mit applied nach)
    Nur angemeldet, ab «Aufwind» (lib/plans.js), Reiter muss zum Paket gehören. Tages-Kontingent je Konto und gesamt (KV), Protokoll nur Zähler.
    Gespräche werden nicht gespeichert. */
+import { aiLog } from '../../lib/aiuse.js';
 import { J, DB, session, body, planOf } from '../../lib/auth.js';
 import { tabOk, PLAN_CFG } from '../../lib/plans.js';
 import { MODEL_DEFAULT, LIM, quota, toolSchema, checkCall, numbersOk, messages, parse, cleanFacts, about } from '../../lib/mina.js';
@@ -35,7 +36,7 @@ export async function onRequestPost({ request, env }) {
   if (nu >= Q.user || na >= Q.all) return J({ error: true, code: 'quota', reason: 'Mina ist für heute ausgelastet.' }, 429);
   await kv.put(ku, String(nu + 1), { expirationTtl: 2 * 86400 }); await kv.put(ka, String(na + 1), { expirationTtl: 2 * 86400 });
   const facts = cleanFacts(b.facts), applied = Array.isArray(b.applied) ? b.applied.slice(0, 6) : null;
-  let r; try { r = parse(await p.run(env, messages(lang, tab, facts, b.hist, msg, applied), applied ? [] : toolSchema(tab, facts))) } catch (e) { return J({ error: true, code: 'model', reason: 'Mina antwortet gerade nicht.' }, 502) }
+  let r; try { const raw = await p.run(env, messages(lang, tab, facts, b.hist, msg, applied), applied ? [] : toolSchema(tab, facts)); await aiLog(env, 'mina', env.MINA_MODEL || MODEL_DEFAULT, raw); r = parse(raw) } catch (e) { return J({ error: true, code: 'model', reason: 'Mina antwortet gerade nicht.' }, 502) }
   if (r.calls.length && !applied) {
     const ok = [], bad = []; for (const c of r.calls.slice(0, 4)) { const x = checkCall(c, tab, facts); if (x.ok) ok.push({ name: x.name, args: x.args }); else bad.push(x.why) }
     if (ok.length) return J({ calls: ok, rejected: bad.length });

@@ -3,6 +3,7 @@
    Die Antwort enthält nur die nötigen Felder; Bild- und Player-Adressen kommen unverändert von Windy (nur https auf windy.com, nicht gestreckt, nicht umgeschrieben).
    Die Bild-Adressen laufen bei Windy nach 10 Minuten (Gratis-Plan) ab: Zwischenspeicher höchstens 5 Minuten (Reserve für die Zeit, die jemand die Ansicht offen hält; die Antwort trägt age = Alter in s) (Cache-API, gerundeter Punkt, für alle gleich), Antwort an den Browser no-store.
    Bedingungen Gratis-Plan: Bilder auf windy.com verlinken oder Player einbetten, Hinweis «Webcams provided by windy.com» zeigen (macht webcam.js). */
+import { aiLog } from '../../lib/aiuse.js';
 import { J, whoOf } from '../../lib/auth.js';
 const NS = { 'cache-control': 'private, no-store', vary: 'Cookie' };
 const FOG_N = 5, FOG_TTL = 600, FOG_MAX_AGE = 3600e3, IMG_MAX = 2e6, MODEL = '@cf/meta/llama-3.2-11b-vision-instruct';
@@ -58,6 +59,7 @@ async function fogOne(env, cam, now) {
     const model = String(env.WEBCAM_AI_MODEL || MODEL);
     let r; try { r = await aiRun(env.AI, model, { messages: [{ role: 'user', content: [{ type: 'text', text: PROMPT }, { type: 'image_url', image_url: { url: 'data:' + (ir.headers.get('content-type') || 'image/jpeg').split(';')[0] + ';base64,' + b64(buf) } }] }], max_tokens: 40, temperature: 0 }) }
     catch (e) { r = await aiRun(env.AI, model, { prompt: PROMPT, image: Array.from(buf), max_tokens: 40, temperature: 0 }) }
+    await aiLog(env, 'webcam', model, r);
     v = parseFog(r);
   } catch (e) { return null }
   if (v && C) { try { await C.put(ck, new Response(JSON.stringify(v), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=' + FOG_TTL } })) } catch (e) {} }
