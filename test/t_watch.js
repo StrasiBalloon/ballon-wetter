@@ -29,6 +29,10 @@ const out1=out;ok(/davon zu rechnen: 4/.test(out),'nur die überwachten, künfti
 const D=JSON.parse(K['trip:d@example.org:dd']),E=JSON.parse(K['trip:e@example.org:ee']);
 ok(D.runs===1&&D.vers.length===2&&E.runs===1&&E.vers.length===2,'Weitfahrt und Eco Flight neu gerechnet: '+(D.sum.ok?D.sum.dist+' km':'nicht fahrbar – '+D.sum.warns[0])+' / '+(E.sum.ok?E.sum.dist+' km':'nicht fahrbar – '+E.sum.warns[0]));
 ok(A.runs===1&&A.last>0&&A.sum&&typeof A.sum.ok==='boolean','Fahrt neu gerechnet und Stand gespeichert: '+(A.sum.ok?'fahrbar, '+A.sum.dist+' km':'nicht fahrbar'));
+/* Fahrt-PDF im Anhang (David 25.12.2026): jede Mail der Überwachung trägt das Briefing als PDF – Alpen wie Region */
+{const withA=mails.filter(m=>m.att&&m.att[0]&&/\.pdf$/.test(m.att[0].filename)&&m.att[0].bytes>30000);
+ ok(mails.length>=1&&withA.length===mails.length&&mails.every(m=>/Im Anhang: das Fahrtbriefing als PDF/.test(m.text)),'jede E-Mail trägt das Fahrtbriefing als PDF ('+withA.map(m=>Math.round(m.att[0].bytes/1024)+' kB').join(', ')+')');
+ ok(/\d+ PDF, /.test(out)&&!/\.pdf|Fahrtbriefing_/.test(out),'Protokoll nennt nur die Zahl der PDF, keine Dateinamen')}
 {const ma=mails.filter(m=>m.to==='a@example.org');mails.length=0;mails.push(...ma)}
 ok(A.hist.length===1&&mails.length===1&&mails[0].to==='a@example.org'&&/\/#fahrten&mail/.test(mails[0].text),'wesentliche Änderung → Verlauf und E-Mail mit Link: '+(A.hist[0]?A.hist[0].ch.join(' | '):''));
 ok(/FEHLERÜBERSICHT 24 h · App v2\.5\.0/.test(out)&&/FEHLER\| 1× bei 1 Nutzer\(n\) \| Fehler \| x is not a function/.test(out)&&/FEHLER\| 1× bei 1 Nutzer\(n\) \| Anzeigefehler \| Anzeigefehler \(renderTraj\): x is not a function$/m.test(out.replace(/    \| /g,'')),'Fehlerübersicht: Programmfehler gruppiert, ohne Adressen');

@@ -7,6 +7,8 @@ const { make, mail } = require('./kv.js'), { boot } = require('./headless.js');
 const SITE = process.env.SITE_URL || 'https://dev.balloonmanager.com', DAY = 864e5;
 const { good, sumOf, diff, standTxt, remindOf, dayOff, altUnitOf, changeMail, langOfUser, makeTr } = require('./watchsum.js');
 const TR = makeTr(require('path').join(__dirname, '..'));
+/* Fahrt-PDF im Anhang der E-Mails (tools/fahrtpdf.js): Karte, Höhenprofil, Lufträume, Wetter, Grosswetterlage. PDF_AUS=1 schaltet es ab. */
+const FP = require('./fahrtpdf.js'), PDFTXT = { de: 'Im Anhang: das Fahrtbriefing als PDF mit Karte, Höhenprofil, Lufträumen und Wetter.', en: 'Attached: the flight briefing as a PDF with map, altitude profile, airspaces and weather.', fr: 'En pièce jointe : le briefing de vol en PDF avec carte, profil d’altitude, espaces aériens et météo.' };
 const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 1000));
 (async () => {
   const kv = make(); if (!kv.ok) { console.log('Zugang zum Cloudflare-Speicher nicht hinterlegt (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – übersprungen.'); return }
@@ -25,7 +27,10 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
   console.log('Gespeicherte Fahrten: ' + keys.length + ', davon zu rechnen: ' + todo.length); if (!todo.length) return;
   const H = await boot({ wait: 4000 }), { W, B, A, P } = H, PA = W.SET.A, DEF = JSON.parse(JSON.stringify(PA)), PF = W.SET.far, DEFF = JSON.parse(JSON.stringify(PF)), BWF = globalThis.BWF, BWE = globalThis.BWE, PE = W.SET.eco, DEFE = JSON.parse(JSON.stringify(PE)), PG = W.SET.gas, DEFG = JSON.parse(JSON.stringify(PG || {}));
   try { const L = await kv.get('cfg:learn'); if (L && L.use && isFinite(L.kEff) && isFinite(L.ddEff)) { B.CORR.k = L.kEff; B.CORR.dd = L.ddEff; B.CORR.on = true; console.log('Strasi-Lernmodell aktiv') } } catch (e) {}
-  let n = 0, sent = 0, fail = 0, rems = 0;
+  let n = 0, sent = 0, fail = 0, rems = 0, pdfs = 0;
+  /* PDF zur Fahrt bauen (höchstens einmal je Fahrt und Lauf); geht es nicht, geht die Mail ohne Anhang raus */
+  const pdfFor = async (t, r, cur, ch, au, ul, memo) => { if (process.env.PDF_AUS) return null; if (memo.a !== undefined) return memo.a; let a = null; try { a = await FP.attach(H, t, r || { path: [], ok: false, lv: 2 }, { lang: ul, unit: au, cur, ch, tr: TR, tz: B.zoneOf ? B.zoneOf(t) : null }) } catch (e) {} memo.a = a; if (a) pdfs++; return a };
+  const withPdf = (text, a, l) => a ? text + '\n\n' + (PDFTXT[l] || PDFTXT.de) : text, attOf = a => a ? [{ filename: a.filename, content: a.content }] : undefined;
   /* Höheneinheit je Konto aus den gespeicherten Einstellungen (m oder ft) */
   /* Einheit und Sprache des Nutzers aus seinen gespeicherten Einstellungen (Sprache sonst vom Konto, sonst Deutsch) */
   const UNIT = {}, LANG = {}, unitOf = async e => { e = String(e || '').toLowerCase(); if (!(e in UNIT)) { let P = null, U0 = null; try { P = await kv.get('pref:' + e) } catch (x) {} try { U0 = await kv.get('u:' + e) } catch (x) {} UNIT[e] = altUnitOf(P); LANG[e] = langOfUser(U0, P) } return UNIT[e] }, langFor = e => LANG[String(e || '').toLowerCase()] || 'de';
@@ -40,7 +45,7 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
       for (const key of Object.keys(PF)) delete PF[key]; Object.assign(PF, JSON.parse(JSON.stringify(DEFF)), JSON.parse(JSON.stringify(t.set.far || {})), isW ? day : {}, isW ? { mode: 'weit' } : {});
       if (t.site.id === 'cust') { if (isW) PF.cust = { n: t.site.n, lat: t.site.lat, lon: t.site.lon }; else PA.cust = { n: t.site.n, lat: t.site.lat, lon: t.site.lon } } else if (isW) delete PF.cust;
       for (const key of ['th', 'hot', 'std', 'cloud', 'lift']) if (t.set[key]) W.SET[key] = JSON.parse(JSON.stringify(t.set[key]));
-      let res, step;
+      let res, step; const memo = {};
       for (const key of Object.keys(PE)) delete PE[key]; Object.assign(PE, JSON.parse(JSON.stringify(DEFE)), t.kind === 'eco' ? Object.assign(JSON.parse(JSON.stringify(t.set.eco || {})), day, { mode: 'days', lat: t.site.lat, lon: t.site.lon, name: t.site.n }) : {});
       if (t.kind === 'region') { const rr = await W.regionTrip(Object.assign({}, t.set.reg || {}, { site: t.site, t0: t.t0, std: t.set.std })); res = [rr]; step = 3600000 }
       else if (t.kind === 'gas') { for (const key of Object.keys(PG)) delete PG[key]; Object.assign(PG, JSON.parse(JSON.stringify(DEFG)), JSON.parse(JSON.stringify(t.set.gas || {})), day, { sites: [t.site.id] }); const st = BWF.FG.gas; st.busy = false; await BWF.runGas(); if (st.err) throw new Error(st.err); res = (st.res || []).filter(r => r.site && r.site.id === t.site.id); step = 6 * 3600000 }
@@ -60,16 +65,19 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
       if (ch.length) { t.base = cur; t.hist = (t.hist || []).concat([{ at: now, ch }]).slice(-20);
         let U = null; try { U = await kv.get('u:' + String(t.email || '').toLowerCase()) } catch (e) {}
         const off = !!(U && U.mails === false);
-        const CM = changeMail(t, ch, cur, au, SITE, ul, TR), ok = off ? false : await mail(t.email, CM.subj, CM.text);
+        const CM = changeMail(t, ch, cur, au, SITE, ul, TR), pa = off ? null : await pdfFor(t, r, cur, ch, au, ul, memo), ok = off ? false : await mail(t.email, CM.subj, withPdf(CM.text, pa, ul), undefined, undefined, attOf(pa));
         t.pend = ok || off ? null : ch.slice(0, 6);
         if (ok) sent++; console.log('Fahrt ' + n + ': ' + ch.length + ' wesentliche Änderung(en), E-Mail ' + (off ? 'abbestellt' : ok ? 'verschickt' : 'NICHT verschickt')) }
       else console.log('Fahrt ' + n + ': keine wesentliche Änderung');
       /* Erinnerung am Vorabend bzw. am Morgen des Fahrtags (nur Zähler im Protokoll) */
       { const rm = process.env.REMIND === 'aus' ? null : remindOf(t, now, SITE, B.zoneOf ? B.zoneOf(t) : null, au, ul, TR); if (rm) { let U2 = null; try { U2 = await kv.get('u:' + String(t.email || '').toLowerCase()) } catch (e) {}
-          if (!(U2 && U2.mails === false) && await mail(t.email, rm.subj, rm.lines.join('\n'))) { t.rem = Object.assign({}, t.rem, { [rm.k]: now }); rems++ } } }
+          const pa2 = U2 && U2.mails === false ? null : await pdfFor(t, r, cur, [], au, ul, memo);
+          if (!(U2 && U2.mails === false) && await mail(t.email, rm.subj, withPdf(rm.lines.join('\n'), pa2, ul), undefined, undefined, attOf(pa2))) { t.rem = Object.assign({}, t.rem, { [rm.k]: now }); rems++ } } }
+      /* Testversand von Hand (PDF_TEST=1): das PDF jeder beobachteten Fahrt des Betreibers geht als eigene Mail an den Betreiber – unabhängig von Änderung und Erinnerung */
+      if (process.env.PDF_TEST && ADM.includes(String(t.email || '').toLowerCase())) { const pt = await pdfFor(t, r, cur, [], au, ul, memo); if (pt && await mail(t.email, 'Balloon Manager – ' + (PDFTXT[ul] ? { de: 'Fahrtbriefing (Testversand)', en: 'Flight briefing (test)', fr: 'Briefing de vol (test)' }[ul] : 'Fahrtbriefing (Testversand)') + ': ' + t.title, withPdf('«' + t.title + '»', pt, ul), undefined, undefined, attOf(pt))) console.log('Fahrt ' + n + ': Test-PDF verschickt (' + Math.round(pt.bytes / 1024) + ' kB)'); else console.log('Fahrt ' + n + ': Test-PDF NICHT verschickt') }
       await kv.put(k, t, ttl(t));
     } catch (e) { fail++; console.log('Fahrt ' + n + ': Rechnung fehlgeschlagen (' + String(e && e.message || e).replace(/[\w.+-]+@[\w.-]+/g, '…').slice(0, 160) + ')') }
   }
-  console.log('Fertig: ' + n + ' gerechnet, ' + sent + ' E-Mails, ' + rems + ' Erinnerungen, ' + fail + ' Fehler, ' + H.calls.length + ' Wetterabrufe.');
+  console.log('Fertig: ' + n + ' gerechnet, ' + sent + ' E-Mails, ' + rems + ' Erinnerungen, ' + pdfs + ' PDF, ' + fail + ' Fehler, ' + H.calls.length + ' Wetterabrufe.');
   process.exit(fail && fail === n ? 1 : 0);
 })().catch(e => { console.log('Abbruch: ' + String(e && e.message || e).slice(0, 200)); process.exit(1) });

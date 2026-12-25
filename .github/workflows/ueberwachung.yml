@@ -9,6 +9,11 @@ on:
   schedule:
     - cron: '23 5,17 * * *'   # 05:23 und 17:23 UTC
   workflow_dispatch:
+    inputs:
+      pdf_test:
+        description: 'Fahrt-PDF der beobachteten Fahrten des Betreibers sofort als Testmail an den Betreiber: 1'
+        required: false
+        default: ''
 concurrency:
   group: ueberwachung
   cancel-in-progress: false
@@ -42,6 +47,7 @@ jobs:
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           OM_KEY: ${{ secrets.OM_KEY }}
           SITE_URL: ${{ vars.SITE_URL || 'https://dev.balloonmanager.com' }}
+          PDF_TEST: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.pdf_test || '' }}
         run: node tools/watch.js
       - name: Live-Fahrten nachholen (beenden, nachrechnen, Zusammenfassung)
         env:
