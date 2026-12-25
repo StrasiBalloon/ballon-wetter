@@ -29,32 +29,39 @@ const WT = {
 const wt = l => WT[l] || WT.de;
 /* Sprache aus den gespeicherten Einstellungen (pref:<E-Mail>, Feld lang) bzw. vom Konto (u.lang) – wie lib/mailtext.js langOf */
 const langOfUser = (U, P) => { const ok = x => { x = String(x == null ? '' : x).toLowerCase().slice(0, 2); return WT[x] ? x : '' }; return ok(P && P.f && P.f.lang && P.f.lang.v) || ok(U && U.lang) || 'de' };
-function diff(a, b, B, kind, u, l) { const ch = [], lim = SHIFT[kind] || 30, T = wt(l);
+/* Übersetzer für Texte aus der Rechnung (Warnungen, Hinweise, fehlende Werte): dieselbe Maschine und dasselbe Wörterbuch wie in der App (i18n.js, i18n.json).
+   → tr(text, lang). Deutsch und unbekannte Sprachen: unverändert. Gelingt eine Übersetzung nicht vollständig, bleibt der deutsche Text (nie ein Gemisch). */
+function makeTr(root) { const fs = require('fs'), path = require('path'), vm = require('vm'); let D = null, code = null; const ENG = {};
+  return (text, l) => { if (!text || !WT[l] || l === 'de') return text;
+    try { if (!ENG[l]) { if (!D) { D = JSON.parse(fs.readFileSync(path.join(root, 'i18n.json'), 'utf8')); code = fs.readFileSync(path.join(root, 'i18n.js'), 'utf8') } const sb = {}; sb.window = sb; sb.globalThis = sb; vm.runInNewContext(code, sb); sb.BWI.setDict(D, l); ENG[l] = sb.BWI }
+      const I = ENG[l], out = String(I.T(String(text))); return out && !I.mixed(out) ? out : text } catch (e) { return text } } }
+const same = x => x;
+function diff(a, b, B, kind, u, l, tr) { const ch = [], lim = SHIFT[kind] || 30, T = wt(l), X = y => (tr || same)(y, l);
   /* G-R-10: fehlende Wetterdaten sind ein eigener Stand, kein «fahrbar mit Vorbehalt» */
   const na = (a && a.nd) || [], nb = (b && b.nd) || [];
-  if (nb.length && nb.join() !== na.join()) ch.push(T.nd(nb.join(', ')));
+  if (nb.length && nb.join() !== na.join()) ch.push(T.nd(nb.map(X).join(', ')));
   if (na.length && !nb.length && b && b.ok) ch.push(T.back);
-  if (good(a) && !good(b)) ch.push(T.no + (b.warns && b.warns[0] ? ' (' + b.warns[0] + ')' : ''));
+  if (good(a) && !good(b)) ch.push(T.no + (b.warns && b.warns[0] ? ' (' + X(b.warns[0]) + ')' : ''));
   if (!good(a) && good(b)) ch.push(T.yes(b.dist, altTxt(b, u)));
   if (good(a) && good(b) && a.end && b.end) { const d = B.dist(a.end.lat, a.end.lon, b.end.lat, b.end.lon); if (d > lim) ch.push(T.land(Math.round(d), b.end.lat.toFixed(2), b.end.lon.toFixed(2), b.dist)) }
-  if (kind === 'region' && good(a) && good(b) && (a.lv || 0) !== (b.lv || 0)) ch.push(b.lv ? T.yel + (b.notes && b.notes[0] ? ' (' + b.notes[0] + ')' : '') : T.grn);
-  if (good(b)) { const nw = (b.warns || []).filter(w => AIR.test(w) && !(a.warns || []).includes(w)); if (nw.length) ch.push(T.air + nw.slice(0, 2).join('; ')) }
+  if (kind === 'region' && good(a) && good(b) && (a.lv || 0) !== (b.lv || 0)) ch.push(b.lv ? T.yel + (b.notes && b.notes[0] ? ' (' + X(b.notes[0]) + ')' : '') : T.grn);
+  if (good(b)) { const nw = (b.warns || []).filter(w => AIR.test(w) && !(a.warns || []).includes(w)); if (nw.length) ch.push(T.air + nw.slice(0, 2).map(X).join('; ')) }
   return ch }
-const standTxt = (cur, u, l) => { const T = wt(l); return good(cur) ? (cur.nd && cur.nd.length ? T.sNd(cur.nd.join(', ')) : T.sOk + (cur.lv === 1 ? T.sRes : '') + ' · ' + cur.dist + ' km' + T.sTo + altTxt(cur, u)) : T.sNo };
+const standTxt = (cur, u, l, tr) => { const T = wt(l); return good(cur) ? (cur.nd && cur.nd.length ? T.sNd(cur.nd.map(y => (tr || same)(y, l)).join(', ')) : T.sOk + (cur.lv === 1 ? T.sRes : '') + ' · ' + cur.dist + ' km' + T.sTo + altTxt(cur, u)) : T.sNo };
 /* Mail «deine Fahrt hat sich geändert» → { subj, text } */
-const changeMail = (t, ch, cur, u, site, l) => { const T = wt(l); return { subj: T.chSubj, text: [T.chIntro(t.title), '', T.chHead].concat(ch.map(x => '· ' + x), ['', T.chNow + standTxt(cur, u, l), '', T.chCmp + site + '/#trip=' + t.id, T.chAll + site + '/#fahrten&mail', '', T.chFoot, '', 'Balloon Manager']).join('\n') } };
+const changeMail = (t, ch, cur, u, site, l, tr) => { const T = wt(l); return { subj: T.chSubj, text: [T.chIntro(t.title), '', T.chHead].concat(ch.map(x => '· ' + x), ['', T.chNow + standTxt(cur, u, l, tr), '', T.chCmp + site + '/#trip=' + t.id, T.chAll + site + '/#fahrten&mail', '', T.chFoot, '', 'Balloon Manager']).join('\n') } };
 /* Hinweise am Fahrtag (Auftrag David 16.12.2026), ohne neue Zugangsdaten – mit den Läufen der Überwachung (05:23 und 17:23 UTC):
    Abendlauf (ab 12 UTC): Fahrt morgen → Erinnerung am Vorabend. Morgenlauf: Fahrt heute, frühestens in 60 min → Erinnerung am Fahrtag (trifft Abendfahrten).
    Je Art höchstens einmal (t.rem). Ein Hinweis genau 2 h vor dem Start braucht häufigere Läufe oder Push (Phase 2).
    → null oder { k: 'eve'|'day', subj, lines } – Zeiten in der Zone des Startplatzes (tz), sonst Europe/Zurich. */
-function remindOf(t, now, site, tz, u, l) { if (!t || !t.watch || t.cancel || t.arch || t.flown || !(t.t0 > now)) return null;
+function remindOf(t, now, site, tz, u, l, tr) { if (!t || !t.watch || t.cancel || t.arch || t.flown || !(t.t0 > now)) return null;
   const T = wt(l), Z = tz || 'Europe/Zurich', day = x => new Date(x).toLocaleDateString('sv', { timeZone: Z }), hm = x => new Date(x).toLocaleTimeString(T.loc === 'de-CH' ? 'de-CH' : 'en-GB', { timeZone: Z, hour: '2-digit', minute: '2-digit' });
   const d0 = day(t.t0), today = day(now), tom = day(now + 864e5), eve = new Date(now).getUTCHours() >= 12, rem = t.rem || {};
   let k = null; if (eve && d0 === tom && !rem.eve) k = 'eve'; else if (!eve && d0 === today && t.t0 > now + 60 * 60000 && !rem.day) k = 'day'; if (!k) return null;
   const when = (k === 'eve' ? T.tom : T.tod) + hm(t.t0) + (t.site && t.site.n ? T.from + t.site.n : '');
-  return { k, subj: 'Balloon Manager – ' + when + T.your, lines: [when + ': «' + t.title + '».', '', T.stand + standTxt(t.sum || {}, u, l), '', T.cock,
+  return { k, subj: 'Balloon Manager – ' + when + T.your, lines: [when + ': «' + t.title + '».', '', T.stand + standTxt(t.sum || {}, u, l, tr), '', T.cock,
     (site || '') + '/#fahrten&mail', '', T.remFoot, '', 'Balloon Manager'] } }
 /* Tag der Fahrt ab heute (0 = heute) in der Zone des Startplatzes – wie W.dayIn in der App (Audit C 17.12.2026: vorher immer Zürich;
    Lauf 05:23 UTC ist in Denver noch der Vortag → falscher Tag gerechnet, Meldung «kein Start mehr möglich») */
 function dayOff(t0, now, tz) { const Z = tz || 'Europe/Zurich', day = x => new Date(x).toLocaleDateString('sv', { timeZone: Z }); return Math.round((Date.parse(day(t0)) - Date.parse(day(now))) / 864e5) }
-module.exports = { good, AIR, sumOf, diff, standTxt, ndOf, remindOf, dayOff, altTxt, altUnitOf, changeMail, langOfUser, WT };
+module.exports = { good, AIR, sumOf, diff, standTxt, ndOf, remindOf, dayOff, altTxt, altUnitOf, changeMail, langOfUser, WT, makeTr };

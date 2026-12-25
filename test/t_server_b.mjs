@@ -89,5 +89,5 @@ else {
   ok(/bis 12500 ft$/.test(W.standTxt(s, 'ft')) && /bis 3804 m$/.test(W.standTxt(s, 'm')) && /bis 4900 ft$/.test(W.standTxt(s2, 'ft')), 'Überwachung: «bis 12500 ft» aus dem ft-Wert der Rechnung, Meter-Nutzer weiter in m, ft auf 100 gerundet');
   ok(W.altUnitOf({ f: { 'set.units': { v: { alt: 'ft' } } } }) === 'ft' && W.altUnitOf(null) === 'm' && W.diff({ ok: false }, s, { dist: () => 0 }, 'alpen', 'ft').some(x => /12500 ft/.test(x)), 'Einheit aus pref:<E-Mail> (set.units.alt), «Wieder fahrbar» ebenfalls in ft');
   const w = fs.readFileSync(R + 'tools/watch.js', 'utf8'), na = fs.readFileSync(R + 'functions/api/nach.js', 'utf8');
-  ok(/kv\.get\('pref:' \+ e\)/.test(w) && /changeMail\(t, ch, cur, au, SITE, ul\)/.test(w) && /B\.zoneOf\(t\) : null, au, ul\)/.test(w) && /hb\(x\.b\[0\], x\.b\[1\]\)/.test(na), 'Überwachung, Erinnerung und Nachrechnungs-Mail nutzen die Einheit des Kontos') }
+  ok(/kv\.get\('pref:' \+ e\)/.test(w) && /changeMail\(t, ch, cur, au, SITE, ul, TR\)/.test(w) && /B\.zoneOf\(t\) : null, au, ul, TR\)/.test(w) && /hb\(x\.b\[0\], x\.b\[1\]\)/.test(na), 'Überwachung, Erinnerung und Nachrechnungs-Mail nutzen die Einheit des Kontos') }
 console.log(bad ? bad + ' von ' + n + ' Tests FEHLGESCHLAGEN' : 'alle ' + n + ' Server-B-Tests bestanden'); process.exit(bad ? 1 : 0);

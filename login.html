@@ -17,6 +17,8 @@
 <button type="submit">Kostenlos registrieren</button><p class="note">Du testest 30 Tage alles gratis («Höhenflug»). Danach bleibt «Startwiese» mit Region, Tragkraft und Nachrechnen kostenlos; «Aufwind» und «Höhenflug» buchst du für einen Monat oder ein Jahr. Mitglieder des Blaser Ballooning Teams registrieren sich mit ihrer Team-Adresse – für sie ist alles frei, je nach Adresse nach einer Bestätigung per E-Mail.</p></form>
 <form id="f-fg" hidden><input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true"><h2>Passwort vergessen</h2><p class="note">Gib deine E-Mail-Adresse ein. Du bekommst einen Link, mit dem du ein neues Passwort vergibst. Er gilt 60 Minuten.</p><label>E-Mail<input type="email" name="email" autocomplete="username" required></label><button type="submit">Link anfordern</button><br><button type="button" class="link" id="t-back">Zurück zur Anmeldung</button></form>
 <div id="msg" class="msg" role="status"></div></div></main>
+<script>/* Sprache der Startseite übernehmen (/en/ → login.html?lang=en), sonst gilt die gespeicherte bzw. die des Browsers */try{const l=new URLSearchParams(location.search).get('lang');if(/^(de|en|fr)$/.test(l||''))localStorage.setItem('bwLang',l)}catch(e){}</script>
+<script src="i18n.js"></script>
 <script src="konto-form.js"></script>
 <script>
 const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t};
