@@ -1,9 +1,11 @@
-# E4/E5: Lufträume je Land (openAIP) und Ländergrenzen (Natural Earth) neu erzeugen. Startet bei einer Änderung von .github/welt-daten.txt auf dev
+# E4/E5: Lufträume je Land (openAIP) und Ländergrenzen (Natural Earth) neu erzeugen. Startet jeden Montag von selbst (auf main, danach dev), bei einer Änderung von .github/welt-daten.txt
 # (Länderliste dort) oder von Hand (nur sichtbar, wenn die Datei auf dem Standardzweig liegt).
 name: Welt-Daten
 on:
+  schedule:
+    - cron: '23 3 * * 1'   # montags 03:23 UTC: Lufträume aller Länder der Liste (auch USA) neu von openAIP holen – David 25.12.2026
   push:
-    branches: [dev]
+    branches: [dev, main]
     paths: ['.github/welt-daten.txt']
   workflow_dispatch:
     inputs:
@@ -42,3 +44,13 @@ jobs:
           git config user.email "actions@users.noreply.github.com"
           git add luftraum gebirge 2>/dev/null || git add luftraum
           git diff --cached --quiet || (git commit -m "Welt-Daten $(date +%F)" && git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME})
+      - name: Entwicklungsstand (Branch dev) mitziehen
+        # Der Wochenlauf läuft auf main (Standardzweig); dieselben Dateien gehen danach auf dev, damit beide Stände gleich bleiben.
+        if: github.ref == 'refs/heads/main'
+        run: |
+          rm -rf /tmp/lr && cp -r luftraum /tmp/lr
+          git fetch origin dev || exit 0
+          git checkout -f -B dev origin/dev
+          rm -rf luftraum && cp -r /tmp/lr luftraum
+          git add -A luftraum
+          git diff --cached --quiet || (git commit -m "Welt-Daten $(date +%F)" && git push origin dev)
