@@ -23,5 +23,5 @@ ok(V.build({ t: [t], h: {} }, t) === null && V.build(mk(() => 1, () => 50), t + 
 ok(/geopotential_height_250hPa/.test(V.url(47, 7.6)) && /latitude=47\.0000&longitude=7\.6000/.test(V.url(47, 7.6)) && !/apikey/.test(V.url(47, 7.6)), 'Abruf: Druckflächen bis 250 hPa, ohne Schlüssel in der Adresse');
 const ix = fs.readFileSync(R + 'index.html', 'utf8'), fl = fs.readFileSync(R + 'flow.js', 'utf8'), fp = fs.readFileSync(R + 'tools/fahrtpdf.js', 'utf8');
 ok(/<script src="vprofil\.js"><\/script>/.test(ix) && /wx-vp/.test(fl) && /dataset\.wxp='hoehe'/.test(fl) && /window\.BWVP\.mount\(vp,q\)/.test(fl), 'Reiter Wetter: Vertikalprofil im Register «Höhenwind» eingebaut');
-ok(/require\('\.\.\/vprofil\.js'\)/.test(fp) && /VP\.html\(D\.vp/.test(fp), 'Fahrt-PDF: dieselbe Grafik eingebaut');
+ok(/require\('\.\.\/vprofil\.js'\)/.test(fp) && /VP\.svg\(D\.vp/.test(fp) && /VP\.facts\(D\.vp/.test(fp), 'Fahrt-PDF: dieselbe Grafik eingebaut');
 console.log(bad ? bad + ' von ' + n + ' Vertikalprofil-Tests fehlgeschlagen' : 'alle ' + n + ' Vertikalprofil-Tests bestanden'); process.exit(bad ? 1 : 0);

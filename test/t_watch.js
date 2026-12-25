@@ -32,6 +32,7 @@ ok(A.runs===1&&A.last>0&&A.sum&&typeof A.sum.ok==='boolean','Fahrt neu gerechnet
 /* Fahrt-PDF im Anhang (David 25.12.2026): jede Mail der Überwachung trägt das Briefing als PDF – Alpen wie Region */
 {const withA=mails.filter(m=>m.att&&m.att[0]&&/\.pdf$/.test(m.att[0].filename)&&m.att[0].bytes>30000);
  ok(mails.length>=1&&withA.length===mails.length&&mails.every(m=>/Im Anhang: das Fahrtbriefing als PDF/.test(m.text)),'jede E-Mail trägt das Fahrtbriefing als PDF ('+withA.map(m=>Math.round(m.att[0].bytes/1024)+' kB').join(', ')+')');
+ ok(withA.every(m=>m.att[0].pages>=3&&m.att[0].pages<=5),'kein PDF länger als fünf Seiten ('+withA.map(m=>m.att[0].pages).join(', ')+')');
  ok(withA.every(m=>m.att[0].bytes<=3000000),'kein PDF grösser als 3 MB (grösstes '+Math.round(Math.max(...withA.map(m=>m.att[0].bytes))/1024)+' kB)');
  ok(/\d+ PDF, /.test(out)&&!/\.pdf|Fahrtbriefing_/.test(out),'Protokoll nennt nur die Zahl der PDF, keine Dateinamen')}
 {const ma=mails.filter(m=>m.to==='a@example.org');mails.length=0;mails.push(...ma)}
