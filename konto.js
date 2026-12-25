@@ -76,7 +76,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if(!ME)return;const b=t.closest('#tabs button[data-tab]');
   if(b&&!allowed(b.dataset.tab)){e.preventDefault();e.stopImmediatePropagation();upsell(b.dataset.tab,(b.textContent||'').trim())}
   else if(b){const u=$('#upsell');if(u)u.hidden=true}},true);
-fetch('/api/me',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(me=>{if(!me||me.auth!==true)return;
+fetch('/api/me?l='+encodeURIComponent(String(document.documentElement.lang||'').slice(0,2)),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(me=>{if(!me||me.auth!==true)return;
   if(!me.login){location.href='/login.html';return}
   ME=me;try{document.dispatchEvent(new CustomEvent('bm:me'))}catch(e){}if(ME.verify)verBox();renewBar();trialHint();setTimeout(()=>{if(!document.querySelector('.tour-ov,#tour,[data-tour-open]'))upAsk()},2500);try{view=sessionStorage.getItem('bmView')||null}catch(e){}hdr();gate();
   /* die App stellt nach dem Start evtl. den zuletzt offenen Reiter wieder her – danach nochmals prüfen */

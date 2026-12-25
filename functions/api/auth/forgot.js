@@ -1,3 +1,4 @@
+import { forgotMail, mlang } from '../../../lib/mailtext.js';
 import { J, norm, okMail, getUser, body, enabled, DB, rnd, sha, sendMail, mailReady, tooMany } from '../../../lib/auth.js';
 /* Passwort vergessen: einmaliger Link, 60 Minuten gültig. Gespeichert wird nur der Fingerabdruck des Links.
    Die Antwort ist immer gleich – sie verrät nicht, ob es das Konto gibt.
@@ -14,8 +15,8 @@ export async function onRequestPost({ request, env }) {
   if (u) {
     const tok = rnd(32), link = new URL(request.url).origin + '/reset.html#' + tok;
     await DB(env).put('rst:' + await sha(tok), JSON.stringify({ email, t: Date.now() }), { expirationTtl: 3600 });
-    const sent = await sendMail(env, email, 'Balloon Manager – neues Passwort vergeben',
-      'Hallo ' + (u.vorname || '') + '\n\nfür dein Konto bei Balloon Manager wurde ein neues Passwort angefordert.\nÜber diesen Link vergibst du es (60 Minuten gültig, nur einmal verwendbar):\n\n' + link + '\n\nWenn du das nicht warst, kannst du diese Nachricht ignorieren – dein Passwort bleibt unverändert.\n\nBalloon Manager');
+    const pl = (await DB(env).get('pref:' + email, { type: 'json' }).catch(() => null)), FM = forgotMail(u, mlang(pl && pl.f && pl.f.lang && pl.f.lang.v) || mlang(u.lang) || mlang(b0.lang) || 'de', link);
+    const sent = await sendMail(env, email, FM.subject, FM.text);
     if (!sent) await DB(env).put('rstq:' + email, JSON.stringify({ email, link, t: Date.now() }), { expirationTtl: 3600 });
   }
   return J({ ok: true, mail: mailReady(env) });

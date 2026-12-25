@@ -22,7 +22,7 @@
 const $=s=>document.querySelector(s),msg=(t,c)=>{$('#msg').className='msg '+(c||'err');$('#msg').textContent=t};
 const show=m=>{$('#f-in').hidden=m!=='in';$('#f-reg').hidden=m!=='reg';$('#f-fg').hidden=m!=='fg';$('#t-in').classList.toggle('on',m!=='reg');$('#t-reg').classList.toggle('on',m==='reg');msg('')};
 $('#t-in').onclick=()=>show('in');$('#t-reg').onclick=()=>show('reg');$('#t-fg').onclick=()=>show('fg');$('#t-back').onclick=()=>show('in');if(location.hash==='#registrieren')show('reg');
-async function post(url,f){const d=Object.fromEntries(new FormData(f));if(f.agb)d.agb=f.agb.checked;if(f.mails)d.mails=f.mails.checked;msg('Bitte warten …','note');const b=f.querySelector('button[type=submit]');b.disabled=true;
+async function post(url,f){const d=Object.fromEntries(new FormData(f));if(f.agb)d.agb=f.agb.checked;if(f.mails)d.mails=f.mails.checked;d.lang=String(document.documentElement.lang||'de').slice(0,2);msg('Bitte warten …','note');const b=f.querySelector('button[type=submit]');b.disabled=true;
   try{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)});return await r.json()}catch(e){return{reason:'Server nicht erreichbar'}}finally{b.disabled=false}}
 /* Rücksprung nach der Anmeldung (z. B. /track#ride=…): nur eigene Seiten */
 const back=()=>{const r=new URLSearchParams(location.search).get('r')||'';return/^\/(?!\/)[\w.-]*(#[\w=&.-]*)?$/.test(r)?r:'/'};
