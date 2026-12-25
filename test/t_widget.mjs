@@ -27,7 +27,7 @@ const today = WL.zday(Date.now()), tom = WL.zday(Date.now() + 864e5);
 await CACHE.put('wgd:' + E, JSON.stringify({ at: Date.now() - 6e5, kinds: { region: { at: Date.now(), cells: [{ d: today, w: 'pm', c: 'g', site: 'Hasle' }, { d: tom, w: 'am', c: 'y', site: 'Rüegsau', why: 'Böen' }] }, alpen: { at: Date.now(), cells: [{ d: tom, w: 'am', c: 'r' }] } } }));
 { const r = await G('/api/widget?k=' + k1, { ip: '10.1.1.1' }), s = JSON.stringify(r.j);
   ok(r.st === 200 && r.j.rows.length === 2 && r.j.rows[0].a === 'R' && r.j.rows[0].c.length === 10 && r.j.rows[0].c[1] === 'g' && r.j.rows[0].c[2] === 'y' && r.j.rows[1].c[2] === 'r' && r.j.rows[0].c[0] === 'n', 'gültiger Schlüssel: Raster Art × 5 Tage × Morgen/Abend, fehlende Zellen grau');
-  ok(!/Hasle|Rüegsau|Böen|example\.org/.test(s) && /\/login\.html\?r=%2F%23widget$/.test(r.j.open), 'Antwort nur Ampeln und Kürzel – keine Orte, Gründe oder E-Mail; Tippen öffnet Anmeldung → #widget');
+  ok(!/Hasle|Rüegsau|Böen|example\.org/.test(s) && r.j.open === 'https://www.balloonmanager.com/login.html?r=%2F%23widget', 'Antwort nur Ampeln und Kürzel – keine Orte, Gründe oder E-Mail; Tippen öffnet die Live-App (auch bei Abruf über dev) → Anmeldung → #widget');
   ok(/private/.test(r.h.get('cache-control')) && /max-age=\d+/.test(r.h.get('cache-control')), 'Cache-Control privat und kurz') }
 ok((await G('/api/widget', { ip: '10.1.1.1', h: { 'x-bm-widget': k1 } })).st === 200, 'Schlüssel auch im Kopf X-BM-Widget (Scriptable, nicht in der Adresse)');
 { const r = await G('/api/widget?k=' + k1 + '&fmt=png&l=fr&t=light', { ip: '10.1.1.1' }), b = r.j, dv = new DataView(b.buffer);
@@ -153,7 +153,7 @@ try {
   ok(clip.includes("\nconst KEY = '" + par + "';\n") && clip.includes("\nconst SPRACHE = 'de';\n") && clip.replace("const KEY = '" + par + "';", "const KEY = '';").replace("const SPRACHE = 'de';", "const SPRACHE = '';") === SRC, 'Zwischenablage: das ganze Skript, nur Schlüssel und Sprache eingetragen (Repository-Datei bleibt ohne Schlüssel)');
   { const wp2 = await br2.newPage(), s = await render(wp2, { src: clip, param: null, data: DATA, fam: 'medium', prefLangs: ['en-US'] }); await wp2.close();
     ok(s.req.length === 1 && s.req[0].headers['x-bm-widget'] === par && !s.alert && s.lamps === 30 && dayTxt(s, DE), 'kopiertes Skript läuft ohne Parameter: Abruf mit dem eingetragenen Schlüssel, Sprache der App (de) vor der Sprache des iPhones') }
-  ok(/DEV\?'dev:':''/.test(fs.readFileSync(R + 'profil-widget.js', 'utf8')), 'auf dev.balloonmanager.com bekommt der Schlüssel im Skript den Vorsatz «dev:»');
+  ok(/const param=\(\)=>KEY\|\|'';/.test(fs.readFileSync(R + 'profil-widget.js', 'utf8')), 'der Schlüssel fürs Widget bekommt keinen Vorsatz «dev:» mehr – Widgets laufen gegen die Live-App');
   await p.click('#wg-copyscript'); await clipOk(); ok(await p.evaluate(() => navigator.clipboard.readText()) === clip, 'zweiter Tipp: gleiches Skript, kein neuer Schlüssel');
   ok(await p.locator('#wg-ios li').count() === 4 && /nicht nur den Schlüssel/.test(await p.locator('#wg-ios').textContent()) && await p.locator('#wg-adv #wg-script').count() === 1 && await p.locator('#wg-and li').count() === 5, 'Anleitung iPhone in 4 Schritten («das ganze Skript, nicht nur den Schlüssel»), Parameter-Weg unter «Fortgeschritten», Android (KWGT)');
   const viaKey = await p.evaluate(async k => { const r = await fetch('/api/widget', { headers: { 'x-bm-widget': k } }); return [r.status, await r.json()] }, par);

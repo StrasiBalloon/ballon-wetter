@@ -33,11 +33,13 @@ async function byKey(request, env, url) {
   { const now = Date.now(), have = okCfg(cfg).kinds, w = cfg.want && typeof cfg.want === 'object' ? cfg.want : {}, add = wantOf(url.searchParams.get('a'), url.searchParams.get('map')).filter(k => !have.includes(k) && !(+w[k] > now - 864e5));
     if (add.length) { cfg.want = Object.assign({}, w); for (const k of add) cfg.want[k] = now; await kv.put(cfgKey(rec.email), JSON.stringify(cfg)).catch(() => {}) } }
   const cfgE = Object.assign({}, cfg, { kinds: effKinds(cfg, Date.now()) });
-  const dat = await kv.get(datKey(rec.email), { type: 'json' }).catch(() => null), j = onlyRows(compact(url.searchParams.get('a') ? cfgE : cfg, dat, Date.now(), url.origin), url.searchParams.get('a')); /* vorgemerkte Arten nur im Widget, das sie verlangt */
+  /* Antippen des Widgets öffnet immer die Live-App – auch wenn ein älteres Widget seine Daten noch von dev.… holt (David 25.12.2026) */
+  const OPEN = /^dev\./.test(url.hostname) ? 'https://www.balloonmanager.com' : url.origin;
+  const dat = await kv.get(datKey(rec.email), { type: 'json' }).catch(() => null), j = onlyRows(compact(url.searchParams.get('a') ? cfgE : cfg, dat, Date.now(), OPEN), url.searchParams.get('a')); /* vorgemerkte Arten nur im Widget, das sie verlangt */
   /* Karte der Möglichkeiten (Wunsch David 20.12.2026): ?map=A|W|E|G → Kartenbild der Art (nur wenn sie im Profil gewählt ist) */
   const mk = MAPKIND[String(url.searchParams.get('map') || '').toUpperCase()];
   if (mk) {
-    const RR = (compact(cfgE, dat, Date.now(), url.origin).rows || []).filter(r => r.k === mk), D = dat && dat.kinds && dat.kinds[mk];
+    const RR = (compact(cfgE, dat, Date.now(), OPEN).rows || []).filter(r => r.k === mk), D = dat && dat.kinds && dat.kinds[mk];
     /* mehrere fest gewählte Startplätze: ein Kopf mit allen Namen, Karte mit allen Starts */
     const row = RR.length > 1 ? { k: mk, a: RR[0].a, s: { m: 'site', n: RR.map(r => r.s && r.s.n).filter(Boolean).join(' / ') } } : RR[0] || { k: mk, a: String(url.searchParams.get('map')).toUpperCase() };
     const o = { lang: url.searchParams.get('l'), theme: url.searchParams.get('t'), scale: url.searchParams.get('s'), size: url.searchParams.get('g'), w: url.searchParams.get('w'), h: url.searchParams.get('h'), now: Date.now(), at: D && D.at || dat && dat.at || 0 };

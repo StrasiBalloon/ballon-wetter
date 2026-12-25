@@ -9,7 +9,8 @@ const DEV=/^dev\./.test(location.hostname),LOC=()=>({en:'en-GB',fr:'fr-CH'})[win
 let S={cfg:{kinds:['region'],days:3,site:'',sel:{}},on:false,kAt:0},KEY='',SCR=null,MAN='';
 const m=(t,c)=>{const e=$('#wg-m');e.className='note '+(c||'');e.textContent=t};
 const lang=()=>(window.BWI&&BWI.lang)||'de';
-const param=()=>KEY?(DEV?'dev:':'')+KEY:'';
+/* Widgets laufen immer gegen die Live-App (www) – kein Vorsatz «dev:» mehr, auch wenn der Schlüssel auf dev.… kopiert wird (David 25.12.2026) */
+const param=()=>KEY||'';
 /* Startplätze der Region (wie die Region-Ampel: eigene/Favoriten, sonst Tal-Plätze, sonst alle) für die Auswahl «Startplatz» (Wunsch David 19.12.2026) */
 /* Startplätze wie in der App: eigene Liste aus «Mein Profil → Startplätze», sonst die Vorlage; Favoriten zuerst (profil.html lädt app.js nicht) */
 const regList=()=>{let L=[];try{L=(window.BWPS&&BWPS.list&&BWPS.list())||[]}catch(e){}if(!L.length)L=(window.SITES_TPL_BLASER||[]).map(x=>({id:x.id,n:x.n,fav:false}));
