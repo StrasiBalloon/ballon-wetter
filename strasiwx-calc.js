@@ -1,13 +1,19 @@
 /* Balloon Manager – Strasi-Wetter: Rechenkern (David 25.12.2026). Läuft im Browser (window.BWSWX), im Lauf tools/strasiwx.js und in den Tests (require).
-   Idee: Strasi gleicht alle 3 Stunden die Prognose der Modelle mit den Messungen der Wetterstationen (METAR der Flugplätze, Europa) ab und lernt daraus,
-   wo die Modelle zu streng oder zu milde sind – getrennt für Bodenwind, Böen, Niederschlag, Sicht und Nebel/tiefe Wolken.
-   Die Strasi-Ampel ist eine ZWEITE Ampel neben der Modell-Ampel. Sie rechnet mit denselben Grenzwerten des Piloten, aber mit den korrigierten Werten,
-   und sagt in einem Satz, warum sie anders steht. Die Modell-Ampel bleibt unverändert; die Entscheidung liegt beim Piloten.
-   Vorsicht eingebaut: jede Korrektur ist begrenzt, wirkt erst ab einer Mindestzahl Vergleiche und umso schwächer, je weniger Daten da sind.
+   Idee: Strasi gleicht alle 3 Stunden die Prognose JEDES Modells (ICON, ECMWF, GFS, AROME/ARPEGE) mit den Messungen der Wetterstationen ab
+   (METAR der Flugplätze, Europa) – getrennt nach Vorlauf (Tag 1, Tag 2, Tag 3) und nach Bodenwind, Böen, Niederschlag, Sicht, Nebel/tiefe Wolken.
+   Daraus macht Strasi eine EIGENE Prognose bis 3 Tage voraus: jedes Modell wird um seinen gelernten Fehler korrigiert und nach seiner Trefferquote
+   an den Stationen der Gegend gewichtet. Liegt ein Modell regelmässig daneben, zählt es kaum noch.
+   Die Strasi-Ampel ist eine ZWEITE Ampel neben der Modell-Ampel, mit denselben Grenzwerten des Piloten, und sagt in einem Satz, warum sie anders steht.
+   Die Modell-Ampel bleibt unverändert; die Entscheidung liegt beim Piloten.
+   Vorsicht eingebaut: jede Korrektur ist begrenzt und wirkt erst ab einer Mindestzahl Vergleiche; ohne genug Vergleiche steht «Strasi lernt noch».
    CAPE (Gewitter), fehlende Daten, Gebirge und Webcam-Nebel korrigiert Strasi nie. */
 (function (root) {
 'use strict';
-const KT = 1.852, DECAY = 0.985, N0 = 12, NMIN = 6, EVMIN = 5, NOW_H = 6;
+const KT = 1.852, DECAY = 0.985, N0 = 12, NMIN = 6, EVMIN = 5, NOW_H = 6, FC_H = 72;
+/* die Modelle, die Strasi einzeln prüft (Open-Meteo-Namen), und die Vorlauf-Klassen: [von, bis, Mitte] in Stunden */
+const MODELS = [['icon_seamless', 'ICON'], ['ecmwf_ifs025', 'ECMWF'], ['gfs_seamless', 'GFS'], ['meteofrance_seamless', 'AROME/ARPEGE']];
+const LEADS = [[6, 24, 12], [24, 48, 36], [48, 72, 60]];
+const bucketOf = h => !(h <= FC_H) ? -1 : h < 24 ? 0 : h < 48 ? 1 : 2;
 const cl = (v, a, b) => Math.min(b, Math.max(a, v)), num = v => typeof v === 'number' && isFinite(v);
 /* Europa (vorerst das einzige Gebiet mit Strasi): Kontinent samt Britischen Inseln, Skandinavien, Iberien, Balkan bis zum Schwarzen Meer */
 const EU = { la0: 34, la1: 72, lo0: -12, lo1: 32 };
@@ -20,13 +26,13 @@ function obsOf(x) { if (!x || x.obsTime == null) return null; const wx = String(
   const low = cls.some(c => c && /BKN|OVC|OVX/.test(c.cover || '') && num(+c.base) && +c.base < 1000) ? 1 : 0;
   return { t: +x.obsTime * 1000, w: x.wspd == null ? null : +x.wspd * KT, g: x.wgst == null ? null : +x.wgst * KT, vis, rain: /RA|DZ|SN|SG|PL|GR|GS|SH|TS/.test(wx) ? 1 : 0, fog: /FG/.test(wx) || (vis != null && vis < 1000) ? 1 : 0, low, sp: num(+x.temp) && num(+x.dewp) && x.temp != null && x.dewp != null ? +x.temp - +x.dewp : null } }
 /* ---- Lernstand je Station: abklingende Summen (Halbwert rund 6 Tage bei 8 Abgleichen pro Tag) ---- */
-const S0 = () => ({ n: 0, lw: 0, nw: 0, lg: 0, ng: 0, r: [0, 0, 0, 0], lv: 0, nv: 0, v: [0, 0, 0, 0], f: [0, 0, 0, 0], ds: 0, ns: 0 });
+const S0 = () => ({ n: 0, aw: 0, lw: 0, nw: 0, lg: 0, ng: 0, r: [0, 0, 0, 0], lv: 0, nv: 0, v: [0, 0, 0, 0], f: [0, 0, 0, 0], ds: 0, ns: 0 });
 const fcRain = f => num(f.p) && f.p >= 0.2, fcFog = f => (num(f.sp) && f.sp < 1.5) || (num(f.cl) && f.cl >= 80), fcVis = f => num(f.vis) && f.vis < 5000;
 function tally(a, fc, ob) { a[fc ? (ob ? 0 : 1) : (ob ? 2 : 3)] += 1 }
 /* ein Vergleich Prognose f gegen Messung o */
-function learn(S, f, o) { S = S || S0(); for (const k of ['n', 'lw', 'nw', 'lg', 'ng', 'lv', 'nv', 'ds', 'ns']) S[k] *= DECAY; for (const k of ['r', 'v', 'f']) S[k] = S[k].map(x => x * DECAY);
+function learn(S, f, o) { S = S || S0(); if (!num(S.aw)) S.aw = 0; for (const k of ['n', 'aw', 'lw', 'nw', 'lg', 'ng', 'lv', 'nv', 'ds', 'ns']) S[k] *= DECAY; for (const k of ['r', 'v', 'f']) S[k] = S[k].map(x => x * DECAY);
   S.n += 1;
-  if (num(o.w) && num(f.w) && Math.max(o.w, f.w) >= 6) { S.lw += Math.log(Math.max(o.w, 2) / Math.max(f.w, 2)); S.nw += 1 }
+  if (num(o.w) && num(f.w) && Math.max(o.w, f.w) >= 6) { const e = Math.log(Math.max(o.w, 2) / Math.max(f.w, 2)); S.lw += e; S.aw += Math.abs(e); S.nw += 1 }
   if (num(o.g) && num(f.g) && f.g >= 8) { S.lg += Math.log(Math.max(o.g, 4) / Math.max(f.g, 4)); S.ng += 1 }
   tally(S.r, fcRain(f), !!o.rain);
   if (num(o.vis) && num(f.vis)) { tally(S.v, fcVis(f), o.vis < 5000); if (Math.min(o.vis, f.vis) < 10000) { S.lv += Math.log(Math.max(Math.min(o.vis, 10000), 100) / Math.max(Math.min(f.vis, 10000), 100)); S.nv += 1 } }
@@ -35,16 +41,40 @@ function learn(S, f, o) { S = S || S0(); for (const k of ['n', 'lw', 'nw', 'lg',
   return S }
 /* ---- Korrektur für einen Ort aus den Stationen im Umkreis. L: [{ id, name, km, S, obs, now }] (now = Prognose der Modelle für die Stunde der Messung) ---- */
 function combine(L, at) { const K = { at: at || 0, st: [], n: 0, kw: 1, nw: 0, kg: 1, ng: 0, rainFA: null, rainMiss: null, rainN: 0, visR: 1, nv: 0, fogFA: null, fogMiss: null, fogN: 0, ds: 0, ns: 0, now: { n: 0, dry: 0, wet: 0, mRain: 0, clear: 0, foggy: 0, mFog: 0, visOk: 0, mVisLow: 0 } };
-  let W = 0, lw = 0, nw = 0, lg = 0, ng = 0, lv = 0, nv = 0, ds = 0, ns = 0; const r = [0, 0, 0, 0], f = [0, 0, 0, 0];
+  let aw = 0, W = 0, lw = 0, nw = 0, lg = 0, ng = 0, lv = 0, nv = 0, ds = 0, ns = 0; const r = [0, 0, 0, 0], f = [0, 0, 0, 0], v = [0, 0, 0, 0];
   for (const s of L || []) { if (!s) continue; const w = 1 / (1 + Math.pow((s.km || 0) / 35, 2)), S = s.S || S0(); W += w; K.st.push({ id: s.id, n: s.name || s.id, km: Math.round(s.km || 0) });
-    K.n += S.n * w; lw += S.lw * w; nw += S.nw * w; lg += S.lg * w; ng += S.ng * w; lv += S.lv * w; nv += S.nv * w; ds += S.ds * w; ns += S.ns * w; for (let i = 0; i < 4; i++) { r[i] += S.r[i] * w; f[i] += S.f[i] * w }
+    K.n += S.n * w; aw += (S.aw || 0) * w; lw += S.lw * w; nw += S.nw * w; lg += S.lg * w; ng += S.ng * w; lv += S.lv * w; nv += S.nv * w; ds += S.ds * w; ns += S.ns * w; for (let i = 0; i < 4; i++) { r[i] += S.r[i] * w; f[i] += S.f[i] * w; v[i] += S.v[i] * w }
     const o = s.obs, m = s.now; if (o && at && Math.abs(at - o.t) < 100 * 60000) { K.now.n++; if (o.rain) K.now.wet++; else K.now.dry++; if (o.fog || o.low) K.now.foggy++; else K.now.clear++; if (num(o.vis) && o.vis >= 8000) K.now.visOk++;
       if (m) { if (fcRain(m)) K.now.mRain++; if (fcFog(m)) K.now.mFog++; if (fcVis(m)) K.now.mVisLow++ } } }
   if (!W) return K; const q = x => x / W;
   K.n = q(K.n); K.nw = q(nw); K.ng = q(ng); K.nv = q(nv); K.ns = q(ns); K.kw = nw > 0 ? Math.exp(lw / nw) : 1; K.kg = ng > 0 ? Math.exp(lg / ng) : 1; K.visR = nv > 0 ? Math.exp(lv / nv) : 1; K.ds = ns > 0 ? ds / ns : 0;
   K.rainN = q(r[0] + r[1]); K.rainFA = r[0] + r[1] > 0 ? r[1] / (r[0] + r[1]) : null; K.rainMiss = r[2] + r[3] > 0 ? r[2] / (r[2] + r[3]) : null;
   K.fogN = q(f[0] + f[1]); K.fogFA = f[0] + f[1] > 0 ? f[1] / (f[0] + f[1]) : null; K.fogMiss = f[2] + f[3] > 0 ? f[2] / (f[2] + f[3]) : null;
+  /* Güte des Modells an diesen Stationen: mittlerer Windfehler (als Faktor) und Trefferquote je Ereignis (richtig vorhergesagt oder richtig nicht vorhergesagt) */
+  const acc = a => { const t = a[0] + a[1] + a[2] + a[3]; return t > 0 ? (a[0] + a[3]) / t : null }, tot = a => q(a[0] + a[1] + a[2] + a[3]);
+  K.mae = nw > 0 ? aw / nw : null; K.rAcc = acc(r); K.rT = tot(r); K.fAcc = acc(f); K.fT = tot(f); K.vAcc = acc(v); K.vT = tot(v);
   return K }
+/* Werte eines Modells für die Stunden eines Fensters. F: { t:[ms], w, g, p, vis, sp, cl } → { wind, gust, precip, vis, spread, cl } wie in evalWin; fehlt eine Stunde → null */
+function winOf(F, times) { if (!F || !Array.isArray(F.t) || !times || !times.length) return null; const ix = times.map(t => F.t.indexOf(t)); if (ix.some(i => i < 0)) return null;
+  const col = k => ix.map(i => (F[k] || [])[i]), all = a => a.every(num) ? a : null, mx = k => { const a = all(col(k)); return a ? Math.max.apply(null, a) : null }, mn = k => { const a = all(col(k)); return a ? Math.min.apply(null, a) : null }, p = all(col('p'));
+  return { wind: mx('w'), gust: mx('g'), precip: p ? p.reduce((a, b) => a + b, 0) : null, vis: mn('vis'), spread: mn('sp'), cl: mx('cl') } }
+/* ---- Eigene Strasi-Prognose für ein Fenster. mods: [{ id, name, win (winOf), K (combine für dieses Modell und diesen Vorlauf) }]
+   Je Merkmal: Modellwert um den gelernten Fehler korrigieren, dann nach Güte gewichtet mitteln. → { v:{wind,…}, R:{wind:{best,bp,worst,wp},…}, n, learned } ---- */
+function blend(mods) { const L = (mods || []).filter(x => x && x.win && x.K), out = { v: {}, R: {}, n: L.length, learned: L.some(x => x.K.n >= NMIN), cmp: L.length ? Math.round(L.reduce((a, x) => a + x.K.n, 0) / L.length) : 0 };
+  if (L.length < 2 || !out.learned) return out;
+  const mix = (key, val, wt, score, geo) => { const P = L.map(x => ({ x, v: val(x), w: wt(x), s: score(x) })).filter(o => num(o.v) && num(o.w)); if (P.length < 2) return;
+    const W = P.reduce((a, o) => a + o.w, 0); out.v[key] = geo ? Math.exp(P.reduce((a, o) => a + o.w * Math.log(Math.max(o.v, 1)), 0) / W) : P.reduce((a, o) => a + o.w * o.v, 0) / W;
+    const S = P.filter(o => o.s != null).sort((a, b) => b.w - a.w); if (S.length >= 2 && S[0].w > S[S.length - 1].w * 1.25) return { best: S[0].x.name, bp: S[0].s, worst: S[S.length - 1].x.name, wp: S[S.length - 1].s, share: Math.round(S[0].w / W * 100) }; return { n: P.length } };
+  const wW = x => { const e = x.K.nw >= NMIN && x.K.mae != null ? x.K.mae : 0.3; return 1 / Math.pow(0.08 + e, 2) }, sW = x => x.K.nw >= NMIN && x.K.mae != null ? pct(Math.exp(x.K.mae) - 1) : null;
+  const ev = (a, t) => x => { const c = x.K[t] >= EVMIN && x.K[a] != null ? x.K[a] : 0.7; return Math.pow(c, 4) + 0.02 }, es = (a, t) => x => x.K[t] >= EVMIN && x.K[a] != null ? pct(x.K[a]) : null;
+  const kf = (k, n, lo, hi) => cl(1 + (k - 1) * wgt(n), lo, hi);
+  out.R.wind = mix('wind', x => num(x.win.wind) ? x.win.wind * (x.K.nw >= NMIN ? kf(x.K.kw, x.K.nw, 0.75, 1.35) : 1) : null, wW, sW);
+  out.R.gust = mix('gust', x => num(x.win.gust) ? x.win.gust * (x.K.ng >= NMIN ? kf(x.K.kg, x.K.ng, 0.75, 1.35) : x.K.nw >= NMIN ? cl(1 + (x.K.kw - 1) * wgt(x.K.nw) * 0.5, 0.85, 1.2) : 1) : null, wW, sW);
+  out.R.rain = mix('precip', x => num(x.win.precip) ? x.win.precip * (x.K.rainFA != null && x.K.rainN >= EVMIN ? cl(1 - x.K.rainFA * wgt(x.K.rainN) * 0.8, 0.2, 1) : 1) : null, ev('rAcc', 'rT'), es('rAcc', 'rT'));
+  out.R.vis = mix('vis', x => num(x.win.vis) ? Math.min(x.win.vis * (x.K.nv >= NMIN ? kf(x.K.visR, x.K.nv, 0.5, 2.5) : 1), Math.max(x.win.vis, 30000)) : null, ev('vAcc', 'vT'), es('vAcc', 'vT'), true);
+  out.R.fog = mix('spread', x => num(x.win.spread) ? x.win.spread + (x.K.ns >= NMIN ? cl(x.K.ds, -2, 3) * wgt(x.K.ns) : 0) : null, ev('fAcc', 'fT'), es('fAcc', 'fT'));
+  mix('cl', x => num(x.win.cl) ? x.win.cl * (x.K.fogFA != null && x.K.fogN >= EVMIN ? cl(1 - x.K.fogFA * wgt(x.K.fogN) * 0.8, 0.2, 1) : 1) : null, ev('fAcc', 'fT'), es('fAcc', 'fT'));
+  return out }
 /* ---- Stufe je Merkmal mit den Grenzwerten des Piloten (wie judge() in core.js) ---- */
 function crit(m, th) { const c = { wind: 0, gust: 0, rain: 0, vis: 0, fog: 0 };
   if (num(m.wind)) c.wind = m.wind > th.wNo ? 2 : m.wind > th.wGo ? 1 : 0; if (num(m.gust)) c.gust = m.gust > th.gNo ? 2 : m.gust > th.gGo ? 1 : 0;
@@ -58,53 +88,55 @@ const TX = {
     rainFA: p => 'vorhergesagter Niederschlag blieb hier zuletzt in ' + p + ' % der Fälle aus', rainDry: n => 'aktuell melden ' + n + ' Stationen trocken, obwohl die Modelle jetzt Niederschlag zeigen', rainWet: (a, n) => 'Niederschlag: aktuell melden ' + a + ' von ' + n + ' Stationen Niederschlag, die Modelle zeigen keinen', rain: (t, a, b) => 'Niederschlag: ' + t + ' – Strasi rechnet mit ' + a + ' statt ' + b + ' mm',
     visB: better => 'die Sicht war zuletzt im Mittel ' + (better ? 'besser' : 'schlechter') + ' als vorhergesagt', visOk: n => 'aktuell melden alle ' + n + ' Stationen gute Sicht, die Modelle zeigen schlechte', visFog: (a, n) => 'Sicht: aktuell melden ' + a + ' von ' + n + ' Stationen Nebel oder tiefe Wolken, die Modelle zeigen gute Sicht', vis: (t, a, b) => 'Sicht: ' + t + ' – Strasi rechnet mit ' + a + ' statt ' + b + ' km',
     sp: (d, bigger) => 'der Taupunktabstand war gemessen im Mittel ' + d + ' °C ' + (bigger ? 'grösser' : 'kleiner') + ' als vorhergesagt', fogFA: p => 'die Nebelwarnung der Modelle war hier zuletzt in ' + p + ' % der Fälle unnötig', fogNone: n => 'aktuell meldet keine der ' + n + ' Stationen Nebel oder tiefe Wolken', fogYes: (a, n) => 'aktuell melden ' + a + ' von ' + n + ' Stationen Nebel oder tiefe Wolken, die Modelle zeigen keine', fog: t => 'Nebel: ' + t,
-    cap: 'Gebirge, Webcams und fehlende Daten bleiben massgebend', lamp: 'Strasi-Ampel', stand: 'Stand', hint: 'Zweite Meinung aus dem Abgleich mit Messstationen. Die Modell-Ampel bleibt unverändert; die Entscheidung liegt bei dir.' },
+    mdlW: (a, ap, b, bp) => a + ' lag hier zuletzt im Mittel ' + ap + ' % daneben, ' + b + ' ' + bp + ' % – Strasi gewichtet ' + a + ' stärker', mdl: (a, ap, b, bp) => a + ' traf hier zuletzt in ' + ap + ' % der Fälle, ' + b + ' nur in ' + bp + ' % – Strasi gewichtet ' + a + ' stärker', mix: n => 'Strasi-Mittel aus ' + n + ' Modellen, je um den gemessenen Fehler korrigiert',
+    windB: (t, a, b) => 'Bodenwind: ' + t + ' und rechnet mit ' + a + ' statt ' + b + ' km/h', gustB: (t, a, b) => 'Böen: ' + t + ' und rechnet mit ' + a + ' statt ' + b + ' km/h', rainB: (t, a, b) => 'Niederschlag: ' + t + ' und rechnet mit ' + a + ' statt ' + b + ' mm', visBl: (t, a, b) => 'Sicht: ' + t + ' und rechnet mit ' + a + ' statt ' + b + ' km', fogB: (t, a, b) => 'Nebel: ' + t + ' und rechnet mit Taupunktabstand ' + a + ' statt ' + b + ' °C',
+    learning: c => 'Strasi lernt noch: für diesen Vorlauf gibt es erst zu wenige Vergleiche mit den Stationen – vorerst wie die Modelle (' + c + ')', own: (n, d) => 'eigene Prognose aus ' + n + ' Modellen für Tag ' + d,
+    cap: 'Gebirge, Webcams und fehlende Daten bleiben massgebend', lamp: 'Strasi-Ampel', stand: 'Stand', hint: 'Strasi rechnet eine eigene Prognose bis 3 Tage voraus: jedes Modell wird an den Messstationen geprüft, korrigiert und nach Trefferquote gewichtet. Die Modell-Ampel bleibt unverändert; die Entscheidung liegt bei dir.' },
   en: { name: ['green', 'yellow', 'red'], same: (c, w) => 'Strasi confirms the models (' + c + ')' + (w ? ' – ' + w : ''), diff: (a, b, w) => 'Strasi sees ' + a + ' instead of ' + b + (w ? ': ' + w : ''), src: (n, l) => 'Compared with ' + n + (n === 1 ? ' station' : ' stations') + ' (' + l + ')',
     wind: (p, weaker, a, b) => 'Surface wind: at the stations on average ' + p + ' % ' + (weaker ? 'weaker' : 'stronger') + ' than forecast – Strasi uses ' + a + ' instead of ' + b + ' km/h', gust: (weaker, a, b) => 'Gusts: measured on average ' + (weaker ? 'weaker' : 'stronger') + ' than forecast – Strasi uses ' + a + ' instead of ' + b + ' km/h',
     rainFA: p => 'forecast precipitation recently failed to arrive here in ' + p + ' % of cases', rainDry: n => n + ' stations currently report dry although the models show precipitation now', rainWet: (a, n) => 'Precipitation: ' + a + ' of ' + n + ' stations currently report precipitation, the models show none', rain: (t, a, b) => 'Precipitation: ' + t + ' – Strasi uses ' + a + ' instead of ' + b + ' mm',
     visB: better => 'visibility was recently ' + (better ? 'better' : 'worse') + ' than forecast on average', visOk: n => 'all ' + n + ' stations currently report good visibility, the models show poor', visFog: (a, n) => 'Visibility: ' + a + ' of ' + n + ' stations currently report fog or low cloud, the models show good visibility', vis: (t, a, b) => 'Visibility: ' + t + ' – Strasi uses ' + a + ' instead of ' + b + ' km',
     sp: (d, bigger) => 'the measured dew point spread was on average ' + d + ' °C ' + (bigger ? 'larger' : 'smaller') + ' than forecast', fogFA: p => 'the fog warning of the models was recently unnecessary here in ' + p + ' % of cases', fogNone: n => 'none of the ' + n + ' stations currently reports fog or low cloud', fogYes: (a, n) => a + ' of ' + n + ' stations currently report fog or low cloud, the models show none', fog: t => 'Fog: ' + t,
-    cap: 'mountains, webcams and missing data remain decisive', lamp: 'Strasi light', stand: 'as of', hint: 'A second opinion from the comparison with weather stations. The model light stays unchanged; the decision is yours.' },
+    mdlW: (a, ap, b, bp) => a + ' was recently off by ' + ap + ' % on average here, ' + b + ' by ' + bp + ' % – Strasi weights ' + a + ' more', mdl: (a, ap, b, bp) => a + ' was recently right here in ' + ap + ' % of cases, ' + b + ' only in ' + bp + ' % – Strasi weights ' + a + ' more', mix: n => 'Strasi mean of ' + n + ' models, each corrected by its measured error',
+    windB: (t, a, b) => 'Surface wind: ' + t + ' and uses ' + a + ' instead of ' + b + ' km/h', gustB: (t, a, b) => 'Gusts: ' + t + ' and uses ' + a + ' instead of ' + b + ' km/h', rainB: (t, a, b) => 'Precipitation: ' + t + ' and uses ' + a + ' instead of ' + b + ' mm', visBl: (t, a, b) => 'Visibility: ' + t + ' and uses ' + a + ' instead of ' + b + ' km', fogB: (t, a, b) => 'Fog: ' + t + ' and uses a dew point spread of ' + a + ' instead of ' + b + ' °C',
+    learning: c => 'Strasi is still learning: too few comparisons with the stations for this lead time yet – for now same as the models (' + c + ')', own: (n, d) => 'own forecast from ' + n + ' models for day ' + d,
+    cap: 'mountains, webcams and missing data remain decisive', lamp: 'Strasi light', stand: 'as of', hint: 'Strasi makes its own forecast up to 3 days ahead: each model is checked against weather stations, corrected and weighted by its hit rate. The model light stays unchanged; the decision is yours.' },
   fr: { name: ['vert', 'jaune', 'rouge'], same: (c, w) => 'Strasi confirme les modèles (' + c + ')' + (w ? ' – ' + w : ''), diff: (a, b, w) => 'Strasi voit ' + a + ' au lieu de ' + b + (w ? ' : ' + w : ''), src: (n, l) => 'Comparé avec ' + n + (n === 1 ? ' station' : ' stations') + ' (' + l + ')',
     wind: (p, weaker, a, b) => 'Vent au sol : aux stations en moyenne ' + p + ' % ' + (weaker ? 'plus faible' : 'plus fort') + ' que prévu – Strasi calcule avec ' + a + ' au lieu de ' + b + ' km/h', gust: (weaker, a, b) => 'Rafales : mesurées en moyenne ' + (weaker ? 'plus faibles' : 'plus fortes') + ' que prévu – Strasi calcule avec ' + a + ' au lieu de ' + b + ' km/h',
     rainFA: p => 'les précipitations prévues ne sont pas arrivées ici dans ' + p + ' % des cas récents', rainDry: n => n + ' stations signalent actuellement un temps sec alors que les modèles montrent des précipitations', rainWet: (a, n) => 'Précipitations : ' + a + ' stations sur ' + n + ' signalent actuellement des précipitations, les modèles n’en montrent pas', rain: (t, a, b) => 'Précipitations : ' + t + ' – Strasi calcule avec ' + a + ' au lieu de ' + b + ' mm',
     visB: better => 'la visibilité a été récemment ' + (better ? 'meilleure' : 'moins bonne') + ' que prévu en moyenne', visOk: n => 'les ' + n + ' stations signalent actuellement une bonne visibilité, les modèles en montrent une mauvaise', visFog: (a, n) => 'Visibilité : ' + a + ' stations sur ' + n + ' signalent actuellement du brouillard ou des nuages bas, les modèles montrent une bonne visibilité', vis: (t, a, b) => 'Visibilité : ' + t + ' – Strasi calcule avec ' + a + ' au lieu de ' + b + ' km',
     sp: (d, bigger) => 'l’écart au point de rosée mesuré était en moyenne ' + d + ' °C ' + (bigger ? 'plus grand' : 'plus petit') + ' que prévu', fogFA: p => 'l’alerte brouillard des modèles était récemment inutile ici dans ' + p + ' % des cas', fogNone: n => 'aucune des ' + n + ' stations ne signale actuellement de brouillard ou de nuages bas', fogYes: (a, n) => a + ' stations sur ' + n + ' signalent actuellement du brouillard ou des nuages bas, les modèles n’en montrent pas', fog: t => 'Brouillard : ' + t,
-    cap: 'montagne, webcams et données manquantes restent déterminants', lamp: 'Feu Strasi', stand: 'état', hint: 'Un second avis issu de la comparaison avec les stations météo. Le feu des modèles reste inchangé ; la décision t’appartient.' } };
-/* ---- Fenster m (aus evalWin) mit der Korrektur K neu bewerten. judge = judge() aus core.js. → null (kein Strasi) oder { lv, base, same, why[], txt, src, at } ---- */
-function apply(m, th, K, judge, lang) { if (!m || !K || !K.st || !K.st.length || !(K.n >= 1)) return null;
-  const T = TX[lang] || TX.de, m2 = Object.assign({}, m), why = [], near = num(m.start) && K.at && m.start - K.at < NOW_H * 3600000 && m.start - K.at > -3 * 3600000, N = K.now || {}, c0 = crit(m, th), R = {};
-  const stn = K.st.slice(0, 3).map(s => s.n + ' ' + s.km + ' km').join(', ');
-  /* Bodenwind und Böen */
-  if (K.nw >= NMIN && num(m.wind)) { const k = cl(1 + (K.kw - 1) * wgt(K.nw), 0.75, 1.35); m2.wind = m.wind * k; R.wind = T.wind(K.kw < 1 ? pct(1 - K.kw) : pct(K.kw - 1), K.kw < 1, Math.round(m2.wind), Math.round(m.wind)) }
-  if (num(m.gust)) { const k = K.ng >= NMIN ? cl(1 + (K.kg - 1) * wgt(K.ng), 0.75, 1.35) : K.nw >= NMIN ? cl(1 + (K.kw - 1) * wgt(K.nw) * 0.5, 0.85, 1.2) : 1; if (k !== 1) { m2.gust = m.gust * k; R.gust = T.gust(k < 1, Math.round(m2.gust), Math.round(m.gust)) } }
-  /* Niederschlag */
-  if (num(m.precip)) { let pf = 1; const t = [];
-    if (K.rainFA != null && K.rainN >= EVMIN && m.precip > 0) { pf *= 1 - K.rainFA * wgt(K.rainN) * 0.8; if (K.rainFA >= 0.4) t.push(T.rainFA(pct(K.rainFA))) }
-    if (near && N.n >= 2) { if (N.mRain >= 2 && N.wet === 0 && m.precip > 0) { pf *= 0.5; t.push(T.rainDry(N.dry)) }
-      else if (N.wet >= 1 && N.mRain === 0 && m.precip <= th.pGo) { m2.precip = th.pGo + 0.1; R.rain = T.rainWet(N.wet, N.n) } }
-    if (!R.rain) { m2.precip = Math.max(m.precip * cl(pf, 0.2, 1), 0); if (t.length) R.rain = T.rain(t.join('; '), m2.precip.toFixed(1), m.precip.toFixed(1)) } }
-  /* Sicht */
-  if (num(m.vis)) { let vr = 1; const t = [];
-    if (K.nv >= NMIN) { vr = cl(1 + (K.visR - 1) * wgt(K.nv), 0.5, 2.5); if (Math.abs(vr - 1) >= 0.15) t.push(T.visB(vr > 1)) }
-    if (near && N.n >= 2) { if (N.mVisLow >= 2 && N.visOk === N.n) { vr = Math.max(vr, 1.8); t.push(T.visOk(N.n)) }
-      else if (N.foggy >= 2 && N.mFog === 0 && N.mVisLow === 0 && m.vis >= th.visGo * 1000) { m2.vis = th.visGo * 1000 - 100; R.vis = T.visFog(N.foggy, N.n) } }
-    if (!R.vis) { m2.vis = Math.min(m.vis * vr, Math.max(m.vis, 30000)); if (t.length) R.vis = T.vis(t.join('; '), r1(m2.vis / 1000), r1(m.vis / 1000)) } }
-  /* Nebel und tiefe Wolken (Taupunktabstand, tiefe Bewölkung) */
-  { const t = []; let cf = 1;
-    if (K.ns >= NMIN && num(m.spread)) { const d = cl(K.ds, -2, 3) * wgt(K.ns); m2.spread = m.spread + d; if (Math.abs(d) >= 0.3) t.push(T.sp(r1(Math.abs(K.ds)), K.ds > 0)) }
-    if (K.fogFA != null && K.fogN >= EVMIN) { cf *= 1 - K.fogFA * wgt(K.fogN) * 0.8; if (K.fogFA >= 0.4) t.push(T.fogFA(pct(K.fogFA))) }
-    if (near && N.n >= 2) { if (N.mFog >= 2 && N.foggy === 0) { cf *= 0.6; if (num(m2.spread)) m2.spread += 0.8; t.push(T.fogNone(N.n)) }
-      else if (N.foggy >= 2 && N.mFog === 0) { cf = 1; m2.cl = Math.max(num(m.cl) ? m.cl : 0, 85); m2.spread = num(m.spread) ? Math.min(m.spread, th.spread - 0.1) : m.spread; t.length = 0; t.push(T.fogYes(N.foggy, N.n)) } }
-    if (num(m.cl) && cf < 1) m2.cl = Math.min(m2.cl != null ? m2.cl : m.cl, m.cl * cl(cf, 0.2, 1));
-    if (t.length) R.fog = T.fog(t.join('; ')) }
+    mdlW: (a, ap, b, bp) => a + ' s’est récemment trompé ici de ' + ap + ' % en moyenne, ' + b + ' de ' + bp + ' % – Strasi pondère davantage ' + a, mdl: (a, ap, b, bp) => a + ' a eu raison ici dans ' + ap + ' % des cas récents, ' + b + ' seulement dans ' + bp + ' % – Strasi pondère davantage ' + a, mix: n => 'moyenne Strasi de ' + n + ' modèles, chacun corrigé de son erreur mesurée',
+    windB: (t, a, b) => 'Vent au sol : ' + t + ' et calcule avec ' + a + ' au lieu de ' + b + ' km/h', gustB: (t, a, b) => 'Rafales : ' + t + ' et calcule avec ' + a + ' au lieu de ' + b + ' km/h', rainB: (t, a, b) => 'Précipitations : ' + t + ' et calcule avec ' + a + ' au lieu de ' + b + ' mm', visBl: (t, a, b) => 'Visibilité : ' + t + ' et calcule avec ' + a + ' au lieu de ' + b + ' km', fogB: (t, a, b) => 'Brouillard : ' + t + ' et calcule avec un écart au point de rosée de ' + a + ' au lieu de ' + b + ' °C',
+    learning: c => 'Strasi apprend encore : trop peu de comparaisons avec les stations pour cette échéance – pour l’instant comme les modèles (' + c + ')', own: (n, d) => 'prévision propre à partir de ' + n + ' modèles pour le jour ' + d,
+    cap: 'montagne, webcams et données manquantes restent déterminants', lamp: 'Feu Strasi', stand: 'état', hint: 'Strasi établit sa propre prévision jusqu’à 3 jours : chaque modèle est vérifié aux stations météo, corrigé et pondéré selon son taux de réussite. Le feu des modèles reste inchangé ; la décision t’appartient.' } };
+/* ---- Fenster m (aus evalWin) neu bewerten. K = combine() der Stationen (für «was melden sie jetzt»), mods = Modelle mit Fensterwerten und Lernstand (blend),
+   day = Vorlauf-Tag 1–3. judge = judge() aus core.js. → null (kein Strasi) oder { lv, base, same, learn, why[], txt, src, at } ---- */
+function apply(m, th, K, judge, lang, mods, day) { if (!m || !K || !K.st || !K.st.length) return null;
+  const T = TX[lang] || TX.de, why = [], near = num(m.start) && K.at && m.start - K.at < NOW_H * 3600000 && m.start - K.at > -3 * 3600000, N = K.now || {}, c0 = crit(m, th), R = {};
+  const stn = K.st.slice(0, 3).map(s => s.n + ' ' + s.km + ' km').join(', '), Bl = blend(mods), s = Object.assign({}, m, Bl.v), m2 = Object.assign({}, s);
+  /* Begründung der eigenen Prognose je Merkmal */
+  const say = (r, w) => !r ? null : r.best ? (w ? T.mdlW(r.best, r.bp, r.worst, r.wp) : T.mdl(r.best, r.bp, r.worst, r.wp)) : T.mix(r.n), B = Bl.R, ch = (a, b) => num(a) && num(b) && Math.abs(a - b) > 1e-9;
+  if (B.wind && ch(s.wind, m.wind)) R.wind = T.windB(say(B.wind, 1), Math.round(s.wind), Math.round(m.wind));
+  if (B.gust && ch(s.gust, m.gust)) R.gust = T.gustB(say(B.gust, 1), Math.round(s.gust), Math.round(m.gust));
+  if (B.rain && ch(s.precip, m.precip)) R.rain = T.rainB(say(B.rain), s.precip.toFixed(1), m.precip.toFixed(1));
+  if (B.vis && ch(s.vis, m.vis)) R.vis = T.visBl(say(B.vis), r1(s.vis / 1000), r1(m.vis / 1000));
+  if (B.fog && ch(s.spread, m.spread)) R.fog = T.fogB(say(B.fog), r1(s.spread), r1(m.spread));
+  /* was die Stationen JETZT melden (nur für Fenster in den nächsten Stunden) */
+  if (near && N.n >= 2) {
+    if (num(s.precip)) { if (N.mRain >= 2 && N.wet === 0 && s.precip > 0) { m2.precip = s.precip * 0.5; R.rain = T.rain(T.rainDry(N.dry), m2.precip.toFixed(1), m.precip.toFixed(1)) }
+      else if (N.wet >= 1 && N.mRain === 0 && s.precip <= th.pGo) { m2.precip = th.pGo + 0.1; R.rain = T.rainWet(N.wet, N.n) } }
+    if (num(s.vis)) { if (N.mVisLow >= 2 && N.visOk === N.n) { m2.vis = Math.min(s.vis * 1.8, Math.max(s.vis, 30000)); R.vis = T.vis(T.visOk(N.n), r1(m2.vis / 1000), r1(m.vis / 1000)) }
+      else if (N.foggy >= 2 && N.mFog === 0 && N.mVisLow === 0 && s.vis >= th.visGo * 1000) { m2.vis = th.visGo * 1000 - 100; R.vis = T.visFog(N.foggy, N.n) } }
+    if (N.mFog >= 2 && N.foggy === 0) { if (num(s.spread)) m2.spread = s.spread + 0.8; if (num(s.cl)) m2.cl = s.cl * 0.6; R.fog = T.fog(T.fogNone(N.n)) }
+    else if (N.foggy >= 2 && N.mFog === 0) { m2.cl = Math.max(num(s.cl) ? s.cl : 0, 85); m2.spread = num(s.spread) ? Math.min(s.spread, th.spread - 0.1) : s.spread; R.fog = T.fog(T.fogYes(N.foggy, N.n)) } }
   /* neu bewerten: gleiche Regeln, gleiche Grenzwerte */
   const j = judge(m2, th), c1 = crit(m2, th);
   for (const k of ['wind', 'gust', 'rain', 'vis', 'fog']) if (c1[k] !== c0[k] && R[k]) why.push(R[k]);
-  const base = judge(m, th).lv, out = { lv: j.lv, base, why, src: T.src(K.st.length, stn), at: K.at, c0, c1, lang: TX[lang] ? lang : 'de' };
+  const base = judge(m, th).lv, learn = !(Bl.learned && Bl.n >= 2), out = { lv: j.lv, base, why, learn, cmp: Bl.cmp, src: T.src(K.st.length, stn) + (learn ? '' : ' · ' + T.own(Bl.n, day || 1)), at: K.at, c0, c1, v: { wind: m2.wind, gust: m2.gust, precip: m2.precip, vis: m2.vis, spread: m2.spread, cl: m2.cl }, lang: TX[lang] ? lang : 'de' };
   return text(out) }
 /* Text neu setzen (auch nachdem Gebirge oder Webcams die Stufe angehoben haben: out.cap) */
-function text(o) { const T = TX[o.lang] || TX.de, w = o.why.concat(o.cap ? [T.cap] : []).join('. '); o.same = o.lv === o.base; o.txt = o.same ? T.same(T.name[o.lv], w) : T.diff(T.name[o.lv], T.name[o.base], w); o.lamp = T.lamp; o.stand = T.stand; o.hint = T.hint; return o }
-const API = { KT, DECAY, N0, EU, inEU, TILE, tileOf, dist, visM, obsOf, S0, learn, combine, crit, apply, text, TX, fcRain, fcFog, fcVis };
+function text(o) { const T = TX[o.lang] || TX.de, w = o.why.concat(o.cap ? [T.cap] : []).join('. '); o.same = o.lv === o.base; o.txt = o.same ? (o.learn && !w ? T.learning(T.name[o.lv]) : T.same(T.name[o.lv], w)) : T.diff(T.name[o.lv], T.name[o.base], w); o.lamp = T.lamp; o.stand = T.stand; o.hint = T.hint; return o }
+const API = { MODELS, LEADS, FC_H, NMIN, bucketOf, winOf, blend, KT, DECAY, N0, EU, inEU, TILE, tileOf, dist, visM, obsOf, S0, learn, combine, crit, apply, text, TX, fcRain, fcFog, fcVis };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.BWSWX = API;
 })(typeof window !== 'undefined' ? window : globalThis);
