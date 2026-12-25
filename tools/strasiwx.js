@@ -83,7 +83,11 @@ async function main() { const now = +process.env.SWX_NOW || Date.now(); if (!due
       const nm = {}; for (const m of MID) { const v = fcAt(f, m, To); if (v) nm[m] = v } st.nm = Object.keys(nm).length ? nm : null; st.now = st.nm ? median(Object.values(nm)) : null;
       /* lernen: je Vorlauf-Klasse die abgelegte Prognose für diese Stunde, am nächsten an der Mitte der Klasse; jede Stunde je Klasse nur einmal */
       C.LEADS.forEach(([lo, hi, mid], b) => { if (st.lt[b] === To) return; let best = null, bd = 1e9; for (const is of A) { const lead = (To - is.i) / H; if (lead < lo || lead >= hi || !is.g || !is.g[To]) continue; if (Math.abs(lead - mid) < bd) { bd = Math.abs(lead - mid); best = is.g[To] } }
-        if (!best) return; let any = false; for (const m of MID) { const v = best[m]; if (!v) continue; const B = st.M[m] = st.M[m] || [null, null, null]; B[b] = roundS(C.learn(B[b] || C.S0(), { w: v[0], g: v[1], p: v[2], vis: v[3], sp: v[4], cl: v[5] }, o)); any = true }
+        if (!best) return; let any = false;
+        /* Strasi selbst mitprüfen: was hätte die Strasi-Prognose mit dem BISHERIGEN Lernstand dieser Station gesagt? (für den Bericht «Strasi gegen die Modelle») */
+        { const mods = MID.filter(m => best[m]).map(m => ({ id: m, name: m, win: { wind: best[m][0], gust: best[m][1], precip: best[m][2], vis: best[m][3], spread: best[m][4], cl: best[m][5] }, K: C.combine([{ id, name: id, km: 0, S: st.M[m] && st.M[m][b] || null }], now) })), Bl = C.blend(mods);
+          if (Bl.learned && Bl.n >= 2 && Bl.v.wind != null) { const B = st.M.strasi = st.M.strasi || [null, null, null]; B[b] = roundS(C.learn(B[b] || C.S0(), { w: Bl.v.wind, g: Bl.v.gust, p: Bl.v.precip, vis: Bl.v.vis, sp: Bl.v.spread, cl: Bl.v.cl }, o)) } }
+        for (const m of MID) { const v = best[m]; if (!v) continue; const B = st.M[m] = st.M[m] || [null, null, null]; B[b] = roundS(C.learn(B[b] || C.S0(), { w: v[0], g: v[1], p: v[2], vis: v[3], sp: v[4], cl: v[5] }, o)); any = true }
         if (any) { st.lt[b] = To; pairs[b]++ } }) }
     else if (st.o && now - st.o.t > 3 * H) { st.o = null; st.now = null; st.nm = null }
     /* Prognose dieses Laufs ablegen: je Vorlauf-Klasse drei Zielstunden um die Mitte (so fällt ein ausgefallener Lauf nicht ins Gewicht) */

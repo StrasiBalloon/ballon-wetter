@@ -1,7 +1,8 @@
 # Strasi-Wetter: gleicht alle 3 Stunden (03, 06, 09, 12, 15, 18, 21, 24 Uhr Schweizer Zeit) die Modelle mit den Wetterstationen in Europa ab
 # und legt den Lernstand im Cloudflare-Speicher ab (tools/strasiwx.js). Daraus rechnet die App die Strasi-Ampel.
 # GitHub kennt nur UTC: der Lauf startet deshalb zu beiden möglichen Stunden (Sommer-/Winterzeit); das Skript läuft nur zur vollen 3. Stunde in Zürich.
-# Braucht die Secrets CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID; OM_KEY (Open-Meteo-Kundenschlüssel), wenn vorhanden. Das Protokoll enthält nur Zahlen.
+# Danach: grafischer Bericht als PDF per E-Mail, sobald ein Vorlauf-Tag gelernt ist (tools/strasibericht.js).
+# Braucht die Secrets CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID; OM_KEY (Open-Meteo-Kundenschlüssel), wenn vorhanden; für den Bericht RESEND_KEY und MAIL_FROM. Das Protokoll enthält nur Zahlen.
 name: Strasi-Wetter
 permissions:
   contents: read
@@ -14,6 +15,10 @@ on:
         description: 'Sofort laufen lassen (auch ausserhalb der vollen 3 Stunden)'
         required: false
         default: '1'
+      bericht:
+        description: 'Strasi-Bericht (PDF) sofort als Test verschicken: 1'
+        required: false
+        default: ''
 concurrency:
   group: strasi-wetter
 jobs:
@@ -35,3 +40,14 @@ jobs:
           OM_KEY: ${{ secrets.OM_KEY }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.force || '' }}
         run: node tools/strasiwx.js
+      # Grafischer Bericht als PDF per E-Mail an den Betreiber: je einmal, sobald Tag 1, 2 bzw. 3 gelernt ist (oder als Test von Hand)
+      - name: Strasi-Bericht
+        if: always()
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          RESEND_KEY: ${{ secrets.RESEND_KEY }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          BERICHT: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.bericht || '' }}
+        run: node tools/strasibericht.js
