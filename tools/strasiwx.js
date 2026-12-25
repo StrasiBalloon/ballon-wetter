@@ -1,5 +1,7 @@
 /* Strasi-Wetter: Abgleich der Modelle mit den Wetterstationen in Europa (GitHub-Aktion «Strasi-Wetter», alle 3 Stunden – David 25.12.2026).
    1. Messungen: METAR aller Flugplätze in Europa (aviationweather.gov, JSON je Ausschnitt).
+   1b. Messungen MeteoSchweiz SwissMetNet (Open Data, 10-min-Werte aller automatischen Stationen in einer Datei): Wind, Böen, Niederschlag, Taupunkt.
+       Diese Stationen messen keine Sicht und keinen Nebel – dafür zählen sie nicht.
    2. Auswahl: höchstens eine Station je 1°-Feld (bestehende Auswahl bleibt, damit der Lernstand weiterläuft), höchstens MAXST.
    3. Prognose JEDES Modells (ICON, ECMWF, GFS, AROME/ARPEGE) für diese Stationen (Open-Meteo, mehrere Orte je Abruf).
       Abgelegt wird sie für die Vorläufe um 12, 36 und 60 Stunden (Tag 1, 2, 3), damit ein späterer Lauf sie mit der Messung vergleichen kann.
@@ -23,6 +25,18 @@ async function metars() { if (process.env.SWX_METAR) return JSON.parse(fs.readFi
     await sleep(700) }
   console.log('METAR: ' + calls + ' Ausschnitte, ' + fail + ' fehlgeschlagen, ' + cap + ' evtl. gekappt, ' + out.size + ' Stationen');
   return [...out.values()] }
+/* MeteoSchweiz: Stationsliste (Koordinaten) + aktuelle Werte aller Stationen. → Liste wie METAR, mit fertiger Messung in _o */
+const csv = t => { const L = String(t || '').replace(/\r/g, '').split('\n').filter(x => x.trim()); if (L.length < 2) return []; const Hd = L[0].split(';').map(x => x.trim().replace(/^"|"$/g, '').toLowerCase()); return L.slice(1).map(l => { const c = l.split(';'), o = {}; Hd.forEach((h, i) => o[h] = (c[i] || '').trim().replace(/^"|"$/g, '')); return o }) };
+const nv = v => { if (v == null || v === '' || v === '-') return null; const x = +String(v).replace(',', '.'); return isFinite(x) ? x : null };
+function smnParse(metaCsv, dataCsv) { const pos = {}; for (const o of csv(metaCsv)) { const id = String(o.station_abbr || '').toUpperCase(), k = Object.keys(o), la = nv(o[k.find(x => /wgs84_lat/.test(x))]), lo = nv(o[k.find(x => /wgs84_lon/.test(x))]); if (/^[A-Z0-9]{3}$/.test(id) && la != null && lo != null) pos[id] = { la, lo, n: o.station_name || id } }
+  const out = []; for (const o of csv(dataCsv)) { const id = String(o['station/location'] || o.station || '').toUpperCase(), P = pos[id], d = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})/.exec(o.date || ''); if (!P || !d) continue;
+    const t = Date.UTC(+d[1], +d[2] - 1, +d[3], +d[4], +d[5]), w = nv(o.fu3010z0), g = nv(o.fu3010z1), rr = nv(o.rre150z0), T2 = nv(o.tre200s0), TD = nv(o.tde200s0); if (w == null) continue;
+    out.push({ icaoId: 'CH-' + id, lat: P.la, lon: P.lo, name: P.n, smn: 1, _o: { t, w, g, vis: null, rain: rr == null ? null : rr > 0 ? 1 : 0, fog: null, low: null, sp: T2 != null && TD != null ? T2 - TD : null } }) }
+  return out }
+async function smn() { if (process.env.SWX_SMN) return JSON.parse(fs.readFileSync(process.env.SWX_SMN, 'utf8')); if (process.env.SWX_METAR) return [];
+  try { const get = async u => { const r = await netFetch(u, { headers: { 'user-agent': 'Balloon-Manager-Strasi/1.0' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text() };
+    const L = smnParse(await get('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv'), await get('https://data.geo.admin.ch/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv'));
+    console.log('MeteoSchweiz: ' + L.length + ' Stationen mit Windmessung'); return L } catch (e) { console.log('MeteoSchweiz: nicht erreichbar (' + String(e && e.message || e).slice(0, 40) + ') – Lauf nur mit Flugplätzen'); return [] } }
 /* Prognose aller Modelle für eine Liste von Stationen → Map id → { t:[ms], M:{ modell:{ w,g,p,vis,sp,cl je Stunde } } } */
 async function forecasts(L) { if (process.env.SWX_FC) return new Map(Object.entries(JSON.parse(fs.readFileSync(process.env.SWX_FC, 'utf8'))));
   const base = (KEY ? 'https://customer-api.open-meteo.com' : 'https://api.open-meteo.com') + '/v1/forecast?' + (KEY ? 'apikey=' + encodeURIComponent(KEY) + '&' : ''), out = new Map(), N = KEY ? 60 : 50; let calls = 0, fail = 0;
@@ -45,7 +59,7 @@ const roundS = S => { for (const k of ['n', 'aw', 'lw', 'nw', 'lg', 'ng', 'lv', 
 const band = la => Math.floor(la / 5) * 5;
 async function main() { const now = +process.env.SWX_NOW || Date.now(); if (!due(now)) { console.log('Nicht fällig (nur zu den vollen 3 Stunden Schweizer Zeit).'); return }
   const kv = make(); if (!kv.ok) { console.log('Speicher nicht eingerichtet (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – nichts zu tun.'); process.exitCode = 1; return }
-  const T0 = Math.round(now / H) * H, M = (await metars()).filter(x => C.inEU(+x.lat, +x.lon));
+  const T0 = Math.round(now / H) * H, M = (await metars()).filter(x => C.inEU(+x.lat, +x.lon)), SM = await smn();
   if (M.length < 20) { console.log('Zu wenige Messungen (' + M.length + ') – Lauf abgebrochen, der bisherige Stand bleibt.'); process.exitCode = 1; return }
   /* bisherigen Stand laden: Lernstand (Kacheln) und abgelegte Prognosen (Breitenbänder) */
   const tiles = {}, arch = {}; for (const k of await kv.list('sw:t:')) { const t = await kv.get(k); if (t && t.st) tiles[k.slice(5)] = t }
@@ -55,13 +69,16 @@ async function main() { const now = +process.env.SWX_NOW || Date.now(); if (!due
   const byId = new Map(M.map(x => [x.icaoId, x])), cell = x => Math.floor(+x.lat) + ':' + Math.floor(+x.lon), used = new Set(), pick = [];
   for (const id of have.keys()) { const x = byId.get(id); if (x && pick.length < MAXST) { pick.push(x); used.add(cell(x)) } }
   for (const x of M.slice().sort((a, b) => a.icaoId < b.icaoId ? -1 : 1)) { if (pick.length >= MAXST) break; if (have.has(x.icaoId) || used.has(cell(x))) continue; pick.push(x); used.add(cell(x)) }
+  /* MeteoSchweiz dazu: dichter (je 0,25°-Feld eine Station, ohne Kundenschlüssel je 0,5°), bestehende zuerst */
+  { const cs = KEY ? 4 : 2, c2 = x => Math.floor(+x.lat * cs) + ':' + Math.floor(+x.lon * cs), u2 = new Set(), max = KEY ? 110 : 40; let n = 0;
+    for (const pass of [1, 0]) for (const x of SM.slice().sort((a, b) => a.icaoId < b.icaoId ? -1 : 1)) { if (n >= max || !!have.has(x.icaoId) !== !!pass || u2.has(c2(x))) continue; pick.push(x); u2.add(c2(x)); n++ } }
   const L = pick.map(x => ({ id: x.icaoId, la: +x.lat, lo: +x.lon })), F = await forecasts(L);
   if (F.size < Math.min(20, L.length / 4)) { console.log('Zu wenige Prognosen (' + F.size + ') – Lauf abgebrochen, der bisherige Stand bleibt.'); process.exitCode = 1; return }
   let fresh = 0, neu = 0; const pairs = [0, 0, 0], next = {}, nextA = {};
-  for (const x of pick) { const id = x.icaoId, tk = C.tileOf(+x.lat, +x.lon), old = (tiles[have.get(id)] || { st: {} }).st[id] || null, o = C.obsOf(x), f = F.get(id);
+  for (const x of pick) { const id = x.icaoId, tk = C.tileOf(+x.lat, +x.lon), old = (tiles[have.get(id)] || { st: {} }).st[id] || null, o = x._o || C.obsOf(x), f = F.get(id);
     const st = { n: String(x.name || id).replace(/ Arpt.*| Airport.*| Intl.*|,.*$/, '').slice(0, 40), la: +(+x.lat).toFixed(3), lo: +(+x.lon).toFixed(3), M: old && old.M || {}, lt: old && Array.isArray(old.lt) ? old.lt : [0, 0, 0], o: old && old.o || null, now: old && old.now || null, nm: old && old.nm || null };
     if (!old || !old.M) neu++; let A = (arch[id] || []).filter(is => is && T0 - is.i < 66 * H && is.i !== T0);
-    if (o && now - o.t < 100 * 60000 && o.t - now < 20 * 60000) { fresh++; const To = Math.round(o.t / H) * H; st.o = { t: o.t, w: r1(o.w), g: r1(o.g), vis: o.vis, rain: o.rain, fog: o.fog, low: o.low, sp: r1(o.sp) };
+    if (o && now - o.t < 100 * 60000 && o.t - now < 20 * 60000) { fresh++; const To = Math.round(o.t / H) * H; st.o = { t: o.t, w: r1(o.w), g: r1(o.g), vis: o.vis, rain: o.rain, fog: o.fog, low: o.low, sp: r1(o.sp) }; if (x.smn) st.q = 'smn';
       /* «jetzt» je Modell und als Median */
       const nm = {}; for (const m of MID) { const v = fcAt(f, m, To); if (v) nm[m] = v } st.nm = Object.keys(nm).length ? nm : null; st.now = st.nm ? median(Object.values(nm)) : null;
       /* lernen: je Vorlauf-Klasse die abgelegte Prognose für diese Stunde, am nächsten an der Mitte der Klasse; jede Stunde je Klasse nur einmal */
@@ -76,4 +93,4 @@ async function main() { const now = +process.env.SWX_NOW || Date.now(); if (!due
   await kv.put('cfg:strasiwx', { at: now, t0: T0, st: pick.length, fresh, pairs, tiles: Object.keys(next).length, neu, models: MID.length });
   console.log('Strasi-Wetter: ' + pick.length + ' Stationen (' + neu + ' neu), ' + fresh + ' mit frischer Messung, gelernt Tag 1/2/3: ' + pairs.join('/') + ' Stationen × ' + MID.length + ' Modelle, ' + wr + ' Einträge gespeichert.') }
 if (require.main === module) main().catch(e => { console.log('Lauf fehlgeschlagen: ' + String(e && e.message || e).slice(0, 160)); process.exit(1) });
-module.exports = { main, fcAt, due };
+module.exports = { main, fcAt, due, smnParse };

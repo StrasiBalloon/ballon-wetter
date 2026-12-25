@@ -34,18 +34,20 @@ function learn(S, f, o) { S = S || S0(); if (!num(S.aw)) S.aw = 0; for (const k 
   S.n += 1;
   if (num(o.w) && num(f.w) && Math.max(o.w, f.w) >= 6) { const e = Math.log(Math.max(o.w, 2) / Math.max(f.w, 2)); S.lw += e; S.aw += Math.abs(e); S.nw += 1 }
   if (num(o.g) && num(f.g) && f.g >= 8) { S.lg += Math.log(Math.max(o.g, 4) / Math.max(f.g, 4)); S.ng += 1 }
-  tally(S.r, fcRain(f), !!o.rain);
+  if (o.rain != null) tally(S.r, fcRain(f), !!o.rain);
   if (num(o.vis) && num(f.vis)) { tally(S.v, fcVis(f), o.vis < 5000); if (Math.min(o.vis, f.vis) < 10000) { S.lv += Math.log(Math.max(Math.min(o.vis, 10000), 100) / Math.max(Math.min(f.vis, 10000), 100)); S.nv += 1 } }
-  tally(S.f, fcFog(f), !!(o.fog || o.low));
+  if (o.fog != null || o.low != null) tally(S.f, fcFog(f), !!(o.fog || o.low));
   if (num(o.sp) && num(f.sp)) { S.ds += o.sp - f.sp; S.ns += 1 }
   return S }
 /* ---- Korrektur für einen Ort aus den Stationen im Umkreis. L: [{ id, name, km, S, obs, now }] (now = Prognose der Modelle für die Stunde der Messung) ---- */
-function combine(L, at) { const K = { at: at || 0, st: [], n: 0, kw: 1, nw: 0, kg: 1, ng: 0, rainFA: null, rainMiss: null, rainN: 0, visR: 1, nv: 0, fogFA: null, fogMiss: null, fogN: 0, ds: 0, ns: 0, now: { n: 0, dry: 0, wet: 0, mRain: 0, clear: 0, foggy: 0, mFog: 0, visOk: 0, mVisLow: 0 } };
+function combine(L, at) { const K = { at: at || 0, st: [], n: 0, kw: 1, nw: 0, kg: 1, ng: 0, rainFA: null, rainMiss: null, rainN: 0, visR: 1, nv: 0, fogFA: null, fogMiss: null, fogN: 0, ds: 0, ns: 0, now: { n: 0, nR: 0, nF: 0, dry: 0, wet: 0, mRain: 0, clear: 0, foggy: 0, mFog: 0, visOk: 0, mVisLow: 0 } };
   let aw = 0, W = 0, lw = 0, nw = 0, lg = 0, ng = 0, lv = 0, nv = 0, ds = 0, ns = 0; const r = [0, 0, 0, 0], f = [0, 0, 0, 0], v = [0, 0, 0, 0];
   for (const s of L || []) { if (!s) continue; const w = 1 / (1 + Math.pow((s.km || 0) / 35, 2)), S = s.S || S0(); W += w; K.st.push({ id: s.id, n: s.name || s.id, km: Math.round(s.km || 0) });
     K.n += S.n * w; aw += (S.aw || 0) * w; lw += S.lw * w; nw += S.nw * w; lg += S.lg * w; ng += S.ng * w; lv += S.lv * w; nv += S.nv * w; ds += S.ds * w; ns += S.ns * w; for (let i = 0; i < 4; i++) { r[i] += S.r[i] * w; f[i] += S.f[i] * w; v[i] += S.v[i] * w }
-    const o = s.obs, m = s.now; if (o && at && Math.abs(at - o.t) < 100 * 60000) { K.now.n++; if (o.rain) K.now.wet++; else K.now.dry++; if (o.fog || o.low) K.now.foggy++; else K.now.clear++; if (num(o.vis) && o.vis >= 8000) K.now.visOk++;
-      if (m) { if (fcRain(m)) K.now.mRain++; if (fcFog(m)) K.now.mFog++; if (fcVis(m)) K.now.mVisLow++ } } }
+    const o = s.obs, m = s.now; if (o && at && Math.abs(at - o.t) < 100 * 60000) { K.now.n++; const hR = o.rain != null, hF = o.fog != null || o.low != null;
+      /* Regen und Nebel zählen nur bei Stationen, die das melden (Flugplätze ja, automatische Windstationen ohne Sichtmessung nein) */
+      if (hR) { K.now.nR++; if (o.rain) K.now.wet++; else K.now.dry++; if (m && fcRain(m)) K.now.mRain++ }
+      if (hF) { K.now.nF++; if (o.fog || o.low) K.now.foggy++; else K.now.clear++; if (num(o.vis) && o.vis >= 8000) K.now.visOk++; if (m) { if (fcFog(m)) K.now.mFog++; if (fcVis(m)) K.now.mVisLow++ } } } }
   if (!W) return K; const q = x => x / W;
   K.n = q(K.n); K.nw = q(nw); K.ng = q(ng); K.nv = q(nv); K.ns = q(ns); K.kw = nw > 0 ? Math.exp(lw / nw) : 1; K.kg = ng > 0 ? Math.exp(lg / ng) : 1; K.visR = nv > 0 ? Math.exp(lv / nv) : 1; K.ds = ns > 0 ? ds / ns : 0;
   K.rainN = q(r[0] + r[1]); K.rainFA = r[0] + r[1] > 0 ? r[1] / (r[0] + r[1]) : null; K.rainMiss = r[2] + r[3] > 0 ? r[2] / (r[2] + r[3]) : null;
@@ -123,13 +125,13 @@ function apply(m, th, K, judge, lang, mods, day) { if (!m || !K || !K.st || !K.s
   if (B.vis && ch(s.vis, m.vis)) R.vis = T.visBl(say(B.vis), r1(s.vis / 1000), r1(m.vis / 1000));
   if (B.fog && ch(s.spread, m.spread)) R.fog = T.fogB(say(B.fog), r1(s.spread), r1(m.spread));
   /* was die Stationen JETZT melden (nur für Fenster in den nächsten Stunden) */
-  if (near && N.n >= 2) {
-    if (num(s.precip)) { if (N.mRain >= 2 && N.wet === 0 && s.precip > 0) { m2.precip = s.precip * 0.5; R.rain = T.rain(T.rainDry(N.dry), m2.precip.toFixed(1), m.precip.toFixed(1)) }
-      else if (N.wet >= 1 && N.mRain === 0 && s.precip <= th.pGo) { m2.precip = th.pGo + 0.1; R.rain = T.rainWet(N.wet, N.n) } }
-    if (num(s.vis)) { if (N.mVisLow >= 2 && N.visOk === N.n) { m2.vis = Math.min(s.vis * 1.8, Math.max(s.vis, 30000)); R.vis = T.vis(T.visOk(N.n), r1(m2.vis / 1000), r1(m.vis / 1000)) }
-      else if (N.foggy >= 2 && N.mFog === 0 && N.mVisLow === 0 && s.vis >= th.visGo * 1000) { m2.vis = th.visGo * 1000 - 100; R.vis = T.visFog(N.foggy, N.n) } }
-    if (N.mFog >= 2 && N.foggy === 0) { if (num(s.spread)) m2.spread = s.spread + 0.8; if (num(s.cl)) m2.cl = s.cl * 0.6; R.fog = T.fog(T.fogNone(N.n)) }
-    else if (N.foggy >= 2 && N.mFog === 0) { m2.cl = Math.max(num(s.cl) ? s.cl : 0, 85); m2.spread = num(s.spread) ? Math.min(s.spread, th.spread - 0.1) : s.spread; R.fog = T.fog(T.fogYes(N.foggy, N.n)) } }
+  if (near && N.nR >= 2 && num(s.precip)) { if (N.mRain >= 2 && N.wet === 0 && s.precip > 0) { m2.precip = s.precip * 0.5; R.rain = T.rain(T.rainDry(N.dry), m2.precip.toFixed(1), m.precip.toFixed(1)) }
+    else if (N.wet >= 1 && N.mRain === 0 && s.precip <= th.pGo) { m2.precip = th.pGo + 0.1; R.rain = T.rainWet(N.wet, N.nR) } }
+  if (near && N.nF >= 2) {
+    if (num(s.vis)) { if (N.mVisLow >= 2 && N.visOk === N.nF) { m2.vis = Math.min(s.vis * 1.8, Math.max(s.vis, 30000)); R.vis = T.vis(T.visOk(N.nF), r1(m2.vis / 1000), r1(m.vis / 1000)) }
+      else if (N.foggy >= 2 && N.mFog === 0 && N.mVisLow === 0 && s.vis >= th.visGo * 1000) { m2.vis = th.visGo * 1000 - 100; R.vis = T.visFog(N.foggy, N.nF) } }
+    if (N.mFog >= 2 && N.foggy === 0) { if (num(s.spread)) m2.spread = s.spread + 0.8; if (num(s.cl)) m2.cl = s.cl * 0.6; R.fog = T.fog(T.fogNone(N.nF)) }
+    else if (N.foggy >= 2 && N.mFog === 0) { m2.cl = Math.max(num(s.cl) ? s.cl : 0, 85); m2.spread = num(s.spread) ? Math.min(s.spread, th.spread - 0.1) : s.spread; R.fog = T.fog(T.fogYes(N.foggy, N.nF)) } }
   /* neu bewerten: gleiche Regeln, gleiche Grenzwerte */
   const j = judge(m2, th), c1 = crit(m2, th);
   for (const k of ['wind', 'gust', 'rain', 'vis', 'fog']) if (c1[k] !== c0[k] && R[k]) why.push(R[k]);

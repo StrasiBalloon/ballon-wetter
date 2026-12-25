@@ -1,5 +1,5 @@
 import { J, DB, session } from '../../lib/auth.js';
-/* Strasi-Wetter für einen Ort: die Wetterstationen im Umkreis (höchstens 5, bis 90 km) mit Lernstand je Modell und Vorlauf (Tag 1–3), letzter Messung und der Prognose der Modelle
+/* Strasi-Wetter für einen Ort: die Wetterstationen im Umkreis (höchstens 8, bis 90 km; Flugplätze und MeteoSchweiz) mit Lernstand je Modell und Vorlauf (Tag 1–3), letzter Messung und der Prognose der Modelle
    für dieselbe Stunde. Der Browser rechnet daraus die Strasi-Ampel (strasiwx-calc.js). Nur Europa – ausserhalb { eu:false } (kein Strasi-Modell).
    Daten: Kacheln sw:t:<Breite>:<Länge> aus dem Lauf tools/strasiwx.js (alle 3 Stunden). Braucht eine Anmeldung. */
 const TILE = 5, EU = { la0: 34, la1: 72, lo0: -12, lo1: 32 };
@@ -15,5 +15,5 @@ export async function onRequestGet({ request, env }) {
   for (const k of keys) { const t = await kv.get('sw:t:' + k, { type: 'json' }).catch(() => null); if (!t || !t.st) continue; if (t.at > at) at = t.at;
     for (const id in t.st) { const x = t.st[id], dkm = km(lat, lon, x.la, x.lo); if (dkm <= 90 && x.M) L.push({ id, name: x.n || id, km: Math.round(dkm), M: x.M, obs: x.o || null, now: x.now || null }) } }
   L.sort((a, b) => a.km - b.km);
-  return J({ eu: true, at, st: L.slice(0, 5) }, 200, { 'cache-control': 'private, max-age=600' });
+  return J({ eu: true, at, st: L.slice(0, 8) }, 200, { 'cache-control': 'private, max-age=600' });
 }
