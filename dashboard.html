@@ -78,7 +78,7 @@ input[type=search]{padding:6px 10px;border:1px solid var(--ln);border-radius:10p
 <section class="card"><h2>Abos und offene Bestellungen</h2><div class="scroll"><table id="subs"></table><table id="orders" style="margin-top:12px"></table></div></section>
 <section class="card"><h2>Neue Konten</h2><div class="scroll"><table id="users"></table></div></section>
 <section class="card"><h2>Nachrichten: Problemberichte und Rückmeldungen</h2><div class="scroll"><table id="msgs"></table></div></section>
-<section class="card"><h2>Fehler (heute und gestern)</h2><div class="scroll"><table id="errg"></table><table id="errs" style="margin-top:12px"></table></div></section>
+<section class="card"><h2>Fehler (heute und gestern) <button type="button" id="ack" style="margin-left:auto;font:inherit;font-size:12px;text-transform:none;letter-spacing:0;padding:4px 10px;border-radius:99px;border:1px solid var(--ln);background:rgba(255,255,255,.06);color:var(--tx);cursor:pointer">Fehler quittieren</button></h2><p class="mu" id="errnote" style="margin:0 0 8px"></p><div class="scroll"><table id="errg"></table><table id="errs" style="margin-top:12px"></table></div></section>
 <section class="card"><h2>Protokoll (neueste Schritte) <input type="search" id="lq" placeholder="filtern …" aria-label="Protokoll filtern"></h2><div class="scroll"><table id="log"></table></div></section>
 </main>
 <script src="dashwelt.js" charset="utf-8"></script>
@@ -90,6 +90,7 @@ const dt=t=>t?new Date(t).toLocaleString('de-CH',{day:'2-digit',month:'2-digit',
 const money=o=>Object.keys(o||{}).length?Object.keys(o).map(c=>o[c].toFixed(2)+' '+c).join(' · '):'0';
 const PN={std:'Startwiese',pro:'Aufwind',full:'Höhenflug'},ago=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'gerade eben':m<90?'vor '+m+' min':m<2880?'vor '+Math.round(m/60)+' h':'vor '+Math.round(m/1440)+' Tagen'};
 let D=null,PING={};
+const CT={app:['r','App'],ext:['y','Fremddienst'],net:['','Verbindung'],req:['','Anfrage']},ct=c=>'<span class="tag '+(CT[c]||CT.app)[0]+'">'+(CT[c]||CT.app)[1]+'</span> ';
 function gate(h){$('#m').hidden=true;const g=$('#gate');g.hidden=false;g.innerHTML=h;big('y','kein Zugang')}
 function big(c,t){$('#big').innerHTML='<i class="dot '+c+'"></i><span>'+esc(t)+'</span>'}
 async function ping(u){const t0=performance.now();try{const r=await fetch(u,{cache:'no-store',credentials:'same-origin'});return{ok:r.ok,status:r.status,ms:Math.round(performance.now()-t0),txt:u==='/sw.js'?await r.text():''}}catch(e){return{ok:false,status:0,ms:Math.round(performance.now()-t0)}}}
@@ -102,6 +103,7 @@ function draw(){const S=D.status,C=D.counts,P=PING;
     [P.api&&P.api.ok?'g':'r','Schnittstelle (API)','HTTP '+(P.api?P.api.status:'?')+' · '+(P.api?P.api.ms:'?')+' ms'],
     [S.kv.ok?(S.kv.ms>1500?'y':'g'):'r','Speicher (KV)',S.kv.ok?S.kv.ms+' ms':'Fehler'],
     [!S.wetter?'':S.wetter.ok?(S.wetter.ms>4000?'y':'g'):'r','Wetterdienst Open-Meteo',S.wetter?(S.wetter.ok?S.wetter.ms+' ms':'HTTP '+S.wetter.status+' '+(S.wetter.err||'')):'nicht geprüft'],
+    [S.mb&&S.mb.block?'y':'g','meteoblue',S.mb&&S.mb.block?'Guthaben aufgebraucht oder überlastet (seit '+dt(S.mb.block)+', Sperre 1 h)':'kein Engpass gemeldet'],
     [S.auth?'g':'y','Eigene Anmeldung',S.auth?'eingeschaltet':'aus (Cloudflare Access)'],
     [S.paypal.id&&S.paypal.secret?(S.paypal.env==='live'?'g':'y'):'r','PayPal',S.paypal.id&&S.paypal.secret?(S.paypal.env||'sandbox')+(S.paypal.abo?' · Abo eingerichtet':' · Abo noch nie benutzt'):'Schlüssel fehlen'],
     [S.mail?'g':'r','E-Mail-Versand',S.mail?'bereit':'nicht eingerichtet'],
@@ -113,7 +115,7 @@ function draw(){const S=D.status,C=D.counts,P=PING;
   big(!core?'r':bad?'y':'g',!core?'App gestört':bad?'Online – '+bad+' Punkt'+(bad>1?'e':'')+' rot':'Online'+(warn?' · '+warn+' Hinweis'+(warn>1?'e':''):''));
   $('#upd').textContent='Stand '+new Date(S.at).toLocaleTimeString('de-CH');
   const KC=['#38bdf8','#34d399','#34d399','#a78bfa','#fbbf24','#f472b6','#fbbf24','#fbbf24','#f87171','#f87171','#f87171','#38bdf8'];let ki=0;const k=(v,t,cls)=>'<div class="kpi" style="--c:'+KC[ki++%KC.length]+'"><b'+(cls?' class="'+cls+'"':'')+(typeof v==='number'?' data-n="'+v+'"':'')+'>'+esc(v)+'</b><span>'+esc(t)+'</span></div>';
-  $('#kpis').innerHTML=k(C.users,'Konten')+k(C.today,'neu heute')+k(C.week,'neu in 7 Tagen')+k(D.log.active,'aktiv heute')+k(C.kinds.paid,'zahlende Konten')+k(D.subs.active,'laufende Abos')+k(money(D.pay.d30),'Umsatz 30 Tage','m')+k(money(D.pay.total),'Umsatz gesamt','m')+k(D.bugs.open,'offene Problemberichte',D.bugs.open?'err':'')+k(D.fb.unread,'ungelesene Rückmeldungen',D.fb.unread?'err':'')+k(D.log.err.length,'Fehler heute/gestern',D.log.err.length?'err':'')+k(D.orders.length,'offene Bestellungen');countUp();
+  $('#kpis').innerHTML=k(C.users,'Konten')+k(C.today,'neu heute')+k(C.week,'neu in 7 Tagen')+k(D.log.active,'aktiv heute')+k(C.kinds.paid,'zahlende Konten')+k(D.subs.active,'laufende Abos')+k(money(D.pay.d30),'Umsatz 30 Tage','m')+k(money(D.pay.total),'Umsatz gesamt','m')+k(D.bugs.open,'offene Problemberichte',D.bugs.open?'err':'')+k(D.fb.unread,'ungelesene Rückmeldungen',D.fb.unread?'err':'')+k(D.log.cats.app,'Fehler der App',D.log.cats.app?'err':'')+k(D.orders.length,'offene Bestellungen');countUp();
   
   $('#regnote').textContent=C.kinds.unverified+' Konto/Konten mit unbestätigter E-Mail';
   const kv=(o,lab)=>Object.keys(o).length?Object.keys(o).sort((a,b)=>o[b]-o[a]).map(x=>'<div class="st"><span>'+esc(lab?lab(x):x)+'</span><span><b>'+o[x]+'</b></span></div>').join(''):'<p class="mu">noch keine</p>';
@@ -125,7 +127,7 @@ function draw(){const S=D.status,C=D.counts,P=PING;
   $('#users').innerHTML='<tr><th>Angelegt</th><th>Konto</th><th>Land</th><th>Paket</th></tr>'+D.last.map(u=>'<tr><td>'+dt(u.created)+'</td><td>'+esc(u.email)+(u.name?'<br><span class="mu">'+esc(u.name)+'</span>':'')+'</td><td>'+esc(u.land)+'</td><td>'+esc(PN[u.plan]||u.plan)+(u.team?' <span class="tag">Team</span>':'')+(u.trial?' <span class="tag y">Probe</span>':'')+(u.verify?' <span class="tag r">unbestätigt</span>':'')+'</td></tr>').join('');
   const msgs=D.bugs.list.map(b=>({at:b.at,h:'<span class="tag '+(b.done?'':'r')+'">Problem'+(b.done?' erledigt':'')+'</span>',e:b.email,t:b.txt+(b.err?' — Fehler: '+b.err:'')+(b.tab?' ('+b.tab+')':'')})).concat(D.fb.list.map(f=>({at:f.at,h:'<span class="tag '+(f.read?'':'y')+'">Rückmeldung'+(f.read?'':' neu')+'</span>',e:f.email,t:f.txt}))).sort((a,b)=>b.at-a.at);
   $('#msgs').innerHTML='<tr><th>Datum</th><th>Art</th><th>Von</th><th>Text</th></tr>'+(msgs.map(m=>'<tr><td>'+dt(m.at)+'</td><td>'+m.h+'</td><td>'+esc(m.e)+'</td><td>'+esc(m.t)+'</td></tr>').join('')||'<tr><td colspan="4" class="mu">keine Nachrichten</td></tr>');
-  $('#errs').innerHTML='<tr><th>Zeit</th><th>Konto</th><th>Fehler</th></tr>'+(D.log.err.map(e=>'<tr><td>'+dt(e.t)+'</td><td>'+esc(e.email)+'</td><td><b>'+esc(e.k)+'</b> '+esc(e.d)+'</td></tr>').join('')||'<tr><td colspan="3" class="mu">keine Fehler gemeldet</td></tr>');
+  $('#errs').innerHTML='<tr><th>Zeit</th><th>Konto</th><th>Fehler</th></tr>'+(D.log.err.map(e=>'<tr><td>'+dt(e.t)+'</td><td>'+esc(e.email)+'</td><td>'+ct(e.c)+'<b>'+esc(e.k)+'</b> '+esc(e.d)+'</td></tr>').join('')||'<tr><td colspan="3" class="mu">keine Fehler gemeldet</td></tr>');
   const dur=x=>{x=Math.round(x||0);if(x<60)return x+' s';const m=Math.round(x/60);return m<120?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')},bars=(id,ax,L,val,lab,tip,col,kind)=>{const W=Math.max(300,Math.round(($(id)&&$(id).clientWidth)||420)),H=150,pl=6,pb=18,pt=16,mx=Math.max(1,...L.map(val)),n=L.length,sw=(W-pl*2)/n,c=col||'#38bdf8',gid='g'+id.replace(/\W/g,''),y=v=>pt+(H-pt-pb)*(1-v/mx),lbl=r=>esc(tip(r).split(': ')[1].split(' (')[0]),ev=Math.ceil(n/8);
   let h='<svg class="chart" viewBox="0 0 '+W+' '+H+'" style="--c:'+c+'"><defs><linearGradient id="'+gid+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="'+c+'" stop-opacity=".95"/><stop offset="1" stop-color="'+c+'" stop-opacity=".08"/></linearGradient></defs>';
   for(let g=0;g<=3;g++){const yy=pt+(H-pt-pb)*g/3;h+='<line x1="'+pl+'" x2="'+(W-pl)+'" y1="'+yy+'" y2="'+yy+'" stroke="rgba(255,255,255,.07)" stroke-width="1"/>'}
@@ -144,7 +146,9 @@ function draw(){const S=D.status,C=D.counts,P=PING;
   $('#utop').innerHTML='<tr><th>Konto</th><th class="n">Zeit</th><th class="n">Tage</th><th class="n">Sitzungen</th></tr>'+(U&&U.top.length?U.top.map(f=>'<tr><td>'+esc(f.email)+'</td><td class="n">'+dur(f.sec)+'</td><td class="n">'+f.days+'</td><td class="n">'+f.ses+'</td></tr>').join(''):'<tr><td colspan="4" class="mu">noch keine Daten</td></tr>');
   const A=D.api,tot=A.om+A.mb+A.x+A.hit;$('#api').innerHTML=row('','Open-Meteo (Abrufe / gewichtet)',A.om+' / '+A.omw)+row('','meteoblue',String(A.mb))+row('','übrige Quellen',String(A.x))+row('','aus dem gemeinsamen Speicher',A.hit+(tot?' ('+Math.round(A.hit/tot*100)+' %)':''))+(A.top&&A.top.length?'<p style="margin:10px 0 2px"><b>Meiste Abrufe</b></p>'+A.top.map(t=>'<div class="st"><span>'+esc(t.email)+'</span><span>'+t.n+'</span></div>').join(''):'');
   const K=D.stock;$('#stock').innerHTML=row('','Gespeicherte Fahrten',String(K.trips))+row('','Live-Fahrten (Cockpit)',String(K.rides))+row('','Widgets eingerichtet',String(K.widgets))+row('','Mitteilungen aufs Gerät',String(K.push))+row('','Geteilte Fahrten',String(K.shares))+row('','Nachrechnungen',String(K.nach))+'<p style="margin:10px 0 2px"><b>Länder</b></p>'+Object.keys(D.lands).sort((a,b)=>D.lands[b]-D.lands[a]).map(l=>'<div class="st"><span>'+esc(l)+'</span><span>'+D.lands[l]+'</span></div>').join('');
-  $('#errg').innerHTML='<tr><th>Fehler zusammengefasst</th><th class="n">Anzahl</th><th class="n">Konten</th><th class="n">zuletzt</th></tr>'+(D.log.groups.map(g=>'<tr><td>'+esc(g.msg)+'</td><td class="n">'+g.n+'</td><td class="n">'+g.users+'</td><td class="n">'+dt(g.last)+'</td></tr>').join('')||'<tr><td colspan="4" class="mu">keine</td></tr>');
+  const LC=D.log.cats;
+  $('#errnote').textContent=LC.app+' Fehler der App · '+LC.ext+' Störungen fremder Dienste · '+LC.net+' Verbindungsabbrüche bei Nutzern · '+LC.req+' abgewiesene Anfragen'+(D.log.ack?' · quittiert bis '+dt(D.log.ack):'');
+  $('#errg').innerHTML='<tr><th>Fehler zusammengefasst</th><th class="n">Anzahl</th><th class="n">Konten</th><th class="n">zuletzt</th></tr>'+(D.log.groups.map(g=>'<tr><td>'+ct(g.c)+esc(g.msg)+'</td><td class="n">'+g.n+'</td><td class="n">'+g.users+'</td><td class="n">'+dt(g.last)+'</td></tr>').join('')||'<tr><td colspan="4" class="mu">keine</td></tr>');
   const AI=D.ai,nf=x=>Math.round(x).toLocaleString('de-CH'),KN={mina:'Mina (KI-Co-Pilotin)',webcam:'Webcam-Nebel (Bild-KI)'};
   $('#tok').innerHTML='<div><b>'+nf(AI.month.i+AI.month.o)+'</b><span>Tokens diesen Monat</span></div><div><b>'+nf(AI.total.i+AI.total.o)+'</b><span>Tokens gesamt</span></div><div><b>'+nf(AI.total.n)+'</b><span>KI-Aufrufe gesamt</span></div>';
   bars('#tokbars',null,AI.days,r=>r.i+r.o,r=>r.d.slice(8)+'.',r=>r.d+': '+nf(r.i+r.o)+' ('+r.n+' Aufrufe, Eingabe '+nf(r.i)+', Ausgabe '+nf(r.o)+')','#f472b6','area');
@@ -187,6 +191,6 @@ async function load(){$('#re').disabled=true;
     if(!r.ok)throw new Error('HTTP '+r.status);D=await r.json();$('#gate').hidden=true;$('#m').hidden=false;draw();chg()}
   catch(e){big('r','Dashboard-Daten nicht erreichbar');$('#upd').textContent=String(e.message||e)}
   finally{$('#re').disabled=false}}
-$('#re').onclick=load;$('#lq').oninput=()=>D&&logs();load();setInterval(()=>{if(!document.hidden)load()},120000);
+$('#ack').onclick=async()=>{if(!confirm('Alle bisherigen Fehler als gesehen markieren? Die Liste zeigt danach nur noch neue.'))return;try{const r=await fetch('/api/dash',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({act:'ack'})});if(r.ok)load()}catch(e){}};$('#re').onclick=load;$('#lq').oninput=()=>D&&logs();load();setInterval(()=>{if(!document.hidden)load()},120000);
 })();
 </script></body></html>

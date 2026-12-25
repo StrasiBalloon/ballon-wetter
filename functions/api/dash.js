@@ -16,7 +16,8 @@ export async function onRequestGet(ctx) {
   const om = q.get('fast') ? null : await probe('https://api.open-meteo.com/v1/forecast?latitude=47.03&longitude=7.65&hourly=temperature_2m&forecast_days=1');
   let wg = { n: 0, at: 0 }; try { const K = await all(kv, 'wgd:', 200); wg.n = K.length; for (const k of K.slice(0, 5)) { const d = await kv.get(k.name, { type: 'json' }).catch(() => null); if (d && d.at > wg.at) wg.at = d.at } } catch (e) {}
   let hook = false; try { hook = (await kv.list({ prefix: 'cfg:ppsub:', limit: 1 })).keys.length > 0 } catch (e) {}
-  const status = { at: now, kv: { ok: kvOk, ms: kvMs }, wetter: om, auth: String(env.AUTH || '') === 'on', paypal: { env: String(env.PAYPAL_ENV || ''), id: !!env.PAYPAL_CLIENT_ID, secret: !!env.PAYPAL_SECRET, abo: hook }, mail: mailReady(env), omKey: !!env.OM_KEY, widget: wg, host: new URL(request.url).host };
+  let mbBlock = 0; try { mbBlock = +(await (env.CACHE || kv).get('mb:block')) || 0 } catch (e) {}
+  const status = { mb: { key: !!(env.MB_KEY || env.METEOBLUE_KEY), block: mbBlock }, at: now, kv: { ok: kvOk, ms: kvMs }, wetter: om, auth: String(env.AUTH || '') === 'on', paypal: { env: String(env.PAYPAL_ENV || ''), id: !!env.PAYPAL_CLIENT_ID, secret: !!env.PAYPAL_SECRET, abo: hook }, mail: mailReady(env), omKey: !!env.OM_KEY, widget: wg, host: new URL(request.url).host };
   /* ---- Konten, Pakete, Zahlungen, Abos ---- */
   const users = [], pays = [], subs = [], plans = {}, regDay = {}, lands = {}, soon = [], stale = [], kinds = { team: 0, trial: 0, paid: 0, std: 0, unverified: 0 };
   for (const k of await all(kv, 'u:', 20000)) { const u = await kv.get(k.name, { type: 'json' }).catch(() => null); if (!u || !u.email) continue;
@@ -44,8 +45,14 @@ export async function onRequestGet(ctx) {
   const d0 = day(now), d1 = day(now - 864e5), keys = (await all(kv, 'log:', 6000)).map(k => k.name).filter(n => { const p = n.split(':'); return p[p.length - 2] === d0 || p[p.length - 2] === d1 });
   const key = n => { const p = n.split(':'); return p[p.length - 2] + ':' + p[p.length - 1].slice(0, -2).padStart(9, '0') }; keys.sort((a, b) => key(a) < key(b) ? 1 : -1);
   const ev = []; for (const n of keys.slice(0, 120)) { const r = await kv.get(n, { type: 'json' }).catch(() => null), em = n.split(':').slice(1, -2).join(':'); if (Array.isArray(r)) for (const e of r) ev.push({ t: e.t, email: em, k: cut(e.k, 40), d: cut(e.d, 240), s: e.s ? 1 : 0 }) }
-  ev.sort((a, b) => b.t - a.t); const isErr = e => /fehl|error|abgelehnt|nicht erreichbar/i.test(e.k + ' ' + e.d);
-  const log = { keys: keys.length, active: new Set(keys.filter(n => n.split(':').slice(-2)[0] === d0).map(n => n.split(':').slice(1, -2).join(':'))).size, ev: ev.slice(0, 150), err: ev.filter(isErr).slice(0, 60) };
+  ev.sort((a, b) => b.t - a.t);
+  /* Fehler einordnen (25.12.2026): app = Skriptfehler im Browser oder eigene Schnittstelle antwortet mit 5xx; ext = fremder Dienst gestört (Wetter, Karten, Overpass …);
+     net = Verbindung des Nutzers. Nur «app» zählt als Fehler der App. Quittiert der Betreiber (cfg:dash:ack), erscheinen nur noch spätere Einträge. */
+  const ack = +(await kv.get('cfg:dash:ack').catch(() => 0)) || 0;
+  const catOf = e => { const s = e.k + ' ' + e.d; if (e.k === 'Fehler') return 'app'; if (/^Netzfehler/.test(e.k) || /offline|keine Verbindung/.test(e.d)) return 'net'; if (/→ [a-z0-9.-]+\.[a-z]{2,} →| [a-z0-9-]+\.[a-z0-9.-]+\//i.test(s)) return 'ext'; return /HTTP 5\d\d/.test(s) ? 'app' : /HTTP 4\d\d/.test(s) ? 'req' : 'app' };
+  const isErr = e => e.t > ack && /fehl|error|abgelehnt|nicht erreichbar/i.test(e.k + ' ' + e.d);
+  const log = { keys: keys.length, active: new Set(keys.filter(n => n.split(':').slice(-2)[0] === d0).map(n => n.split(':').slice(1, -2).join(':'))).size, ev: ev.slice(0, 150), err: ev.filter(isErr).map(e => Object.assign({ c: catOf(e) }, e)).slice(0, 80), ack };
+  log.cats = { app: 0, ext: 0, net: 0, req: 0 }; for (const e of ev.filter(isErr)) log.cats[catOf(e)]++;
   /* ---- Umsatz je Monat (6 Monate), Länder, Quote ---- */
   const months = []; for (let i = 5; i >= 0; i--) { const d = new Date(Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth() - i, 1)), m = d.toISOString().slice(0, 7), o = {}; let c = 0; for (const p of pays) if (new Date(p.at).toISOString().slice(0, 7) === m) { o[p.cur] = Math.round(((o[p.cur] || 0) + p.amt) * 100) / 100; c++ } months.push({ m, n: c, sum: o }) }
   const payers = new Set(pays.map(p => p.email)).size, real = users.filter(u => !u.team && !isAdmin(env, u.email)).length;
@@ -72,12 +79,18 @@ export async function onRequestGet(ctx) {
   const cnt = async pre => { try { return (await all(kv, pre, 5000)).length } catch (e) { return 0 } };
   const stock = { trips: await cnt('trip:'), rides: await cnt('trk:'), widgets: await cnt('wgc:'), push: await cnt('push:'), shares: await cnt('shrx:'), nach: await cnt('nach:'), resets: await cnt('rstq:') };
   /* ---- Fehler zusammengefasst: gleiche Meldung = eine Zeile mit Anzahl und betroffenen Konten ---- */
-  const eg = {}; for (const e of ev.filter(isErr)) { const k = (e.k + ' ' + e.d).replace(/[0-9]{3,}/g, '#').slice(0, 140), g = eg[k] = eg[k] || { msg: k, n: 0, u: new Set(), last: 0 }; g.n++; g.u.add(e.email); if (e.t > g.last) g.last = e.t }
-  log.groups = Object.values(eg).map(g => ({ msg: g.msg, n: g.n, users: g.u.size, last: g.last })).sort((a, b) => b.n - a.n).slice(0, 15);
+  const eg = {}; for (const e of ev.filter(isErr)) { const k = (e.k + ' ' + e.d).replace(/[0-9]{3,}/g, '#').slice(0, 140), g = eg[k] = eg[k] || { msg: k, c: catOf(e), n: 0, u: new Set(), last: 0 }; g.n++; g.u.add(e.email); if (e.t > g.last) g.last = e.t }
+  log.groups = Object.values(eg).map(g => ({ msg: g.msg, c: g.c, n: g.n, users: g.u.size, last: g.last })).sort((a, b) => (a.c === 'app' ? 0 : 1) - (b.c === 'app' ? 0 : 1) || b.n - a.n).slice(0, 25);
   const tabsToday = {}; for (const e of ev) if (e.k === 'Reiter' && day(e.t) === d0) tabsToday[e.d] = (tabsToday[e.d] || 0) + 1; log.tabs = tabsToday;
   soon.sort((a, b) => a.until - b.until); const failed = subs.filter(s => s.fail || /SUSPEND|CANCEL|EXPIRED/i.test(s.st || ''));
   return J({ status, counts: { users: users.length, plans, kinds, week: users.filter(u => u.created > now - 7 * 864e5).length, today: regDay[d0] || 0 }, reg, last: users.slice(0, 15),
     lands, months, conv: { payers, real, pct: real ? Math.round(payers / real * 1000) / 10 : 0 }, act, usage, api, geo, ai, stock, todo: { soon: soon.slice(0, 20), stale: stale.slice(0, 20), failed },
     pay: { n: pays.length, total: sum(0), d30: sum(now - 30 * 864e5), d7: sum(now - 7 * 864e5), list: pays.slice(0, 25), mix }, subs: { n: subs.length, active: subs.filter(s => /ACTIVE/i.test(s.st || '')).length, list: subs, mix: subMix }, orders, bugs, fb, log },
     200, { 'cache-control': 'no-store' });
+}
+/* Fehlerliste quittieren: ab jetzt zeigt das Dashboard nur noch neue Fehler. Die Protokolle selbst bleiben (für Rückfragen der Nutzer) und laufen nach 30 Tagen von selbst ab. */
+export async function onRequestPost(ctx) {
+  const no = await adminOnly(ctx); if (no) return no; let b = {}; try { b = await ctx.request.json() } catch (e) {}
+  if (b.act !== 'ack') return J({ error: true, reason: 'unbekannt' }, 400);
+  const t = Date.now(); await DB(ctx.env).put('cfg:dash:ack', String(t)); return J({ ok: true, ack: t });
 }
