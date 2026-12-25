@@ -467,6 +467,9 @@ function evalWin(S,d,win,th,now){
   const M=mtnCheck(S,idx,th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
   /* Webcams am Fahrtag (webcam.js): Nebel auf den Bildern kann das Fenster nur verschärfen, nie entschärfen */
   {const hk=root.B&&root.B.evalHook;if(hk&&hk.win&&!m.past)try{hk.win(S,m)}catch(e){}}
+  /* Strasi-Ampel (strasiwx.js): zweite Bewertung mit den aus Messstationen gelernten Korrekturen – die Modell-Ampel (m.lv) bleibt unverändert.
+     Was Gebirge oder Webcams über die Wetterwerte hinaus verschärfen, gilt auch für Strasi (nie milder als diese). */
+  {const sw=root.B&&root.B.strasiWx;if(sw&&!m.past)try{const s=sw(S,m,th,judge);if(s){if(m.lv>j.lv&&s.lv<m.lv){s.lv=m.lv;s.cap=true;const X=root.BWSWX;if(X&&X.text)X.text(s)}s.base=m.lv;{const X=root.BWSWX;if(X&&X.text)X.text(s)}m.strasi=s}}catch(e){}}
   return m;
 }
 function evalHour(S,t,th){

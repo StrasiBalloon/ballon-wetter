@@ -18,6 +18,7 @@ const p2=x=>String(x).padStart(2,'0');
 const LVN=['Go','mit Einschränkungen','nicht fahrbar'];
 /* R-03: fehlen Ampelwerte (nd = Liste aus B.evalWin/evalHour) und ist die Stufe nicht Rot, zeigt die Ampel den eigenen Zustand «Daten fehlen» (grau mit ?), nie Grün */
 const isNd=(lv,nd)=>!!(nd&&nd.length&&lv<2),lvT=(lv,nd)=>isNd(lv,nd)?'Daten fehlen':LVN[lv];
+const sBadge=e=>window.BWSW?window.BWSW.badge(e):'',sNote=e=>window.BWSW?window.BWSW.note(e):'';
 const lamp=(lv,past,nd)=>'<span class="lamp l'+(past?'x':isNd(lv,nd)?'nd':lv)+'" title="'+(past?'vorbei':lvT(lv,nd))+'" role="img" aria-label="'+(past?'vorbei':lvT(lv,nd))+'"></span>';
 const chip=(lv,past,nd)=>past?'<span class="chip lx">vorbei</span>':'<span class="chip l'+(isNd(lv,nd)?'nd':lv)+'"><i class="dot"></i>'+lvT(lv,nd)+'</span>';
 /* Zahl gerundet oder «–», wenn der Wert fehlt (nie «0») */
@@ -834,6 +835,8 @@ function strasiSite(P){const key=(+P.lat).toFixed(2)+','+(+P.lon).toFixed(2),c=S
   ST.strasiR[key]={at:now,p};return p}
 async function runStrasi(){
   const S0=siteOf(Q.site);if(!S0||ST.strasiBusy)return;const SM=window.Strasi;
+  /* Strasi gibt es vorerst nur in Europa (David 25.12.2026) */
+  if(window.BWSWX&&!window.BWSWX.inEU(S0.lat,S0.lon))return;
   ST.strasiBusy=true;ST.strasi[S0.id]={msg:'Lade Messstationen …'};renderStrasi();
   try{
     const Sr=(S1(S0.id)||{})._raw||S1(S0.id),elev=Sr?Sr.elev:(S0.elev0||500);
@@ -851,6 +854,7 @@ async function runStrasi(){
 function renderStrasi(){
   const el=$('#r-strasi');if(!el)return;const S0=siteOf(Q.site),X=S0&&ST.strasi[S0.id],f=(v,n)=>v==null||v!==v?'–':(+v).toFixed(n||0);
   let h='<details class="card" data-open="strasi"'+(ST.open.strasi?' open':'')+'><summary>Strasi-Modell · '+(S0?esc(S0.n.split(' (')[0]):'')+'</summary>';
+  if(S0&&window.BWSWX&&!window.BWSWX.inEU(S0.lat,S0.lon)){el.innerHTML=h+'<div class="note">Das Strasi-Modell gibt es vorerst nur in Europa. Für diesen Startplatz gelten die Modelle ohne Strasi.</div></details>';return}
   if(!X||X.err||X.msg){h+=(X&&X.err?'<div class="box l1">'+(/Messstation/.test(X.err)?'Strasi neutral (keine Korrektur): ':'Nicht berechnet: ')+esc(X.err)+'</div>':'')+(X&&X.msg?(window.BWNET&&window.BWNET.flight?window.BWNET.flight(X.msg,'std'):''):'<div class="note">Bodenprognose aus 4 Modellen, korrigiert an den Stationen der letzten 3 Tage.</div><div class="row" style="margin-top:6px"><button id="strasirun">Jetzt rechnen</button></div>');el.innerHTML=h+'</details>';return}
   const on=SET.useStrasi!==false,Sc=S1(S0.id),Sr=Sc&&(Sc._raw||Sc),th=SET.th;
   h+='<div class="row" style="margin-bottom:6px"><label><input type="checkbox" id="strasiuse"'+(on?' checked':'')+'> In Ampel, Fenstern und Tabellen für diesen Startplatz verwenden</label><button id="strasirun">Neu rechnen</button><span class="note">gerechnet '+fHM(X.at)+' · '+X.nSt+' Stationen</span></div>';
@@ -921,6 +925,8 @@ function renderHead(){
   if(!ST.surf){el.innerHTML='<div class="card">'+(MCP?'Lade Wetterdaten (Open-Meteo über deinen Firecrawl-Connector) …':'Lade Wetterdaten (Open-Meteo) …')+'</div>';return}
   /* gewählter Startplatz nicht (mehr) in den Wetterdaten, z. B. nach Import/Wechsel der Startplätze: ersten vorhandenen nehmen statt Skriptfehler */
   if(!S1(Q.site)&&ST.surf.length){Q.site=ST.surf[0].id;Q.day=null;Q.hour=null}
+  /* Strasi-Ampel: Stationen im Umkreis der Startplätze holen (nur Europa); sind sie da, wird einmal neu gezeichnet */
+  try{if(window.BWSW)window.BWSW.need(ST.surf,()=>{try{renderRegion()}catch(e){}})}catch(e){}
   pickWindow();const S=S1(Q.site);if(!S||!S.daily||!S.daily.time){el.innerHTML='<div class="box l1">Für diesen Startplatz liegen noch keine Tagesdaten vor.</div>';return}const th=SET.th,nd=S.daily.time.length;
   /* wichtigste Aussage: bestes Fenster */
   const all=[];for(const s of ST.surf)for(let d=0;d<nd;d++)for(const w of['am','pm']){if(!inReg(d))continue;const e=B.evalWin(s,d,w,th);if(e&&!e.past)all.push({s,d,w,e})}
@@ -929,16 +935,16 @@ function renderHead(){
   let h='';
   /* hat man unten ein anderes Fenster gewählt, zeigt die Kopfkarte dieses – das beste bleibt als Hinweis mit Knopf darunter */
   const sel=ST.winPick?all.find(x=>x.s.id===Q.site&&x.d===Q.day&&x.w===Q.win):null;
-  if(sel&&tal&&!(sel.s.id===tal.s.id&&sel.d===tal.d&&sel.w===tal.w)){h+='<div class="hero l'+sel.e.lv+' fl-res fl-hero"><div class="big">Gewähltes Fenster: '+line(sel)+' '+lamp(sel.e.lv,0,sel.e.nd)+'</div><div class="note">'+(sel.e.why.length?esc(whyW(sel.e.why)):'keine Beanstandung im Modell')+
+  if(sel&&tal&&!(sel.s.id===tal.s.id&&sel.d===tal.d&&sel.w===tal.w)){h+='<div class="hero l'+sel.e.lv+' fl-res fl-hero"><div class="big">Gewähltes Fenster: '+line(sel)+' '+lamp(sel.e.lv,0,sel.e.nd)+sBadge(sel.e)+'</div><div class="note">'+(sel.e.why.length?esc(whyW(sel.e.why)):'keine Beanstandung im Modell')+sNote(sel.e)+
       '<br>'+(tal.e.lv<2?'Bestes Fenster: ':'Am wenigsten schlecht: ')+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Bestes Fenster anzeigen</button></div></div>'}
-  else if(tal){h+='<div class="hero l'+tal.e.lv+' fl-res fl-hero"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv,0,tal.e.nd)+'</div><div class="note">'+(tal.e.why.length?esc(whyW(tal.e.why)):'keine Beanstandung im Modell')+
+  else if(tal){h+='<div class="hero l'+tal.e.lv+' fl-res fl-hero"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv,0,tal.e.nd)+sBadge(tal.e)+'</div><div class="note">'+(tal.e.why.length?esc(whyW(tal.e.why)):'keine Beanstandung im Modell')+sNote(tal.e)+
       (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
   /* Startplätze im Vergleich (Wunsch David 15.12.2026, aus dem Reiter Wetter hierher): alle Startplätze für das gewählte Fenster mit Ampel und kurzem Grund,
      der beste markiert; Antippen wählt den Startplatz. Nur die geladenen Bodendaten (ST.surf) – kein Abruf, keine Wetterwerte (die stehen im Reiter Wetter). */
   {const L=ST.surf.map(s=>({s,e:B.evalWin(s,Q.day||0,Q.win,th)})).filter(x=>x.e&&!x.e.past).sort((a,b)=>(a.s.g==='Tal'?0:1)-(b.s.g==='Tal'?0:1)||a.e.lv-b.e.lv||a.e.wind-b.e.wind);
     if(L.length>1){const lo=Math.min.apply(null,L.map(x=>x.e.lv)),best=L.find(x=>x.e.lv===lo),why=e=>{const w=e.why.length?whyW(e.why):(e.lv?'Vorbehalt':'keine Beanstandung');return w.length>48?w.slice(0,46)+'…':w};
       h+='<div class="card fl-res fl-sites" id="r-sites"><h2>'+esc('Startplätze')+' <span class="note">· '+fDay(L[0].e.start)+' '+(Q.win==='am'?'Morgen':'Abend')+'</span></h2><div class="sitesg">'+
-        L.map(x=>'<button type="button" class="sitec l'+x.e.lv+(x.s.id===Q.site?' sel':'')+(x===best?' best':'')+'" data-site="'+esc(x.s.id)+'"'+(x.s.id===Q.site?' aria-pressed="true"':'')+(x.e.why.length?' title="'+whyT(x.e.why)+'"':'')+'>'+lamp(x.e.lv,x.e.past,x.e.nd)+'<span><b>'+esc(x.s.n.split(' (')[0])+'</b>'+(x.s.g==='Berg'?' <span class="note">'+esc('Berg')+'</span>':'')+(x===best?' <span class="chip l0">'+esc('bester')+'</span>':'')+'<small>'+esc(why(x.e))+(x.s.g==='Berg'&&x.e.drift?' · '+esc('Fahrt nach')+' '+B.rose(x.e.drift.hd):'')+'</small></span></button>').join('')+'</div></div>'}}
+        L.map(x=>'<button type="button" class="sitec l'+x.e.lv+(x.s.id===Q.site?' sel':'')+(x===best?' best':'')+'" data-site="'+esc(x.s.id)+'"'+(x.s.id===Q.site?' aria-pressed="true"':'')+(x.e.why.length?' title="'+whyT(x.e.why)+'"':'')+'>'+lamp(x.e.lv,x.e.past,x.e.nd)+sBadge(x.e)+'<span><b>'+esc(x.s.n.split(' (')[0])+'</b>'+(x.s.g==='Berg'?' <span class="note">'+esc('Berg')+'</span>':'')+(x===best?' <span class="chip l0">'+esc('bester')+'</span>':'')+'<small>'+esc(why(x.e))+(x.s.g==='Berg'&&x.e.drift?' · '+esc('Fahrt nach')+' '+B.rose(x.e.drift.hd):'')+'</small></span></button>').join('')+'</div></div>'}}
   {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+[...new Set(ST.surf.map(s=>s.grp||'Meine Startplätze'))].map(g=>'<optgroup label="'+esc(g)+'">'+ST.surf.filter(s=>(s.grp||'Meine Startplätze')===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'+favStar(Q.site)+' <a href="profil.html#startplaetze" class="note">im Profil bearbeiten</a><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
     const wz=Z?Z.wizard('region',[['Ballon',Z.load('reg')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button type="button" class="pri" data-flgo="res">Fenster ansehen →</button>'):s2;
     h='<div class="card fl-in">'+wz+'</div>'+h}
@@ -949,7 +955,7 @@ function renderHead(){
       /* gewähltes Fenster: sagt das Nebelmodell «Startplatz im Nebel», ist das Fenster nie grün (Ampel und Nebelkarte widersprachen sich sonst) */
       if(e&&!e.past&&d===Q.day&&w===Q.win&&window.BWFOG&&window.BWFOG.siteNow){const fs=window.BWFOG.siteNow(S,e);if(fs&&fs.lv===2&&!fs.above){if(e.lv<1)e.lv=1;if(!e.why.some(x=>/im Nebel/.test(x)))e.why=e.why.concat(['Startplatz im Nebel laut Nebelmodell – siehe Nebel unten'])}}
       if(!e){h+='<div class="note" style="margin-top:6px">'+(w==='am'?'Morgen':'Abend')+': keine Daten</div>';continue}
-      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"'+(e.why.length?' title="'+whyT(e.why)+'"':'')+'><span><b>'+(w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b><small>'+(e.why.length?esc(whyW(e.why)):(e.lv?'Vorbehalt':'keine Beanstandung'))+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd):'')+'</small></span>'+lamp(e.lv,e.past,e.nd)+'</button>'}
+      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"'+(e.why.length?' title="'+whyT(e.why)+'"':'')+'><span><b>'+(w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b><small>'+(e.why.length?esc(whyW(e.why)):(e.lv?'Vorbehalt':'keine Beanstandung'))+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd):'')+'</small></span>'+lamp(e.lv,e.past,e.nd)+sBadge(e)+'</button>'}
     h+='</div>';
   }
   h+='</div>'+(S.mtn?'<div class="note" style="margin-top:6px">Bergstart: sicherer Sektor '+esc(S.mtn.ok||'')+(S.hzErr?' (Geländedaten fehlen)':'')+'</div>':'')+(S.mtn&&S.mtn.risk?'<div class="note"><b>Gefahrenrichtungen '+esc(S.n)+':</b> '+esc(S.mtn.risk)+(S.mtn.chk&&!(SET.mtn&&SET.mtn[S.id])?' · Sektor ist ein Vorschlag – bitte unter „Grenzwerte & Einstellungen“ prüfen.':'')+'</div>':'')+'</div>';
