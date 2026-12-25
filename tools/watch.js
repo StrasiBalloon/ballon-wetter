@@ -29,7 +29,7 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
   try { const L = await kv.get('cfg:learn'); if (L && L.use && isFinite(L.kEff) && isFinite(L.ddEff)) { B.CORR.k = L.kEff; B.CORR.dd = L.ddEff; B.CORR.on = true; console.log('Strasi-Lernmodell aktiv') } } catch (e) {}
   let n = 0, sent = 0, fail = 0, rems = 0, pdfs = 0;
   /* PDF zur Fahrt bauen (höchstens einmal je Fahrt und Lauf); geht es nicht, geht die Mail ohne Anhang raus */
-  const pdfFor = async (t, r, cur, ch, au, ul, memo) => { if (process.env.PDF_AUS) return null; if (memo.a !== undefined) return memo.a; let a = null; try { a = await FP.attach(H, t, r || { path: [], ok: false, lv: 2 }, { lang: ul, unit: au, cur, ch, tr: TR, tz: B.zoneOf ? B.zoneOf(t) : null }) } catch (e) {} memo.a = a; if (a) pdfs++; return a };
+  const pdfFor = async (t, r, cur, ch, au, ul, memo) => { if (process.env.PDF_AUS) return null; if (memo.a !== undefined) return memo.a; let a = null; try { a = await FP.attach(H, t, r || { path: [], ok: false, lv: 2 }, { lang: ul, unit: au, cur, ch, tr: TR, tz: B.zoneOf ? B.zoneOf(t) : null, kv, site: SITE }) } catch (e) {} memo.a = a; if (a) pdfs++; return a };
   const withPdf = (text, a, l) => a ? text + '\n\n' + (PDFTXT[l] || PDFTXT.de) : text, attOf = a => a ? [{ filename: a.filename, content: a.content }] : undefined;
   /* Höheneinheit je Konto aus den gespeicherten Einstellungen (m oder ft) */
   /* Einheit und Sprache des Nutzers aus seinen gespeicherten Einstellungen (Sprache sonst vom Konto, sonst Deutsch) */
