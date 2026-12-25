@@ -77,6 +77,19 @@ function blend(mods) { const L = (mods || []).filter(x => x && x.win && x.K), ou
   out.R.fog = mix('spread', x => num(x.win.spread) ? x.win.spread + (x.K.ns >= NMIN ? cl(x.K.ds, -2, 3) * wgt(x.K.ns) : 0) : null, ev('fAcc', 'fT'), es('fAcc', 'fT'));
   mix('cl', x => num(x.win.cl) ? x.win.cl * (x.K.fogFA != null && x.K.fogN >= EVMIN ? cl(1 - x.K.fogFA * wgt(x.K.fogN) * 0.8, 0.2, 1) : 1) : null, ev('fAcc', 'fT'), es('fAcc', 'fT'));
   return out }
+/* ---- Strasis Schluss in Zahlen (für den Bericht): je Merkmal das Gewicht jedes Modells, seine Güte und die Korrektur, die Strasi anbringt.
+   mods: [{ id, name, K }] – dieselben Formeln wie blend(). → { wind:[{ id, name, share, score, corr }], gust, rain, vis, fog } (share und score in %, corr je nach Merkmal) ---- */
+function explain(mods) { const L = (mods || []).filter(x => x && x.K && x.K.n >= NMIN), out = {}; if (L.length < 2) return null;
+  const kf = (k, n, lo, hi) => cl(1 + (k - 1) * wgt(n), lo, hi), wW = x => 1 / Math.pow(0.08 + (x.K.nw >= NMIN && x.K.mae != null ? x.K.mae : 0.3), 2), ev = (a, t) => x => Math.pow(x.K[t] >= EVMIN && x.K[a] != null ? x.K[a] : 0.7, 4) + 0.02;
+  const mk = (key, wt, score, corr) => { const W = L.reduce((a, x) => a + wt(x), 0); out[key] = L.map(x => ({ id: x.id, name: x.name, share: Math.round(wt(x) / W * 100), score: score(x), corr: corr(x) })).sort((a, b) => b.share - a.share) };
+  mk('wind', wW, x => x.K.nw >= NMIN && x.K.mae != null ? pct(Math.exp(x.K.mae) - 1) : null, x => x.K.nw >= NMIN ? Math.round((kf(x.K.kw, x.K.nw, 0.75, 1.35) - 1) * 100) : 0);
+  mk('gust', wW, x => x.K.nw >= NMIN && x.K.mae != null ? pct(Math.exp(x.K.mae) - 1) : null, x => Math.round(((x.K.ng >= NMIN ? kf(x.K.kg, x.K.ng, 0.75, 1.35) : x.K.nw >= NMIN ? cl(1 + (x.K.kw - 1) * wgt(x.K.nw) * 0.5, 0.85, 1.2) : 1) - 1) * 100));
+  mk('rain', ev('rAcc', 'rT'), x => x.K.rT >= EVMIN && x.K.rAcc != null ? pct(x.K.rAcc) : null, x => x.K.rainFA != null && x.K.rainN >= EVMIN ? Math.round((cl(1 - x.K.rainFA * wgt(x.K.rainN) * 0.8, 0.2, 1) - 1) * 100) : 0);
+  mk('vis', ev('vAcc', 'vT'), x => x.K.vT >= EVMIN && x.K.vAcc != null ? pct(x.K.vAcc) : null, x => x.K.nv >= NMIN ? Math.round((kf(x.K.visR, x.K.nv, 0.5, 2.5) - 1) * 100) : 0);
+  mk('fog', ev('fAcc', 'fT'), x => x.K.fT >= EVMIN && x.K.fAcc != null ? pct(x.K.fAcc) : null, x => x.K.ns >= NMIN ? r1(cl(x.K.ds, -2, 3) * wgt(x.K.ns)) : 0);
+  for (const o of out.fog) { const x = L.find(y => y.id === o.id); o.fa = x.K.fogFA != null && x.K.fogN >= EVMIN ? pct(x.K.fogFA) : null }
+  for (const o of out.rain) { const x = L.find(y => y.id === o.id); o.fa = x.K.rainFA != null && x.K.rainN >= EVMIN ? pct(x.K.rainFA) : null }
+  return out }
 /* ---- Stufe je Merkmal mit den Grenzwerten des Piloten (wie judge() in core.js) ---- */
 function crit(m, th) { const c = { wind: 0, gust: 0, rain: 0, vis: 0, fog: 0 };
   if (num(m.wind)) c.wind = m.wind > th.wNo ? 2 : m.wind > th.wGo ? 1 : 0; if (num(m.gust)) c.gust = m.gust > th.gNo ? 2 : m.gust > th.gGo ? 1 : 0;
@@ -139,6 +152,6 @@ function apply(m, th, K, judge, lang, mods, day) { if (!m || !K || !K.st || !K.s
   return text(out) }
 /* Text neu setzen (auch nachdem Gebirge oder Webcams die Stufe angehoben haben: out.cap) */
 function text(o) { const T = TX[o.lang] || TX.de, w = o.why.concat(o.cap ? [T.cap] : []).join('. '); o.same = o.lv === o.base; o.txt = o.same ? (o.learn && !w ? T.learning(T.name[o.lv]) : T.same(T.name[o.lv], w)) : T.diff(T.name[o.lv], T.name[o.base], w); o.lamp = T.lamp; o.stand = T.stand; o.hint = T.hint; return o }
-const API = { MODELS, LEADS, FC_H, NMIN, bucketOf, winOf, blend, KT, DECAY, N0, EU, inEU, TILE, tileOf, dist, visM, obsOf, S0, learn, combine, crit, apply, text, TX, fcRain, fcFog, fcVis };
+const API = { MODELS, LEADS, FC_H, NMIN, bucketOf, winOf, blend, explain, KT, DECAY, N0, EU, inEU, TILE, tileOf, dist, visM, obsOf, S0, learn, combine, crit, apply, text, TX, fcRain, fcFog, fcVis };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.BWSWX = API;
 })(typeof window !== 'undefined' ? window : globalThis);

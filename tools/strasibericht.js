@@ -7,6 +7,8 @@
 const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process'), C = require('../strasiwx-calc.js'), { make, mail } = require('./kv.js');
 const MODS = C.MODELS.concat([['strasi', 'Strasi']]), COL = { icon_seamless: '#2f6fd0', ecmwf_ifs025: '#d9822b', gfs_seamless: '#3a9d5d', meteofrance_seamless: '#8a63d2', strasi: '#c2185b' }, DAYS = ['Tag 1', 'Tag 2', 'Tag 3'];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), pct = x => x == null ? null : Math.round(x * 1000) / 10;
+/* Heimatgebiet des Betreibers für «Strasis Schluss bei dir» (BERICHT_ORT=Breite,Länge,Name) */
+const ORT = () => { const a = String(process.env.BERICHT_ORT || '47.02,7.65,Raum Emmental').split(','); return isFinite(+a[0]) && isFinite(+a[1]) ? { la: +a[0], lo: +a[1], n: a.slice(2).join(',') || 'dein Gebiet' } : null };
 const A0 = () => ({ st: 0, n: 0, aw: 0, lw: 0, nw: 0, r: [0, 0, 0, 0], f: [0, 0, 0, 0], v: [0, 0, 0, 0] });
 /* Kennzahlen aus den Summen: Windfehler und -neigung in %, Trefferquote, Fehlalarme (von den Warnungen), Verpasst (von den Ereignissen) */
 function kpi(a) { const q = t => { const n = t[0] + t[1] + t[2] + t[3]; return { n, acc: n >= 5 ? (t[0] + t[3]) / n : null, fa: t[0] + t[1] >= 3 ? t[1] / (t[0] + t[1]) : null, miss: t[0] + t[2] >= 3 ? t[2] / (t[0] + t[2]) : null, ev: t[0] + t[2] } };
@@ -15,11 +17,41 @@ function collect(tiles) { const G = {}, ST = []; for (const [id] of MODS) G[id] 
   for (const t of tiles) { if (t.at > at) at = t.at; for (const sid in t.st) { const s = t.st[sid]; stations++; if (s.q === 'smn') smn++; const best = [null, null, null];
     for (const [id] of MODS) { const B = s.M && s.M[id]; if (!B) continue; B.forEach((S, b) => { if (!S || !(S.n > 0)) return; const a = G[id][b]; a.st++; a.n += S.n; a.aw += S.aw || 0; a.lw += S.lw; a.nw += S.nw; for (let i = 0; i < 4; i++) { a.r[i] += S.r[i]; a.f[i] += S.f[i]; a.v[i] += S.v[i] }
       if (id !== 'strasi' && S.nw >= 3) { const e = (S.aw || 0) / S.nw; if (!best[b] || e < best[b].e) best[b] = { id, e } } }) }
-    ST.push({ la: s.la, lo: s.lo, best: best.map(x => x && x.id) }) } }
+    ST.push({ la: s.la, lo: s.lo, M: s.M || {}, best: best.map(x => x && x.id) }) } }
   const K = {}; for (const [id] of MODS) K[id] = G[id].map(kpi);
   /* gelernt: im Mittel mindestens NMIN Vergleiche je Station (über die Modelle) */
   const learned = [0, 1, 2].map(b => { const a = C.MODELS.map(([id]) => G[id][b]).filter(x => x.st > 0); if (!a.length) return false; const st = Math.max.apply(null, a.map(x => x.st)); return st >= stations * 0.5 && a.reduce((s, x) => s + x.n / x.st, 0) / a.length >= C.NMIN });
   return { K, ST, stations, smn, at, learned, cmp: [0, 1, 2].map(b => Math.round(Math.max.apply(null, C.MODELS.map(([id]) => G[id][b].n)))) } }
+/* ---- Strasis Schluss: Gewichte und Korrekturen je Merkmal, für ganz Europa oder für die Stationen um einen Ort (wie in der App: bis 90 km, nahe zählen stärker) ---- */
+const FEAT = [['wind', 'Bodenwind'], ['gust', 'Böen'], ['rain', 'Niederschlag'], ['vis', 'Sicht'], ['fog', 'Nebel']];
+function schluss(D, b, ort) { const L = ort ? D.ST.map(s => ({ s, km: C.dist(ort.la, ort.lo, s.la, s.lo) })).filter(x => x.km <= 90) : D.ST.map(s => ({ s, km: 0 })); if (!L.length) return null;
+  const mods = C.MODELS.map(([id, name]) => ({ id, name, K: C.combine(L.map(x => ({ id: '', name: '', km: x.km, S: x.s.M[id] && x.s.M[id][b] || null })), D.at) })), E = C.explain(mods); return E ? { E, n: L.length } : null }
+const liste = (a, f) => a.map(f).filter(Boolean).join(', '), sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v);
+/* ein Merkmal in Worten: worauf sich Strasi stützt, warum, und was es korrigiert */
+function satz(key, name, R) { const a = R[0], z = R[R.length - 1], sc = R.filter(x => x.score != null), eq = a.share - z.share <= 4;
+  let t = name + ': ' + (eq ? 'Strasi gewichtet alle Modelle etwa gleich (' + liste(R, x => x.name + ' ' + x.share + ' %') + ')' : 'Strasi stützt sich zu ' + liste(R, x => x.share + ' % auf ' + x.name)), why = '';
+  if (sc.length >= 2 && !eq) { const best = sc.slice().sort((x, y) => key === 'wind' || key === 'gust' ? x.score - y.score : y.score - x.score), p = best[0], q = best[best.length - 1];
+    why = key === 'wind' || key === 'gust' ? ' – weil ' + p.name + ' beim Wind mit ' + p.score + ' % den kleinsten Fehler hat und ' + q.name + ' mit ' + q.score + ' % den grössten' : ' – weil ' + p.name + ' in ' + p.score + ' % der Fälle richtig lag, ' + q.name + ' nur in ' + q.score + ' %' }
+  else if (eq) why = ' – weil sie hier ähnlich gut treffen';
+  let c = '';
+  if (key === 'wind' || key === 'gust') { const k = R.filter(x => Math.abs(x.corr) >= 3); if (k.length) c = ' Korrektur: ' + liste(k, x => x.name + ' ' + sgn(x.corr) + ' %') + ' (' + (k.every(x => x.corr < 0) ? 'gemessen wehte es schwächer als vorhergesagt' : k.every(x => x.corr > 0) ? 'gemessen wehte es stärker als vorhergesagt' : 'je nach Modell zu viel oder zu wenig') + ').' }
+  else if (key === 'rain') { const k = R.filter(x => x.fa != null && x.fa >= 30); if (k.length) c = ' Fehlalarme: ' + liste(k, x => x.name + ' ' + x.fa + ' %') + ' – deren Niederschlag zählt Strasi entsprechend schwächer (' + liste(k, x => x.name + ' ' + sgn(x.corr) + ' %') + ').' }
+  else if (key === 'vis') { const k = R.filter(x => Math.abs(x.corr) >= 10); if (k.length) c = ' Korrektur der Sicht: ' + liste(k, x => x.name + ' ' + sgn(x.corr) + ' %') + '.' }
+  else if (key === 'fog') { const k = R.filter(x => x.fa != null && x.fa >= 30), d = R.filter(x => Math.abs(x.corr) >= 0.3); if (k.length) c = ' Unnötige Nebelwarnungen: ' + liste(k, x => x.name + ' ' + x.fa + ' %') + '.'; if (d.length) c += ' Taupunktabstand korrigiert: ' + liste(d, x => x.name + ' ' + sgn(x.corr) + ' °C') + (d.every(x => x.corr > 0) ? ' (die Luft war trockener als vorhergesagt).' : d.every(x => x.corr < 0) ? ' (die Luft war feuchter als vorhergesagt).' : '.') }
+  return t + why + '.' + c }
+/* Fazit: in welche Richtung weicht Strasi von den Modellen ab? */
+function fazit(E) { const w = E.wind.reduce((a, x) => a + x.corr * x.share, 0) / 100, fa = E.fog.filter(x => x.fa != null), f = fa.length ? fa.reduce((a, x) => a + x.fa, 0) / fa.length : null, ra = E.rain.filter(x => x.fa != null), r = ra.length ? ra.reduce((a, x) => a + x.fa, 0) / ra.length : null, sp = E.fog.reduce((a, x) => a + x.corr * x.share, 0) / 100, o = [];
+  o.push(w <= -3 ? 'beim Wind milder als die Modelle (rechnet im Mittel mit ' + Math.abs(Math.round(w)) + ' % weniger Wind)' : w >= 3 ? 'beim Wind strenger als die Modelle (rechnet im Mittel mit ' + Math.round(w) + ' % mehr Wind)' : 'beim Wind nahe bei den Modellen');
+  if (f != null) o.push(f >= 40 || sp >= 0.4 ? 'beim Nebel milder (viele Warnungen der Modelle waren unnötig)' : sp <= -0.4 ? 'beim Nebel strenger (die Luft war feuchter als vorhergesagt)' : 'beim Nebel nahe bei den Modellen');
+  if (r != null) o.push(r >= 40 ? 'beim Niederschlag milder (vorhergesagter Regen blieb oft aus)' : 'beim Niederschlag nahe bei den Modellen');
+  return 'Schluss: Strasi ist ' + o.join(', ') + '.' }
+/* gestapelte Balken: Gewicht je Modell und Merkmal */
+function stack(E) { const W = 720, rh = 26, L = 96, w = W - L - 8; let o = ''; FEAT.forEach(([k, n], i) => { let x = L; o += '<text x="' + (L - 8) + '" y="' + (i * rh + 17) + '" text-anchor="end" class="gl">' + n + '</text>';
+    for (const [id] of C.MODELS) { const r = E[k].find(y => y.id === id); if (!r) continue; const bw = w * r.share / 100; o += '<rect x="' + x.toFixed(1) + '" y="' + (i * rh + 3) + '" width="' + Math.max(0, bw - 1.5).toFixed(1) + '" height="' + (rh - 7) + '" rx="3" fill="' + COL[id] + '"/>' + (bw > 34 ? '<text x="' + (x + bw / 2).toFixed(1) + '" y="' + (i * rh + 17) + '" text-anchor="middle" class="wl">' + r.share + ' %</text>' : ''); x += bw } });
+  return '<svg viewBox="0 0 ' + W + ' ' + (FEAT.length * rh + 4) + '" role="img">' + o + '</svg>' }
+function schlussCard(D, ort) { let o = ''; for (const b of [0, 1, 2]) { if (!D.learned[b]) continue; const X = schluss(D, b, ort); if (!X) continue;
+    o += '<h3>' + DAYS[b] + (ort ? ' · ' + X.n + ' Stationen im Umkreis' : ' · ' + X.n + ' Stationen') + '</h3>' + stack(X.E) + '<ul>' + FEAT.map(([k, n]) => '<li>' + esc(satz(k, n, X.E[k])) + '</li>').join('') + '</ul><p class="fz">' + esc(fazit(X.E)) + '</p>' }
+  if (!o) return ''; return '<section class="card big"><h2>' + (ort ? 'Strasis Schluss bei dir: ' + esc(ort.n) : 'Strasis Schluss für ganz Europa') + '</h2><p class="sub">So setzt Strasi seine eigene Prognose zusammen – und warum. Die Balken zeigen, wie stark jedes Modell je Merkmal zählt.</p>' + o + '</section>' }
 /* ---- Grafiken ---- */
 function bars(title, sub, groups, val, unit, max, note) { const W = 720, Hh = 262, L = 44, Rr = 10, T = 30, Bb = 34, w = W - L - Rr, h = Hh - T - Bb, gw = w / groups.length, bw = Math.min(26, (gw - 24) / MODS.length); let o = '';
   const vals = []; groups.forEach((g, gi) => MODS.forEach(([id]) => { const v = val(id, gi); if (v != null) vals.push(v) })); const mx = max || Math.max(5, Math.ceil(Math.max.apply(null, vals.concat([1])) / 5) * 5);
@@ -51,7 +83,7 @@ function html(D, now, test) { const d = new Date(now), ds = d.toLocaleString('de
     + '.hd{background:linear-gradient(120deg,#0b3d91,#0a7cc4);color:#fff;border-radius:14px;padding:18px 22px;margin-bottom:12px}.hd h1{margin:0;font-size:24px}.hd p{margin:4px 0 0;opacity:.92}'
     + '.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}.kp div{border:1px solid #dbe2ea;border-radius:12px;padding:10px 12px}.kp b{display:block;font-size:22px;color:#0b3d91}.kp span{font-size:11.5px;color:#5b6878}'
     + '.card{border:1px solid #dbe2ea;border-radius:12px;padding:12px 14px;margin-bottom:12px;break-inside:avoid}.card h2{margin:0 0 2px;font-size:15.5px}.sub{margin:0 0 6px;color:#5b6878;font-size:12px}.note{margin:6px 0 0;color:#5b6878;font-size:11.5px}'
-    + 'svg{width:100%;height:auto;display:block}.ax{font-size:10px;fill:#7a8696}.gl{font-size:12px;font-weight:600;fill:#17212f}.vl{font-size:9.5px;fill:#17212f}.na{font-size:10px;fill:#aab4c0}'
+    + 'svg{width:100%;height:auto;display:block}.ax{font-size:10px;fill:#7a8696}.gl{font-size:12px;font-weight:600;fill:#17212f}.vl{font-size:9.5px;fill:#17212f}.wl{font-size:10.5px;fill:#fff;font-weight:600}.card.big{break-inside:auto}h3{margin:12px 0 4px;font-size:13.5px;color:#0b3d91;break-after:avoid}.fz{margin:6px 0 0;padding:7px 10px;border-radius:8px;background:#fdf0f5;border:1px solid #f1c4d6;font-weight:600;font-size:12.5px;break-inside:avoid}.na{font-size:10px;fill:#aab4c0}'
     + '.leg{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 10px;font-size:12px}.leg i,td i{display:inline-block;flex:none;width:10px;height:10px;border-radius:3px;margin-right:5px}'
     + 'table{width:100%;border-collapse:collapse;font-size:11px}th,td{padding:4px 5px;border-bottom:1px solid #e3e8ef;text-align:right}th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left;white-space:nowrap}th{color:#5b6878;font-weight:600}tr.s td{background:#fdf0f5;font-weight:600}ul{margin:4px 0 0;padding-left:18px}li{margin:2px 0}.st span{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11.5px;margin-right:6px}.ok{background:#e3f5ea;color:#17643a}.no{background:#eef2f6;color:#5b6878}';
   const b0 = Math.max(0, D.learned.indexOf(true));
@@ -59,7 +91,7 @@ function html(D, now, test) { const d = new Date(now), ds = d.toLocaleString('de
     + '<div class="hd"><h1>Strasi-Modell – was es gelernt hat</h1><p>Balloon Manager · Stand ' + esc(ds) + (test ? ' · Testversand' : '') + '</p></div>'
     + '<div class="kp"><div><b>' + D.stations + '</b><span>Wetterstationen in Europa (davon ' + D.smn + ' MeteoSchweiz)</span></div><div><b>' + C.MODELS.length + '</b><span>Modelle einzeln geprüft: ' + C.MODELS.map(x => x[1]).join(', ') + '</span></div><div><b>' + D.cmp.join(' / ') + '</b><span>Vergleiche Prognose gegen Messung, Tag 1 / 2 / 3</span></div><div><b>' + D.learned.filter(Boolean).length + ' von 3</b><span>Vorlauf-Tagen mit genug Vergleichen</span></div></div>'
     + '<section class="card"><h2>Das Wichtigste</h2><p class="st">' + DAYS.map((n, i) => '<span class="' + (D.learned[i] ? 'ok' : 'no') + '">' + n + ': ' + (D.learned[i] ? 'gelernt' : 'lernt noch') + '</span>').join('') + '</p><ul>' + facts(D).map(t => '<li>' + esc(t) + '</li>').join('') + '</ul></section>'
-    + legend()
+    + legend() + schlussCard(D, ORT()) + schlussCard(D, null)
     + bars('Windfehler: Strasi gegen die Modelle', 'Mittlere Abweichung des vorhergesagten Bodenwinds von der Messung. Kleiner ist besser.', DAYS, v(k => k.mae), '% Fehler', 0, 'Strasi wird hier mit demselben Massstab geprüft wie die Modelle – mit dem Lernstand, den es VOR der jeweiligen Messung hatte.')
     + bars('Zeigen die Modelle zu viel oder zu wenig Wind?', 'Hier als Betrag: wie weit die Prognose im Mittel in eine Richtung daneben liegt. Die Richtung steht in der Tabelle.', DAYS, (id, b) => { const x = D.K[id][b].bias; return x == null ? null : Math.abs(pct(x)) }, '% Neigung')
     + bars('Nebel und tiefe Wolken: Fehlalarme', 'Anteil der Warnungen (kleiner Taupunktabstand oder tiefe Wolkendecke), bei denen die Flugplätze weder Nebel noch tiefe Wolken meldeten.', DAYS, v(k => k.fog.fa), '% der Warnungen', 100)
@@ -67,6 +99,7 @@ function html(D, now, test) { const d = new Date(now), ds = d.toLocaleString('de
     + bars('Trefferquote Nebel', 'Anteil der Vergleiche, in denen «Nebel ja/nein» stimmte.', DAYS, v(k => k.fog.acc), '% richtig', 100)
     + map(D, b0) + table(D)
     + '<p class="note">So entsteht der Bericht: Alle 3 Stunden vergleicht Strasi die abgelegten Prognosen jedes Modells mit den Messungen der Flugplätze (METAR) und der MeteoSchweiz-Stationen. Sicht und Nebel melden nur die Flugplätze. Der Bericht fasst alle Stationen in Europa zusammen; in der App zählen für einen Startplatz nur die Stationen bis 90 km. Planungshilfe – die Entscheidung liegt beim Piloten.</p></body></html>' }
+function schlussText(D) { const o = []; for (const [ort, n] of [[ORT(), null], [null, 'Europa']]) for (const b of [0, 1, 2]) { if (!D.learned[b]) continue; const X = schluss(D, b, ort); if (X) o.push((ort ? ort.n : n) + ', ' + DAYS[b] + ' – ' + fazit(X.E)) } return o.length ? [''].concat(o) : [] }
 function pdf(htmlFile, pdfFile) { const cands = [process.env.CHROME, 'google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'].filter(Boolean);
   for (const c of cands) { try { const r = spawnSync(c, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-pdf-header-footer', '--print-to-pdf=' + pdfFile, 'file://' + htmlFile], { timeout: 120000, encoding: 'utf8' }); if (r.status === 0 && fs.existsSync(pdfFile) && fs.statSync(pdfFile).size > 2000) return true } catch (e) {} } return false }
 async function main() { const now = +process.env.SWX_NOW || Date.now(), force = !!process.env.BERICHT, kv = make(); if (!kv.ok) { console.log('Speicher nicht eingerichtet – kein Bericht.'); return }
@@ -76,10 +109,10 @@ async function main() { const now = +process.env.SWX_NOW || Date.now(), force = 
   const dir = process.env.BERICHT_OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'strasi-')), hf = path.join(dir, 'strasi-bericht.html'), pf = path.join(dir, 'strasi-bericht.pdf'); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(hf, html(D, now, force && !neu.length));
   if (!pdf(hf, pf)) { console.log('Bericht: PDF konnte nicht erzeugt werden (Chrome fehlt?) – nicht verschickt.'); process.exitCode = 1; return }
   const to = String(process.env.NOTIFY_TO || 'david@strasmann.eu').split(/[,;\s]+/).filter(Boolean)[0], what = neu.length ? 'Strasi hat ' + neu.map(b => DAYS[b]).join(' und ') + ' gelernt' : 'Strasi-Bericht (Testversand)';
-  const text = ['Hallo David', '', neu.length ? 'Das Strasi-Modell hat jetzt genug Vergleiche für ' + neu.map(b => DAYS[b]).join(' und ') + '. Im Anhang die Auswertung als PDF.' : 'Das ist ein Testversand des Strasi-Berichts. Sobald das Modell genug Vergleiche hat, kommt der Bericht von selbst.', '', 'Das Wichtigste:'].concat(facts(D).map(t => '- ' + t)).concat(['', D.stations + ' Stationen, Vergleiche Tag 1/2/3: ' + D.cmp.join(' / '), '', 'Balloon Manager']).join('\n');
+  const text = ['Hallo David', '', neu.length ? 'Das Strasi-Modell hat jetzt genug Vergleiche für ' + neu.map(b => DAYS[b]).join(' und ') + '. Im Anhang die Auswertung als PDF.' : 'Das ist ein Testversand des Strasi-Berichts. Sobald das Modell genug Vergleiche hat, kommt der Bericht von selbst.', '', 'Das Wichtigste:'].concat(facts(D).map(t => '- ' + t)).concat(schlussText(D)).concat(['', D.stations + ' Stationen, Vergleiche Tag 1/2/3: ' + D.cmp.join(' / '), '', 'Balloon Manager']).join('\n');
   const sent = await mail(to, 'Balloon Manager – ' + what, text, process.env, null, [{ filename: 'Strasi-Bericht.pdf', content: fs.readFileSync(pf).toString('base64') }]);
   if (!sent) { console.log('Bericht: E-Mail nicht verschickt (RESEND_KEY/MAIL_FROM fehlen oder Dienst lehnt ab).'); process.exitCode = 1; return }
   if (neu.length) { for (const b of neu) rep['d' + (b + 1)] = now; await kv.put('cfg:strasiwx:rep', rep) }
   console.log('Bericht verschickt: PDF ' + Math.round(fs.statSync(pf).size / 1024) + ' kB, ' + (neu.length ? 'neu gelernt: ' + neu.map(b => DAYS[b]).join(', ') : 'Testversand') + '.') }
 if (require.main === module) main().catch(e => { console.log('Bericht fehlgeschlagen: ' + String(e && e.message || e).slice(0, 160)); process.exit(1) });
-module.exports = { collect, html, kpi, main };
+module.exports = { collect, html, kpi, main, schluss, satz, fazit };
