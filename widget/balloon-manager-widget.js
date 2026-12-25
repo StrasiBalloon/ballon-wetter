@@ -367,7 +367,11 @@ async function mapWidget(R, k) {
   const r = new Request(k.host + '/api/widget?map=' + mapKind(R.j) + '&g=' + g + '&w=' + Math.round(S.w) + '&h=' + Math.round(S.h) + '&t=' + (dark ? 'dark' : 'light') + '&l=' + LANG + '&s=' + sc);
   r.headers = { 'x-bm-widget': k.key }; r.timeoutInterval = 20;
   let im = null; try { im = await r.loadImage() } catch (e) { im = null } if (!im) return null;
-  const w = new ListWidget(); w.backgroundImage = im; w.setPadding(0, 0, 0, 0); w.url = (R.j && R.j.open) || k.host + '/login.html?r=%2F%23widget'; return w;
+  // Bild einpassen statt als Hintergrund strecken: Ist das Widget grösser oder anders geschnitten als erwartet (neue Geräte, neue Widget-Grössen),
+  // wurde das Hintergrundbild vergrössert und an den Rändern abgeschnitten (Meldung David 25.12.2026). So bleibt die Karte immer ganz sichtbar.
+  const w = new ListWidget(); sky(w); w.setPadding(0, 0, 0, 0); w.addSpacer();
+  const im2 = w.addImage(im); im2.applyFittingContentMode(); im2.centerAlignImage(); w.addSpacer();
+  w.url = (R.j && R.j.open) || k.host + '/login.html?r=%2F%23widget'; return w;
 }
 const widget = (await mapWidget(R0, k)) || build(R, k);
 if (config.runsInWidget) Script.setWidget(widget); else if (FAM === 'small') await widget.presentSmall(); else if (FAM === 'large') await widget.presentLarge(); else if (FAM === 'extraLarge') await widget.presentExtraLarge(); else await widget.presentMedium();
