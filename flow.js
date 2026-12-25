@@ -231,6 +231,9 @@ function wxEl(sel){return sel?document.getElementById('wxd-'+String(sel).replace
 function hasP(p){const b=$('#wx-body');if(!b)return false;if(['karte','lage','stationen','webcams'].includes(p))return true;const s=src();
   return[...b.querySelectorAll('[data-wxp="'+p+'"]')].some(e=>{const w=e.closest('[data-wxsrc]');return(!w||w.dataset.wxsrc===s)&&e.textContent.trim().length>0})}
 function wxSlot(id,before){let e=$('#'+id);const sx=$('#t-wetter');if(!e&&sx){e=document.createElement('div');e.id=id;const r=before?$(before):null;if(r)sx.insertBefore(e,r);else sx.appendChild(e)}return e}
+/* Ort und Zeit für das Vertikalprofil: Startplatz und Startzeit der gewählten Fahrt (Region: gewähltes Fenster) */
+function vpQ(){if(!CUR)return null;try{const r=trip(CUR.tab);if(r&&r.site&&isFinite(+r.site.lat)&&isFinite(+r.t0))return{lat:+r.site.lat,lon:+r.site.lon,t:+r.t0,name:String(r.site.n||'').split(' (')[0],elev:r.site.elev0,tz:window.B&&B.zoneOf?B.zoneOf(r):null};
+  const c=CUR.tab==='region'&&window.BW&&window.BW.trajCtx?window.BW.trajCtx():null;if(c&&c.S&&isFinite(+c.t0))return{lat:+c.S.lat,lon:+c.S.lon,t:+c.t0,name:String(c.S.n||'').split(' (')[0],elev:c.S.elev,tz:c.S.tz||null}}catch(e){}return null}
 function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$('#wx-body');if(!sx||!hd||!rg||!b)return;const s=src();
   b.querySelectorAll('[data-wxsrc]').forEach(e=>{e.hidden=e.dataset.wxsrc!==s});
   WXR=WXR?regOf(WXR):WXR;const L=REG.filter(x=>hasP(x[0])).map(x=>x[0]==='fahrt'&&s==='region'?['fahrt','Start und Tag']:x);
@@ -244,6 +247,9 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   {const ck=wxSlot('wx-chk','#wx-reg');if(ck){const h=chkHtml();if(ck.innerHTML!==h)ck.innerHTML=h}}
   const SN=CUR?chkState():null,seenR=r=>SN&&SN.L.some(x=>x.reg===r&&SN.c.seen[x.id]);
   rg.innerHTML=L.map(x=>'<button type="button" role="tab" data-wxr="'+x[0]+'" aria-selected="'+(x[0]===WXR)+'"'+(x[0]===WXR?' class="on"':'')+'>'+esc(x[1])+(seenR(x[0])?' <span class="wxseenb">gesehen ✓</span>':'')+'</button>').join('');
+  /* Vertikalprofil am Startplatz zur Startzeit (vprofil.js) im Register «Höhenwind» – geladen wird erst, wenn das Register offen ist */
+  try{let vp=$('#wx-vp');if(!vp){vp=document.createElement('div');vp.id='wx-vp';vp.dataset.wxp='hoehe';b.appendChild(vp)}const q=vpQ();
+    if(!q){vp.innerHTML='';vp.dataset.vpk=''}else{if(!vp.textContent.trim())vp.innerHTML='<div class="note">Vertikalprofil</div>';if(WXR==='hoehe'&&window.BWVP)window.BWVP.mount(vp,q)}}catch(e){}
   sx.dataset.wxr=WXR;wake(WXR);paint0();
   /* Register «Karte, Lage & Modelle»: Modellvergleich erst jetzt rechnen (lädt die Felder der anderen Modelle einmal, danach Zwischenspeicher) */
   if(WXR==='karte'&&CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel&&window.BWF&&window.BWF.robust)try{window.BWF.robust(CFG[CUR.tab].sel)}catch(e){}

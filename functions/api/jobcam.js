@@ -10,5 +10,5 @@ export async function onRequestGet(ctx) {
   if (!hit) return J({ error: true, code: 'login', reason: 'Bitte anmelden' }, 401);
   try { await kv.delete(key) } catch (e) {}
   const u = new URL(ctx.request.url); u.searchParams.delete('fog');
-  return cams(Object.assign({}, ctx, { request: new Request(u.toString(), { headers: { accept: 'application/json' } }), data: Object.assign({}, ctx.data, { bmWho: { email: 'job@balloonmanager.invalid' } }) }));
+  return cams(Object.assign({}, ctx, { request: new Request(u.toString(), { headers: { accept: 'application/json' } }), data: Object.assign({}, ctx.data, { bmWho: { email: 'job@example.org' } }) }));
 }
