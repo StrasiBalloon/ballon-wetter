@@ -565,6 +565,8 @@ MD.loader={
 const siteOf=id=>sites().find(s=>s.id===id);
 const groupOf=s=>s.g==='Tal'?{id:'tal',lat:HASLE.lat,lon:HASLE.lon}:{id:s.id,lat:s.lat,lon:s.lon};
 async function loadSurface(){
+  /* Konto ohne eigene Startplätze: nichts abrufen – ein Abruf ohne Koordinaten endete mit «Provide latitude and longitude» (Meldung eines Nutzers, 25.12.2026) */
+  if(!sites().length){ST.surf=[];ST.surfAt=Date.now();return}
   const ss=sites(),P=B.parseOM(await om(B.urlSurface(ss)));
   if(P.length!==ss.length)throw{code:'parse',message:'Antwort unvollständig'};
   ST.surf=ss.map((s,i)=>Object.assign(P[i],s,{elev:P[i].elev!=null?P[i].elev:(s.elev0||500)}));ST.surfAt=Date.now();applyStrasi();
