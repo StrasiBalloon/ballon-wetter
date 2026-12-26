@@ -25,6 +25,7 @@ node test/t_watch.js
 node test/t_tour.js
 node test/t_metar.js
 node test/t_air.js
+node test/t_dabs.js
 node test/t_cockpit.js
 cd test && node t_alt.js
 cd test && node t_edit.js

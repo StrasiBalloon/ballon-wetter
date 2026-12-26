@@ -301,7 +301,7 @@ function altChart(r){
   /* Lufträume über dem Fahrweg (alle aktiven Kategorien) */
   /* FL-Grenzen über den Modelldruck (B.zLim, C-01) */
   if(A.idx){const FZ=A.grid&&A.grid[A.gk];for(let i=0;i<p.length;i++){const n=p[i],g=B.elev(n.lat,n.lon,false)||0,x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
-    for(const z of B.zonesAt(A.idx,n.lat,n.lon)){if(!B.inZ(z,n.lat,n.lon,0))continue;const fl=B.zLim(z,false,g,FZ,n.lat,n.lon,n.t),chR=B.zLim(z,true,g,FZ,n.lat,n.lon,n.t),ch=Math.min(chR,ym);if(fl>=ym)continue;
+    for(const z of B.zonesAt(A.idx,n.lat,n.lon)){if(z._d&&B.zOff(z,n.t)||!B.inZ(z,n.lat,n.lon,0))continue;const fl=B.zLim(z,false,g,FZ,n.lat,n.lon,n.t),chR=B.zLim(z,true,g,FZ,n.lat,n.lon,n.t),ch=Math.min(chR,ym);if(fl>=ym)continue;
       s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(ch).toFixed(1)+'" height="'+Math.max(1,Y(fl)-Y(ch)).toFixed(1)+'" fill="'+(z.sev==='hard'?'rgba(207,46,34,.28)':'rgba(185,122,0,.2)')+'" data-tip="'+esc(window.BWF&&window.BWF.airTip?window.BWF.airTip(z,fl,chR,null,{F:FZ,lat:n.lat,lon:n.lon,t:n.t}):z.n)+'"/>'}}}
   let tr='M'+X(t0)+','+Y(0)+' ',en='';p.forEach((n,i)=>{const x=X(n.t).toFixed(1);tr+='L'+x+','+Y(B.elev(n.lat,n.lon,false)||0).toFixed(1)+' ';const m=B.terrMax(n.lat,n.lon);if(m!=null)en+=(en?'L':'M')+x+','+Y(m).toFixed(1)+' '});tr+='L'+X(p[p.length-1].t)+','+Y(0)+' Z';
   s+='<path d="'+tr+'" fill="#8a7a6a" opacity=".6"/><path d="'+en+'" fill="none" stroke="#8a7a6a" stroke-dasharray="3 3"/>';

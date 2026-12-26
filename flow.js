@@ -61,7 +61,7 @@ function airOf(t){const r=trip(t);if(t==='region'){let x=null;try{x=BW().regionA
   const A=r._air,inn=A.filter(a=>a.inside),hard=inn.filter(a=>a.sev==='hard'),warn=inn.filter(a=>a.sev==='warn'),cov=r._airCov||{},gap=!!(cov.miss&&cov.miss.length||cov.unknown);
   const lv=hard.length?2:(inn.length||gap)?1:0;
   const why=hard.length?hard.map(a=>a.z.n).slice(0,2).join(', ')+' in Fahrhöhe – Route so nicht zulässig':gap?(cov.miss&&cov.miss.length?'keine Luftraumdaten für '+cov.miss.join(', '):'Land nicht sicher bestimmbar'):
-    warn.length?warn.length+' in Fahrhöhe: Aktivierung prüfen':inn.length?inn.length+' in Fahrhöhe: Freigabe/Funk':'keiner in Fahrhöhe';
+    inn.some(a=>a.dabs&&a.dabs.on)?inn.filter(a=>a.dabs&&a.dabs.on).map(a=>a.z.n).slice(0,2).join(', ')+' – aktiv laut DABS':warn.length?warn.length+' in Fahrhöhe: Aktivierung prüfen':inn.length?inn.length+' in Fahrhöhe: Freigabe/Funk':'keiner in Fahrhöhe';
   return{n:A.length,inn:inn.length,hard,lv,why,r}}
 /* Wetter-Teil: Sicherheit der gewählten Fahrt (Kasten «Sicherheit») bzw. Fenster der Region */
 function wxOf(t){const f=FL[t];if(t==='region')return{lv:f.info?f.info.lv:null,why:f.info&&f.info.why||'–'};

@@ -513,15 +513,17 @@ function airDecode(j){
     z.pts=pts;z.b=[a,b,c,d];delete z.p}
   j.enc=null;return j;
 }
+function gasIdx(){const zs=FG.gas.air;if(!zs||!zs.length)return;const cat={A:'hard',P:'hard',R:'warn',MIL:'warn',CTR:'warn',TMA:'warn'};FG.gas.idx=B.buildIndex(B.prepZones(zs,cat,1,7000));
+    FG.gas.idxAll=B.buildIndex(B.dabsAdd(zs).map(z=>Object.assign({},z,{bi:z.b})))}
 async function loadAirEU(){
   if(FG.gas.air||FG.gas.airP)return FG.gas.airP;
   return FG.gas.airP=(async()=>{
     let j=null;const t0=Date.now();try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen Europa vor jeder EU-Rechnung */
     const c=await idbGet('airEU');if(c&&c.v===AIRV&&c.j)j=c.j;
     if(!j){j=airDecode(await fetch('airspace_eu.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}));idbSet('airEU',{v:AIRV,j})}
+    await Promise.race([dabsLoad(),new Promise(r=>setTimeout(r,4000))]);/* aktive Sperrgebiete vor der ersten Rechnung kennen */
     FG.gas.air=j.zones;FG.gas.airInfo=j.quelle+', Stand '+j.stand;FG.gas.airMs=Date.now()-t0;MD.setAirEU&&MD.setAirEU(j.zones);
-    const cat={A:'hard',P:'hard',R:'warn',MIL:'warn',CTR:'warn',TMA:'warn'};FG.gas.idx=B.buildIndex(B.prepZones(j.zones,cat,1,7000));
-    FG.gas.idxAll=B.buildIndex(j.zones.map(z=>Object.assign({},z,{bi:z.b})));
+    gasIdx();
   })().catch(e=>{FG.gas.air=[];FG.gas.airErr=String(e&&e.message||e)});
 }
 /* T-01: kein Vorladen beim Start mehr – Reiter Weit/Alpen/Eco/Gas/Nachrechnen laden bei Bedarf (alps.js showTab), Rechnungen warten mit await loadAirEU() */
@@ -529,10 +531,10 @@ async function loadAirEU(){
 function airAlong(r,PF){
   const idx=FG.gas.idxAll;if(!idx)return[];const L=new Map();PF=PF||FG.gas.F;
   r.path.forEach((p,i)=>{const z=p.ft*FT,g=B.elev(p.lat,p.lon)||200;
-    for(const a of B.zonesAt(idx,p.lat,p.lon)){if(!B.pip(a.pts,p.lat,p.lon))continue;const lo=B.zLim(a,false,g,PF,p.lat,p.lon,p.t),hi=B.zLim(a,true,g,PF,p.lat,p.lon,p.t),inside=z>=lo-30&&z<=hi+30;
+    for(const a of B.zonesAt(idx,p.lat,p.lon)){if(!B.pip(a.pts,p.lat,p.lon)||B.dabsOff(a,p.t))continue;const lo=B.zLim(a,false,g,PF,p.lat,p.lon,p.t),hi=B.zLim(a,true,g,PF,p.lat,p.lon,p.t),inside=z>=lo-30&&z<=hi+30;
       let e=L.get(a);if(!e)L.set(a,e={z:a,tIn:p.t,tOut:p.t,lo,hi,inside:false,px:{F:PF,lat:p.lat,lon:p.lon,t:p.t}});else{e.lo=Math.min(e.lo,lo);e.hi=Math.max(e.hi,hi)}e.tOut=p.t;if(inside)e.inside=true}});
   const sevOf=k=>k==='A'||k==='P'?'hard':k==='R'?'warn':'atc';
-  return[...L.values()].filter(e=>e.lo<7000).map(e=>Object.assign(e,{sev:sevOf(e.z.k)})).sort((a,b)=>a.tIn-b.tIn);
+  return[...L.values()].filter(e=>e.lo<7000).map(e=>{const d=B.dabsNote(e.z,e.tIn,e.tOut);return Object.assign(e,{dabs:d,sev:d&&d.on?'warn':sevOf(e.z.k)})}).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
 const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,ensureDemLocal,airGaps,ccAt,airWorldLoad,airIdxPlus,airZonesFor,demLocalSpec,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
@@ -602,7 +604,8 @@ const ftm=m=>m==null?'–':Math.round(m/FT/100)*100+' ft'+(altFt()?'':' ('+Math.
 /* FL-Grenzen (C-01): «FL95 (heute ≈ 2'780 m / 9'120 ft)», gerechnet wird mit der Höhe aus dem Modelldruck und 100 m Marge (B.zLim); px={F,lat,lon,t} oder Druckspalte */
 const flTxt=(z,hi,px)=>B.zLimFl?B.zLimFl(z,hi,px&&px.F,px&&px.lat,px&&px.lon,px&&px.t):null;
 function airTip(z,lo,hi,a,px){const fF=flTxt(z,false,px),fC=flTxt(z,true,px);
-  const kind={A:'Klasse A – nicht befahrbar',P:'Sperrgebiet – nicht befahrbar',R:'Gefahren-/Beschränkungsgebiet – Aktivierung prüfen',MIL:'Militär / Mailand – meiden',CTR:'Kontrollzone – Freigabe nötig',TMA:'Nahkontrollbezirk – Freigabe nötig',E:'Luftraum E',Q:'Gefahrengebiet',MATZ:'Militärische Flugplatzzone'}[z.k]||z.ty;
+  const dn=px&&px.t!=null?B.dabsNote(z,px.t):a&&a.tIn?B.dabsNote(z,a.tIn,a.tOut):null;
+  const kind=dn?dn.txt:{A:'Klasse A – nicht befahrbar',P:'Sperrgebiet – nicht befahrbar',R:'Gefahren-/Beschränkungsgebiet – Aktivierung prüfen',MIL:'Militär / Mailand – meiden',CTR:'Kontrollzone – Freigabe nötig',TMA:'Nahkontrollbezirk – Freigabe nötig',E:'Luftraum E',Q:'Gefahrengebiet',MATZ:'Militärische Flugplatzzone'}[z.k]||z.ty;
   return'<b>'+esc(z.n)+'</b>'+(z.cc?' <span style="opacity:.7">'+esc(z.cc)+'</span>':'')+'<br>'+(z.cl&&z.cl!=='UNC'?'Klasse '+esc(z.cl)+' · ':'')+esc(z.ty||'')+' – '+esc(kind)+
     '<br>'+(fF?esc(fF):lo<=50?'Boden (GND)':ftm(lo)+(z.fa?' über Grund':''))+' bis '+(fC?esc(fC):hi>=90000?'unbegrenzt':ftm(hi))+(fF||fC?'<br><span style="opacity:.7">FL über den Luftdruck des Modells gerechnet, mit 100 m Marge'+(/\?/.test((fF||'')+(fC||''))?' (FL? = ältere Daten, vielleicht Flugfläche – vorsichtig gerechnet)':'')+'</span>':'')+
     (z.st||z.fq?'<br>Funk: <b>'+esc(z.st||'')+'</b> '+esc(z.fq||''):'<br><span style="opacity:.7">keine Frequenz in den Daten</span>')+
@@ -771,7 +774,7 @@ function altChartG(p,F,o){
   if(F&&F.cl)s+=cloudRects(F,p,X,Y,ym,cov);
   /* Lufträume über dem Fahrweg */
   if(idx)for(let i=0;i<p.length;i++){const n=p[i],g=B.elev(n.lat,n.lon,false)||0,x0=X(i?(p[i-1].t+n.t)/2:n.t),x1=X(i<p.length-1?(n.t+p[i+1].t)/2:n.t);
-    for(const z of B.zonesAt(idx,n.lat,n.lon)){if(!B.inZ(z,n.lat,n.lon,0))continue;const fl=B.zLim(z,false,g,F,n.lat,n.lon,n.t),chR=B.zLim(z,true,g,F,n.lat,n.lon,n.t),ch=Math.min(chR,ym);if(fl>=ym)continue;
+    for(const z of B.zonesAt(idx,n.lat,n.lon)){if(z._d&&B.zOff(z,n.t)||!B.inZ(z,n.lat,n.lon,0))continue;const fl=B.zLim(z,false,g,F,n.lat,n.lon,n.t),chR=B.zLim(z,true,g,F,n.lat,n.lon,n.t),ch=Math.min(chR,ym);if(fl>=ym)continue;
       s+='<rect x="'+x0.toFixed(1)+'" width="'+Math.max(1,x1-x0).toFixed(1)+'" y="'+Y(ch).toFixed(1)+'" height="'+Math.max(1,Y(fl)-Y(ch)).toFixed(1)+'" fill="'+(z.sev==='hard'?'rgba(207,46,34,.28)':'rgba(185,122,0,.2)')+'" data-tip="'+esc(airTip(z,fl,chR,{tIn:n.t,tOut:n.t,inAlt:n.alt>=fl&&n.alt<=ch},{F,lat:n.lat,lon:n.lon,t:n.t}))+'"/>'}}
   /* Gelände unter dem Fahrweg und vorsichtige Hülle */
   let tr='M'+X(t0)+','+Y(0)+' ',en='';p.forEach(n=>{const x=X(n.t).toFixed(1);tr+='L'+x+','+Y(B.elev(n.lat,n.lon,false)||0).toFixed(1)+' ';const m=B.terrMax(n.lat,n.lon);if(m!=null)en+=(en?'L':'M')+x+','+Y(m).toFixed(1)+' '});tr+='L'+X(p[p.length-1].t)+','+Y(0)+' Z';
@@ -911,9 +914,10 @@ function safety(r,wx){const PW=wxPres(wx),dFl=(fl,hi,q)=>B.zLim({f:Math.round(fl
   if(lee.length){const m=lee.reduce((a,b)=>b.ws>a.ws?b:a);out.push([m.ws>=60?2:1,'Leewellen/Rotoren möglich: Kammwind '+Math.round(m.ws)+' km/h, stabil ('+lee.map(x=>fHM(x.t)).slice(0,3).join(', ')+').'])}
   /* DABS: aktive Gebiete (Schiessen, Drohnen, TEMPO-Zonen) entlang der Fahrt – landesweite Meldungen (Radius ab 100 km) nur als Liste */
   const D=dabsItems(),hit=new Map();
-  for(const it of D){if(it.r>=100)continue;const f0=Date.parse(it.from),t0=Date.parse(it.to);
-    for(const q of P){if(q.t<f0||q.t>t0)continue;if(B.dist(q.lat,q.lon,it.lat,it.lon)>it.r+1)continue;const g=it.lo.agl||it.hi.agl?(B.elev(q.lat,q.lon)||0):0,lo=it.lo.fl?dFl(it.lo.fl,false,q):it.lo.m+(it.lo.agl?g:0),hi=it.hi.fl?dFl(it.hi.fl,true,q):it.hi.m+(it.hi.agl?g:0);if(q.alt>=lo-100&&q.alt<=hi+100){hit.set(it.id,{it,t:q.t});break}}}
-  for(const{it,t}of hit.values())out.push([1,'DABS '+it.id+' ('+it.from.slice(11,16)+'–'+it.to.slice(11,16)+' UTC, '+(it.lo.fl?'FL'+it.lo.fl:it.lo.m+' m')+'–'+(it.hi.fl?'FL'+it.hi.fl:it.hi.m+' m')+') berührt um '+fHM(t)+': '+it.txt.slice(0,140)]);
+  const zOf=it=>it.a&&((window.MapData&&MapData.zonesAll)||[]).find(z=>B.dabsKey(z)===it.a);
+  for(const it of D){if(it.r>=100||it.aus||hit.has(it.id))continue;const zz=zOf(it),pg=zz?zz.pts:it.p;const f0=Date.parse(it.from),t0=Date.parse(it.to);
+    for(const q of P){if(q.t<f0||q.t>t0)continue;if(pg?!B.pip(pg,q.lat,q.lon):B.dist(q.lat,q.lon,it.lat,it.lon)>it.r+1)continue;const g=it.lo.agl||it.hi.agl?(B.elev(q.lat,q.lon)||0):0,lo=it.lo.ref?0:it.lo.fl?dFl(it.lo.fl,false,q):it.lo.m+(it.lo.agl?g:0),hi=it.hi.ref?99999:it.hi.fl?dFl(it.hi.fl,true,q):it.hi.m+(it.hi.agl?g:0);if(q.alt>=lo-100&&q.alt<=hi+100){hit.set(it.id,{it,t:q.t});break}}}
+  for(const{it,t}of hit.values())out.push([1,'DABS '+it.id+' ('+it.from.slice(11,16)+'–'+it.to.slice(11,16)+' UTC, '+(it.lo.ref?'Grenzen siehe AIP':(it.lo.fl?'FL'+it.lo.fl:it.lo.m+' m')+'–'+(it.hi.fl?'FL'+it.hi.fl:it.hi.m+' m'))+') berührt um '+fHM(t)+': '+it.txt.slice(0,140)]);
   /* Gelände (Meldung David 17.12.): Die Fahrtsuche (Weit, Nacht, Regionen, Alpen) hält Gelände-Hülle + Abstand ein; die Standardfahrt fährt bewusst tief.
      Mit feinem Gelände (viewfinderpanoramas.org, Korridor um den Fahrweg, B.terrSafe):
      - Warnung (gelb, Stufe 1): in der Luft tiefer als das Gelände innerhalb HIT_M (100 m) der Spur – ein echtes Hindernis an der Bahn;
@@ -932,9 +936,12 @@ function safety(r,wx){const PW=wxPres(wx),dFl=(fl,hi,q)=>B.zLim({f:Math.round(fl
   else if(above>30*6e4)out.push([1,'Sauerstoff nötig ('+Math.round(above/6e4)+' min über 10 000 ft).']);
   else if(mx>3048)out.push([0,'Kurz über 10 000 ft – Sauerstoff empfohlen.']);
   return out}
-/* DABS-Dateien (heute/morgen) einmal laden; die tägliche Aktion auf GitHub legt sie ab */
-let DABS=null;function dabsItems(){if(!DABS){DABS=[];for(const n of['dabs.json','dabs_next.json'])fetch(n,{cache:'no-cache'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&Array.isArray(j.items)){DABS.push(...j.items);DABS.meta=(DABS.meta||[]).concat({date:j.date,version:j.version,stand:j.stand})}}).catch(()=>{})}return DABS}
-dabsItems();
+/* DABS-Dateien (heute/morgen): beim Start laden, danach höchstens alle 20 min neu (die Aktion auf GitHub legt sie viermal am Tag ab). B.dabsSet verteilt sie auf die Lufträume. */
+let DABS=null,dabsAt=0,dabsP=null;function dabsLoad(){if(dabsP&&Date.now()-dabsAt<12e5)return dabsP;dabsAt=Date.now();return dabsP=Promise.all(['dabs.json','dabs_next.json'].map(n=>fetch(n,{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null))).then(L=>{const G=L.filter(j=>j&&Array.isArray(j.items));if(!G.length){dabsAt=0;return}
+  B.dabsSet(G);const D=DABS||(DABS=[]);D.length=0;D.push(...B.DABS.items);D.meta=Object.keys(B.DABS.days).map(d=>Object.assign({date:d},B.DABS.days[d]))})}
+function dabsItems(){if(!DABS)DABS=[];dabsLoad();return DABS}
+B.dabsOn(()=>{try{gasIdx();const M=window.MapData;if(M){if(M._ch0)M.setAir(M._ch0);if(M._eu0)M.setAirEU(M._eu0)}}catch(e){}});
+dabsItems();if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('visibilitychange',()=>{if(!document.hidden)dabsLoad()});
 /* E4: Luftraum je Land. Eingebaut sind CH, IT, AT (Alpen) und Europa (airspace_eu.json). Weitere Länder: luftraum/<cc>.json aus openAIP
    (tools/luftraum-welt.js, Lauf «Welt-Daten»), Zuordnung Ort → Land über luftraum/laender.json (Natural Earth). Ohne Luftraumdaten für ein
    berührtes Land – oder wenn das Land nicht sicher bestimmbar ist – erscheint ein deutlicher Hinweis, nie stillschweigend «frei». */
@@ -1048,7 +1055,7 @@ function renderGasDetail0(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
   const hard=air.filter(a=>a.inside&&a.sev==='hard'),inn=air.filter(a=>a.inside);
   r._air=air;h+='<div class="fl-air"><h3>Lufträume</h3>'+(hard.length?'<div class="box l2">Achtung: '+hard.map(a=>esc(a.z.n)).join(', ')+' in Fahrhöhe – Route so nicht zulässig.</div>':'')+'<details class="more" data-open="rdZone"'+(ST.open.rdZone||hard.length?' open':'')+'><summary>Lufträume entlang der Route ('+air.length+', davon '+inn.length+' in Fahrhöhe)</summary>'+
     '<div class="tw"><table><tr><th></th><th>Luftraum</th><th>Art</th><th>Untergrenze</th><th>Obergrenze</th><th>Zeit</th><th>in Fahrhöhe?</th><th>Funk</th><th>Hinweis</th></tr>'+
-    air.map(a=>'<tr><td>'+lamp(a.inside?(a.sev==='hard'?2:1):0)+'</td><td>'+esc(a.z.n)+' <span class="note">'+esc(a.z.cc||'')+'</span></td><td>'+esc((a.z.cl&&a.z.cl!=='UNC'?'Klasse '+a.z.cl+' ':'')+a.z.ty)+'</td><td>'+(a.lo<=50?'Boden':ftr(a.lo)+' ft')+'</td><td>'+(a.hi>=90000?'unbegrenzt':ftr(a.hi)+' ft')+'</td><td>'+fDH(a.tIn)+'–'+fHM(a.tOut)+'</td><td>'+(a.inside?'<b>ja</b>':'nein')+'</td><td>'+(a.z.st||a.z.fq?esc((a.z.st||'')+' '+(a.z.fq||'')):'–')+'</td><td class="note">'+(a.sev==='hard'?'Klasse A / Verbot – meiden':a.sev==='warn'?'Aktivierung prüfen (NOTAM/AUP)':'Freigabe / Funk')+'</td></tr>').join('')+'</table></div><div class="note">openAIP, kein amtliches AIP.</div></details></div>';
+    air.map(a=>'<tr><td>'+lamp(a.inside?(a.sev==='hard'?2:1):0)+'</td><td>'+esc(a.z.n)+' <span class="note">'+esc(a.z.cc||'')+'</span></td><td>'+esc((a.z.cl&&a.z.cl!=='UNC'?'Klasse '+a.z.cl+' ':'')+a.z.ty)+'</td><td>'+(a.lo<=50?'Boden':ftr(a.lo)+' ft')+'</td><td>'+(a.hi>=90000?'unbegrenzt':ftr(a.hi)+' ft')+'</td><td>'+fDH(a.tIn)+'–'+fHM(a.tOut)+'</td><td>'+(a.inside?'<b>ja</b>':'nein')+'</td><td>'+(a.z.st||a.z.fq?esc((a.z.st||'')+' '+(a.z.fq||'')):'–')+'</td><td class="note">'+(a.sev==='hard'?'Klasse A / Verbot – meiden':a.dabs&&a.dabs.txt?(a.dabs.on?'<b>'+esc(a.dabs.txt)+'</b>':esc(a.dabs.txt)):a.sev==='warn'?'Aktivierung prüfen (NOTAM/AUP)':'Freigabe / Funk')+'</td></tr>').join('')+'</table></div><div class="note">openAIP, kein amtliches AIP.</div></details></div>';
   if(err&&WX)x+='<div class="box l1">Daten fehlen: Wetter entlang der Route nicht geladen: '+esc(err)+'</div>';
   if(WX){const t2=esc(r.title||('Fahrt '+fDH(r.t0)));el.innerHTML=h+'</div>';
     WX.innerHTML='<div class="card" data-wxp="fahrt"><h2>'+t2+'</h2>'+x+'</div><div class="card" data-wxp="hoehe"><h2>Höhenwind und Schichten</h2>'+xh+'</div>'+(xm?'<div class="card" data-wxp="modelle"><h2>Modelle</h2>'+xm+'</div>':'')+'<div class="card metbox" data-wxp="stationen"></div>';

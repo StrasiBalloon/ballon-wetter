@@ -845,12 +845,44 @@ const CATS=[['A','Klasse A (TMA/CTA Mailand) – liegt über der ganzen Ebene, S
 const APS=[['MXP','Mailand Malpensa',/MALPENSA/i,'hard'],['LIN','Mailand Linate',/LINATE/i,'hard'],['BGY','Bergamo Orio al Serio',/BERGAMO|ORIO AL SERIO/i,'hard'],['TRN','Turin Caselle',/TORINO|CASELLE/i,'warn'],['VRN','Verona Villafranca',/VERONA|VILLAFRANCA/i,'warn'],
   ['VBS','Brescia Montichiari',/BRESCIA|MONTICHIARI/i,'warn'],['VCE','Venedig Tessera',/VENEZIA|TESSERA/i,'warn'],['TSF','Treviso',/TREVISO/i,'warn'],['TRS','Triest Ronchi',/TRIESTE|RONCHI/i,'warn'],['AVB','Aviano (Militär)',/AVIANO/i,'warn'],['BLQ','Bologna',/BOLOGNA/i,'warn'],['GOA','Genua',/GENOVA/i,'warn'],['PMF','Parma',/PARMA/i,'warn'],['CUF','Cuneo',/CUNEO/i,'warn']];
 const apOf=z=>{if(!z||!(z.k==='MIL'||z.k==='CTR'))return null;for(const a of APS)if(a[2].test(z.n||''))return a[0];return null};
+/* ---------- DABS: aktive Sperrgebiete der Schweiz (Auftrag David 26.12.2026) ----------
+   LS-R- und LS-D-Gebiete gelten nur, wenn das Tagesbulletin (dabs.json, tools/dabs.js) sie zur Zeit der Durchfahrt als aktiv nennt.
+   dabsState(z,t): true = aktiv laut DABS, false = nicht aktiv (Bulletin für diesen Tag vollständig gelesen und Gebiet zu dieser Zeit nicht genannt),
+   null = unbekannt (Bulletin noch nicht erschienen oder nicht vollständig lesbar) – dann bleibt das Gebiet wie bisher in der Prüfung; undefined = keine DABS-Zone.
+   Segelflugzonen (LSRGS) sind ohne Nennung nicht «aus»: sie fallen nur weg, wenn das DABS sie als DEACTIVATED nennt.
+   Je Gebiet ein gemeinsames Objekt {a,w,off,k}: später geladene Bulletins wirken auch in schon gebauten Zonenlisten; die Rechen-Helfer bekommen eine Kopie. */
+const DBS={reg:new Map(),k:[],days:{},temp:[],items:[],cb:[],n:0};
+const dabsKey=z=>{if(!z||(z.k!=='R'&&z.k!=='Q')||(z.cc&&z.cc!=='CH'))return'';const m=/^LS-?([RD])-?((?:GS)?\d+[A-Z]?)(?=\s|$)/.exec(z.n||'');return m?'LS'+m[1]+m[2]:''};
+const dabsReg=a=>{let r=DBS.reg.get(a);if(!r)DBS.reg.set(a,r={a,w:[],off:[],k:DBS.k});return r};
+const dabsRef=z=>{if(!z)return null;if(z._d)return z._d;const a=dabsKey(z);return a?dabsReg(a):null};
+const dabsIn=(L,t)=>{for(const x of L)if(t>=x[0]&&t<=x[1])return true;return false};
+function dabsState(z,t){const r=dabsRef(z);if(!r)return undefined;if(t==null||!isFinite(t))return null;if(dabsIn(r.w,t))return true;
+  if(r.tmp)return false;if(/^LSRGS/.test(r.a))return dabsIn(r.off,t)?false:null;return dabsIn(r.k,t)?false:null}
+const dabsOff=(z,t)=>dabsState(z,t)===false;
+/* Hinweis für Listen: {on:true|null, txt}; null, wenn die Zone nichts mit dem DABS zu tun hat. t0…t1 = Durchfahrt */
+function dabsNote(z,t0,t1){const r=dabsRef(z);if(!r)return null;const w=r.w.filter(x=>x[1]>=t0&&x[0]<=(t1==null?t0:t1));
+  if(w.length)return{on:true,txt:'aktiv laut DABS '+w.map(x=>zhm(x[0])+'–'+zhm(x[1])).join(', ')};if(/^LSRGS/.test(r.a))return null;return{on:null,txt:'Aktivierung noch offen (DABS für diesen Tag fehlt)'}}
+/* Bulletins übernehmen: je Tag die neuste Ausgabe. Nur Dateien im neuen Format (f:2) mit voll:true gelten als vollständig. */
+function dabsSet(files){const by={};for(const j of files||[]){if(!j||!Array.isArray(j.items)||!j.date)continue;const o=by[j.date];if(!o||(+j.version||0)>(+o.version||0)||((+j.version||0)===(+o.version||0)&&String(j.stand)>String(o.stand)))by[j.date]=j}
+  for(const r of DBS.reg.values()){r.w.length=0;r.off.length=0}DBS.k.length=0;DBS.days={};DBS.temp=[];DBS.items=[];
+  for(const d of Object.keys(by).sort()){const j=by[d],t0=Date.parse(d+'T00:00:00Z'),voll=j.f===2&&j.voll===true;DBS.days[d]={version:j.version,stand:j.stand,voll};if(voll)DBS.k.push([t0,t0+864e5]);
+    for(const it of j.items){const f=Date.parse(it.from),e=Date.parse(it.to);if(!(e>f))continue;DBS.items.push(it);if(it.a){const r=dabsReg(it.a);(it.aus?r.off:r.w).push([f,e]);continue}
+      if(it.aus||!(it.r<100))continue;const tx=it.txt||'',k=/R-AREA|PROHIBITED/.test(tx)?'R':/D-AREA|FRNG|FIRING/.test(tx)?'Q':/\b(?:TMA|CTR)\b[^.]*\bACT/.test(tx)?'TMA':null;if(!k)continue;
+      /* zeitweiliges Gebiet ohne Eintrag in den Luftraumdaten: Umriss aus der Meldung, sonst Kreis um den Mittelpunkt */
+      let z=DBS.temp.find(q=>q._d.a==='#'+it.id);if(z){z._d.w.push([f,e]);continue}
+      const pts=it.p&&it.p.length>=3?it.p.slice():Array.from({length:36},(_,i)=>{const w=i*10*R;return[+(it.lon+it.r/111.32/Math.cos(it.lat*R)*Math.sin(w)).toFixed(4),+(it.lat+it.r/110.57*Math.cos(w)).toFixed(4)]});
+      const la=pts.map(p=>p[1]),lo=pts.map(p=>p[0]),g=(q,hi)=>q&&q.m!=null?q:hi?{m:99999}:{m:0,agl:true},l=g(it.lo),h=g(it.hi,true),nm=(/(?:TEMPO\s+)?[RD]-AREA\s+(?!ESTABLISHED|ACT)([A-Z0-9/-]+(?:\s(?!ESTABLISHED|ACT|DUE|WI)[A-Z0-9/-]+)?)/.exec(tx)||[])[1]||(/^([A-Z-]+ (?:TEMPO )?(?:MIL )?(?:TMA|CTR)(?: SECT \d+)?)/.exec(tx)||[])[1]||it.id;
+      DBS.temp.push({n:nm+' (DABS '+it.id+')',cl:'UNC',ty:k==='R'?'TEMPO R':k==='Q'?'TEMPO D':'TMA',k,f:l.m,c:h.m,fa:l.agl?1:0,ca:h.agl?1:0,fl:(l.fl?1:0)|(h.fl?2:0),cc:'CH',b:[Math.min(...la),Math.max(...la),Math.min(...lo),Math.max(...lo)],pts,_d:{a:'#'+it.id,tmp:1,w:[[f,e]],off:[],k:[]}})}}
+  DBS.n++;for(const f of DBS.cb)try{f()}catch(e){}}
+const dabsTemp=()=>DBS.temp,dabsOn=f=>DBS.cb.push(f),dabsAdd=zs=>DBS.temp.length&&zs&&!zs.some(z=>z._d&&z._d.tmp)?zs.concat(DBS.temp):zs;
 function prepZones(zones,cat,margin,ceil){
-  const out=[];
-  for(const z of zones){const ap=apOf(z),sev=(ap&&cat['AP_'+ap])||cat[z.k]||'off';if(sev==='off')continue;if(z.f-(zFl(z,false)!=null?FL_SKIP:0)>=ceil&&!z.fa)continue;
-    const dl=margin/111.32,dn=margin/(111.32*Math.cos(46*R));out.push(Object.assign({},z,{sev,bi:[z.b[0]-dl,z.b[1]+dl,z.b[2]-dn,z.b[3]+dn],_flf:zFl(z,false),_flc:zFl(z,true)}))}
+  const out=[];zones=dabsAdd(zones);
+  for(const z of zones){const ap=apOf(z),dr=dabsRef(z);let sev=(ap&&cat['AP_'+ap])||cat[z.k]||'off',dq=0;if(sev==='off'){if(!dr||/^LSRGS/.test(dr.a))continue;sev='warn';dq=1}/* laut DABS aktive Gebiete zählen auch, wenn die Kategorie sonst ausgeschaltet ist */if(z.f-(zFl(z,false)!=null?FL_SKIP:0)>=ceil&&!z.fa)continue;
+    const dl=margin/111.32,dn=margin/(111.32*Math.cos(46*R));out.push(Object.assign({},z,{sev,bi:[z.b[0]-dl,z.b[1]+dl,z.b[2]-dn,z.b[3]+dn],_flf:zFl(z,false),_flc:zFl(z,true)},dr?{_d:dr,_dq:dq}:null))}
   return out;
 }
+/* Zone zu dieser Zeit ohne Belang: laut DABS nicht aktiv, oder ausgeschaltete Kategorie und nicht als aktiv bestätigt */
+const zOff=(z,t)=>{const s=dabsState(z,t);return s===false||(!!z._dq&&s!==true)};
 function buildIndex(zs){const m=new Map();for(const z of zs){const b=z.bi;for(let a=Math.floor(b[0]*4);a<=Math.floor(b[1]*4);a++)for(let o=Math.floor(b[2]*4);o<=Math.floor(b[3]*4);o++){const k=a*100000+o;let l=m.get(k);if(!l){l=[];m.set(k,l)}l.push(z)}}return m}
 const EMPTY=[];
 const zonesAt=(idx,lat,lon)=>idx.get(Math.floor(lat*4)*100000+Math.floor(lon*4))||EMPTY;
@@ -933,7 +965,7 @@ function zLimFl(z,hi,F,lat,lon,t){const n=zFl(z,hi);if(n==null)return null;const
    F,t (optional): Windfeld und Zeit für FL-Grenzen (ohne: Normatmosphäre ±300 m). */
 function zoneHit(idx,lat,lon,lo,hi,ground,margin,F,t){
   const zl=zonesAt(idx,lat,lon);let hard=null;const warn=[];ZMN=0;
-  for(const z of zl){let fl=z.fa?ground+z.f:z.f,ch=z.ca?ground+z.c:z.c;let nf=z._flf,nc=z._flc;if(nf===undefined)nf=zFl(z,false);if(nc===undefined)nc=zFl(z,true);
+  for(const z of zl){if(z._d&&zOff(z,t))continue;let fl=z.fa?ground+z.f:z.f,ch=z.ca?ground+z.c:z.c;let nf=z._flf,nc=z._flc;if(nf===undefined)nf=zFl(z,false);if(nc===undefined)nc=zFl(z,true);
     /* die genaue FL-Höhe nur, wo sie über Treffer oder Nicht-Treffer entscheidet: liegt die Spanne mehr als 500 m von der Normatmosphären-Grenze weg, ist das Ergebnis klar */
     if(nf!=null){if(hi<fl-FL_SKIP)continue;if(hi<=fl+FL_SKIP)fl=zLimP(z.f,false,nf,flZm(F,lat,lon,t,nf<0?-nf:nf))}
     if(nc!=null){if(lo>ch+FL_SKIP)continue;if(lo>=ch-FL_SKIP)ch=zLimP(z.c,true,nc,flZm(F,lat,lon,t,nc<0?-nc:nc))}
@@ -1207,6 +1239,6 @@ function osmParseApi(j){
 
 root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
-  DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
+  DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,zOff,dabsState,dabsOff,dabsNote,dabsSet,dabsTemp,dabsOn,dabsAdd,dabsKey,DABS:DBS,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

@@ -55,8 +55,8 @@ const MD={L:{},labels:[],lakeLab:[],rivLab:[],zones:[],zonesAll:[],tiles:new Map
     MD.labels=MD.labels.filter(l=>{if(l.src!=='ne')return true;const y=Math.round(l.lat*25),x=Math.round(l.lon*18);
       for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const o of g.get((y+a)+'|'+(x+b))||[])if(Math.hypot(o.lat-l.lat,(o.lon-l.lon)*0.69)<0.03){if(l.r<o.r)o.r=l.r;return false}return true});
   },
-  setAirEU(zs){MD.zonesEUall=zs;MD.zonesEU=zs.map(z=>{const f=[];for(const p of z.pts)f.push(p[1],p[0]);return Object.assign(feat(f),{z})});MD.redraw()},
-  setAir(zs){MD.zonesAll=zs;MD.zones=zs.filter(z=>z.k==='CTR'||z.k==='MIL').map(z=>{const f=[];for(const p of z.pts)f.push(p[1],p[0]);return Object.assign(feat(f),{z})});MD.redraw()},
+  setAirEU(zs){MD._eu0=zs;MD.zonesEUall=B.dabsAdd?B.dabsAdd(zs):zs;MD.zonesEU=zs.map(z=>{const f=[];for(const p of z.pts)f.push(p[1],p[0]);return Object.assign(feat(f),{z})});MD.redraw()},
+  setAir(zs){MD._ch0=zs;MD.dz=(B.dabsAdd?B.dabsAdd(zs):[]).filter(z=>B.dabsKey(z)||(z._d&&z._d.tmp)).map(z=>{const f=[];for(const p of z.pts)f.push(p[1],p[0]);return Object.assign(feat(f),{z})});MD.zonesAll=B.dabsAdd?B.dabsAdd(zs):zs;MD.zones=zs.filter(z=>z.k==='CTR'||z.k==='MIL').map(z=>{const f=[];for(const p of z.pts)f.push(p[1],p[0]);return Object.assign(feat(f),{z})});MD.redraw()},
   addTile(key,lv,data){
     if(MD.tiles.has(key))return;MD.tiles.set(key,1);
     for(const k of Object.keys(data)){const v=data[k];if(!v||!v.length)continue;
@@ -375,6 +375,8 @@ class VMap{
     }
     cx.putImageData(im,0,0);this._rel={cv,lon0:a.lon,lon1:b.lon,y0,y1};
   }
+  /* Zeitspanne der gezeichneten Fahrten (für DABS): aus den Punkten mit Zeit oder Minuten ab Start; null ohne Fahrt */
+  _tr(){const L=(this.ov&&this.ov.lines)||[];if(this._trL===L&&this._trN===L.length)return this._trV;let a=1e15,b=-1e15;for(const l of L){const P=l.pts||[];for(const q of[P[0],P[P.length-1]]){const t=q&&(q.t!=null?q.t:l.t0!=null&&q.min!=null?l.t0+q.min*60000:null);if(t!=null&&isFinite(t)){if(t<a)a=t;if(t>b)b=t}}}this._trL=L;this._trN=L.length;return this._trV=b>=a?[a,b]:null}
   _path(f,close){const q=f.q,cx=this.cx,s=this.s,cl=this.c.lon,cy=this._cy,hw=this.W/2,hh=this.H/2;cx.moveTo((q[1]-cl)*s+hw,(cy-q[0])*s+hh);for(let i=2;i<q.length;i+=2)cx.lineTo((q[i+1]-cl)*s+hw,(cy-q[i])*s+hh);if(close)cx.closePath()}
   _draw(full){
     const bk=this._eff();if(bk!==this._bk){this._bk=bk;this._baseUi()}
@@ -414,8 +416,12 @@ class VMap{
     /* Kontrollzonen */
     const labs=[];
     const EU=this.opt.eu&&MD.zonesEU,ZL=EU?MD.zonesEU:MD.zones,ZC={A:['rgba(215,48,39,.13)','#c0392b',[]],P:['rgba(215,48,39,.20)','#a01010',[]],R:['rgba(230,126,34,.12)','#d35400',[6,4]],MIL:['rgba(215,48,39,.16)','#d73027',[]],CTR:['rgba(40,90,200,.12)','#2a5bd7',[7,4]],TMA:['rgba(40,90,200,.05)','#5b7fd9',[3,4]]};
-    if(LON('air'))for(const f of ZL){if(!vis(f))continue;const z=f.z,mil=z.k==='MIL'||(EU&&(z.k==='A'||z.k==='P')),c=EU?(ZC[z.k]||ZC.TMA):mil?ZC.MIL:ZC.CTR;if(EU&&s<120&&z.k==='TMA')continue;const thin=EU&&s<45&&!mil;cx.beginPath();this._path(f,true);if(!thin){cx.fillStyle=c[0];cx.fill()}cx.globalAlpha=thin?0.55:1;cx.strokeStyle=c[1];cx.lineWidth=thin?0.6:mil?1.8:1.3;cx.setLineDash(c[2]);cx.stroke();cx.setLineDash([]);cx.globalAlpha=1;
+    if(LON('air'))for(const f of ZL){if(!vis(f))continue;const z=f.z;if(EU&&B.dabsKey&&B.dabsKey(z)&&!/^LSRGS/.test(B.dabsKey(z))&&MD.dz)continue;/* Sperrgebiete CH: unten nach DABS */const mil=z.k==='MIL'||(EU&&(z.k==='A'||z.k==='P')),c=EU?(ZC[z.k]||ZC.TMA):mil?ZC.MIL:ZC.CTR;if(EU&&s<120&&z.k==='TMA')continue;const thin=EU&&s<45&&!mil;cx.beginPath();this._path(f,true);if(!thin){cx.fillStyle=c[0];cx.fill()}cx.globalAlpha=thin?0.55:1;cx.strokeStyle=c[1];cx.lineWidth=thin?0.6:mil?1.8:1.3;cx.setLineDash(c[2]);cx.stroke();cx.setLineDash([]);cx.globalAlpha=1;
       if(s>=(EU?420:260)){const al=(x,g)=>x>=90000?'UNL':Math.round(x)+(g?' m GND':' m');labs.push({t:z.n.replace(/\s*\(HX\)/,''),t2:(flN(z,false)||(z.f?al(z.f,z.fa):'GND'))+'–'+(flN(z,true)||al(z.c,z.ca)),x:this.X((f.b[2]+f.b[3])/2),y:this.Yq((f.b[0]+f.b[1])/2),p:EU?(mil?5:16):mil?1:6,col:mil?'#b3261e':'#2348b0',font:'600 11px system-ui,sans-serif'})}}
+    /* Sperrgebiete der Schweiz (LS-R, LS-D, zeitweilige): laut DABS während der gezeichneten Fahrt aktiv → kräftig mit Zeit; nicht aktiv → weg; unbekannt → blass (nur Europa-Karte, wie bisher) */
+    if(LON('air')&&MD.dz&&B.dabsNote){const T=this._tr();for(const f of MD.dz){if(!vis(f))continue;const z=f.z;if(/^LSRGS/.test(B.dabsKey(z)))continue;const d=T?B.dabsNote(z,T[0],T[1]):null,on=!!(d&&d.on);
+      if(!on&&(!EU||z.k==='Q'||(z._d&&z._d.tmp)||(T&&B.dabsOff(z,T[0])&&B.dabsOff(z,T[1]))))continue;cx.beginPath();this._path(f,true);cx.fillStyle=on?'rgba(215,48,39,.20)':ZC.R[0];cx.fill();cx.strokeStyle=on?'#c62828':ZC.R[1];cx.lineWidth=on?2:1.1;cx.setLineDash(on?[]:ZC.R[2]);cx.stroke();cx.setLineDash([]);
+      if(on&&s>=150)labs.push({t:z.n.replace(/\s*\(DABS.*$/,''),t2:d.txt.replace('aktiv laut DABS ',''),x:this.X((f.b[2]+f.b[3])/2),y:this.Yq((f.b[0]+f.b[1])/2),p:0.5,col:"#b3261e",font:'700 11.5px system-ui,sans-serif'})}}
     /* Overlays */
     if(WX&&this.ov.cells)for(const c of this.ov.cells){const x0=this.X(c.lon-c.dlon/2),x1=this.X(c.lon+c.dlon/2),y0=this.Y(c.lat+c.dlat/2),y1=this.Y(c.lat-c.dlat/2);cx.fillStyle=c.color;cx.fillRect(x0,y0,x1-x0+0.5,y1-y0+0.5)}
     if(this.ov.circle){const o=this.ov.circle,x=this.X(o.lon),y=this.Y(o.lat),ry=Math.abs(this.Y(o.lat+o.km/111)-y),rx=Math.abs(this.X(o.lon+o.km/111/Math.cos(o.lat*Math.PI/180))-x);cx.setLineDash([7,5]);cx.strokeStyle=dk?'#ddd':'#333';cx.lineWidth=1.3;cx.beginPath();cx.ellipse(x,y,rx,ry,0,0,7);cx.stroke();cx.setLineDash([])}
