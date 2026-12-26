@@ -6,6 +6,8 @@
    2. «Höhen vergleichen» (Schalter unter der Karte, standardmässig aus): ab dem Startpunkt je Höhenschicht eine Trajektorie mit B.traj und dem
       Windfeld, das der Reiter schon geladen hat (kein Abruf). Farben wie der Höhenfächer in Region. Gesperrte Schichten (Wolken, Scherung,
       Luftraum nach den Regeln der App, soweit die Daten vorliegen) grau gestrichelt. Ohne Windfeld: Schalter aus, «Höhenvergleich: Daten fehlen».
+   3. «Höhe durchgehen» (David 26.12.2026): Regler unter der Karte (in der grossen Karte darauf). Zu jeder Höhe erscheint die Bahn, die der Ballon auf
+      dieser konstanten Höhe ab demselben Start und über dieselbe Dauer nähme, mit Ziel, Strecke, Richtung und Tempo. Gleiches Windfeld wie 2.
    Reine Darstellung: Rechenkern und Gas-Rechnung unverändert. */
 (function(){
 'use strict';
@@ -37,7 +39,7 @@ function marks(l){if(l._kw)return l._kw;const p=l.pts||[],out=[];l._kw=out;if(p.
 
 /* Zeichnen (aus map.js _draw nach den Linien): Pfeile, Schilder in die gemeinsame Kollisionsliste */
 function draw(m,cx,labs,dk){const W=m.W,H=m.H;m._kwHit=[];
-  for(const l of(m.ov&&m.ov.lines)||[]){if(!l.kw)continue;const M=marks(l);
+  for(const l of(m.ov&&m.ov.lines)||[]){if(!l.kw&&!l.kwh||l.kw&&m._kwH!=null)continue;const M=marks(l);
     for(const k of M){const x=m.X(k.lon),y=m.Y(k.lat);if(x<-20||y<-20||x>W+20||y>H+20)continue;m._kwHit.push({k,l,x,y});
       const a=k.to*Math.PI/180,len=9+Math.min(9,k.ms*3.6/8),ux=Math.sin(a),uy=-Math.cos(a),hx=x+ux*len,hy=y+uy*len,tx=x-ux*len,ty=y-uy*len;
       const shape=()=>{cx.beginPath();cx.moveTo(tx,ty);cx.lineTo(hx,hy);cx.moveTo(hx-ux*7-uy*4.5,hy-uy*7+ux*4.5);cx.lineTo(hx,hy);cx.lineTo(hx-ux*7+uy*4.5,hy-uy*7-ux*4.5)};
@@ -68,18 +70,40 @@ function fanLines(m,main,c){const p=main.pts,p0=p[0],t0=tOf(p0,main),tE=tOf(p[p.
     return{pts,t0,z:L.z,color:bad?'#8a94a3':FANCOL[(i+1)%FANCOL.length],width:bad?1.8:2.4,dash:bad?[4,4]:[7,4],kwf:1,
       label:fA(L.z)+(L.ft&&!(U()&&U().unit('alt')==='ft')?' ('+L.ft+' ft)':'')+(bad?' · '+why.map(T).join(', '):'')}})}
 
+/* ---------- Höhe durchgehen ---------- */
+const ft=()=>!!(U()&&U().unit('alt')==='ft');
+function hRange(c,main){const p=main.pts,g=B.elev(p[0].lat,p[0].lon,false)||0,st=ft()?152.4:100,lo=Math.ceil((g+100)/st)*st,top=Math.max.apply(null,p.map(q=>zOf(q)||main.z||0)),mx=c.levels&&c.levels.length?Math.max.apply(null,c.levels.map(x=>x.z)):c.zMax||6000;return{st,lo,hi:Math.max(lo+st*5,Math.floor(Math.max(mx,top)/st)*st),top}}
+function hLine(m,main,c,z){const p=main.pts,p0=p[0],t0=tOf(p0,main),tE=tOf(p[p.length-1],main);if(t0==null)return null;const F=c.F,dur=Math.max(30,Math.min(c.maxMin||360,(tE-t0)/60000));
+  let pts=B.traj((a,b,h,t)=>B.windF(F,a,b,h,t),p0.lat,p0.lon,z,t0,dur,dur>240?10:dur>90?5:2);const cut=pts.findIndex(q=>(!F.single&&B.fieldOutside(F,q.lat,q.lon))||(F.tv1&&t0+q.min*60000>F.tv1+3600000));if(cut===0)return null;const kurz=cut>0;if(kurz)pts=pts.slice(0,cut);
+  pts=pts.map(q=>({lat:q.lat,lon:q.lon,min:q.min,alt:z}));if(pts.length<2)return null;const e=pts[pts.length-1],why=judge(c,z,pts,t0),hill=pts.some(q=>{const g=B.elev(q.lat,q.lon,false);return g!=null&&g>z-50});if(hill)why.unshift('Gelände');
+  return{pts,t0,z,color:'#c2185b',width:4.2,kwh:1,kwf:1,why,kurz,km:B.dist(p0.lat,p0.lon,e.lat,e.lon),br:B.bearing(p0.lat,p0.lon,e.lat,e.lon),min:e.min,e}}
+function hShow(m,main,c){const ui=m._kwUi,h=ui&&ui.h;if(!h)return;const r=hRange(c,main);if(h.sl.min!=r.lo||h.sl.max!=r.hi||h.sl.step!=r.st){h.sl.min=r.lo;h.sl.max=r.hi;h.sl.step=r.st}
+  if(m._kwH==null){h.sl.value=Math.min(r.hi,Math.max(r.lo,r.top));h.val.textContent=fA(+h.sl.value);h.out.textContent='';h.off.hidden=true;return}
+  m._kwH=Math.min(r.hi,Math.max(r.lo,m._kwH));h.sl.value=m._kwH;h.val.textContent=fA(m._kwH);h.off.hidden=false;const L=hLine(m,main,c,m._kwH);if(!L){h.out.textContent=T('Höhenvergleich: Daten fehlen');return}
+  let pl='';try{pl=window.BWF&&window.BWF.placeTxt?String(window.BWF.placeTxt(L.e.lat,L.e.lon)||''):''}catch(e){}const hh=Math.floor(L.min/60),mm=String(Math.round(L.min%60)).padStart(2,'0'),es=s=>String(s).replace(/[&<>]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[x])),fD=k=>U()&&U().unit&&U().unit('dist')?U().fmt('dist',k):Math.round(k)+' km';
+  h.out.innerHTML='<b>'+Math.round(L.km)+' km '+T('nach')+' '+es(T(B.rose(L.br)))+'</b> · '+hh+':'+mm+' h · Ø '+fW(L.km*1000/Math.max(60,L.min*60))+(pl?' · '+es(T(pl)):'')+(L.kurz?' · '+T('Windfeld endet hier'):'')+(L.why.length?' · <span class="kwh-w">'+T('Achtung')+': '+L.why.map(x=>es(T(x))).join(', ')+'</span>':'');
+  m.ov.lines=m.ov.lines.concat([L]);m.ov.marks=(m.ov.marks||[]).concat([{lat:L.e.lat,lon:L.e.lon,label:fA(m._kwH)+' · '+hm(L.t0+L.min*60000),color:'#c2185b',kwf:1}])}
+function hUi(m,box){const d=document.createElement('div');d.className='kwh';d.hidden=true;d.innerHTML='<div class="kwh-r"><b class="kwh-t">'+T('Höhe durchgehen')+'</b><output class="kwh-v"></output><button type="button" class="kwh-x" hidden>'+T('Aus')+'</button></div><div class="kwh-r"><button type="button" class="kwh-b" data-d="-1" aria-label="'+T('tiefer')+'">−</button><input type="range" aria-label="'+T('Höhe durchgehen')+'"><button type="button" class="kwh-b" data-d="1" aria-label="'+T('höher')+'">+</button></div><div class="kwh-o" aria-live="polite"></div>';
+  if(!m.bar||!m.bar.before)return null;m.bar.before(d);const q=s=>d.querySelector(s),h={d,sl:q('input'),val:q('.kwh-v'),out:q('.kwh-o'),off:q('.kwh-x')};
+  const see=()=>{const L=(m.ov.lines||[]).find(l=>l.kwh);if(!L)return;const b=m.bounds(),o=p=>p.lat<b.minLat||p.lat>b.maxLat||p.lon<b.minLon||p.lon>b.maxLon;if(L.pts.some(o)&&window.boundsOf){const M=(m.ov.lines||[]).find(l=>l.kw);m.fit(window.boundsOf(L.pts.concat(M?M.pts:[]),0.15,0.1))}};
+  const set=(z,end)=>{m._kwH=z;onOverlay(m);if(end)see();m.draw()};h.sl.addEventListener('input',()=>set(+h.sl.value));h.sl.addEventListener('change',()=>set(+h.sl.value,true));
+  d.querySelectorAll('.kwh-b').forEach(b=>b.addEventListener('click',()=>set(+h.sl.value+(+b.dataset.d)*(+h.sl.step||100),true)));h.off.addEventListener('click',()=>set(null));
+  for(const ev of['pointerdown','mousedown','touchstart','wheel','dblclick','click'])d.addEventListener(ev,e=>e.stopPropagation());
+  /* grosse Karte: der Regler zieht mit in die Karte und danach zurück an seinen Platz */
+  m.onBig=on=>{if(on)m.host.appendChild(d);else m.bar.before(d)};return h}
 /* Bei jedem setOverlay: alte Fächerlinien weg, bei «an» neu, Schalter nachführen */
-function onOverlay(m){const ov=m.ov;if(!ov||!ov.lines)return;ov.lines=ov.lines.filter(l=>!l.kwf);const ui=m._kwUi;
+function onOverlay(m){const ov=m.ov;if(!ov||!ov.lines)return;ov.lines=ov.lines.filter(l=>!l.kwf);if(ov.marks)ov.marks=ov.marks.filter(k=>!k.kwf);const ui=m._kwUi;
   const main=ov.lines.find(l=>l.kw);let c=null;try{c=m.kwFan?m.kwFan():null}catch(e){c=null}
   const ok=!!(main&&c&&c.F&&c.F.lats);
   if(ui){ui.box.hidden=!main;const has=!!m.kwFan;ui.lab.hidden=!has;ui.cb.disabled=!ok;ui.miss.hidden=!has||ok||!main;if(!ok)ui.cb.checked=false;if(main){const lg=legend();if(ui.leg.innerHTML!==lg)ui.leg.innerHTML=lg}}
   if(ok&&m._kwOn){const k=main;if(m._kwFanFor!==k){m._kwFanFor=k;m._kwFan=fanLines(m,main,c)}ov.lines=m._kwFan.concat(ov.lines)}
-  else{m._kwFanFor=null;m._kwFan=null}}
+  else{m._kwFanFor=null;m._kwFan=null}
+  if(ui&&ui.h){ui.h.d.hidden=!ok;if(ok)try{hShow(m,main,c)}catch(e){}}}
 /* Schalter «Höhen vergleichen» und Legende unter einer Karte; get() → {F, idx, cloud, shear, levels?, maxMin?, zMax?} oder null (Daten fehlen).
    Ohne get (Region: dort zeigt der Höhenfächer die Höhen schon) nur die Legende. */
 function attach(m,get){if(!m||m._kwUi)return;m.kwFan=get||null;const box=document.createElement('span');box.className='kwf';box.hidden=true;
   box.innerHTML='<label class="kwf-on"><input type="checkbox" data-kwfan="1"> '+T('Höhen vergleichen')+'</label><span class="note kwf-miss" hidden>'+T('Höhenvergleich: Daten fehlen')+'</span><span class="kwf-leg"></span>';
-  if(m.bar)m.bar.insertBefore(box,m.bar.firstChild);const cb=box.querySelector('input');m._kwUi={box,cb,lab:box.querySelector('.kwf-on'),miss:box.querySelector('.kwf-miss'),leg:box.querySelector('.kwf-leg')};
+  if(m.bar)m.bar.insertBefore(box,m.bar.firstChild);const cb=box.querySelector('input');m._kwUi={box,cb,lab:box.querySelector('.kwf-on'),miss:box.querySelector('.kwf-miss'),leg:box.querySelector('.kwf-leg'),h:get?hUi(m,box):null};
   cb.addEventListener('change',()=>{m._kwOn=cb.checked;onOverlay(m);m.draw()})}
 /* Legende (gleich in allen Reitern) */
 function legend(){const t=th(),u=U()?U().unit('wind'):'km/h';return'<span class="kwleg">'+T('Pfeil = Wind auf Fahrthöhe')+': <b class="lyw l0">■</b> ≤ '+fWb(t.go/3.6)+' · <b class="lyw l1">■</b> ≤ '+fWb(t.no/3.6)+' · <b class="lyw l2">■</b> > '+fWb(t.no/3.6)+' '+u+'</span>'}
