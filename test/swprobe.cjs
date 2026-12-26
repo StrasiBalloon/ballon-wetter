@@ -14,6 +14,6 @@ function load() {
 const F = load();
 exports.how = (p, method) => {
   let answered = false;
-  F({ request: { url: ORIGIN + p, method: method || 'GET', mode: 'cors' }, respondWith(x) { answered = true; if (x && x.catch) x.catch(() => {}) } });
+  F({ request: { url: ORIGIN + p, method: method || 'GET', mode: 'cors' }, waitUntil(){},respondWith(x) { answered = true; if (x && x.catch) x.catch(() => {}) } });
   return answered ? 'sw' : 'net';
 };

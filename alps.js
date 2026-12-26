@@ -323,7 +323,7 @@ function render0(){
     '<label>Startraster<select data-p="step">'+[30,60,120].map(x=>'<option value="'+x+'"'+(x===P.step?' selected':'')+'>alle '+x+' min</option>').join('')+'</select></label></div></details>';
   const run='<button class="pri" id="a-run"'+(A.busy?' disabled':'')+'>'+(A.busy?'Rechne …':'Fenster berechnen')+'</button>'+(A.busy?W.stopBtn('a-stop'):'');
   let h='<div class="card fl-in">'+(ST1?ST1.wizard('alpen',[['Ballon',ST1.load('std')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',ST1.when('A')]],run):s2+s3+run)+
-    (window.BWNET&&window.BWNET.flight?window.BWNET.flight(A.msg,'alps'):'')+(A.err?'<div class="box l2">'+esc(A.err)+'</div>':'')+(A.landErr?'<div class="box l1">Nebel-/Winddaten der Landeorte nicht ladbar: '+esc(A.landErr)+'</div>':'')+'</div>';
+    (window.BWNET&&window.BWNET.flight?window.BWNET.flight(A.msg,'alps'):'')+(A.err?W.errBox(A.err,'#a-run'):'')+(A.landErr?'<div class="box l1">Nebel-/Winddaten der Landeorte nicht ladbar: '+esc(A.landErr)+'</div>':'')+'</div>';
   /* Ergebnis (flow.js): Ampel oben, Rangliste ohne Wetterwerte; Datenlücken auch hier sichtbar */
   if(A.landErr&&A.res)h+='<div class="box l1 fl-res fl-hero">Daten fehlen: Nebel-/Winddaten der Landeorte nicht ladbar ('+esc(A.landErr)+') – Landeort selbst prüfen.</div>';
   let f='',rest='';

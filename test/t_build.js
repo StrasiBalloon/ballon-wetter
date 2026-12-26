@@ -23,7 +23,7 @@ fs.rmSync(OUT, { recursive: true, force: true });
   const ctx = { self: { addEventListener: (t, f) => { if (t === 'fetch') handler = f }, skipWaiting() {}, clients: { claim() {} }, registration: {} }, caches: { open: async () => cache, match: async q => store.get(q.url || q) || null },
     fetch: async (u, o) => { const url = typeof u === 'string' ? u : u.url; net.push(url); return resp('netz:' + url) }, location: { origin: 'https://bm.test' }, URL, Headers: Map, Response: function (b, o) { return resp(b, o) }, Request: function (r) { return r }, Promise, console };
   ctx.self.location = ctx.location; vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(R, 'sw.js'), 'utf8'), ctx);
-  const get = async url => { let p = null; handler({ request: { url, method: 'GET', mode: 'no-cors' }, respondWith: x => { p = x } }); const r = await p; await new Promise(r => setTimeout(r, 10)); return r };
+  const get = async url => { let p = null; handler({ request: { url, method: 'GET', mode: 'no-cors' }, waitUntil: () => {}, respondWith: x => { p = x } }); const r = await p; await new Promise(r => setTimeout(r, 10)); return r };
   const H = 'https://bm.test/';
   let k = net.length; await get(H + 'app.js?v=aaaaaaaaaa'); ok(net.length === k + 1, 'erstes Laden app.js?v=… übers Netz');
   k = net.length; const r2 = await get(H + 'app.js?v=aaaaaaaaaa'); ok(net.length === k && /netz:/.test(r2.body), 'zweites Laden derselben Kennung ohne Nachfrage aus dem Speicher');

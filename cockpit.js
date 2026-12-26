@@ -228,37 +228,39 @@ function rows(){const now=Date.now(),f=S.fix,Bc=B(),F=S.F;
 
 /* ---------- Anzeige ---------- */
 function tile(lab,val,sub,cls){return'<div class="ck-t'+(cls?' '+cls:'')+'"><small>'+lab+'</small><b>'+val+'</b><span>'+(sub||'&nbsp;')+'</span></div>'}
+/* Ein Fehler in einem Teil der Anzeige (Karte, Wind, Liste …) darf die übrigen Teile, das GPS und die Aufzeichnung nie anhalten: jeder Teil läuft für sich, der Fehler geht ins Protokoll */
+const partBad={};function part(n,f){try{f()}catch(e){if(!partBad[n]){partBad[n]=1;try{root.BWU&&root.BWU.add&&root.BWU.add('Fehler','Cockpit '+n+': '+String(e&&e.message||e).slice(0,140))}catch(_){}}}}
 function render(){if(!S.open)return;const f=S.fix,now=Date.now(),mo=motion(S.fx),vz=vario(S.fx);
   const t=$('#ck-ttl');if(t)t.textContent=S.plan?S.plan.title:'ohne Plan – nur GPS und Wind';
-  {const g=$('#ck-gps');if(g){let h,c;if(f){const age=(now-f.t)/1000;c=age>30?'l2':age>10||f.acc>50?'l1':'l0';
+  part('GPS',()=>{const g=$('#ck-gps');if(g){let h,c;if(f){const age=(now-f.t)/1000;c=age>30?'l2':age>10||f.acc>50?'l1':'l0';
       h='<b>GPS</b> ±'+nf(f.acc)+' m'+(f.altAcc!=null?' (Höhe ±'+nf(f.altAcc)+' m)':'')+' · letzter Punkt vor '+(age<60?nf(age)+' s':hmm(age*1000)+' h')+(f.raw==null?' · <b>keine GPS-Höhe</b>':'')+(S.err&&S.err!=='Warte auf GPS …'?' · '+esc(S.err):'')}
     else{c=S.err&&S.err!=='Warte auf GPS …'?'l2':'l1';h=esc(S.err||'Warte auf GPS …')}
-    g.className='ck-gps '+c;g.innerHTML=h+(S.wakeTxt?' · <span>'+esc(S.wakeTxt)+'</span>':'')}}
-  {const el=$('#ck-tiles');if(el){const z=f&&f.alt,rec=S.rec&&S.rec.on;
+    g.className='ck-gps '+c;g.innerHTML=h+(S.wakeTxt?' · <span>'+esc(S.wakeTxt)+'</span>':'')}});
+  part('Kacheln',()=>{const el=$('#ck-tiles');if(el){const z=f&&f.alt,rec=S.rec&&S.rec.on;
     el.innerHTML=tile('Höhe m ü. M.',z!=null?nf(z):'–',z!=null?nf(z/FT)+' ft'+(S.off?' · abgeglichen':''):'keine GPS-Höhe')+
       tile('Steigen / Sinken',vz==null?'–':sg(vz,1),'m/s (über ~10 s)',vz==null?'':vz>0.3?'up':vz<-0.3?'dn':'')+
       tile('Fahrt',mo?nf(mo.kmh):'–','km/h über Grund')+
       tile('Kurs (wohin)',mo&&mo.hd!=null?d3(mo.hd):'–',mo&&mo.hd!=null?B().rose(mo.hd):'')+
       tile('Fahrzeit',rec?hmm(now-S.rec.t0):'–',rec?'seit Start der Aufzeichnung':'Aufzeichnung aus')+
-      tile('Strecke',rec?nf(S.rec.dist,1):'–',rec?'km gefahren':'km')}}
-  {const el=$('#ck-plan');if(el){let h='';
+      tile('Strecke',rec?nf(S.rec.dist,1):'–',rec?'km gefahren':'km')}});
+  part('Plan',()=>{const el=$('#ck-plan');if(el){let h='';
     if(!S.plan)h='<span class="note">Ohne Plan – starte das Cockpit in «Meine Fahrten» bei einer beobachteten Fahrt, dann steht hier Soll/Ist.</span>';
     else if(!f)h='<span class="note">Soll/Ist erscheint mit der ersten GPS-Position.</span>';
     else{const x=crossTrack(S.plan.path,f.lat,f.lon);if(x){const dz=f.alt!=null&&x.alt!=null?f.alt-x.alt:null,dm=x.t!=null?(now-x.t)/60000:null,lv=x.d>10?2:x.d>3?1:0;
       h='<div class="ck-pl l'+lv+'"><small>Querabstand zur Bahn</small><b>'+nf(x.d,x.d<10?1:0)+' km</b><span>'+(x.d<0.05?'auf der Bahn':x.side+' der Bahn')+(x.off?' · ausserhalb des Plans':'')+'</span></div>'+
         '<div class="ck-pl"><small>Soll-Höhe hier</small><b>'+(x.alt!=null?nf(x.alt):'–')+' m</b><span>'+(dz!=null?(Math.abs(dz)<30?'auf Soll-Höhe':sg(dz)+' m '+(dz>0?'zu hoch':'zu tief')):'Ist-Höhe fehlt')+'</span></div>'+
         '<div class="ck-pl"><small>Zeit gegen Plan</small><b>'+(dm==null?'–':Math.abs(dm)<1?'±0':nf(Math.abs(dm)))+' min</b><span>'+(dm==null?'':Math.abs(dm)<1?'im Plan':dm>0?'hinter Plan':'vor Plan')+'</span></div>'}}
-    el.innerHTML=h}}
-  {const el=$('#ck-btns');if(el){const rec=S.rec&&S.rec.on;
+    el.innerHTML=h}});
+  part('Knöpfe',()=>{const el=$('#ck-btns');if(el){const rec=S.rec&&S.rec.on;
     el.innerHTML=(S.last&&!rec?'<button type="button" data-ck="gpx">GPX speichern</button>':'')+
       (trackOn()?(LV.on?'<button type="button" data-ck="link">Live-Link teilen</button><button type="button" data-ck="end" class="ck-stop">■ Fahrt beenden</button>':'<button type="button" data-ck="start" title="Live-Fahrt anlegen: die Crew und alle Freigeschalteten sehen die Position">● Live senden</button>'):'')+
       '<button type="button" data-ck="cal" title="Nur am Boden drücken: setzt die angezeigte Höhe gleich der Geländehöhe an dieser Stelle">Höhe am Boden abgleichen</button>'+
       (S.off?'<button type="button" data-ck="calx" class="ck-sm">Abgleich '+sg(S.off)+' m zurücksetzen</button>':'')+
-      '<label class="ck-fol"><input type="checkbox" data-ck="follow"'+(S.follow?' checked':'')+'> Karte folgt</label>'}}
-  renderRec();renderPre();renderRp();renderAir();
-  {const el=$('#ck-msg');if(el)el.textContent=S.msg||''}
-  {const el=$('#ck-live');if(el){el.hidden=!LV.on&&!LV.txt;el.innerHTML=LV.on||LV.txt?lvText():''}}
-  renderWind();renderTracks();drawMap(false);layCk()}
+      '<label class="ck-fol"><input type="checkbox" data-ck="follow"'+(S.follow?' checked':'')+'> Karte folgt</label>'}});
+  part('Aufzeichnung',renderRec);part('Startliste',renderPre);part('Neuplanung',renderRp);part('Erkennung',renderAir);
+  part('Meldung',()=>{const el=$('#ck-msg');if(el)el.textContent=S.msg||''});
+  part('Live',()=>{const el=$('#ck-live');if(el){el.hidden=!LV.on&&!LV.txt;el.innerHTML=LV.on||LV.txt?lvText():''}});
+  part('Wind',renderWind);part('Spuren',renderTracks);part('Karte',()=>drawMap(false));part('Schichten',layCk)}
 /* Schichten-Baustein (layers.js): Modellwind je Höhe an der GPS-Position, Ist-Höhe als Ballon, Soll-Höhe des Plans markiert – aus dem Windfeld, das das Cockpit ohnehin geladen hat; höchstens alle 15 s neu gezeichnet */
 function layCk(){const h=$('#ck-lay');if(!h||!root.BWLAY)return;
   root.BWLAY.mount(h,'cockpit',()=>{const f=S.fix,Bc=B(),F=S.F;if(!f)return{miss:'Daten fehlen: noch keine GPS-Position.'};if(!F)return{miss:S.Fbusy?'Daten fehlen: Modellwind wird noch geladen.':'Daten fehlen: Modellwind ist nicht geladen.'};if(Bc.fieldOutside(F,f.lat,f.lon))return{miss:'Daten fehlen: ausserhalb des Windfelds.'};

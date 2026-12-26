@@ -64,7 +64,7 @@ if(S0)Storage.prototype.setItem=function(k,v){if(this===st&&k==='bw2set'&&stale)
 function note(t){const el=document.getElementById('stat');if(el&&t)el.textContent=t}
 /* Neu laden nur, wenn nichts verloren geht: keine laufende Live-Fahrt oder Aufzeichnung im Cockpit, kein Eingabefeld in Bearbeitung.
    Sonst aufschieben – die Werte liegen schon auf dem Gerät und gelten spätestens beim nächsten Öffnen. */
-function safe(){try{const C=root.BWC;if(C&&C.LV&&C.LV.on)return false;if(C&&C.recOn&&C.recOn())return false;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;if(root.BW_DIRTY)return false}catch(e){}return true}
+function safe(){try{const C=root.BWC;if(C&&C.LV&&C.LV.on)return false;if(C&&C.recOn&&C.recOn())return false;/* Cockpit offen oder bereit (vor dem Abheben): nicht unter den Händen neu laden */if(C&&C.S&&(C.S.open||C.S.arm))return false;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return false;if(root.BW_DIRTY)return false}catch(e){}return true}
 let reloadAsked=false;function changed(){/* Module lesen die Einstellungen beim Start – einmal neu laden, damit überall der Kontostand gilt */
   try{if(sessionStorage.getItem('bwSyncRl'))return}catch(e){}if(reloadAsked)return;reloadAsked=true;let n=0;
   (function go(){if(safe()){try{sessionStorage.setItem('bwSyncRl','1')}catch(e){}setTimeout(()=>location.reload(),300);return}if(++n===1)note('Einstellungen aus dem Konto übernommen – sie gelten nach der laufenden Fahrt bzw. beim nächsten Öffnen.');setTimeout(go,15000)})()}

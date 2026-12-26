@@ -34,10 +34,16 @@ const F0=window.fetch;window.fetch=function(u,o){const s=String(u&&u.url||u),m=(
   e=>{const net=e&&(e.name==='TypeError'||e.name==='AbortError');if(leaving||(e&&e.name==='AbortError')||document.visibilityState==='hidden')throw e;add(net?'Netzfehler':'Abruf fehlgeschlagen',m+' '+nm+' → '+(navigator.onLine===false?'offline':net?'keine Verbindung oder vom Browser blockiert':cut(e&&e.message,80)));throw e})};
 /* Statuszeile der App (Meldungen an den Nutzer) mitschreiben */
 setTimeout(()=>{const st=$('#stat');if(st&&typeof MutationObserver==='function'){let last='';new MutationObserver(()=>{const t=cut(st.textContent,200);if(t&&t!==last){last=t;if(/fehl|nicht|Fehler|überlast|limit|error/i.test(t))add('Meldung',t)}}).observe(st,{childList:true,characterData:true,subtree:true})}},1500);
-function flush(bye){if(!me()||!me().feat||sent>=BUF.length)return;const ev=BUF.slice(sent,sent+120),body=JSON.stringify({ev});sent+=ev.length;
-  try{if(bye&&navigator.sendBeacon)navigator.sendBeacon('/api/log',new Blob([body],{type:'application/json'}));else F0('/api/log',{method:'POST',headers:{'content-type':'application/json'},body,keepalive:true}).catch(()=>{})}catch(e){}}
+/* Ohne Netz (Startplatz, in der Luft) gingen die Einträge bisher verloren – gerade dann, wenn etwas nicht klappte (26.12.2026). Nicht Gesendetes bleibt auf dem Gerät und geht beim nächsten Öffnen mit;
+   nur für dasselbe Konto (Fingerabdruck der Adresse), höchstens 120 Einträge und 7 Tage. */
+const QK='bwUlogQ',hq=s=>{let h=5381;for(const c of String(s||''))h=(h*33^c.charCodeAt(0))>>>0;return h.toString(36)},acctQ=()=>{let a='';try{a=(me()&&me().email)||localStorage.getItem('bwAcct')||''}catch(e){}return a?hq(a):''};
+function keep(){try{const L=BUF.slice(sent).slice(-120);if(!L.length)return;localStorage.setItem(QK,JSON.stringify({a:acctQ(),ev:L}))}catch(e){}}
+function kept(){try{const o=JSON.parse(localStorage.getItem(QK)||'null');if(!o)return;const a=acctQ();if(!a)return;localStorage.removeItem(QK);if(o.a!==a||!Array.isArray(o.ev))return;
+    const have=new Set(BUF.map(e=>e.t+e.k+e.d)),L=o.ev.filter(e=>e&&e.t>Date.now()-7*864e5&&!have.has(e.t+e.k+e.d));if(L.length)BUF.splice(sent,0,...L)}catch(e){}}
+function flush(bye){if(!me()||!me().feat){if(bye)keep();return}kept();if(sent>=BUF.length)return;if(navigator.onLine===false){keep();return}const ev=BUF.slice(sent,sent+120),body=JSON.stringify({ev});sent+=ev.length;
+  try{if(bye&&navigator.sendBeacon)navigator.sendBeacon('/api/log',new Blob([body],{type:'application/json'}));else F0('/api/log',{method:'POST',headers:{'content-type':'application/json'},body,keepalive:true}).catch(()=>{sent=Math.max(0,sent-ev.length);keep()})}catch(e){}}
 /* selten senden: jeder Versand ist ein Schreibvorgang im Speicher (Tagesgrenze im Gratis-Tarif) */
-setInterval(()=>flush(false),300000);window.addEventListener('pagehide',()=>flush(true));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
+setInterval(()=>flush(false),300000);/* Liegengebliebenes vom letzten Mal bald nach dem Start nachreichen */setTimeout(()=>{try{if(localStorage.getItem(QK))flush(false)}catch(e){}},9000);window.addEventListener('pagehide',()=>flush(true));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flush(true)});
 add('App geöffnet',(window.BW_VER?'v'+window.BW_VER.v:'')+' · '+location.pathname);
 
 /* Nutzungsstatistik (nur angemeldet, nur Zählwerte und Dauern – keine Orte, kein Wetter, keine Fahrdaten):

@@ -1,4 +1,8 @@
 {
+"Cockpit ohne Plan": ["Cockpit without plan", "Cockpit sans plan"],
+"Das Cockpit läuft auch ohne Rechnung: Position, Höhe, Kurs, gemessener Wind und Aufzeichnung": ["The cockpit also works without a calculation: position, altitude, track, measured wind and recording", "Le cockpit fonctionne aussi sans calcul : position, altitude, route, vent mesuré et enregistrement"],
+"Nochmals rechnen": ["Calculate again", "Recalculer"],
+"Für diesen Schritt braucht es zuerst eine gerechnete Fahrt": ["This step needs a calculated flight first", "Cette étape nécessite d’abord un vol calculé"],
 "aktiv laut DABS": ["active per DABS", "actif selon le DABS"],
 "Aktivierung noch offen (DABS für diesen Tag fehlt)": ["activation still open (no DABS for this day yet)", "activation encore ouverte (pas encore de DABS pour ce jour)"],
 "Sperrgebiet aktiv laut DABS": ["restricted area active per DABS", "zone réglementée active selon le DABS"],

@@ -152,13 +152,17 @@ function sync(t,o){const f=FL[t];if(!f)return;o=o||{};const has=!!(o.res&&(!Arra
   apply(t);paint()}
 function showTab(t){if(vis(t))return;const b=$('#tabs button[data-tab="'+t+'"]');QUIET=1;try{location.hash=t}catch(e){}if(b){b.hidden=false;b.click()}QUIET=0}
 let QUIET=0;
-function go(t,st,step){const f=FL[t];if(!f)return;if(st==='res'&&f.has)f.np=0;if(['res','air','dec'].includes(st)&&f.has&&f.info)lastSet(t,st);
-  if(['res','wx','air','dec'].includes(st)&&!f.has){st='in';step=3;f.hint=1}
+function go(t,st,step){const f=FL[t];if(!f)return;let need=false;if(st==='res'&&f.has)f.np=0;if(['res','air','dec'].includes(st)&&f.has&&f.info)lastSet(t,st);
+  if(['res','wx','air','dec'].includes(st)&&!f.has){st='in';step=3;need=true}
   if(st==='wx'){if(f.info)CUR=Object.assign({tab:t},f.info);openWx();return}
   if(st!=='art')f.art=true;showTab(t);f.stage=st;apply(t);
   if(st==='in'&&step!=null){const b=sec(t).querySelector('[data-wz] .wzst[data-wzgo="'+step+'"]');if(b)b.click();apply(t)}
   if(st==='res'||st==='air'){const m=CFG[t].map&&CFG[t].map();if(m&&m.resize)setTimeout(()=>{try{m.resize()}catch(e){}},30)}
-  const s=sec(t);if(s)try{s.scrollIntoView({block:'start'})}catch(e){}}
+  const s=sec(t);if(s&&need&&needHint(s,t))return;if(s)try{s.scrollIntoView({block:'start'})}catch(e){}}
+/* Trajektorie, Wetter, Luftraum oder Entscheidung angetippt, bevor gerechnet ist: bisher sprang der Ablauf stumm auf «Zeitraum» zurück (26.12.2026) */
+function needHint(s,t){s.querySelectorAll('.flneed').forEach(x=>x.remove());const er=s.querySelector('.errbx'),b=RUNB[t]&&s.querySelector(RUNB[t]);if(!er&&!b)return false;
+  if(!er){const d=document.createElement('div');d.className='box l1 flneed';d.setAttribute('role','status');d.textContent='Für diesen Schritt braucht es zuerst eine gerechnete Fahrt.';const r=b.closest('.wznav')||b;r.parentNode.insertBefore(d,r)}
+  try{(er||s.querySelector('.flneed')).scrollIntoView({block:'center'})}catch(e){}return true}
 /* Schritt k (0–8) im Reiter t */
 /* f.user: der Nutzer hat selbst einen Schritt gewählt – dann springt der Ablauf beim Laden der Daten nicht mehr von selbst weiter */
 function go9(t,k){START=false;if(FL[t])FL[t].user=1;if(k===0)return go(t,'art');if(k<5)return go(t,'in',k-1);if(k===5)return go(t,'res');if(k===6)return go(t,'wx');if(k===7)return go(t,'air');return go(t,'dec')}
