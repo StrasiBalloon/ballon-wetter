@@ -69,7 +69,8 @@ function centers(k,fld){const F=fld||{a:S.F.p[k],nx:S.F.nx,ny:S.F.ny,lat0:G.lats
 const AREAS=[[54,62,-16,-4,'westlich von Schottland'],[49,60,-11,2,'über den Britischen Inseln'],[54,62,2,16,'über Südskandinavien / Nordsee'],[54,62,16,30,'über dem Baltikum'],[42,49,-16,-2,'über der Biskaya'],[34,44,-16,-4,'über Portugal / Azorenraum'],[36,44,-4,4,'über Spanien'],[43,49,-2,6,'über Frankreich'],[47,55,5,15,'über Deutschland'],[45,48,5,15,'über den Alpen'],[47,55,15,30,'über Polen / Osteuropa'],[40,47,15,30,'über dem Balkan'],[40,45.5,6,15,'über Norditalien / Golf von Genua'],[34,40,4,20,'über dem zentralen Mittelmeer'],[34,40,20,30,'über dem östlichen Mittelmeer']];
 const area=c=>{let best=null,bd=1e9;for(const A of AREAS){const d=Math.hypot(c.lat-(A[0]+A[1])/2,(c.lon-(A[2]+A[3])/2)*0.65);if(c.lat>=A[0]&&c.lat<=A[1]&&c.lon>=A[2]&&c.lon<=A[3]&&d<bd){bd=d;best=A[4]}}return best||'am Kartenrand'};
 /* Lage in Worten */
-function lage(k){const F=S.F,t=F.t[k],pA=pAt(k,ALP[0],ALP[1]),dp=pAt(k,45.5,9.2)-pAt(k,47.4,8.5),C=centers(k),up=F.up,ui=up?clamp(Math.round((t-up.t[0])/36e5),0,up.t.length-1):0;
+/* o (Fahrt-PDF): {up: Wetterpunkt des Startplatzes statt des Alpenkamms, quer: false = ohne Satz zur Überquerung} */
+function lage(k,o){const F=S.F,t=F.t[k],pA=pAt(k,ALP[0],ALP[1]),dp=pAt(k,45.5,9.2)-pAt(k,47.4,8.5),C=centers(k),up=o&&o.up||F.up,ui=up?clamp(Math.round((t-up.t[0])/36e5),0,up.t.length-1):0;
   const sp5=up?up.h.wind_speed_500hPa[ui]:null,d5=up?up.h.wind_direction_500hPa[ui]:null,sp7=up?up.h.wind_speed_700hPa[ui]:null,d7=up?up.h.wind_direction_700hPa[ui]:null;
   let name,lv=0;const why=[];
   if(sp5!=null&&d5!=null){const r=B.rose(d5),sec=(Math.round(d5/45)%8+8)%8;
@@ -78,7 +79,7 @@ function lage(k){const F=S.F,t=F.t[k],pA=pAt(k,ALP[0],ALP[1]),dp=pAt(k,45.5,9.2)
     why.push('Höhenströmung 500 hPa aus '+r+' mit '+Math.round(sp5)+' km/h'+(sp7!=null?', 700 hPa aus '+B.rose(d7)+' mit '+Math.round(sp7)+' km/h':''));
     /* Eignung für die Überquerung Nord → Süd */
     const north=Math.cos(d7!=null?d7*Math.PI/180:d5*Math.PI/180);
-    if(north>0.5)why.push('nördliche Strömung trägt über den Kamm nach Süden');else if(north<-0.3){why.push('südliche Strömung – Überquerung nach Süden kaum möglich');lv=2}else{why.push('Strömung quer zum Alpenkamm – Überquerung nur mit passender Höhenschicht');lv=Math.max(lv,1)}
+    if(o&&o.quer===false){}else if(north>0.5)why.push('nördliche Strömung trägt über den Kamm nach Süden');else if(north<-0.3){why.push('südliche Strömung – Überquerung nach Süden kaum möglich');lv=2}else{why.push('Strömung quer zum Alpenkamm – Überquerung nur mit passender Höhenschicht');lv=Math.max(lv,1)}
     if(sp7!=null&&sp7>80){why.push('starker Wind auf Kammhöhe');lv=Math.max(lv,1)}}
   else name=pA>=1020?'Hochdruckeinfluss':pA<=1008?'Tiefdruckeinfluss':'Lage ohne Höhenwind-Daten';
   const fo=Math.abs(dp)>=8?'starker ':Math.abs(dp)>=4?'':null;if(fo!=null){why.push(fo+(dp>0?'Südföhn':'Nordföhn')+' ('+(dp>0?'+':'')+dp.toFixed(1)+' hPa Süd − Nord)');lv=Math.max(lv,Math.abs(dp)>=8?2:1)}
