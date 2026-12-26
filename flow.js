@@ -249,7 +249,9 @@ function renderWx(){const sx=$('#t-wetter'),hd=$('#wx-head'),rg=$('#wx-reg'),b=$
   rg.innerHTML=L.map(x=>'<button type="button" role="tab" data-wxr="'+x[0]+'" aria-selected="'+(x[0]===WXR)+'"'+(x[0]===WXR?' class="on"':'')+'>'+esc(x[1])+(seenR(x[0])?' <span class="wxseenb">gesehen ✓</span>':'')+'</button>').join('');
   /* Vertikalprofil am Startplatz zur Startzeit (vprofil.js) im Register «Höhenwind» – geladen wird erst, wenn das Register offen ist */
   try{let vp=$('#wx-vp');if(!vp){vp=document.createElement('div');vp.id='wx-vp';vp.dataset.wxp='hoehe';b.appendChild(vp)}const q=vpQ();
-    if(!q){vp.innerHTML='';vp.dataset.vpk=''}else{if(!vp.textContent.trim())vp.innerHTML='<div class="note">Vertikalprofil</div>';if(WXR==='hoehe'&&window.BWVP)window.BWVP.mount(vp,q)}}catch(e){}
+    if(!q){vp.innerHTML='';vp.dataset.vpk=''}else{if(!vp.textContent.trim())vp.innerHTML='<div class="note">Vertikalprofil</div>';if(WXR==='hoehe'&&window.BWVP)window.BWVP.mount(vp,q)}
+    /* darunter der Vertikalschnitt: Höhenwind jedes Modells, Strasi und die letzte Messung nebeneinander (strasihoehe.js, nur Europa) */
+    let sh=$('#wx-sh');if(!sh){sh=document.createElement('div');sh.id='wx-sh';sh.dataset.wxp='hoehe';b.appendChild(sh)}if(!q){sh.innerHTML='';sh.dataset.shk=''}else if(WXR==='hoehe'&&window.BWSH)window.BWSH.mount(sh,q)}catch(e){}
   sx.dataset.wxr=WXR;wake(WXR);paint0();
   /* Register «Karte, Lage & Modelle»: Modellvergleich erst jetzt rechnen (lädt die Felder der anderen Modelle einmal, danach Zwischenspeicher) */
   if(WXR==='karte'&&CUR&&CFG[CUR.tab]&&CFG[CUR.tab].sel&&window.BWF&&window.BWF.robust)try{window.BWF.robust(CFG[CUR.tab].sel)}catch(e){}

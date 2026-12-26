@@ -59,7 +59,8 @@ const roundS = S => { for (const k of ['n', 'aw', 'lw', 'nw', 'lg', 'ng', 'lv', 
 const band = la => Math.floor(la / 5) * 5;
 async function main() { const now = +process.env.SWX_NOW || Date.now(); if (!due(now)) { console.log('Nicht fällig (nur zu den vollen 3 Stunden Schweizer Zeit).'); return }
   const kv = make(); if (!kv.ok) { console.log('Speicher nicht eingerichtet (CF_API_TOKEN, CF_ACCOUNT_ID, CF_KV_ID) – nichts zu tun.'); process.exitCode = 1; return }
-  const T0 = Math.round(now / H) * H, M = (await metars()).filter(x => C.inEU(+x.lat, +x.lon)), SM = await smn();
+  /* volle Stunde VOR dem Lauf: startet GitHub mehr als 30 min verspätet, darf die Ablage nicht auf die nächste Stunde rutschen – sonst passen Prognose und spätere Messung nie zusammen (26.12.2026) */
+  const T0 = Math.floor(now / H) * H, M = (await metars()).filter(x => C.inEU(+x.lat, +x.lon)), SM = await smn();
   if (M.length < 20) { console.log('Zu wenige Messungen (' + M.length + ') – Lauf abgebrochen, der bisherige Stand bleibt.'); process.exitCode = 1; return }
   /* bisherigen Stand laden: Lernstand (Kacheln) und abgelegte Prognosen (Breitenbänder) */
   const tiles = {}, arch = {}; for (const k of await kv.list('sw:t:')) { const t = await kv.get(k); if (t && t.st) tiles[k.slice(5)] = t }
@@ -78,7 +79,7 @@ async function main() { const now = +process.env.SWX_NOW || Date.now(); if (!due
   for (const x of pick) { const id = x.icaoId, tk = C.tileOf(+x.lat, +x.lon), old = (tiles[have.get(id)] || { st: {} }).st[id] || null, o = x._o || C.obsOf(x), f = F.get(id);
     const st = { n: String(x.name || id).replace(/ Arpt.*| Airport.*| Intl.*|,.*$/, '').slice(0, 40), la: +(+x.lat).toFixed(3), lo: +(+x.lon).toFixed(3), M: old && old.M || {}, lt: old && Array.isArray(old.lt) ? old.lt : [0, 0, 0], o: old && old.o || null, now: old && old.now || null, nm: old && old.nm || null };
     if (!old || !old.M) neu++; let A = (arch[id] || []).filter(is => is && T0 - is.i < 66 * H && is.i !== T0);
-    if (o && now - o.t < 100 * 60000 && o.t - now < 20 * 60000) { fresh++; const To = Math.round(o.t / H) * H; st.o = { t: o.t, w: r1(o.w), g: r1(o.g), vis: o.vis, rain: o.rain, fog: o.fog, low: o.low, sp: r1(o.sp) }; if (x.smn) st.q = 'smn';
+    if (o && now - o.t < 100 * 60000 && o.t - now < 20 * 60000) { fresh++; const To = Math.abs(o.t - T0) <= H ? T0 : Math.round(o.t / H) * H; st.o = { t: o.t, w: r1(o.w), g: r1(o.g), vis: o.vis, rain: o.rain, fog: o.fog, low: o.low, sp: r1(o.sp) }; if (x.smn) st.q = 'smn';
       /* «jetzt» je Modell und als Median */
       const nm = {}; for (const m of MID) { const v = fcAt(f, m, To); if (v) nm[m] = v } st.nm = Object.keys(nm).length ? nm : null; st.now = st.nm ? median(Object.values(nm)) : null;
       /* lernen: je Vorlauf-Klasse die abgelegte Prognose für diese Stunde, am nächsten an der Mitte der Klasse; jede Stunde je Klasse nur einmal */
