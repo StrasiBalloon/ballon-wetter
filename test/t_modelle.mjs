@@ -45,7 +45,9 @@ for (const t of TABS) {
   const n0 = CALLS.length;
   await ev(S => document.querySelector(S + ' [data-flnav] [data-flgo="wx"]').click(), S); await p.waitForTimeout(2500);
   for (const r of ['fahrt', 'hoehe']) { await ev(r => { const b = document.querySelector('#wx-reg [data-wxr="' + r + '"]'); if (b) b.click() }, r); await p.waitForTimeout(500) }
-  const before = CALLS.slice(n0).filter(CMP);
+  /* gewollt (David 26.12.2026): der Vertikalschnitt Strasi gegen die Modelle unter «Höhenwind» (strasihoehe.js) holt die vier Modelle am Startplatz – genau ein Abruf; der Vergleich der Fahrt bleibt ohne Öffnen gesperrt */
+  const all0 = CALLS.slice(n0).filter(CMP), VS = u => /models=icon_seamless(,|%2C)ecmwf_ifs025(,|%2C)gfs_seamless(,|%2C)meteofrance_seamless/.test(u) && /forecast_days=4/.test(u) && !/latitude=[^&]*(,|%2C)/.test(u);
+  ok(all0.filter(VS).length <= 1, t + ': Vertikalschnitt höchstens einmal geladen (' + all0.filter(VS).length + ')'); const before = all0.filter(u => !VS(u));
   ok(!before.length, t + ': ohne Öffnen von «Karte, Lage & Modelle» kein Abruf der Vergleichsmodelle' + (before.length ? ' – ' + before.map(u => u.slice(0, 90)).join(' | ') : ''));
   const n1 = CALLS.length;
   ok(await ev(() => { const b = document.querySelector('#wx-reg [data-wxr="karte"]'), o = document.querySelector('#wx-reg [data-wxr="modelle"]'); if (b) b.click(); return !!b && !o && /Modelle/.test(b.textContent) }), t + ': Register «Karte, Lage & Modelle» vorhanden, kein eigenes «Modelle»');

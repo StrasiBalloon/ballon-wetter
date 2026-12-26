@@ -7,7 +7,7 @@
    - Quelle austauschbar: SRC unten ersetzen (Funktion, die zu einem Land den OpenAir-Text liefert oder null).
    - Sicherung: bricht ab und lässt die alten Dateien stehen, wenn weniger als 50 Länder kommen oder ein Land deutlich weniger Zonen hat als bisher.
    Aufruf: node tools/luftraum-welt.js [CC …] [--grenzen CC,CC …] | --datei .github/welt-daten.txt
-   (ohne Liste: alle Länder; laender.json enthält dann nur die genannten Länder und die unter «grenzen») */
+   (ohne Liste: alle Länder; bei einer Liste werden nur diese Länder erneuert, alle übrigen bleiben) */
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..'), OUT = path.join(ROOT, 'luftraum'), OA = require(path.join(ROOT, 'oa.js'));
 const NE = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson';
@@ -35,6 +35,10 @@ function enc(zones) { return zones.map(z => { const o = Object.assign({}, z), p 
     if (p.length && (!keep || keep.has(cc))) C.push({ cc, n: pr.NAME_DE || pr.NAME || cc, p }) }
   console.log('Natural Earth: ' + ne.features.length + ' Flächen, ' + C.length + ' übernommen' + (ne.features[0] ? ' (Felder z. B. ' + Object.keys(ne.features[0].properties || {}).slice(0, 8).join(',') + ')' : ''));
   if (C.length < (keep ? Math.min(keep.size, 10) : 150)) throw new Error('Natural Earth: nur ' + C.length + ' Länder – abgebrochen');
+  /* Lauf mit Länderliste: die übrigen Länder der vorhandenen Datei bleiben. Ein Lauf nur für die USA (25.12.2026) hatte alle anderen gelöscht – die App kannte ausserhalb der USA kein Land mehr. */
+  let da = []; try { da = JSON.parse(fs.readFileSync(path.join(OUT, 'laender.json'), 'utf8')).c || [] } catch (e) {}
+  if (keep) for (const c of da) if (!C.some(x => x.cc === c.cc)) C.push(c);
+  if (C.length < da.length * 0.9) throw new Error('laender.json: nur ' + C.length + ' statt ' + da.length + ' Länder – alte Datei bleibt');
   fs.writeFileSync(path.join(OUT, 'laender.json'), JSON.stringify({ stand, quelle: 'Natural Earth 1:50m Admin 0 (gemeinfrei), vereinfacht 0,01°', c: C }));
   const list = want.length ? want : [...new Set(C.map(c => c.cc))].sort();
   let old = null; try { old = JSON.parse(fs.readFileSync(path.join(OUT, 'index.json'), 'utf8')) } catch (e) {}

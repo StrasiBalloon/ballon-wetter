@@ -132,9 +132,9 @@ try {
     ok(!s.err && !s.issues.length && s.lamps > 0, 'iPad ' + (scr === 1024 ? '12,9″' : '11″') + ' ' + fam + ': passt, Ampeln sichtbar' + (s.err ? ': ' + s.err.slice(0, 200) : s.issues.length ? ': ' + s.issues.join('; ') : '')) }
   /* Karte im Widget: Parameter «A K» */
   s = await render(wp, { src: SRC, data: J2, param: KEY + ' A K', fam: 'large', screen: 393, mapImg: 'data:image/png;base64,iVBORw0KGgo=' });
-  ok(s.bgImg && /\/api\/widget\?map=A&g=l&w=338&h=354&t=(dark|light)&l=de&s=3$/.test(s.mapReq || ''), 'Parameter «A K»: Widget zeigt das Kartenbild in seiner Grösse – ' + (s.mapReq || '').replace(/^https:\/\/[^/]+/, ''));
-  s = await render(wp, { src: SRC, data: J2, param: KEY + ' AK', fam: 'medium', mapImg: 'x' }); ok(s.bgImg && /map=A&g=m/.test(s.mapReq || ''), 'auch «AK» zusammengeschrieben');
-  s = await render(wp, { src: SRC, data: J2, param: KEY + ' A K', fam: 'medium' }); ok(!s.bgImg && s.lamps > 0 && !s.issues.length, 'Kartenbild nicht ladbar: Widget zeigt die Ampeln');
+  ok(s.fitImg && !s.bgImg && /\/api\/widget\?map=A&g=l&w=338&h=354&t=(dark|light)&l=de&s=3$/.test(s.mapReq || ''), 'Parameter «A K»: Widget zeigt das Kartenbild in seiner Grösse – ' + (s.mapReq || '').replace(/^https:\/\/[^/]+/, ''));
+  s = await render(wp, { src: SRC, data: J2, param: KEY + ' AK', fam: 'medium', mapImg: 'x' }); ok(s.fitImg && !s.bgImg && /map=A&g=m/.test(s.mapReq || ''), 'auch «AK» zusammengeschrieben');
+  s = await render(wp, { src: SRC, data: J2, param: KEY + ' A K', fam: 'medium' }); ok(!s.fitImg && !s.bgImg && s.lamps > 0 && !s.issues.length, 'Kartenbild nicht ladbar: Widget zeigt die Ampeln');
   /* mehrere Widgets mit einem Schlüssel: Parameter «A» zeigt nur die Alpen */
   s = await render(wp, { src: SRC, data: J2, param: KEY + ' A', fam: 'medium' });
   ok(s.allTexts.includes('Alpenüberquerung · Ballonwiese Blaser') && !s.allTexts.includes('R') && s.allTexts.includes('A') && !s.issues.length, 'Parameter «A»: nur Alpenüberquerung, Kopf «Alpenüberquerung · Ballonwiese Blaser»' + (s.issues.length ? ': ' + s.issues.join('; ') : ''));

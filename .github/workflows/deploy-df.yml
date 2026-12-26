@@ -37,7 +37,7 @@ jobs:
           DKEY: ${{ secrets.DEM_KEY }}
         run: |
           mkdir -p out/api
-          rsync -a --exclude='.git*' --exclude='.github' --exclude='functions' --exclude='test' --exclude='tools' --exclude='server-php' --exclude='out' --exclude='*.md' --exclude='node_modules' ./ out/
+          rsync -a --exclude='.git*' --exclude='.github' --exclude='functions' --exclude='/lib' --exclude='test' --exclude='tools' --exclude='server-php' --exclude='out' --exclude='*.md' --exclude='node_modules' ./ out/
           cp server-php/api/*.php out/api/
           rm -f out/api/config.php
           # Schlüssel des feinen Geländes (Secret DEM_KEY) nur auf den Server, nicht ins Protokoll

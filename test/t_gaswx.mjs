@@ -71,6 +71,8 @@ const s2 = await ev(() => { const b = document.querySelector('#wx-body [data-wxs
 ok(s1.split('|')[1] !== s2.split('|')[1], 'Zeitschieber wechselt den Zeitpunkt (' + s2.split('|')[1] + ')');
 await ev(() => { const g = document.querySelector('#wx-body [data-wxsrc="gas"] .gaslayt'); if (g) g.scrollIntoView({ block: 'start' }); window.scrollBy(0, -70) }); await p.waitForTimeout(400); await shot('hoehenwind');
 const newCalls = CALLS.slice(n0).filter(u => /api\.open-meteo\.com\/v1\/forecast/.test(u) && /freezing_level_height/.test(u));
+/* gewollt (David 25.12.2026): das Vertikalprofil am Startplatz (vprofil.js, alle Druckflächen bis 250 hPa) – genau ein Abruf; alles andere bleibt verboten */
+const VPC = newCalls.filter(u => /temperature_250hPa/.test(u) && /surface_pressure/.test(u) && !/latitude=[^&]*(,|%2C)/.test(u)); ok(VPC.length <= 1, 'Vertikalprofil höchstens einmal geladen (' + VPC.length + ')'); for (const u of VPC) newCalls.splice(newCalls.indexOf(u), 1);
 ok(!newCalls.length, 'kein Zusatzabruf für Unterwegs/Höhenwind (' + newCalls.length + ')' + newCalls.map(u => u.slice(0, 200)).join(' | '));
 await ev(() => document.querySelector('#wx-reg [data-wxr="karte"]').click()); await p.waitForTimeout(800);
 ok(await ev(() => { const e = document.querySelector('#learn-note'); return !e || e.hidden || !!e.getClientRects().length }), 'Lernmodell-Zeile unter «Karte, Lage & Modelle»');

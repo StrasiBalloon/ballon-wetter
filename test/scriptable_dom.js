@@ -63,7 +63,7 @@ function pageCode() {
       fillPath() { const x = this._trace(); x.fillStyle = this._fill; x.fill() } strokePath() { const x = this._trace(); x.strokeStyle = this._stroke; x.lineWidth = this._lw; x.lineCap = 'round'; x.stroke() }
       getImage() { this._ctx(); return { kind: 'canvas', url: this._c.toDataURL(), w: this.size.width, h: this.size.height, fills: this._fills.slice() } }
     }
-    class El { constructor(t) { this.t = t } }
+    class El { constructor(t) { this.t = t } applyFittingContentMode() { this.fit = 'contain' } applyFillingContentMode() { this.fit = 'cover' } centerAlignImage() { this.imAl = 'center' } }
     class Stack extends El { constructor(t) { super(t || 'stack'); this.kids = []; this.dir = 'h'; this.al = 'center'; this.pad = null; this.size = null; this.spacing = 0 }
       addStack() { const s = new Stack(); this.kids.push(s); return s } addText(x) { const t = new El('text'); t.text = String(x); t.lineLimit = 0; t.minimumScaleFactor = 1; t.font = { w: 400, s: 17 }; this.kids.push(t); log.texts.push(t); return t }
       addImage(i) { const e = new El('img'); e.image = i; this.kids.push(e); if (i && i.fills && i.fills.length > 3) log.lamps.push(e); return e } addSpacer(n) { const e = new El('sp'); e.len = n == null ? null : n; this.kids.push(e); return e }
@@ -169,7 +169,7 @@ async function render(page, o) {
     const AF = Object.getPrototypeOf(async function () {}).constructor;
     try { await new AF(...names, src)(...names.map(n => env.G[n])) } catch (e) { return { err: String(e && e.stack || e) } }
     const out = window.SMOCK.draw(env, W, H, o.font || 'Inter');
-    const L = env.log; return Object.assign(out, { req: L.req.map(r => ({ url: r.url, headers: r.headers })), url: L.set && L.set.url, kcSet: L.kcSet || null, alert: !!L.alert, allTexts: L.texts.map(t => t.text), syms: L.syms, cacheW: !!L.cacheW, locAsked: L.locAsked || 0, mapReq: L.mapReq || null, bgImg: !!(L.set && L.set.backgroundImage)});
+    const L = env.log; return Object.assign(out, { req: L.req.map(r => ({ url: r.url, headers: r.headers })), url: L.set && L.set.url, kcSet: L.kcSet || null, alert: !!L.alert, allTexts: L.texts.map(t => t.text), syms: L.syms, cacheW: !!L.cacheW, locAsked: L.locAsked || 0, mapReq: L.mapReq || null, bgImg: !!(L.set && L.set.backgroundImage), fitImg: !!(L.set && L.set.kids.some(k => k.t === 'img' && k.image && k.image.kind === 'img' && k.fit === 'contain' && k.imAl === 'center'))});
   }, { src: o.src, o: Object.assign({}, o, { src: undefined }), W, H });
   if (res.err) throw new Error(res.err);
   if (o.shot) await page.locator('#wroot').screenshot({ path: o.shot, omitBackground: false });
