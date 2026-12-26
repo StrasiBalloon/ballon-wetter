@@ -128,7 +128,7 @@ async function gather(H, t, r, o) { o = o || {}; const { W, B } = H, G = globalT
       const r2 = await fetch(o.site.replace(/\/$/, '') + '/api/jobcam?lat=' + p[0].lat.toFixed(4) + '&lon=' + p[0].lon.toFixed(4) + '&r=30&n=4', { headers: { 'x-bm-job': tok, accept: 'application/json' }, signal: AbortSignal.timeout(25000) }); if (r2.ok) { const j = await r2.json(); D.cams = (j.cams || []).filter(c => c && c.img && /^https:\/\/[a-z0-9.-]*windy\.com\//.test(c.img.u)).slice(0, 2).map(c => ({ title: c.title, city: c.city, km: c.km, u: c.img.u, link: c.link, upd: c.upd })) } }
   } catch (e) {}
   /* Seite 6: Strasi-Prognose – nur wenn Strasi für diesen Vorlauf gelernt hat (tools/strasiseite.js) */
-  try { if (o.kv) D.strasi = await SP6.gather(D, { W, B, kv: o.kv }) } catch (e) { D.strasiErr = String(e && e.message || e) }
+  try { if (o.kv) D.strasi = await SP6.gather(D, { W, B, kv: o.kv, vorschau: o.vorschau }) } catch (e) { D.strasiErr = String(e && e.message || e) }
   return D }
 function fieldOf(W, r) { try { const fl = Object.values(W.ST.fields || {}).find(f => f && f.m && r && f.m[r.model]); return fl ? fl.m[r.model] : null } catch (e) { return null } }
 /* ---- Zeichnen ---- */
