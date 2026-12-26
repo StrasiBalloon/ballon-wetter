@@ -354,7 +354,8 @@ function flight(wind,ground,lat0,lon0,elev0,t0,P){
     const w1=wind(lat,lon,zm,t),mid=advance(lat,lon,w1[0],w1[1],dt/2),w2=wind(mid[0],mid[1],zm,t+dt*500),n=advance(lat,lon,w2[0],w2[1],dt);
     lat=n[0];lon=n[1];alt=na;s+=dt;const g2=gnd(lat,lon);if(alt<g2)alt=g2;
     path.push({lat,lon,alt,min:s/60,ph,g:g2});
-    if(ph===3&&alt<=g2+1)break;
+    /* gelandet, sobald der Boden erreicht ist – auch wenn das Gelände am Ende des 30-s-Schritts tiefer liegt. Vorher lief die Fahrt sonst am fallenden Hang weiter, teils über eine halbe Stunde (26.12.2026) */
+    if(ph===3&&(alt<=g2+1||na<=g+1)){path[path.length-1].alt=g2;break}
   }
   if(nod)path.nodem=nod;
   return path;
