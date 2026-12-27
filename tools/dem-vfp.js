@@ -21,6 +21,8 @@ const AREA = { e: { la: [40, 55], lo: [-6, 17], sheets: ['K30', 'K31', 'K32', 'K
    58 Blätter, 916 Kacheln, ~2,6 GB), Stufe e = 3" nur noch dort, wo 1" fehlt (vor allem östlich 30° O; 379 Kacheln, ~0,25 GB). Die Blätter kommen aus den Abdeckungskarten. */
 const EUROPA = process.env.DEM_GEBIET === 'europa';
 if (EUROPA) { AREA.e = { la: [35, 71], lo: [-11, 39], sheets: null }; AREA.a = { la: [35, 71], lo: [-11, 39], sheets: null } }
+/* DEM_GEBIET=pyrenaeen (Auftrag David 27.12.2026): 1" für die Pyrenäen mit beiden Zielebenen (41–44° N, 3° W – 4° O); 3" ist dort schon vorhanden und bleibt als Rückfall */
+if (process.env.DEM_GEBIET === 'pyrenaeen') AREA.a = { la: [41, 43], lo: [-3, 3], sheets: ['K30', 'K31'] };
 const [, , mode, A1, A2, A3] = process.argv;
 async function discover(out) {
   const res = {};
@@ -51,14 +53,16 @@ function build(dir, L, out) { const A = AREA[L]; fs.mkdirSync(out, { recursive: 
     console.log(L + '_' + t + ': ' + (p.buf.length / 1048576).toFixed(2) + ' MB, ' + mn + '…' + mx + ' m' + (p.voids ? ', ' + p.voids + ' Lücken' : '')) }
   console.log(dir + ': ' + n + ' Kacheln, ' + (bytes / 1048576).toFixed(1) + ' MB') }
 function index(out, file, tag) { const I = { ver: tag, src: 'Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti)', url: 'https://viewfinderpanoramas.org/dem3.html', stand: new Date().toISOString().slice(0, 10),
-    k: D.K, e: { res: 3, n: 121, tiles: [], mb: 0 }, a: { res: 1, n: 361, tiles: [], mb: 0 }, m: { res: 9, n: D.MC, tiles: [], mb: 0 } };
-  for (const f of fs.readdirSync(out).sort()) { const m = /^([aem])_(\w+)\.bin$/.exec(f); if (!m) continue; I[m[1]].tiles.push(m[2]); I[m[1]].mb += fs.statSync(path.join(out, f)).size / 1048576 }
+    k: D.K, e: { res: 3, n: 121, tiles: [], mb: 0 }, a: { res: 1, n: 361, tiles: [], mb: 0 }, m: { res: 9, n: D.MC, tiles: [], mb: 0 } }, H = require('crypto').createHash('sha1');
+  for (const f of fs.readdirSync(out).sort()) { const m = /^([aem])_(\w+)\.bin$/.exec(f); if (!m) continue; I[m[1]].tiles.push(m[2]); if (m[1] === 'm') { const b = fs.readFileSync(path.join(out, f)); H.update(m[2]).update(zlib.gunzipSync(b.subarray(D.HDR))) } I[m[1]].mb += fs.statSync(path.join(out, f)).size / 1048576 }
+  if (I.m.tiles.length) I.m.r = H.digest('hex').slice(0, 8);/* Stand der Höchstwerte: ändert die Abruf-Adresse (demv.js) */
   I.e.mb = +I.e.mb.toFixed(1); I.a.mb = +I.a.mb.toFixed(1); I.m.mb = +I.m.mb.toFixed(1); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(I));
-  console.log('Verzeichnis: Europa 3" ' + I.e.tiles.length + ' Kacheln (' + I.e.mb + ' MB), Alpen 1" ' + I.a.tiles.length + ' Kacheln (' + I.a.mb + ' MB), Höchstwerte m ' + I.m.tiles.length + ' Kacheln (' + I.m.mb + ' MB)') }
+  console.log('Verzeichnis: Europa 3" ' + I.e.tiles.length + ' Kacheln (' + I.e.mb + ' MB), Alpen/Pyrenäen 1" ' + I.a.tiles.length + ' Kacheln (' + I.a.mb + ' MB), Höchstwerte m ' + I.m.tiles.length + ' Kacheln (' + I.m.mb + ' MB)') }
 /* Prüfpunkte: Gelände wie in der App (core.js mit den Paketen), dazu das bisherige Modellgelände (dem.json) zum Vergleich */
 const PTS = [['Lützelflüh, Talboden (Emme)', 47.008, 7.692, 585], ['Langnau i. E., Talboden (Ilfis)', 46.9395, 7.7865, 673], ['Eggiwil, Talboden (Emme)', 46.8755, 7.7960, 740],
   ['Napf, Gipfel', 47.0046, 7.9396, 1408], ['Hohgant, Gipfel', 46.7844, 7.9019, 2197], ['Jungfraujoch, Sattel', 46.5474, 7.9845, 3466], ['Jungfrau, Gipfel', 46.5367, 7.9625, 4158],
-  ['Lauterbrunnen, Talboden', 46.5934, 7.9091, 800], ['Bern-Belp, Flugplatz', 46.9141, 7.4997, 510]];
+  ['Lauterbrunnen, Talboden', 46.5934, 7.9091, 800], ['Bern-Belp, Flugplatz', 46.9141, 7.4997, 510],
+  ['Aneto, Gipfel', 42.6311, 0.6572, 3404], ['Posets, Gipfel', 42.6547, 0.4353, 3369], ['Monte Perdido, Gipfel', 42.6756, 0.0342, 3348], ['Vignemale, Gipfel', 42.7739, -0.1472, 3298], ['Pica d’Estats, Gipfel', 42.6669, 1.3978, 3143], ['Canigou, Gipfel', 42.5189, 2.4567, 2784], ['Pau, Stadt', 43.2951, -0.3708, 200], ['Huesca, Stadt', 42.1401, -0.4089, 480]];
 function check(out) { globalThis.window = globalThis; require(path.join(ROOT, 'core.js')); const B = globalThis.B; B.DEM.grids = JSON.parse(fs.readFileSync(path.join(ROOT, 'dem.json'), 'utf8')).grids;
   const old = PTS.map(p => [B.elev(p[1], p[2], false), B.terrMax(p[1], p[2])]);
   const tiles = new Set(); B.DEM.vfIdx = { a: new Set(), e: new Set() };

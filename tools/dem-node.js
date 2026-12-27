@@ -13,10 +13,11 @@ const cdir = ver => { const d = path.join(process.env.DEM_CACHE || path.join(os.
 async function get(u, hdr) { for (let k = 0; k < 3; k++) { try { const r = await realFetch(u, { headers: hdr, signal: AbortSignal.timeout(60000) }); if (r.status === 404) return null; if (r.ok || r.status === 206) return new Uint8Array(await r.arrayBuffer()) } catch (e) {} await new Promise(z => setTimeout(z, 2000 * (k + 1))) } return undefined }
 /* ein Teilstück (gzip, wie /api/dem liefert): Ordner → Server → GitHub-Veröffentlichung */
 async function chunk(ver, L, t, ci) {
-  const f = path.join(cdir(ver), L + '_' + t + '_' + ci + '.gz'); if (fs.existsSync(f)) return fs.readFileSync(f);
+  const I = L === 'm' ? idx() : null, rv = I && I.ver === ver && I.m && I.m.r || '';/* Stand der Höchstwert-Kacheln */
+  const f = path.join(cdir(ver), L + '_' + t + '_' + ci + (rv && '_' + rv) + '.gz'); if (fs.existsSync(f)) return fs.readFileSync(f);
   let b;
-  if (process.env.DEM_SRV) b = await get(process.env.DEM_SRV.replace(/\/?$/, '/') + ver + '/' + L + '/' + t + '/' + ci, process.env.DEM_KEY ? { 'X-BM-Dem-Key': process.env.DEM_KEY } : {});
-  if (b == null || b === undefined) { const src = GH + ver + '/' + L + '_' + t + '.bin', hf = path.join(cdir(ver), L + '_' + t + '_h');
+  if (process.env.DEM_SRV) b = await get(process.env.DEM_SRV.replace(/\/?$/, '/') + ver + '/' + L + '/' + t + '/' + ci + (rv && '?r=' + rv), process.env.DEM_KEY ? { 'X-BM-Dem-Key': process.env.DEM_KEY } : {});
+  if (b == null || b === undefined) { const src = GH + ver + '/' + L + '_' + t + '.bin', hf = path.join(cdir(ver), L + '_' + t + '_h' + (rv && '_' + rv));
     let h = fs.existsSync(hf) ? fs.readFileSync(hf) : await get(src, { Range: 'bytes=0-' + (D.HDR - 1) }); if (!h) return null; if (h.length > D.HDR) h = h.subarray(0, D.HDR); if (!fs.existsSync(hf)) fs.writeFileSync(hf, h);
     const H = D.header(h), a = H.off[ci], e = H.off[ci + 1]; if (e <= a) b = new Uint8Array(0); else { b = await get(src, { Range: 'bytes=' + a + '-' + (e - 1) }); if (!b) return null; if (b.length > e - a) b = b.subarray(a, e) } }
   fs.writeFileSync(f, b); return Buffer.from(b) }

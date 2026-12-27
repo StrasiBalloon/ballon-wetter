@@ -24,7 +24,7 @@ Die App zeigt dazu: «Für dieses Gebirge sind noch keine Fachregeln hinterlegt 
 
 ## Pyrenäen (ES, FR, AD)
 
-- Andorra hat keinen openAIP-Export. Andorra erscheint als «keine Luftraumdaten». Wer liefert den Luftraum, und gilt ein Nachbarexport?
+- Andorra hat keinen openAIP-Export. Andorra erscheint als «keine Luftraumdaten» (nur Hinweis, die Ampel wird davon nicht gelb, Entscheid David 27.12.2026). Wer liefert den Luftraum, und gilt ein Nachbarexport?
 - Übliche Querungsrichtung N → S oder S → N? Gibt es Grenzregeln für Ballone ES/FR/AD (Flugplan, Zoll)?
 - Welche Föhnlage ist massgebend (z. B. Südwind mit Lee auf der französischen Seite)? Welche Stationspaare?
 

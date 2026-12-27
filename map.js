@@ -271,7 +271,7 @@ class VMap{
       if(this._tg){if(e.cancelable)e.preventDefault();this._tg.g.move(e.touches[0].clientY-this._tg.y0);return}
       if(e.touches.length>=2&&tc){if(e.cancelable)e.preventDefault();const n=two(e);
         if(tc.d>5&&n.d>5)this.zoomAt(n.m[0],n.m[1],n.d/tc.d);
-        const dx=n.m[0]-tc.m[0],dy=n.m[1]-tc.m[1];if(dx||dy){this.c={lat:clamp(imy(my(this.c.lat)-dy/this.s),33,65),lon:clamp(this.c.lon-dx/this.s,-14,36)};this.draw();this._settle()}
+        const dx=n.m[0]-tc.m[0],dy=n.m[1]-tc.m[1];if(dx||dy){this.c={lat:clamp(imy(my(this.c.lat)+dy/this.s),33,65),lon:clamp(this.c.lon-dx/this.s,-14,36)};this.draw();this._settle()}
         tc=n;return}
       if(tap){const p=tpos(e.touches[0]);if(Math.hypot(p[0]-tap.p[0],p[1]-tap.p[1])>10){tap=null;showHint('Karte mit zwei Fingern verschieben und zoomen')}}},{passive:false});
     cv.addEventListener('touchend',e=>{if(this._tg){const g=this._tg.g;this._tg=null;try{g.up()}catch(x){}return}if(e.touches.length<2)tc=null;if(tap&&!e.touches.length){if(Date.now()-tap.t<400)this._click(tap.p);tap=null}});

@@ -1,5 +1,5 @@
 /* Feines Gelände (Höhendaten: viewfinderpanoramas.org, Jonathan de Ferranti – Nutzung in Balloon Manager mit Erlaubnis, siehe docs/lizenzen.md).
-   Alpen 1" (~30 m), Europa 3" (~90 m). Erzeugt von tools/dem-vfp.js (Lauf «Gelände viewfinderpanoramas»): je 1°-Kachel eine Paketdatei
+   Alpen und Pyrenäen 1" (~30 m), Europa 3" (~90 m). Erzeugt von tools/dem-vfp.js (Lauf «Gelände viewfinderpanoramas»): je 1°-Kachel eine Paketdatei
    «<Stufe>_N46E007.bin» mit 10×10 Teilstücken zu 0,1°×0,1° (Kopf «BMV1», n = Punkte je Seite, Teilstücke einzeln gzip-gepackt, Vorhersage-Rest wie PNG «Paeth»-artig: links + oben − links-oben).
    Ablage (17.12.2026): auf dem Ballonmanager-Server (df.eu, Ordner gelaende/<Version>/, Lauf «Gelände Ablage df.eu»), ausgeliefert von server-php/api/dem.php nur an Angemeldete;
    die App holt einzelne Teilstücke über /api/dem/… – auf df.eu direkt (dem.php), bei Cloudflare über den Zwischenserver (functions/api/dem/[[p]].js: Anmeldung der Seite, holt beim
@@ -43,8 +43,9 @@
     const gunzip = async u8 => { if (typeof DecompressionStream === 'undefined') throw new Error('kein DecompressionStream');
       const s = new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip')); return new Uint8Array(await new Response(s).arrayBuffer()) };
     /* Abrufe schonend: höchstens 3 gleichzeitig und 40 je 10 s (der Türsteher drosselt /api/ ab 120 Anfragen je 10 s – Wetterabrufe sollen Vorrang haben); 429 → später nochmals */
+    /* Höchstwert-Kacheln werden neu gebaut, wenn feinere Daten dazukommen: Prüfsumme I.m.r in der Adresse, damit kein alter Stand aus einem Zwischenspeicher kommt */
     async function one(e) { const I = S.idx, n = e.m ? MC : I[e.L].n, b = B();
-      try { const r = await fetch(api.BASE + I.ver + '/' + e.L + '/' + e.t + '/' + e.ci, { credentials: api.BASE[0] === '/' ? 'same-origin' : 'include' }); if (r.status === 429 && (e.tr = (e.tr || 0) + 1) < 4) return 'again'; if (!r.ok) throw new Error('HTTP ' + r.status);
+      try { const r = await fetch(api.BASE + I.ver + '/' + e.L + '/' + e.t + '/' + e.ci + (e.m && I.m.r ? '?r=' + I.m.r : ''), { credentials: api.BASE[0] === '/' ? 'same-origin' : 'include' }); if (r.status === 429 && (e.tr = (e.tr || 0) + 1) < 4) return 'again'; if (!r.ok) throw new Error('HTTP ' + r.status);
         const raw = new Uint8Array(await r.arrayBuffer()), z = raw.length ? decode(await gunzip(raw), n) : null;
         const la = (e.t[0] === 'S' ? -1 : 1) * +e.t.slice(1, 3), lo = (e.t[3] === 'W' ? -1 : 1) * +e.t.slice(4, 7);
         if (z && e.m) { b.DEM.mt.set(e.t, { z, la, lo, lv: {} }); b.DEM.ver++ } else if (z) { b.DEM.vf.set(e.k, Object.assign(chunkGeo(la, lo, e.ci, n), { z })); b.DEM.ver++ } else S.fail.add(e.k) } catch (x) { S.fail.add(e.k) } }

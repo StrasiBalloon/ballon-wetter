@@ -15,19 +15,19 @@ async function range(url, a, b) { const r = await fetch(url, Object.assign({ hea
 export async function onRequestGet(ctx) {
   const { request, env } = ctx, u = new URL(request.url), m = PATH.exec(u.pathname); if (!m) return no(404, 'unbekannt');
   const [, tag, L, t, c] = m, ci = +c; if (ci >= K * K) return no(404, 'unbekannt');
-  const cache = typeof caches !== 'undefined' ? caches.default : null, key = new Request(u.origin + u.pathname);
+  const cache = typeof caches !== 'undefined' ? caches.default : null, rv = /^[0-9a-f]{8}$/.test(u.searchParams.get('r') || '') ? '?r=' + u.searchParams.get('r') : '', key = new Request(u.origin + u.pathname + rv);
   if (cache) { const hit = await cache.match(key); if (hit) return hit }
-  const src = (env.DEM_BASE || BASE) + tag + '/' + L + '_' + t + '.bin';
+  const src = (env.DEM_BASE || BASE) + tag + '/' + L + '_' + t + '.bin' + rv;
   /* 1. Ballonmanager-Server (df.eu) */
   if (env.DEM_SRV && env.DEM_KEY) try {
-    const r = await fetch(String(env.DEM_SRV).replace(/\/?$/, '/') + tag + '/' + L + '/' + t + '/' + ci, Object.assign({ headers: { 'X-BM-Dem-Key': env.DEM_KEY }, cf: { cacheTtl: 86400, cacheEverything: true } }, (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {})));
+    const r = await fetch(String(env.DEM_SRV).replace(/\/?$/, '/') + tag + '/' + L + '/' + t + '/' + ci + rv, Object.assign({ headers: { 'X-BM-Dem-Key': env.DEM_KEY }, cf: { cacheTtl: 86400, cacheEverything: true } }, (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(8000) } : {})));
     if (r.status === 404) return no(404, 'keine Geländedaten für ' + t);
     if (r.ok) { const body = new Uint8Array(await r.arrayBuffer()), res = new Response(body, { headers: Object.assign({ 'content-type': 'application/octet-stream', 'x-bm-dem': L + ' ' + t + ' ' + ci + ' df' }, IMM) });
       if (cache) ctx.waitUntil(cache.put(key, res.clone())); return res }
   } catch (e) { /* weiter mit dem Rückfall */ }
   /* 2. Rückfall: GitHub-Veröffentlichung */
   try {
-    const hk = new Request(u.origin + '/api/dem/' + tag + '/' + L + '/' + t + '/h'); let hb = null;
+    const hk = new Request(u.origin + '/api/dem/' + tag + '/' + L + '/' + t + '/h' + rv); let hb = null;
     if (cache) { const h = await cache.match(hk); if (h) hb = new Uint8Array(await h.arrayBuffer()) }
     if (!hb) { hb = await range(src, 0, HDR - 1); if (!hb) return no(404, 'keine Geländedaten für ' + t); if (cache) ctx.waitUntil(cache.put(hk, new Response(hb, { headers: IMM }))) }
     const dv = new DataView(hb.buffer, hb.byteOffset, hb.length); if (hb.length < HDR || dv.getUint32(0, false) !== 0x424d5631) throw new Error('kein BMV1-Paket');

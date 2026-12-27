@@ -30,13 +30,14 @@ jobs:
         run: |
           t=$(grep -oE '^TAG=gelaende-v[0-9]+' .github/gelaende-vfp.txt | cut -d= -f2 || true); [ -n "$t" ] && echo "TAG=$t" >> $GITHUB_ENV
           grep -q '^GEBIET=europa' .github/gelaende-vfp.txt && echo "DEM_GEBIET=europa" >> $GITHUB_ENV || true
+          grep -q '^GEBIET=pyrenaeen' .github/gelaende-vfp.txt && echo "DEM_GEBIET=pyrenaeen" >> $GITHUB_ENV || true
       - name: Download-Links von den Abdeckungskarten
         run: node tools/dem-vfp.js discover /tmp/links.json && cat /tmp/links.json
       - name: Blätter laden und packen
         run: |
           mkdir -p out
           get() { for k in 1 2 3 4 5; do curl -fsSL --retry 3 --connect-timeout 30 -A 'Balloon-Manager-Daten/1.0' -o z.zip "$1" && return 0; sleep $((k*20)); done; return 1; }
-          for lv in a e; do  # zuerst 1", dann 3" (bei GEBIET=europa nur wo 1" fehlt)
+          for lv in a $([ "$DEM_GEBIET" = pyrenaeen ] || echo e); do  # zuerst 1", dann 3" (bei GEBIET=europa nur wo 1" fehlt)
             key=$([ $lv = e ] && echo dem3 || echo dem1)
             for s in $(node -e "const j=require('/tmp/links.json');console.log(Object.keys(j['$key']).join(' '))"); do
               url=$(node -e "console.log(require('/tmp/links.json')['$key']['$s'])")
@@ -50,11 +51,13 @@ jobs:
           du -sh out; ls out | wc -l
       - name: Verzeichnis und Prüfpunkte
         run: |
-          node tools/dem-vfp.js index out dem_vfp/index.json $TAG
+          # Ergänzung (Pyrenäen): das Verzeichnis baut danach der Lauf «Gelände Ablage df.eu» aus allen Paketen der Veröffentlichung
+          [ "$DEM_GEBIET" = pyrenaeen ] || node tools/dem-vfp.js index out dem_vfp/index.json $TAG
           node tools/dem-vfp.js check out
       - name: Veröffentlichung (Anhänge)
         run: |
           gh release view $TAG >/dev/null 2>&1 || gh release create $TAG --prerelease --target "${GITHUB_SHA}" --title "Gelände viewfinderpanoramas ($TAG)" --notes "Feines Gelände für Balloon Manager. Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti), Nutzung mit Erlaubnis. Format: demv.js, erzeugt von tools/dem-vfp.js."
+          [ "$(ls out/*.bin | wc -l)" -gt 0 ] || { echo 'keine Pakete'; exit 1; }
           t0=$(date +%s); gh release upload $TAG out/*.bin --clobber; echo "Hochgeladen in $(( $(date +%s)-t0 )) s"
       - name: Abruf wie der Zwischenserver (Range über die Weiterleitung)
         run: |

@@ -98,7 +98,7 @@ jobs:
           DEM_KEY: ${{ secrets.DEM_KEY }}
         run: |
           if [ -z "$DEM_SRV" ] || [ -z "$DEM_KEY" ]; then echo "DEM_SRV (Variable) oder DEM_KEY (Secret) fehlt – Prüfung übersprungen."; exit 0; fi
-          for x in "m N46E007 0" "a N46E007 55" "e N47E007 55"; do set -- $x
+          for x in "m N46E007 0" "a N46E007 55" "e N47E007 55" "a N42E000 66" "m N42E000 0"; do set -- $x
             st=$(curl -s -o /tmp/c.gz -w '%{http_code} %{size_download}' -H "X-BM-Dem-Key: $DEM_KEY" "${DEM_SRV%/}/$TAG/$1/$2/$3"); src=$(curl -sI -H "X-BM-Dem-Key: $DEM_KEY" "${DEM_SRV%/}/$TAG/$1/$2/$3" | grep -i '^x-bm-dem' | tr -d '\r')
             soll=$(node -e "const D=require('./demv.js'),b=require('fs').readFileSync('out/$1_$2.bin'),h=D.header(b);console.log(h.off[$3+1]-h.off[$3])")
             echo "$1 $2/$3: HTTP $st (Soll $soll Bytes) $src"; done

@@ -61,7 +61,7 @@ function airOf(t){const r=trip(t);if(t==='region'){let x=null;try{x=BW().regionA
   const A=r._air,inn=A.filter(a=>a.inside),hard=inn.filter(a=>a.sev==='hard'),warn=inn.filter(a=>a.sev==='warn'),cov=r._airCov||{},gap=!!(cov.miss&&cov.miss.length||cov.unknown);
   const lv=hard.length?2:(inn.length||gap)?1:0;
   const why=hard.length?hard.map(a=>a.z.n).slice(0,2).join(', ')+' in Fahrhöhe – Route so nicht zulässig':gap?(cov.miss&&cov.miss.length?'keine Luftraumdaten für '+cov.miss.join(', '):'Land nicht sicher bestimmbar'):
-    inn.some(a=>a.dabs&&a.dabs.on)?inn.filter(a=>a.dabs&&a.dabs.on).map(a=>a.z.n).slice(0,2).join(', ')+' – aktiv laut DABS':warn.length?warn.length+' in Fahrhöhe: Aktivierung prüfen':inn.length?inn.length+' in Fahrhöhe: Freigabe/Funk':'keiner in Fahrhöhe';
+    inn.some(a=>a.dabs&&a.dabs.on)?inn.filter(a=>a.dabs&&a.dabs.on).map(a=>a.z.n).slice(0,2).join(', ')+' – aktiv laut DABS':warn.length?warn.length+' in Fahrhöhe: Aktivierung prüfen':inn.length?inn.length+' in Fahrhöhe: Freigabe/Funk':cov.info&&cov.info.length?'keine Luftraumdaten für '+cov.info.join(', '):'keiner in Fahrhöhe';
   return{n:A.length,inn:inn.length,hard,lv,why,r}}
 /* Wetter-Teil: Sicherheit der gewählten Fahrt (Kasten «Sicherheit») bzw. Fenster der Region */
 function wxOf(t){const f=FL[t];if(t==='region')return{lv:f.info?f.info.lv:null,why:f.info&&f.info.why||'–'};
@@ -94,7 +94,7 @@ function airHtml(t){const a=airOf(t),r=a.r,cov=r&&r._airCov||{},isGas=t==='gas';
   let h='<div class="card flairp"><h2>'+lampH(a.lv)+' Luftraum</h2><div class="box l'+a.lv+'">'+esc(a.why)+'</div>';
   if(t==='region'&&a.html)h+=a.html;
   if(t!=='region'){h+='<div class="note">'+(isGas?'Lufträume nur DE, FR, AT, NL, BE, PL, CZ, DK, CH, IT (Europa-Datei); Länder ohne Daten selbst prüfen.':
-      cov.seen&&cov.seen.length?'Lufträume geprüft für: '+esc(cov.seen.join(', '))+(cov.miss&&cov.miss.length?' · ohne Daten: '+esc(cov.miss.join(', ')):''):'Lufträume CH, IT, AT, DE, FR, NL, BE, PL, CZ, DK; andere Länder selbst prüfen.')+'</div>';
+      cov.seen&&cov.seen.length?'Lufträume geprüft für: '+esc(cov.seen.join(', '))+((cov.miss||[]).concat(cov.info||[]).length?' · ohne Daten: '+esc((cov.miss||[]).concat(cov.info||[]).join(', ')):''):'Lufträume CH, IT, AT, DE, FR, NL, BE, PL, CZ, DK; andere Länder selbst prüfen.')+'</div>';
     const s=sec(t),D=s?[...s.querySelectorAll((CFG[t].sel||'')+' .box li')].map(x=>x.textContent.trim()).filter(x=>/^DABS /.test(x)):[];
     h+='<h3>DABS / Aktivierungen</h3>'+(D.length?'<ul class="fldabs">'+D.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<div class="note">'+(r?'Keine DABS-Meldung entlang der Fahrt (nur Schweiz). Aktivierungen anderer Länder: NOTAM/AUP prüfen.':'Erst eine Fahrt wählen.')+'</div>')}
   return h+'</div>'}

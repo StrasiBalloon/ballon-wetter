@@ -15,5 +15,8 @@ globalThis.__fetchText=async url=>{urls.push(url);if(/overpass|ballonfrieden|ens
   ok(!err&&Array.isArray(W.ST.surf)&&W.ST.surf.length===0&&!urls.some(u=>/latitude=(&|$)/.test(u)),'ohne eigene Startplätze: kein Wetterabruf ohne Koordinaten'+(err?' ('+err+')':''));
   W.ST.surf=null;Object.assign(W.SET.far,{when:'day',dayOff:1,days:2,mode:'weit'});const st=BWF.weitSt();st.busy=false;await BWF.runWeit();
   ok(!/Provide latitude|bounding_box/.test(st.err||'')&&!urls.some(u=>/latitude=(&|$)/.test(u)),'Weitfahrt ohne eigene Startplätze: keine Meldung «Provide latitude …»'+(st.err?' (Meldung: '+st.err+')':''));
-  ok(!st.err&&Array.isArray(st.res),'Weitfahrt rechnet durch ('+(st.res?st.res.length:0)+' Starts)');
+  ok(/Kein Startplatz gewählt/.test(st.err||''),'ohne Startplatz: klare Meldung «Kein Startplatz gewählt», es wird kein fremder Platz angenommen');
+  /* mit frei gewähltem Startplatz (ohne Profil-Liste) rechnet sie */
+  W.SET.far.cust={n:'Wiese',lat:47.03,lon:7.65};st.err=null;st.busy=false;await BWF.runWeit();
+  ok(!st.err&&Array.isArray(st.res)&&st.res.length>0,'Weitfahrt rechnet durch ('+(st.res?st.res.length:0)+' Starts)');
   console.log(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests «Weitfahrt ohne Startplätze» bestanden');process.exit(bad?1:0)})().catch(e=>{console.log('ERR',e&&e.stack||e);process.exit(1)});

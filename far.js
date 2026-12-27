@@ -555,7 +555,7 @@ function airAlong(r,PF){
   return[...L.values()].filter(e=>e.lo<7000).map(e=>{const d=B.dabsNote(e.z,e.tIn,e.tOut);return Object.assign(e,{dabs:d,sev:d&&d.on?'warn':sevOf(e.z.k)})}).sort((a,b)=>a.tIn-b.tIn);
 }
 /* Detailansicht jeder gerechneten Fahrt: Wetter, Wolken, Inversionen, Wind auf Fahrhöhe und Lufträume entlang des Fahrwegs */
-const DET={};Object.assign(window.BWF,{placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,ensureDemLocal,airGaps,ccAt,airWorldLoad,airIdxPlus,airZonesFor,demLocalSpec,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
+const DET={};Object.assign(window.BWF,{airGapHtml:r=>airGapHtml(r),placeTxt:(...a)=>placeTxt(...a),airAlong:(...a)=>airAlong(...a),profSvg:(...a)=>profSvg(...a),xlBar:()=>xlBar(),xlCls:()=>xlCls(),weitSt:()=>FG.weit,runWeit:()=>runWeit(),noflyLoad,noFlyNear,gasBlocked,gasTactics,ensureDemAround,ensureDemLocal,airGaps,ccAt,airWorldLoad,airIdxPlus,airZonesFor,demLocalSpec,dnBands,wGrid,WGRID_E,cloudRects,GGRID,GPL,WGRID,WPL,weitField,DETget:s=>DET[s],planSegs:(...a)=>planSegs(...a),strasiBlend:(...a)=>strasiBlend(...a),rmod:()=>RMOD});
 function asRoute(x,title,kind,site){
   const t0=x.t0!=null?x.t0:x.t,p0=x.path||[];
   const path=p0.map(p=>({lat:p.lat,lon:p.lon,t:p.t!=null?p.t:t0+(p.min||0)*60000,ft:p.ft!=null?p.ft:(p.alt||0)/FT}));
@@ -981,9 +981,12 @@ function airGaps(pts,L,have,box){const miss=new Map(),seen=new Set();let unknown
 /* Länder ohne eigenen openAIP-Export, deren Luftraum im Export eines Nachbarn steht: Liechtenstein im Schweizer Export (CTA Zürich Alps, LSR3 –
    in luftraum/ch.json über Liechtenstein nachgesehen, 13.12.2026). */
 const AIRBY={LI:'CH'};
+/* Andorra hat keinen openAIP-Export: nur Hinweis, keine gelbe Ampel (David 27.12.2026) */
+const AIRINFO=['AD'];
 function airGapHtml(r){airWorldLoad();const have=new Set(AIRCC0.concat(AW.idx&&AW.idx.laender?Object.keys(AW.idx.laender):[]));for(const k in AIRBY)if(have.has(AIRBY[k]))have.add(k);
-  const g=airGaps(r.path.filter((q,i)=>i%2===0||i===r.path.length-1),AW.land||AW.land0,have,AW.land?null:ALPBOX);r._airCov=g;if(!g.miss.length&&!g.unknown)return'';
-  return'<div class="box l2" style="margin:8px 0"><b>'+(g.miss.length?'Keine Luftraumdaten für '+esc(g.miss.join(', '))+' – Luftraum selbst prüfen.':'Land entlang der Fahrt nicht sicher bestimmbar – Luftraum selbst prüfen.')+'</b></div>'}
+  const g=airGaps(r.path.filter((q,i)=>i%2===0||i===r.path.length-1),AW.land||AW.land0,have,AW.land?null:ALPBOX),iN=(AW.land||[]).filter(c=>AIRINFO.includes(c.cc)).map(c=>c.n||c.cc);g.info=g.miss.filter(x=>iN.includes(x));g.miss=g.miss.filter(x=>!iN.includes(x));r._airCov=g;
+  if(!g.miss.length&&!g.unknown&&g.info.length)return'<div class="note" style="margin:8px 0">Keine Luftraumdaten für '+esc(g.info.join(', '))+' – Luftraum selbst prüfen.</div>';if(!g.miss.length&&!g.unknown)return'';
+  return'<div class="box l2" style="margin:8px 0"><b>'+(g.miss.length?'Keine Luftraumdaten für '+esc(g.miss.concat(g.info).join(', '))+' – Luftraum selbst prüfen.':'Land entlang der Fahrt nicht sicher bestimmbar – Luftraum selbst prüfen.')+'</b></div>'}
 /* E4: Luftraum weiterer Länder (luftraum/<cc>.json) für Weit/Eco/Gebirge dazuladen: Länder mit Daten, deren Gebiet ±R° um den Start berührt.
    Gibt einen eigenen Index zurück (Gasballon bleibt unverändert bei airspace_eu.json). Ohne Länderdaten: base. */
 const AWZ={};

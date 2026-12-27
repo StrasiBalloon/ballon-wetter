@@ -163,7 +163,7 @@ function gebBox(){const id=gebId();if(id==='alpen')return'';const D=GEBD[id];
    Ziel ist wie bei den Alpen nicht «irgendwo flach», sondern die grosse Ebene hinter den Bergen: von Frankreich aus das Ebro-Becken mit der katalanischen Senke,
    von Spanien aus das Aquitanische Becken bis ins Lauragais, dazu das Roussillon. Täler im Gebirge (Jaca, Cerdanya, Luchon) zählen nicht. Die Umrisse [Länge, Breite] folgen dem Fuss der Vorberge;
    welche Zellen darin flach sind, prüft buildPlain (Höhe, Hangspanne) wie in der Po-Ebene. Refs = Orte für Nebel und Hochnebel.
-   Luftraum: openAIP ES und FR. Klasse A (Barcelona) und die Schiessgebiete Bardenas und San Gregorio sind hier hart gesperrt, Gefahrenzonen werden gemeldet; Andorra hat keine Daten. */
+   Luftraum: openAIP ES und FR. Klasse A (Barcelona) und die Schiessgebiete Bardenas und San Gregorio sind hier hart gesperrt, Gefahrenzonen werden gemeldet; Andorra hat keine Daten (nur Hinweis, die Ampel bleibt davon unberührt – David 27.12.2026). */
 const PYR={bb:[41,44,-2.5,3.4],tgt:{
   S:{n:'Ebro-Becken',tz:'Europe/Madrid',p:[[-2.5,42.62],[-2,42.68],[-1.55,42.62],[-1.2,42.45],[-.85,42.28],[-.4,42.2],[.05,42.14],[.35,42.02],[.7,41.97],[1.05,41.97],[1.45,41.85],[1.75,41.85],[1.95,41.7],[2.1,42.02],[2.35,42.02],[2.4,41.85],[2.75,42.2],[2.85,42.38],[3.4,42.4],[3.4,41],[-2.5,41]],refs:[[42.14,-.41,'Huesca'],[42.04,.13,'Barbastro'],[41.62,.62,'Lleida'],[41.65,-.89,'Zaragoza'],[42.06,-1.61,'Tudela'],[41.58,1.62,'Igualada']]},
   N:{n:'Aquitanisches Becken',tz:'Europe/Paris',p:[[-2.5,43.45],[-1.55,43.45],[-1.1,43.38],[-.75,43.27],[-.55,43.18],[-.2,43.17],[.1,43.14],[.4,43.13],[.75,43.08],[1.1,43.1],[1.45,43.07],[1.75,43.07],[2,43.1],[2.4,43.12],[2.7,43],[2.7,42.72],[2.65,42.6],[2.85,42.5],[3.1,42.52],[3.4,42.6],[3.4,44],[-2.5,44]],refs:[[43.3,-.37,'Pau'],[43.23,.07,'Tarbes'],[43.11,.73,'Saint-Gaudens'],[43.65,.59,'Auch'],[43.6,1.44,'Toulouse'],[42.7,2.89,'Perpignan']]}},
@@ -365,7 +365,7 @@ function judge(r){
     /* Föhn ist ein Hinweis, kein Ausschluss (Pilotenvorgabe): massgebend ist, dass die Überhöhung über den Bergen eingehalten wird –
        und die wächst in der Rechnung mit dem Gipfelwind. Eine Fahrt mit r.ok hält sie auf dem ganzen Weg ein. */
     if(a2>=4)up(0,(a2>=8?'starker ':'')+kind+' ('+(r.tgt?'Monzón–Lannemezan':'Lugano–Zürich')+' '+(d>0?'+':'')+d.toFixed(1)+' hPa) – Hinweis: Überhöhung über den Bergen eingehalten'+(r.rqMax>0?' (bis '+Math.round(r.rqMax)+' m bei Gipfelwind '+Math.round(r.twMax)+' km/h)':''))}}
-  if(r.tgt&&r.path&&r.path.some(p=>p.lat>42.42&&p.lat<42.67&&p.lon>1.4&&p.lon<1.8))up(1,'Weg über Andorra: keine Luftraumdaten – selbst prüfen');
+  if(r.tgt&&r.path&&r.path.some(p=>p.lat>42.42&&p.lat<42.67&&p.lon>1.4&&p.lon<1.8))up(0,'Weg über Andorra: keine Luftraumdaten – selbst prüfen');
   if(r.tight!=null)up(0,'knapp über die Berge: nötig '+Math.round(r.needMax)+' m, eingestellt max. '+(r.ceil0||P.ceil)+' m'+(r.alt?' – '+altTxt(r):''));
   r.lv=lv;
 }
