@@ -78,9 +78,9 @@ const dark=()=>window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').mat
    lo: Zoomstufe ohne Retina-Zuschlag (spart auf Handy und Retina-Bildschirm drei Viertel der Abrufe, Kacheln etwas weicher). */
 const mtU=(id,ext)=>'https://api.maptiler.com/maps/'+id+'/256/{z}/{x}/{y}.'+ext+'?key={k}';
 const MTATT='<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">© MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap-Mitwirkende</a> · ';
-const TILE={mt:{n:'Topografie (MapTiler)',sh:'MapTiler',u:mtU('outdoor-v4','png'),ud:mtU('outdoor-v4-dark','png'),max:18,mt:1,lo:1,atth:MTATT},
+const TILE={mt:{n:'Topografie (MapTiler)',sh:'MapTiler',u:mtU('outdoor-v4','png'),ud:mtU('outdoor-v4-dark','png'),max:18,mt:1,lo:1,berge:1,atth:MTATT+'Relief: Copernicus DEM · '},
   topo:{n:'Topografie (OpenTopoMap)',sh:'OpenTopoMap',u:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,att:'© OpenTopoMap (CC-BY-SA) · © OpenStreetMap'},
-  osm:{n:'Strassenkarte (OpenStreetMap)',u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',max:19,att:'© OpenStreetMap-Mitwirkende'},
+  osm:{berge:1,n:'Strassenkarte (OpenStreetMap)',u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',max:19,att:'© OpenStreetMap-Mitwirkende · Relief: Copernicus DEM'},
   sat:{n:'Satellit (Sentinel-2)',sh:'Sentinel-2',u:'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',max:14,att:'Sentinel-2 cloudless 2020 von EOX (Copernicus-Daten)',labels:true,keep:['border']},
   swiss:{n:'Landeskarte Schweiz (swisstopo)',sh:'Landeskarte swisstopo',noosm:1,u:'https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg',max:18,att:'© swisstopo',box:[45.6,48,5.7,10.7]},
   mtsat:{n:'Satellit (MapTiler)',sh:'MapTiler Satellit',u:mtU('satellite-v4','jpg'),max:18,mt:1,lo:1,atth:MTATT,labels:true,keep:['border']},
@@ -120,6 +120,14 @@ if(!NOACCT&&MD.base!=='vec'&&typeof fetch==='function'&&typeof location!=='undef
   fetch('/api/maptiler',{cache:'no-store',credentials:'same-origin'}).then(r=>r.ok?r.json():null).then(j=>{clearTimeout(to);mtSet(j&&j.key)}).catch(()=>{clearTimeout(to);mtSet('')})}
 else if(MD.auto)MD.base=autoOut();
 else if(TILE[MD.base]&&TILE[MD.base].mt)MD.base=MD.base==='mtsat'?'sat':'topo';
+/* Berge über den Kartenkacheln (Wunsch David 27.12.2026: «Mir fehlen die Berge, die Konturen»): MapTiler und OpenStreetMap zeigen in der Übersicht kaum Relief.
+   Eigene Höhen aus berge/ (tools/berge.js, Copernicus DEM, 1/80°, Blöcke 5°×5°, nur die sichtbaren) – NUR Anzeige, die Rechnungen lesen B.DEM. Ausserhalb Europas bleibt die Karte wie bisher. */
+const BG={p:null,I:null,m:new Map(),busy:new Set()};
+const bgIdx=()=>BG.p||(BG.p=fetch('berge/index.json').then(r=>r.ok?r.json():null).then(j=>{if(j&&Array.isArray(j.t)&&j.n===400&&j.d===80){BG.I=new Set(j.t);MD.maps.forEach(m=>{m._bg=null});MD.redraw()}}).catch(()=>{setTimeout(()=>{BG.p=null},60000)}));
+async function bgBlock(id){if(BG.m.has(id)||BG.busy.has(id)||typeof DecompressionStream==='undefined')return;BG.busy.add(id);
+  try{const r=await fetch('berge/'+id+'.bin');if(!r.ok)throw 0;const b=await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),z=new Int16Array(b),N=400;if(z.length!==N*N)throw 0;
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x;z[i]+=(x?z[i-1]:0)+(y?z[i-N]:0)-(x&&y?z[i-N-1]:0)}BG.m.set(id,z);if(BG.m.size>24)BG.m.delete(BG.m.keys().next().value);MD.maps.forEach(m=>{m._bg=null});MD.redraw()}
+  catch(e){BG.m.set(id,null)/* fehlt oder offline: nächster Versuch nach 1 min */;setTimeout(()=>{if(BG.m.get(id)===null)BG.m.delete(id)},60000)}finally{BG.busy.delete(id)}}
 let sOk=0,sFail=0;
 function tileImg(url,mt){let t=TC.get(url);if(t)return t;t={img:new Image(),ok:false,bad:false};TC.set(url,t);if(TC.size>(window.matchMedia&&matchMedia('(pointer:coarse)').matches?240:900)){const k0=TC.keys().next().value;TC.delete(k0)}
   t.img.crossOrigin='anonymous';const sw=!mt&&/geo\.admin\.ch/.test(url);t.img.onload=()=>{t.ok=true;if(mt)mOk++;else{tOk++;if(sw)sOk++}MD.redraw()};
@@ -156,7 +164,7 @@ const LIC={air:'<path d="M4 18 12 4l8 14z" fill="none" stroke="currentColor" str
   road:'<path d="M9 3 6 21M15 3l3 18M12 5v3M12 11v3M12 17v3" fill="none" stroke="currentColor" stroke-width="1.8"/>',rail:'<path d="M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8" fill="none" stroke="currentColor" stroke-width="1.6"/>',power:'<path d="M12 3 7 21M12 3l5 18M8 9h8M6 15h12" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13 2l-3 5h3l-2 4" fill="none" stroke="currentColor" stroke-width="1.2"/>',
   border:'<path d="M3 12h3M9 12h2M14 12h3M20 12h1" stroke="currentColor" stroke-width="2.2"/>',nofly:'<path d="M4 4h16v16H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2"/><path d="M4 20 20 4" stroke="currentColor" stroke-width="1.8"/>',grid:'<path d="M3 8h18M3 16h18M8 3v18M16 3v18" stroke="currentColor" stroke-width="1.3"/>'};
 const LDEF=[['air','Lufträume','Kontrollzonen, Sperr- und Gefahrengebiete (openAIP)'],['route','Fahrwege','Berechnete Trajektorien und Spuren'],['mark','Punkte','Startplätze, Landungen und Markierungen'],['stn','Messstationen','Wind an den Messstationen'],['wx','Wetter-Ebenen','Radar, Wolken, Windpfeile, Isobaren und Farbflächen'],
-  ['relief','Relief','Schummerung des Geländes'],['land','Siedlung & Wald','Siedlungen, Wald, Gletscher, Gebäude'],['water','Gewässer','Seen und Flüsse'],['road','Strassen','Autobahn bis Feldweg'],['rail','Bahn','Eisenbahnlinien'],['power','Stromleitungen','Hochspannungs- und Mittelspannungsleitungen'],['border','Landesgrenzen','Staatsgrenzen'],['nofly','Red PZ','Gordon-Bennett-Sperrgebiet (Fläche und Grenzlinien, nur Gasballon-Karte)'],['grid','Gitternetz','Längen- und Breitengrade']];
+  ['relief','Relief','Bergschatten und Höhenlinien'],['land','Siedlung & Wald','Siedlungen, Wald, Gletscher, Gebäude'],['water','Gewässer','Seen und Flüsse'],['road','Strassen','Autobahn bis Feldweg'],['rail','Bahn','Eisenbahnlinien'],['power','Stromleitungen','Hochspannungs- und Mittelspannungsleitungen'],['border','Landesgrenzen','Staatsgrenzen'],['nofly','Red PZ','Gordon-Bennett-Sperrgebiet (Fläche und Grenzlinien, nur Gasballon-Karte)'],['grid','Gitternetz','Längen- und Breitengrade']];
 MD.lay=(()=>{try{return JSON.parse(localStorage.getItem('bwLay')||'{}')||{}}catch(e){return{}}})();
 const LON=k=>MD.lay[k]!==false;
 MD.setLay=(k,on)=>{MD.lay[k]=!!on;try{localStorage.setItem('bwLay',JSON.stringify(MD.lay))}catch(e){}MD.maps.forEach(m=>{m._reliefKey='';m._layUi&&m._layUi()});MD.redraw()};
@@ -375,6 +383,31 @@ class VMap{
     }
     cx.putImageData(im,0,0);this._rel={cv,lon0:a.lon,lon1:b.lon,y0,y1};
   }
+  /* Bergschatten und Höhenlinien als durchsichtige Ebene über den Kacheln; neu nur, wenn der Ausschnitt ruht (full) oder Höhen dazukommen */
+  _berge(){const W=this.W,H=this.H,s=this.s,zm=Math.log2(s*360/256);this._bg={none:1};if(zm<4.6||zm>11.5)return;
+    const pad=0.15,a=this.inv(-W*pad,H*(1+pad)),b=this.inv(W*(1+pad),-H*pad);if(!BG.I){bgIdx();return}
+    let have=0;for(let y=Math.floor(a.lat/5)*5;y<=b.lat;y+=5)for(let x=Math.floor(a.lon/5)*5;x<=b.lon;x+=5){const id=y+'_'+x;if(!BG.I.has(id))continue;if(BG.m.get(id))have++;else bgBlock(id)}if(!have)return;
+    const st=zm<9?1.5:2,w=Math.min(1100,Math.round(W*(1+2*pad)/st)),h=Math.max(2,Math.round(w*H/W)),y0=my(b.lat),y1=my(a.lat),dy=(y0-y1)/h,dx=(b.lon-a.lon)/w,Z=new Float32Array(w*h);
+    /* je Bildpunkt bilinear; liegen mehrere Zellen in einem Bildpunkt, deren Mittel (sonst flimmert die Übersicht) */
+    const k=Math.max(1,Math.round(80*dx));let bz=null,by0=0,bx0=0;const get=(Y,X)=>{const yy=Y-by0,xx=X-bx0;if(bz&&yy>=0&&xx>=0&&yy<400&&xx<400)return bz[yy*400+xx];const q=Math.floor(Y/400)*400,p=Math.floor(X/400)*400;const z=BG.m.get(q/80+'_'+p/80);if(z){bz=z;by0=q;bx0=p;return z[(Y-q)*400+X-p]}return 0};
+    for(let y=0;y<h;y++){const fy=imy(y0-(y+0.5)*dy)*80-0.5;for(let x=0;x<w;x++){const fx=(a.lon+(x+0.5)*dx)*80-0.5;let v=0;
+      if(k>1){const Y=Math.round(fy-(k-1)/2),X=Math.round(fx-(k-1)/2);for(let j=0;j<k;j++)for(let i=0;i<k;i++)v+=get(Y+j,X+i);v/=k*k}
+      else{const Y=Math.floor(fy),X=Math.floor(fx),p=fy-Y,q=fx-X;v=(get(Y,X)*(1-q)+get(Y,X+1)*q)*(1-p)+(get(Y+1,X)*(1-q)+get(Y+1,X+1)*q)*p}Z[y*w+x]=v*10}}
+    const dk=dark()&&!!(this._TB&&this._TB.ud),r=document.createElement('canvas');r.width=w;r.height=h;const rc=r.getContext('2d'),im=rc.createImageData(w,h),mpp=dx*111320*Math.cos(this.c.lat*R),ex=clamp(Math.sqrt(mpp/60),1.5,6)/(2*mpp),
+      fd=clamp((11.5-zm)/2,0.1,1)/* nah: MapTiler hat dort eigenes, feineres Relief */;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const o=y*w+x,gx=(Z[y*w+Math.min(w-1,x+1)]-Z[y*w+Math.max(0,x-1)])*ex,gy=(Z[Math.max(0,y-1)*w+x]-Z[Math.min(h-1,y+1)*w+x])*ex;if(!gx&&!gy)continue;
+      const d=(0.55*gx-0.55*gy+0.63)/Math.hypot(gx,gy,1)-0.63,i=o*4;if(d<0){im.data[i]=38;im.data[i+1]=30;im.data[i+2]=44;im.data[i+3]=clamp(-d*0.62*fd,0,0.6)*255}else{im.data[i]=im.data[i+1]=im.data[i+2]=255;im.data[i+3]=clamp(d*(dk?0.3:0.95)*fd,0,0.55)*255}}
+    rc.putImageData(im,0,0);
+    const q=Math.min(2,this.dpr||1)*st*0.75,cv=document.createElement('canvas');cv.width=Math.round(w*q);cv.height=Math.round(h*q);const c=cv.getContext('2d');c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';c.drawImage(r,0,0,cv.width,cv.height);
+    /* Höhenlinien (Marching Squares auf jedem 2. Bildpunkt), Abstand nach Zoom; näher zeichnet MapTiler eigene, genauere */
+    if(zm<9.6){const D=zm<7.2?1000:zm<9?500:200,g=2,nx=Math.floor((w-1)/g),ny=Math.floor((h-1)/g),A=new Float32Array((nx+1)*(ny+1));
+      for(let y=0;y<=ny;y++)for(let x=0;x<=nx;x++){let v=0,n=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const Y=y*g+j,X=x*g+i;if(Y<0||X<0||Y>=h||X>=w)continue;v+=Z[Y*w+X];n++}A[y*(nx+1)+x]=v/n}
+      const thin=new Path2D(),bold=new Path2D(),sc=g*q,o2=q/2;
+      for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const i=y*(nx+1)+x,p=A[i],u=A[i+1],v=A[i+nx+2],t=A[i+nx+1],lo=Math.min(p,u,v,t),hi=Math.max(p,u,v,t);
+        for(let L=Math.max(D,Math.ceil(lo/D)*D);L<=hi;L+=D){if(L<=lo)continue;const P=[];const E=(a1,b1,xa,ya,xb,yb)=>{if((a1<L)!==(b1<L)){const f=(L-a1)/(b1-a1);P.push([(x+xa+(xb-xa)*f)*sc+o2,(y+ya+(yb-ya)*f)*sc+o2])}};E(p,u,0,0,1,0);E(u,v,1,0,1,1);E(v,t,1,1,0,1);E(t,p,0,1,0,0);
+          const T=L%(D*(D===200?5:2))===0?bold:thin;for(let e=0;e+1<P.length;e+=2){T.moveTo(P[e][0],P[e][1]);T.lineTo(P[e+1][0],P[e+1][1])}}}
+      c.lineCap='round';c.strokeStyle=dk?'rgba(230,196,150,.5)':'rgba(112,66,28,.55)';c.lineWidth=0.7*q/st;c.stroke(thin);c.strokeStyle=dk?'rgba(240,206,160,.7)':'rgba(104,58,22,.8)';c.lineWidth=1.15*q/st;c.stroke(bold)}
+    this._bg={cv,lon0:a.lon,lon1:b.lon,y0,y1}}
   /* Zeitspanne der gezeichneten Fahrten (für DABS): aus den Punkten mit Zeit oder Minuten ab Start; null ohne Fahrt */
   _tr(){const L=(this.ov&&this.ov.lines)||[];if(this._trL===L&&this._trN===L.length)return this._trV;let a=1e15,b=-1e15;for(const l of L){const P=l.pts||[];for(const q of[P[0],P[P.length-1]]){const t=q&&(q.t!=null?q.t:l.t0!=null&&q.min!=null?l.t0+q.min*60000:null);if(t!=null&&isFinite(t)){if(t<a)a=t;if(t>b)b=t}}}this._trL=L;this._trN=L.length;return this._trV=b>=a?[a,b]:null}
   _path(f,close){const q=f.q,cx=this.cx,s=this.s,cl=this.c.lon,cy=this._cy,hw=this.W/2,hh=this.H/2;cx.moveTo((q[1]-cl)*s+hw,(cy-q[0])*s+hh);for(let i=2;i<q.length;i+=2)cx.lineTo((q[i+1]-cl)*s+hw,(cy-q[i])*s+hh);if(close)cx.closePath()}
@@ -390,6 +423,8 @@ class VMap{
     else if(MD.landImg){const L=MD.landImg;cx.imageSmoothingEnabled=false;cx.drawImage(L.cv,this.X(L.lon0),this.Yq(L.y1),(L.lon1-L.lon0)*s,(L.y1-L.y0)*s);cx.imageSmoothingEnabled=true}
     const RL=LON('relief');if(!TB&&RL&&(full||!this._rel))this._relief();
     if(TB&&TB.u)this._tiles(TB);
+    if(TB&&TB.berge&&RL&&typeof document!=='undefined'&&typeof Path2D==='function'){const bk0=[this.c.lat,this.c.lon,s,W,H,dark()].join();this._TB=TB;if(!this._bg||(full&&this._bgK!==bk0)){this._bgK=bk0;try{this._berge()}catch(e){this._bg={none:1}}}
+      const g=this._bg;if(g&&g.cv){cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';cx.drawImage(g.cv,this.X(g.lon0),this.Yq(g.y0),(g.lon1-g.lon0)*s,(g.y0-g.y1)*s)}}
     if(!TB&&RL&&this._rel){const r=this._rel;cx.imageSmoothingEnabled=true;cx.imageSmoothingQuality='high';cx.drawImage(r.cv,this.X(r.lon0),this.Yq(r.y0),(r.lon1-r.lon0)*s,(r.y0-r.y1)*s)}
     const v=this.bounds(),vy0=my(v.minLat),vy1=my(v.maxLat),vis=f=>f.b[1]>=vy0&&f.b[0]<=vy1&&f.b[3]>=v.minLon&&f.b[2]<=v.maxLon;
     const zf=clamp(Math.log2(s/900)*0.22+1,0.75,2.2);cx.lineJoin='round';cx.lineCap='round';

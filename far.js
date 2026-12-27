@@ -1072,6 +1072,14 @@ function renderGasDetail0(r,wx,air,err,el,sel){sel=sel||'#'+(el&&el.id||'det');
 /* Schichten-Baustein (layers.js) im Fahrtdetail. Daten: der Höhenwind entlang der Fahrt, den dieses Detail ohnehin geladen hat (wx); Gelände: B.elev wie die Rechnung.
    Heissluft: am höchsten Punkt der Fahrt. Gas (mehrtägig): Zeitpunkt mit einem Schieber über die Fahrtzeit wählbar (Rechenpunkte des Wetters, alle 3 h),
    Höhenbereich bis zur obersten geladenen Druckfläche (500 hPa) – reine Darstellung, die Gas-Rechnung bleibt unverändert. */
+/* Wind für «ganze Fahrt mit dieser Höhe», auch über der obersten Druckfläche des Rechenfelds (Weitfahrt 600 hPa ≈ 4200 m): dort hält B.windF den obersten Wert fest,
+   die Bahn blieb darüber stehen (Meldung David 27.12.2026). Darüber deshalb: Feldwind an der Oberkante plus die Änderung mit der Höhe aus dem Höhenwind entlang der Fahrt
+   (bis 500 hPa, zeitlich zwischen den Wetterpunkten) – stetig an der Kante, kein zusätzlicher Abruf. Nur Anzeige. */
+function windAbove(F0,pts,wind){const G=F0.blend?F0.blend[0].F:F0,pTop=G&&G.gpl&&G.gpl[G.gpl.length-1],zSure=pTop?44330*(1-Math.pow(pTop/1013.25,0.1903))-700:Infinity,
+    P=pts.map(w=>({t:w.p.t,L:w.lev.filter(l=>l.ws!=null&&l.wd!=null).map(l=>{const m=l.ws/3.6,a=l.wd*Math.PI/180;return{z:l.z,u:-m*Math.sin(a),v:-m*Math.cos(a)}})})).filter(q=>q.L.length>1).sort((a,b)=>a.t-b.t),
+    at=(L,z)=>{let i=1;while(i<L.length-1&&L[i].z<z)i++;const a=L[i-1],b=L[i],f=B.clamp((z-a.z)/((b.z-a.z)||1),0,1);return[a.u+(b.u-a.u)*f,a.v+(b.v-a.v)*f]},
+    along=(z,t)=>{let i=0;while(i<P.length-1&&P[i+1].t<=t)i++;const a=P[i],b=P[Math.min(i+1,P.length-1)],f=b===a?0:B.clamp((t-a.t)/(b.t-a.t),0,1),x=at(a.L,z),y=at(b.L,z);return[x[0]+(y[0]-x[0])*f,x[1]+(y[1]-x[1])*f]};
+  return(a,b,z,t)=>{let x=null;try{if(z>zSure&&P.length){const zt=B.presZ(F0,a,b,t,pTop);if(zt!=null&&z>zt){x=B.windF(F0,a,b,zt,t);if(x&&isFinite(x[0])){const h=along(z,t),l=along(zt,t);return[x[0]+h[0]-l[0],x[1]+h[1]-l[1]]}}}x=B.windF(F0,a,b,z,t)}catch(e){}return x&&isFinite(x[0])?x:wind(a,b,z,t)}}
 const LAYI={};
 function layRoute(r,wx,sel,el){const h=el&&el.querySelector('.lyhost');if(!h||!window.BWLAY||!r.path||!r.path.length)return;
   const gas=r.kind==='gas',pts=(wx||[]).filter(w=>w&&w.lev&&w.lev.length),id='lay'+sel.replace(/\W/g,'');
@@ -1095,7 +1103,7 @@ function layRoute(r,wx,sel,el){const h=el&&el.querySelector('.lyhost');if(!h||!w
        auf die Höhe, dann bis zum Ende der geplanten Fahrtdauer – im zeitabhängigen Windfeld des Reiters (ohne Feld: Höhenwind entlang der Fahrt).
        Karte: diese Bahn kräftig mit Windpfeilen und Zeitschildern, Landepunkt mit Schild; geplante Fahrt blass, übrige Höhen als blasser Fächer über die ganze Fahrt.
        Nur Anzeige, kein Abruf: Rechnung und Ampel der gewählten Fahrt bleiben. */
-    const F0=r.F||fieldFor(sel),wF=F0?((a,b,z,t)=>{let x=null;try{x=B.windF(F0,a,b,z,t)}catch(e){}return x&&isFinite(x[0])?x:wind(a,b,z,t)}):wind;
+    const F0=r.F||fieldFor(sel),wF=F0?windAbove(F0,pts,wind):wind;
     const st=r.path[0],en=r.path[r.path.length-1],gS=B.elev(st.lat,st.lon,false),eS=gS!=null?gS:el0,t0l=st.t;
     let aidx=null;try{aidx=r.idx||FG.gas.idx||chIdx()}catch(e){}
     const full={lat:st.lat,lon:st.lon,elev:eS,alt0:eS+5,t0:st.t,dur:Math.max(10,Math.round((en.t-st.t)/60000)),climb:+(SET.th&&SET.th.mRateNo)||3,wind:wF,idx:aidx,
