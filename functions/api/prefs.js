@@ -22,7 +22,7 @@ export async function onRequestPost({ request, env }) {
     if (i) cur = await load(kv, s.email);
     if (first && has(cur, first.applied, first.next)) { if (++seen >= need) { done = true; break } await pause(); continue }
     if (first) need = 2; seen = 0;
-    r = merge(cur, b.ch || {}, b.since, now);
+    r = merge(cur, b.ch || {}, b.since, now, !(+b.v >= 2));
     if (r.error) return J({ error: true, code: r.error, reason: r.error === 'size' ? 'Die Einstellungen sind zu gross (höchstens ' + Math.round(MAXBYTES / 1024) + ' KB je Konto).' : 'Zu viele Einstellungen.' }, 413);
     if (!first) first = r;
     if (!r.applied.length) { done = true; break }

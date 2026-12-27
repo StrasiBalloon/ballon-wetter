@@ -59,6 +59,10 @@ ok(D.p.asked === 1 && f['set.th'].v.wind === 22 && (await set(D.p)).th.wind === 
   const alt = [P('a'), P('bb')], Y = await dev({ bw2set: JSON.stringify({ sites: alt.concat([P('neu')]) }), bwSync: JSON.stringify({ since: now - 864e5, t: { 'set.sites': now - 864e5 }, snap: { 'set.sites': alt }, first: false }) }); await Y.p.waitForTimeout(8000);
   f = await srvP(Y.p); const ids = f['set.sites'].v.map(x => x.id).sort().join(), dev1 = (await set(Y.p)).sites.map(x => x.id).sort().join();
   ok(ids === 'a,bb,neu,pyr1,pyr22', 'Startplätze: alte Liste mit eigener Änderung ersetzt die Plätze im Konto nicht, beides vereinigt (' + ids + ')'); ok(dev1 === ids, 'das Gerät bekommt die vereinigte Liste (' + dev1 + ')');
-  ok(await Y.p.evaluate(() => typeof window.BWSYNC.settled === 'function'), 'einmalige Übernahmen der App warten auf den Kontostand'); await X.ctx.close(); await Y.ctx.close() }
+  ok(await Y.p.evaluate(() => typeof window.BWSYNC.settled === 'function'), 'einmalige Übernahmen der App warten auf den Kontostand'); await X.ctx.close();
+  /* altes Programm (ohne Version, «since» schon auf dem Kontostand): darf keine Plätze entfernen; das neue Programm darf löschen */
+  const alt2 = await Y.p.evaluate(async L => { const now = Date.now(), r = await fetch('/api/prefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ since: now, ch: { 'set.sites': { v: L, t: now } } }) }); const j = await r.json(); return (j.f && j.f['set.sites'].v || []).map(x => x.id).sort().join() }, alt); await Y.p.waitForTimeout(2600);
+  const neu2 = await Y.p.evaluate(async L => { const now = Date.now(), r = await fetch('/api/prefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: 2, since: now, ch: { 'set.sites': { v: L, t: now } } }) }); const j = await r.json(); return (j.f && j.f['set.sites'].v || []).map(x => x.id).sort().join() }, alt);
+  ok(alt2 === ids && neu2 === 'a,bb', 'altes Programm kann keine Plätze verschwinden lassen (' + alt2 + '), Löschen mit dem neuen geht (' + neu2 + ')'); await Y.ctx.close() }
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Abgleich-Tests fehlgeschlagen' : 'alle ' + n + ' Abgleich-Tests bestanden'); process.exit(bad ? 1 : 0);

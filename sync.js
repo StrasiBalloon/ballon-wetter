@@ -54,7 +54,7 @@ function apply(f){const set=J(raw.get('bw2set'))||{};let chSet=false,ch=0;
   saveM();return ch}
 let busy=false,timer=null,ready=false,done=false,api_safe=null;
 async function push(all,since){if(busy||!ready)return;const ch={};const lim=since==null?M.since:since;for(const f in M.t)if(all||M.t[f]>lim)ch[f]={v:M.snap[f]===undefined?null:M.snap[f],t:M.t[f]};if(!Object.keys(ch).length)return;busy=true;
-  try{const r=await fetch('/api/prefs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({since:since==null?M.since:since,ch})});const j=await r.json();
+  try{const r=await fetch('/api/prefs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({v:2,since:since==null?M.since:since,ch})});const j=await r.json();
     if(r.status===429){busy=false;setTimeout(()=>push(all,since),2500);return}
     if(j&&j.f){const newer={};for(const k of j.kept||[])newer[k]=j.f[k];const n=apply(newer);M.since=j.at||M.since;saveM();if(n)changed()}
     if(j&&j.error&&j.code==='size')note('Einstellungen zu gross für das Konto – auf diesem Gerät gespeichert.')}catch(e){}busy=false}
