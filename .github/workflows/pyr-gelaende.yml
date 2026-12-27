@@ -1,0 +1,25 @@
+# Gelände der Pyrenäen (gebirge/pyrenaeen.json) aus Copernicus DEM GLO-30 (AWS Open Data, ohne Schlüssel). Von Hand gestartet. Kein Geheimnis nötig.
+name: Pyrenäen-Gelände
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  pyr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Gelände erzeugen
+        run: |
+          npm install --no-save --no-package-lock geotiff@2.1.3
+          node tools/pyr-gelaende.js
+      - name: Speichern
+        run: |
+          git config user.name "Pyrenaeen-Gelaende-Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add gebirge
+          git diff --cached --quiet || (git commit -m "Pyrenäen-Gelände $(date +%F)" && git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME})
