@@ -34,8 +34,9 @@ function smnParse(metaCsv, dataCsv) { const pos = {}; for (const o of csv(metaCs
     out.push({ icaoId: 'CH-' + id, lat: P.la, lon: P.lo, name: P.n, smn: 1, _o: { t, w, g, vis: null, rain: rr == null ? null : rr > 0 ? 1 : 0, fog: null, low: null, sp: T2 != null && TD != null ? T2 - TD : null } }) }
   return out }
 async function smn() { if (process.env.SWX_SMN) return JSON.parse(fs.readFileSync(process.env.SWX_SMN, 'utf8')); if (process.env.SWX_METAR) return [];
-  try { const get = async u => { const r = await netFetch(u, { headers: { 'user-agent': 'Balloon-Manager-Strasi/1.0' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.text() };
-    const L = smnParse(await get('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv'), await get('https://data.geo.admin.ch/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv'));
+  try { const get = async u => { const r = await netFetch(u, { headers: { 'user-agent': 'Balloon-Manager-Strasi/1.0' } }); if (!r.ok) throw new Error('HTTP ' + r.status); return r };
+    /* Stationsliste ist Windows-1252 (Umlaute), nicht UTF-8 */ const txt = async r => { const b = await r.arrayBuffer(); try { return new TextDecoder('utf-8', { fatal: true }).decode(b) } catch (e) { return new TextDecoder('windows-1252').decode(b) } };
+    const L = smnParse(await txt(await get('https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/ogd-smn_meta_stations.csv')), await txt(await get('https://data.geo.admin.ch/ch.meteoschweiz.messwerte-aktuell/VQHA80.csv')));
     console.log('MeteoSchweiz: ' + L.length + ' Stationen mit Windmessung'); return L } catch (e) { console.log('MeteoSchweiz: nicht erreichbar (' + String(e && e.message || e).slice(0, 40) + ') – Lauf nur mit Flugplätzen'); return [] } }
 /* Prognose aller Modelle für eine Liste von Stationen → Map id → { t:[ms], M:{ modell:{ w,g,p,vis,sp,cl je Stunde } } } */
 async function forecasts(L) { if (process.env.SWX_FC) return new Map(Object.entries(JSON.parse(fs.readFileSync(process.env.SWX_FC, 'utf8'))));
@@ -87,7 +88,8 @@ async function main() { const now = +process.env.SWX_NOW || Date.now(); if (!due
         if (!best) return; let any = false;
         /* Strasi selbst mitprüfen: was hätte die Strasi-Prognose mit dem BISHERIGEN Lernstand dieser Station gesagt? (für den Bericht «Strasi gegen die Modelle») */
         { const mods = MID.filter(m => best[m]).map(m => ({ id: m, name: m, win: { wind: best[m][0], gust: best[m][1], precip: best[m][2], vis: best[m][3], spread: best[m][4], cl: best[m][5] }, K: C.combine([{ id, name: id, km: 0, S: st.M[m] && st.M[m][b] || null }], now) })), Bl = C.blend(mods);
-          if (Bl.learned && Bl.n >= 2 && Bl.v.wind != null) { const B = st.M.strasi = st.M.strasi || [null, null, null]; B[b] = roundS(C.learn(B[b] || C.S0(), { w: Bl.v.wind, g: Bl.v.gust, p: Bl.v.precip, vis: Bl.v.vis, sp: Bl.v.spread, cl: Bl.v.cl }, o)) } }
+          if (Bl.learned && Bl.n >= 2 && Bl.v.wind != null) { const B = st.M.strasi = st.M.strasi || [null, null, null]; B[b] = roundS(C.learn(B[b] || C.S0(), { w: Bl.v.wind, g: Bl.v.gust, p: Bl.v.precip, vis: Bl.v.vis, sp: Bl.v.spread, cl: Bl.v.cl }, o));
+            const Fp = { strasi: { w: Bl.v.wind, p: Bl.v.precip, sp: Bl.v.spread, cl: Bl.v.cl } }; for (const m of mods) Fp[m.id] = { w: m.win.wind, p: m.win.precip, sp: m.win.spread, cl: m.win.cl }; if (mods.length === MID.length) B[b].pm = C.paired(B[b].pm, Fp, o) } }
         for (const m of MID) { const v = best[m]; if (!v) continue; const B = st.M[m] = st.M[m] || [null, null, null]; B[b] = roundS(C.learn(B[b] || C.S0(), { w: v[0], g: v[1], p: v[2], vis: v[3], sp: v[4], cl: v[5] }, o)); any = true }
         if (any) { st.lt[b] = To; pairs[b]++ } }) }
     else if (st.o && now - st.o.t > 3 * H) { st.o = null; st.now = null; st.nm = null }

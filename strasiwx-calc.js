@@ -60,6 +60,18 @@ function combine(L, at) { const K = { at: at || 0, st: [], n: 0, kw: 1, nw: 0, k
 function winOf(F, times) { if (!F || !Array.isArray(F.t) || !times || !times.length) return null; const ix = times.map(t => F.t.indexOf(t)); if (ix.some(i => i < 0)) return null;
   const col = k => ix.map(i => (F[k] || [])[i]), all = a => a.every(num) ? a : null, mx = k => { const a = all(col(k)); return a ? Math.max.apply(null, a) : null }, mn = k => { const a = all(col(k)); return a ? Math.min.apply(null, a) : null }, p = all(col('p'));
   return { wind: mx('w'), gust: mx('g'), precip: p ? p.reduce((a, b) => a + b, 0) : null, vis: mn('vis'), spread: mn('sp'), cl: mx('cl') } }
+/* Güte eines Modells mit noch zu wenigen Vergleichen: das Mittel der schon geprüften Modelle am selben Ort (ohne geprüfte: d0). Ein fester guter Vorgabewert
+   drängte sonst ausgerechnet das einzige geprüfte Modell hinaus (Test 27.12.2026: GFS im Emmental 7 %, weil es als erstes genug Vergleiche hatte) */
+const norm = (L, ok, val, d0) => { const a = L.filter(ok).map(val); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : d0 };
+const weights = L => { const kW = x => x.K.nw >= NMIN && x.K.mae != null, dW = norm(L, kW, x => x.K.mae, 0.3); return { wW: x => 1 / Math.pow(0.08 + (kW(x) ? x.K.mae : dW), 2),
+  ev: (a, t) => { const k = x => x.K[t] >= EVMIN && x.K[a] != null, d = norm(L, k, x => x.K[a], 0.7); return x => Math.pow(k(x) ? x.K[a] : d, 4) + 0.02 } } };
+/* Fairer Vergleich (27.12.2026): Strasi und alle Modelle an GENAU denselben Fällen – Strasi wird erst geprüft, seit es gelernt hat, die Modelle schon länger.
+   P: { id: [Summe |ln|, n Wind, Treffer Regen, n, Treffer Nebel, n] } abklingend; F: { id: { w, p, vis, sp, cl } } mit «strasi» */
+function paired(P, F, o) { P = P || {}; const ids = Object.keys(F); for (const id of ids) P[id] = (P[id] || [0, 0, 0, 0, 0, 0]).map(v => v * DECAY);
+  if (num(o.w) && ids.every(id => num(F[id].w)) && Math.max(o.w, ids.reduce((a, id) => a + F[id].w, 0) / ids.length) >= 6) for (const id of ids) { P[id][0] += Math.abs(Math.log(Math.max(o.w, 2) / Math.max(F[id].w, 2))); P[id][1]++ }
+  if (o.rain != null && ids.every(id => num(F[id].p))) for (const id of ids) { P[id][2] += fcRain(F[id]) === !!o.rain ? 1 : 0; P[id][3]++ }
+  if ((o.fog != null || o.low != null) && ids.every(id => num(F[id].sp) || num(F[id].cl))) for (const id of ids) { P[id][4] += !!fcFog(F[id]) === !!(o.fog || o.low) ? 1 : 0; P[id][5]++ }
+  for (const id of ids) P[id] = P[id].map(v => Math.round(v * 1000) / 1000); return P }
 /* ---- Eigene Strasi-Prognose für ein Fenster. mods: [{ id, name, win (winOf), K (combine für dieses Modell und diesen Vorlauf) }]
    Je Merkmal: Modellwert um den gelernten Fehler korrigieren, dann nach Güte gewichtet mitteln. → { v:{wind,…}, R:{wind:{best,bp,worst,wp},…}, n, learned } ---- */
 function blend(mods) { const L = (mods || []).filter(x => x && x.win && x.K), out = { v: {}, R: {}, n: L.length, learned: L.some(x => x.K.n >= NMIN), cmp: L.length ? Math.round(L.reduce((a, x) => a + x.K.n, 0) / L.length) : 0 };
@@ -67,8 +79,8 @@ function blend(mods) { const L = (mods || []).filter(x => x && x.win && x.K), ou
   const mix = (key, val, wt, score, geo) => { const P = L.map(x => ({ x, v: val(x), w: wt(x), s: score(x) })).filter(o => num(o.v) && num(o.w)); if (P.length < 2) return;
     const W = P.reduce((a, o) => a + o.w, 0); out.v[key] = geo ? Math.exp(P.reduce((a, o) => a + o.w * Math.log(Math.max(o.v, 1)), 0) / W) : P.reduce((a, o) => a + o.w * o.v, 0) / W;
     const S = P.filter(o => o.s != null).sort((a, b) => b.w - a.w); if (S.length >= 2 && S[0].w > S[S.length - 1].w * 1.25) return { best: S[0].x.name, bp: S[0].s, worst: S[S.length - 1].x.name, wp: S[S.length - 1].s, share: Math.round(S[0].w / W * 100) }; return { n: P.length } };
-  const wW = x => { const e = x.K.nw >= NMIN && x.K.mae != null ? x.K.mae : 0.3; return 1 / Math.pow(0.08 + e, 2) }, sW = x => x.K.nw >= NMIN && x.K.mae != null ? pct(Math.exp(x.K.mae) - 1) : null;
-  const ev = (a, t) => x => { const c = x.K[t] >= EVMIN && x.K[a] != null ? x.K[a] : 0.7; return Math.pow(c, 4) + 0.02 }, es = (a, t) => x => x.K[t] >= EVMIN && x.K[a] != null ? pct(x.K[a]) : null;
+  const { wW, ev } = weights(L), sW = x => x.K.nw >= NMIN && x.K.mae != null ? pct(Math.exp(x.K.mae) - 1) : null;
+  const es = (a, t) => x => x.K[t] >= EVMIN && x.K[a] != null ? pct(x.K[a]) : null;
   const kf = (k, n, lo, hi) => cl(1 + (k - 1) * wgt(n), lo, hi);
   out.R.wind = mix('wind', x => num(x.win.wind) ? x.win.wind * (x.K.nw >= NMIN ? kf(x.K.kw, x.K.nw, 0.75, 1.35) : 1) : null, wW, sW);
   out.R.gust = mix('gust', x => num(x.win.gust) ? x.win.gust * (x.K.ng >= NMIN ? kf(x.K.kg, x.K.ng, 0.75, 1.35) : x.K.nw >= NMIN ? cl(1 + (x.K.kw - 1) * wgt(x.K.nw) * 0.5, 0.85, 1.2) : 1) : null, wW, sW);
@@ -80,7 +92,7 @@ function blend(mods) { const L = (mods || []).filter(x => x && x.win && x.K), ou
 /* ---- Strasis Schluss in Zahlen (für den Bericht): je Merkmal das Gewicht jedes Modells, seine Güte und die Korrektur, die Strasi anbringt.
    mods: [{ id, name, K }] – dieselben Formeln wie blend(). → { wind:[{ id, name, share, score, corr }], gust, rain, vis, fog } (share und score in %, corr je nach Merkmal) ---- */
 function explain(mods) { const L = (mods || []).filter(x => x && x.K && x.K.n >= NMIN), out = {}; if (L.length < 2) return null;
-  const kf = (k, n, lo, hi) => cl(1 + (k - 1) * wgt(n), lo, hi), wW = x => 1 / Math.pow(0.08 + (x.K.nw >= NMIN && x.K.mae != null ? x.K.mae : 0.3), 2), ev = (a, t) => x => Math.pow(x.K[t] >= EVMIN && x.K[a] != null ? x.K[a] : 0.7, 4) + 0.02;
+  const kf = (k, n, lo, hi) => cl(1 + (k - 1) * wgt(n), lo, hi), { wW, ev } = weights(L);
   const mk = (key, wt, score, corr) => { const W = L.reduce((a, x) => a + wt(x), 0); out[key] = L.map(x => ({ id: x.id, name: x.name, share: Math.round(wt(x) / W * 100), score: score(x), corr: corr(x) })).sort((a, b) => b.share - a.share) };
   mk('wind', wW, x => x.K.nw >= NMIN && x.K.mae != null ? pct(Math.exp(x.K.mae) - 1) : null, x => x.K.nw >= NMIN ? Math.round((kf(x.K.kw, x.K.nw, 0.75, 1.35) - 1) * 100) : 0);
   mk('gust', wW, x => x.K.nw >= NMIN && x.K.mae != null ? pct(Math.exp(x.K.mae) - 1) : null, x => Math.round(((x.K.ng >= NMIN ? kf(x.K.kg, x.K.ng, 0.75, 1.35) : x.K.nw >= NMIN ? cl(1 + (x.K.kw - 1) * wgt(x.K.nw) * 0.5, 0.85, 1.2) : 1) - 1) * 100));
@@ -152,6 +164,6 @@ function apply(m, th, K, judge, lang, mods, day) { if (!m || !K || !K.st || !K.s
   return text(out) }
 /* Text neu setzen (auch nachdem Gebirge oder Webcams die Stufe angehoben haben: out.cap) */
 function text(o) { const T = TX[o.lang] || TX.de, w = o.why.concat(o.cap ? [T.cap] : []).join('. '); o.same = o.lv === o.base; o.txt = o.same ? (o.learn && !w ? T.learning(T.name[o.lv]) : T.same(T.name[o.lv], w)) : T.diff(T.name[o.lv], T.name[o.base], w); o.lamp = T.lamp; o.stand = T.stand; o.hint = T.hint; return o }
-const API = { MODELS, LEADS, FC_H, NMIN, bucketOf, winOf, blend, explain, KT, DECAY, N0, EU, inEU, TILE, tileOf, dist, visM, obsOf, S0, learn, combine, crit, apply, text, TX, fcRain, fcFog, fcVis };
+const API = { MODELS, LEADS, FC_H, NMIN, bucketOf, winOf, blend, explain, paired, KT, DECAY, N0, EU, inEU, TILE, tileOf, dist, visM, obsOf, S0, learn, combine, crit, apply, text, TX, fcRain, fcFog, fcVis };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.BWSWX = API;
 })(typeof window !== 'undefined' ? window : globalThis);
