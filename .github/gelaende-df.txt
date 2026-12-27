@@ -1,1 +1,2 @@
 # Gelände auf den Ballonmanager-Server (Workflow «Gelände Ablage df.eu»). Stand: 17.12.2026, erster Lauf
+# 27.12.2026: Pyrenäen in 1" (30 m), Lücken aus 3" gefüllt, Höchstwerte neu

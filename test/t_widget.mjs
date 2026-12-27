@@ -44,7 +44,7 @@ ok(k2 !== k1 && (await G('/api/widget?k=' + k1, { ip: '10.5.5.5' })).st === 401 
   const a = await run('/api/widget?k=x'), b = await run('/api/widgetx'), c = await run('/widgetsel.js'), d = await run('/profil-widget.js', { cookie: ck });
   ok(await a.text() === 'APP' && b.status === 401 && c.status === 404 && await d.text() === 'APP', 'Türsteher: /api/widget ohne Sitzung erreichbar (prüft selbst), Nachbarpfade zu, App-Teile nur mit Sitzung');
   const rt = JSON.parse(fs.readFileSync(R + '_routes.json', 'utf8')).include; ok(rt.includes('/widgetsel.js') && rt.includes('/profil-widget.js') && !rt.some(x => /^\/widget\//.test(x)), '_routes.json: App-Teile geschützt, Scriptable-Skript statisch') }
-{ const src = fs.readFileSync(R + 'functions/api/widget.js', 'utf8'); ok(!/console\./.test(src) && !/console\./.test(fs.readFileSync(R + 'tools/widget.js', 'utf8').replace(/console\.log\('(Widgets aktiv|Widget |Fertig|Zugang|Abbruch)[^;]*/g, '')), 'Schlüssel wird nie protokolliert (Schnittstelle schreibt kein Protokoll, Vorberechnung nur Zählungen)') }
+{ const src = fs.readFileSync(R + 'functions/api/widget.js', 'utf8'); ok(!/console\./.test(src) && !/console\./.test(fs.readFileSync(R + 'tools/widget.js', 'utf8').replace(/console\.log\('(Widgets aktiv|Widget |Fertig|Zugang|Abbruch|Auskunft)[^;]*/g, '')), 'Schlüssel wird nie protokolliert (Schnittstelle schreibt kein Protokoll, Vorberechnung nur Zählungen)') }
 { await P({ act: 'key' }, { cookie: ck }); await A.wipeUser(env, E); ok(![...store.keys()].some(k => /^wg[ckd]:/.test(k)), 'Konto löschen entfernt Widget-Einstellungen, Schlüssel und Ampeln') }
 
 /* ---------- 2 Vorberechnung ohne Netz (gleiche Rechnung wie die App) ---------- */

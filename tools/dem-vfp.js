@@ -82,10 +82,22 @@ function packM(z) { const M = D.MC, g = zlib.gzipSync(Buffer.from(D.encode(z, M)
   for (let k = 0; k <= D.K * D.K; k++) hd.writeUInt32LE(k === 0 ? D.HDR : D.HDR + g.length, 8 + 4 * k); return Buffer.concat([hd, g]) }
 const packMh = h => packM(cellMax(h.S, (y, x) => h.z[y * h.S + x]));
 /* aus einem a_/e_-Paket (Teilstücke mit gemeinsamem Rand) */
-function mFromBin(buf) { const h = D.header(buf), n = h.n, c = n - 1, S = c * D.K + 1, all = new Int16Array(S * S).fill(D.NODATA);
+function unpack(buf) { const h = D.header(buf), n = h.n, c = n - 1, S = c * D.K + 1, all = new Int16Array(S * S).fill(D.NODATA);
   for (let ci = 0; ci < D.K * D.K; ci++) { const a = h.off[ci], b = h.off[ci + 1]; if (b <= a) continue; const z = D.decode(new Uint8Array(zlib.gunzipSync(buf.subarray(a, b))), n), i = Math.floor(ci / D.K), j = ci % D.K, r0 = (D.K - 1 - i) * c, c0 = j * c;
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const v = z[y * n + x]; if (v !== D.NODATA) all[(r0 + y) * S + c0 + x] = v } }
-  return packM(cellMax(S, (y, x) => all[y * S + x])) }
+  return { S, z: all } }
+const mFromBin = buf => { const h = unpack(buf); return packM(cellMax(h.S, (y, x) => h.z[y * h.S + x])) };
+/* Lücken der 1"-Kacheln aus der 3"-Kachel füllen (Pyrenäen 27.12.2026: N43E002/E003 haben Lücken über Land bis 1265 m, 3" ist dort vollständig) – sonst fehlte dort Gelände.
+   Wert linear zwischen den vier 90-m-Punkten; fehlt einer davon, der höchste vorhandene. Rückgabe: Namen der geänderten Dateien. */
+function fill(dir) { const ch = [];
+  for (const f of fs.readdirSync(dir)) { const m = /^a_(\w+)\.bin$/.exec(f); if (!m) continue; const a = unpack(fs.readFileSync(path.join(dir, f))); let v = 0, w = 0; for (const x of a.z) if (x === D.NODATA) v++;
+    if (!v) continue; const ef = path.join(dir, 'e_' + m[1] + '.bin'); if (!fs.existsSync(ef)) { console.log(f + ': ' + v + ' Lücken, keine 3"-Kachel zum Füllen'); continue }
+    const e = unpack(fs.readFileSync(ef)), q = (a.S - 1) / (e.S - 1);
+    for (let y = 0; y < a.S; y++) for (let x = 0; x < a.S; x++) { if (a.z[y * a.S + x] !== D.NODATA) continue; const y0 = Math.min(e.S - 2, Math.floor(y / q)), x0 = Math.min(e.S - 2, Math.floor(x / q)), fy = y / q - y0, fx = x / q - x0,
+      P = [[e.z[y0 * e.S + x0], (1 - fy) * (1 - fx)], [e.z[y0 * e.S + x0 + 1], (1 - fy) * fx], [e.z[(y0 + 1) * e.S + x0], fy * (1 - fx)], [e.z[(y0 + 1) * e.S + x0 + 1], fy * fx]].filter(p => p[1] > 0), g = P.filter(p => p[0] !== D.NODATA);
+      if (!g.length) continue; a.z[y * a.S + x] = Math.round(g.length === P.length ? g.reduce((s, p) => s + p[0] * p[1], 0) : Math.max(...g.map(p => p[0]))); w++ }
+    if (w) { fs.writeFileSync(path.join(dir, f), pack(a).buf); ch.push(f) } console.log(f + ': ' + w + ' von ' + v + ' Lücken aus 3" gefüllt') }
+  console.log('Lücken: ' + ch.length + ' Kacheln ergänzt'); return ch }
 function mfrom(dir, out) { fs.mkdirSync(out, { recursive: true }); const T = new Map(); let n = 0, bytes = 0;
   for (const f of fs.readdirSync(dir)) { const m = /^([ae])_(\w+)\.bin$/.exec(f); if (!m) continue; if (m[1] === 'a' || !T.has(m[2])) T.set(m[2], f) }
   for (const [t, f] of [...T.entries()].sort()) { const b = mFromBin(fs.readFileSync(path.join(dir, f))); fs.writeFileSync(path.join(out, 'm_' + t + '.bin'), b); n++; bytes += b.length }
@@ -130,9 +142,9 @@ function summary(sdir, out) { const T1 = {}, T3 = {}; let z1 = 0, z3 = 0;
   console.log('  3" (90 m): ' + R.drei.kacheln + ' Kacheln, ' + R.drei.mb + ' MB Pakete (+ ' + R.drei.m_mb + ' MB m), ZIP-Quelle ' + R.zipMB.dem3 + ' MB');
   console.log('  gemischt (1" wo vorhanden, sonst 3"): ' + R.gemischt.kacheln_1 + ' + ' + R.gemischt.kacheln_nur3 + ' Kacheln, ' + R.gemischt.mb + ' MB + m ' + R.gemischt.m_mb + ' MB');
   console.log('  1"-Breitenbänder: ' + R.breiten1.join(' ')) }
-module.exports = { pack, readHgt, AREA, cellMax, packM, packMh, mFromBin, sheetBox };
+module.exports = { pack, readHgt, AREA, cellMax, packM, packMh, mFromBin, unpack, fill, sheetBox };
 if (require.main === module) (async () => {
   if (mode === 'discover') await discover(A1); else if (mode === 'build') build(A1, A2, A3); else if (mode === 'index') index(A1, A2, A3); else if (mode === 'check') check(A1);
-  else if (mode === 'mfrom') mfrom(A1, A2); else if (mode === 'measure') await measure(A1, A2); else if (mode === 'sample') sample(A1, A2, A3, process.argv[6]); else if (mode === 'summary') summary(A1, A2);
+  else if (mode === 'mfrom') mfrom(A1, A2); else if (mode === 'fill') fs.writeFileSync(A2, fill(A1).join('\n')); else if (mode === 'measure') await measure(A1, A2); else if (mode === 'sample') sample(A1, A2, A3, process.argv[6]); else if (mode === 'summary') summary(A1, A2);
   else { console.error('Aufruf: discover|build|index|check'); process.exit(2) }
 })().catch(e => { console.error(String(e && e.stack || e)); process.exit(1) });

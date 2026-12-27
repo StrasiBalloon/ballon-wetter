@@ -923,7 +923,10 @@ function routeExtra(r,F,o){
 function safety(r,wx){const PW=wxPres(wx),dFl=(fl,hi,q)=>B.zLim({f:Math.round(fl*30.48),c:Math.round(fl*30.48),fl:3},hi,0,PW,q.lat,q.lon,q.t);/* DABS-FL über den Modelldruck (C-01) */const out=[],cov=(SET.cloud&&SET.cloud.cov)||60,P=r.path.map(q=>({t:q.t,lat:q.lat,lon:q.lon,alt:q.alt!=null?q.alt:(q.ft||0)*FT}));
   /* Vereisung: Fahrhöhe in Wolken bei 0 bis −20 °C */
   const ice=(wx||[]).filter(x=>x&&x.lb&&x.lb.cc>=cov&&x.lb.T<=0&&x.lb.T>=-20);
-  if(ice.length)out.push([2,'Vereisungsgefahr: Fahrhöhe in Wolken bei '+Math.round(Math.max(...ice.map(x=>x.lb.T)))+' bis '+Math.round(Math.min(...ice.map(x=>x.lb.T)))+' °C ('+ice.map(x=>fHM(x.p.t)).slice(0,4).join(', ')+').']);
+  /* Gas: Wetterpunkte nur alle 3 h – darum auch dazwischen, also das Steigen und Sinken durch Wolken, prüfen (gaswx.js legs, David 27.12.2026) */
+  const icl=r.kind==='gas'&&window.BWGW&&window.BWGW.legs?window.BWGW.legs(r,wx,cov):[],icg=icl.filter(c=>c.ice);
+  if(icg.length)out.push([2,'Vereisungsgefahr: Weg führt bei '+Math.round(Math.max(...icg.map(c=>c.Thi)))+' bis '+Math.round(Math.min(...icg.map(c=>c.Tlo)))+' °C durch Wolken ('+icg.map(c=>fHM(c.t0)).slice(0,4).join(', ')+').']);
+  else if(ice.length)out.push([2,'Vereisungsgefahr: Fahrhöhe in Wolken bei '+Math.round(Math.max(...ice.map(x=>x.lb.T)))+' bis '+Math.round(Math.min(...ice.map(x=>x.lb.T)))+' °C ('+ice.map(x=>fHM(x.p.t)).slice(0,4).join(', ')+').']);
   /* Leewellen/Rotoren: über Gebirge, Wind auf Kammhöhe stark und quer zum Kamm, stabile Schichtung darüber */
   const lee=[];for(const x of wx||[]){if(!x||!x.lev||x.lev.length<3)continue;const tm=B.terrMax(x.p.lat,x.p.lon);if(tm==null||tm<1500)continue;
     const L=x.lev,ip=(z,k)=>{for(let i=1;i<L.length;i++)if(z<=L[i].z){const a=L[i-1],b=L[i],w=B.clamp((z-a.z)/((b.z-a.z)||1),0,1);return a[k]!=null&&b[k]!=null?a[k]+(b[k]-a[k])*w:null}return L[L.length-1][k]};

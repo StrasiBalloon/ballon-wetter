@@ -1118,7 +1118,7 @@ function simulate0(o,relax){
   /* Gelände ab dem Start (R-04, G-R-01/02) und zwischen den Rechenpunkten (R-05, G-R-03): B.startPhase / B.segFull, strenge Schranke über alle Zellen */
   const SP=startCfg(o,o.elev+10);SP.relax=!!relax;const fullOk=(n,a,lat,lon)=>segFull(o,F,pl,n,a,lat,lon,dt);
   for(let k=1;k<=N;k++){
-    const nx=new Map();
+    const nx=new Map(),pT0=pruneT,pC0=pruneC;
     for(const n of beam){
       let last=null;/* Startphase: Steigen bis zur eingestellten Steigrate (SP.climb), sonst wie bisher höchstens ±900 m je 10 min */
       const jUp=k<=3?Math.max(3,Math.floor(SP.climb*dt/300+1e-9)):3;
@@ -1148,7 +1148,7 @@ function simulate0(o,relax){
         if(!old||nd.sp+nd.s<old.sp+old.s)nx.set(key,nd);
       }
     }
-    if(!nx.size){if(k>3&&pruneT)died={min:(k-1)*10,alt:Math.max.apply(null,beam.map(b=>b.alt))};break}
+    if(!nx.size){if(k>3&&(pruneT||pruneC>pC0))died={min:(k-1)*10,alt:Math.max.apply(null,beam.map(b=>b.alt)),T:pruneT-pT0,C:pruneC-pC0};break}
     beam=diversePick([...nx.values()],o.K||120,n=>-n.sp,n=>Math.round(n.alt/900)+'|'+Math.floor(bearing(o.lat,o.lon,n.lat,n.lon)/45),o.pot?n=>-n.s:null);
     beam.sort((a,b)=>a.s-b.s);
     if(beam[0].d<best.d)best=beam[0];
@@ -1166,7 +1166,7 @@ function simulate0(o,relax){
   if(!ok){chosen=best;land={pts:[],end:best,warn:[],ok:false};
     const top=Object.entries(reasons).sort((a,b)=>b[1]-a[1])[0];
     /* G-R-07: stirbt der Strahl vor Gelände, das stimmt «flaches Gelände nicht erreicht» nicht – genau sagen */
-    why=top?top[0]:died?'Weg endet nach '+died.min+' min vor dem Gelände: Gelände-Hülle + Überhöhung zwischen den Rechenpunkten '+(died.alt>=o.ceil-1?'höher als die eingestellte Höchsthöhe '+Math.round(o.ceil)+' m':'höher als erreichbar (höchste Fahrt '+Math.round(died.alt)+' m, Steigen höchstens 900 m je 10 min)'):(best.d>6?'flaches Gelände in Italien nicht erreicht (noch '+Math.round(best.d)+' km)':'keine zulässige Landung gefunden');
+    why=top?top[0]:died&&died.C?(died.T?'Weg endet nach '+died.min+' min zwischen Wolken und Bergen: in genügender Höhe Wolken, darunter zu wenig Abstand zum Gelände':'Weg endet nach '+died.min+' min: kein wolkenfreier Weg (Wolken in Fahrhöhe)'):died?'Weg endet nach '+died.min+' min vor dem Gelände: Gelände-Hülle + Überhöhung zwischen den Rechenpunkten '+(died.alt>=o.ceil-1?'höher als die eingestellte Höchsthöhe '+Math.round(o.ceil)+' m':'höher als erreichbar (höchste Fahrt '+Math.round(died.alt)+' m, Steigen höchstens 900 m je 10 min)'):(best.d>6?'flaches Gelände in Italien nicht erreicht (noch '+Math.round(best.d)+' km)':'keine zulässige Landung gefunden');
     if(beam.length===0||best===root)why=pruneC>pruneT+pruneZ+pruneS?'kein wolkenfreier Weg (Wolken in Fahrhöhe)':pruneS>pruneT+pruneZ?'nur durch starke Windscherung (Turbulenz) möglich':SP.fail?startWhy(SP):'kein zulässiger Weg (Gelände/Luftraum/Windfeld)'}
   if(!ok&&(o.nodem||SP.nodem))why=demWhy(SP.nodem?SP:o)+' · '+why;
   const path=[];for(let n=chosen;n;n=n.par){path.push({lat:n.lat,lon:n.lon,alt:n.alt,t:n.t,wn:n.wn,tw:n.tw,rq:n.rq,tm:n.tm,mt:n.mt});if(n.r!=null)path[path.length-1].fr=n.r;}path.reverse();

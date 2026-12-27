@@ -76,12 +76,14 @@ const LEAD=UP.map(([k,u])=>[k,new RegExp('^(\\s?[\\/–]\\s?)'+NUM+SP+u),new Reg
 const NUMONLY=new RegExp('^\\s*'+NUM+'\\s*$');
 const dec=(k,v)=>{const d=typeof DEC[k]==='object'?DEC[k][unit(k)]:DEC[k];const a=Math.abs(v);return k==='dist'&&a>=100?0:k==='mass'&&a<10?1:d};
 function conv(k,x){const v=num(x),y=to(k,from(k,v,DEF[k]));return grp(y,dec(k,y))}
+/* Sichtweiten sind keine Höhen: «Sicht 700 m» bleibt in Metern (David 27.12.2026) */
+const VIS=/(?:Sicht|visibilit[yé])[^·.;,()]{0,24}$/i,isVis=(s,i)=>VIS.test(s.slice(Math.max(0,i-36),i));
 function text(t){if(!t||typeof t!=='string')return t;const g=cur;let o=t;
   for(const [k,re] of RX){if(k==='tempD'){if(g.temp===DEF.temp)continue;o=o.replace(re,(m,a)=>{const d=Math.max(1,(String(a).split(/[.,]/)[1]||'').length),y=num(a)*9/5;return grp(y,d)+g.temp});continue}
     const R=k.endsWith('R'),q=R?k.slice(0,-1):k;if(g[q]===DEF[q])continue;const us=g[q].startsWith('°')?'':' ';
     /* G2-16: Paar nur bei gleicher Grössenordnung (Faktor ≤ 10) und ohne führende Null – «270/15 km/h» (Richtung/Wind), «07/25 m» (Piste) rechnen nur die zweite Zahl um */
-    if(R)o=o.replace(re,(m,a,sep,b,sp)=>{const x=Math.abs(num(a)),y=Math.abs(num(b)),one=/^-?0\d/.test(a)||(x&&y&&Math.max(x,y)/Math.min(x,y)>10);return(one?a:conv(q,a))+sep+conv(q,b)+(us&&(sp||' '))+g[q]});
-    else o=o.replace(re,(m,a,sp)=>conv(q,a)+(us&&(sp||' '))+g[q])}return o}
+    if(R)o=o.replace(re,(m,a,sep,b,sp,i,s0)=>{if(q==='alt'&&isVis(s0,i))return m;const x=Math.abs(num(a)),y=Math.abs(num(b)),one=/^-?0\d/.test(a)||(x&&y&&Math.max(x,y)/Math.min(x,y)>10);return(one?a:conv(q,a))+sep+conv(q,b)+(us&&(sp||' '))+g[q]});
+    else o=o.replace(re,(m,a,sp,i,s0)=>q==='alt'&&isVis(s0,i)?m:conv(q,a)+(us&&(sp||' '))+g[q])}return o}
 /* Zahl im Element vor einem Textknoten, der mit «/ 1'750 kg» oder «kg» beginnt, mit umrechnen */
 function lead(n){const e=n.previousSibling;if(!e||e.nodeType!==1||!/^(B|STRONG|SPAN|EM|I)$/.test(e.nodeName)||e.childNodes.length!==1||e.firstChild.nodeType!==3)return;
   const v=n.nodeValue,x=e.firstChild,m0=NUMONLY.exec(x.nodeValue);if(!m0)return;

@@ -45,6 +45,8 @@ jobs:
           ls | wc -l; du -sm . | cut -f1 | sed 's/$/ MB/'
       - name: Höchstwert-Kacheln m bauen, Verzeichnis
         run: |
+          node tools/dem-vfp.js fill out gefuellt.txt   # Lücken der 30-m-Kacheln aus den 90-m-Kacheln
+          if [ -s gefuellt.txt ]; then (cd out && xargs gh release upload $TAG --clobber < ../gefuellt.txt); fi
           node tools/dem-vfp.js mfrom out out
           node tools/dem-vfp.js index out dem_vfp/index.json $TAG
           gh release upload $TAG out/m_*.bin --clobber
