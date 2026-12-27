@@ -104,6 +104,10 @@ try {
     ok(s.allTexts.includes('Beste Chance') && s.allTexts.includes('Region') && s.allTexts.some(t => / Morgen$/.test(t)) && s.lamps === 1 + Math.min(4, DATA.days.length) && s.lampColors[0] === WL.COL.g[0] && !s.issues.length && noNum(s), 'klein: grosses Licht «Beste Chance · Region · <Tag> Morgen», darunter die nächsten Tage') }
   { const s = await S({ param: KEY, fam: 'large' });
     ok(['Beste Chance', 'Gut', 'Knapp', 'Nein', 'Keine Daten', 'Morgen', 'Abend', 'Region', 'Alpen', 'Gas'].every(t => s.allTexts.includes(t)) && s.lamps === 1 + 30 + 4 && s.lampColors[0] === WL.COL.g[0] && !s.issues.length && noNum(s), 'gross: beste Chance hervorgehoben, ganzes Raster mit Namen, Legende') }
+  /* Tippen auf die beste Chance öffnet genau diese Fahrt (Wunsch David 27.12.2026) */
+  { const one = WL.compact({ kinds: ['alpen'], days: 5 }, { at: Date.now(), kinds: { alpen: { cells: [{ d: tom, w: 'am', c: 'y' }] } } }, Date.now(), 'https://www.balloonmanager.com');
+    const s = await S({ param: KEY, fam: 'small' }), l = await S({ param: KEY, fam: 'large' }), m1 = await S({ param: KEY, fam: 'medium', data: one }), k = await S({ param: KEY + ' A K', fam: 'large', data: one, mapImg: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }), e = '/login.html?r=%2F%23widget';
+    ok(s.url.endsWith(e + '%3DR') && l.url.endsWith(e) && l.urls.length === 1 && l.urls[0].endsWith(e + '%3DR') && m1.url === 'https://www.balloonmanager.com' + e + '%3DA' && k.mapReq && k.url.endsWith(e + '%3DA'), 'Tippen: klein, Karte und «Beste Chance» → diese Fahrt (#widget=R bzw. =A), sonst Auswahl') }
   { const E0 = WL.compact({ kinds: ['region', 'alpen'], days: 5 }, null, Date.now()), r = [];
     for (const fam of ['small', 'medium', 'large']) r.push(await S({ param: KEY, fam, data: E0 }));
     ok(r.every(s => s.allTexts.includes('Noch keine Ampeln') && s.allTexts.includes('Ampeln folgen nach der ersten Vorberechnung.') && s.lamps === 0 && !s.issues.length), 'alle Ampeln grau (noch keine Vorberechnung): schöner Leerzustand statt grauem Raster, in allen Grössen') }
@@ -163,13 +167,13 @@ try {
   /* seit 24.12.2026 starten auch Team-Konten ohne Startplätze: die bisherigen Plätze als eigene Liste anlegen (wie bei bestehenden Konten) */
   await p.goto(HB + '/'); await p.waitForFunction(() => window.BW && window.BW.SET && Array.isArray(window.BW.SET.sites), null, { timeout: 20000 });
   await p.evaluate(() => { const W = window.BW; W.SET.sites = (window.SITES_TPL_BLASER || []).map(x => ({ id: x.id, n: x.n, lat: x.lat, lon: x.lon, elev: x.elev0 != null ? x.elev0 : null, berg: x.g === 'Berg', fav: x.id === 'hasle' })); W.saveSet() }); await p.waitForTimeout(2500);
-  await p.goto(HB + '/#widget'); await p.waitForSelector('#wsel .wsi', { timeout: 20000 });
-  const items = await p.locator('#wsel .wsi').count(), stand = await p.locator('[data-wsstand]').textContent();
+  await p.goto(HB + '/#widget'); await p.waitForSelector('#wsel .wsb > .wsi', { timeout: 20000 });
+  const items = await p.locator('#wsel .wsb > .wsi').count(), stand = await p.locator('[data-wsstand]').textContent();
   ok(items === 2 * 2 * 2 && /Stand \d\d:\d\d/.test(stand) && /ohne Strasi-Bodenkorrektur/.test(stand), 'Auswahl #widget: ' + items + ' Fenster (Region und Weit × 2 Tage × Morgen/Abend), «Stand hh:mm, ohne Strasi-Bodenkorrektur»');
   ok(await p.locator('#wsel [data-wserr="weit"]').textContent() === 'Rechnung fehlgeschlagen: Windfeld fehlt' && !(await p.locator('#wsel [data-wserr="region"]').count()), 'Auswahl #widget: fehlgeschlagene Art zeigt den Grund unter ihrem Namen');
   const L = await p.evaluate(() => window.BWWSEL.data.list), i = L.findIndex(x => x.k === 'region' && x.sid && x.c !== 'n' && Date.parse(x.d + 'T23:00:00') > Date.now());
   ok(i >= 0, 'mindestens ein gerechnetes Region-Fenster in der Auswahl');
-  if (i >= 0) { const x = L[i]; await p.locator('#wsel .wsi').nth(i).click(); await p.waitForTimeout(400);
+  if (i >= 0) { const x = L[i]; await p.locator('#wsel .wsb > .wsi').nth(i).click(); await p.waitForTimeout(400);
     await p.waitForFunction(x => { const W = window.BW; return W && W.Q.site === x.sid && W.Q.win === x.w && document.querySelector('#r-wins .win.sel') }, x, { timeout: 25000 }).catch(() => {});
     const st = await p.evaluate(() => { const W = window.BW, S = W.S1(W.Q.site), e = document.querySelector('#r-wins .win.sel .lamp'); return { site: W.Q.site, win: W.Q.win, date: S && S.daily.time[W.Q.day], cls: e ? e.className : '', tab: document.querySelector('#tabs button.on') && document.querySelector('#tabs button.on').dataset.tab, sheet: !!document.querySelector('#wsel') } });
     const want = 'lamp l' + ({ g: '0', y: '1', r: '2', n: 'nd' })[x.c];
@@ -178,11 +182,11 @@ try {
   /* fest gewählte Startplätze (sub) mit «aktueller Ort»: je Startplatz eine Gruppe; Tipp auf «bei X» springt zum Startplatz X (Fehler 20.12.2026: Tipp blieb ohne Wirkung) */
   { const c0 = cells.find(c => c.sid && c.c !== 'n' && Date.parse(c.d + 'T23:00:00') > Date.now()), hc = cells.map(c => Object.assign({}, c, { site: 'bei ' + c.site, sid: 'here' }));
     await p.evaluate(async d => { await fetch('/__kv?k=' + encodeURIComponent('wgd:fremd@example.org'), { method: 'POST', body: JSON.stringify(d) }) }, { at: Date.now(), kinds: { region: { at: Date.now(), cells: hc, sub: [{ id: 'here', n: 'bei ' + c0.site, cells: hc, lab: { m: 'here', n: 'bei ' + c0.site } }, { id: c0.sid, n: c0.site, cells, lab: { m: 'site', n: c0.site } }] } } });
-    await p.evaluate(() => { location.hash = '#region' }); await p.waitForTimeout(300); await p.evaluate(() => { location.hash = '#widget' }); await p.waitForSelector('#wsel .wsi', { timeout: 20000 });
+    await p.evaluate(() => { location.hash = '#region' }); await p.waitForTimeout(300); await p.evaluate(() => { location.hash = '#widget' }); await p.waitForSelector('#wsel .wsb > .wsi', { timeout: 20000 });
     const H = await p.locator('#wsel .wsk').allTextContents(), L2 = await p.evaluate(() => window.BWWSEL.data.list), j = L2.findIndex(x => x.gid === 'here' && x.d === c0.d && x.w === c0.w);
     ok(H.filter(t => /^Region · /.test(t)).length === 2 && H.some(t => t === 'Region · bei ' + c0.site) && j >= 0, 'Auswahl #widget: je fest gewählten Startplatz eine Gruppe (' + H.join(' | ') + ')');
     await p.evaluate(() => { const W = window.BW; W.Q.site = ''; W.Q.win = '' });
-    await p.locator('#wsel .wsi').nth(j).click();
+    await p.locator('#wsel .wsb > .wsi').nth(j).click();
     const ok2 = await p.waitForFunction(x => { const W = window.BW; return W && W.Q.site === x.sid && W.Q.win === x.w && !document.querySelector('#wsel') }, c0, { timeout: 25000 }).then(() => true).catch(() => false);
     ok(ok2, 'Tipp auf «bei ' + c0.site + '» (aktueller Ort) → Reiter Region mit Startplatz ' + c0.site + ', Tag und Fenster') }
   /* ohne Anmeldung: Tippen aufs Widget führt über die Anmeldung zurück zur Auswahl */

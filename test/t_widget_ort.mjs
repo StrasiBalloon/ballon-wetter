@@ -104,6 +104,9 @@ const now = Date.now(), d0 = WL.zday(now + 864e5), dat = { at: now, kinds: { reg
 const J1 = WL.compact({ kinds: ['region'], days: 5, site: 'here' }, dat, now, H), J0 = WL.compact({ kinds: ['region'], days: 5 }, { at: now, kinds: { region: { at: now, cells: [{ d: d0, w: 'am', c: 'g' }] } } }, now, H);
 ok(WL.pngKey(J1, {}, now) !== WL.pngKey(J0, {}, now), 'Bild wird neu gezeichnet, wenn sich der Startplatz ändert (Zwischenspeicher-Schlüssel)');
 { const p1 = await WL.png(J1, { now, size: 'm' }), p0 = await WL.png(J0, { now, size: 'm' }); ok(p1.length > 1000 && Buffer.compare(Buffer.from(p1), Buffer.from(p0)) !== 0, 'Bild (KWGT) zeichnet den Kopf mit Startplatz') }
+/* Strecke über offenem Meer steht im Widget dabei (27.12.2026) */
+{ const C = require(R + 'tools/widgetcalc.js'), t0 = Date.now() + 864e5, q = { ok: true, lv: 1, t0, seaKm: 214.4, site: { id: 'x', n: 'X', lat: 46.7, lon: 12.2 }, notes: ['a', 'b', 'c', 'Strecke über Meer (214 km)'], path: [{ lat: 46.7, lon: 12.2 }, { lat: 43.6, lon: 13.4 }] }, c = C.resCells({}, [q], 5), m = C.mapOf({}, [q], c);
+  ok(m.p[0].sea === 214 && /^Strecke über Meer/.test(c[0].why) && !('sea' in C.mapOf({}, [Object.assign({}, q, { seaKm: 0 })], c).p[0]), 'Vorberechnung gibt die Meerstrecke mit und nennt sie zuerst') }
 const { render } = require(R + 'test/scriptable_dom.js'), { chromium } = require('playwright'), SRC = fs.readFileSync(R + 'widget/balloon-manager-widget.js', 'utf8');
 const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
 try {

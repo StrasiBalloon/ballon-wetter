@@ -1,7 +1,8 @@
 /* Balloon Manager – Auswahl nach dem Tippen aufs Widget (#widget). Das Widget auf dem Startbildschirm (lib/widget.js) öffnet /login.html?r=/#widget;
    ohne Anmeldung zuerst die Anmeldung, danach hierher. Gezeigt werden die Fenster aus den Widget-Daten (gleiche Ampeln wie im Widget) mit Art, Tag, Fenster
    und – wo bekannt – Startplatz und Grund. Ein Tipp öffnet den Reiter: Region mit Startplatz, Tag und Fenster (wie «Dieses Fenster anzeigen»);
-   Alpen, Weit, Eco, Gas mit «Bestimmter Tag» und rechnet. Die Ampeln stammen aus der Vorberechnung (Stand siehe Kopf), nicht aus einer neuen Rechnung. */
+   Alpen, Weit, Eco, Gas mit «Bestimmter Tag», rechnet und wählt danach die Fahrt dieses Fensters.
+   #widget=R|A|W|E|G («Beste Chance» oder Karte im Widget angetippt, David 27.12.2026): ohne Auswahl direkt zur besten Fahrt («Beste Chance» im Widget). Die Ampeln stammen aus der Vorberechnung (Stand siehe Kopf), nicht aus einer neuen Rechnung. */
 (function(){
 'use strict';
 if(typeof document==='undefined')return;
@@ -12,7 +13,10 @@ const lamp=c=>'<span class="lamp l'+(c==='n'?'nd':LV[c])+'" role="img" aria-labe
 const zday=t=>new Date(t).toLocaleDateString('sv',{timeZone:'Europe/Zurich'});
 const dayTxt=d=>{const w=W();try{return w.fDay?w.fDay(Date.parse(d+'T12:00:00Z')):d}catch(e){return d}};
 const hm=t=>{const w=W();try{return w.fHM?w.fHM(t):new Date(t).toLocaleTimeString('de-CH',{hour:'2-digit',minute:'2-digit'})}catch(e){return''}};
-let D=null;
+let D=null,WANT='';
+const KEY1={R:'region',A:'alpen',W:'weit',E:'eco',G:'gas'},RK={g:0,y:1,n:1.5,r:2};
+/* beste Chance einer Art: gleiche Reihenfolge wie im Widget (Farbe, dann frühestes Fenster), nur Kommendes und Fahrbares */
+const bestOf=k=>((D&&D.list)||[]).filter(x=>x.k===k&&x.t0>Date.now()&&(x.c==='g'||x.c==='y')).sort((a,b)=>RK[a.c]-RK[b.c]||a.t0-b.t0)[0]||null;
 function css(){if($('#wsel-css'))return;const s=document.createElement('style');s.id='wsel-css';s.textContent=
   '#wsel{position:fixed;inset:0;z-index:9000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}'+
   '#wsel .wsb{background:var(--card,#fff);color:var(--fg,#13263a);width:min(560px,100vw);max-height:86vh;overflow:auto;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -4px 24px rgba(0,0,0,.3)}'+
@@ -29,14 +33,26 @@ function render(){css();close();const e=document.createElement('div');e.id='wsel
     h+='<p class="note" data-wsstand>'+(D.at?esc(T('Stand'))+' '+esc(hm(D.at))+' · ':'')+esc(T('vorberechnet, ohne Strasi-Bodenkorrektur – die Rechnung im Reiter kann leicht abweichen.'))+'</p>';
     if(!D.on)h+='<p class="note">'+esc(T('Widget noch nicht eingerichtet: «Mein Profil» → Widget.'))+' <a href="profil.html#widget">'+esc(T('Einrichten'))+'</a></p>';
     if(!L.length)h+='<p class="note">'+esc(T('Noch keine Ampeln – die erste Vorberechnung läuft alle 3 Stunden.'))+'</p>';
+    if(D.hint)h+='<div class="box l1" role="status" data-wshint>'+esc(D.hint)+'</div>';
+    const row=(x,i,t)=>'<button type="button" class="wsi" data-wsi="'+i+'">'+lamp(x.c)+'<span><b>'+(t?esc(t)+' · ':'')+esc(dayTxt(x.d))+' · '+esc(T(x.w==='am'?'Morgen':'Abend'))+'</b>'+(x.site?' <span class="note">'+esc(x.site)+(x.t0?' '+esc(hm(x.t0)):'')+'</span>':'')+(x.why?'<small>'+esc(x.why)+'</small>':'')+'</span></button>';
+    {const Bk=['region','alpen','weit','eco','gas'].map(bestOf).filter(Boolean);if(Bk.length){h+='<div class="wsk">'+esc(T('Beste Chance'))+'</div><div data-wsbest>';Bk.forEach(x=>{h+=row(x,L.indexOf(x),T(NAME[x.k]||x.k))});h+='</div>'}}
     let k0='';L.forEach((x,i)=>{const kk=x.k+'|'+(x.gid||'');if(kk!==k0){k0=kk;h+='<div class="wsk">'+esc(T(NAME[x.k]||x.k))+(x.gn?' · '+esc(x.gn):'')+'</div>'+(x.err?'<p class="note" data-wserr="'+esc(x.k)+'">'+esc(x.err)+'</p>':'')}
-      h+='<button type="button" class="wsi" data-wsi="'+i+'">'+lamp(x.c)+'<span><b>'+esc(dayTxt(x.d))+' · '+esc(T(x.w==='am'?'Morgen':'Abend'))+'</b>'+(x.site?' <span class="note">'+esc(x.site)+(x.t0?' '+esc(hm(x.t0)):'')+'</span>':'')+(x.why?'<small>'+esc(x.why)+'</small>':'')+'</span></button>'})}
+      h+=row(x,i)})}
   e.innerHTML=h+'</div>';document.body.appendChild(e)}
 async function load(){D=null;render();
-  try{const r=await fetch('/api/widget',{cache:'no-store',credentials:'same-origin'});if(r.status===401){location.href='/login.html?r=%2F%23widget';return}
+  try{const r=await fetch('/api/widget',{cache:'no-store',credentials:'same-origin'});if(r.status===401){location.href='/login.html?r=%2F%23widget'+(WANT?'%3D'+WANT:'');return}
     const j=await r.json();D=j&&!j.error?j:{err:(j&&j.reason)||T('Widget-Daten nicht verfügbar.')}}catch(e){D={err:T('Server nicht erreichbar')}}
+  if(WANT&&D&&D.list){const b=bestOf(KEY1[WANT]);if(b){WANT='';jump(b);return}D.hint=T('In den nächsten Tagen keine fahrbare Fahrt.')}WANT='';
   render()}
 const wait=async(f,ms)=>{for(let i=0;i<(ms||20000)/250;i++){const v=f();if(v)return v;await new Promise(z=>setTimeout(z,250))}return null};
+/* nach der Rechnung genau die Fahrt aus dem Widget wählen (Tag, Morgen/Abend, Startplatz, nächste Startzeit) – nicht einfach die beste des Tages */
+const stOf=k=>{if(k==='alpen')return window.BWA&&window.BWA.A;if(k==='eco')return window.BWE&&window.BWE.ST;const F=window.BWF&&window.BWF.FG;return F&&(k==='gas'?F.gas:F.weit)};
+async function pickFlight(x){await new Promise(z=>setTimeout(z,600));const s=await wait(()=>{const q=stOf(x.k);return q&&!q.busy?q:null},300000);if(!s||!s.res)return;
+  const hr=r=>{const tz=(r.site&&r.site.tz)||'Europe/Zurich';return[new Date(r.t0).toLocaleDateString('sv',{timeZone:tz}),+new Date(r.t0).toLocaleTimeString('de-CH',{timeZone:tz,hour:'2-digit',hourCycle:'h23'}).slice(0,2)<12?'am':'pm']},lv=r=>r.lv!=null?r.lv:r.spWarn?1:0;
+  const L=s.res.filter(r=>r&&r.ok&&lv(r)<2&&r.path&&r.path.length>1&&(!x.sid||!r.site||!r.site.id||r.site.id==='cust'||r.site.id===x.sid)&&hr(r).join()===x.d+','+x.w).sort((a,b)=>Math.abs(a.t0-x.t0)-Math.abs(b.t0-x.t0)||lv(a)-lv(b));
+  if(!L.length){if(D){D.hint=T('Die neue Rechnung findet diese Fahrt nicht mehr als fahrbar. Hier alle Fenster:');render()}return}
+  const r=L[0];if(x.k==='alpen'){s.sel=r.i;window.BWA.render()}else{const at={weit:'wi',eco:'ei',gas:'gi'}[x.k],g=document.createElement('button');g.hidden=true;g.dataset[at]=r.i;$('#t-'+x.k).appendChild(g);g.click();g.remove()}
+  window.BWWSEL.last={k:x.k,i:r.i,t0:r.t0};await new Promise(z=>setTimeout(z,500));const m=$({alpen:'#a-mapcard',weit:'#w-maptitle',eco:'#e-maptitle',gas:'#g-maptitle'}[x.k]);if(m&&m.scrollIntoView)try{m.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}}
 async function jump(x){close();try{history.replaceState(history.state,'',location.pathname+location.search+'#'+x.k)}catch(e){}
   const b=$('#tabs button[data-tab="'+x.k+'"]');if(b)b.click();const w=W();
   /* Startplatz finden: Kennung, sonst Name («bei Affoltern i.E.» beim aktuellen Ort), sonst der im Reiter gewählte (Fehler 20.12.2026: «aktueller Ort» hat
@@ -53,12 +69,12 @@ async function jump(x){close();try{history.replaceState(history.state,'',locatio
   /* fest gewählter Startplatz der Widget-Zeile übernehmen (wie die Vorberechnung) */
   if(x.gid){if(x.k==='alpen'||x.k==='gas')o.sites=[x.gid];
     else{const P=pick();if(P){const n=String(P.n||'').split(' (')[0];o.cust={n,lat:P.lat,lon:P.lon};if(x.k==='weit')o.nSites=['cust'];else Object.assign(o,{name:n,lat:P.lat,lon:P.lon})}}}try{w.saveSet()}catch(e){}
-  const run=await wait(()=>$({alpen:'#a-run',weit:'#w-run',eco:'#e-run',gas:'#g-run'}[x.k]));if(run&&!run.disabled)run.click()}
+  const run=await wait(()=>$({alpen:'#a-run',weit:'#w-run',eco:'#e-run',gas:'#g-run'}[x.k]));if(!run||run.disabled)return;run.click();await pickFlight(x)}
 document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest||!$('#wsel'))return;
   if(t.closest('[data-wsx]')||t.id==='wsel'){close();try{history.replaceState(history.state,'',location.pathname+location.search+'#region')}catch(_){}return}
   const i=t.closest('[data-wsi]');if(i&&D&&D.list){const x=D.list[+i.dataset.wsi];if(x)jump(x)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#wsel'))close()});
-const check=()=>{if(/^#widget\b/.test(location.hash||''))load()};
+const check=()=>{const m=/^#widget(?:=([RAWEG]))?/.exec(location.hash||'');if(m){WANT=m[1]||'';load()}};
 window.addEventListener('hashchange',check);setTimeout(check,1500);
 window.BWWSEL={load,jump,close,get data(){return D}};
 })();

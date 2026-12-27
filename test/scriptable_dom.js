@@ -169,7 +169,7 @@ async function render(page, o) {
     const AF = Object.getPrototypeOf(async function () {}).constructor;
     try { await new AF(...names, src)(...names.map(n => env.G[n])) } catch (e) { return { err: String(e && e.stack || e) } }
     const out = window.SMOCK.draw(env, W, H, o.font || 'Inter');
-    const L = env.log; return Object.assign(out, { req: L.req.map(r => ({ url: r.url, headers: r.headers })), url: L.set && L.set.url, kcSet: L.kcSet || null, alert: !!L.alert, allTexts: L.texts.map(t => t.text), syms: L.syms, cacheW: !!L.cacheW, locAsked: L.locAsked || 0, mapReq: L.mapReq || null, bgImg: !!(L.set && L.set.backgroundImage), fitImg: !!(L.set && L.set.kids.some(k => k.t === 'img' && k.image && k.image.kind === 'img' && k.fit === 'contain' && k.imAl === 'center'))});
+    const L = env.log; return Object.assign(out, { req: L.req.map(r => ({ url: r.url, headers: r.headers })), url: L.set && L.set.url, urls: L.set ? L.set.kids.map(k => k.url).filter(Boolean) : [], kcSet: L.kcSet || null, alert: !!L.alert, allTexts: L.texts.map(t => t.text), syms: L.syms, cacheW: !!L.cacheW, locAsked: L.locAsked || 0, mapReq: L.mapReq || null, bgImg: !!(L.set && L.set.backgroundImage), fitImg: !!(L.set && L.set.kids.some(k => k.t === 'img' && k.image && k.image.kind === 'img' && k.fit === 'contain' && k.imAl === 'center'))});
   }, { src: o.src, o: Object.assign({}, o, { src: undefined }), W, H });
   if (res.err) throw new Error(res.err);
   if (o.shot) await page.locator('#wroot').screenshot({ path: o.shot, omitBackground: false });

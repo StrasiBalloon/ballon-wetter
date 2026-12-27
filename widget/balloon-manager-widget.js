@@ -292,11 +292,15 @@ function note(w, sym, t, x, big) {
   return st;
 }
 
+// Tippen: «Beste Chance» und Karten öffnen genau diese Fahrt (Wunsch David 27.12.2026), alles andere die Auswahl. l = R|A|W|E|G
+function openUrl(j, k, l) { const u = (j && j.open) || (k ? k.host : HOSTS.www) + '/login.html?r=%2F%23widget'; return l && /%23widget$/.test(u) ? u + '%3D' + l : u }
+const KL = { region: 'R', alpen: 'A', weit: 'W', eco: 'E', gas: 'G' };
+
 /* ---------- Widget ---------- */
 function build(R, k) {
   const w = new ListWidget(), j = R && R.j, S = famSize(FAM), pad = FAM === 'small' ? 14 : 15;
   sky(w); w.setPadding(pad, pad, pad, pad); w.spacing = 0;
-  w.url = (j && j.open) || (k ? k.host : HOSTS.www) + '/login.html?r=%2F%23widget';
+  w.url = openUrl(j, k);
   w.refreshAfterDate = new Date(Date.now() + 30 * 60000);
   const IW = S.w - 2 * pad, small = FAM === 'small';
   // Zustände ohne Ampeln
@@ -312,6 +316,8 @@ function build(R, k) {
     return w;
   }
   const b = best(j);
+  // klein oder nur eine Art: das ganze Widget öffnet die beste Fahrt; gross mit mehreren Arten: nur die Karte «Beste Chance»
+  if (b && (small || new Set(j.rows.map(r => r.k)).size === 1)) w.url = openUrl(j, k, KL[b.k]);
   if (small) {
     header(w, j, R, true);
     { const row = b && j.rows.find(r => r.k === b.k) || j.rows[0], t = row ? (X.arts[row.k] || row.k) + (row.s ? ' · ' + labTxt(row.s) : '') : '';
@@ -334,7 +340,7 @@ function build(R, k) {
     const base = S.h - 2 * pad - 16 - 10 - 16 - 6 - 18 - 11 - 8 - 34 - 10, hero = Math.floor(base - 94) / n >= 26;
     if (hero) {
       const card = w.addStack(); card.layoutHorizontally(); card.centerAlignContent(); card.backgroundColor = GLASS; card.cornerRadius = 20; card.setPadding(10, 10, 10, 12);
-      if (b) { heroLight(card, b, 64); card.addSpacer(12); heroText(card, b, true) } else txt(card, X.emptyT, 16, 'b', INK);
+      if (b) { card.url = openUrl(j, k, KL[b.k]); heroLight(card, b, 64); card.addSpacer(12); heroText(card, b, true) } else txt(card, X.emptyT, 16, 'b', INK);
       card.addSpacer(); img(card, balloon(), 40, 50, C('#0D1B31', '#FFFFFF', 0.12, 0.16));
       w.addSpacer(10) }
     const rg = 5, avail = base - (hero ? 94 : 0), rh = Math.max(12, Math.min(34, Math.floor(avail / n))), D = Math.max(8, Math.min(22, rh - rg)), fs = Math.max(10, Math.min(13, rh - 4));
@@ -371,7 +377,7 @@ async function mapWidget(R, k) {
   // wurde das Hintergrundbild vergrössert und an den Rändern abgeschnitten (Meldung David 25.12.2026). So bleibt die Karte immer ganz sichtbar.
   const w = new ListWidget(); sky(w); w.setPadding(0, 0, 0, 0); w.addSpacer();
   const im2 = w.addImage(im); im2.applyFittingContentMode(); im2.centerAlignImage(); w.addSpacer();
-  w.url = (R.j && R.j.open) || k.host + '/login.html?r=%2F%23widget'; return w;
+  w.url = openUrl(R.j, k, mapKind(R.j)); return w;
 }
 const widget = (await mapWidget(R0, k)) || build(R, k);
 if (config.runsInWidget) Script.setWidget(widget); else if (FAM === 'small') await widget.presentSmall(); else if (FAM === 'large') await widget.presentLarge(); else if (FAM === 'extraLarge') await widget.presentExtraLarge(); else await widget.presentMedium();

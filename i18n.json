@@ -1,4 +1,7 @@
 {
+"Beste Chance": ["Best chance", "Meilleure chance"],
+"In den nächsten Tagen keine fahrbare Fahrt": ["No feasible flight in the coming days", "Aucun vol possible ces prochains jours"],
+"Die neue Rechnung findet diese Fahrt nicht mehr als fahrbar. Hier alle Fenster": ["The new calculation no longer finds this flight feasible. All windows are listed here", "Le nouveau calcul ne trouve plus ce vol faisable. Voici toutes les fenêtres"],
 "Bergschatten und Höhenlinien": ["Hill shading and contour lines", "Ombrage du relief et courbes de niveau"],
 "Cockpit ohne Plan": ["Cockpit without plan", "Cockpit sans plan"],
 "Das Cockpit läuft auch ohne Rechnung: Position, Höhe, Kurs, gemessener Wind und Aufzeichnung": ["The cockpit also works without a calculation: position, altitude, track, measured wind and recording", "Le cockpit fonctionne aussi sans calcul : position, altitude, route, vent mesuré et enregistrement"],

@@ -9,7 +9,7 @@ const zday = (t, tz) => new Date(t).toLocaleDateString('sv', { timeZone: tz || '
 const zhour = (t, tz) => +new Date(t).toLocaleTimeString('de-CH', { timeZone: tz || 'Europe/Zurich', hour: '2-digit', hourCycle: 'h23' }).slice(0, 2);
 /* Datum + n Tage (Audit C 17.12.2026: «now + n·24 h» trifft in der Nacht der Sommerzeit-Umstellung einen Tag zu weit) */
 const dayAdd = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
-const why = a => (a || []).slice(0, 3).map(x => String(x).slice(0, 80)).join(' · ');
+const why = a => (a || []).slice().sort((x, y) => /über Meer/.test(y) - /über Meer/.test(x)).slice(0, 3).map(x => String(x).slice(0, 80)).join(' · ');
 /* Startplätze für die Region-Ampel: eigene (Eig/Fav), sonst die im Tal – wie die Kopfkarte «Bestes Fenster» im Reiter Region; sonst alle */
 function regSites(surf) { const own = surf.filter(s => s.g === 'Eig' || s.g === 'Fav'); if (own.length) return own; const tal = surf.filter(s => s.g === 'Tal'); return tal.length ? tal : surf }
 /* Region: je Tag (0..N-1 ab heute in der Zeit des Startplatzes) und Fenster das beste der Startplätze */
@@ -43,7 +43,7 @@ function mapOf(B, res, cells) {
     const c = cells.find(x => x.t0 === r.t0), n = r.path.length, k = Math.max(1, Math.ceil(n / 31)), q = [];
     for (let i = 0; i < n; i += k) q.push([+r.path[i].lat.toFixed(3), +r.path[i].lon.toFixed(3)]);
     const L = r.path[n - 1]; if (q[q.length - 1][0] !== +L.lat.toFixed(3) || q[q.length - 1][1] !== +L.lon.toFixed(3)) q.push([+L.lat.toFixed(3), +L.lon.toFixed(3)]);
-    P.push({ d: c.d, w: c.w, c: c.c, q }); if (!site && r.site && isFinite(r.site.lat)) site = [+r.site.lat.toFixed(3), +r.site.lon.toFixed(3), String(r.site.n || '').split(' (')[0]] }
+    P.push(Object.assign({ d: c.d, w: c.w, c: c.c, q }, r.seaKm >= 5 ? { sea: Math.round(r.seaKm) } : {})); /* Strecke über offenem Meer gehört sichtbar zur «besten Chance» */ if (!site && r.site && isFinite(r.site.lat)) site = [+r.site.lat.toFixed(3), +r.site.lon.toFixed(3), String(r.site.n || '').split(' (')[0]] }
   return P.length ? { s: site, p: P } : null;
 }
 /* Zahl der Startplätze, über die die Region-Ampel das beste Fenster nimmt (für «Bester von N Startplätzen» im Widget) */
