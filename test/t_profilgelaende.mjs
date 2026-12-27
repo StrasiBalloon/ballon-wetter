@@ -70,6 +70,15 @@ ok(G.km >= 2 && G.kr >= 4.5, 'km-, Zeit- und Höhenbeschriftung dunkel lesbar ('
 ok(G.sa.length >= 1 && G.sa.every(Boolean), '«☀ SA» über dem Profil, nicht über den Windfahnen (' + G.sa.length + ')');
 ok(S0.safety.some(x => /^0 Tief unter der Gelände-Hülle/.test(x)), 'Sicherheit nennt die tiefe Fahrt unter der Gelände-Hülle (' + S0.safety.join(' | ').slice(0, 160) + ')');
 if (SHOTS) await p.screenshot({ path: '/tmp/profilgelaende.png' });
+/* Farben nach Höhe und Füllung nach dem Nachladen des feinen Geländes (Meldung David 27.12.2026: nur noch Linien) – Weg Thun → Novara quer über die Alpen */
+await ev(() => { const t0 = window.__R0.path[0].t, A = [46.75, 7.62], Z = [45.45, 8.62], path = Array.from({ length: 31 }, (_, i) => ({ t: t0 + i * 6e5, lat: A[0] + (Z[0] - A[0]) * i / 30, lon: A[1] + (Z[1] - A[1]) * i / 30, alt: i === 0 ? 600 : i === 30 ? 160 : 5200 }));
+  const R1 = BWF.asRoute({ t0, path }, 'Alpen Test', 'hot', { n: 'Thun', lat: A[0], lon: A[1] }), b = document.createElement('div'); b.id = 'pg-alp'; b.className = 'card'; b.style.cssText = 'position:relative;z-index:99999;margin:10px;background:#fff'; b.innerHTML = '<div class="fl-air flprof"><div class="chartx xlwrap">' + BWF.profSvg(R1, null, []) + '</div></div>'; document.body.prepend(b); window.scrollTo(0, 0) });
+const fill = () => ev(() => { const s = document.querySelector('#pg-alp svg'), bad = [...s.querySelectorAll('[fill^="url(#"]')].filter(e => !s.querySelector('[id="' + e.getAttribute('fill').slice(5, -1) + '"]')).length, g = s.querySelector('linearGradient[id^="bmTerr"]'); return { bad, C: [...g.querySelectorAll('stop')].map(x => x.getAttribute('stop-color') + ' ' + x.getAttribute('offset')) } });
+const f1 = await fill(); await ev(() => window.dispatchEvent(new Event('bm-dem'))); await wait(300); const f2 = await fill();
+ok(f1.bad === 0 && f2.bad === 0, 'Gelände bleibt gefüllt, auch nach dem Nachladen des feinen Geländes (fehlende Farben ' + f1.bad + '/' + f2.bad + ')');
+{ const c = f2.C.map(x => x.split(' ')), o = +c[1][1]; ok(c.length === 4 && c[1][0] === c[0][0] && c[2][0] === c[3][0] && c[0][0] !== c[3][0] && c[1][1] === c[2][1] && o > 0.4 && o < 0.95, 'unter der Baumgrenze grün, darüber grau, klare Kante ' + JSON.stringify(f2.C)) }
+ok(await ev(() => { const g = document.querySelector('#pg-alp .prock'); return !!g && g.querySelectorAll('path').length === 3 && g.querySelector('path').getAttribute('d').length > 200 }) && await ev(() => !document.querySelector('#pg-test .prock')), 'Felsen über der Baumgrenze angedeutet, im Mittelland keine');
+if (SHOTS) await p.locator('#pg-alp').screenshot({ path: '/tmp/umbau-profil-alpen.png' });
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Profil-Gelände-Tests fehlgeschlagen' : 'alle ' + n + ' Profil-Gelände-Tests bestanden'); process.exit(bad ? 1 : 0);

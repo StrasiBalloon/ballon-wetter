@@ -70,7 +70,7 @@ const seeAll = async (checkFirst) => { const I = await info(); for (const x of I
     const look = () => ev(r => { const f = document.querySelector('#wx-body .wxflash, #wx-body.wxflash'); return { reg: BWFL.reg(), fl: !!f, btn: !!document.querySelector('#wx-reg [data-wxr="' + r + '"]'), wxp: f && f.dataset ? f.dataset.wxp || '' : '' } }, x.reg);
     let r = null; for (let i = 0; i < 30; i++) { await wait(100); r = await look(); if (r.fl && (!x.el || r.wxp === x.el)) break }
     ok(r.reg === x.reg && r.fl && r.btn && x.reg !== 'modelle' && (!x.el || r.wxp === x.el), '«ansehen» öffnet das Register «' + x.reg + '»' + (x.el ? ' (Teil «' + x.el + '»)' : '') + ' und hebt es hervor (' + x.txt.slice(0, 40) + ')' + (r.fl && (!x.el || r.wxp === x.el) ? '' : ' – ' + JSON.stringify(r)));
-    await wait(300); await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), x.id); await wait(250) } };
+    await wait(300); ok((await info()).chk.items.find(q => q.id === x.id).ok, 'angesehen = abgehakt (' + x.txt.slice(0, 30) + ')') } };
 for (const [w, h, dark] of (opt('nur1920') ? [[1920, 1000, false]] : [[1920, 1000, false], [390, 844, true]])) {
   await p.setViewportSize({ width: w, height: h }); await p.emulateMedia({ colorScheme: dark ? 'dark' : 'light' }); await wait(300); const sc = w + ' ' + (dark ? 'dunkel' : 'hell');
   /* gelbe Fahrt */
@@ -81,18 +81,12 @@ for (const [w, h, dark] of (opt('nur1920') ? [[1920, 1000, false]] : [[1920, 100
   { const it = (await info()).chk.items.find(x => /Modelle uneinig/.test(x.txt)); ok(!!it && it.reg === 'karte' && it.el === 'modelle', sc + ': Modell-Punkt zeigt auf «Karte, Lage & Modelle» (' + (it ? it.reg + '/' + it.el : 'fehlt') + ')') }
   const s0 = await sys(Y); let I = await info();
   ok(/wxl1/.test(I.cls) && I.chk.n >= 1 && !I.chk.red && /0 von \d+ geprüft/.test(I.txt), sc + ' · ' + Y + ' (gelb): Reiter gelb, Liste «Zu prüfen» mit ' + I.chk.n + ' Punkten: ' + I.chk.items.map(x => x.txt.slice(0, 30)).join(' | '));
-  await ev(() => { const c = document.querySelector('[data-wxok]'); c.disabled = false; c.click() }); await wait(300); I = await info();
-  ok(I.chk.ok === 0, sc + ': Abhaken vor dem Ansehen geht nicht (auch wenn das Feld erzwungen wird)');
-  /* Meldung David 16.12. 15:20 «Abgehakt geht nicht» (Handy): Das Häkchen ist nie gesperrt. Der Tipp oben (vor dem Ansehen) hat nicht abgehakt,
-     sondern das Register geöffnet und den Punkt als gesehen markiert; der nächste Tipp hakt ab. */
-  { const id0 = await ev(() => document.querySelector('[data-wxok]').dataset.wxok);
-    const a1 = await ev(id => { const c = document.querySelector('[data-wxok="' + id + '"]'); return { dis: c.disabled, need: !!c.dataset.wxneed, seen: /gesehen ✓/.test(c.closest('li').textContent) } }, id0);
-    await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), id0); await wait(300); const ok2 = (await info()).chk.ok;
-    ok(!a1.dis && !a1.need && a1.seen && ok2 >= 1, sc + ': Häkchen nie gesperrt – erster Tipp zeigt den Punkt («gesehen ✓»), zweiter Tipp hakt ab (' + JSON.stringify(a1) + ', ok ' + ok2 + ')');
-    const a2 = await ev(id => { const li = document.querySelector('[data-wxchk="' + id + '"]'); return { box: !!li.querySelector('input[type=checkbox]'), done: !!li.querySelector('[data-wxundo]'), see: !!li.querySelector('.wxca [data-wxsee]'), txtSee: !!li.querySelector('button.wxct[data-wxsee]') } }, id0);
-    ok(!a2.box && a2.done && !a2.see && a2.txtSee, sc + ': abgehakt → kein Kästchen mehr, nur «✓ abgehakt»; kein eigener «ansehen»-Link, der Punkt selbst öffnet die Stelle (' + JSON.stringify(a2) + ')');
-    await ev(id => document.querySelector('[data-wxundo="' + id + '"]').click(), id0); await wait(250);
-    ok((await info()).chk.ok === ok2 - 1 && await ev(id => !!document.querySelector('[data-wxok="' + id + '"]'), id0), sc + ': «✓ abgehakt» antippen nimmt den Haken zurück, das Kästchen ist wieder da') }
+  /* Ein Tipp genügt (David 27.12.2026: «immer noch Kästchen, obwohl abgehakt»): er zeigt die Stelle und hakt ab; zurücknehmen und wieder setzen geht */
+  { const id0 = await ev(() => document.querySelector('[data-wxok]').dataset.wxok), reg0 = I.chk.items.find(x => x.id === id0).reg; await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), id0); await wait(400);
+    const a2 = () => ev(id => { const li = document.querySelector('[data-wxchk="' + id + '"]'); return { box: !!li.querySelector('input[type=checkbox]'), done: !!li.querySelector('[data-wxundo]'), txt: li.querySelector('.wxca').textContent } }, id0);
+    let r = await a2(), J = await info(); ok(J.chk.ok === 1 && !r.box && r.done && !/gesehen/.test(r.txt) && await ev(() => BWFL.reg()) === reg0, sc + ': ein Tipp auf das Kästchen zeigt die Stelle und hakt ab, kein Kästchen mehr (' + JSON.stringify(r) + ')');
+    await ev(id => document.querySelector('[data-wxundo="' + id + '"]').click(), id0); await wait(250); r = await a2(); ok(r.box && (await info()).chk.ok === 0, sc + ': «✓ abgehakt» antippen nimmt den Haken zurück, das Kästchen ist wieder da');
+    await ev(id => document.querySelector('[data-wxok="' + id + '"]').click(), id0); await wait(250); r = await a2(); ok(!r.box && (await info()).chk.ok === 1, sc + ': danach wieder abhaken geht') }
   await toWx(Y); await seeAll(false); I = await info();
   ok(I.chk.done && /wxl0/.test(I.cls) && /wxok/.test(I.cls) && /Wetter geprüft/.test(I.lab) && new RegExp(I.chk.n + ' von ' + I.chk.n + ' geprüft').test(I.txt) && /✓ abgehakt/.test(I.txt) && !/gesehen ✓/.test(I.txt), sc + ': alle angesehen und abgehakt → Reiter grün «' + I.lab + '»');
   if (SHOTS) { await ev(() => window.scrollTo(0, 0)); await wait(300); await p.screenshot({ path: '/tmp/wetter-check-gelb-' + w + (dark ? '-dunkel' : '-hell') + '.png' }) }

@@ -673,6 +673,19 @@ function xlExtra(wx,G){const{X,Y,hOf,hrs,top,Tp,ph}=G,C=wx.map((w,k)=>{if(!w)ret
 /* Gasballon: Ballast grob beim Durchsteigen einer Inversion – die Luft wird um dT wärmer und damit leichter, das Gas zieht verzögert nach;
    Auftriebsverlust ≈ Gesamtmasse × dT / T (Kelvin) */
 function invBal(dT,Tlo){try{const G=Object.assign({},FAR.GAS0,SET.gas),M=FAR.mass0?FAR.mass0(G):900;return Math.max(1,Math.round(FAR.invBal(M,dT,Tlo)))}catch(e){return Math.max(1,Math.round(900*dT/273))}}
+/* Geländefarbe (David 27.12.2026: «kein Braun, einfach die Baumgrenze nehmen und ab dort grau»): unter der Baumgrenze grün, darüber grau, klare Kante.
+   Ein Wert für alle: 2000 m (Alpennordseite etwa 1800 m, Zentralalpen und Pyrenäen etwa 2200 m) – nur Darstellung, keine Rechnung. */
+const BAUMG=2000,GRUEN='#8ab857',GRAU='#77797f';
+/* Felsen über der Baumgrenze andeuten (David 27.12.2026: «gerne schroff Felsen andeuten»): kantige Facetten vom Grat abwärts, ansteigende Seite hell, abfallende dunkel, dazu Risse.
+   Fest aus der Lage gewürfelt (kein Zufall je Aufruf), zugeschnitten auf das Gelände über yB. */
+function rockSvg(S,X,Y,yB,clip){const R=[],rn=k=>{const v=Math.sin(k*127.1+311.7)*43758.5453;return v-Math.floor(v)};let last=-1e9;
+  for(const q of S){const x=X(q.h);if(x-last<7&&q!==S[S.length-1])continue;last=x;R.push([x,Y(q.g/FT)])}
+  let li='',da='',cr='';const f=v=>v.toFixed(1);
+  for(let i=1;i<R.length;i++){const a=R[i-1],b=R[i];if(Math.min(a[1],b[1])>=yB)continue;const k=Math.round(a[0]*3),up=b[1]<=a[1],t=up?b:a,H=Math.max(4,yB-t[1]),d1=H*(.35+.55*rn(k)),d2=H*(.2+.45*rn(k+1)),sx=(up?-1:1)*(3+7*rn(k+2));
+    const m=[t[0]+sx,t[1]+d1],n=[(a[0]+b[0])/2+(rn(k+3)-.5)*5,Math.max(a[1],b[1])+d2],tri='M'+f(a[0])+' '+f(a[1])+'L'+f(b[0])+' '+f(b[1])+'L'+f(n[0])+' '+f(n[1])+'L'+f(m[0])+' '+f(m[1])+'z';if(up)li+=tri;else da+=tri;
+    if(rn(k+4)>.45){const y0=t[1]+H*(.25+.4*rn(k+5)),x0=t[0]+(rn(k+6)-.5)*10,l=H*(.12+.22*rn(k+7));cr+='M'+f(x0)+' '+f(y0)+'l'+f(3*(rn(k+8)-.5)+2)+' '+f(l*.5)+'l'+f(-4*rn(k+9))+' '+f(l*.5)}}
+  if(!li&&!da)return'';
+  return'<g class="prock" data-xl="terr" clip-path="url(#'+clip+')" pointer-events="none"><path d="'+li+'" fill="#b4b7be" fill-opacity=".75"/><path d="'+da+'" fill="#3f4249" fill-opacity=".62"/><path d="'+cr+'" fill="none" stroke="#2c2e33" stroke-opacity=".6" stroke-width="1" stroke-linejoin="bevel"/></g>'}
 /* Gelände unter der Fahrt, fein abgetastet (alle ~1,5 km), mit Orten, Bergen und Pässen entlang des Weges und einer Kilometerachse */
 function profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph){
   const p=r.path,cum=[0];for(let i=1;i<p.length;i++)cum.push(cum[i-1]+B.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon));
@@ -690,8 +703,14 @@ function profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph){
   const fine=nf>=S.length*0.5,base=Tp+ph,pt=(q,v)=>X(q.h).toFixed(1)+','+Y(v/FT).toFixed(1);
   /* Gelände-Hülle (B.terrMax: höchster Punkt im Umkreis von 1–2 Rasterzellen, beim Modellgelände plus halbe Reliefspanne) – damit prüft die Fahrtsuche den Geländeabstand.
      Sie ist NICHT das Gelände unter dem Fahrweg: schraffiert und gestrichelt, damit sie nicht wie ein zweites Gelände aussieht (Meldung David 17.12.: «Was ist hier los mit dem Gelände») */
-  const terr='<polygon class="phull" data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,Math.max(q.g,q.m))).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="url(#bmHull)" stroke="#3f5f27" stroke-width="1" stroke-dasharray="4 3" stroke-opacity=".8"><title>'+(fine?'Gelände-Hülle: höchster Punkt im Korridor '+(S.some(q=>q.w)?'±'+HULL_M+' m bis ±'+(Math.max(...S.map(q=>q.w||0))/1000).toFixed(1).replace('.',',')+' km (Breite aus der Modellstreuung)':'±'+HULL_M+' m')+' um den Fahrweg (feine Höhendaten)':'Gelände-Hülle: höchster Punkt im Umkreis von etwa 3–4 km (mit Zuschlag)')+' – nicht das Gelände unter dem Fahrweg</title></polygon>'+
-    '<polygon data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,q.g)).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="url(#bmTerr)" stroke="#4c6b2f" stroke-width="1"><title>Gelände unter dem Fahrweg</title></polygon>';
+  /* Farben und Schraffur gehören zu diesem Teilbild und haben eigene Kennungen: beim Nachladen des feinen Geländes wird nur es neu gezeichnet – mit den Kennungen des ganzen Bilds
+     blieb die Fläche dann ohne Füllung (Meldung David 27.12.2026) */
+  const gid=++PSN,gx0=X(S[0].h),gx1=X(S[S.length-1].h);
+  const terr='<defs><linearGradient id="bmTerr-'+gid+'" gradientUnits="userSpaceOnUse" x1="0" y1="'+Tp+'" x2="0" y2="'+base+'">'+(o=>'<stop offset="0" stop-color="'+GRAU+'"/><stop offset="'+o+'" stop-color="'+GRAU+'"/><stop offset="'+o+'" stop-color="'+GRUEN+'"/><stop offset="1" stop-color="'+GRUEN+'"/>')(clamp((Y(BAUMG/FT)-Tp)/((base-Tp)||1),0,1).toFixed(4))+'</linearGradient><linearGradient id="bmTsh-'+gid+'" gradientUnits="userSpaceOnUse" x1="0" y1="'+Tp+'" x2="0" y2="'+base+'"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".6" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#1d2a14" stop-opacity=".22"/></linearGradient>'+
+    '<pattern id="bmHull-'+gid+'" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#58763f" fill-opacity=".10"/><line x1="0" y1="0" x2="0" y2="7" stroke="#4c6b2f" stroke-width="1.400" stroke-opacity=".55"/></pattern></defs>'+
+    '<polygon class="phull" data-xl="terr" points="'+X(S[0].h).toFixed(1)+','+base+' '+S.map(q=>pt(q,Math.max(q.g,q.m))).join(' ')+' '+X(S[S.length-1].h).toFixed(1)+','+base+'" fill="url(#bmHull-'+gid+')" stroke="#3f5f27" stroke-width="1" stroke-dasharray="4 3" stroke-opacity=".8"><title>'+(fine?'Gelände-Hülle: höchster Punkt im Korridor '+(S.some(q=>q.w)?'±'+HULL_M+' m bis ±'+(Math.max(...S.map(q=>q.w||0))/1000).toFixed(1).replace('.',',')+' km (Breite aus der Modellstreuung)':'±'+HULL_M+' m')+' um den Fahrweg (feine Höhendaten)':'Gelände-Hülle: höchster Punkt im Umkreis von etwa 3–4 km (mit Zuschlag)')+' – nicht das Gelände unter dem Fahrweg</title></polygon>'+
+    ((pg,yB)=>'<defs><clipPath id="bmRock-'+gid+'"><polygon points="'+pg+'"/></clipPath><clipPath id="bmRockT-'+gid+'" clip-path="url(#bmRock-'+gid+')"><rect x="0" y="0" width="2000" height="'+yB.toFixed(1)+'"/></clipPath></defs><polygon class="pterr" data-xl="terr" points="'+pg+'" fill="url(#bmTerr-'+gid+')"><title>Gelände unter dem Fahrweg</title></polygon>'+
+    rockSvg(S,X,Y,yB,'bmRockT-'+gid)+'<polygon data-xl="terr" points="'+pg+'" fill="url(#bmTsh-'+gid+')" stroke="#33342b" stroke-width="1.300" pointer-events="none"/>')(gx0.toFixed(1)+','+base+' '+S.map(q=>pt(q,q.g)).join(' ')+' '+gx1.toFixed(1)+','+base,clamp(Y(BAUMG/FT),Tp,base));
   let a=90,b=-90,c=180,d=-180;for(const q of S){a=Math.min(a,q.lat);b=Math.max(b,q.lat);c=Math.min(c,q.lon);d=Math.max(d,q.lon)}
   const cand=[];for(const l of (MD&&MD.labels)||[]){if(l.k!=='pl'&&l.k!=='peak'&&l.k!=='pass'&&l.k!=='apt')continue;if(l.lat<a-0.1||l.lat>b+0.1||l.lon<c-0.15||l.lon>d+0.15)continue;
     const lim=l.k==='pl'?(l.r<=1?4:l.r<=2?2.5:1.5):l.k==='apt'?3:6;let bd=1e9,bq=null;for(const q of S){const dd=B.dist(l.lat,l.lon,q.lat,q.lon);if(dd<bd){bd=dd;bq=q}}
@@ -710,8 +729,9 @@ const HULL_M=400,HIT_M=100;
 /* Korridorbreite der Fahrtsuche je Zeitpunkt (Pfadpunkte .fr, Meter: Modellstreuung, core.js FCR) – null, wenn die Suche ohne Streuung rechnete */
 function frOf(r){const p=r&&r.path;if(!p||!p.some(q=>q.fr!=null))return null;const Q=p.filter(q=>q.fr!=null);return t=>{if(t<=Q[0].t)return Q[0].fr;for(let i=1;i<Q.length;i++)if(Q[i].t>=t){const a=Q[i-1],b=Q[i];return a.fr+(b.fr-a.fr)*(t-a.t)/Math.max(1,b.t-a.t)}return Q[Q.length-1].fr}}
 const DEMSRC='Höhendaten: <a href="https://viewfinderpanoramas.org/dem3.html" target="_blank" rel="noopener">viewfinderpanoramas.org (Jonathan de Ferranti)</a>';
-function profLg(fine){return fine?'Grün = Gelände unter dem Fahrweg (fein, 30/90 m) · grün schraffiert = Gelände-Hülle (höchster Punkt im Korridor ±'+HULL_M+' m um den Fahrweg) · '+DEMSRC+'<br>':
-  'Grün = Gelände unter dem Fahrweg · grün schraffiert = Gelände-Hülle (höchster Punkt im Umkreis von etwa 3–4 km, mit Zuschlag – damit rechnet die Fahrtsuche den Geländeabstand)<br>'}
+const GLEG=()=>'<span class="gleg">'+[[GRUEN,'unter der Baumgrenze'],[GRAU,'über der Baumgrenze (etwa '+(altFt()?"6'500 ft":'2000 m')+')']].map(q=>'<i style="display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;margin:0 4px 0 0;background:'+q[0]+'"></i>'+q[1]).join(' &nbsp; ')+'</span><br>';
+function profLg(fine){return GLEG()+(fine?'Farbige Fläche = Gelände unter dem Fahrweg (fein, 30/90 m) · grün schraffiert = Gelände-Hülle (höchster Punkt im Korridor ±'+HULL_M+' m um den Fahrweg) · '+DEMSRC+'<br>':
+  'Farbige Fläche = Gelände unter dem Fahrweg · grün schraffiert = Gelände-Hülle (höchster Punkt im Umkreis von etwa 3–4 km, mit Zuschlag – damit rechnet die Fahrtsuche den Geländeabstand)<br>')}
 /* Nachgeladenes feines Gelände (Ereignis «bm-dem» aus demv.js): Gelände im Profil und Sicherheitskasten der sichtbaren Fahrten neu zeichnen, ohne neu zu rechnen */
 const PTR=new Map();let PTN=0;
 function ptReg(o){const id=++PTN;PTR.set(id,o);if(PTR.size>40)PTR.delete(PTR.keys().next().value);return id}
@@ -727,7 +747,7 @@ function profPills(r,X,Y,hOf){
 function profSvg(r,wx,air,ed){
   const Wd=940,Hh=430,L=54,Rm=12,Tp=24,Bt=58,gasK=r.kind==='gas',hrs=Math.max(gasK?6:1,(r.land.t-r.t0)/3600000),mx=Math.max(...r.path.map(p=>p.ft)),top=Math.max(r.topFt||0,gasK?Math.max(12000,Math.ceil((mx+3000)/2000)*2000):Math.max(5000,Math.ceil((mx+2000)/1000)*1000)),pw=Wd-L-Rm,ph=Hh-Tp-Bt;
   const X=h=>L+pw*Math.max(0,Math.min(1,h/hrs)),Y=ft=>Tp+ph*(1-Math.max(0,Math.min(1,ft/top))),hOf=t=>(t-r.t0)/3600000;
-  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;font:11px system-ui,sans-serif'+(ed&&ed.edit?';touch-action:none;cursor:ns-resize':'')+'" role="img" aria-label="Vertikalprofil der Fahrt"><defs><linearGradient id="bmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc3ea"/><stop offset="1" stop-color="#e6f1fb"/></linearGradient><linearGradient id="bmTerr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fa35a"/><stop offset="1" stop-color="#b6cf84"/></linearGradient><pattern id="bmHull" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="#58763f" fill-opacity=".10"/><line x1="0" y1="0" x2="0" y2="7" stroke="#4c6b2f" stroke-width="1.400" stroke-opacity=".55"/></pattern></defs><rect x="'+L+'" y="'+Tp+'" width="'+pw+'" height="'+ph+'" fill="url(#bmSky)"/>';
+  let s='<svg viewBox="0 0 '+Wd+' '+Hh+'" style="width:100%;height:auto;font:11px system-ui,sans-serif'+(ed&&ed.edit?';touch-action:none;cursor:ns-resize':'')+'" role="img" aria-label="Vertikalprofil der Fahrt"><defs><linearGradient id="bmSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fc3ea"/><stop offset="1" stop-color="#e6f1fb"/></linearGradient></defs><rect x="'+L+'" y="'+Tp+'" width="'+pw+'" height="'+ph+'" fill="url(#bmSky)"/>';
   const TR=profTerrain(r,X,Y,hOf,hrs,Hh,Bt,Tp,ph);
   s+='<g data-xl="dn">'+dnBands(r.path,t=>X(hOf(t)),Tp,ph,Tp-7)+'</g>';
   if(wx)wx.forEach((w,k)=>{if(!w)return;const h0=k?hOf((wx[k-1]?wx[k-1].p.t:w.p.t)+(w.p.t-(wx[k-1]?wx[k-1].p.t:w.p.t))/2):0,nx=wx[k+1],h1=nx?hOf(w.p.t+(nx.p.t-w.p.t)/2):hrs;

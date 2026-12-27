@@ -590,12 +590,14 @@ async function boot(){
   try{W.DL=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(e){}
 }
 async function prefetchA(){if(gebId()!=='alpen')return;let AG;try{AG=aGrid()}catch(e){return}const lons=AG.lons,fd=Math.min(8,(+P.days||3)+1),gk=P.model+AG.k+'|'+fd;
-  if(!A.grid[gk])A.grid[gk]=await W.fetchField(AG.lats,lons,P.model,B.PL_ALP,!FINEA,fd,'Alpenüberquerung');A.gk=gk}
+  if(!A.grid[gk])A.grid[gk]=await W.fetchField(AG.lats,lons,P.model,B.PL_ALP,!FINEA,fd,'Alpenüberquerung');
+  /* A.gk = Windfeld der angezeigten Ergebnisse: ein im Hintergrund geladenes Alpenfeld darf es nicht ersetzen (David 27.12.2026: «Höhenvergleich: Daten fehlen» bei einer Pyrenäenfahrt) */
+  if(gebId()==='alpen'&&!A.busy&&!A.res)A.gk=gk}
 /* Beim Start lädt nur der geöffnete Reiter (auch über Lesezeichen, z. B. #gas). Die übrigen holen ihr Wetter beim ersten Öffnen (einmal je Sitzung). */
 const TABPRE={region:['Region',()=>W.loadRegion()],lift:['Region',()=>W.loadRegion()],wetter:['Wetterkarte',()=>window.BWX&&window.BWX.load()],alpen:['Alpenüberquerung',async()=>{if(window.BWSYN)window.BWSYN.load();await prefetchA()}],weit:['Weitfahrt',()=>window.BWF&&window.BWF.prefetchWeit()],eco:['Eco Flight',()=>window.BWE&&window.BWE.prefetch()],gas:['Gasballon',()=>window.BWF&&window.BWF.prefetchGas()]},TABDONE={};
 async function tabLoad(id){const T=TABPRE[id];if(!T||TABDONE[T[0]])return;TABDONE[T[0]]=1;
   if(T[0]==='Region')return T[1]();
   try{if(!await W.proxyOK())return;W.stat('Lade Wetter: '+T[0]+' …');await T[1]();W.stat(T[0]+': Wetter geladen.')}catch(e){TABDONE[T[0]]=0}}
-window.BWA={STARTS,allS,ensureDemEast,southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad,altTxt,TIGHT,PYR,pyrLoad,pyrSites,pyrSide,setGeb,isPyr};
+window.BWA={prefetchA,STARTS,allS,ensureDemEast,southOf,coastCut,foehnAt,A,run,render,judge,ranked,altChart,boot,tabLoad,altTxt,TIGHT,PYR,pyrLoad,pyrSites,pyrSide,setGeb,isPyr};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();

@@ -234,9 +234,38 @@ function bar(e,pc,cls,tip){if(typeof document.createElementNS!=='function')retur
   if(idle){if(AN.mode!=='end'&&!AN.done)animate(e,'end')}else if(fresh||AN.mode!=='load')animate(e,'load')}
 /* Rechnungen in den Reitern melden ihren Stand hierher – angezeigt wird er im selben Balken oben, nicht mehr als Text im Reiter */
 const CALC={};let calcT=0;
-function flight(msg,key){key=key||'x';if(!msg){if(CALC[key]){delete CALC[key];sched()}return''}if(!CALC[key]){AN.restart=true;AN.gas=key==='gas'}const st=CALC[key]||(CALC[key]={t:Date.now(),pc:4});st.msg=String(msg);sched();return''}
+/* ---------- Dauer einer Rechnung (Wunsch David 27.12.2026: «Hinweis, wenn die Rechenzeit lange geht») ----------
+   Vor dem Start: erwartete Dauer unter dem Knopf, sobald sie LANG Sekunden erreicht. Während der Rechnung: Restzeit und Stand («Start 40 von 168»).
+   Grundlage sind die letzten Rechnungen auf DIESEM Gerät (bwDauer: Sekunden je Arbeitseinheit und Reiter), nicht geschätzte Werte; nur für die Alpen gibt es
+   einen Startwert (392 Starts zu 5 h = 42 s, test/t_perfgleich.mjs). Ohne Erfahrungswert erscheint vor dem Start nichts, die Restzeit kommt dann aus dem laufenden Fortschritt.
+   Abgebrochene, fehlgeschlagene und im Hintergrund angehaltene Rechnungen zählen nicht. */
+const LANG=20,LADEN=5,DK='bwDauer',WZKEY={alpen:'alps',weit:'weit',gas:'gas',eco:'eco'},T0=s=>typeof window!=='undefined'&&window.BWT?window.BWT(s):s;
+const dGet=()=>{try{return JSON.parse(localStorage.getItem(DK))||{}}catch(e){return{}}};
+/* Arbeit einer Rechnung: Startplätze × Tage × Starts je Tag × Fahrzeit; k = Reiter samt Art, weil Weit, Nacht und Schweiz verschieden rechnen */
+function work(key){try{const S=window.BW.SET,P=key==='alps'?S.A:key==='weit'?S.far:S[key];if(!P)return null;const days=P.when==='day'?1:Math.max(1,Math.min(8,+P.daysN||+P.days||3)),spd=P.when==='day'&&P.tStart?1:600/Math.max(15,+P.step||60);let n=1,k=key,h=+P.maxH||5;
+  if(key==='alps'){const py=window.BWA&&BWA.isPyr&&BWA.isPyr(),ps=py?BWA.pyrSites().map(s=>s.id):null;k+=py?'|pyr':'|alpen';n=py?(Array.isArray(P.psites)?ps.filter(x=>P.psites.includes(x)).length:ps.length):(P.sites||[]).length}
+  else if(key==='weit'){k+='|'+(P.mode||'weit');if(P.mode==='nacht'){n=Math.max(1,(P.nSites||[]).length);h=+P.nMaxH||4}}
+  else if(key==='gas'){n=Math.max(1,(P.sites||[]).length);h=1}
+  return n>0?{k,u:n*days*spd*h}:null}catch(e){return null}}
+const jobState=key=>{try{return key==='alps'?window.BWA.A:key==='weit'?window.BWF.weitSt():key==='gas'?window.BWF.FG.gas:key==='eco'?window.BWE.ST:null}catch(e){return null}};
+/* erwartete Sekunden: {s, own} – own = aus Rechnungen auf diesem Gerät */
+function expect(key){const w=work(key);if(!w)return null;const r=+dGet()[w.k];if(r>0)return{s:LADEN+w.u*r,own:true};return w.k==='alps|alpen'?{s:LADEN+w.u*.021,own:false}:null}
+const dTxt=s=>s<55?Math.ceil(s/10)*10+' s':s<100?'1 min':Math.round(s/60)+' min';
+function learn(key,st){try{const j=jobState(key),s=(Date.now()-st.t)/1000;if(!j||j.busy||j.err||!Array.isArray(j.res)||!j.res.length||st.hid||!st.w||s<3||s>1800)return;const D=dGet(),r=Math.max(.0005,(s-LADEN)/st.w.u),o=+D[st.w.k];D[st.w.k]=+(o>0?o*.5+r*.5:r).toFixed(5);localStorage.setItem(DK,JSON.stringify(D))}catch(e){}}
+/* Fortschritt «k von n» je Abschnitt der Rechnung (gleiche Gesamtzahl = gleicher Abschnitt); Ladeschritte zählen nicht */
+function step(st){const m=/(\d+)\s+von\s+(\d+)/.exec(st.msg);if(!m||/^Lade/.test(st.msg)){st.ph=null;return}const k=+m[1],n=+m[2];if(!st.ph||st.ph.n!==n||k<st.ph.k)st.ph={n,k0:k,t:Date.now()};st.ph.k=k}
+function rest(st,now){const el=(now-st.t)/1000,p=st.ph;let r=null;if(p&&p.k-p.k0>=3&&now-p.t>2000)r=(now-p.t)/1000/(p.k-p.k0)*(p.n-p.k);const x=st.ex&&st.ex.s-el;return r!=null?(x>r?Math.min(x,r+60):r):x>5?x:null}
+function dauerTxt(key){const st=CALC[key],now=Date.now();
+  if(st){const el=(now-st.t)/1000;if(!(el>=8||(st.ex&&st.ex.s>=LANG)))return'';const r=rest(st,now),p=st.ph;
+    return'<b>'+(r==null?T0('Rechnung läuft, das kann etwas dauern'):r<12?T0('Noch wenige Sekunden'):T0('Noch etwa '+dTxt(r)))+'</b>'+(p?' · '+T0('Start '+p.k+' von '+p.n):'')+(r!=null&&r<30?'':'<br>'+T0('App bis dahin offen lassen.'))}
+  const j=jobState(key);if(j&&j.busy)return'';const x=expect(key);if(!x||x.s<LANG)return'';
+  return T0(x.own?'Dauert auf diesem Gerät etwa '+dTxt(x.s)+'.':'Kann etwa '+dTxt(x.s)+' dauern.')+(x.s>=60?' '+T0('Mit weniger Startplätzen oder Tagen geht es schneller.'):'')}
+const dauer=id=>{const key=WZKEY[id];if(!key)return'';const h=dauerTxt(key);return'<div class="note dauer" data-dauer="'+key+'"'+(h?'':' hidden')+'>'+h+'</div>'};
+function dauerPaint(){if(typeof document==='undefined'||!document.querySelectorAll)return;for(const e of document.querySelectorAll('[data-dauer]')){const h=dauerTxt(e.dataset.dauer);if(e._h!==h){e._h=h;e.innerHTML=h;e.hidden=!h}}}
+if(typeof document!=='undefined'&&document.addEventListener){document.addEventListener('change',()=>setTimeout(dauerPaint,60));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')for(const k in CALC)CALC[k].hid=true})}
+function flight(msg,key){key=key||'x';if(!msg){if(CALC[key]){const st=CALC[key];delete CALC[key];learn(key,st);sched()}return''}if(!CALC[key]){AN.restart=true;AN.gas=key==='gas'}const st=CALC[key]||(CALC[key]={t:Date.now(),pc:4,w:work(key),ex:expect(key)});st.msg=String(msg);step(st);sched();return''}
 function calcPc(){let pc=null,msg='';const now=Date.now();for(const k in CALC){const st=CALC[k];if(now-st.t>15*60000){delete CALC[k];continue}const m=/(\d+)\s+von\s+(\d+)/.exec(st.msg);let p=90*(1-Math.exp(-(now-st.t)/30000));if(m&&+m[2]>0)p=Math.max(p,10+80*Math.min(1,+m[1]/+m[2]));st.pc=Math.max(st.pc,Math.min(96,p));if(pc==null||st.pc<pc){pc=st.pc;msg=st.msg}}return pc==null?null:{pc,msg}}
-function paint(){tm=0;const e=el();if(!e)return;if(!e.hidden)place();const c=calcPc();clearTimeout(calcT);
+function paint(){tm=0;dauerPaint();const e=el();if(!e)return;if(!e.hidden)place();const c=calcPc();clearTimeout(calcT);
   if(c){clearTimeout(hideT);bar(e,c.pc,'busy',c.msg+(RUN.size?'\nLädt '+(done+1)+' von '+burst:''));calcT=setTimeout(sched,1000);return}
   if(!RUN.size){if(!burst)return;
     bar(e,100,bad?'idle bad':'idle','✓ geladen'+(bad?' · teilweise fehlgeschlagen':''));
@@ -270,5 +299,5 @@ if(F0&&!F0._net){const wrapped=function(input,init){let url=typeof input==='stri
 /* Connector im Claude-Artefakt */
 function mcp(m){if(!m||m._net||typeof m.callTool!=='function')return m;const ct=m.callTool.bind(m);
   m.callTool=(srv,tool,a)=>{const url=a&&(a.url||(a.urls&&a.urls[0]));return url?track(url,()=>ct(srv,tool,a)):ct(srv,tool,a)};m._net=1;return m}
-window.BWNET={isWx,flight,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),note,mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
+window.BWNET={isWx,flight,dauer,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),note,mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
 })();

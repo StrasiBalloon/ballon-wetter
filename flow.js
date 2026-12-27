@@ -177,7 +177,7 @@ function artPick(from,to){if(START){fresh(to);const f=FL[to];f.art=true;f.user=1
 /* ---------- Wetter geführt: «Zu prüfen» (Wunsch David 15.12.2026 14:21) ----------
    Jeder kritische Punkt der gewählten Fahrt aus Wetter/Sicherheit (Kasten «Sicherheit» des Fahrtdetails, je Punkt mit Ampel; Region: Gründe des Fensters)
    – dieselben Gründe, die die Ampel gelb/rot machen; erklärt keiner davon die Ampel der Fahrt, steht ihr Grund als eigener Punkt da. «ansehen» öffnet das
-   passende Register und hebt es kurz hervor, erst danach lässt sich abhaken. Reiter: alle gelben abgehakt und kein roter → grün «Wetter geprüft»;
+   passende Register und hebt es kurz hervor und hakt den Punkt ab (ein Tipp, David 27.12.2026). Reiter: alle gelben abgehakt und kein roter → grün «Wetter geprüft»;
    rote Punkte bleiben rot («No-Go-Grund bleibt – Entscheidung liegt beim Piloten»). Die Systemempfehlung ändert sich nie.
    Haken gelten für diese Fahrt und diesen Datenstand (Schlüssel: Reiter, Fahrt, Punkte; neue Rechnung setzt zurück), gespeichert in SET.wxChk. */
 const CHKREG=[[/Webcam/i,'webcams'],[/Sauerstoff|Lee|Rotor|Kammwind|Höhe|Höhenwind|Scherung|Wolke|Vereisung|Inversion|Nullgrad|Turbulenz/i,'hoehe'],[/Gewitter|CAPE|Front|Lage|Niederschlag|Regen|Schnee|Föhn|Isobar|Druck/i,'karte'],
@@ -194,18 +194,19 @@ function chkItems(){if(!CUR)return[];const t=CUR.tab,f=FL[t]||{},out=[],add=(lv,
 function chkKey(L){return CUR?CUR.tab+'|'+(CUR.key||'')+'|'+L.map(x=>x.id).join('.'):''}
 function chkGet(L){const S=BW().SET||{},k=chkKey(L);let c=S.wxChk;if(!c||c.k!==k){if(c&&L.length&&!CHKNOTE&&(Object.keys(c.seen||{}).length||Object.keys(c.ok||{}).length))CHKNOTE=String(c.k0||'').indexOf(CUR.tab+'|'+(CUR.key||'')+'|')===0?'Haken zurückgesetzt: neue Rechnung bzw. neue Wetterdaten.':'Haken zurückgesetzt: andere Fahrt.';
     c={k,k0:k,t:CUR&&CUR.tab,seen:{},ok:{}};if(L.length){S.wxChk=c;try{BW().saveSet()}catch(e){}}}return c}
-function chkState(){const L=chkItems(),c=chkGet(L),red=L.some(x=>x.lv>=2),n=L.length,ok=L.filter(x=>c.ok[x.id]).length;return{L,c,red,n,ok,done:n>0&&ok===n&&!red}}
+/* Ein Tipp genügt (David 27.12.2026: «immer noch Kästchen, obwohl abgehakt»): angesehen = abgehakt; nur ein bewusst zurückgenommener Haken (ok = 0) zeigt das Kästchen wieder */
+const isOk=(c,id)=>c.ok[id]!=null?!!c.ok[id]:!!c.seen[id];
+function chkState(){const L=chkItems(),c=chkGet(L),red=L.some(x=>x.lv>=2),n=L.length,ok=L.filter(x=>isOk(c,x.id)).length;return{L,c,red,n,ok,done:n>0&&ok===n&&!red}}
 function chkSave(){try{BW().saveSet()}catch(e){}}
 function chkHtml(){if(!CUR)return'';const S=chkState();if(!S.n)return CUR.lv===0?'<div class="card wxchk"><div class="note">Zu prüfen: keine kritischen Punkte bei dieser Fahrt.</div></div>':'';
   const regN=Object.fromEntries(REG.map(x=>[x[0],x[1]]));
   return'<div class="card wxchk'+(S.done?' wxchk-ok':'')+'"><h3>Zu prüfen <span class="note wxchkn">'+S.ok+' von '+S.n+' geprüft</span></h3>'+(CHKNOTE?'<div class="note wxchkr">'+esc(CHKNOTE)+'</div>':'')+
-    '<ul class="wxchkl">'+S.L.map(x=>{const se=!!S.c.seen[x.id],ok=!!S.c.ok[x.id];return'<li class="l'+x.lv+(ok?' ok':'')+'" data-wxchk="'+x.id+'">'+lampH(x.lv)+/* Punkt antippen = ansehen (öffnet die Stelle im Register); kein eigener «ansehen»-Link mehr. Abgehakt: nur noch «✓ abgehakt» (antippen = zurücknehmen), kein Kästchen. */
+    '<ul class="wxchkl">'+S.L.map(x=>{const se=!!S.c.seen[x.id],ok=isOk(S.c,x.id);return'<li class="l'+x.lv+(ok?' ok':'')+'" data-wxchk="'+x.id+'">'+lampH(x.lv)+/* Punkt antippen = ansehen (öffnet die Stelle im Register); kein eigener «ansehen»-Link mehr. Abgehakt: nur noch «✓ abgehakt» (antippen = zurücknehmen), kein Kästchen. */
       '<button type="button" class="wxct" data-wxsee="'+x.id+'" title="ansehen'+(regN[x.reg]?' ('+esc(x.reg==='fahrt'&&src()==='region'?'Start und Tag':regN[x.reg])+')':'')+'">'+esc(x.txt)+'</button>'+
-      '<span class="wxca">'+(ok?'<button type="button" class="wxdone" data-wxundo="'+x.id+'" title="Haken zurücknehmen">✓ abgehakt</button>':(se?'<span class="wxseen">gesehen ✓</span>':'')+
-      '<label class="wxok'+(se?'':' wxneed')+'"><input type="checkbox" data-wxok="'+x.id+'"'+(se?'':' data-wxneed="1" aria-describedby="wxn-'+x.id+'"')+'> abhaken'+(se?'':'<span class="note" id="wxn-'+x.id+'"> (zeigt zuerst die Stelle)</span>')+'</label>')+'</span></li>'}).join('')+'</ul>'+
+      '<span class="wxca">'+(ok?'<button type="button" class="wxdone" data-wxundo="'+x.id+'" title="Haken zurücknehmen">✓ abgehakt</button>':'<label class="wxok'+(se?'':' wxneed')+'"><input type="checkbox" data-wxok="'+x.id+'"'+(se?'':' data-wxneed="1" aria-describedby="wxn-'+x.id+'"')+'> abhaken'+(se?'':'<span class="note" id="wxn-'+x.id+'"> (zeigt die Stelle)</span>')+'</label>')+'</span></li>'}).join('')+'</ul>'+
     (S.red?'<div class="box l2 wxchkred">No-Go-Grund bleibt – Entscheidung liegt beim Piloten.</div>':S.done?'<div class="note wxchkdone">✓ Wetter geprüft – die Systemempfehlung bleibt unverändert.</div>':'')+
     '<div class="note">Haken gelten für diese Fahrt und diesen Datenstand.</div></div>'}
-function chkSee(id){const S=chkState(),x=S.L.find(q=>q.id===id);if(!x)return;S.c.seen[id]=1;chkSave();CHKNOTE='';WXR=x.reg;renderWx();paint0();
+function chkSee(id){const S=chkState(),x=S.L.find(q=>q.id===id);if(!x)return;S.c.seen[id]=1;S.c.ok[id]=1;chkSave();CHKNOTE='';WXR=x.reg;renderWx();paint0();
   /* Teil im Register hervorheben (x.el: Unterteil, z. B. die Modelle unter der Karte). Das Register wird beim ersten Öffnen oft neu gezeichnet
      (Modellvergleich rechnet erst dann, Karte lädt nach) – dabei ging die Hervorhebung verloren, oder der Teil war noch leer und es leuchtete nur
      das ganze Register. Darum beobachtet chkSee das Register einige Sekunden: verschwindet die Hervorhebung, kommt sie wieder; erscheint der
@@ -221,9 +222,9 @@ function chkSee(id){const S=chkState(),x=S.L.find(q=>q.id===id);if(!x)return;S.c
   const stop=()=>{done=true;if(mo)mo.disconnect();mo=null;if(CHKFL===stop)CHKFL=null};CHKFL=stop;
   setTimeout(()=>{chk();const b=b0();if(b&&window.MutationObserver){mo=new MutationObserver(chk);mo.observe(b,{childList:true,subtree:true})}setTimeout(stop,5000)},60)}
 let CHKFL=null;
-function chkOk(id,v){const S=chkState();if(!S.c.seen[id])return;if(v)S.c.ok[id]=1;else delete S.c.ok[id];chkSave();CHKNOTE='';renderWx();paint0()}
+function chkOk(id,v){const S=chkState();if(!S.c.seen[id])return;S.c.ok[id]=v?1:0;chkSave();CHKNOTE='';renderWx();paint0()}
 /* Status für Schritt 9 und Tests */
-function chkInfo(){const S=chkState();return{n:S.n,ok:S.ok,red:S.red,done:S.done,items:S.L.map(x=>({id:x.id,lv:x.lv,txt:x.txt,reg:x.reg,el:x.el,seen:!!S.c.seen[x.id],ok:!!S.c.ok[x.id]}))}}
+function chkInfo(){const S=chkState();return{n:S.n,ok:S.ok,red:S.red,done:S.done,items:S.L.map(x=>({id:x.id,lv:x.lv,txt:x.txt,reg:x.reg,el:x.el,seen:!!S.c.seen[x.id],ok:isOk(S.c,x.id)}))}}
 
 /* ---------- Reiter Wetter (Schritt 7) ---------- */
 /* «Karte», «Grosswetterlage» und «Modelle» sind EIN Register «Karte, Lage & Modelle» mit einer Karte (Wunsch David 15.12.2026, 14:49).
@@ -288,8 +289,8 @@ document.addEventListener('click',e=>{const t=e.target&&e.target.closest?e.targe
   const sw=t.closest('[data-wxsee]');if(sw){e.preventDefault();chkSee(sw.dataset.wxsee);return}
   const ud=t.closest('[data-wxundo]');if(ud){e.preventDefault();chkOk(ud.dataset.wxundo,false);return}
   /* Abhaken erst nach dem Ansehen (Wunsch David 15.12.). Früher war das Häkchen «disabled» – auf dem Handy reagierte es dann gar nicht
-     (kein Tooltip, kein Klick-Ereignis; Meldung David 16.12. 15:20). Jetzt: ungesehen öffnet der Tipp das passende Register (wie «ansehen»), danach lässt sich abhaken. */
-  const ck=t.closest('[data-wxok]');if(ck){if(ck.dataset.wxneed){e.preventDefault();ck.checked=false;chkSee(ck.dataset.wxok);return}chkOk(ck.dataset.wxok,ck.checked);return}
+     (kein Tooltip, kein Klick-Ereignis; Meldung David 16.12. 15:20). Jetzt: ungesehen öffnet der Tipp das passende Register und hakt ab. */
+  const ck=t.closest('[data-wxok]');if(ck){if(ck.dataset.wxneed){e.preventDefault();chkSee(ck.dataset.wxok);return}chkOk(ck.dataset.wxok,ck.checked);return}
   const r=t.closest('[data-wxr]');if(r&&r.closest('#wx-reg')){WXR=regOf(r.dataset.wxr);renderWx();return}
   if(t.closest('[data-flback]')&&CUR){go(CUR.tab,'res');return}
   /* Assistent: Schritt gewechselt → Leiste nachführen */
