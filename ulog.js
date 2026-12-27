@@ -25,9 +25,10 @@ window.addEventListener('unhandledrejection',e=>{const r=e.reason;lastErr=cut((r
 let leaving=false,mbOnce=false;window.addEventListener('pagehide',()=>{leaving=true});window.addEventListener('beforeunload',()=>{leaving=true;setTimeout(()=>{leaving=false},4000)});window.addEventListener('pageshow',()=>{leaving=false});
 const F0=window.fetch;window.fetch=function(u,o){const s=String(u&&u.url||u),m=(o&&o.method)||'GET';let nm=s;try{const x=new URL(s,location.href);nm=(x.origin===location.origin?'':x.hostname)+x.pathname;if(x.pathname==='/api/get'&&x.searchParams.get('url'))nm='/api/get → '+new URL(x.searchParams.get('url')).hostname}catch(_){}
   const t0=Date.now(),vis=document.visibilityState;return F0.apply(this,arguments).then(r=>{
-    /* erwartet, kein Fehler: E-Mail noch nicht bestätigt (die App wartet still); Schreibbremse des Einstellungs-Abgleichs (sync.js schickt nach 2,5 s selbst nochmals) */
+    /* erwartet, kein Fehler: E-Mail noch nicht bestätigt (die App wartet still); Schreibbremse des Einstellungs-Abgleichs (sync.js schickt nach 2,5 s selbst nochmals);
+       Live-Senden an eine schon beendete Fahrt (409 – cockpit.js schaltet das Senden aus und notiert «Senden aus») */
     const mb=/meteoblue/.test(nm)&&(r.status===503||r.status===429||r.status===402);if(mb&&!mbOnce){mbOnce=true;add('Hinweis','meteoblue-Guthaben aufgebraucht oder Dienst überlastet (HTTP '+r.status+') – die App rechnet ohne meteoblue weiter')}
-    const exp=mb||(r.status===401&&nm.charAt(0)==='/')||(r.status===403&&r.headers&&r.headers.get('x-bm-code')==='verify')||(r.status===429&&nm==='/api/prefs');
+    const exp=mb||(r.status===401&&nm.charAt(0)==='/')||(r.status===403&&r.headers&&r.headers.get('x-bm-code')==='verify')||(r.status===429&&nm==='/api/prefs')||(r.status===409&&nm==='/api/track/ingest');
     if(!r.ok&&!exp&&!/\/api\/(log|me|use|maptiler|webcams)$/.test(nm))add('Abruf fehlgeschlagen',m+' '+nm+' → HTTP '+r.status+(r.headers&&r.headers.get('x-bw-sw')?' ('+r.headers.get('x-bw-sw')+')':''));
     /* «langsam» nur, wenn die Seite die ganze Zeit sichtbar war (im Hintergrund hält der Browser Antworten an) und nicht für Hintergrund-Meldungen */
     else if(Date.now()-t0>15000&&vis==='visible'&&document.visibilityState==='visible'&&!/\/api\/(log|use)$/.test(nm))add('Abruf langsam',m+' '+nm+' '+Math.round((Date.now()-t0)/1000)+' s');return r},
