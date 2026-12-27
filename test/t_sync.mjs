@@ -53,5 +53,12 @@ ok(D.p.asked === 1 && f['set.th'].v.wind === 22 && (await set(D.p)).th.wind === 
   { const g = await set(G.p); f = await srvP(G.p);
     ok(JSON.parse(gPre).units?.alt !== 'ft' && g.units && g.units.alt === 'ft' && f['set.units'].v.alt === 'ft' && g.th.wind === 25 && f['set.th'].v.wind === 25, 'alter App-Stand nach übernommenen Kontowerten gespeichert: Kontowerte bleiben (Gerät und Konto), eigene Änderung kommt ins Konto') }
   await G.ctx.close() }
+/* Startplätze: ein Gerät mit alter Liste ändert sie, bevor es den Kontostand kennt – die Plätze aus dem Konto bleiben (Meldung David 27.12.2026) */
+{ const P = i => ({ id: i, n: 'Platz ' + i, lat: 47 + i.length / 10, lon: 7.6, elev: 500 }), now = Date.now();
+  const X = await dev({}); await X.p.waitForTimeout(5000); await waitSync(X.p); await X.p.evaluate(L => { const s = JSON.parse(localStorage.getItem('bw2set')); s.sites = L; localStorage.setItem('bw2set', JSON.stringify(s)) }, [P('a'), P('bb'), P('pyr1'), P('pyr22')]); await X.p.waitForTimeout(4500);
+  const alt = [P('a'), P('bb')], Y = await dev({ bw2set: JSON.stringify({ sites: alt.concat([P('neu')]) }), bwSync: JSON.stringify({ since: now - 864e5, t: { 'set.sites': now - 864e5 }, snap: { 'set.sites': alt }, first: false }) }); await Y.p.waitForTimeout(8000);
+  f = await srvP(Y.p); const ids = f['set.sites'].v.map(x => x.id).sort().join(), dev1 = (await set(Y.p)).sites.map(x => x.id).sort().join();
+  ok(ids === 'a,bb,neu,pyr1,pyr22', 'Startplätze: alte Liste mit eigener Änderung ersetzt die Plätze im Konto nicht, beides vereinigt (' + ids + ')'); ok(dev1 === ids, 'das Gerät bekommt die vereinigte Liste (' + dev1 + ')');
+  ok(await Y.p.evaluate(() => typeof window.BWSYNC.settled === 'function'), 'einmalige Übernahmen der App warten auf den Kontostand'); await X.ctx.close(); await Y.ctx.close() }
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Abgleich-Tests fehlgeschlagen' : 'alle ' + n + ' Abgleich-Tests bestanden'); process.exit(bad ? 1 : 0);

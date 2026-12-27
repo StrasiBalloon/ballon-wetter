@@ -53,7 +53,7 @@ function build(dir, L, out) { const A = AREA[L]; fs.mkdirSync(out, { recursive: 
     console.log(L + '_' + t + ': ' + (p.buf.length / 1048576).toFixed(2) + ' MB, ' + mn + '…' + mx + ' m' + (p.voids ? ', ' + p.voids + ' Lücken' : '')) }
   console.log(dir + ': ' + n + ' Kacheln, ' + (bytes / 1048576).toFixed(1) + ' MB') }
 function index(out, file, tag) { const I = { ver: tag, src: 'Höhendaten: viewfinderpanoramas.org (Jonathan de Ferranti)', url: 'https://viewfinderpanoramas.org/dem3.html', stand: new Date().toISOString().slice(0, 10),
-    k: D.K, e: { res: 3, n: 121, tiles: [], mb: 0 }, a: { res: 1, n: 361, tiles: [], mb: 0 }, m: { res: 9, n: D.MC, tiles: [], mb: 0 } }, H = require('crypto').createHash('sha1');
+    k: D.K, e: { res: 3, n: 121, tiles: [], mb: 0 }, a: { res: 1, n: 361, tiles: [], mb: 0 }, m: { res: 9, n: D.MC, tiles: [], mb: 0 } }, H = require('crypto').createHash('sha1').update('2');
   for (const f of fs.readdirSync(out).sort()) { const m = /^([aem])_(\w+)\.bin$/.exec(f); if (!m) continue; I[m[1]].tiles.push(m[2]); if (m[1] === 'm') { const b = fs.readFileSync(path.join(out, f)); H.update(m[2]).update(zlib.gunzipSync(b.subarray(D.HDR))) } I[m[1]].mb += fs.statSync(path.join(out, f)).size / 1048576 }
   if (I.m.tiles.length) I.m.r = H.digest('hex').slice(0, 8);/* Stand der Höchstwerte: ändert die Abruf-Adresse (demv.js) */
   I.e.mb = +I.e.mb.toFixed(1); I.a.mb = +I.a.mb.toFixed(1); I.m.mb = +I.m.mb.toFixed(1); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(I));

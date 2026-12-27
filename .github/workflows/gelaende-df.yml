@@ -50,12 +50,6 @@ jobs:
           node tools/dem-vfp.js mfrom out out
           node tools/dem-vfp.js index out dem_vfp/index.json $TAG
           gh release upload $TAG out/m_*.bin --clobber
-      - name: Verzeichnis speichern
-        run: |
-          git config user.name "Gelände-Bot"
-          git config user.email "actions@users.noreply.github.com"
-          git add dem_vfp/index.json
-          git diff --cached --quiet || (git commit -m "Gelände: Höchstwert-Kacheln m im Verzeichnis $(date +%F)" && git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME})
       - name: Zugangsdaten vorhanden?
         id: chk
         run: |
@@ -93,6 +87,13 @@ jobs:
           [ -s neu.txt ] || cp manifest.txt alt.txt
           printf 'Require all denied\nDeny from all\n' > htaccess.txt
           L "lcd .; cd '$T/..'; put htaccess.txt -o .htaccess; cd '$T'; put alt.txt -o manifest.txt; cls -1 | wc -l" | tail -1 | sed 's/^/Dateien im Zielordner: /'
+      # erst nach dem Hochladen: sonst holen Browser unter der neuen Adresse noch den alten Stand und behalten ihn ein Jahr
+      - name: Verzeichnis speichern
+        run: |
+          git config user.name "Gelände-Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add dem_vfp/index.json
+          git diff --cached --quiet || (git commit -m "Gelände: Höchstwert-Kacheln m im Verzeichnis $(date +%F)" && git pull --rebase origin ${GITHUB_REF_NAME} && git push origin HEAD:${GITHUB_REF_NAME})
       - name: Abruf über dem.php prüfen (mit Schlüssel)
         if: steps.chk.outputs.go == '1'
         env:
