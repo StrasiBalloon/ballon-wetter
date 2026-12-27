@@ -360,7 +360,7 @@ function judge(r){
   if(b&&bd<25){const wx=r.wx=B.landingWx(b.P,r.end.t,P.fogBase);if(wx){r.wx.km=bd;
       if(wx.fog.lv)up(wx.fog.lv,'Landeort: '+wx.fog.txt);
       if(wx.wind>SET.th.wNo||wx.gust>SET.th.gNo)up(2,'Bodenwind am Landeort '+Math.round(wx.wind)+'/'+Math.round(wx.gust)+' km/h');else if(wx.wind>SET.th.wGo||wx.gust>SET.th.gGo)up(1,'Bodenwind am Landeort '+Math.round(wx.wind)+'/'+Math.round(wx.gust)+' km/h');
-      if(wx.precip>SET.th.pNo)up(2,'Niederschlag am Landeort');
+      if(wx.precip>SET.th.pNo)up(2,'Niederschlag am Landeort');else if(wx.precip>SET.th.pGo)up(1,'Niederschlag am Landeort');/* gelb wie am Start (Prüfung der Ampelregeln 27.12.2026) */
       {const nd=[['wind','Bodenwind'],['gust','Böen'],['precip','Niederschlag']].filter(([k])=>wx[k]==null||!isFinite(wx[k])).map(x=>x[1]);if(nd.length)up(1,'Landeort: Daten fehlen: '+nd.join(', '))}}else up(1,'Landezeit ausserhalb der Nebelprognose')}
   else up(1,'keine Nebel-/Winddaten für den Landeort');
   if(r.sv){if(r.sv.lv)up(r.sv.lv,'Start '+r.site.n.split(' (')[0]+': '+r.sv.why.join(', '))}else up(1,'Wetter am Startort nicht geladen');

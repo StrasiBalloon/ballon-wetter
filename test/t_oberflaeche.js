@@ -45,4 +45,9 @@ ok(/<input type="time" data-rtv="'\+v\+'"[^>]*aria-label="Startzeit"/.test(fs.re
     'Vorsicht: Aufnahme älter als 1 h – zeigt nicht die Lage jetzt', 'm über dem Start', 'Webcams noch nicht eingerichtet', 'Go trotz Vorbehalt der Systemempfehlung', 'App «Scriptable» aus dem App Store laden (gratis)'])
     ok(D[k] && D[k][0] && D[k][1] && D[k][0] !== k, 'D-07 en/fr: «' + k + '»');
   ok(/Webcams konnten nicht geladen werden <span data-noi18n>/.test(fs.readFileSync(R + '/webcam.js', 'utf8')), 'D-07 Fehlercode der Webcams bleibt unübersetzt, der Satz wird übersetzt') }
+/* D-08 (Prüfung 27.12.2026) Eco Flight Schritt 8: Fahrtdetail #e-detail2 bleibt sichtbar (Vertikalprofil, Luftraumliste), leere Kästen verschwinden;
+   Schritt 6 und Schritt 9 nennen dieselbe Empfehlung (sysOf = Schwerstes aus Bahn, Wetter, Luftraum) */
+{ const h = fs.readFileSync(R + '/index.html', 'utf8'), fl = fs.readFileSync(R + '/flow.js', 'utf8');
+  ok(/section\[data-stage=air\] \.fldet>\*:not\(\.card\):not\(#e-detail2\)\{display:none\}/.test(h) && /section\[data-stage=air\] \.fldet \.card:not\(:has\(\.fl-air\)\)\{display:none\}/.test(h), 'D-08 Eco Schritt 8: Fahrtdetail sichtbar, leere Kästen weg');
+  ok(/function recHtml\(t\)\{[^\n]*sysOf\(t\)/.test(fl) && /const\{tr,wx,a,sys\}=sysOf\(t\),d=decOf\(t\)/.test(fl), 'D-08 Empfehlung in Schritt 6 und Systemempfehlung in Schritt 9 aus derselben Funktion sysOf') }
 console.log(bad ? bad + ' von ' + n + ' Oberflächen-Tests fehlgeschlagen' : 'alle ' + n + ' Oberflächen-Tests bestanden'); process.exit(bad ? 1 : 0);

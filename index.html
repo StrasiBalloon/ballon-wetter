@@ -495,7 +495,9 @@ section[data-stage] [data-wz]>.wzbar,section[data-stage] [data-wz]>.wzsteps{disp
 .wzsteps.fl9 .wzst{flex:0 0 auto;scroll-snap-align:center}.wzsteps.fl9 .wzst.done .stn{background:#18864b;color:#fff}
 section[data-stage=art] .fl-in,section[data-stage=art] .fl-res,section[data-stage=air] .fl-in,section[data-stage=dec] .fl-in,section[data-stage=dec] .fl-res,section[data-stage=dec] .fl-air{display:none!important}
 section[data-stage=air] .fl-res:not(.flmap):not(.fldet):not(.fl-safe){display:none!important}
-section[data-stage=air] .fldet .card>*:not(.fl-air),section[data-stage=air] .fldet>*:not(.card){display:none}
+section[data-stage=air] .fldet .card>*:not(.fl-air),section[data-stage=air] .fldet>*:not(.card):not(#e-detail2){display:none}
+/* Eco Flight: das Fahrtdetail liegt eine Ebene tiefer (#e-detail2) – Vertikalprofil und Luftraumliste fehlten in Schritt 8 (Prüfung 27.12.2026); Kästen ohne Luftraum-Teil blieben als leere Rahmen stehen */
+section[data-stage=air] .fldet .card:not(:has(.fl-air)){display:none}
 section[data-stage=air] .liftline b{display:inline!important}
 /* Vertikalprofil in Schritt 8: volle Breite, nichts ragt über den Rand (Chips brechen um, Text bricht um, Bild scrollt waagrecht in seinem Rahmen) */
 /* Achsen- und km-Beschriftung des Vertikalprofils (far.js, class pkm): stehen auf dem Kartenhintergrund, nicht im Himmel – im Dunkelmodus hell (Meldung David 17.12.) */
@@ -510,6 +512,7 @@ section[data-stage=res] [data-flrec]{order:2}
 .flart h2{margin-top:0}.flartg{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:700px){.flartg{grid-template-columns:1fr 1fr}}
 .flartc{display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto;gap:2px 12px;text-align:left;padding:14px;border-radius:14px;border:1.5px solid var(--line);background:var(--card,#fff);color:inherit;min-height:76px;cursor:pointer}
 .flresume{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;width:100%;text-align:left;font-size:17px;padding:12px 16px;margin:0 0 6px}.flresume span{font-weight:400;font-size:14.5px;opacity:.95}.flartc svg{grid-row:1/3;width:40px;height:40px;color:#008bd2;align-self:center}.flartc b{font-size:17px}.flartc span{font-size:14px;color:var(--mut)}.flartc.on,.flartc:hover{border-color:#008bd2;box-shadow:0 0 0 2px rgba(0,139,210,.25)}
+.flrecl{display:grid;gap:4px;margin:8px 0 4px}.flrecp{display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:8px;align-items:center;text-align:left;width:100%;margin:0;padding:7px 10px;min-height:40px;font:inherit;font-size:13.5px}.flrecp span{overflow-wrap:anywhere;font-weight:400;opacity:.9}.flrecp .lamp{flex:none}.flrecp i{font-style:normal}
 .flrec .big{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.flrec .flairk{margin-top:8px}
 .fldect td{vertical-align:top}.fldect .linkb{background:none;border:0;padding:0;color:#008bd2;text-decoration:underline;font:inherit;cursor:pointer}
 /* dunkel: Text auf hellblauem Schild und Links in der Checkliste lesbar (Kontrast ≥ 4.5, Prüfung 17.12.2026) */

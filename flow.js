@@ -66,7 +66,7 @@ function airOf(t){const r=trip(t);if(t==='region'){let x=null;try{x=BW().regionA
 /* Wetter-Teil: Sicherheit der gewählten Fahrt (Kasten «Sicherheit») bzw. Fenster der Region */
 function wxOf(t){const f=FL[t];if(t==='region')return{lv:f.info?f.info.lv:null,why:f.info&&f.info.why||'–'};
   const s=sec(t),b=s&&[...s.querySelectorAll((CFG[t].sel||'')+' .box')].find(x=>/^\s*Sicherheit/.test(x.textContent));
-  if(!b)return{lv:null,why:'Wetter entlang der Fahrt nicht geladen'};const m=/\bl([012])\b/.exec(b.className),li=b.querySelector('li');
+  if(!b)return{lv:null,why:'Wetter entlang der Fahrt nicht geladen'};const m=/\bl([012])\b/.exec(b.className),li=[...b.querySelectorAll('li')].sort((x,y)=>(+y.dataset.lv||0)-(+x.dataset.lv||0))[0];/* wichtigster Grund = der schwerste Punkt, nicht der erste */
   return{lv:m?+m[1]:null,why:li?li.textContent.trim():'keine Hinweise'}}
 function recWhy(t){const i=FL[t].info||{};return i.why||''}
 
@@ -85,10 +85,16 @@ function navHtml(t){const st=FL[t].stage;
 function artHtml(t){const L=START&&lastOf();return'<div data-fltoday="1">'+(window.BWMF&&window.BWMF.bar?window.BWMF.bar():'')+'</div><div class="card flart">'+(L?'<button type="button" class="pri flresume" data-flresume="1">'+esc(T0('Letzte Planung fortsetzen →'))+' <span>'+esc(L.label||NAMES[L.tab]||'')+'</span></button><div class="note">'+esc(T0('Oder eine Art wählen – dann beginnt die Planung neu.'))+'</div>':'')+'<h2>Welche Fahrt planst du?</h2><div class="flartg">'+ART.map(a=>'<button type="button" class="flartc'+(a[0]===t&&FL[t].art?' on':'')+'" data-flart="'+a[0]+'"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="'+a[3]+'"/></svg><b>'+esc(a[1])+'</b><span>'+esc(a[2])+'</span>'+'</button>').join('')+'</div></div>'}
 const T0=x=>window.BWT?window.BWT(x):x;
 /* Schritt 6: Systemempfehlung oben, Kurzhinweis Luftraum */
-function recHtml(t){const f=FL[t],i=f.info;if(!i)return'';const a=airOf(t),why=recWhy(t);
-  return'<div class="hero l'+i.lv+' flrec"><div class="big">'+lampH(i.lv)+' Empfehlung: <b>'+esc(DECT[i.lv]||'')+'</b></div>'+(why?'<div>'+esc(why)+'</div>':'')+
+/* Eine Empfehlung für die ganze Fahrt (David 27.12.2026: «Sicherheit geben, nicht zusätzliche Unsicherheit»): Früher zählte hier nur die Bahn, in Schritt 9
+   aber Bahn, Wetter und Luftraum – dieselbe Fahrt stand oben auf «Go» und am Ende auf «No-Go». Jetzt gilt überall das Schwerste der drei Teile (sysOf);
+   darunter je Teil ein Punkt mit Grund, antippbar zum Schritt. Die Ampel der Rangliste bleibt die der Bahn (Wetter entlang der Fahrt gibt es erst für die gewählte Fahrt). */
+function sysOf(t){const i=FL[t].info||{},tr={lv:i.lv||0,why:recWhy(t)},wx=wxOf(t),a=airOf(t);return{tr,wx,a,sys:Math.max(tr.lv||0,wx.lv||0,a.lv||0)}}
+function recHtml(t){const f=FL[t],i=f.info;if(!i)return'';const S=sysOf(t),a=S.a,sys=S.sys;
+  const part=(n,k,x)=>'<button type="button" class="flrecp" data-fl9="'+k+'">'+lampH(x.lv==null?1:x.lv)+'<b>'+n+'</b><span>'+(k===7&&x.n!=null?'<i>'+(x.n?x.n+' Lufträume berührt':'Keine Lufträume berührt')+'</i> · ':'')+esc(x.lv==null&&!x.why?'noch nicht geprüft':(x.why||'keine Beanstandung'))+'</span></button>';
+  return'<div class="hero l'+sys+' flrec"><div class="big">'+lampH(sys)+' Empfehlung: <b>'+esc(DECT[sys]||'')+'</b></div>'+
+    '<div class="flrecl">'+part('Trajektorie',5,S.tr)+(t==='region'?'':part('Wetter',6,S.wx))+part('Luftraum',7,a)+'</div>'+
     (f.note?'<div class="note flnote">'+esc(f.note)+'</div>':'')+'<div class="note">Empfehlung – prüfe Wetter und Luftraum, dann entscheidest du.</div>'+
-    (a.n!=null?'<button type="button" class="flairk" data-fl9="7">'+(a.n?a.n+' Lufträume berührt'+(a.inn?', '+a.inn+' in Fahrhöhe':''):'Keine Lufträume berührt')+' → Schritt Luftraum</button>':'')+'</div>'}
+    '</div>'}
 /* Schritt 8: alles zum Luftraum der gewählten Fahrt gesammelt */
 function airHtml(t){const a=airOf(t),r=a.r,cov=r&&r._airCov||{},isGas=t==='gas';
   let h='<div class="card flairp"><h2>'+lampH(a.lv)+' Luftraum</h2><div class="box l'+a.lv+'">'+esc(a.why)+'</div>';
@@ -109,7 +115,7 @@ function decWarnHtml(w){if(!w)return'';return'<div class="box l'+w.lv+' fldecw" 
   (w.why.length?'<ul>'+w.why.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'<div class="note">'+(w.lv===2?'Bitte die Gründe nochmals prüfen. ':'')+'Die Entscheidung liegt beim verantwortlichen Piloten; die Warnung wird beim Beobachten mit der Fahrt gespeichert.</div></div>'}
 function decSet(t,v){const S=BW().SET;if(!S)return;S.flDec=v?{k:decKey(t),v,at:Date.now(),warn:v==='go'?decWarn(t):null}:null;if(!v)delete S.flDec;try{BW().saveSet()}catch(e){}}
 function decHtml(t){const f=FL[t],i=f.info;if(!i)return'<div class="card"><div class="note">Erst eine Fahrt wählen (Schritt Trajektorie).</div></div>';
-  const tr={lv:i.lv,why:recWhy(t)},wx=wxOf(t),a=airOf(t),sys=Math.max(tr.lv||0,wx.lv||0,a.lv||0),d=decOf(t);
+  const{tr,wx,a,sys}=sysOf(t),d=decOf(t);
   const row=(n,k,x)=>'<tr><td>'+lampH(x.lv)+'</td><td><button type="button" class="linkb" data-fl9="'+k+'">'+n+'</button></td><td>'+esc(x.why||'–')+'</td><td>'+(f.v[k]?'angesehen':'<b>nicht angesehen</b>')+'</td></tr>';
   let h='<div class="card fldec"><div class="hero l'+sys+'"><div class="big">'+lampH(sys)+' Systemempfehlung: <b>'+esc(DECT[sys])+'</b></div><div class="note">'+esc(i.label||'')+'</div></div>'+
     '<div class="tw"><table class="fldect"><tr><th></th><th>Teil</th><th>wichtigster Grund</th><th>angesehen</th></tr>'+row('Trajektorie',5,tr)+row('Wetter',6,Object.assign({},wx,{why:(wx.why||'–')+chkTxt(t)}))+row('Luftraum',7,a)+'</table></div>'+
@@ -338,5 +344,5 @@ function startArt(){if(!START)return;const f=FL.region;if(f.user)return;f.stage=
   const cur=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);if(!cur||cur.id!=='t-region')showTab('region');apply('region')}
 setTimeout(()=>{try{startArt()}catch(e){}},0);
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('load',()=>setTimeout(()=>{try{startArt()}catch(e){}},30),{once:true});
-window.BWFL={decWarn,decWarnHtml,resume,lastOf,start:()=>START,sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,cpop,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR,chk:chkInfo};
+window.BWFL={sysOf,decWarn,decWarnHtml,resume,lastOf,start:()=>START,sync,refresh,go,go9,FL,CFG,STEPS,wxEl,renderWx,openWx,paint,apply,reason,ampel,cpop,air,airOf,wxOf,decOf,gasNeed,gasCell,cur:()=>CUR,setCur:c=>{CUR=c;paint()},reg:()=>WXR,chk:chkInfo};
 })();
