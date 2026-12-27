@@ -50,15 +50,9 @@ ok(d.hs.map(h=>h.lab).join()==='GND,1000 ft,3000 ft'&&near(h3.sp,prof(914.4),0.1
   ok(F2&&F2!==Fd&&/icon_d2/.test(k1)&&omCalls.some(u=>/models=icon_d2/.test(u))&&M.ti===ti&&M.lev==='h3000'&&JSON.stringify(M.lay)===lay&&F2.run===Date.UTC(2026,11,11,12)&&/Modell: ICON-D2, Lauf /.test(X.modelLabel(F2)),'ICON-D2 gewählt: eigener Cache, Abruf mit models=icon_d2, Zeit/Höhe/Ebenen bleiben, «'+X.modelLabel(F2)+'»');
   M.key='eu';await X.load();ok(M.model==='auto'&&X.F()&&!M.err,'Ausschnitt Europa: ICON-D2 deckt ihn nicht → still auf Auto');M.key='site'}
 /* 6 meteoblue: 7×7-Raster, bilinear, 2 h Cache */
-{let mbN=0;globalThis.BW.SET.mbKey='@server';globalThis.BW.scrape=async u=>{mbN++;const q=new URL(u).searchParams,la=+q.get('lat'),lo=+q.get('lon'),t0=Math.floor(Date.now()/864e5)*864e5,time=[],D={time};for(let k=0;k<168;k++)time.push((t0+k*36e5)/1000);
-    for(const p of [950,900,850,800,750,700,650,600,550,500]){const z=X.isaH(p);D['windspeedprofile_'+p+'_mb']=time.map(()=>20+(la-47)*10+z/200);D['winddirectionprofile_'+p+'_mb']=time.map(()=>250);D['heightprofile_'+p+'_mb']=time.map(()=>z)}
-    return JSON.stringify({metadata:{latitude:la,longitude:lo,height:500,modelrun_utc:'2026-12-11 06:00'},data_1h:D})};
-  const G=X.gridOf();ok(X.modelsFor(G).some(m=>m[0]==='mb'),'mit Zugang (Server-Schlüssel): meteoblue gelistet');
-  M.model='mb';await X.load();const F3=X.F();F3.t=F3.t.map((t,i)=>Math.floor(Date.now()/36e5)*36e5+i*36e5);await X.needLev('h5000');
-  const n3=F3.nx*F3.ny,i0=10*F3.nx+10,la=F3.lat0+10*F3.d,v=F3.v.wind_speed_h5000[i0],exp=20+(la-47)*10+(5000*0.3048)/200;
-  ok(mbN===49&&M.perf.mbCalls===49&&F3.pl.has(850)&&near(v,exp,0.3)&&near(F3.v.wind_direction_h5000[i0],250,0.5)&&F3.run===Date.UTC(2026,11,11,6),'meteoblue: 49 Abrufe (7×7) je Ausschnitt, bilinear verfeinert: 5000 ft '+v.toFixed(2)+' km/h (erwartet '+exp.toFixed(2)+'), Lauf aus der Antwort');
-  M.F={};await X.load();await X.needLev('h5000');ok(mbN===49,'zweites Laden innert 2 h: 0 weitere meteoblue-Abrufe (Cache)');
-  globalThis.BW.SET.mbKey='';M.model='mb';await X.load();ok(M.model==='auto','ohne Zugang: meteoblue fällt still auf Auto')}
+/* meteoblue nur noch für das Strasi-Modell (David 27.12.2026): in der Wetterkarte nicht mehr wählbar, auch nicht mit Schlüssel; eine alte Auswahl fällt auf Auto */
+{globalThis.BW.SET.mbKey='@server';let mbN=0;globalThis.BW.scrape=async u=>{if(/meteoblue/.test(u))mbN++;throw new Error('kein Abruf')};const G=X.gridOf();ok(!X.modelsFor(G).some(m=>m[0]==='mb'),'meteoblue ist in der Wetterkarte nicht mehr gelistet (auch mit Schlüssel)');
+  M.model='mb';try{await X.load()}catch(e){}ok(M.model==='auto'&&mbN===0,'alte Auswahl «meteoblue» fällt still auf Auto, 0 Abrufe bei meteoblue');globalThis.BW.SET.mbKey=''}
 /* 7 Ebenen: eine Farbfläche, Linien beliebig; Teilchenfarben */
 M.lay={flow:true,iso:true,cloud:true};X.setLay('rain',true);ok(M.lay.rain&&!M.lay.cloud&&M.lay.flow&&M.lay.iso,'Regen ersetzt die Wolkenfläche, Teilchen und Isobaren bleiben');X.setLay('wind',true);ok(M.lay.wind&&M.lay.rain,'Windpfeile (Symbole) kommen dazu');
 ok(X.spCol(5)!==X.spCol(45)&&X.spCol(45)!==X.spCol(90),'Teilchenfarbe nach Stärke');

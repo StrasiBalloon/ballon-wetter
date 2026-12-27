@@ -526,7 +526,7 @@ const _sim=B.buildIndex;B.buildIndex=function(z){return A.idx=_sim(z)};
 function renderInfo(){
   const air=ST.air;
   ($('#info-main')||$('#t-annahmen')).innerHTML='<div class="card"><h2>Nur Planungshilfe</h2><p>Nicht zur alleinigen Flugplanung. Modelldaten und vereinfachte Annahmen. Ersetzt weder Flugwetter, AIP, NOTAM, DABS noch die eigene Beurteilung.</p>'+
-  '<h3>Wetter</h3><ul><li>Open-Meteo (ICON-D2, ICON-EU, ECMWF, GFS), meteoblue. Ab Tag 4 nur Trend.</li><li>Föhn, Talwinde, Rotoren und Nebel sind schwach abgebildet.</li></ul>'+
+  '<h3>Wetter</h3><ul><li>Open-Meteo (ICON-D2, ICON-EU, ECMWF, GFS). Ab Tag 4 nur Trend.</li><li>Föhn, Talwinde, Rotoren und Nebel sind schwach abgebildet.</li></ul>'+
   '<h3>Rechnung</h3><ul><li>Vorausschau, mehrere Taktiken, Steuerplan mit Wechsel ±1 h.</li><li>Überhöhung über Bergen = Gipfelwind × 15 m je km/h (max. 1500 m). Windscherung max. 25 km/h je 300 m.</li><li>Föhn ist ein Hinweis, kein Ausschluss: massgebend ist die eingehaltene Überhöhung. Geht es knapp über die Berge (unter 300 m Spielraum) oder gar nicht, zeigt die App eine Alternative mit grösserer Maximalhöhe.</li><li>Heissluft: Gas je Höhe und Temperatur. Gas: Ballast je Steigen, Sonnenuntergang 2 %.</li><li>Landung an Land, Hochgebirge gemieden; Gas bis Ende der bürgerlichen Dämmerung, ohne BY/RU/UA.</li><li>Ergebnisse sind optimistisch (perfekte Höhensteuerung).</li></ul>'+
   '<h3>Sicherheit</h3><ul><li>Föhn Lugano–Zürich ab ±4 hPa, Leewellen, Vereisung, Sauerstoff (EASA), DABS (täglich, nur CH).</li></ul>'+
   '<h3>Luftraum</h3><ul><li>openAIP, Stand '+esc(air?air.stand:'–')+', täglich 03:00 aktualisiert. Kein amtliches AIP, ohne NOTAM ausserhalb CH.</li></ul>'+

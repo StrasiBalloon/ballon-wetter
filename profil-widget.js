@@ -13,7 +13,7 @@ const lang=()=>(window.BWI&&BWI.lang)||'de';
 const param=()=>KEY||'';
 /* Startplätze der Region (wie die Region-Ampel: eigene/Favoriten, sonst Tal-Plätze, sonst alle) für die Auswahl «Startplatz» (Wunsch David 19.12.2026) */
 /* Startplätze wie in der App: eigene Liste aus «Mein Profil → Startplätze», sonst die Vorlage; Favoriten zuerst (profil.html lädt app.js nicht) */
-const regList=()=>{let L=[];try{L=(window.BWPS&&BWPS.list&&BWPS.list())||[]}catch(e){}if(!L.length)L=(window.SITES_TPL_BLASER||[]).map(x=>({id:x.id,n:x.n,fav:false}));
+const regList=()=>{let L=[];try{L=(window.BWPS&&BWPS.list&&BWPS.list())||[]}catch(e){}/* keine Vorlage mehr als Rückfall (seit 24.12.2026 hat jeder seine eigene Liste): ein leeres Konto bekam hier fremde Plätze zur Auswahl */
   return L.filter(x=>x&&x.id!=null).map(x=>({id:String(x.id),n:x.n||String(x.id),fav:!!x.fav})).sort((a,b)=>(b.fav?1:0)-(a.fav?1:0))};
 /* Auswahl je Art: Region und Weit/Eco = eigene Startplätze (Region zusätzlich «aktueller Ort»), Alpen und Gas = Startorte der Reiter (sites-tpl.js) */
 const custOf=k=>{try{return (JSON.parse(localStorage.getItem('bw2set')||'{}')[k]||{}).cust||null}catch(e){return null}};

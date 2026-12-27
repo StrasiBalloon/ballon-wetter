@@ -21,7 +21,7 @@ const OVP = /const OVP=\[([^\]]+)\]/.exec(landSrc)[1].match(/https:[^']+/g);
 const sites = [{ lat: 47.02, lon: 7.65 }], pts = [[47.02, 7.65], [47.1, 7.7]];
 const appUrls = [
   B.urlSurface(sites), B.urlProfile(sites[0]), B.urlField(pts, 'icon_d2', B.PL_REG, 2), B.urlLanding(pts),
-  B.mbUrl(47, 7.6, '@server'), B.mbAirUrl(47, 7.6, '@server'), B.osmUrl('mid', 470, 50), B.osmUrl('near', 1566, 170), B.osmUrl('mid', 470, 50) + '%0A',
+  B.osmUrl('mid', 470, 50), B.osmUrl('near', 1566, 170), B.osmUrl('mid', 470, 50) + '%0A',
   'https://api.open-meteo.com/v1/elevation?latitude=47,47.1&longitude=7.6,7.7', 'https://api.open-meteo.com/data/dwd_icon_d2/static/meta.json',
   'https://ensemble-api.open-meteo.com/v1/ensemble?latitude=47&longitude=7.6&hourly=wind_speed_10m', 'https://historical-forecast-api.open-meteo.com/v1/forecast?latitude=47&longitude=7&start_date=2026-12-01&end_date=2026-12-02&hourly=temperature_2m',
   'https://geocoding-api.open-meteo.com/v1/search?name=Hasle&count=8&language=de&format=json', 'https://www.meteoblue.com/de/server/search/query3?query=Hasle&itemsPerPage=10&apikey=@server',
@@ -39,8 +39,8 @@ const notOk = [...lits].map(litFix).filter(u => !GL.pathOk(new URL(u)));
 ok(lits.size >= 10 && !notOk.length, 'alle ' + lits.size + ' Abruf-Adressen im Browser-Code stehen in der Positivliste' + (notOk.length ? ': fehlt ' + notOk.join(' ') : ''));
 reset(); let allOk = true;
 for (const u of appUrls) { const { r, t } = await run(u, { who: /my\.meteoblue\.com/.test(u) ? 'david@strasmann.eu' : 'pilot@example.org' }); if (r.status !== 200) { allOk = false; console.log('   ', r.status, u.slice(0, 120), t.slice(0, 120)) } }
-ok(allOk, 'alle ' + appUrls.length + ' typischen App-Abrufe (Rechenkern, Overpass, meteoblue, METAR, Stationen, Ortssuche) gehen durch');
-ok(calls.some(u => /customer-api\.open-meteo\.com\/v1\/forecast.*apikey=om-test/.test(u)) && calls.some(u => /my\.meteoblue\.com\/packages\/air-1h.*apikey=mb-test/.test(u)), 'Server-Schlüssel werden bei den erlaubten Pfaden weiter angehängt');
+ok(allOk, 'alle ' + appUrls.length + ' typischen App-Abrufe (Rechenkern, Overpass, METAR, Stationen, Ortssuche) gehen durch');
+ok(calls.some(u => /customer-api\.open-meteo\.com\/v1\/forecast.*apikey=om-test/.test(u)), 'Server-Schlüssel werden bei den erlaubten Pfaden weiter angehängt');
 ok(!calls.some(u => /\/data\/.*apikey/.test(u)) && !calls.some(u => /historical.*apikey=om-test/.test(u)), 'Statusdateien und historische Prognosen ohne Schlüssel');
 /* Overpass-Vorlagen auf dem Server = Vorlagen im Browser */
 ok(JSON.stringify(Object.fromEntries(Object.entries(B.OSM_LV).map(([k, v]) => [k, { dlat: v.dlat, dlon: v.dlon, groups: v.groups }]))) === JSON.stringify(GL.OSM_LV), 'Overpass-Kachelabfragen: Server-Vorlage gleich core.js OSM_LV');
@@ -78,18 +78,11 @@ reset();
   reset(); await run(u, { nc: 1, who: 'david@strasmann.eu' }); await run(u, { nc: 1, who: 'david@strasmann.eu' }); ok(calls.length === 2, 'nc=1 für den Admin: nicht gespeichert (Massenabruf Gelände)') }
 
 
-/* ---------- meteoblue nur für berechtigte Konten (Stand 16.12.2026: Admin), 0 Abrufe für alle anderen ---------- */
-{ const MBU = B.mbUrl(47, 7.6, '@server'), AIR = B.mbAirUrl(47, 7.6, '@server');
-  reset(); const a = await run(MBU, { who: 'pilot@example.org' }), b = await run(AIR, { who: 'pilot@example.org' });
-  ok(a.r.status === 403 && /mb_paket/.test(a.t) && b.r.status === 403 && !calls.some(u => /meteoblue/.test(u)), 'meteoblue: Konto ohne Berechtigung → 403 «nicht im Paket», 0 Abrufe beim Anbieter');
-  reset(); const c1 = await run(MBU, { who: 'david@strasmann.eu' }); ok(c1.r.status === 200 && calls.filter(u => /my\.meteoblue\.com/.test(u)).length === 1 && /apikey=mb-test/.test(calls.find(u => /meteoblue/.test(u))), 'meteoblue: Admin darf, Server-Schlüssel wird angehängt');
-  reset(); kv.set('u:mb@example.org', JSON.stringify({ email: 'mb@example.org', mb: true })); const c2 = await run(MBU, { who: 'mb@example.org' }); ok(c2.r.status === 200, 'meteoblue: Konto mit Feld mb:true darf (Schalter für das Abo-Modell)');
-  reset(); const own = await run(B.mbUrl(47, 7.6, 'eigener-schluessel'), { who: 'pilot@example.org' }); ok(own.r.status === 200 && calls.some(u => /apikey=eigener-schluessel/.test(u)) && !calls.some(u => /mb-test/.test(u)), 'meteoblue: eigener Schlüssel des Nutzers läuft auf dessen Rechnung und bleibt erlaubt');
+/* ---------- meteoblue nur noch für das Strasi-Modell (David 27.12.2026): über die App für niemanden, 0 Abrufe ---------- */
+{ const MBU = B.mbUrl(47, 7.6, '@server'), AIR = B.mbAirUrl(47, 7.6, '@server'); kv.set('u:mb@example.org', JSON.stringify({ email: 'mb@example.org', mb: true }));
+  for (const [who, name] of [['pilot@example.org', 'Konto ohne Berechtigung'], ['david@strasmann.eu', 'Admin'], ['mb@example.org', 'Konto mit Feld mb:true']]) { reset(); const a = await run(MBU, { who }), b = await run(AIR, { who });
+    ok(a.r.status === 403 && /mb_paket/.test(a.t) && b.r.status === 403 && !calls.some(u => /meteoblue/.test(u)), 'meteoblue: ' + name + ' → 403, 0 Abrufe beim Anbieter') }
+  reset(); const own = await run(B.mbUrl(47, 7.6, 'eigener-schluessel'), { who: 'pilot@example.org' }); ok(own.r.status === 403 && !calls.some(u => /meteoblue/.test(u)), 'meteoblue: auch mit eigenem Schlüssel kein Abruf über die App');
   reset(); const anon = await g.onRequest({ request: new Request('https://dev.balloonmanager.com/api/get?url=' + encodeURIComponent(MBU)), data: {}, env: { CACHE, MB_KEY: 'mb-test' }, waitUntil: p => p }); ok(anon.status !== 200 && !calls.some(u => /meteoblue/.test(u)), 'meteoblue: ohne Konto kein Abruf');
-  /* gespeicherte Antwort wird nicht an Unberechtigte ausgeliefert */
-  reset(); await run(MBU, { who: 'david@strasmann.eu' }); const calls0 = calls.length; const leak = await run(MBU, { who: 'pilot@example.org' }); ok(leak.r.status === 403 && calls.length === calls0, 'meteoblue: auch ein Treffer im Zwischenspeicher geht nur an Berechtigte');
-  /* 429: eine Stunde sperren */
-  reset(); const f0 = globalThis.fetch; globalThis.fetch = async u => { calls.push(String(u)); return new Response('{"error_message":"credits"}', { status: 429 }) };
-  const r1 = await run(MBU, { who: 'david@strasmann.eu' }); const nBefore = calls.length; const r2 = await run(B.mbUrl(47.5, 7.9, '@server'), { who: 'david@strasmann.eu' }); globalThis.fetch = f0;
-  ok(r1.r.status === 429 && kv.has('mb:block') && r2.r.status === 503 && /mb_credits/.test(r2.t) && calls.length === nBefore, 'meteoblue: HTTP 429 → Sperre für eine Stunde (KV), danach kein Abruf mehr, saubere Meldung «Guthaben aufgebraucht»') }
+  reset(); const su = await run('https://www.meteoblue.com/de/server/search/query3?query=Hasle&itemsPerPage=10&apikey=@server', { who: 'pilot@example.org' }); ok(su.r.status === 200, 'die Ortssuche bleibt erlaubt') }
 console.log(bad ? bad + ' von ' + n + ' Zwischenserver-Schutz-Tests FEHLGESCHLAGEN' : 'alle ' + n + ' Zwischenserver-Schutz-Tests bestanden'); process.exit(bad ? 1 : 0);

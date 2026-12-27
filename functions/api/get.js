@@ -70,6 +70,8 @@ async function proxy(ctx) {
   const admin = !!who0 && isAdmin(env, who0);
   /* meteoblue über den Server-Schlüssel nur für berechtigte Konten (lib/auth.js mbOf). Vor dem Zwischenspeicher: auch Treffer aus dem Speicher gibt es nur für sie.
      Mit eigenem Schlüssel des Nutzers (apikey=…) läuft der Abruf auf dessen Rechnung und bleibt erlaubt. */
+  /* meteoblue nur noch für das Strasi-Modell (David 27.12.2026): Wetterdaten von meteoblue gibt es über die App für niemanden mehr – nur die Ortssuche bleibt */
+  if (t.hostname === 'my.meteoblue.com') return J({ error: true, code: 'mb_paket', error_message: 'meteoblue nur für das Strasi-Modell' }, 403);
   const mbServer = /meteoblue/.test(t.hostname) && t.hostname !== 'www.meteoblue.com' && (t.searchParams.get('apikey') === '@server' || !t.searchParams.get('apikey'));
   if (mbServer && !(who0 && await mbAllowed(env, who0))) return J({ error: true, code: 'mb_paket', error_message: 'meteoblue ist nicht im Paket' }, 403);
   /* nc=1 (nicht zwischenspeichern, Massenabrufe wie das Europa-Gelände) nur für den Admin – sonst liesse sich jeder Abruf beliebig oft beim Anbieter wiederholen */

@@ -40,10 +40,9 @@ const MODS=[['auto','Auto (bestes Modell je Ort)',null,null],
   ['icon_global','ICON global · DWD · 13 km',null,'dwd_icon'],
   ['gfs_seamless','GFS · NOAA',null,'ncep_gfs013'],
   ['ukmo_seamless','UKMO · Met Office',null,'ukmo_global_deterministic_10km'],
-  ['gem_seamless','GEM · Kanada',null,'cmc_gem_gdps'],
-  ['mb','meteoblue · Höhenwind',null,null]];
+  ['gem_seamless','GEM · Kanada',null,'cmc_gem_gdps']];/* meteoblue nur noch für das Strasi-Modell (David 27.12.2026) */
 const modOf=id=>MODS.find(m=>m[0]===id)||MODS[0];
-const mbOK=()=>!!(W.SET&&W.SET.mbKey);
+const mbOK=()=>false;
 function boxOf(G){const la1=G.lat0+(G.ny-1)*G.d,lo1=G.lon0+(G.nx-1)*(G.dlon||G.d);return[G.lat0,la1,G.lon0,lo1]}
 function covers(id,G){const m=modOf(id);if(id==='mb')return mbOK();if(!m[2])return true;const b=boxOf(G),a=m[2];return b[0]>=a[0]&&b[1]<=a[1]&&b[2]>=a[2]&&b[3]<=a[3]}
 const modelsFor=G=>MODS.filter(m=>covers(m[0],G));

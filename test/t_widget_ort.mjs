@@ -154,17 +154,19 @@ try {
   const b2 = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
   try { const c = await b2.newContext({ serviceWorkers: 'block', locale: 'de-CH', viewport: { width: 390, height: 900 } });
     await c.route(/open-meteo|tile\.|opentopomap|overpass|meteoblue|rainviewer|google|gstatic|aviationweather|maptiler/, q => q.abort());
-    const p = await c.newPage(); p.on('dialog', d => d.dismiss()); await p.goto(HS + '/__login?u=david'); await p.waitForTimeout(1500); await p.goto(HS + '/profil.html#widget'); await p.waitForTimeout(3500);
+    const p = await c.newPage(); p.on('dialog', d => d.dismiss()); await p.goto(HS + '/__login?u=david'); await p.waitForTimeout(1500);
+    /* Neue Konten starten ohne Vorlage (24.12.2026); der Betreiber bekommt einmalig die früheren festen Eco- und Weitfahrt-Plätze in die eigene Liste – darauf warten */
+    await p.waitForFunction(() => window.BW && BW.SET && BW.SET.farSitesV1 && BW.SET.ecoSitesV1, null, { timeout: 90000 }).catch(() => {}); await p.waitForTimeout(1500); await p.goto(HS + '/profil.html#widget'); await p.waitForTimeout(3500);
     const st = await p.evaluate(() => { const q = k => [...document.querySelectorAll('#wg-ed [data-wgs^="' + k + '|"]')].map(x => x.dataset.wgs.split('|')[1]); return { r: q('region'), a: q('alpen'), w: q('weit'), e: q('eco'), g: q('gas') } });
-    ok(st.r.includes('here') && st.r.includes('waldhaus') && st.a.includes('hasle') && st.a.includes('thun') && st.w.includes('waldhaus') && st.e.includes('gruenenmatt') && st.g.includes('augsburg'), 'Profil: je Art Startplätze zum Anhaken (R ' + st.r.length + ', A ' + st.a.length + ', W ' + st.w.length + ', E ' + st.e.length + ', G ' + st.g.length + ')');
+    ok(st.r.includes('here') && st.r.includes('toblach') && st.a.includes('hasle') && st.a.includes('thun') && st.w.includes('belp') && st.e.includes('pontarlier') && st.g.includes('augsburg'), 'Profil: je Art Startplätze zum Anhaken  (R ' + st.r.length + ', A ' + st.a.length + ', W ' + st.w.length + ', E ' + st.e.length + ', G ' + st.g.length + ')');
     const sent = []; p.on('request', q => { if (/\/api\/widget$/.test(q.url()) && q.method() === 'POST') try { sent.push(JSON.parse(q.postData())) } catch (e) {} });
     const ck = async s => p.evaluate(s => { const x = document.querySelector('#wg-ed ' + s); x.checked = true; x.dispatchEvent(new Event('change', { bubbles: true })) }, s);
     await ck('[data-wgk="alpen"]'); await ck('[data-wgk="gas"]');
     ok(await p.evaluate(() => !document.querySelector('[data-wgf="gas"]').hidden && document.querySelector('[data-wgf="weit"]').hidden), 'Profil: Startplätze nur für angehakte Arten sichtbar');
-    for (const x of ['region|waldhaus', 'region|gruenenmatt', 'alpen|thun', 'alpen|hasle', 'gas|augsburg']) await ck('[data-wgs="' + x + '"]');
-    await ck('[data-wgs="region|weyer"]');
-    ok(await p.evaluate(() => document.querySelector('[data-wgs="region|affoltern"]').disabled), 'Profil: höchstens drei je Art (weitere gesperrt)');
+    for (const x of ['region|pontarlier', 'region|montbeliard', 'alpen|thun', 'alpen|hasle', 'gas|augsburg']) await ck('[data-wgs="' + x + '"]');
+    await ck('[data-wgs="region|toblach"]');
+    ok(await p.evaluate(() => document.querySelector('[data-wgs="region|belp"]').disabled), 'Profil: höchstens drei je Art (weitere gesperrt)');
     await p.evaluate(() => document.querySelector('#wg-save').click()); await p.waitForTimeout(1500); const cf = sent.find(x => x.act === 'cfg');
-    ok(cf && cf.sel && cf.sel.region.join() === 'waldhaus,gruenenmatt,weyer' && cf.sel.alpen.slice().sort().join() === 'hasle,thun' && cf.sel.gas.join() === 'augsburg' && cf.site === '', 'Profil: Startplätze je Art gespeichert ' + JSON.stringify(cf && cf.sel));
+    ok(cf && cf.sel && cf.sel.region.join() === 'pontarlier,montbeliard,toblach' && cf.sel.alpen.slice().sort().join() === 'hasle,thun' && cf.sel.gas.join() === 'augsburg' && cf.site === '', 'Profil: Startplätze je Art gespeichert ' + JSON.stringify(cf && cf.sel));
   } finally { await b2.close(); srv.kill() } }
 console.log(bad ? bad + ' von ' + n + ' fehlgeschlagen' : n + '/' + n + ' Startplatz-Tests bestanden'); process.exit(bad ? 1 : 0);

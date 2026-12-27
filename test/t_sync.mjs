@@ -14,9 +14,9 @@ const set = p => p.evaluate(() => JSON.parse(localStorage.getItem('bw2set') || '
 const srvP = p => p.evaluate(async () => (await (await fetch('/api/prefs')).json()).f);
 const waitSync = p => p.waitForFunction(() => window.BWSYNC && window.BWSYNC.M && !window.BWSYNC.M().first, null, { timeout: 20000 });
 /* Gerät A: lokaler Stand, Konto leer → Upload */
-const A = await dev({ bw2set: JSON.stringify({ units: { alt: 'ft' }, th: { wind: 14 }, mbKey: 'geheim-lokal' }), bwLang: 'fr' });
+const A = await dev({ bw2set: JSON.stringify({ units: { alt: 'ft' }, th: { wind: 14 }, fcKey: 'geheim-lokal' }), bwLang: 'fr' });
 await waitSync(A.p); await A.p.waitForTimeout(1500); let f = await srvP(A.p);
-ok(f['set.units'] && f['set.units'].v.alt === 'ft' && f['set.th'].v.wind === 14 && f.lang.v === 'fr' && !f['set.mbKey'], 'Gerät A: Stand ins leere Konto hochgeladen (ohne Schlüssel)');
+ok(f['set.units'] && f['set.units'].v.alt === 'ft' && f['set.th'].v.wind === 14 && f.lang.v === 'fr' && !f['set.fcKey'], 'Gerät A: Stand ins leere Konto hochgeladen (ohne Schlüssel)');
 /* Gerät B: leer → übernimmt Kontostand (und lädt einmal neu) */
 const B = await dev({}); await B.p.waitForTimeout(6000); await waitSync(B.p);
 const sb = await set(B.p); ok(sb.units && sb.units.alt === 'ft' && sb.th && sb.th.wind === 14 && await B.p.evaluate(() => localStorage.getItem('bwLang')) === 'fr' && !B.p.asked, 'Gerät B: Einstellungen aus dem Konto übernommen, ohne Rückfrage');
@@ -24,7 +24,7 @@ const sb = await set(B.p); ok(sb.units && sb.units.alt === 'ft' && sb.th && sb.t
 await B.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bw2set')); s.units.alt = 'm'; s.units.wind = 'kt'; localStorage.setItem('bw2set', JSON.stringify(s)) });
 await B.p.waitForTimeout(4500); f = await srvP(B.p); ok(f['set.units'].v.wind === 'kt', 'Änderung auf B nach dem Bündeln (3 s) im Konto');
 await A.p.evaluate(() => sessionStorage.removeItem('bwSyncRl')); await A.p.reload(); await A.p.waitForTimeout(5000); await waitSync(A.p);
-const sa = await set(A.p); ok(sa.units.wind === 'kt' && sa.units.alt === 'm' && sa.mbKey === 'geheim-lokal', 'Gerät A sieht die Änderung von B; sein lokaler Schlüssel bleibt auf dem Gerät');
+const sa = await set(A.p); ok(sa.units.wind === 'kt' && sa.units.alt === 'm' && sa.fcKey === 'geheim-lokal', 'Gerät A sieht die Änderung von B; sein lokaler Schlüssel bleibt auf dem Gerät');
 /* offline auf A ändern, später nachreichen */
 await A.ctx.setOffline(true); await A.p.evaluate(() => { const s = JSON.parse(localStorage.getItem('bw2set')); s.th.wind = 18; localStorage.setItem('bw2set', JSON.stringify(s)) }); await A.p.waitForTimeout(4000);
 await A.ctx.setOffline(false); await A.p.evaluate(() => window.dispatchEvent(new Event('online'))); await A.p.waitForTimeout(2500); f = await srvP(A.p);
@@ -56,6 +56,8 @@ ok(D.p.asked === 1 && f['set.th'].v.wind === 22 && (await set(D.p)).th.wind === 
 /* Startplätze: ein Gerät mit alter Liste ändert sie, bevor es den Kontostand kennt – die Plätze aus dem Konto bleiben (Meldung David 27.12.2026) */
 { const P = i => ({ id: i, n: 'Platz ' + i, lat: 47 + i.length / 10, lon: 7.6, elev: 500 }), now = Date.now();
   const X = await dev({}); await X.p.waitForTimeout(5000); await waitSync(X.p); await X.p.evaluate(L => { const s = JSON.parse(localStorage.getItem('bw2set')); s.sites = L; localStorage.setItem('bw2set', JSON.stringify(s)) }, [P('a'), P('bb'), P('pyr1'), P('pyr22')]); await X.p.waitForTimeout(4500);
+  /* auf langsamen Rechnern (GitHub) war die Liste des ersten Geräts nach 4.5 s noch nicht im Konto – darauf warten statt raten */
+  for (let i = 0; i < 40; i++) { const q = await srvP(X.p); if (q['set.sites'] && (q['set.sites'].v || []).some(x => x.id === 'pyr22')) break; await X.p.waitForTimeout(500) }
   const alt = [P('a'), P('bb')], Y = await dev({ bw2set: JSON.stringify({ sites: alt.concat([P('neu')]) }), bwSync: JSON.stringify({ since: now - 864e5, t: { 'set.sites': now - 864e5 }, snap: { 'set.sites': alt }, first: false }) }); await Y.p.waitForTimeout(8000);
   f = await srvP(Y.p); const ids = f['set.sites'].v.map(x => x.id).sort().join(), dev1 = (await set(Y.p)).sites.map(x => x.id).sort().join();
   ok(ids === 'a,bb,neu,pyr1,pyr22', 'Startplätze: alte Liste mit eigener Änderung ersetzt die Plätze im Konto nicht, beides vereinigt (' + ids + ')'); ok(dev1 === ids, 'das Gerät bekommt die vereinigte Liste (' + dev1 + ')');

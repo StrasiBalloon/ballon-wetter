@@ -144,6 +144,8 @@ const saveSet=()=>LS.set('bw2set',JSON.stringify(SET.mbKey==='@server'?Object.as
 if(!SET.src||SET.srcV!==2){SET.src='parallel';SET.srcV=2}
 /* ZIP-Version: Schlüssel aus schluessel.js (nur lokal, nie im Artefakt) */
 if(window.BW_KEYS){const K=window.BW_KEYS;if(K.firecrawl&&String(K.firecrawl).trim())SET.fcKey=String(K.firecrawl).trim();if(K.meteoblue&&String(K.meteoblue).trim())SET.mbKey=String(K.meteoblue).trim();if(K.openmeteo&&String(K.openmeteo).trim())SET.omKey=String(K.openmeteo).trim()}
+/* meteoblue nur noch für das Strasi-Modell (David 27.12.2026): die App selbst ruft meteoblue nicht mehr ab – kein fünftes Modell, keine Karte «Thermik & Gewitter», keine Ebene in der Wetterkarte */
+delete SET.mbKey;
 MD.auto=SET.auto!==false;
 const mtnCfg=id=>B.MTN0[id]||SET.mtn&&SET.mtn[id]?Object.assign({},B.MTN0[id],SET.mtn&&SET.mtn[id]):null;
 /* eigener Startplatz (Koordinaten oder Klick auf die Karte) – eigene Gruppe mit eigenem Windfeld */
@@ -242,7 +244,7 @@ async function proxyOK(){
   return ST.proxyP=(async()=>{if(MCP||location.protocol==='file:')return null;
     try{const r=await fetch('/api/ping',{cache:'no-store'});if(r.status===403&&r.headers.get('x-bm-code')==='verify'){/* E-Mail noch nicht bestätigt: nach der Bestätigung neu prüfen */ST.proxyP=null;ST.verifyWait=true;return null}if(!r.ok)return null;const j=await r.json();ST.proxy=j&&j.ok?j:null}catch(e){ST.proxy=null}
     /* meteoblue läuft auf dem eigenen Server immer über den dort hinterlegten Schlüssel – kein Eingabefeld, immer abgefragt */
-    if(ST.proxy&&ST.proxy.mb)SET.mbKey='@server';return ST.proxy})();
+    return ST.proxy})();
 }
 /* Abrufbegrenzung (eigene Seite): jede Nutzeraktion (berechnen, Region laden) bekommt eine Kennung. Der Server zählt je Nutzer
    die Aktionen, die wirklich neue Daten holen müssen (nicht aus dem gemeinsamen Speicher): 5 in 10 min, danach Pause oder Spende. */
