@@ -25,7 +25,7 @@ const inView = (p, s) => p.evaluate(s => { const e = document.querySelector(s); 
   await p.evaluate(() => document.querySelector('#tabs button[data-tab=weit]').click()); await p.waitForTimeout(1000);
   const step = async k => { await p.evaluate(k => document.querySelector('#t-weit [data-fl9="' + k + '"]').click(), k); await p.waitForTimeout(400) };
   await step(7); ok(await inView(p, '#t-weit .flneed'), 'Schritt «Luftraum» ohne Rechnung: Hinweis statt stummem Zurückspringen');
-  await p.evaluate(() => BWF.runWeit()); await p.waitForTimeout(2500);
+  await p.evaluate(() => { BW.SET.far.cust = { n: 'Testplatz', lat: 46.9585, lon: 7.465 }; return BWF.runWeit() }); await p.waitForTimeout(2500);
   const bx = await p.evaluate(() => { const b = document.querySelector('#t-weit .errbx'); return b ? { t: b.textContent, k: !!b.querySelector('[data-mfck=""]'), re: !!b.querySelector('[data-errre="#w-run"]') } : null });
   ok(bx && /Testfehler/.test(bx.t) && bx.k && bx.re, 'Rechnung fehlgeschlagen: Meldung mit «Nochmals rechnen» und «Cockpit ohne Plan»');
   for (const k of [5, 7, 8]) { await p.evaluate(() => scrollTo(0, 0)); await step(k); ok(await inView(p, '#t-weit .errbx'), 'Schritt ' + (k + 1) + ' nach dem Fehler: führt zum Fehlerkasten mit den Auswegen') }

@@ -6,6 +6,8 @@ r.ALP_STARTS=[{id:'lausanne',n:'Lausanne',lat:46.545,lon:6.640,elev0:600},{id:'f
   {id:'hasle',n:'Hasle (Ballonwiese)',lat:HASLE.lat,lon:HASLE.lon,elev0:HASLE.elev0},{id:'buochs',n:'Buochs',lat:46.974,lon:8.420,elev0:450},{id:'ebnat',n:'Ebnat-Kappel',lat:47.262,lon:9.125,elev0:640},{id:'gossau',n:'Gossau SG',lat:47.416,lon:9.250,elev0:640},{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220},{id:'filzmoos',n:'Filzmoos (Salzburg)',lat:47.4335,lon:13.5180,elev0:1057}];
 /* Eco-Flight-Startorte – kommen einmalig in die eigene Liste des Betreibers (app.js ecoAdmin) */
 r.ECO_STARTS=[{id:'pontarlier',n:'Pontarlier (F)',lat:46.9035,lon:6.3547,elev0:840},{id:'montbeliard',n:'Montbéliard-Courcelles (LFSM)',lat:47.4870,lon:6.7906,elev0:317}];
+/* Weitfahrt: früher für alle fest eingebaut, jetzt nur noch einmalig für die Liste des Betreibers (app.js farAdmin) */
+r.FAR_STARTS=[{id:'toblach',n:'Toblach (Südtirol)',lat:46.7335,lon:12.2205,elev0:1220},{id:'belp',n:'Bern-Belp (Flughafen)',lat:46.9141,lon:7.4997,elev0:510}];
 /* Startorte Gasballon – genutzt von far.js und vom Widget im Profil */
 r.GAS_STARTS=[{id:'gladbeck',n:'Gladbeck',lat:51.570,lon:6.985,elev0:60},{id:'burgkirchen',n:'Burgkirchen a. d. Alz',lat:48.170,lon:12.720,elev0:420},{id:'augsburg',n:'Augsburg',lat:48.385,lon:10.860,elev0:480},{id:'bitterfeld',n:'Bitterfeld-Wolfen',lat:51.640,lon:12.290,elev0:80},{id:'stuttgart',n:'Stuttgart (Cannstatter Wasen)',lat:48.7935,lon:9.2197,elev0:225}];
 r.SITES_TPL_BLASER=[HASLE,
