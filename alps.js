@@ -17,12 +17,16 @@ const GRID=FINEA?{lats:rngA(44.35,47.8,0.15),lons:rngA(6.6,10.2,0.2)}:{lats:[44.
 /* Zielgebiet immer die ganze Ebene von Turin bis Udine (Pilotenvorgabe) – darum immer auch das östliche Windraster */
 const eastOn=()=>true;
 /* Windfeld: Standard Westalpen, mit Toblach nach Osten, bei eigenem Startplatz so weit erweitert, dass er drin liegt (gleiche Maschenweite) */
+/* Start im Osten (Filzmoos, 13,5° O): das Rechengebiet endete bei 13,8° O – bei Nordwestwind trieb jede Fahrt nach 30 min über den Rand und die Meldung nannte fälschlich das Gelände
+   (Frage David 27.12.2026). Mit einem Startplatz östlich von 12,9° O reicht es darum bis 15,6° O (Kärnten, Steiermark, Slowenien); sonst bleibt alles wie bisher. */
+const EASTX=15.6,eastX=()=>allS().some(s=>(P.sites||[]).includes(s.id)&&s.lon>12.9);
 const aGrid=()=>{const E=eastOn(),c=P.cust&&(P.sites||[]).includes('cust')&&isFinite(+P.cust.lat)&&isFinite(+P.cust.lon)?P.cust:null;
   const lats=GRID.lats.slice(),lons=E?GRID.lons.concat(GRID_E):GRID.lons.slice(),sa=lats[1]-lats[0],so=lons[1]-lons[0];let k=E?'|E':'';
   if(c){const la=+c.lat,lo=+c.lon;if(la>lats[lats.length-1]+4.5||la<lats[0]-3||lo<lons[0]-5||lo>lons[lons.length-1]+6)throw new Error(c.n+' liegt zu weit von den Alpen entfernt – für eine Alpenüberquerung einen Startplatz im Alpenraum oder Vorland wählen (Weitfahrt rechnet von überall).');
     while(lats[lats.length-1]<la+0.6)lats.push(+(lats[lats.length-1]+sa).toFixed(3));while(lats[0]>la-0.6)lats.unshift(+(lats[0]-sa).toFixed(3));
     while(lons[lons.length-1]<lo+0.8)lons.push(+(lons[lons.length-1]+so).toFixed(3));while(lons[0]>lo-0.8)lons.unshift(+(lons[0]-so).toFixed(3));
     if(lats.length!==GRID.lats.length||lons.length!==(E?GRID.lons.length+GRID_E.length:GRID.lons.length))k+='|'+lats[0]+','+lats[lats.length-1]+','+lons[0]+','+lons[lons.length-1]}
+  if(eastX()){while(lons[lons.length-1]<EASTX+.2)lons.push(+(lons[lons.length-1]+so).toFixed(3));k+='|O'}
   return{lats,lons,k}};
 /* Gelände Osten 12.0–13.9°E: Copernicus-DEM-Punktwerte über Open-Meteo, 4 Abrufe, danach im Browser gespeichert */
 const MONTH_E=30*864e5;
@@ -240,7 +244,7 @@ async function run(){if(isPyr())return runPyr();if(gebId()!=='alpen')return runG
   try{
     if(!B.DEM.grids.length)throw new Error('Geländedaten (dem.json) nicht geladen – Seite neu öffnen.');
     if(!ST.air)throw new Error('Luftraumdaten (airspace.json) nicht geladen – Berechnung ohne Luftraum wäre irreführend.');
-    const E=eastOn(),AG=aGrid(),lons=AG.lons,gk=P.model+AG.k+'|'+Math.min(8,(+P.days||3)+1);REFS=E?REFS0.concat(REFS_E):REFS0;
+    const E=eastOn(),XE=eastX(),AG=aGrid(),lons=AG.lons,gk=P.model+AG.k+'|'+Math.min(8,(+P.days||3)+1);REFS=E?REFS0.concat(REFS_E):REFS0;
     if(E)await ensureDemEast();
     if(P.cust&&P.sites.includes('cust')&&window.BWF&&window.BWF.ensureDemAround)try{await window.BWF.ensureDemAround(+P.cust.lat,+P.cust.lon,t=>{if(!JB.c){A.msg=t;render()}})}catch(e){}
     if(!A.grid[gk])A.grid[gk]=await W.fetchField(AG.lats,lons,P.model,B.PL_ALP,!FINEA,Math.min(8,(+P.days||3)+1),'Alpenüberquerung');
@@ -255,12 +259,16 @@ async function run(){if(isPyr())return runPyr();if(gebId()!=='alpen')return runG
     const lakes=(ST.base?ST.base.lakes:[]).map(l=>{let a=90,b=-90,c=180,d=-180;const q=l.p.map(p=>{a=Math.min(a,p[0]);b=Math.max(b,p[0]);c=Math.min(c,p[1]);d=Math.max(d,p[1]);return[p[1],p[0]]});return{b:[a,b,c,d],q}});
     A.msg='Suche flaches Gelände in Italien …';(ck(),render());(await yieldUI(),ck());try{await W.baseP;await(W.vecP&&W.vecP())}catch(e){}
     /* feines Alpen-Gelände (dem_alpen/) für das Rechengebiet und die Startplätze, nur bei Bedarf geladen */
-    if(window.BWF&&window.BWF.alpTiles){A.msg='Lade Alpen-Gelände (einmalig) …';(ck(),render());await window.BWF.alpTiles(Math.min(44.3,...SS.map(x=>x.lat-0.5)),Math.max(47.9,...SS.map(x=>x.lat+0.5)),Math.min(5.8,...SS.map(x=>x.lon-0.7)),Math.max(13.9,...SS.map(x=>x.lon+0.7)))}
+    if(window.BWF&&window.BWF.alpTiles){A.msg='Lade Alpen-Gelände (einmalig) …';(ck(),render());await window.BWF.alpTiles(Math.min(44.3,...SS.map(x=>x.lat-0.5)),Math.max(47.9,...SS.map(x=>x.lat+0.5)),Math.min(5.8,...SS.map(x=>x.lon-0.7)),Math.max(XE?EASTX+.3:13.9,...SS.map(x=>x.lon+0.7)))}
     /* Modellstreuung (ICON, ECMWF, GFS) → Breite des Gelände-Korridors (core.js FCR); ohne Höchstwert-Kacheln oder mit weniger als zwei Modellen: null (Ersatzbreite) */
-    const ens=window.BWF&&window.BWF.ensLoad?await window.BWF.ensLoad(window.BWF.WGRID,false,t=>{if(!JB.c){A.msg=t;render()}}).catch(()=>null):null;
-    const plain=A.plain=B.buildPlain({lat0:44.35,lon0:6.6,lat1:47.8,lon1:13.8,maxElev:P.flatMax,lakes});
+    const ens=window.BWF&&window.BWF.ensLoad?await window.BWF.ensLoad(XE?{lats:rng(43.5,51.5,.5),lons:rng(2,16.25,.75)}:window.BWF.WGRID,false,t=>{if(!JB.c){A.msg=t;render()}}).catch(()=>null):null;
+    const plain=A.plain=B.buildPlain({lat0:44.35,lon0:6.6,lat1:47.8,lon1:XE?EASTX:13.8,maxElev:P.flatMax,lakes});
     if(!plain.n)throw new Error('Kein flaches Gelände unter '+P.flatMax+' m gefunden – Grenzwert prüfen.');
-    (await yieldUI(),ck());const zones=B.prepZones(ST.air.zones,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
+    /* airspace.json reicht bis 14,2° O: im Osten Österreich und Italien ab dort sowie Slowenien dazu */
+    let ZR=ST.air.zones;if(XE){const Q=window.BWF&&window.BWF.airZonesFor?window.BWF.airZonesFor:null,a=Q?await Q(['AT','IT']):null,s=Q?await Q(['SI']):null;
+      if(!a||!s||a.miss.length||s.miss.length)throw new Error('Lufträume im Osten (Österreich, Slowenien) nicht geladen – Berechnung ohne Luftraum wäre irreführend.');
+      ZR=ZR.concat(a.zones.filter(z=>z.pts&&z.pts.every(p=>p[0]>14.2)),s.zones)}
+    (await yieldUI(),ck());const zones=B.prepZones(ZR,P.cat,P.margin,P.ceil),idx=B.buildIndex(zones);
     const step=P.step*60000,now=Date.now(),starts=[];
     for(const S of SS)for(let d=0;d<Math.min(8,P.days);d++){if(W.dayIn&&!W.dayIn(P,d,B.zoneAt(S)))continue;const sr=B.sunDay(now,d,S.lat,S.lon).rise,ss=B.sunDay(now,d,45.4,S.lon>10?S.lon:8.4,B.zoneAt(S)).set;
       const FX=W.startFix&&W.startFix(P,d,now,B.zoneAt(S));for(let s=FX||Math.ceil(Math.max(sr,now+15*60000)/step)*step;FX?s===FX:s<=ss-P.sunBuf*60000-90*60000;s=FX?s+1:s+step)if(s>=F.tv0&&s+2*3600000<=F.tv1+3600000&&(!FX||s>now))starts.push({t:s,ss,S})}
@@ -274,7 +282,7 @@ async function run(){if(isPyr())return runPyr();if(gebId()!=='alpen')return runG
       simO=(i,ceil)=>{const S=starts[i].S;return{climb:SET.th&&SET.th.mRateNo,cloud:W.cloudOpt(),shear:W.shearLim(),lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110}};
     const sim=(i,ceil,ix)=>{const q=potA(i,ceil);if(!POTA[q.dk])POTA[q.dk]=potOf(q.a);return B.simulate(Object.assign(simO(i,ceil),{pot:POTA[q.dk],F,plain,idx:ix,ens}))};
     /* Rechen-Helfer (alpw.js): gleiche Rechnung parallel neben der Seite; klappt etwas nicht, rechnet die Seite selbst (gleiches Ergebnis) */
-    const AZ={},AZz={},azOf=c=>{if(!AZ[c]){AZz[c]=B.prepZones(ST.air.zones,P.cat,P.margin,c);AZ[c]=_sim(AZz[c])}return AZ[c]};AZz[P.ceil]=zones;
+    const AZ={},AZz={},azOf=c=>{if(!AZ[c]){AZz[c]=B.prepZones(ZR,P.cat,P.margin,c);AZ[c]=_sim(AZz[c])}return AZ[c]};AZz[P.ceil]=zones;
     const WK=awUse()?{F,plain,potA,dkOf,simO,zones:AZz,n:starts.length,ens}:null;let R1=null;
     if(WK)try{R1=await awSims(WK,starts.map((_,i)=>i),P.ceil,k=>{A.msg='Berechne Start '+k+' von '+starts.length+' ('+zones.length+' Luftraumzonen, '+plain.n+' flache Rasterzellen, '+AW.ws.length+' Rechen-Helfer) …';awProg()})}catch(e){if(JB.c)throw e;awFail(e)}
     for(let i=0;i<starts.length;i++){

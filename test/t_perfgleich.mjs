@@ -12,7 +12,8 @@
 import fs from 'fs';import vm from 'vm';import path from 'path';import {execFileSync} from 'child_process';import {createRequire} from 'module';import {fileURLToPath} from 'url';
 const require=createRequire(import.meta.url),R=path.join(path.dirname(fileURLToPath(import.meta.url)),'..'),mock=require('./mock.js');
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
-const J=x=>JSON.stringify(x,(k,v)=>typeof v==='function'?undefined:typeof v==='number'&&!Number.isFinite(v)?String(v):Object.is(v,-0)?'-0':v);
+/* Begründungstext «Weg endet …» seit 27.12.2026 genauer (Wolken, Rand des Rechengebiets statt immer Gelände) – verglichen wird alles andere */
+const J=x=>JSON.stringify(x,(k,v)=>k==='why'&&typeof v==='string'&&/(Weg endet nach|flaches Gelände in Italien nicht erreicht)/.test(v)?v.replace(/(Weg endet nach|flaches Gelände in Italien nicht erreicht).*$/,'Weg endet'):typeof v==='function'?undefined:typeof v==='number'&&!Number.isFinite(v)?String(v):Object.is(v,-0)?'-0':v);
 const REF=process.env.PERF_REF||'af52e67';
 let git=null;try{execFileSync('git',['cat-file','-e',REF+':core.js'],{cwd:R,stdio:'ignore'});git=f=>execFileSync('git',['show',REF+':'+f],{cwd:R,encoding:'utf8',maxBuffer:64e6})}catch(e){}
 /* Alpen-Gelände (dem_alpen) wie far.js alpTiles, für das Rechengebiet */
