@@ -11,6 +11,9 @@ if(!CH){const {spawnSync}=require('child_process'),go=(d,s)=>{const q=spawnSync(
   r=go(0,'filzmoos');console.log('      0°:',r.err,w(r));ok(r.res.some(x=>x.ok&&x.lat1<46.4),'Filzmoos bei Nordwind: Überquerung bis in die Ebene');
   r=go(285,'filzmoos');console.log('    285°:',r.err,w(r));ok(r.res.length>0&&r.res.every(x=>!x.ok)&&r.res.some(x=>/Rand des Rechengebiets/.test(x.why))&&!r.res.some(x=>/vor dem Gelände/.test(x.why)&&x.lonM>15.2),'Westwind: Grund nennt den Rand des Rechengebiets, nicht das Gelände');
   r=go(350,'hasle,toblach');ok(!r.err&&!/\|O/.test(r.k)&&r.box[3]===13.8,'ohne Start im Osten: Gebiet und Windfeld wie bisher');
+  /* Abruf-Adressen der Höchstwert-Kacheln tragen die Prüfsumme (?r=…): alle drei Stellen müssen sie kennen, sonst rechnen Widget und Überwachung ohne feines Gelände */
+  {const fs=require('fs'),rd=f=>fs.readFileSync(path.join(R,f),'utf8'),I=JSON.parse(rd('dem_vfp/index.json')),u='/api/dem/'+I.ver+'/m/N47E013/0?r='+I.m.r,rx=/const q = (\/\^.*?\$\/)\.exec\(f\)/.exec(rd('tools/headless.js'));
+    ok(/^[0-9a-f]{8}$/.test(I.m.r)&&rx&&new RegExp(rx[1].slice(1,-1)).test(u)&&/\?r=' \+ I\.m\.r/.test(rd('demv.js'))&&/searchParams\.get\('r'\)/.test(rd('functions/api/dem/[[p]].js')),'Höchstwert-Kacheln mit Prüfsumme: Browser, Zwischenserver und Rechnung ohne Browser kennen die Adresse')}
   console.log(bad?bad+' von '+n+' fehlgeschlagen':'alle '+n+' Tests «Alpen Start im Osten» bestanden');process.exit(bad?1:0)}
 (async()=>{const H=await boot({wait:2500}),{W,A}=H,P=W.SET.A,S=A.A;
   /* ohne die feinen Höchstwert-Kacheln wäre der Start im engen Tal nicht beurteilbar – darum schnelles Steigen erlauben */

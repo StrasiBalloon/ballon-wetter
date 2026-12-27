@@ -38,7 +38,7 @@ async function boot(opts) {
      Nur mit DEM=an (Läufe «Überwachung», «Widget»); sonst – z. B. in den Tests – rechnet alles wie vor dem feinen Gelände. */
   const demNode = require('./dem-node.js');
   globalThis.BM_DEM_OFF = process.env.DEM !== 'an';
-  globalThis.fetch = async f => { f = String(f && f.url || f); { const q = /^\/?api\/dem\/(gelaende-v\d+)\/([aem])\/([NS]\d\d[EW]\d\d\d)\/(\d{1,2})$/.exec(f); if (q) { if (process.env.DEM !== 'an') return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+  globalThis.fetch = async f => { f = String(f && f.url || f); { const q = /^\/?api\/dem\/(gelaende-v\d+)\/([aem])\/([NS]\d\d[EW]\d\d\d)\/(\d{1,2})(?:\?r=[0-9a-f]{8})?$/.exec(f); if (q) { if (process.env.DEM !== 'an') return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
       const b = await demNode.chunk(q[1], q[2], q[3], +q[4]).catch(() => null); if (!b) return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }; const u = new Uint8Array(b); return { ok: true, status: 200, arrayBuffer: async () => u.buffer.slice(u.byteOffset, u.byteOffset + u.length) } } }
     if (/^\/?api\//.test(f) || /^https?:/.test(f)) return { ok: false, status: 404, json: async () => ({}), text: async () => '' }; const p = path.join(ROOT, f.split('?')[0]); if (!fs.existsSync(p)) return { ok: false, status: 404, json: async () => ({}), text: async () => '' }; const txt = fs.readFileSync(p, 'utf8'); return { ok: true, status: 200, json: async () => JSON.parse(txt), text: async () => txt } };
   /* Netzabrufe laufen über denselben Weg wie im Claude-Artefakt (Connector) – hier direkt ins Netz */
