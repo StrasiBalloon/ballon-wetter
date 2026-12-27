@@ -50,6 +50,16 @@ jobs:
           OM_KEY: ${{ secrets.OM_KEY }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.force || '' }}
         run: node tools/strasihoehe.js
+      # Eigenes Archiv zum Lernen: einmal am Tag die Prognosen vieler Modelle bis 5 Tage voraus, bei jedem Lauf die Messungen (tools/eich/sammeln.py)
+      - name: Strasi-Archiv
+        if: always()
+        continue-on-error: true
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_KV_ID: ${{ secrets.CF_KV_ID }}
+          OM_KEY: ${{ secrets.OM_KEY }}
+        run: pip install -q requests && python -u tools/eich/sammeln.py
       # Grafischer Bericht als PDF per E-Mail an den Betreiber: je einmal, sobald Tag 1, 2 bzw. 3 gelernt ist (oder als Test von Hand)
       - name: Strasi-Bericht
         if: always()
