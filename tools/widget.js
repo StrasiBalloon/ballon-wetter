@@ -23,6 +23,14 @@ const errClass = e => String(e && (e.code || (e.constructor && e.constructor.nam
   const OBJ = { A: W.SET.A, far: W.SET.far, eco: W.SET.eco, gas: W.SET.gas || (W.SET.gas = {}) }, DEF = {}; for (const k in OBJ) DEF[k] = clone(OBJ[k]);
   const BASE = clone(W.SET); for (const k in OBJ) delete BASE[k];
   let n = 0, fail = 0;
+  /* Auskunft (27.12.2026): «Warum geht ab … nichts?» – rechnet die Bergüberquerung mit den Einstellungen des Admin-Kontos für die Varianten aus diag:req = { v: [ {sites, maxH, ceil, …} ] }
+     und legt alle Starts samt Grund in diag:res ab (nur im eigenen Speicher, 1 Tag). Ins Protokoll kommt nur die Anzahl. */
+  const DQ = process.env.NUR === 'auskunft' ? await kv.get('diag:req') : null;
+  if (process.env.NUR === 'auskunft') { const P = await kv.get('pref:' + ADM[0]), fs = (P && P.f) || {}, sv = k => fs['set.' + k] && fs['set.' + k].v, R = [];
+    W.SET.th = Object.assign({}, B.TH0, sv('th') || {});
+    for (const x of (DQ && Array.isArray(DQ.v) ? DQ.v : []).slice(0, 6)) { const o = OBJ.A; for (const k of Object.keys(o)) delete o[k]; Object.assign(o, clone(DEF.A), clone(sv('A')), { geb: 'alpen', when: 'days', days: 5, daysN: 5, dayOff: 0, tStart: '' }, clone(x)); A.A.busy = false; await A.run();
+      R.push({ x, err: A.A.err || '', res: (A.A.res || []).map(r => ({ s: r.site && r.site.id, t0: r.t0, ok: !!r.ok, lv: r.lv, why: r.why || '', notes: r.notes, end: r.end && [+r.end.lat.toFixed(3), +r.end.lon.toFixed(3)], dur: r.dur, km: Math.round(r.dflown || 0), need: Math.round(r.needMax || 0), max: Math.round(r.maxAlt || 0), alt: r.alt && r.alt.ceil, end0: r.path && r.path.length ? [+r.path[r.path.length - 1].lat.toFixed(2), +r.path[r.path.length - 1].lon.toFixed(2)] : null })) }) }
+    await kv.put('diag:res', { at: Date.now(), R }, 86400); console.log('Auskunft: ' + R.length + ' Varianten, ' + R.reduce((a, r) => a + r.res.length, 0) + ' Starts, ' + R.filter(r => r.err).length + ' Fehler'); process.exit(0) }
   for (const [email, c] of todo) { n++;
     const want = Object.keys(c.want && typeof c.want === 'object' ? c.want : {}).filter(k => +c.want[k] > Date.now() - 14 * 864e5); /* vom Widget verlangte Arten (G, «G K»), 14 Tage */
     const kinds = [...new Set((c.kinds || ['region']).concat(want).filter(k => KINDS.includes(k)))], N = Math.max(1, Math.min(5, Math.round(+c.days || 3)));

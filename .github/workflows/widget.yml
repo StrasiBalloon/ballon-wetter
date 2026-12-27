@@ -9,6 +9,10 @@ on:
   schedule:
     - cron: '47 2,5,8,11,14,17,20 * * *'   # alle 3 Stunden tagsüber (UTC)
   workflow_dispatch:
+    inputs:
+      nur:
+        description: 'auskunft = nur die Auskunft aus diag:req rechnen (tools/widget.js), sonst leer'
+        default: ''
 concurrency:
   group: widget
   cancel-in-progress: false
@@ -39,4 +43,5 @@ jobs:
           CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
           CF_KV_ID: ${{ secrets.CF_KV_ID }}
           OM_KEY: ${{ secrets.OM_KEY }}
+          NUR: ${{ inputs.nur }}
         run: node tools/widget.js
