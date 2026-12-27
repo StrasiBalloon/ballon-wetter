@@ -46,7 +46,7 @@ async function elevAt(lat,lon){const e=B.elev(lat,lon,false);if(e!=null)return M
 const RES={},TM={};
 /* Startplätze des Kontos (SET.sites, verwaltet unter «Mein Profil») als schnelle Auswahl; Favoriten zuerst */
 const my=()=>Array.isArray(SET.sites)?SET.sites:[];
-function favs(){return my().map((f,i)=>({f,i})).sort((a,b)=>(b.f.fav?1:0)-(a.f.fav?1:0))}
+function favs(){return my().map((f,i)=>({f,i})).filter(x=>!x.f.only).sort((a,b)=>(b.f.fav?1:0)-(a.f.fav?1:0))}
 const same=(a,b)=>a&&b&&Math.abs(a.lat-b.lat)<1e-4&&Math.abs(a.lon-b.lon)<1e-4;
 function recent(C){return(SET.recent||[]).map((f,i)=>({f,i})).filter(x=>!same(x.f,C)&&!my().some(f=>same(f,x.f))).slice(0,3)}
 function box(key){const P=W.PK&&W.PK[key],C=P&&P.cur(),m=W.PKM&&W.PKM[key];if(PICK[key])setTimeout(()=>pickMap(key),0);
