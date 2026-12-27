@@ -66,7 +66,7 @@ const errClass = e => String(e && (e.code || (e.constructor && e.constructor.nam
         if ((k === 'weit' || k === 'eco') && id && !usr) throw new Error('Startplatz nicht mehr in der Liste');
         const elevOf = S => { const e = B.elev ? B.elev(S.lat, S.lon) : null; return Math.round(e != null ? e : S.elev != null ? S.elev : 500) };
         if (k === 'alpen') { if (id && !(A.allS ? A.allS() : []).some(x => x.id === id)) throw new Error('Startort nicht mehr vorhanden');
-          setObj('A', Object.assign({}, span, id ? { sites: [id] } : {})); st = A.A; st.busy = false; await A.run() }
+          setObj('A', Object.assign({}, span, { geb: 'alpen' }, id ? { sites: [id] } : {})); st = A.A; st.busy = false; await A.run() }
         else if (k === 'weit') { setObj('far', Object.assign({}, span, { mode: 'weit' }, usr ? { cust: { n: nm(usr), lat: usr.lat, lon: usr.lon }, nSites: ['cust'] } : {})); st = BWF.weitSt(); st.busy = false; await BWF.runWeit() }
         else if (k === 'eco') { setObj('eco', Object.assign({}, span, { mode: 'days' }, usr ? { cust: { n: nm(usr), lat: usr.lat, lon: usr.lon }, name: nm(usr), lat: usr.lat, lon: usr.lon, elev: elevOf(usr) } : {})); st = BWE.ST; st.busy = false; await BWE.run() }
         else if (k === 'gas') { if (id && !(globalThis.GAS_STARTS || []).some(x => x.id === id)) throw new Error('Startort nicht mehr vorhanden'); setObj('gas', Object.assign({}, span, id ? { sites: [id] } : {})); st = BWF.FG.gas; st.busy = false; await BWF.runGas() }

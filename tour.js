@@ -18,7 +18,7 @@ const T={
     {tab:'region',fl:'res',s:'#r-wins',t:'6 · Fenster wählen',x:'Jede Kachel ist ein Fenster mit Ampel nach deinen Grenzwerten. Grau mit Fragezeichen heisst: Daten fehlen – ein Fenster mit fehlenden Werten ist nie grün. Tippe auf das Fenster, das du fahren willst.',act:'click',on:'#r-wins .win'},
     {tab:'region',fl:'res',s:'#r-traj',t:'7 · Deine Fahrt',x:'Das ist deine gerechnete Fahrt: Trajektorien für verschiedene Fahrhöhen aus mehreren Wettermodellen. Liegen sie nah beieinander, ist die Prognose sicher.'},
     {tab:'region',fl:'res',s:'#r-map',t:'Auf der Karte',x:'Pfeile auf dem Fahrweg zeigen Zeit, Höhe und Wind (Farbe nach deinen Grenzwerten), Antippen zeigt mehr. Mit dem Ebenen-Knopf blendest du Lufträume, Stationen und mehr ein oder aus.'},
-    {t:'Geschafft!',x:'Das war deine erste Fahrt. Für längere Fahrten gibt es die Reiter Weitfahrt, Alpenüberquerung, Eco Flight und Gasballon – dort kannst du eine Fahrt auch «beobachten» lassen. Mit «Weiter → Wetter» siehst du alle Wetterdetails zu deiner Fahrt. Jeder Reiter hat oben ein «?» mit seiner eigenen Tour.'}],
+    {t:'Geschafft!',x:'Das war deine erste Fahrt. Für längere Fahrten gibt es die Reiter Weitfahrt, Bergüberquerung, Eco Flight und Gasballon – dort kannst du eine Fahrt auch «beobachten» lassen. Mit «Weiter → Wetter» siehst du alle Wetterdetails zu deiner Fahrt. Jeder Reiter hat oben ein «?» mit seiner eigenen Tour.'}],
   app:[
     {t:'Rundgang in 2 Minuten',x:'Ich zeige dir kurz, wo was ist. Du kannst jederzeit abbrechen und den Rundgang später unter «Hilfe» wieder starten.'},
     {s:'#tabs',t:'Die Reiter',x:'Jeder Reiter ist ein Werkzeug. Für den Anfang reichen zwei: «Region» für die Fahrt an deinem Startplatz und «Tragkraft». Ein Schloss heisst: im Paket nicht enthalten.'},
@@ -60,7 +60,7 @@ const T={
     {s:'#x-play',wxr:'karte',t:'Abspielen',x:'Lässt die Zeit laufen. Darüber steht der gewählte Zeitpunkt. Mit ◀ und ▶ gehst du einen Schritt zurück oder vor (15 min, 30 min oder 1 h unter «Schritt»), «Tempo» stellt das Abspielen schneller oder langsamer. Die Tagesknöpfe springen auf 12 Uhr des Tages, der Schieber darunter direkt zu einem Zeitpunkt.'},
     {s:'#r-stn',wxr:'stationen',t:'Messwerte jetzt',x:'Gemessener Wind der Stationen um den Start deiner Fahrt, weltweit: METAR der Flugplätze, in der Schweiz dazu Ballonteam Frieden und MeteoSchweiz. Spalte «Quelle», Ampel nach deinen Grenzwerten, grau = älter als 60 min. METAR und TAF entlang der Fahrt stehen ebenfalls hier.'}],
   alpen:[
-    {t:'Alpenüberquerung',x:'Sucht Tage und Startzeiten, an denen ein Heissluftballon über die Alpen kommt – mit Fahrhöhe, Sauerstoff, Lufträumen und Landung im Süden.'},
+    {t:'Bergüberquerung',x:'Zuerst wählst du die Berge: Alpen oder Pyrenäen. Die App sucht Tage und Startzeiten, an denen ein Heissluftballon hinüberkommt – mit Fahrhöhe, Sauerstoff, Lufträumen und Landung in der grossen Ebene dahinter.'},
     {s:'#t-alpen [data-wz]',fl:'in',t:'1 · Eingaben Schritt für Schritt',x:'Ballon, Startplatz (Gebirge, Startorte), Eckdaten (Höhe, Fahrzeit, Modell) und Zeitraum. Mailänder Lufträume und Sperrgebiete werden automatisch gemieden.'},
     {s:'#a-run',fl:'in',t:'2 · Rechnen',x:'Startet die Suche. Danach zeigt die App gleich die Trajektorie.'},
     {s:'#a-mapcard',fl:'res',t:'3 · Trajektorie: Empfehlung, Karte, Rangliste',x:'Oben die Ampel der gewählten Fahrt, dann die Karte mit Route und Lufträumen, dann die Rangliste: Strecke, Dauer, Go/No-Go, Start, Landegebiet, Luftraum und Gas. Ein Tipp auf eine Zeile wählt die Fahrt. Mit dem Zahnrad «Spalten» stellst du die Tabelle ein.'},
@@ -111,7 +111,7 @@ const T={
     {s:'#annahmen',t:'Annahmen & Grenzen',x:'Aufklappen: was das Tool annimmt (Modelle, Gelände, Lufträume, Fahrphysik) und wo seine Grenzen liegen. Es ist eine Planungshilfe – die Entscheidung liegt beim Piloten.'},
     {s:'#set-log',t:'Log (nur Admin)',x:'Aufklappen: Änderungsprotokoll der App, durchsuchbar. Nur für den Admin sichtbar.'}]
 };
-const NAME={start:'Erste Fahrt',app:'Rundgang',fahrten:'Meine Fahrten',region:'Region',wetter:'Wetter',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',live:'Live-Cockpit',setup:'Einstellungen'};
+const NAME={start:'Erste Fahrt',app:'Rundgang',fahrten:'Meine Fahrten',region:'Region',wetter:'Wetter',alpen:'Bergüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',live:'Live-Cockpit',setup:'Einstellungen'};
 const LS={get(){try{return JSON.parse(localStorage.getItem('bwTour')||'{}')||{}}catch(e){return{}}},set(o){try{localStorage.setItem('bwTour',JSON.stringify(o))}catch(e){}}};
 const cur=()=>{const s=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);return s?s.id.slice(2):'region'};
 const vis=el=>{if(!el)return false;const r=el.getBoundingClientRect();return r.width>2&&r.height>2};

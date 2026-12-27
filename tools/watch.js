@@ -43,9 +43,9 @@ const ttl = t => Math.max(3600, Math.round((t.t1 + 36 * 36e5 - Date.now()) / 100
       const d = dayOff(t.t0, now, B.zoneOf ? B.zoneOf(t) : null);
       if (d > 7) { t.note = 'Start liegt noch ausserhalb der Prognose (über 7 Tage)'; t.last = now; await kv.put(k, t, ttl(t)); console.log('Fahrt ' + n + ': noch ausserhalb der Prognose'); continue }
       const day = { when: 'day', dayOff: d, days: d + 1 }, isW = t.kind === 'weit';
-      for (const key of Object.keys(PA)) delete PA[key]; Object.assign(PA, JSON.parse(JSON.stringify(DEF)), JSON.parse(JSON.stringify(t.set.A || {})), isW ? {} : day, isW ? {} : { sites: [t.site.id] });
+      for (const key of Object.keys(PA)) delete PA[key]; Object.assign(PA, JSON.parse(JSON.stringify(DEF)), JSON.parse(JSON.stringify(t.set.A || {})), isW ? {} : day, isW ? {} : { sites: [t.site.id], psites: [t.site.id] });
       for (const key of Object.keys(PF)) delete PF[key]; Object.assign(PF, JSON.parse(JSON.stringify(DEFF)), JSON.parse(JSON.stringify(t.set.far || {})), isW ? day : {}, isW ? { mode: 'weit' } : {});
-      if (t.site.id === 'cust') { if (isW) PF.cust = { n: t.site.n, lat: t.site.lat, lon: t.site.lon }; else PA.cust = { n: t.site.n, lat: t.site.lat, lon: t.site.lon } } else if (isW) delete PF.cust;
+      if (t.site.id === 'cust') { if (isW) PF.cust = { n: t.site.n, lat: t.site.lat, lon: t.site.lon }; else PA.cust = PA.pcust = { n: t.site.n, lat: t.site.lat, lon: t.site.lon } } else if (isW) delete PF.cust;
       for (const key of ['th', 'hot', 'std', 'cloud', 'lift']) if (t.set[key]) W.SET[key] = JSON.parse(JSON.stringify(t.set[key]));
       let res, step; const memo = {};
       for (const key of Object.keys(PE)) delete PE[key]; Object.assign(PE, JSON.parse(JSON.stringify(DEFE)), t.kind === 'eco' ? Object.assign(JSON.parse(JSON.stringify(t.set.eco || {})), day, { mode: 'days', lat: t.site.lat, lon: t.site.lon, name: t.site.n }) : {});

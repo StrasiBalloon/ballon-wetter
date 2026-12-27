@@ -26,7 +26,7 @@ let m=null;globalThis.__fetchText=async url=>{if(!/open-meteo\.com/.test(url))th
   const fp=()=>JSON.stringify((St.res||[]).map(r=>[r.ok,r.why||'',r.t0,r.path?r.path.length:0,r.end?[+r.end.lat.toFixed(4),+r.end.lon.toFixed(4)]:null]));
   delete P.geb;await go();const a=fp(),e1=St.err;P.geb='alpen';await go();const b=fp();
   ok(a===b&&a.length>10&&!e1,'Alpen: ohne Wahl und mit «alpen» dasselbe Ergebnis ('+(St.res||[]).length+' Starts)');ok(got.length===0,'Alpen: kein Gebirgs-Datensatz geladen');
-  ok(/data-p="geb"/.test(document.querySelector('#a-head').innerHTML)&&/value="alpen" selected/.test(document.querySelector('#a-head').innerHTML),'Gebirgswahl im Reiter, Standard Alpen');
+  ok(/Welche Berge willst du überqueren\?/.test(document.querySelector('#a-head').innerHTML)&&/data-geb="alpen" aria-checked="true"/.test(document.querySelector('#a-head').innerHTML)&&/data-geb="pyrenaeen" aria-checked="false"/.test(document.querySelector('#a-head').innerHTML),'Gebirgswahl im Reiter, Standard Alpen');
   /* 3 Tatra: nur dieser Datensatz, Hinweis, ohne eigenen Startplatz klare Meldung */
   P.geb='tatra';delete P.cust;await go();ok(got.join()==='gebirge/tatra.json','Tatra: nur gebirge/tatra.json geladen ('+got.join()+')');
   ok(/keine Startgebiete hinterlegt/.test(St.err||''),'Tatra ohne eigenen Startplatz: «'+St.err+'»');

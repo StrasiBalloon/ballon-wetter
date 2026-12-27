@@ -169,7 +169,7 @@ async function tvRun(){const t=TV.t;if(!t||TV.busy||t.locked)return;const A=wind
       st.busy=false;await window.BWE.run();if(st.err)throw new Error(st.err);res=st.res||[];step=(+E.step||60)*60000}
     else if(t.kind==='region'){/* Standardfahrt im gespeicherten Fenster: Bodenwetter und Windfeld des Startplatzes neu, gleiche Werte (app.js regionTrip) */
       const rr=await W.regionTrip(Object.assign({},ts.reg||{},{site:t.site,t0:t.t0,std:ts.std}));res=[rr];step=36e5}
-    else{Object.assign(P,JSON.parse(JSON.stringify(ts.A||{})),day,{sites:[t.site.id]});if(t.site.id==='cust')P.cust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};
+    else{Object.assign(P,JSON.parse(JSON.stringify(ts.A||{})),day,{sites:[t.site.id],psites:[t.site.id]});if(t.site.id==='cust')P.cust=P.pcust={n:t.site.n,lat:t.site.lat,lon:t.site.lon};
       A.A.busy=false;await A.run();if(A.A.err)throw new Error(A.A.err);res=(A.A.res||[]).filter(x=>x.site&&x.site.id===t.site.id);step=(+P.step||60)*60000}
     const r=res.filter(x=>Math.abs(x.t0-t.t0)<=step/2).sort((x,y)=>Math.abs(x.t0-t.t0)-Math.abs(y.t0-t.t0))[0];
     const sum=r?sumOf(r):{ok:false,lv:2,end:null,dist:0,dur:0,maxAlt:0,warns:['zu dieser Startzeit ist kein Start mehr möglich']},path=r&&r.ok&&r.path&&r.path.length>1?window.BWP.enc(r):'';

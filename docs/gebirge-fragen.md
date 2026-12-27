@@ -9,6 +9,8 @@ Stand 13.12.2026. Für Pyrenäen, Tatra, Karpaten und das Skandinavische Gebirge
 
 Die App zeigt dazu: «Für dieses Gebirge sind noch keine Fachregeln hinterlegt – nur Gelände, Wind und Luftraum». Alpenwerte werden nie übernommen: keine Föhnregel Lugano–Zürich, keine Startorte, keine Zielebene, keine Seen-Sperrkästen.
 
+**Pyrenäen, Stand 27.12.2026:** umgesetzt in `alps.js` (`PYR`, `runPyr`). Gelände wie die Alpen (`tools/pyr-gelaende.js`), Zielebenen Ebro-Becken und Aquitanisches Becken, Klasse A und die Schiessgebiete Bardenas und San Gregorio gesperrt, Druckdifferenz Monzón–Lannemezan als Hinweis. Offen (von David zu prüfen): Umrisse der Zielebenen, flaches Gelände bis 500 m, Föhnschwellen ±4/±8 hPa (von den Alpen übernommen), Luftraum Andorra.
+
 ## Für alle vier Gebirge
 
 1. **Hauptkamm:** Er ist aus dem Gelände abgeleitet (höchster Punkt je Achsenschritt, geglättet). Die Abschnitte hat Claude in `tools/gebirge.js` abgegrenzt. Stimmt die Linie? Sonst bitte eine Linie liefern (Punkte Länge/Breite) oder eine Quelle nennen.

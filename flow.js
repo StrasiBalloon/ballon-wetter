@@ -12,7 +12,7 @@ const W=window.BW||{},$=s=>document.querySelector(s),esc=s=>String(s==null?'':s)
 const BW=()=>window.BW||W;
 const CFG={region:{sec:'#t-region',sel:null,map:()=>BW().mapR,set:'reg'},alpen:{sec:'#t-alpen',sel:'#a-detail',map:()=>BW().mapA,set:'A'},weit:{sec:'#t-weit',sel:'#w-detail',map:()=>BW().mapW,set:'far'},
   eco:{sec:'#t-eco',sel:'#e-detail2',map:()=>BW().mapE,set:'eco'},gas:{sec:'#t-gas',sel:'#g-detail',map:()=>BW().mapG,set:'gas'}};
-const NAMES={region:'Region',alpen:'Alpenüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon'};
+const NAMES={region:'Region',alpen:'Bergüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon'};
 /* Letzte Planung (Präzisierung David 15.12.2026, 08:10): beim App-Start «Letzte Planung fortsetzen → Art · Startplatz · Tag/Zeit» über den Art-Karten.
    Antippen setzt dort fort (gleiche Art, gleicher Schritt, gewählte Fahrt; Ergebnis aus dem Speicher, sonst neu gerechnet mit denselben Eingaben).
    Direktwahl einer Art: Planung neu ab Schritt 2 – Zeitraum zurück auf Standard, gewählte Fahrt und Pilotenentscheid zurückgesetzt, Wetter-Reiter neutral;
@@ -34,7 +34,7 @@ function fresh(to){START=false;const S=BW().SET||{},c=CFG[to],P=c&&S[c.set];
   try{decSet(to,null)}catch(e){}const f=FL[to];f.v={};f.wzMax=0;f.np=1;/* neue Planung: keine Haken, bis der Nutzer die Schritte selbst durchgeht */if(to==='region'&&BW().ST)BW().ST.winPick=0;CUR=null;try{BW().saveSet()}catch(e){}paint()}
 /* Schritt 1: Art – grosse Karten mit Symbol und einem Satz */
 const ART=[['region','Standardfahrt Region','Deine übliche Fahrt ab deinen Startplätzen, mit Fenstern und Trajektorien.','M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z'],
-  ['alpen','Alpenüberquerung','Über die Alpen nach Italien, mit Höhe, Sauerstoff und Lufträumen.','M2 20 9 7l4 7 3-4 6 10z'],
+  ['alpen','Bergüberquerung','Über die Alpen oder die Pyrenäen, mit Höhe, Sauerstoff und Lufträumen.','M2 20 9 7l4 7 3-4 6 10z'],
   ['weit','Weit/Nacht','Weite Fahrt oder Nachtfahrt, gerechnet bis zur Landung vor Sonnenuntergang bzw. bei Nacht.','M3 17c3-6 7-9 12-10l-1-3 7 4-6 5 0-3c-4 1-7 3-9 7z'],
   ['eco','Eco','Lange und weit mit wenig Gas – Dauer und Strecke.','M5 19c0-8 5-14 15-15-1 10-7 15-15 15z'],
   ['gas','Gasballon','Mehrtägige Fahrt mit Ballast, über Landesgrenzen.','M12 2a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm-2.5 13h5l-1 3h-3zm0 4h5v3h-5z']];

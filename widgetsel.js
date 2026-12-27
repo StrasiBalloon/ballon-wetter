@@ -65,7 +65,7 @@ async function jump(x){close();try{history.replaceState(history.state,'',locatio
   if(x.k==='region'){const S=await wait(()=>{if(!(w.ST&&w.ST.surf))return null;const P=pick();return w.S1(P?P.id:(w.Q&&w.Q.site))||null});if(!S||!S.daily)return;const d=S.daily.time.indexOf(x.d);if(d<0)return;
     const el=$('#t-region'),g=document.createElement('button');g.hidden=true;g.dataset.go=S.id+'|'+d+'|'+x.w;el.appendChild(g);g.click();g.remove();return}
   const key={alpen:'A',weit:'far',eco:'eco',gas:'gas'}[x.k],o=w.SET&&w.SET[key];if(!o)return;const off=Math.max(0,Math.round((Date.parse(x.d)-Date.parse(zday(Date.now())))/864e5));
-  Object.assign(o,{when:'day',dayOff:off,days:off+1,tStart:''});if(x.k==='weit')o.mode='weit';if(x.k==='eco')o.mode='days';
+  Object.assign(o,{when:'day',dayOff:off,days:off+1,tStart:''});if(x.k==='weit')o.mode='weit';if(x.k==='alpen')o.geb='alpen';if(x.k==='eco')o.mode='days';
   /* fest gewählter Startplatz der Widget-Zeile übernehmen (wie die Vorberechnung) */
   if(x.gid){if(x.k==='alpen'||x.k==='gas')o.sites=[x.gid];
     else{const P=pick();if(P){const n=String(P.n||'').split(' (')[0];o.cust={n,lat:P.lat,lon:P.lon};if(x.k==='weit')o.nSites=['cust'];else Object.assign(o,{name:n,lat:P.lat,lon:P.lon})}}}try{w.saveSet()}catch(e){}
