@@ -51,10 +51,15 @@ def om(m, P):
     return 'keine Antwort'
 rn = lambda v, n=0: None if v is None or not math.isfinite(v) else (round(v, n) if n else int(round(v)))
 for m in MODS:
-    b = BOX.get(m); I = [n for n, i in enumerate(ids) if not b or (b[0] <= ST[i]['la'] <= b[1] and b[2] <= ST[i]['lo'] <= b[3])]; R = {'i': [], 'v': {c: [] for c in ('w', 'd', 'g', 'p', 'sp', 'cl')}}; err = ''
-    for a in range(0, len(I), 60):
-        P = I[a:a + 60]; j = om(m, [ST[ids[n]] for n in P])
-        if isinstance(j, str): err = j; break
+    b = BOX.get(m); I = [n for n, i in enumerate(ids) if not b or (b[0] <= ST[i]['la'] <= b[1] and b[2] <= ST[i]['lo'] <= b[3])]; R = {'i': [], 'v': {c: [] for c in ('w', 'd', 'g', 'p', 'sp', 'cl')}}; err = ''; calls = 0
+    Q = [I[a:a + 60] for a in range(0, len(I), 60)]
+    while Q:
+        P = Q.pop(0); j = om(m, [ST[ids[n]] for n in P])
+        if isinstance(j, str):
+            # liegt ein Ort ausserhalb des Modellgebiets, lehnt der Dienst den ganzen Abruf ab: halbieren, einzelne Orte weglassen
+            if 'No data' in j and len(P) > 1 and calls < 160: calls += 1; Q[:0] = [P[:len(P) // 2], P[len(P) // 2:]]
+            elif 'No data' not in j: err = j; break
+            continue
         weight += len(P)
         for n, x in zip(P, j):
             h = x.get('hourly') or {}; g = lambda c: h.get(c) or [None] * 123; w = g('wind_speed_10m')
