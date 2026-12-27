@@ -10,15 +10,18 @@ CAND = ['meteoswiss_icon_ch1', 'meteoswiss_icon_ch2', 'icon_d2', 'icon_eu', 'ico
 end = dt.date.today() - dt.timedelta(days=2); start = end - dt.timedelta(days=DAYS); S = requests.Session(); weight = [0.0]
 def om(params, nvar, nloc):
     if KEY: params['apikey'] = KEY
-    for k in range(5):
+    why = 'keine Antwort'
+    for k in range(3):
         try:
             r = S.get(BASE, params=params, timeout=180)
             if r.status_code == 200: weight[0] += max(1, nvar / 10) * max(1, ((end - start).days + 1) / 14) * nloc if 'start_date' in params else nvar / 10 * nloc; return r.json()
             if r.status_code == 400: return {'fehler': str(r.json().get('reason', ''))[:120]}
             if r.status_code == 429: time.sleep(65); continue
-        except Exception: pass
+            why = 'HTTP %d %s' % (r.status_code, (r.text or '')[:160].replace(KEY or '\0', '…').replace('\n', ' '))
+            if r.status_code in (401, 402, 403, 404): break
+        except Exception as e: why = type(e).__name__
         time.sleep(5 * (k + 1))
-    return {'fehler': 'keine Antwort'}
+    return {'fehler': why}
 def get(url, **k):
     for i in range(4):
         try:
@@ -32,7 +35,10 @@ def get(url, **k):
 D0, D1 = start.isoformat(), end.isoformat(); T0 = dt.datetime.combine(start, dt.time(), dt.timezone.utc); NH = ((end - start).days + 1) * 24; have = {}
 for m in CAND:
     j = om({'latitude': 46.99, 'longitude': 7.46, 'models': m, 'hourly': ','.join('wind_speed_10m_previous_day%d' % l for l in LEADS), 'start_date': D0, 'end_date': D1, 'timezone': 'GMT', 'wind_speed_unit': 'kmh'}, 5, 1)
-    if 'fehler' in j: print('Modell', m, '–', j['fehler']); continue
+    if 'fehler' in j:
+        print('Modell', m, '–', j['fehler'])
+        if 'HTTP 4' in j['fehler'] or 'Error' in j['fehler'] or 'keine' in j['fehler']: print('Archiv nicht zugänglich – Abbruch'); sys.exit(1)
+        continue
     c = [round(np.mean([v is not None for v in j['hourly']['wind_speed_10m_previous_day%d' % l]]) * 100) for l in LEADS]; print('Modell', m, 'Abdeckung % Tag 1–5:', c, 'Gitterhöhe', j.get('elevation'))
     if max(c) >= 60: have[m] = c
 MOD = list(have); print(len(MOD), 'Modelle nutzbar')
