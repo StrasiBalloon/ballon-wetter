@@ -1,0 +1,46 @@
+# Strasi am Archiv eichen (Versuch 27.12.2026): Prognosen jedes Modells 1–5 Tage voraus gegen Messungen; Protokoll zeigt nur Modellnamen und Fehlerzahlen.
+# Von Hand oder bei einer Änderung von .github/strasi-eichung.txt auf dev. OM_KEY = Open-Meteo-Kundenschlüssel (Secret).
+name: Strasi-Eichung
+on:
+  push:
+    branches: [dev]
+    paths: ['.github/strasi-eichung.txt']
+  workflow_dispatch:
+    inputs:
+      nur:
+        description: 'modelle = nur prüfen, welche Modelle es im Archiv gibt'
+        required: false
+        default: ''
+      tage:
+        description: 'Tage Archiv'
+        required: false
+        default: '200'
+permissions:
+  contents: read
+concurrency:
+  group: strasi-eichung
+jobs:
+  eichung:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -q numpy requests scikit-learn
+      - name: Daten holen
+        env:
+          OM_KEY: ${{ secrets.OM_KEY }}
+          NUR: ${{ github.event.inputs.nur || '' }}
+          DAYS: ${{ github.event.inputs.tage || '200' }}
+        run: python -u tools/eich/versuch.py
+      - name: Auswerten
+        if: ${{ github.event.inputs.nur != 'modelle' }}
+        run: python -u tools/eich/auswerten.py
+      - uses: actions/upload-artifact@v6
+        if: ${{ github.event.inputs.nur != 'modelle' }}
+        with:
+          name: eich
+          path: eich.npz
+          retention-days: 14
