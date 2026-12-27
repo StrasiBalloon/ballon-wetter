@@ -562,6 +562,11 @@ th:hover>.colrz::after,.colrzing .colrz::after{background:var(--acc)}body.colrzi
 .wxchkl li:first-child{border-top:0}.wxchkl .wxct{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}.wxchkl li.ok .wxct{color:var(--mut)}
 .wxchkl button.wxct{background:none;border:0;box-shadow:none;margin:0;padding:2px 0;min-height:0;text-align:left;font:inherit;font-weight:inherit;color:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}.wxchkl button.wxct:hover{color:var(--acc)}
 .wxchkl button.wxdone{background:none;border:0;box-shadow:none;margin:0;padding:2px 0;min-height:0;font:inherit;font-size:13px;font-weight:650;color:#1b7f45;cursor:pointer;white-space:nowrap}@media(prefers-color-scheme:dark){.wxchkl button.wxdone{color:#6fd39a}}
+/* Vertikalprofil: Kennzahlen neben dem Hodographen brechen um – die Tabelle machte die Seite auf dem Handy 1029 statt 390 px breit (Meldung David 27.12.2026) */
+/* Netz gegen das Verkleinern der ganzen Seite: ein einzelnes zu breites Teil wird am Rand abgeschnitten, statt dass das Handy alles herauszoomt */
+main{overflow-x:clip}
+.vpsc{overflow-x:auto;-webkit-overflow-scrolling:touch}.vpsc>div{min-width:560px}.vpf{flex-wrap:wrap}.vpf table{flex:1 1 240px!important;min-width:0;width:auto}.vpf td{white-space:normal!important;overflow-wrap:anywhere}.vpf>div{margin:0 auto}
+@media(max-width:640px){.vpf table,.vpf tbody{display:block}.vpf tr{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr)}}
 .wxca{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}.wxok{display:inline-flex;gap:5px;align-items:center;font-size:13px}.wxok input:disabled+*{opacity:.5}
 .wxseen,.wxseenb{color:#1b7f45;font-size:12px;font-weight:650;white-space:nowrap}@media(prefers-color-scheme:dark){.wxseen,.wxseenb{color:#6fd39a}}
 .wxchk-ok{border-left:6px solid #1fa35c}.wxflash{animation:wxflash 1.6s ease-out}@keyframes wxflash{0%,40%{box-shadow:0 0 0 4px rgba(0,139,210,.65)}100%{box-shadow:0 0 0 0 rgba(0,139,210,0)}}

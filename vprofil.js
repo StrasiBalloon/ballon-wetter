@@ -90,7 +90,8 @@
     try { if (!CACHE[key]) CACHE[key] = (async () => B.parseOM(await W.om(url(q.lat, q.lon), undefined, 'Vertikalprofil'))[0])(); const P = await CACHE[key], D = build(P, +q.t, { lat: +q.lat, lon: +q.lon, name: q.name, elev: q.elev }); if (el.dataset.vpk !== key) return;
       let dark = false; try { dark = root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches && !/\blight\b/.test(root.document.documentElement.className) || /\bdark\b/.test(root.document.documentElement.className) || root.document.documentElement.dataset.theme === 'dark' } catch (e) {}
       let unit = 'm'; try { if (root.U && root.U.unit && root.U.unit('alt') === 'ft') unit = 'ft' } catch (e) {}
-      el.innerHTML = head + (D ? html(D, { lang, dark, unit, tz: q.tz }) : '<div class="note">' + esc(T.nodata) + '</div>') + '</details>' } catch (e) { delete CACHE[key]; el.dataset.vpk = ''; el.innerHTML = head + '<div class="box l1">' + esc(T.err) + '</div></details>' } }
+      const O = { lang, dark, unit, tz: q.tz }; /* Handy: Grafik in lesbarer Grösse, seitlich wischen (wie der Vertikalschnitt) */
+      el.innerHTML = head + (D ? '<div class="vpsc"><div>' + svg(D, O) + '</div></div>' + facts(D, O) : '<div class="note">' + esc(T.nodata) + '</div>') + '</details>' } catch (e) { delete CACHE[key]; el.dataset.vpk = ''; el.innerHTML = head + '<div class="box l1">' + esc(T.err) + '</div></details>' } }
   const API = { LEV, vars, url, build, parcel, svg, facts, html, mount, TX };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; if (root && root.document) root.BWVP = API;
 })(typeof window !== 'undefined' ? window : globalThis);
