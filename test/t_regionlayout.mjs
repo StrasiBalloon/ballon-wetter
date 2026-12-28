@@ -50,7 +50,7 @@ const geo = p => p.evaluate(() => {
 
 const clipCheck = () => { const sec = document.querySelector('#t-region'), clipped = [];
   for (const e of sec.querySelectorAll('*')) { if (!e.getClientRects().length) continue; const cs = getComputedStyle(e); if (e.closest('.vmap,.tw,.chartx,.wzsteps,svg,canvas,select,.phead')) continue;
-    const ov = cs.overflowY, ovx = cs.overflowX; if (e.scrollHeight > e.clientHeight + 2 && (ov === 'hidden' || ov === 'clip') && e.textContent.trim()) clipped.push((e.id || e.className || e.tagName) + '↕');
+    const ov = cs.overflowY, ovx = cs.overflowX; if (e.scrollHeight > e.clientHeight + 2 && (ov === 'hidden' || ov === 'clip') && e.textContent.trim() && !(e.classList && e.classList.contains('nclamp')) /* Erklärtext absichtlich auf eine Zeile gekürzt, Antippen öffnet (28.12.2026) */) clipped.push((e.id || e.className || e.tagName) + '↕');
     if ((ov === 'auto' || ov === 'scroll') && e.scrollHeight > e.clientHeight + 2 && /fl-list|r-wins|days/.test(e.className + ' ' + e.id)) clipped.push((e.id || e.className) + ' (eigener Scrollbereich)') }
   const W = [...document.querySelectorAll('#r-wins .win')], L = W[W.length - 1], r = L && L.getBoundingClientRect(), H = document.documentElement.scrollHeight;
   let ok1 = !!L; for (let a = L && L.parentElement; a && a !== document.body; a = a.parentElement) { const A = a.getBoundingClientRect(), cs = getComputedStyle(a); if (cs.overflowY !== 'visible' && (r.bottom > A.bottom + 1 || r.top < A.top - 1)) ok1 = false }

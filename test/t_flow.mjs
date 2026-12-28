@@ -61,7 +61,7 @@ for (const t of TABS) {
     const list = s.querySelector('.fl-list'), rows = [...s.querySelectorAll('[' + rowA + ']')].filter(vis);
     return { bar: vis(s.querySelector('[data-flbar] .wzsteps')), nav: vis(s.querySelector('[data-flnav] [data-flgo="wx"]')), wizard: vis(s.querySelector('[data-wz]')), list: list ? list.innerText : '', rows: rows.length, map: vis(s.querySelector('.flmap')) } }, [S, ROW[t]]);
   ok(info.bar && info.nav && !info.wizard && info.map && info.rows > 0, t + ': Ergebnis mit Fortschrittsleiste, Karte, Liste (' + info.rows + ' Einträge), «Weiter → Wetter», Assistent verborgen');
-  ok(!/km\/h|°C|hPa|Böen|Wolken \d|Thermik/.test(info.list), t + ': Rangliste ohne Wetterwerte' + (/km\/h|°C|hPa/.test(info.list) ? ' – ' + (info.list.match(/.{30}(km\/h|°C|hPa).{10}/) || [''])[0] : ''));
+  ok(!/km\/h|°C|hPa|Böen|Wolken \d|Thermik/.test(info.list), t + ': Rangliste ohne Wetterwerte [' + ((info.list.match(/.{40}(Böen|Wolken \d|Thermik).{20}/) || [''])[0]) + ']' + (/km\/h|°C|hPa/.test(info.list) ? ' – ' + (info.list.match(/.{30}(km\/h|°C|hPa).{10}/) || [''])[0] : ''));
   await shot(t + '-ergebnis');
   /* zweiten Eintrag wählen: Karte/Luftraum folgen */
   const before = await ev(t => { const m = ({ alpen: BW.mapA, weit: BW.mapW, eco: BW.mapE, gas: BW.mapG, region: BW.mapR })[t]; return (m && m.ov ? JSON.stringify((m.ov.lines || []).map(l => (l.pts || []).length + ':' + JSON.stringify((l.pts || []).slice(-1)))) + JSON.stringify((m.ov.marks || []).map(k => k.label)) : '') + (t === 'region' ? (document.querySelector('#r-traj h2') || {}).textContent : '') }, t);

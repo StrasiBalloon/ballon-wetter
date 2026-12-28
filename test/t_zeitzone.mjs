@@ -68,7 +68,7 @@ if (!ARG.includes('--nobrowser')) {
   ok(/Zeiten: Ortszeit Campo Lisboa, (WEZ|GMT|UTC)/.test(reg.note), 'Region: einmal «Zeiten: Ortszeit Campo Lisboa, WEZ» (' + reg.note + ')');
   await shot('region-portugal');
   /* Startzeit-Eingabe: Helsinki 10:00 Ortszeit = 08:00 UTC → gleiche Startzeit für die Rechnung */
-  const fx = await ev(() => { const P = { when: 'day', dayOff: 1, tStart: '10:00' }, now = Date.now(), a = BW.startFix(P, 1, now, 'Europe/Helsinki');
+  const fx = await ev(() => { const P = { when: 'day', dayOff: 1, tStart: '10:00' }, now = new Date().setUTCHours(12, 0, 0, 0) /* fester Mittag: kurz vor Mitternacht UTC liegt «morgen» in Helsinki schon einen Tag weiter als in UTC – der Vergleich war dann uhrzeitabhängig rot (28.12.2026, 23:45) */, a = BW.startFix(P, 1, now, 'Europe/Helsinki');
     B.Z.utc = true; const b = BW.startFix({ when: 'day', dayOff: 1, tStart: new Intl.DateTimeFormat('de-CH', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(a) }, 1, now, 'Europe/Helsinki'); B.Z.utc = false;
     return { a, b, h: new Intl.DateTimeFormat('de-CH', { timeZone: 'Europe/Helsinki', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(a) } });
   ok(fx.a === fx.b && fx.h === '10:00', 'Startzeit 10:00 Ortszeit Helsinki und dieselbe Zeit in UTC eingegeben → gleiche Startzeit für die Rechnung (Gerät in Zürich)');

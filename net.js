@@ -264,7 +264,9 @@ const RIGSVG='<svg viewBox="0 0 240 124" aria-hidden="true"><path d="M0 112H240"
   '<g class="rg-fan"><rect x="34" y="100" width="12" height="12" rx="2" fill="#56606e"/><g class="rg-fb"><path d="M40 101v10M35 106h10" stroke="#dfe7ef" stroke-width="2" stroke-linecap="round"/></g><path class="rg-wind" d="M48 102h7M48 106h9M48 110h7" stroke="#9fc4e3" stroke-width="1.3" stroke-linecap="round"/></g>'+
   '<g class="rg-b"><g class="rg-env"><path d="M-7 0C-30-22-34-44-34-52C-34-72-18-86 0-86C18-86 34-72 34-52C34-44 30-22 7 0Z" fill="#fff" stroke="#c9d6e2" stroke-width=".8"/><path d="M-3 0C-12-25-12-70 0-86C12-70 12-25 3 0Z" fill="#0a5fa8"/><path d="M-7 0C-30-22-34-44-34-52C-34-66-27-78-17-83C-25-65-24-30-5.5 0Z" fill="#0a5fa8"/><path d="M7 0C30-22 34-44 34-52C34-66 27-78 17-83C25-65 24-30 5.5 0Z" fill="#0a5fa8"/></g>'+
   '<path class="rg-fl" d="M0 1C-3-4-2-8 0-12C2-8 3-4 0 1Z" fill="#ffa51f"/><path d="M-6 0L-5 5M6 0L5 5" stroke="#9fb6cc" stroke-width=".8"/><rect x="-6" y="5" width="12" height="9" rx="1.5" fill="#7a5230"/></g></svg>';
-function rigFrac(){let f=null;const now=Date.now();for(const k in CALC){const st=CALC[k],el=(now-st.t)/1000,r=rest(st,now);let x=r!=null&&r>=0?el/(el+r):(st.pc||4)/100;x=Math.max(st.rf||0,Math.min(.96,x));st.rf=x;if(f==null||x<f)f=x}return f}
+/* nur die Hauptrechnung: liegt das Ergebnis schon vor (z. B. Alternativen werden im Hintergrund nachgerechnet), bleibt der Bildschirm frei – die Karte lag sonst über der Empfehlung (Prüfung 28.12.2026) */
+const rigOn=k=>{const j=jobState(k);return !!j&&!!j.busy&&!(Array.isArray(j.res)&&j.res.length)};/* nur die vier Fahrreiter; andere Meldungen (Region, Nachladen) lösen die Animation nicht aus – sie blieb sonst über dem Ergebnis stehen */
+function rigFrac(){let f=null;const now=Date.now();for(const k in CALC){if(!rigOn(k))continue;const st=CALC[k],el=(now-st.t)/1000,r=rest(st,now);let x=r!=null&&r>=0?el/(el+r):(st.pc||4)/100;x=Math.max(st.rf||0,Math.min(.96,x));st.rf=x;if(f==null||x<f)f=x}return f}
 function rigDraw(p,txt){const e=RIG.el;if(!e)return;const q=s=>e.querySelector(s),cl=(v,a,b)=>Math.max(0,Math.min(1,(v-a)/(b-a))),ez=t=>t*t*(3-2*t);
   const a=cl(p,0,.14),b=ez(cl(p,.14,.6)),c=ez(cl(p,.6,.93)),ang=90*(1-c),sy=.12+.88*a,sx=.07+.93*b,lift=Math.max(0,34*sx-9)*Math.sin(ang*Math.PI/180);
   q('.rg-b').style.transform='translate(70px,'+(98-lift).toFixed(1)+'px) rotate('+ang.toFixed(1)+'deg)';q('.rg-env').style.transform='scale('+sx.toFixed(3)+','+sy.toFixed(3)+')';
@@ -273,7 +275,7 @@ function rigDraw(p,txt){const e=RIG.el;if(!e)return;const q=s=>e.querySelector(s
   q('.rg-ph').textContent=T0(ph);q('.rg-tx').innerHTML=txt||'';q('.rg-pr i').style.width=Math.round(p*100)+'%'}
 function rigPaint(){if(typeof document==='undefined'||!document.body)return;const f=rigFrac(),now=Date.now();
   if(f==null){if(RIG.el&&!RIG.doneT){RIG.p=1;rigDraw(1,'');RIG.el.classList.add('done');RIG.doneT=setTimeout(()=>{if(RIG.el)RIG.el.remove();RIG.el=null;RIG.doneT=0;RIG.p=0;RIG.off=false},1900)}else if(!RIG.el)RIG.off=false;return}
-  if(RIG.off)return;let old=null,key=null;for(const k in CALC)if(old==null||CALC[k].t<old){old=CALC[k].t;key=k}const st=CALC[key];
+  if(RIG.off)return;let old=null,key=null;for(const k in CALC)if(rigOn(k)&&(old==null||CALC[k].t<old)){old=CALC[k].t;key=k}const st=CALC[key];
   if(!RIG.el){if(now-old<2500&&!(st.ex&&st.ex.s>=LANG))return;clearTimeout(RIG.doneT);RIG.doneT=0;const e=document.createElement('div');e.id='rigov';e.setAttribute('role','status');
     e.innerHTML='<button type="button" class="rg-x" aria-label="'+T0('Animation ausblenden')+'">×</button>'+RIGSVG+'<div class="rg-pr"><i></i></div><b class="rg-ph"></b><div class="rg-tx"></div>';document.body.appendChild(e);
     e.querySelector('.rg-x').onclick=()=>{RIG.off=true;e.remove();RIG.el=null};RIG.el=e;RIG.p=0;rigDraw(0,'')}
