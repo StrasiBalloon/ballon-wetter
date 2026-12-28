@@ -48,7 +48,7 @@ await p.reload(); await wait(4000);
 const plan = await ev(async () => { const F = window.BWF, now = Date.now(), path = []; for (let i = 0; i <= 12; i++)path.push({ lat: 46.996 + i * 0.01, lon: 7.66 + i * 0.02, t: now + 864e5 + i * 15 * 60000, alt: 700 + i * 50 });
   let err = ''; try { const R0 = F.asRoute({ t0: path[0].t, path }, 'Test', 'hot', { n: 'Hasle', lat: 46.996, lon: 7.66 }); await F.routeDetail(R0, '#w-detail') } catch (e) { err = String(e) }
   const d = document.querySelector('#w-detail'); return { err, btn: [...d.querySelectorAll('button')].map(b => b.textContent.trim()), ck: document.querySelectorAll('[data-cockpit]:not(#ck-badge),[data-livestart],#w-replan,#g-replan,#e-replan,[data-rpgo]').length, txt: d.textContent } });
-ok(!plan.err && plan.btn.some(b => /PDF/.test(b)) && plan.btn.some(b => /Crew/.test(b)) && plan.btn.some(b => /GPX/.test(b)), 'Fahrtdetail: Briefing als PDF, GPX und «Link für die Crew» bleiben (' + plan.btn.filter(b => /PDF|GPX|Crew|beobachten|Teilen/.test(b)).join(', ') + ')' + (plan.err ? ' ' + plan.err : ''));
+ok(!plan.err && plan.btn.some(b => /PDF/.test(b)) && plan.btn.some(b => /^Teilen$/.test(b)) && !plan.btn.some(b => /Crew/.test(b)) && plan.btn.some(b => /GPX/.test(b)), 'Fahrtdetail: Briefing als PDF, GPX und «Teilen» bleiben, «Link für die Crew» ist entfallen (28.12.2026) (' + plan.btn.filter(b => /PDF|GPX|Crew|beobachten|Teilen/.test(b)).join(', ') + ')' + (plan.err ? ' ' + plan.err : ''));
 ok(plan.ck === 0 && !plan.btn.some(b => /Cockpit|Fahrt starten/.test(b)) && !/Neu planen in der Luft/.test(plan.txt), 'Planung ohne «Cockpit», «▶ Fahrt starten» und «Neu planen in der Luft»');
 
 /* ---------- 2 Reiter Meine Fahrten: Stufen und Zahl ---------- */
