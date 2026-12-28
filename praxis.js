@@ -44,8 +44,36 @@ const headHtml=()=>'<div style="display:flex;align-items:center;gap:12px;backgro
 /* Aufräumen für das PDF: Knöpfe, Statuszeilen und Hinweise zu Knöpfen raus, aufklappbare Teile offen */
 function clean(html){const t=document.createElement('template');if(!t||!('content' in t))return html.replace(/<button[^>]*>.*?<\/button>/g,'');t.innerHTML=html;const R=t.content;
   R.querySelectorAll('button,script,[id^="rob-"],[id^="crew-"],.vm-ctl,.vm-base,[data-nopdf]').forEach(x=>x.remove());R.querySelectorAll('details').forEach(d=>d.setAttribute('open',''));
-  const d=document.createElement('div');d.appendChild(R.cloneNode(true));return d.innerHTML}
-const PDFX='<style>.pdfbox .tw{overflow:visible!important}.pdfbox summary{display:block;list-style:none;font-weight:700;color:#003a75;margin:10px 0 4px}.pdfbox summary::-webkit-details-marker{display:none}.pdfbox .note{white-space:normal}.pdfbox table{page-break-inside:auto}</style>';
+  const d=document.createElement('div');d.appendChild(R.cloneNode(true));try{tidy(d)}catch(e){}return d.innerHTML}
+/* Aufgeräumtes Briefing (David 28.12.2026: «sieht schrecklich unaufgeräumt aus»): Das PDF war ein Abzug der Bildschirmansicht – Titel dreimal, Eingabefelder,
+   «i»-Knöpfe, leere Karte, leere Abschnitte, lange Erklärtexte, Reihenfolge wie zufällig. Jetzt: nur Inhalt, feste Reihenfolge
+   (Zusammenfassung · Beladung und Sicherheit · Landeraum · Vertikalprofil · Lufträume · Wetter unterwegs · Höhenwind · METAR/TAF), Legenden kurz, keine Beschreibungen. */
+function tidy(d){const q=(s,n)=>[...(n||d).querySelectorAll(s)],txt=n=>(n.textContent||'').replace(/\s+/g,' ').trim();
+  /* Bedienteile und was nur am Bildschirm Sinn hat */
+  q('input,select,textarea,label,details.ib,.rtime,.lymapw,.maplibregl-map,.leaflet-container,.edbar,.noprint,[hidden]').forEach(x=>x.remove());
+  q('a').forEach(a=>{if(/^(Karte ein\/aus|Tragkraft)$/.test(txt(a))||!txt(a))a.remove()});
+  /* Titel und Eckdaten stehen auf dem Deckblatt */
+  q('h2').forEach(h=>{if(/ · /.test(txt(h))&&/\d\d:\d\d/.test(txt(h)))h.remove()});
+  q('.row').forEach(r=>{if(!r.querySelector('table,svg,img'))r.remove()});
+  /* Erklärtexte raus; von einer Legende bleiben nur die Zuordnungen («x = y») */
+  q('.note').forEach(n=>{const t=txt(n);if(!t){n.remove();return}if(n.querySelector('table,svg,img'))return;if(t.length<=120)return;
+    const leg=t.split(/(?<=[.;])\s+|\s·\s/).filter(s=>/ = /.test(s)&&s.length<110).slice(0,6);if(leg.length){n.textContent=leg.join(' · ');n.classList.add('pdfleg')}else n.remove()});
+  /* leere Tabellen, leere aufklappbare Teile, leere Kästen */
+  q('table').forEach(t=>{if(t.rows.length<2)t.remove()});q('.tw').forEach(w=>{if(!w.children.length&&!txt(w))w.remove()});
+  q('details').forEach(x=>{const s=x.querySelector('summary'),rest=[...x.children].filter(c=>c!==s);if(!rest.some(c=>txt(c)||c.querySelector('svg,img,canvas')||/^(svg|img|canvas)$/i.test(c.tagName))){const p=document.createElement('div');p.className='pdfnone';p.textContent=s?txt(s):'';x.replaceWith(p)}});
+  /* Karten auflösen: Überschrift (H2 → H3) + Inhalt in einer Ebene, damit sauber umbrochen und geordnet werden kann */
+  const flat=[];const push=n=>{if(n.nodeType!==1){return}const c=n.classList;if(n.tagName==='DIV'&&(c.contains('card')||c.contains('fl-air')||c.contains('routex')||(n.id&&/^land-/.test(n.id))))[...n.childNodes].forEach(push);else if(txt(n)||n.querySelector('svg,img,canvas')||/^(svg|img|canvas)$/i.test(n.tagName))flat.push(n)};[...d.childNodes].forEach(push);
+  flat.forEach((n,i)=>{if(n.tagName==='H2'){const h=document.createElement('h3');h.innerHTML=n.innerHTML;flat[i]=h}});
+  /* Überschrift ohne Inhalt dahinter (z. B. «Modelle», wenn nichts geladen ist) entfällt */
+  for(let i=flat.length-1;i>=0;i--)if(flat[i].tagName==='H3'&&(i===flat.length-1||flat[i+1].tagName==='H3'))flat.splice(i,1);
+  /* Abschnitte bilden und ordnen */
+  const sec=[];let cur=null;for(const n of flat){if(n.tagName==='H3'){cur={h:txt(n),n:[n]};sec.push(cur)}else if(n.tagName==='DIV'&&/\b(box|tripsum|liftline|tripgas)\b/.test(n.className)){sec.push({h:'§'+(/tripsum/.test(n.className)?'sum':/Landeraum/.test(txt(n).slice(0,12))?'land':'box'),n:[n]});cur=null}else{if(!cur){cur={h:'',n:[]};sec.push(cur)}cur.n.push(n)}}
+  /* die Wertetabelle «Wetter unterwegs – alle Werte» gehört zur Grafik «Wetter unterwegs», nicht zum Steuerplan */
+  {const wx=sec.find(s=>/^Wetter unterwegs/.test(s.h));if(wx)for(const s of sec)if(s!==wx)for(let i=s.n.length-1;i>=0;i--)if(s.n[i].tagName!=='H3'&&/^Wetter unterwegs –/.test(txt(s.n[i]))){wx.n.push(s.n[i]);s.n.splice(i,1)}}
+  const rank=s=>s.h==='§sum'?0:s.h==='§box'?1:s.h==='§land'?2:/^Vertikalprofil/.test(s.h)?3:/^Luftr/.test(s.h)?4:/^Wetter unterwegs/.test(s.h)?5:/^Steuerplan/.test(s.h)?6:/^Höhenwind/.test(s.h)?7:/^Modelle/.test(s.h)?8:/^METAR/.test(s.h)?9:6.5;
+  sec.map((s,i)=>({s,i,r:rank(s)})).sort((a,b)=>a.r-b.r||a.i-b.i).forEach((x,k,A)=>{if(x.r===1&&(k===0||A[k-1].r!==1)){const h=document.createElement('h3');h.textContent='Beladung und Sicherheit';d.appendChild(h)}x.s.n.forEach(n=>d.appendChild(n))});
+  [...d.childNodes].forEach(n=>{if(n.nodeType!==1||(!flat.includes(n)&&!(n.tagName==='H3'&&n.textContent==='Beladung und Sicherheit')))n.remove()})}
+const PDFX='<style>.pdfbox h3{font-size:14px;font-weight:800;color:#003a75;margin:14px 0 6px;padding:5px 9px;border-left:4px solid #008bd2;background:#eef6fc;border-radius:0 6px 6px 0}.pdfbox .box{margin:5px 0}.pdfbox .pdfleg{font-size:11px;color:#5f6b7c;margin:3px 0}.pdfbox .pdfnone{font-size:12px;color:#5f6b7c;margin:4px 0}.pdfbox table{border-collapse:collapse;font-size:11.5px}.pdfbox th,.pdfbox td{position:static!important;box-shadow:none!important;padding:4px 7px;vertical-align:top;border-bottom:1px solid #d6e1ec;text-align:left}.pdfbox th{background:#eef6fc;color:#003a75}.pdfbox table{width:100%}.pdfbox th,.pdfbox td{white-space:normal!important;min-width:0!important;max-width:none!important}.pdfbox td:last-child{min-width:110px!important}.pdfbox .lycard{display:flex!important;gap:14px;align-items:flex-start}.pdfbox .lyhost{flex:1 1 auto;min-width:0}.pdfbox .tw{max-height:none!important;background:none!important}.pdfbox .tw{overflow:visible!important}.pdfbox summary{display:block;list-style:none;font-weight:700;color:#003a75;margin:10px 0 4px}.pdfbox summary::-webkit-details-marker{display:none}.pdfbox .note{white-space:normal}.pdfbox table{page-break-inside:auto}</style>';
 async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.textContent=t};say('PDF wird erstellt …');
   const box=document.createElement('div');box.className='pdfbox';box.style.cssText=PDFCSS;const bdy=body();if(bdy&&bdy.appendChild)bdy.appendChild(box);
   try{await lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>window.html2canvas);await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf);
@@ -149,6 +177,6 @@ document.addEventListener('change',e=>{const t=e.target;if(t&&t.closest&&t.close
 /* ---------- Offline: Service Worker (nur auf der eigenen Seite, nicht im Claude-Artefakt) ---------- */
 function offline(){if(!('serviceWorker' in navigator)||(window.claude&&window.claude.use)||location.protocol!=='https:')return;navigator.serviceWorker.register('sw.js').catch(()=>{})}
 function boot(){crewView();offline()}
-window.BWP={brief,blocks,facts,crew,enc,dec,crewView,rpCalc,rpDef,rpKeep,rpBall,rpFuel0};
+window.BWP={brief,tidy,clean,blocks,facts,crew,enc,dec,crewView,rpCalc,rpDef,rpKeep,rpBall,rpFuel0};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);
 })();

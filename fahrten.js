@@ -27,7 +27,7 @@ document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.targ
 
 /* ---------- Geplante Fahrt teilen: feste Momentaufnahme (Route, Profil, Ampel mit allen Hinweisen im Wortlaut, Kennzahlen) für Piloten ohne Konto ----------
    Nur die gezeigte Rechnung – keine Einstellungen, keine Grenzwerte, keine Ballondaten. Tragkraft-Zeilen werden ausgelassen. */
-const SHK={'#a-detail':'alpen','#w-detail':'weit','#e-detail2':'eco'},PRIV=/Tragkraft|Startgewicht|MTOW|Überschuss|Lift calculator|Force ascensionnelle/i;
+const SHK={'#a-detail':'alpen','#w-detail':'weit','#e-detail2':'eco','#g-detail':'gas'},PRIV=/Tragkraft|Startgewicht|MTOW|Überschuss|Lift calculator|Force ascensionnelle/i;
 const boxes=el=>{const o=[];if(el)el.querySelectorAll('.box').forEach(b=>{if(b.classList.contains('liftline')||b.closest('.liftline'))return;const x=(b.textContent||'').replace(/\s+/g,' ').trim(),m=/\bl([012])\b/.exec(b.className);if(x&&!PRIV.test(x))o.push({l:m?+m[1]:1,x:x.slice(0,500)})});return o};
 const thin=(P,n)=>{if(P.length<=n)return P;const o=[],k=(P.length-1)/(n-1);for(let i=0;i<n;i++)o.push(P[Math.round(i*k)]);return o};
 function snapOf(sel){
@@ -42,14 +42,15 @@ function snapOf(sel){
     model:String(r.model||F.model||F.n||'').slice(0,80),run:String(r.run||F.run||'').slice(0,60),calc:r.calc||r.at||Date.now()}}
 function shareUi(sel){const id='shr-'+sel.replace(/[^a-z0-9]/gi,''),b=document.querySelector('[data-share="'+sel+'"]');if(!b)return;let d=document.getElementById(id);
   if(d){d.remove();return}d=document.createElement('div');d.id=id;d.className='card shr-ui';
-  d.innerHTML='<b>Fahrt teilen</b><p class="note">Feste Momentaufnahme dieser Rechnung – wer den Link hat, sieht sie ohne Konto, kann aber nicht neu rechnen. Ohne Einstellungen, Grenzwerte und Ballondaten. Gültig bis 3 Tage nach der Landung.</p>'+
-    '<label style="display:block">Notiz (freiwillig) <textarea maxlength="280" rows="2" style="width:100%" data-shrnote></textarea></label><label><input type="checkbox" data-shrname checked> Meinen Anzeigenamen zeigen</label> '+
-    '<button class="pri" data-shrmake="'+sel+'">Link erstellen</button><div class="note" data-shrmsg></div>';
+  /* aufgeräumt (David 28.12.2026): eine Zeile Erklärung, Felder untereinander, Link mit zwei klaren Knöpfen */
+  d.innerHTML='<b>Fahrt teilen</b><p class="note">Link zur Momentaufnahme – ohne Konto sichtbar, bis 3 Tage nach der Landung.</p>'+
+    '<label class="shr-f">Notiz (freiwillig)<textarea maxlength="280" rows="2" data-shrnote></textarea></label><label class="shr-c"><input type="checkbox" data-shrname checked> Meinen Anzeigenamen zeigen</label>'+
+    '<button class="pri" data-shrmake="'+sel+'">Link erstellen</button><div class="shr-out" data-shrmsg></div>';
   (b.closest('.row')||b).after(d)}
 async function shareMake(sel,d){const say=t=>{const m=d.querySelector('[data-shrmsg]');if(m)m.textContent=t};
   try{const snap=snapOf(sel);if(!snap)return say('Keine Fahrt gewählt.');snap.note=d.querySelector('[data-shrnote]').value.slice(0,280);say('Erstelle Link …');
     const j=await post('/api/share',{action:'make',snap,name:d.querySelector('[data-shrname]').checked});if(!j.ok)return say(j.reason||'Teilen nicht möglich');
-    const url=location.origin+'/share.html#'+j.id;d.querySelector('[data-shrmsg]').innerHTML='<input readonly style="width:100%;margin:6px 0" value="'+esc(url)+'"><button data-shrcopy="1">Link kopieren</button>'+(navigator.share?' <button data-shrsys="1">Teilen …</button>':'')+' <a href="#fahrten" data-mfgo="1">Geteilte Fahrten verwalten</a>';
+    const url=location.origin+'/share.html#'+j.id;d.querySelector('[data-shrmsg]').innerHTML='<input readonly value="'+esc(url)+'"><div class="shr-b"><button class="pri" data-shrcopy="1">Link kopieren</button>'+(navigator.share?'<button data-shrsys="1">Senden …</button>':'')+'</div><a href="#fahrten" data-mfgo="1">Geteilte Fahrten verwalten</a>';
     d.dataset.url=url}catch(e){say('Server nicht erreichbar')}}
 document.addEventListener('click',e=>{const t=e.target&&e.target.closest&&e.target.closest('[data-share],[data-shrmake],[data-shrcopy],[data-shrsys]');if(!t)return;const d=t.closest('.shr-ui');
   if(t.dataset.share)return shareUi(t.dataset.share);if(t.dataset.shrmake)return shareMake(t.dataset.shrmake,d);
