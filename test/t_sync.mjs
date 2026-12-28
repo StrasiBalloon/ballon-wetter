@@ -55,9 +55,11 @@ ok(D.p.asked === 1 && f['set.th'].v.wind === 22 && (await set(D.p)).th.wind === 
   await G.ctx.close() }
 /* Startplätze: ein Gerät mit alter Liste ändert sie, bevor es den Kontostand kennt – die Plätze aus dem Konto bleiben (Meldung David 27.12.2026) */
 { const P = i => ({ id: i, n: 'Platz ' + i, lat: 47 + i.length / 10, lon: 7.6, elev: 500 }), now = Date.now();
-  const X = await dev({}); await X.p.waitForTimeout(5000); await waitSync(X.p); await X.p.evaluate(L => { const s = JSON.parse(localStorage.getItem('bw2set')); s.sites = L; localStorage.setItem('bw2set', JSON.stringify(s)) }, [P('a'), P('bb'), P('pyr1'), P('pyr22')]); await X.p.waitForTimeout(4500);
+  const X = await dev({}); await X.p.waitForTimeout(5000); await waitSync(X.p); /* über die App speichern und gleich melden: ein Schreiben am Speicher vorbei wurde auf langsamen Rechnern (GitHub) vom nächsten Speichern der App überschrieben, bevor es ins Konto ging */
+  await X.p.evaluate(async L => { if (window.BW && BW.SET && BW.saveSet) { BW.SET.sites = L; BW.saveSet() } else { const s = JSON.parse(localStorage.getItem('bw2set')); s.sites = L; localStorage.setItem('bw2set', JSON.stringify(s)) } BWSYNC.mark(); await BWSYNC.push() }, [P('a'), P('bb'), P('pyr1'), P('pyr22')]); await X.p.waitForTimeout(1500);
   /* auf langsamen Rechnern (GitHub) war die Liste des ersten Geräts nach 4.5 s noch nicht im Konto – darauf warten statt raten */
   for (let i = 0; i < 40; i++) { const q = await srvP(X.p); if (q['set.sites'] && (q['set.sites'].v || []).some(x => x.id === 'pyr22')) break; await X.p.waitForTimeout(500) }
+  ok(((await srvP(X.p))['set.sites'] || { v: [] }).v.some(x => x.id === 'pyr22'), 'Vorbereitung: die Liste des ersten Geräts steht im Konto');
   const alt = [P('a'), P('bb')], Y = await dev({ bw2set: JSON.stringify({ sites: alt.concat([P('neu')]) }), bwSync: JSON.stringify({ since: now - 864e5, t: { 'set.sites': now - 864e5 }, snap: { 'set.sites': alt }, first: false }) }); await Y.p.waitForTimeout(8000);
   f = await srvP(Y.p); const ids = f['set.sites'].v.map(x => x.id).sort().join(), dev1 = (await set(Y.p)).sites.map(x => x.id).sort().join();
   ok(ids === 'a,bb,neu,pyr1,pyr22', 'Startplätze: alte Liste mit eigener Änderung ersetzt die Plätze im Konto nicht, beides vereinigt (' + ids + ')'); ok(dev1 === ids, 'das Gerät bekommt die vereinigte Liste (' + dev1 + ')');
