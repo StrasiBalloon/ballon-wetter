@@ -88,7 +88,10 @@ async function start0(){let j;try{const r=await fetch('/api/prefs',{cache:'no-st
     if(takeLocal){const now=Date.now();apply(srv);for(const f of diff){M.snap[f]=L[f];M.t[f]=now}/* lokale Werte zurück auf das Gerät */const set=J(raw.get('bw2set'))||{};for(const f of diff)if(f.startsWith('set.'))set[f.slice(4)]=L[f];raw.set('bw2set',JSON.stringify(set));M.since=j.at||0;saveM();await push();return}
     const n=apply(srv);M.since=j.at||0;saveM();if(n)changed();return}
   /* später: neuere Serverfelder übernehmen, eigene Änderungen nachreichen */
-  mark();const s0=M.since,newer={};for(const f in srv)if(!(f in M.t)||srv[f].t>M.t[f])newer[f]=srv[f];const n=apply(newer);M.since=Math.max(M.since,j.at||0);saveM();await push(false,s0);/* s0: was seither ins Konto kam, kannte dieses Gerät nicht – der Server erkennt den Konflikt und sichert die ältere Fassung */if(n)changed()}
+  mark();const s0=M.since,newer={};for(const f in srv)if(!(f in M.t)||srv[f].t>M.t[f])newer[f]=srv[f];const n=apply(newer);
+  /* «since» erst vorrücken, wenn die eigenen Änderungen wirklich im Konto sind (push setzt es nach der Antwort). Früher stand es schon vorher im Gerätespeicher: wurde das Senden
+     unterbrochen (Neuladen, Netz weg), ging dieselbe Änderung später mit dem neuen «since» hinaus – der Server sah keinen Konflikt mehr und ersetzte z. B. die Startplätze (GitHub-Lauf 28.12.2026). */
+  if(!Object.keys(M.t).some(f=>M.t[f]>s0))M.since=Math.max(M.since,j.at||0);saveM();await push(false,s0);/* s0: was seither ins Konto kam, kannte dieses Gerät nicht – der Server erkennt den Konflikt und sichert die ältere Fassung */if(n)changed()}
 root.addEventListener&&root.addEventListener('online',()=>{if(ready){mark();push()}});
 document.addEventListener&&document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&ready){if(mark())push()}else if(document.visibilityState==='visible'&&ready)start()});
 const api={settled:()=>done&&!stale&&!busy,start,push,mark,local,apply,logout,acctSwitch,safe:()=>api_safe(),ASK:'Auf diesem Gerät sind Einstellungen gespeichert, die von deinem Konto abweichen. Sollen die Einstellungen dieses Geräts ins Konto übernommen werden? (Abbrechen = die Einstellungen aus dem Konto gelten)',M:()=>M};
