@@ -255,12 +255,33 @@ function learn(key,st){try{const j=jobState(key),s=(Date.now()-st.t)/1000;if(!j|
 /* Fortschritt «k von n» je Abschnitt der Rechnung (gleiche Gesamtzahl = gleicher Abschnitt); Ladeschritte zählen nicht */
 function step(st){const m=/(\d+)\s+von\s+(\d+)/.exec(st.msg);if(!m||/^Lade/.test(st.msg)){st.ph=null;return}const k=+m[1],n=+m[2];if(!st.ph||st.ph.n!==n||k<st.ph.k)st.ph={n,k0:k,t:Date.now()};st.ph.k=k}
 function rest(st,now){const el=(now-st.t)/1000,p=st.ph;let r=null;if(p&&p.k-p.k0>=3&&now-p.t>2000)r=(now-p.t)/1000/(p.k-p.k0)*(p.n-p.k);const x=st.ex&&st.ex.s-el;return r!=null?(x>r?Math.min(x,r+60):r):x>5?x:null}
-/* Kleine Animation, solange gerechnet wird (Wunsch David 28.12.2026): Ballon in Blaser-Farben (weiss mit blauen Bahnen) schwebt über einer Hügellinie, der Brenner flackert.
-   Reines SVG mit CSS – kein Bild, steht still bei «Bewegung reduzieren». */
-const DBAL='<span class="dbal" aria-hidden="true"><svg viewBox="0 0 96 56" preserveAspectRatio="xMinYMid meet"><path class="dbh" d="M0 50C14 42 26 46 40 44S66 38 78 43S92 46 96 44V56H0Z"/><g class="dbb"><path d="M24 4C34 4 40 11 40 19C40 26 33 31 29 35H19C15 31 8 26 8 19C8 11 14 4 24 4Z" fill="#fff"/><path d="M24 4C28 4 30.5 11 30.5 19C30.5 26 28 31 26.5 35H21.5C20 31 17.5 26 17.5 19C17.5 11 20 4 24 4Z" fill="#0a5fa8"/><path d="M13.5 8.5C10 11.5 8 15 8 19C8 26 15 31 19 35H20.2C16 30.5 11.6 25.5 11.6 19C11.6 14.8 12.2 11.3 13.5 8.5ZM34.5 8.5C38 11.5 40 15 40 19C40 26 33 31 29 35H27.8C32 30.5 36.4 25.5 36.4 19C36.4 14.8 35.8 11.3 34.5 8.5Z" fill="#0a5fa8"/><path d="M19.5 35L21.3 41M28.5 35L26.7 41" stroke="#9fb6cc" stroke-width=".7"/><ellipse class="dbf" cx="24" cy="36.6" rx="2" ry="2.6" fill="#ffa51f"/><rect x="20.8" y="41" width="6.4" height="4.6" rx="1" fill="#7a5230"/></g></svg></span>';
+/* Warte-Animation, losgelöst vom Seiteninhalt (Wunsch David 28.12.2026): Während gerechnet wird, wird unten am Bildschirm ein Ballon in Blaser-Farben aufgerüstet –
+   Hülle aus dem Sack ziehen, kalt anblasen, aufheizen und aufrichten. Der Stand folgt der Rechnung (Anteil = vergangen / (vergangen + Rest)); steht der Ballon, ist die Rechnung fertig.
+   Reines SVG, keine Bilder; die Karte fängt keine Tipps ab (nur das ×). Bei «Bewegung reduzieren» ohne Übergänge. */
+const RIG={el:null,p:0,off:false,doneT:0};
+const RIGSVG='<svg viewBox="0 0 240 124" aria-hidden="true"><path d="M0 112H240" stroke="#5c8f6a" stroke-width="3"/><path class="rg-gr" d="M0 113h240v11H0z"/>'+
+  '<g class="rg-bag"><path d="M58 112c-2-9 0-15 6-15s8 6 6 15z" fill="#8a6a43"/><path d="M61 98l3-4 3 4" stroke="#6b4f2e" stroke-width="1.4" fill="none"/></g>'+
+  '<g class="rg-fan"><rect x="34" y="100" width="12" height="12" rx="2" fill="#56606e"/><g class="rg-fb"><path d="M40 101v10M35 106h10" stroke="#dfe7ef" stroke-width="2" stroke-linecap="round"/></g><path class="rg-wind" d="M48 102h7M48 106h9M48 110h7" stroke="#9fc4e3" stroke-width="1.3" stroke-linecap="round"/></g>'+
+  '<g class="rg-b"><g class="rg-env"><path d="M-7 0C-30-22-34-44-34-52C-34-72-18-86 0-86C18-86 34-72 34-52C34-44 30-22 7 0Z" fill="#fff" stroke="#c9d6e2" stroke-width=".8"/><path d="M-3 0C-12-25-12-70 0-86C12-70 12-25 3 0Z" fill="#0a5fa8"/><path d="M-7 0C-30-22-34-44-34-52C-34-66-27-78-17-83C-25-65-24-30-5.5 0Z" fill="#0a5fa8"/><path d="M7 0C30-22 34-44 34-52C34-66 27-78 17-83C25-65 24-30 5.5 0Z" fill="#0a5fa8"/></g>'+
+  '<path class="rg-fl" d="M0 1C-3-4-2-8 0-12C2-8 3-4 0 1Z" fill="#ffa51f"/><path d="M-6 0L-5 5M6 0L5 5" stroke="#9fb6cc" stroke-width=".8"/><rect x="-6" y="5" width="12" height="9" rx="1.5" fill="#7a5230"/></g></svg>';
+function rigFrac(){let f=null;const now=Date.now();for(const k in CALC){const st=CALC[k],el=(now-st.t)/1000,r=rest(st,now);let x=r!=null&&r>=0?el/(el+r):(st.pc||4)/100;x=Math.max(st.rf||0,Math.min(.96,x));st.rf=x;if(f==null||x<f)f=x}return f}
+function rigDraw(p,txt){const e=RIG.el;if(!e)return;const q=s=>e.querySelector(s),cl=(v,a,b)=>Math.max(0,Math.min(1,(v-a)/(b-a))),ez=t=>t*t*(3-2*t);
+  const a=cl(p,0,.14),b=ez(cl(p,.14,.6)),c=ez(cl(p,.6,.93)),ang=90*(1-c),sy=.12+.88*a,sx=.07+.93*b,lift=Math.max(0,34*sx-9)*Math.sin(ang*Math.PI/180);
+  q('.rg-b').style.transform='translate(70px,'+(98-lift).toFixed(1)+'px) rotate('+ang.toFixed(1)+'deg)';q('.rg-env').style.transform='scale('+sx.toFixed(3)+','+sy.toFixed(3)+')';
+  q('.rg-bag').style.opacity=p<.16?1:0;q('.rg-fan').style.opacity=p>=.12&&p<.66?1:0;q('.rg-fl').style.opacity=p>=.58?1:0;e.classList.toggle('heat',p>=.58);e.classList.toggle('fan',p>=.12&&p<.66);
+  const ph=p>=1?'Startbereit – Rechnung fertig':p<.14?'Hülle auslegen':p<.6?'Kalt anblasen':p<.93?'Aufheizen und aufrichten':'Gleich startbereit';
+  q('.rg-ph').textContent=T0(ph);q('.rg-tx').innerHTML=txt||'';q('.rg-pr i').style.width=Math.round(p*100)+'%'}
+function rigPaint(){if(typeof document==='undefined'||!document.body)return;const f=rigFrac(),now=Date.now();
+  if(f==null){if(RIG.el&&!RIG.doneT){RIG.p=1;rigDraw(1,'');RIG.el.classList.add('done');RIG.doneT=setTimeout(()=>{if(RIG.el)RIG.el.remove();RIG.el=null;RIG.doneT=0;RIG.p=0;RIG.off=false},1900)}else if(!RIG.el)RIG.off=false;return}
+  if(RIG.off)return;let old=null,key=null;for(const k in CALC)if(old==null||CALC[k].t<old){old=CALC[k].t;key=k}const st=CALC[key];
+  if(!RIG.el){if(now-old<2500&&!(st.ex&&st.ex.s>=LANG))return;clearTimeout(RIG.doneT);RIG.doneT=0;const e=document.createElement('div');e.id='rigov';e.setAttribute('role','status');
+    e.innerHTML='<button type="button" class="rg-x" aria-label="'+T0('Animation ausblenden')+'">×</button>'+RIGSVG+'<div class="rg-pr"><i></i></div><b class="rg-ph"></b><div class="rg-tx"></div>';document.body.appendChild(e);
+    e.querySelector('.rg-x').onclick=()=>{RIG.off=true;e.remove();RIG.el=null};RIG.el=e;RIG.p=0;rigDraw(0,'')}
+  if(RIG.doneT){clearTimeout(RIG.doneT);RIG.doneT=0;RIG.el.classList.remove('done')}
+  RIG.p=Math.max(RIG.p,f);const r=rest(st,now),p=st.ph;rigDraw(RIG.p,(r==null?'':r<12?T0('Noch wenige Sekunden'):T0('Noch etwa '+dTxt(r)))+(p?(r==null?'':' · ')+T0('Start '+p.k+' von '+p.n):''))}
 function dauerTxt(key){const st=CALC[key],now=Date.now();
   if(st){const el=(now-st.t)/1000;if(!(el>=8||(st.ex&&st.ex.s>=LANG)))return'';const r=rest(st,now),p=st.ph;
-    return DBAL+'<b>'+(r==null?T0('Rechnung läuft, das kann etwas dauern'):r<12?T0('Noch wenige Sekunden'):T0('Noch etwa '+dTxt(r)))+'</b>'+(p?' · '+T0('Start '+p.k+' von '+p.n):'')+(r!=null&&r<30?'':'<br>'+T0('App bis dahin offen lassen.'))}
+    return'<b>'+(r==null?T0('Rechnung läuft, das kann etwas dauern'):r<12?T0('Noch wenige Sekunden'):T0('Noch etwa '+dTxt(r)))+'</b>'+(p?' · '+T0('Start '+p.k+' von '+p.n):'')+(r!=null&&r<30?'':'<br>'+T0('App bis dahin offen lassen.'))}
   const j=jobState(key);if(j&&j.busy)return'';const x=expect(key);if(!x||x.s<LANG)return'';
   return T0(x.own?'Dauert auf diesem Gerät etwa '+dTxt(x.s)+'.':'Kann etwa '+dTxt(x.s)+' dauern.')+(x.s>=60?' '+T0('Mit weniger Startplätzen oder Tagen geht es schneller.'):'')}
 const dauer=id=>{const key=WZKEY[id];if(!key)return'';const h=dauerTxt(key);return'<div class="note dauer" data-dauer="'+key+'"'+(h?'':' hidden')+'>'+h+'</div>'};
@@ -268,7 +289,7 @@ function dauerPaint(){if(typeof document==='undefined'||!document.querySelectorA
 if(typeof document!=='undefined'&&document.addEventListener){document.addEventListener('change',()=>setTimeout(dauerPaint,60));document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')for(const k in CALC)CALC[k].hid=true})}
 function flight(msg,key){key=key||'x';if(!msg){if(CALC[key]){const st=CALC[key];delete CALC[key];learn(key,st);sched()}return''}if(!CALC[key]){AN.restart=true;AN.gas=key==='gas'}const st=CALC[key]||(CALC[key]={t:Date.now(),pc:4,w:work(key),ex:expect(key)});st.msg=String(msg);step(st);sched();return''}
 function calcPc(){let pc=null,msg='';const now=Date.now();for(const k in CALC){const st=CALC[k];if(now-st.t>15*60000){delete CALC[k];continue}const m=/(\d+)\s+von\s+(\d+)/.exec(st.msg);let p=90*(1-Math.exp(-(now-st.t)/30000));if(m&&+m[2]>0)p=Math.max(p,10+80*Math.min(1,+m[1]/+m[2]));st.pc=Math.max(st.pc,Math.min(96,p));if(pc==null||st.pc<pc){pc=st.pc;msg=st.msg}}return pc==null?null:{pc,msg}}
-function paint(){tm=0;dauerPaint();const e=el();if(!e)return;if(!e.hidden)place();const c=calcPc();clearTimeout(calcT);
+function paint(){tm=0;dauerPaint();try{rigPaint()}catch(e){}const e=el();if(!e)return;if(!e.hidden)place();const c=calcPc();clearTimeout(calcT);
   if(c){clearTimeout(hideT);bar(e,c.pc,'busy',c.msg+(RUN.size?'\nLädt '+(done+1)+' von '+burst:''));calcT=setTimeout(sched,1000);return}
   if(!RUN.size){if(!burst)return;
     bar(e,100,bad?'idle bad':'idle','✓ geladen'+(bad?' · teilweise fehlgeschlagen':''));
@@ -302,5 +323,5 @@ if(F0&&!F0._net){const wrapped=function(input,init){let url=typeof input==='stri
 /* Connector im Claude-Artefakt */
 function mcp(m){if(!m||m._net||typeof m.callTool!=='function')return m;const ct=m.callTool.bind(m);
   m.callTool=(srv,tool,a)=>{const url=a&&(a.url||(a.urls&&a.urls[0]));return url?track(url,()=>ct(srv,tool,a)):ct(srv,tool,a)};m._net=1;return m}
-window.BWNET={isWx,flight,dauer,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),note,mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
+window.BWNET={rig:()=>({on:!!RIG.el,p:RIG.p}),isWx,flight,dauer,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),note,mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
 })();
