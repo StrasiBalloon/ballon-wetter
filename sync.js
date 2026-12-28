@@ -44,7 +44,11 @@ function mark(){const L=local(),now=Date.now();let n=0;for(const f in L)if(!same
    zusammenführen – unverändert = Kontowert, von Hand geändert = die Änderung gilt. */
 let stale=null;
 function fixSet(v){if(!stale)return v;const o=J(v);if(!o||typeof o!=='object')return v;
-  for(const x in stale.srv){if(same(o[x],stale.base[x])){if(stale.srv[x]===null)delete o[x];else o[x]=stale.srv[x]}else delete stale.srv[x]}
+  for(const x in stale.srv){
+    /* Startplätze: Hat die App ihre alte Liste inzwischen verändert (auch nur ergänzt oder umgeschrieben), fielen die eben aus dem Konto übernommenen Plätze wieder weg und
+       der nächste Abgleich löschte sie im Konto (auf langsamen Geräten, vor dem Neuladen; GitHub-Lauf 28.12.2026). Plätze, die die App noch nie kannte, bleiben darum erhalten. */
+    if(x==='sites'&&Array.isArray(o[x])&&Array.isArray(stale.srv[x])&&!same(o[x],stale.base[x])){const kn=new Set((Array.isArray(stale.base[x])?stale.base[x]:[]).concat(o[x]).map(s=>s&&s.id));o[x]=o[x].concat(stale.srv[x].filter(s=>s&&!kn.has(s.id)));continue}
+    if(same(o[x],stale.base[x])){if(stale.srv[x]===null)delete o[x];else o[x]=stale.srv[x]}else delete stale.srv[x]}
   return JSON.stringify(o)}
 function apply(f){const set=J(raw.get('bw2set'))||{};let chSet=false,ch=0;
   for(const k in f){const v=f[k].v;if(k.startsWith('set.')){const x=k.slice(4);if(!same(set[x],v)){if(!stale)stale={base:{},srv:{}};if(!Object.prototype.hasOwnProperty.call(stale.base,x))stale.base[x]=set[x]===undefined?undefined:J(JSON.stringify(set[x]));stale.srv[x]=v;if(v===null)delete set[x];else set[x]=v;chSet=true;ch++}}

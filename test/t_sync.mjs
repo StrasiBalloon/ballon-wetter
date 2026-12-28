@@ -7,8 +7,9 @@ const PORT = 8795, H = 'http://localhost:' + PORT; let n = 0, bad = 0; const ok 
 const srv = spawn('node', [R + 'test/track_srv.mjs', String(PORT)], { stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => { try { srv.kill() } catch (e) {} });
 await new Promise(r => srv.stdout.on('data', d => { if (/bereit/.test(String(d))) r() }));
 const br = await chromium.launch();
-async function dev(init, dialog) { const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH' }); await ctx.route(/open-meteo|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|\/api\/get/, r => r.abort());
+async function dev(init, dialog, noRl) { const ctx = await br.newContext({ serviceWorkers: 'block', locale: 'de-CH' }); await ctx.route(/open-meteo|opentopomap|overpass|ballonfrieden|meteoblue|rainviewer|\/api\/get/, r => r.abort());
   await ctx.addInitScript(o => { if (!sessionStorage.getItem('__i')) { sessionStorage.setItem('__i', 1); localStorage.setItem('bwTour', '{"off":1}'); for (const k in o) localStorage.setItem(k, o[k]) } }, init || {});
+  if (noRl) await ctx.addInitScript(() => { try { sessionStorage.setItem('bwSyncRl', '1') } catch (e) {} });
   const p = await ctx.newPage(); p.on('dialog', d => { p.asked = (p.asked || 0) + 1; dialog ? d.accept() : d.dismiss() }); await p.goto(H + '/__login?u=thomas'); return { ctx, p } }
 const set = p => p.evaluate(() => JSON.parse(localStorage.getItem('bw2set') || '{}'));
 const srvP = p => p.evaluate(async () => (await (await fetch('/api/prefs')).json()).f);
@@ -63,10 +64,16 @@ ok(D.p.asked === 1 && f['set.th'].v.wind === 22 && (await set(D.p)).th.wind === 
   const alt = [P('a'), P('bb')], Y = await dev({ bw2set: JSON.stringify({ sites: alt.concat([P('neu')]) }), bwSync: JSON.stringify({ since: now - 864e5, t: { 'set.sites': now - 864e5 }, snap: { 'set.sites': alt }, first: false }) }); await Y.p.waitForTimeout(8000);
   f = await srvP(Y.p); const ids = f['set.sites'].v.map(x => x.id).sort().join(), dev1 = (await set(Y.p)).sites.map(x => x.id).sort().join();
   ok(ids === 'a,bb,neu,pyr1,pyr22', 'Startplätze: alte Liste mit eigener Änderung ersetzt die Plätze im Konto nicht, beides vereinigt (' + ids + ')'); ok(dev1 === ids, 'das Gerät bekommt die vereinigte Liste (' + dev1 + ')');
+  /* dasselbe, aber die App speichert ihre alte Liste verändert zurück, bevor neu geladen wird (langsames Gerät; so war der GitHub-Lauf am 28.12.2026 rot):
+     das Neuladen ist hier gesperrt, die App kennt nur a, bb, neu2 */
+  { const Z = await dev({ bw2set: JSON.stringify({ sites: alt.concat([P('neu2')]) }), bwSync: JSON.stringify({ since: now - 864e5, t: { 'set.sites': now - 864e5 }, snap: { 'set.sites': alt }, first: false }) }, false, true);
+    await Z.p.waitForTimeout(8000); const mem = await Z.p.evaluate(async () => { const m = BW.SET.sites.map(x => x.id).sort().join(); BW.SET.sites[0].n = 'Platz a umbenannt'; BW.saveSet(); BWSYNC.mark(); await BWSYNC.push(); return m }); await Z.p.waitForTimeout(2500);
+    const g = (await srvP(Z.p))['set.sites'].v, gi = g.map(x => x.id).sort().join();
+    ok(gi === 'a,bb,neu,neu2,pyr1,pyr22' && g.find(x => x.id === 'a').n === 'Platz a umbenannt', 'Startplätze: App speichert vor dem Neuladen ihre alte Liste verändert zurück (kannte ' + mem + ') – die Plätze aus dem Konto bleiben, die Änderung gilt (' + gi + ')'); await Z.ctx.close() }
   ok(await Y.p.evaluate(() => typeof window.BWSYNC.settled === 'function'), 'einmalige Übernahmen der App warten auf den Kontostand'); await X.ctx.close();
   /* altes Programm (ohne Version, «since» schon auf dem Kontostand): darf keine Plätze entfernen; das neue Programm darf löschen */
   const alt2 = await Y.p.evaluate(async L => { const now = Date.now(), r = await fetch('/api/prefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ since: now, ch: { 'set.sites': { v: L, t: now } } }) }); const j = await r.json(); return (j.f && j.f['set.sites'].v || []).map(x => x.id).sort().join() }, alt); await Y.p.waitForTimeout(2600);
   const neu2 = await Y.p.evaluate(async L => { const now = Date.now(), r = await fetch('/api/prefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ v: 2, since: now, ch: { 'set.sites': { v: L, t: now } } }) }); const j = await r.json(); return (j.f && j.f['set.sites'].v || []).map(x => x.id).sort().join() }, alt);
-  ok(alt2 === ids && neu2 === 'a,bb', 'altes Programm kann keine Plätze verschwinden lassen (' + alt2 + '), Löschen mit dem neuen geht (' + neu2 + ')'); await Y.ctx.close() }
+  ok(alt2 === 'a,bb,neu,neu2,pyr1,pyr22' && neu2 === 'a,bb', 'altes Programm kann keine Plätze verschwinden lassen (' + alt2 + '), Löschen mit dem neuen geht (' + neu2 + ')'); await Y.ctx.close() }
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Abgleich-Tests fehlgeschlagen' : 'alle ' + n + ' Abgleich-Tests bestanden'); process.exit(bad ? 1 : 0);
