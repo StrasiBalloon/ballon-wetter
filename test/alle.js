@@ -39,6 +39,7 @@ for (const f of files) {
   let r = run(f), tries = 1;
   if (!r.ok && (r.startErr || FLAKY.has(f))) { process.stdout.write('(' + (r.startErr ? 'Startfehler' : 'wacklig') + ', zweiter Versuch) '); r = run(f); tries = 2 }
   console.log((r.ok ? 'ok' : 'FEHLER') + ' ' + r.secs + ' s – ' + r.last);
+  if (!r.ok && r.fails && r.fails.length) console.log(r.fails.map(l => '   ! ' + l).join('\n'));/* die FAIL-Zeilen zuerst: sie stehen oft weit vor den letzten 25 Zeilen */
   if (!r.ok) console.log(r.tail.map(l => '   | ' + l).join('\n'));
   res.push({ test: f, ok: r.ok, secs: r.secs, tries, flaky: FLAKY.has(f), timeout: r.timeout, code: r.code, last: r.last, fails: r.fails });
 }
