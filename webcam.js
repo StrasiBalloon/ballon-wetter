@@ -3,7 +3,8 @@
    Bedingungen Gratis-Plan: Bilder nur mit den Adressen der Schnittstelle, nie gestreckt (nur max-width), jedes Bild verlinkt auf windy.com, Zeitraffer als Windy-Player,
    Hinweis «Webcams provided by windy.com – add new webcam» sichtbar. Bild-Adressen laufen nach 10 Minuten ab: Abruf bei jedem Öffnen (Daten ab 4 Minuten Alter werden neu geholt), «Aktualisieren» holt neue.
    «Analyse» ohne Bilderkennung: Alter der Aufnahme (älter als 1 h = veraltet), Gelände der Kamera gegenüber dem Start (Windy-Höhe falls vorhanden, sonst Höhenmodell der App),
-   Nebel-/Hochnebel-Hinweis nur, wenn die Wetterdaten der gewählten Fahrt einen nennen. Das Bild selbst beurteilt die App nicht. */
+   Nebel-/Hochnebel-Hinweis nur, wenn die Wetterdaten der gewählten Fahrt einen nennen.
+   Am Fahrtag stuft der Server die Bilder ein (fog=1): Nebel auf den Bildern verschärft die Ampel, klare Bilder heben die Nebelwarnung des Modells auf (pre). */
 (function(){
 'use strict';
 const $=(s,r)=>(r||document).querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -37,19 +38,23 @@ async function load(lat,lon,force,fog){const k=lat.toFixed(2)+','+lon.toFixed(2)
 /* ---------- Nebel-Einstufung der Bilder am Fahrtag: Einfluss auf die Berechnung (nur verschärfen, nie entschärfen) ---------- */
 const ZL={nebel:'Nebel',hochnebel_tief:'tiefer Hochnebel',dunst:'Dunst',klar:'klar',nebelmeer_unten:'Nebelmeer unter der Kamera',unbrauchbar:'Bild nicht auswertbar'};
 const FOGST={},FOG_R=15,FOG_DH=150,FOG_VALID=30*60e3,FOG_EVERY=10*60e3,FOGPT='Nebel auf Webcams sichtbar';
+/* klare Bilder heben die Nebelwarnung des Modells auf (David 29.12.2026): mindestens CLR_N Kameras auf Starthöhe sicher «klar», keine mit Nebel, und das Fenster läuft oder beginnt in höchstens CLR_LEAD */
+const CLR_N=2,CLR_LEAD=90*60e3,CLRPT='Nebelwarnung des Modells aufgehoben';
 const hm=t=>{try{return new Date(t).toLocaleTimeString('de-CH',{hour:'2-digit',minute:'2-digit'})}catch(e){return''}};
 const skey=S=>S.lat.toFixed(2)+','+S.lon.toFixed(2);
 /* Auswertung: Kameras im Umkreis FOG_R km, höchstens FOG_DH m Höhenunterschied zum Start, Aufnahme höchstens 1 h alt, Bild auswertbar */
-function evalFog(S,cams,now){const o={lv:0,n:0,nFog:0,nClear:0,sea:[],at:now,txt:'',pt:''};if(!S||!cams)return o;
+function evalFog(S,cams,now){const o={lv:0,n:0,nFog:0,nClear:0,nSure:0,clear:false,sea:[],at:now,txt:'',pt:''};if(!S||!cams)return o;
   for(const w of cams){if(!w.fog||w.fog.z==='unbrauchbar'||w.km>FOG_R)continue;const a=age(w,now);if(a==null||a>STALE)continue;
     let e=num(w.elev);if(e==null)e=elevOf(w.lat,w.lon);if(e==null||S.elev==null)continue;
     if(w.fog.z==='nebelmeer_unten'){if(e>S.elev+FOG_DH)o.sea.push({e:Math.round(e/10)*10,t:w.title});continue}
-    if(Math.abs(e-S.elev)>FOG_DH)continue;o.n++;if(w.fog.z==='nebel'||w.fog.z==='hochnebel_tief')o.nFog++;else if(w.fog.z==='klar')o.nClear++}
+    if(Math.abs(e-S.elev)>FOG_DH)continue;o.n++;if(w.fog.z==='nebel'||w.fog.z==='hochnebel_tief')o.nFog++;else if(w.fog.z==='klar'){o.nClear++;if(w.fog.s!=='unsicher')o.nSure++}}
+  o.clear=o.nFog===0&&o.nSure>=CLR_N;
   o.lv=o.nFog>=3||(o.nFog>=2&&o.nFog===o.n)?2:o.nFog>=2?1:0;
   if(o.lv)o.pt=FOGPT;
   const x=[];if(o.lv)x.push(o.nFog+' von '+o.n+' Webcams im Umkreis von '+FOG_R+' km auf ähnlicher Höhe zeigen Nebel oder tiefen Hochnebel – '+FOGPT+' ('+(o.lv===2?'rot':'mindestens gelb')+')');
   else if(o.nFog===1)x.push('Webcams: 1 von '+o.n+' Kameras sieht Nebel (einzelne Kamera, nicht gewertet)');
-  else if(o.nClear&&o.n)x.push('Webcams: kein Nebel sichtbar (Stand '+hm(now)+') – hebt eine Nebelwarnung des Modells nicht auf');
+  else if(o.clear)x.push('Webcams: kein Nebel sichtbar ('+o.nSure+' von '+o.n+' Kameras klar, Stand '+hm(now)+')');
+  else if(o.nClear&&o.n)x.push('Webcams: kein Nebel sichtbar (Stand '+hm(now)+'), aber zu wenige sichere Bilder – Nebelwarnung des Modells bleibt');
   else if(!o.n)x.push('Webcams: keine auswertbaren aktuellen Bilder auf ähnlicher Höhe im Umkreis von '+FOG_R+' km');
   if(o.sea.length)x.push('Nebelmeer unter Kamera auf '+o.sea.map(s=>s.e+' m').join(', ')+' – sagt nichts über den Startplatz');
   o.txt=x.join(' · ');return o}
@@ -61,13 +66,21 @@ function fogCond(){try{const W=window.BW;if(!W||!W.ST||!W.ST.surf||!W.Q||!window
   const el=num(S.elev)!=null?S.elev:num(S.elev0)!=null?S.elev0:elevOf(S.lat,S.lon);return{lat:S.lat,lon:S.lon,elev:el,n:String(S.n||'').split(' (')[0]}}catch(e){return null}}
 let BUSY=false;
 async function autoCheck(force){if(BUSY)return;const S=fogCond();if(!S)return;const st=FOGST[skey(S)];if(!force&&st&&Date.now()-st.at<FOG_EVERY)return;BUSY=true;
-  try{const r=await load(S.lat,S.lon,true,true);if(r.err||!r.ai)return;const o=evalFog(S,r.cams,Date.now()),old=st&&st.lv+'|'+st.txt;FOGST[skey(S)]=Object.assign(o,{cams:r.cams});
+  try{const r=await load(S.lat,S.lon,true,true);if(r.err||!r.ai)return;const o=evalFog(S,r.cams,Date.now()),old=st&&st.lv+'|'+st.txt;FOGST[skey(S)]=Object.assign(o,{cams:r.cams});rec(S,o);
     if(!st||old!==o.lv+'|'+o.txt)redraw()}finally{BUSY=false}}
 function redraw(){try{if(window.BW&&BW.renderRegion)BW.renderRegion()}catch(e){}try{if(window.BWFL&&BWFL.refresh)BWFL.refresh()}catch(e){}try{show(true)}catch(e){}}
 /* Haken in core.js evalWin: nur das gewählte Fenster von heute, nur frische Einstufung */
 function adj(S,m){const st=S&&FOGST[skey(S)];if(!st||Date.now()-st.at>FOG_VALID||!st.lv||!winToday(S,m))return;
   m.lv=Math.max(m.lv,st.lv);m.why=(m.why||[]).concat([FOGPT]);m.cam={lv:st.lv,n:st.n,nFog:st.nFog}}
-if(window.B&&B.evalHook)B.evalHook.win=adj;
+/* Vor-Haken in core.js evalWin: sagt das Modell Nebel (m.fogM) und die Webcams zeigen jetzt klar, entfällt die Nebelwarnung für dieses Fenster */
+function pre(S,m){const st=S&&FOGST[skey(S)],now=Date.now();if(!st||now-st.at>FOG_VALID||!st.clear||st.lv||!m.fogM||!winToday(S,m)||now<m.start-CLR_LEAD)return;
+  m.noFog=true;m.cam={lv:0,n:st.n,nClear:st.nSure,clear:true}}
+if(window.B&&B.evalHook){B.evalHook.win=adj;B.evalHook.pre=pre}
+/* Lernen: Modell gegen Webcams, höchstens einmal je Platz und Stunde (Zählung je Gegend auf dem Server, /api/camfog) */
+const SENT={};function rec(S,o){try{if(!S||!o||!(o.lv>0||o.clear))return;const k=skey(S)+'|'+Math.floor(Date.now()/3600e3);if(SENT[k])return;
+  const W=window.BW,Sx=W.S1(W.Q.site),e=B.evalWin(Sx,W.Q.day||0,W.Q.win||'am',W.SET.th);if(!e||e.past||Date.now()<e.start-CLR_LEAD)return;const mf=e.fogM?1:0,of=o.lv>0?1:0;if(!mf&&!of)return;SENT[k]=1;
+  fetch('/api/camfog',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({lat:+S.lat.toFixed(1),lon:+S.lon.toFixed(1),mf,of})}).catch(()=>{})}catch(e){}}
+function lifted(){try{const W=window.BW,S=W.S1(W.Q.site),e=B.evalWin(S,W.Q.day||0,W.Q.win||'am',W.SET.th);return!!(e&&e.noFog)}catch(e){return false}}
 function fogInfo(){const S=fogCond(),st=S&&FOGST[skey(S)];return st&&Date.now()-st.at<=FOG_VALID?st:null}
 /* ---------- Anzeige ---------- */
 function css(){if($('#bwcam-css'))return;const s=document.createElement('style');s.id='bwcam-css';s.textContent=
@@ -106,7 +119,7 @@ function paint(){const el=box();if(!el||!CTX)return;const now=Date.now(),{S,L}=C
   else if(CTX.err==='login'||CTX.rs&&CTX.rs.err==='login')h+='<div class="box l1">Bitte anmelden, um Webcams zu sehen.</div>';
   else if(!S)h+='<div class="note">Noch kein Startplatz gewählt – wähle eine Fahrt, dann zeigt dieses Register die Webcams dort.</div>';
   else{const fg=fogHints(),fi=fogInfo();
-    if(fi&&fi.txt)h+='<div class="bwcam-fog'+(fi.lv===2?' red':fi.lv?'':' none')+'"><b>Nebel auf den Bildern (am Fahrtag, KI-Schätzung):</b> '+esc(fi.txt)+'<div class="note">Automatische Schätzung – das Bild selbst zählt. Klare Bilder heben eine Nebelwarnung nie auf; nur Nebel auf den Bildern verschärft die Ampel.</div></div>';
+    if(fi&&fi.txt)h+='<div class="bwcam-fog'+(fi.lv===2?' red':fi.lv?'':' none')+'"><b>Nebel auf den Bildern (am Fahrtag, KI-Schätzung):</b> '+esc(fi.txt)+(lifted()?' – <b>'+CLRPT+'</b>':'')+'<div class="note">KI-Schätzung – das Bild selbst zählt.</div></div>';
     h+='<div class="bwcam-fog'+(fg.length?'':' none')+'"><b>Nebel am Startplatz (aus den Wetterdaten):</b> '+(fg.length?fg.map(esc).join(' · '):'kein Nebel- oder Hochnebel-Hinweis in den Wetterdaten dieser Fahrt. Modelle unterschätzen Hochnebel oft – das Webcam-Bild ist die Gegenprobe.')+'</div>'+
       '<div class="note">Einordnung ohne eigene Bilderkennung: Alter der Aufnahme und Höhe der Kamera gegenüber dem Start. '+(fi?'Die KI-Schätzung gibt es nur am Fahrtag.':'Das Bild beurteilst du selbst.')+'</div>'+
       section('Startplatz: '+S.n+(S.elev!=null?' ('+Math.round(S.elev)+' m)':''),S,CTX.rs,now);
@@ -115,7 +128,7 @@ function paint(){const el=box();if(!el||!CTX)return;const now=Date.now(),{S,L}=C
   el.innerHTML=h}
 async function fetchAll(force){const w=HOOK.where(),fc=fogCond();CTX={S:w&&w.S,L:null,rs:null,rl:null,err:null,at:Date.now(),k:w&&w.S?skey(w.S):''};
   if(w&&w.S&&w.L&&distKm(w.S.lat,w.S.lon,w.L.lat,w.L.lon)>=MIN_LAND_KM)CTX.L=w.L;paint();if(!CTX.S)return;
-  const wantFog=!!(fc&&skey(fc)===CTX.k),c=CTX,ps=[load(c.S.lat,c.S.lon,force,wantFog).then(r=>{c.rs=r;if(r.err==='nokey'||r.err==='login')c.err=r.err;if(c===CTX)paint();if(wantFog&&!r.err&&r.ai){const o=evalFog(fc,r.cams,Date.now()),old=FOGST[c.k];FOGST[c.k]=Object.assign(o,{cams:r.cams});if(!old||old.lv!==o.lv||old.txt!==o.txt)redraw()}})];
+  const wantFog=!!(fc&&skey(fc)===CTX.k),c=CTX,ps=[load(c.S.lat,c.S.lon,force,wantFog).then(r=>{c.rs=r;if(r.err==='nokey'||r.err==='login')c.err=r.err;if(c===CTX)paint();if(wantFog&&!r.err&&r.ai){const o=evalFog(fc,r.cams,Date.now()),old=FOGST[c.k];FOGST[c.k]=Object.assign(o,{cams:r.cams});rec(fc,o);if(!old||old.lv!==o.lv||old.txt!==o.txt)redraw()}})];
   if(c.L)ps.push(load(c.L.lat,c.L.lon,force).then(r=>{c.rl=r;if(c===CTX)paint()}));await Promise.all(ps)}
 /* Register zeigen (flow.js ruft das bei jedem Zeichnen des Registers auf): neu laden nur bei anderem Startplatz oder nach 4 Minuten */
 function show(repaintOnly){css();const el=box();if(!el)return;
@@ -129,5 +142,5 @@ function show(repaintOnly){css();const el=box();if(!el)return;
   if(CTX&&CTX.k===k&&Date.now()-CTX.at<REFRESH){if(!el.innerHTML)paint();return}
   fetchAll(false)}
 setTimeout(()=>{try{autoCheck()}catch(e){}},4000);setInterval(()=>{try{autoCheck()}catch(e){}},45000);
-window.BWCAM={show,where,hook:HOOK,age,ageTxt,relH,fogHints,evalFog,fogInfo,autoCheck,adj,FOGST,STALE};
+window.BWCAM={show,where,hook:HOOK,age,ageTxt,relH,fogHints,evalFog,fogInfo,autoCheck,adj,pre,lifted,FOGST,STALE};
 })();

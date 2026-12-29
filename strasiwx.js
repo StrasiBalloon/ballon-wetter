@@ -19,12 +19,17 @@ function models(L,cb){const om=window.BW&&window.BW.om;if(!om||!L.length)return;
 /* Stationen für die Startplätze holen (je Ort höchstens alle 30 min); cb wird einmal gerufen, sobald etwas Neues da ist */
 function need(sites,cb){if(!Array.isArray(sites))return;const now=Date.now();
   try{models(sites.filter(s=>s&&isFinite(+s.lat)&&isFinite(+s.lon)&&C.inEU(+s.lat,+s.lon)),cb)}catch(e){}
-  for(const s of sites){if(!s||!isFinite(+s.lat)||!isFinite(+s.lon))continue;const k=key(s),c=K[k];if(c&&(c.busy||now-c.at<MAXAGE))continue;
+  for(const s of sites){if(!s||!isFinite(+s.lat)||!isFinite(+s.lon))continue;const k=key(s),c=K[k];try{camOf(k,s,cb)}catch(e){}if(c&&(c.busy||now-c.at<MAXAGE))continue;
     if(!C.inEU(+s.lat,+s.lon)){K[k]={at:now,eu:false};continue}
     K[k]={at:now,busy:true,K:c&&c.K||null,st:c&&c.st||null,sat:c&&c.sat||0,eu:true};
     fetch('/api/strasiwx?lat='+(+s.lat).toFixed(3)+'&lon='+(+s.lon).toFixed(3),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
       const ok=j&&j.eu&&Array.isArray(j.st)&&j.st.length;K[k]={at:Date.now(),eu:!j||j.eu!==false,K:ok?C.combine(j.st.map(x=>({id:x.id,name:x.name,km:x.km,obs:x.obs,now:x.now})),j.at):null,st:ok?j.st:null,sat:ok?j.at:0,KM:{}};
       if(K[k].K)again(cb)}).catch(()=>{K[k]={at:Date.now()-MAXAGE+120000,eu:true,K:c&&c.K||null,st:c&&c.st||null,sat:c&&c.sat||0,KM:{}}})}}
+/* Lernstand der Webcams der Gegend (/api/camfog): wie oft war die Nebelwarnung des Modells unnötig. Weltweit, je Platz ein Abruf pro 30 min.
+   core.js evalWin holt ihn über B.camFog und rechnet die Nebelregel damit milder (fogK). */
+const CAMK={};function camOf(k,s,cb){const c=CAMK[k],now=Date.now();if(c&&(c.busy||now-c.at<MAXAGE))return;CAMK[k]={at:now,busy:true,f:c&&c.f||null};
+  fetch('/api/camfog?lat='+(+s.lat).toFixed(3)+'&lon='+(+s.lon).toFixed(3),Object.assign({cache:'no-store',credentials:'same-origin'},typeof AbortSignal!=='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(8000)}:{})).then(r=>r.ok?r.json():null).then(j=>{const f=j&&Array.isArray(j.f)?j.f:null,ch=JSON.stringify(f)!==JSON.stringify(CAMK[k].f);CAMK[k]={at:Date.now(),f};if(ch&&f&&f[0]+f[1]>0)again(cb)}).catch(()=>{CAMK[k]={at:Date.now()-MAXAGE+120000,f:c&&c.f||null}})}
+B.camFog=S=>{const c=S&&CAMK[key(S._raw||S)];return c&&c.f?c:null};
 /* Einhängen in evalWin (core.js): bewertet das Fenster mit den korrigierten Werten neu */
 /* Lernstand eines Modells für einen Vorlauf (Tag 1–3) an den Stationen dieses Platzes */
 function kOf(c,id,b){const q=id+b;if(!c.KM)c.KM={};return c.KM[q]||(c.KM[q]=C.combine(c.st.map(x=>({id:x.id,name:x.name,km:x.km,S:x.M&&x.M[id]&&x.M[id][b]||null})),c.sat))}

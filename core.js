@@ -380,7 +380,7 @@ function shear(S,i){const p=siteProfile(S,i),hd=[0,300,600,1000,1500].map(a=>{co
 /* ---------- Go / Achtung / No-Go ---------- */
 /* Temperatur-DIFFERENZ in Texten (Taupunktabstand, Spread, Inversion): Wortverbinder vor «°C» – U.text rechnet das in °F nur ×9/5 um, ohne +32 (units.js) */
 const DC=' \u2060°C';
-const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1.5,mClr:300,mRateGo:1.5,mRateNo:3,mHiGo:30,mHiNo:45,mOut:25};
+const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1,fv:2,mClr:300,mRateGo:1.5,mRateNo:3,mHiGo:30,mHiNo:45,mOut:25};
 /* ---------- Bergstartplätze: fahrbare Richtung (Fahrtrichtung = wohin der Ballon fährt, im Uhrzeigersinn von–bis) ---------- */
 const MTN0={
   /* Räbloch (früher als «Schangnau» geführt – derselbe Platz, David 16.12.2026) */
@@ -433,15 +433,31 @@ function mtnCheck(S,idx,th){
    Grenzwerte und Regeln bleiben gleich. th.nd===false schaltet das ab (nur Gasballon: dort bleibt alles wie bisher). */
 const ND=[['wind','Bodenwind'],['gust','Böen'],['precip','Niederschlag'],['vis','Sicht'],['cape','CAPE'],['spread','Taupunktabstand']];
 const noVal=v=>v==null||(typeof v==='number'&&!isFinite(v));
+/* Nebelregel (David 29.12.2026: Nebel-Gelb kam zu oft). Vorher: Taupunktabstand unter dem Grenzwert ODER tiefe Wolken ab 80 %.
+   Jetzt nur noch zwei klare Fälle:
+   – Bodennebel: Taupunktabstand unter dem Grenzwert (Vorgabe 1,0 °C) UND schwacher Wind (höchstens FOG_W km/h; mehr Wind durchmischt die Luft);
+   – Hochnebel: tiefe Wolken ab 80 % UND Taupunktabstand unter Grenzwert + FOG_HN °C (Basis rund 125 m je Grad, also unter rund 375 m über Grund).
+   Eine Wolkendecke weiter oben ist kein Nebel. Fehlt der Taupunktabstand, gilt die tiefe Decke weiter als Hochnebel (unbekannt ist nie «frei»).
+   strasiwx-calc.js führt dieselbe Regel (fogLv) – t_nebelregel.mjs prüft, dass beide gleich urteilen. */
+const FOG_W=12,FOG_HN=2;
+/* gespeicherte Grenzwerte: die alte Vorgabe 1,5 °C wird einmal auf die neue 1,0 °C gesetzt (Merker fv); ein selbst gewählter anderer Wert bleibt */
+function thFix(st){const o=Object.assign({},TH0,st||{});if(st&&st.fv!==2&&st.spread===1.5)o.spread=1;o.fv=2;return o}
+/* Gelernt (m.fogK, 0 bis 1, aus /api/camfog über strasiwx.js): zeigten die Webcams der Gegend bei den letzten Nebelwarnungen meist keinen Nebel,
+   rechnet die Regel mit grösserem Taupunktabstand (+FOG_LS °C je Anteil) und weniger tiefer Decke – begrenzt (Anteil höchstens CAM_KMAX): ein klarer Nebelfall bleibt gelb. raw = ohne Gelerntes. */
+const FOG_LS=1.5,FOG_LC=0.3,CAM_KMAX=0.5,CAM_MIN=5,CAM_FA=0.6,CAM_N0=12;
+function fogK(c){const n=c&&Array.isArray(c.f)?c.f[0]+c.f[1]:0,fa=n>0?c.f[1]/n:0;return n>=CAM_MIN&&fa>=CAM_FA?{k:Math.min(CAM_KMAX,fa*n/(n+CAM_N0)),p:Math.round(fa*100),n:Math.round(n)}:null}
+function fogRule(m0,th,raw){const k=raw?0:(m0.fogK||0),m=k?Object.assign({},m0,{spread:m0.spread!=null?m0.spread+FOG_LS*k:m0.spread,cl:m0.cl!=null?m0.cl*(1-FOG_LC*k):m0.cl}):m0;const sp=m.spread,lim=th.spread,cg=th.clGo!=null?th.clGo:80,low=m.cl!=null&&m.cl>=cg;
+  if(low&&(sp==null||sp<lim+FOG_HN))return{k:'hn',txt:'Hochnebel möglich (tiefe Wolken '+Math.round(m.cl)+' %'+(sp!=null?', Basis rund '+Math.max(0,Math.round(sp*125/50)*50)+' m über Grund':'')+')'};
+  if(sp!=null&&sp<lim&&!(m.wind>FOG_W))return{k:'bn',txt:'Nebelgefahr (Taupunktabstand '+sp.toFixed(1)+DC+', schwacher Wind)'};
+  return null}
 function judge(m,th){
   let lv=0;const why=[],up=(l,t)=>{lv=Math.max(lv,l);why.push(t)};
   if(m.wind>th.wNo)up(2,'Bodenwind '+Math.round(m.wind)+' km/h');else if(m.wind>th.wGo)up(1,'Bodenwind '+Math.round(m.wind)+' km/h');
   if(m.gust>th.gNo)up(2,'Böen '+Math.round(m.gust)+' km/h');else if(m.gust>th.gGo)up(1,'Böen '+Math.round(m.gust)+' km/h');
   if(m.precip>th.pNo)up(2,'Niederschlag '+m.precip.toFixed(1)+' mm');else if(m.precip>th.pGo)up(1,'Niederschlag '+m.precip.toFixed(1)+' mm');
-  if(m.vis!=null){if(m.vis<th.visNo*1000)up(2,'Sicht '+(m.vis/1000).toFixed(1)+' km');else if(m.vis<th.visGo*1000)up(1,'Sicht '+(m.vis/1000).toFixed(1)+' km')}
+  if(m.vis!=null&&!(m.noFog&&!(m.precip>th.pGo))){if(m.vis<th.visNo*1000)up(2,'Sicht '+(m.vis/1000).toFixed(1)+' km');else if(m.vis<th.visGo*1000)up(1,'Sicht '+(m.vis/1000).toFixed(1)+' km')}
   if(m.cape>th.capeNo)up(2,'Gewitterneigung (CAPE '+Math.round(m.cape)+')');else if(m.cape>th.capeGo)up(1,'CAPE '+Math.round(m.cape));
-  if(m.spread!=null&&m.spread<th.spread)up(1,'Nebel-/Hochnebelgefahr (Taupunktabstand '+m.spread.toFixed(1)+DC+')');
-  else if(m.cl!=null&&m.cl>=(th.clGo!=null?th.clGo:80))up(1,'tiefe Wolken '+Math.round(m.cl)+' % – Nebel/Hochnebel möglich, Start nur mit nebelfreier Landung (Durchstoss)');
+  {const f=m.noFog?null:fogRule(m,th);if(f)up(1,f.txt)}
   if(th.nd===false)return{lv,why};
   const nd=ND.filter(([k,l])=>noVal(m[k])||(m.nd&&m.nd.includes(l))).map(x=>x[1]);
   if(nd.length)up(1,'Daten fehlen: '+nd.join(', '));
@@ -464,9 +480,14 @@ function evalWin(S,d,win,th,now){
   /* fehlt ein Wert in einer Stunde des Fensters, gilt er als fehlend (das Maximum der übrigen Stunden könnte zu tief sein) */
   m.nd=[['wind_speed_10m','Bodenwind'],['wind_gusts_10m','Böen'],['precipitation','Niederschlag'],['visibility','Sicht'],['cape','CAPE']].filter(([k])=>g(k).length<idx.length).map(x=>x[1]);
   if(sp.length<idx.length)m.nd.push('Taupunktabstand');
-  const j=judge(m,th);m.lv=j.lv;m.why=j.why;m.nd=j.nd||[];m.past=m.end<(now||Date.now());
+  m.past=m.end<(now||Date.now());
+  /* was das Modell allein zu Nebel sagt (für den Abgleich mit den Webcams); danach dürfen klare Webcams am Fahrtag die Nebelwarnung aufheben (webcam.js: m.noFog) */
+  {const cf=root.B&&root.B.camFog,L=cf&&!m.past?fogK(cf(S)):null;if(L){m.fogK=L.k;m.camL=L}}
+  m.fogM=!!fogRule(m,th,true)||(m.vis!=null&&m.vis<th.visGo*1000&&!(m.precip>th.pGo));
+  {const hk=root.B&&root.B.evalHook;if(hk&&hk.pre&&!m.past)try{hk.pre(S,m)}catch(e){}}
+  const j=judge(m,th);m.lv=j.lv;m.why=j.why;m.nd=j.nd||[];
   const M=mtnCheck(S,idx,th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
-  /* Webcams am Fahrtag (webcam.js): Nebel auf den Bildern kann das Fenster nur verschärfen, nie entschärfen */
+  /* Webcams am Fahrtag (webcam.js): Nebel auf den Bildern verschärft das Fenster (klare Bilder heben die Nebelwarnung vorher auf, siehe m.noFog) */
   {const hk=root.B&&root.B.evalHook;if(hk&&hk.win&&!m.past)try{hk.win(S,m)}catch(e){}}
   /* Strasi-Ampel (strasiwx.js): zweite Bewertung mit den aus Messstationen gelernten Korrekturen – die Modell-Ampel (m.lv) bleibt unverändert.
      Was Gebirge oder Webcams über die Wetterwerte hinaus verschärfen, gilt auch für Strasi (nie milder als diese). */
@@ -1245,7 +1266,7 @@ function osmParseApi(j){
 }
 
 root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,fogRule,fogK,thFix,FOG_W,FOG_HN,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,zOff,dabsState,dabsOff,dabsNote,dabsSet,dabsTemp,dabsOn,dabsAdd,dabsKey,DABS:DBS,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

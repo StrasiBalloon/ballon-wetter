@@ -34,7 +34,7 @@ function layer(P,i,elev){
 function worst(P,ts,elev){let w=null;for(const t of ts){const i=Math.round((t-P.t[0])/3600000);if(i<0||i>=P.t.length)continue;const f=layer(P,i,elev);if(!w||f.lv>w.lv||(f.lv===w.lv&&f.top>w.top))w=f}return w||{lv:0}}
 const med=a=>{a=a.slice().sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:null},q=(a,p)=>{a=a.slice().sort((x,y)=>x-y);return a.length?a[Math.min(a.length-1,Math.floor(a.length*p))]:null};
 /* Nebelgefahr im gewählten Fenster? */
-function risk(ev){if(!ev)return false;const th=W.SET.th;return(ev.spread!=null&&ev.spread<th.spread)||(ev.vis!=null&&ev.vis<(th.visGo||5)*1000)||(ev.cl!=null&&ev.cl>=70)}
+function risk(ev){if(!ev)return false;const th=W.SET.th;return!!B.fogRule(ev,th)||(ev.vis!=null&&ev.vis<(th.visGo||5)*1000)}
 function key(S,fd){return S.id+'|'+S.lat.toFixed(3)+'|'+S.lon.toFixed(3)+'|'+fd}
 async function load(S,fd){const k=key(S,fd);if(FOG[k])return FOG[k];
   const G=grid(S),P=[];FOG[k]={busy:true,G};
@@ -103,7 +103,8 @@ function cellsFor(S,ev){if(!S||!ev||!risk(ev))return null;const A=analyse(S,ev);
     circle:{lat:S.lat,lon:S.lon,km:R_KM},marks:(()=>{const L=landing(S,A);return L&&L.p!=null?[{lat:L.lat,lon:L.lon,kind:'land',color:L.p>=70?'#18864b':L.p>=40?'#d49a00':'#cf2e22',label:'Landeraum '+W.fHM(L.t)+': nebelfrei ca. '+L.p+' %'}]:[]})()}}
 function html(S,ev){
   if(!S||!ev)return'';
-  if(!risk(ev))return'<div class="note" style="margin:4px 2px 10px">Nebel '+W.fDay(ev.start)+' '+(W.Q.win==='am'?'Morgen':'Abend')+': keine Nebelgefahr.</div>';
+  if(ev.noFog)return'<div class="box l0" style="margin:4px 2px 10px">Nebel '+W.fDay(ev.start)+' '+(W.Q.win==='am'?'Morgen':'Abend')+': Webcams zeigen keinen Nebel – Nebelwarnung des Modells aufgehoben.</div>';
+  if(!risk(ev))return'<div class="note" style="margin:4px 2px 10px">Nebel '+W.fDay(ev.start)+' '+(W.Q.win==='am'?'Morgen':'Abend')+': keine Nebelgefahr.'+(ev.camL&&B.fogRule(ev,W.SET.th,true)?' Gelernt: bei '+ev.camL.p+' % der letzten '+ev.camL.n+' Nebelwarnungen zeigten die Webcams hier keinen Nebel.':'')+'</div>';
   const fd=Math.min(8,(W.Q.day||0)+2),k=key(S,fd);
   const hd='<div class="card"><h2>Nebel · '+W.fDay(ev.start)+' '+(W.Q.win==='am'?'Morgen':'Abend')+'</h2>';
   if(!FOG[k]){load(S,fd);return hd+'<div class="note">Nebelgefahr – lade Nebelschicht im Umkreis von '+R_KM+' km …</div></div>'}

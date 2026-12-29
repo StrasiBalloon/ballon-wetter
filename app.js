@@ -37,7 +37,7 @@ const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},del(k
   keys(pre){const o=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(pre))o.push(k)}}catch(e){}return o},
   set(k,v){for(const pre of[null,'bw2c|','bw2o|']){if(pre)LS.keys(pre).forEach(LS.del);try{localStorage.setItem(k,v);return true}catch(e){}}return false}};
 const SET=Object.assign({th:Object.assign({},B.TH0),wald:[47.00582,7.70335],auto:true,A:{ceil:6000,maxH:6,sunBuf:30,fogBase:200,clr:300,margin:2,desc:2.5,flatMax:350,step:60,model:'best_match',cat:Object.fromEntries(B.CATS.map(c=>[c[0],c[2]]))}},(()=>{try{return JSON.parse(LS.get('bw2set'))||{}}catch(e){return{}}})());
-SET.th=Object.assign({},B.TH0,SET.th);
+SET.th=B.thFix(SET.th);
 SET.reg=Object.assign({when:'days',days:7,daysN:7},SET.reg);
 const inReg=d=>SET.reg.when==='day'?d===(+SET.reg.dayOff||0):d<(+SET.reg.days||7);
 /* Wolkenregel für alle Rechnungen: Fahrhöhe wolkenfrei (Bedeckung unter cov %), Durchsteigen höchstens thru m */
@@ -966,7 +966,7 @@ function renderHead(){
     h+='<div class="day"><b>'+fDay(Date.parse(S.daily.time[d]+'T12:00:00Z'))+'</b> <span class="note">Sonne '+fHM(B.zwall(S.daily.sunrise[d],S.tz))+'–'+fHM(B.zwall(S.daily.sunset[d],S.tz))+(d>=4?' · Trend, nur grobe Modelle':'')+'</span>';
     for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);
       /* gewähltes Fenster: sagt das Nebelmodell «Startplatz im Nebel», ist das Fenster nie grün (Ampel und Nebelkarte widersprachen sich sonst) */
-      if(e&&!e.past&&d===Q.day&&w===Q.win&&window.BWFOG&&window.BWFOG.siteNow){const fs=window.BWFOG.siteNow(S,e);if(fs&&fs.lv===2&&!fs.above){if(e.lv<1)e.lv=1;if(!e.why.some(x=>/im Nebel/.test(x)))e.why=e.why.concat(['Startplatz im Nebel laut Nebelmodell – siehe Nebel unten'])}}
+      if(e&&!e.past&&d===Q.day&&w===Q.win&&window.BWFOG&&window.BWFOG.siteNow){const fs=window.BWFOG.siteNow(S,e);if(fs&&fs.lv===2&&!fs.above&&!e.noFog){if(e.lv<1)e.lv=1;if(!e.why.some(x=>/im Nebel/.test(x)))e.why=e.why.concat(['Startplatz im Nebel laut Nebelmodell – siehe Nebel unten'])}}
       if(!e){h+='<div class="note" style="margin-top:6px">'+(w==='am'?'Morgen':'Abend')+': keine Daten</div>';continue}
       h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"'+(e.why.length?' title="'+whyT(e.why)+'"':'')+'><span><b>'+(w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b><small>'+(e.why.length?esc(whyW(e.why)):(e.lv?'Vorbehalt':'keine Beanstandung'))+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd):'')+'</small></span>'+lamp(e.lv,e.past,e.nd)+sBadge(e)+'</button>'}
     h+='</div>';

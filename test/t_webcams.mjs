@@ -102,6 +102,7 @@ await ctx.route(u => !/\/api\//.test(u.pathname) && /tile\.|opentopomap|overpass
 /* Windy-Attrappen: Bilder als SVG, Player als kleine Seite */
 await ctx.route(/imgproxy\.windy\.com/, r => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="224"><rect width="400" height="224" fill="#6a8caf"/><text x="200" y="118" font-size="22" text-anchor="middle" fill="#fff">Webcam-Attrappe</text></svg>' }));
 await ctx.route(/webcams\.windy\.com/, r => r.fulfill({ contentType: 'text/html', body: '<html><body style="margin:0;background:#123;color:#fff">Windy-Player-Attrappe</body></html>' }));
+const POSTS = []; await ctx.route(/\/api\/camfog/, r => { if (r.request().method() === 'POST') { try { POSTS.push(JSON.parse(r.request().postData())) } catch (e) {} return r.fulfill({ json: { ok: true, f: [0, 0, 0, 0], n: 0 } }) } return r.fulfill({ json: { f: [0, 0, 0, 0], n: 0 } }) });
 await ctx.route(/\/api\/webcams/, r => { const u = new URL(r.request().url()); CALLS.push(u.search); const la = +u.searchParams.get('lat'), lo = +u.searchParams.get('lon');
   if (camMode === 'nokey') return r.fulfill({ status: 503, json: { err: 'nokey' } }); if (camMode === 'empty') return r.fulfill({ json: { cams: [] } });
   /* Bildauswertung (fog=1) ausserhalb von Teil 3: am Fahrtag bei Tageslicht ruft die App sie von selbst ab (autoCheck) und das Register nutzt
@@ -209,8 +210,18 @@ camMode = 'ok'; await ev(() => { BWCAM.hook.where = () => { const x = BWCAM.wher
   r = await run(['nebel', 'hochnebel_tief', 'dunst', 'klar', 'nebel']); ok(r.flv === 1 && r.lv >= 1 && /2 von 4/.test(r.txt), 'Kamera 900 m darüber (> 150 m Höhenunterschied) zählt nicht mit: 2 von 4, nur Gelb: ' + r.txt);
   FOGZ = ['nebel', 'nebel', 'dunst', 'klar'].slice(0, 2); r = await run(['nebel', 'nebel']); ok(r.flv === 2 && r.lv === 2, 'alle (2 von 2) auswertbaren Webcams sehen Nebel: Rot');
   r = await run(['klar', 'klar', 'klar', 'klar']);
-  ok(r.flv === 0 && r.lv === base && /kein Nebel sichtbar \(Stand \d\d:\d\d\)/.test(r.txt) && !r.why.includes('Nebel auf Webcams sichtbar'), 'alle klar: nur Info «kein Nebel sichtbar (Stand hh:mm)», Ampel unverändert (' + r.lv + ')');
-  { const m = await ev(() => { const S = BW.S1(BW.Q.site), m = { lv: 2, why: ['Nebelgefahr (Modell)'], start: Date.now(), past: false }; BWCAM.adj(S, m); return m }); ok(m.lv === 2 && m.why.length === 1, 'klare Bilder heben eine Nebelwarnung des Modells nie auf') }
+  ok(r.flv === 0 && r.lv <= base && /kein Nebel sichtbar \(4 von 4 Kameras klar, Stand \d\d:\d\d\)/.test(r.txt) && !r.why.includes('Nebel auf Webcams sichtbar'), 'alle klar: «kein Nebel sichtbar (4 von 4 Kameras klar, Stand hh:mm)», Ampel nie schlechter (' + base + ' → ' + r.lv + ')');
+  /* klare Bilder heben die Nebelwarnung des Modells auf (David 29.12.2026) – nur für das laufende oder gleich beginnende Fenster */
+  { const m = await ev(() => { const S = BW.S1(BW.Q.site), a = { fogM: true, start: Date.now(), past: false }, b = { fogM: true, start: Date.now() + 3 * 3600e3, past: false }, c = { fogM: false, start: Date.now(), past: false }; BWCAM.pre(S, a); BWCAM.pre(S, b); BWCAM.pre(S, c); return [a.noFog === true, b.noFog === true, c.noFog === true] });
+    ok(m[0] && !m[1] && !m[2], 'klare Bilder: Nebelwarnung des laufenden Fensters aufgehoben; Fenster erst in 3 h oder ohne Nebelwarnung: unberührt ' + JSON.stringify(m)) }
+  { const fogOn = () => ev(() => { const S = BW.S1(BW.Q.site); window.__sv = { d: S.h.dew_point_2m, w: S.h.wind_speed_10m, c: S.h.cloud_cover_low }; S.h.dew_point_2m = S.h.temperature_2m.map(v => v == null ? v : v - 0.2); S.h.wind_speed_10m = S.h.wind_speed_10m.map(() => 3); S.h.cloud_cover_low = (S.h.cloud_cover_low || S.h.temperature_2m).map(() => 95) });
+    const fogOff = () => ev(() => { const S = BW.S1(BW.Q.site); S.h.dew_point_2m = window.__sv.d; S.h.wind_speed_10m = window.__sv.w; S.h.cloud_cover_low = window.__sv.c });
+    const st = () => ev(() => { const S = BW.S1(BW.Q.site), e = B.evalWin(S, 0, BW.Q.win, BW.SET.th); return { fogM: e.fogM, noFog: !!e.noFog, fog: e.why.filter(x => /ebel/.test(x)), lifted: BWCAM.lifted() } });
+    await fogOn(); let q = await st(); ok(q.fogM && q.noFog && !q.fog.length && q.lifted, 'Modell sagt Nebel, 4 Kameras klar: Nebelwarnung entfällt (' + JSON.stringify(q) + ')');
+    ok(/Webcams zeigen keinen Nebel – Nebelwarnung des Modells aufgehoben/.test(await ev(() => { const S = BW.S1(BW.Q.site); return BWFOG.html(S, B.evalWin(S, 0, BW.Q.win, BW.SET.th)) })), 'Nebelkarte in der Region sagt dasselbe');
+    FOGZ = ['nebel', 'klar', 'klar', 'klar']; await ev(() => BWCAM.autoCheck(true)); await wait(700); q = await st(); ok(q.fogM && !q.noFog && q.fog.length >= 1, 'eine Kamera sieht Nebel: Nebelwarnung des Modells bleibt (' + q.fog.join(' | ') + ')');
+    await ev(() => { const S = BW.S1(BW.Q.site), k = S.lat.toFixed(2) + ',' + S.lon.toFixed(2), c = BWCAM.FOGST[k]; BWCAM.FOGST[k] = Object.assign({}, c, { lv: 0, nFog: 0, clear: true, nSure: 2, at: Date.now() - 31 * 60e3 }) }); q = await st(); ok(!q.noFog && q.fog.length >= 1, 'Einstufung älter als 30 min: hebt nichts mehr auf');
+    await fogOff() }
   r = await run(['nebel', 'klar', 'klar', 'klar']); ok(r.flv === 0 && /einzelne Kamera, nicht gewertet/.test(r.txt), 'eine einzelne Kamera mit Nebel: nur Info, nicht gewertet');
   r = await run(['klar', 'klar', 'klar', 'klar', 'nebelmeer_unten']); ok(r.flv === 0 && /Nebelmeer unter Kamera auf 900 m/.test(r.txt), 'Nebelmeer unter einer höheren Kamera: Hinweis «Nebelmeer unter Kamera auf 900 m», nicht als Startplatz-klar gewertet');
   r = await run(['nebel', 'nebel', 'klar', 'klar']);
@@ -219,6 +230,7 @@ camMode = 'ok'; await ev(() => { BWCAM.hook.where = () => { const x = BWCAM.wher
   if (SHOTS) await p.screenshot({ path: '/tmp/webcams-ki.png' });
   NOAI = true; FOGZ = ['nebel', 'nebel', 'nebel', 'nebel']; await ev(() => { const S = BW.S1(BW.Q.site); delete BWCAM.FOGST[S.lat.toFixed(2) + ',' + S.lon.toFixed(2)] }); await ev(() => BWCAM.autoCheck(true)); await wait(600);
   r = await ev0(); ok(r.flv == null && r.lv === base, 'ohne AI-Bindung (ai:false): Funktion still aus, Berechnung unverändert'); NOAI = false;
+  ok(POSTS.length >= 1 && POSTS.length <= 2 && POSTS.every(x => [0, 1].includes(x.mf) && [0, 1].includes(x.of) && (x.mf || x.of) && Object.keys(x).sort().join() === 'lat,lon,mf,of' && String(x.lat).length <= 5), 'Lernen: ein Vergleich Modell gegen Webcams je Platz und Stunde gemeldet, nur Feld und zwei Ja/Nein-Werte: ' + JSON.stringify(POSTS));
   await ev(() => { Date.now = window.__realNow }); fakeNow = null }
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.join(' | ') : ''));
 await br.close(); srv.kill();

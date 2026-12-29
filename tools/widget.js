@@ -28,7 +28,7 @@ const errClass = e => String(e && (e.code || (e.constructor && e.constructor.nam
   const DQ = process.env.NUR === 'auskunft' ? await kv.get('diag:req') : null;
   if (process.env.NUR === 'auskunft') { const P = await kv.get('pref:' + ADM[0]), fs = (P && P.f) || {}, sv = k => fs['set.' + k] && fs['set.' + k].v, R = [];
     for (const k of Object.keys(fs)) if (k.startsWith('set.') && !(k.slice(4) in OBJ) && fs[k] && fs[k].v != null) W.SET[k.slice(4)] = clone(fs[k].v);
-    W.SET.th = Object.assign({}, B.TH0, sv('th') || {}); const CL = clone(W.SET.cloud);
+    W.SET.th = B.thFix(sv('th') || null); const CL = clone(W.SET.cloud);
     for (const x of (DQ && Array.isArray(DQ.v) ? DQ.v : []).slice(0, 6)) { const o = OBJ.A; for (const k of Object.keys(o)) delete o[k]; Object.assign(o, clone(DEF.A), clone(sv('A')), { geb: 'alpen', when: 'days', days: 5, daysN: 5, dayOff: 0, tStart: '' }, clone(x)); W.SET.cloud = x.cloud ? Object.assign({}, CL, x.cloud) : clone(CL); A.A.busy = false; await A.run();
       R.push({ x, err: A.A.err || '', res: (A.A.res || []).map(r => ({ s: r.site && r.site.id, t0: r.t0, ok: !!r.ok, lv: r.lv, why: r.why || '', notes: r.notes, end: r.end && [+r.end.lat.toFixed(3), +r.end.lon.toFixed(3)], dur: r.dur, km: Math.round(r.dflown || 0), need: Math.round(r.needMax || 0), max: Math.round(r.maxAlt || 0), alt: r.alt && r.alt.ceil, end0: r.path && r.path.length ? [+r.path[r.path.length - 1].lat.toFixed(2), +r.path[r.path.length - 1].lon.toFixed(2)] : null })) }) }
     await kv.put('diag:res', { at: Date.now(), R }, 86400); console.log('Auskunft: ' + R.length + ' Varianten, ' + R.reduce((a, r) => a + r.res.length, 0) + ' Starts, ' + R.filter(r => r.err).length + ' Fehler'); process.exit(0) }
@@ -39,7 +39,7 @@ const errClass = e => String(e && (e.code || (e.constructor && e.constructor.nam
     const plan = planOfU(u, email), f = (P && P.f) || {}, us = {}; for (const k in f) if (k.startsWith('set.') && f[k] && f[k].v != null) us[k.slice(4)] = f[k].v;
     /* Einstellungen des Kontos: Objekte der Reiter an Ort und Stelle (die Reiter halten Verweise darauf), übrige Felder ersetzen */
     for (const k of Object.keys(W.SET)) if (!(k in OBJ)) delete W.SET[k]; Object.assign(W.SET, clone(BASE), clone(Object.fromEntries(Object.entries(us).filter(([k]) => !(k in OBJ)))));
-    W.SET.th = Object.assign({}, B.TH0, us.th || BASE.th || {});
+    W.SET.th = B.thFix(us.th || BASE.th || null);
     const setObj = (k, extra) => { const o = OBJ[k]; for (const x of Object.keys(o)) delete o[x]; Object.assign(o, clone(DEF[k]), clone(us[k]), extra) };
     W.ST.surf = null; /* Startplätze sind je Konto verschieden: Bodenwetter je Konto neu laden */
     const out = { at: Date.now(), kinds: {} }, span = { when: 'days', days: N, daysN: N, dayOff: 0, tStart: '' };
