@@ -35,7 +35,8 @@ function snapOf(sel){
   const r=window.BWF&&window.BWF.DETget&&window.BWF.DETget(sel);if(!r||!r.path||r.path.length<2||!r.site)return null;
   const P=thin(r.path,1200),e=r.path[r.path.length-1],t1=(r.land&&r.land.t)||(r.end&&r.end.t)||e.t,alt=q=>q.alt!=null?q.alt:(q.ft||0)*0.3048,F=r.F||{};
   const msgs=boxes($(sel)).concat((r.warns||[]).map(x=>({l:1,x:String(x)})),(r.notes||[]).map(x=>({l:0,x:String(x)}))).filter(m=>!PRIV.test(m.x));
-  return{kind:SHK[sel],title:r.title||((r.site.n||'')+' '+fDT(r.t0,zO(r))),site:r.site.n||'',tz:B.zcalc?B.zcalc(zO(r)):(zO(r)||B.TZ||'Europe/Zurich'),t0:r.t0,t1,
+  /* in «Meine Fahrten» (#tv-detail) zählt die Art der gespeicherten Fahrt – sonst meldete der Server «Diese Art Fahrt lässt sich nicht teilen» (Bild David 29.12.2026) */
+  return{kind:sel==='#tv-detail'?(window.BWTVK||''):SHK[sel],title:r.title||((r.site.n||'')+' '+fDT(r.t0,zO(r))),site:r.site.n||'',tz:B.zcalc?B.zcalc(zO(r)):(zO(r)||B.TZ||'Europe/Zurich'),t0:r.t0,t1,
     pts:P.map(q=>{const g=q.g!=null?q.g:B.elev?B.elev(q.lat,q.lon):null;return[q.lat,q.lon,Math.round(alt(q)),q.t].concat(g!=null&&isFinite(g)?[Math.round(g)]:[])}),
     lv:r.lv==null?(r.ok?0:2):r.lv,nd:msgs.some(m=>/Daten fehlen|Geländedaten fehlen/i.test(m.x)),msgs,
     kz:{dist:Math.round(r.dflown||r.dist||0),dur:Math.round((t1-r.t0)/60000),maxAlt:Math.round(Math.max(...r.path.map(alt))),land:window.BWF.placeTxt?String(window.BWF.placeTxt(e.lat,e.lon)||''):''},
@@ -144,7 +145,7 @@ function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.v
     '<div class="note">Planungshilfe aus der Wetterprognose – die Entscheidung über die Fahrt liegt beim Piloten.</div></div>';
   /* volle Details (Vertikalprofile usw.) der neusten Fassung – beim Öffnen und nach jedem Neu rechnen */
   setTimeout(()=>{try{const BF=window.BWF,P=window.BWP,src=v1.path||t.path;if(!BF||!BF.routeDetail||!P||!src)return;const pts=P.dec(src);if(!pts||pts.length<2)return;
-    const gas=t.kind==='gas',R=BF.asRoute({t0:pts[0].t,path:pts},t.title+' · Fassung '+fDT(v1.at),gas?'gas':'hot',t.site);R.key='tv|'+t.id+'|'+(v1.at||0);if(gas){R.kind='gas'}BF.routeDetail(R,'#tv-detail')}catch(e){const d=$('#tv-detail');if(d)d.innerHTML='<div class="note">Details konnten nicht geladen werden: '+esc(String(e&&e.message||e))+'</div>'}},400);
+    window.BWTVK=({alpen:'alpen',weit:'weit',eco:'eco',gas:'gas'})[t.kind]||'';const gas=t.kind==='gas',R=BF.asRoute({t0:pts[0].t,path:pts},t.title+' · Fassung '+fDT(v1.at),gas?'gas':'hot',t.site);R.key='tv|'+t.id+'|'+(v1.at||0);if(gas){R.kind='gas'}BF.routeDetail(R,'#tv-detail')}catch(e){const d=$('#tv-detail');if(d)d.innerHTML='<div class="note">Details konnten nicht geladen werden: '+esc(String(e&&e.message||e))+'</div>'}},400);
   {const up=document.createElement('button');up.textContent='↑ nach oben';up.setAttribute('aria-label','Nach oben');up.style.cssText='position:fixed;right:12px;bottom:14px;z-index:9001;border-radius:99px;padding:9px 14px;box-shadow:0 2px 10px rgba(0,0,0,.25)';up.onclick=()=>ov.scrollTo({top:0,behavior:'smooth'});ov.appendChild(up)}
   $('#tv-close').onclick=()=>{document.documentElement.style.overflow='';document.body.style.overflow='';ov.remove();history.replaceState(null,'',location.pathname)};$('#tv-back').onclick=()=>{$('#tv-close').click()};$('#tv-run').onclick=tvRun;
   setTimeout(()=>{try{const lines=[],all=[];const PAL=['#c9dcea','#a9cbe3','#86b8dc','#5fa3d4','#3a92cf'];
@@ -152,7 +153,7 @@ function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.v
         lines.push({pts:p,color:last?'#008bd2':PAL[Math.max(0,PAL.length-(vs.length-1-i))]||PAL[0],width:last?3.8:1.8,label:last?'Neu '+fDT(v.at):(i===0?'Gespeichert':'')})});
       if(!all.length)return;const pn=lines[lines.length-1].pts,p0=lines[0].pts,e1=pn[pn.length-1],e0=p0[p0.length-1],marks=[{lat:pn[0].lat,lon:pn[0].lon,label:'Start',color:'#18864b'},{lat:e1.lat,lon:e1.lon,label:'Landung neu',color:'#c0392b',kind:'land'}];
       if(lines.length>1)marks.push({lat:e0.lat,lon:e0.lon,label:'Landung gespeichert',color:'#8fa3b5',kind:'land'});
-      const M=new window.VMap($('#trip-map'),{eu:true});M.setOverlay({lines,marks},window.boundsOf(all,0.3,0.2),'trip')}catch(err){}},300)}
+      const M=new window.VMap($('#trip-map'),{eu:true});window.BWTVMAP=M;/* für das Fahrtbriefing-PDF aus «Meine Fahrten»: die Karte fehlte dort */M.setOverlay({lines,marks},window.boundsOf(all,0.3,0.2),'trip')}catch(err){}},300)}
 async function tvRun(){const t=TV.t;if(!t||TV.busy||t.locked)return;const A=window.BWA,S=W.SET,P=S.A,tzT=B.zoneOf(t),zd=x=>B.zday(x,tzT),d=Math.round((Date.parse(zd(t.t0))-Date.parse(zd(Date.now())))/864e5);
   if(d<0||t.t0<Date.now()){TV.msg='Die Startzeit ist vorbei.';return tvDraw()}if(d>7){TV.msg='Der Start liegt noch ausserhalb der Prognose (über 7 Tage) – später nochmals.';return tvDraw()}
   /* mit den Einstellungen der gespeicherten Fahrt rechnen – deine aktuellen Einstellungen danach unverändert zurücklegen */

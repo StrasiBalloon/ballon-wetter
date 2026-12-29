@@ -3,7 +3,7 @@
 'use strict';
 const B=window.B,FAR=window.FAR,W=window.BW,$=s=>document.querySelector(s);
 const{SET,esc,fHM,fDH}=W;
-const mapOf=sel=>({'#w-detail':W.mapW,'#g-detail':W.mapG,'#e-detail2':W.mapE,'#a-detail':W.mapA})[sel];
+const mapOf=sel=>({'#w-detail':W.mapW,'#g-detail':W.mapG,'#e-detail2':W.mapE,'#a-detail':W.mapA,'#tv-detail':window.BWTVMAP})[sel];
 
 /* ---------- Briefing: Fahrtdetail + Karte auf A4, über den Druckdialog auch als PDF ---------- */
 const body=()=>document.body||document.querySelector('body');
@@ -62,7 +62,7 @@ function tidy(d){const q=(s,n)=>[...(n||d).querySelectorAll(s)],txt=n=>(n.textCo
   q('table').forEach(t=>{if(t.rows.length<2)t.remove()});q('.tw').forEach(w=>{if(!w.children.length&&!txt(w))w.remove()});
   q('details').forEach(x=>{const s=x.querySelector('summary'),rest=[...x.children].filter(c=>c!==s);if(!rest.some(c=>txt(c)||c.querySelector('svg,img,canvas')||/^(svg|img|canvas)$/i.test(c.tagName))){const p=document.createElement('div');p.className='pdfnone';p.textContent=s?txt(s):'';x.replaceWith(p)}});
   /* Karten auflösen: Überschrift (H2 → H3) + Inhalt in einer Ebene, damit sauber umbrochen und geordnet werden kann */
-  const flat=[];const push=n=>{if(n.nodeType!==1){return}const c=n.classList;if(n.tagName==='DIV'&&(c.contains('card')||c.contains('fl-air')||c.contains('routex')||(n.id&&/^land-/.test(n.id))))[...n.childNodes].forEach(push);else if(txt(n)||n.querySelector('svg,img,canvas')||/^(svg|img|canvas)$/i.test(n.tagName))flat.push(n)};[...d.childNodes].forEach(push);
+  const flat=[];const push=n=>{if(n.nodeType!==1){return}const c=n.classList;if(n.tagName==='DIV'&&(c.contains('card')||c.contains('fl-air')||c.contains('routex')||(n.id&&/^land-/.test(n.id)))){if(c.contains('card')&&(n.hasAttribute('data-wxp')&&n.getAttribute('data-wxp')!=='fahrt'||c.contains('metbox'))){const h=n.querySelector(':scope>h2');if(h){const g=document.createElement('div');g.className='pdfgrp';[...n.childNodes].forEach(k=>{if(k!==h)g.appendChild(k)});if(txt(g)||g.querySelector('svg,img,canvas')){flat.push(h);flat.push(g)}return}}[...n.childNodes].forEach(push)}else if(txt(n)||n.querySelector('svg,img,canvas')||/^(svg|img|canvas)$/i.test(n.tagName))flat.push(n)};[...d.childNodes].forEach(push);
   flat.forEach((n,i)=>{if(n.tagName==='H2'){const h=document.createElement('h3');h.innerHTML=n.innerHTML;flat[i]=h}});
   /* Überschrift ohne Inhalt dahinter (z. B. «Modelle», wenn nichts geladen ist) entfällt */
   for(let i=flat.length-1;i>=0;i--)if(flat[i].tagName==='H3'&&(i===flat.length-1||flat[i+1].tagName==='H3'))flat.splice(i,1);
@@ -78,7 +78,7 @@ async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel
   const box=document.createElement('div');box.className='pdfbox';box.style.cssText=PDFCSS;const bdy=body();if(bdy&&bdy.appendChild)bdy.appendChild(box);
   try{await lib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>window.html2canvas);await lib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',()=>window.jspdf);
     const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error('PDF-Bibliothek fehlt');
-    let mapImg='',mapW=0,mapH=0;try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c&&c.width){mapImg=c.toDataURL('image/jpeg',0.9);mapW=c.width;mapH=c.height}}catch(e){}
+    let mapImg='',mapW=0,mapH=0;try{const m=mapOf(sel),c=m&&(m.cv||m.canvas||(m.host&&m.host.querySelector('canvas')));if(c&&c.width){mapImg=c.toDataURL('image/jpeg',0.9);mapW=c.width;mapH=c.height}}catch(e){try{console.warn('Briefing: Karte nicht übernommen',e)}catch(_){}}
     /* Block rendern und dabei merken, wo geschnitten werden darf: unter jeder Tabellenzeile (mit Kopfzeile zum Wiederholen) und zwischen Absätzen – nie in einer Grafik.
        Breite Tabellen: Block breiter rendern und als Ganzes verkleinern, statt rechts abzuschneiden. */
     const snap=async html=>{box.style.width='760px';box.innerHTML=PDFX+'<div class="pdfblk" style="padding:0 0 8px">'+html+'</div>';if(window.BWI&&window.BWI.apply)window.BWI.apply(box);
@@ -98,6 +98,8 @@ async function brief(sel){const el=$(sel);if(!el)return;const msg=$('#crew-'+sel
       if(hmm<=BOT-y)return put(cv,IW,hmm);
       const avail=()=>(BOT-y)*k,cuts=cv.cuts.filter(c=>c.y>20&&c.y<cv.height-4);
       /* passt auf eine leere Seite oder enthält vor allem eine Grafik: ganz auf die nächste Seite, notfalls verkleinert */
+      /* Grafik passt knapp nicht mehr: bis auf 60 % verkleinert auf dieselbe Seite, statt eine halbe Seite leer zu lassen (PDF David 29.12.2026) */
+      if(cv.graphic&&BOT-y>=hmm*0.6&&BOT-y>70){const f=(BOT-y-1)/hmm;return put(cv,IW*f,hmm*f)}
       if(hmm<=FULL||cv.graphic||!cuts.length){if(y>TOP+HH+6)np();if(hmm<=FULL)return put(cv,IW,hmm);const f=FULL/hmm;return put(cv,IW*f,FULL)}
       /* lang (Tabelle): an Zeilengrenzen auf mehrere Seiten, Kopfzeile wird wiederholt */
       if(!cuts.some(c=>c.y<=avail())||BOT-y<40)np();
