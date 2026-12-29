@@ -57,7 +57,7 @@ for (const t of TABS) {
 const ID = { region: 'region', alpen: 'layadetail', weit: 'laywdetail', eco: 'layedetail2', gas: 'laygdetail' };
 const look = id => ev(id => { const s = BWLAY.state(id), c = s && s.c; if (!c || !c.full || !s.path) return null; const F = c.full, p = s.path, e = p[p.length - 1], q = k => (s.root.querySelector('[data-ly="' + k + '"]') || {}).textContent || '';
   const m = BWLAY.LM[id], sl = m && m.ov && (m.ov.lines || []).find(l => l.sel), mk = m && m.ov && (m.ov.marks || []).find(k => /^Landung/.test(k.label || ''));
-  return { z: s.z, zMin: c.zMin, zMax: c.zMax, t0: F.t0, dur: F.dur, lat: F.lat, lon: F.lon, p0: p[0], pmin: e.min, d: B.dist(F.lat, F.lon, e.lat, e.lon), n: p.length, top: Math.max(...p.map(x => x.alt || 0)),
+  return { z: s.z, zMin: c.zMin, zMax: c.zMax, pz: c.plan ? c.plan.z : null, t0: F.t0, dur: F.dur, lat: F.lat, lon: F.lon, p0: p[0], pmin: e.min, d: B.dist(F.lat, F.lon, e.lat, e.lon), n: p.length, top: Math.max(...p.map(x => x.alt || 0)),
     txt: q('d'), pl: q('p'), air: q('a'), sel: sl ? { n: sl.pts.length, a: sl.pts[0], kw: !!sl.kw } : null, land: mk ? mk.label : null, fan: m && m.ov ? (m.ov.lines || []).filter(l => !l.sel && l.z != null).length : 0 } }, id);
 const amp = t => ev(t => { const c = BWFL.FL[t].info; return JSON.stringify({ lv: c && c.lv, key: c && c.key, why: c && c.why, rec: (document.querySelector('#t-' + t + ' [data-flrec]') || {}).textContent || '' }) }, t);
 for (const t of TABS) { if (!READY[t]) continue; const id = ID[t];
@@ -69,6 +69,8 @@ for (const t of TABS) { if (!READY[t]) continue; const id = ID[t];
   const key = await ev(t => (BWFL.FL[t].info || {}).key || '', t), kt = +String(key).split('|').pop();
   ok(Math.abs(L0.p0.lat - L0.lat) < 1e-9 && Math.abs(L0.p0.lon - L0.lon) < 1e-9 && L0.p0.t === L0.t0 && (!(kt > 1e12) || Math.abs(kt - L0.t0) <= 60000), t + ': Bahn beginnt am Start der gewählten Fahrt (' + new Date(L0.t0).toISOString().slice(11, 16) + ' UTC)');
   ok(Math.abs(L0.pmin - L0.dur) <= 4, t + ': Bahn endet zur Fahrtdauer (' + Math.round(L0.pmin) + ' von ' + L0.dur + ' min)');
+  /* nach oben durchgehen (David 29.12.2026, Weitfahrt auf FL 195): der Bereich reicht mindestens 2500 m über die Fahrthöhe oder bis zur obersten Stufe (300 hPa, rund 9 km) – vorher war bei 500 hPa Schluss */
+  if (t !== 'region') ok(L0.pz != null && (L0.zMax >= L0.pz + 2500 || L0.zMax >= 8500), t + ': Höhen nach oben durchgehbar (Fahrthöhe ' + Math.round(L0.pz) + ' m, Bereich bis ' + Math.round(L0.zMax) + ' m)');
   const c0 = CALLS.length, zl = L0.zMin + 250, zh = L0.zMax - 50;
   await ev(([id, z]) => BWLAY.setZ(id, z), [id, zl]); await wait(500); const Ll = await look(id);
   await ev(([id, z]) => BWLAY.setZ(id, z), [id, zh]); await wait(500); const Lh = await look(id);

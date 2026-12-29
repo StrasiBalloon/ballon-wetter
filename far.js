@@ -525,7 +525,7 @@ function renderGas0(){
   el.innerHTML=h;markSel();
 }
 /* ---------- Gasfahrt im Detail: Lufträume und Wetter entlang der Route, Vertikalprofil ---------- */
-const FT=0.3048,WPL2=[1000,950,925,900,850,800,750,700,650,600,550,500];
+const FT=0.3048,WPL2=[1000,950,925,900,850,800,750,700,650,600,550,500,450,400,350,300];/* bis 300 hPa (rund 9 km): Fahrten bis FL 195 lagen über der obersten Stufe 500 hPa – die Höhen liessen sich darüber nicht durchgehen (David 29.12.2026) */
 /* Lufträume Europa: kompakt gespeichert (Koordinaten ×1000, Differenzen), nach dem ersten Laden im Browser (IndexedDB)
    abgelegt und beim Öffnen der Seite im Hintergrund vorbereitet – der Gasballon-Tab muss nicht mehr warten. */
 const AIRV='air-'+((typeof document!=='undefined'&&document.querySelector&&document.querySelector('meta[name=airv]'))||{}).content;
@@ -1150,7 +1150,7 @@ function layRoute(r,wx,sel,el){const h=el&&el.querySelector('.lyhost');if(!h||!w
     if(el0==null)return{miss:'Daten fehlen: Gelände unbekannt.'};
     const L=[];if(w.w!=null&&w.wd10!=null)L.push({z:el0+10,ws:w.w,wd:w.wd10});for(const l of w.lev)if(l.ws!=null&&l.wd!=null&&l.z>el0+10)L.push({z:l.z,ws:l.ws,wd:l.wd});
     if(L.length<2)return{miss:'Daten fehlen: Höhenwind unvollständig.'};
-    const uv=L.map(l=>{const ms=l.ws/3.6,a=l.wd*Math.PI/180;return{z:l.z,u:-ms*Math.sin(a),v:-ms*Math.cos(a)}}),pz=cr.ft*FT,zMin=Math.ceil(uv[0].z/50)*50,top=uv[uv.length-1].z,zMax=Math.floor(Math.min(top,gas?Math.max(pz+2000,zMin+4000):Math.max(pz+1500,zMin+2500))/50)*50;
+    const uv=L.map(l=>{const ms=l.ws/3.6,a=l.wd*Math.PI/180;return{z:l.z,u:-ms*Math.sin(a),v:-ms*Math.cos(a)}}),pz=cr.ft*FT,zMin=Math.ceil(uv[0].z/50)*50,top=uv[uv.length-1].z,zMax=Math.floor(Math.min(top,Math.max(pz+3000,zMin+4000))/50)*50;/* nach oben grosszügig: mindestens 3000 m über der Fahrthöhe, begrenzt nur durch die oberste geladene Stufe */
     if(!(zMax>zMin+250))return{miss:'Daten fehlen: zu wenige Höhenstufen.'};
     const wind=BWLAY.fromLevels(uv);
     /* Höhe ändern = ganze Fahrt mit dieser Höhe (Wunsch David 15.12.2026 14:18): ab dem echten Start der gewählten Fahrt, mit der Steigrate der Einstellungen
