@@ -347,7 +347,7 @@ if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener(
 /* Erklärtexte auf eine Zeile (David 28.12.2026: «viel weniger Text … bei Bedarf kann man tiefer gehen»): Jeder längere Hinweistext (.note) zeigt nur seine erste Zeile,
    Antippen öffnet ihn. Ausgenommen: Statuszeilen, Legenden (Farbfelder, Ampelpunkte, Grafik), Texte mit Knöpfen, Links oder Feldern, Zeitangaben der Rechnung. Mit Zahlen: zwei Zeilen. */
 (function(){if(typeof document==='undefined'||!window.MutationObserver)return;let t=0;
-  const skip=n=>n.classList.contains('dauer')||n.hasAttribute('role')||n.hasAttribute('data-shrmsg')||n.id&&/^crew-/.test(n.id)||n.closest('#rigov,.shr-ui,.vm-leg,.pdfbox,header,nav,dialog,.tour,.mleg')||n.querySelector('a,button,input,select,textarea,svg,img,.lamp,i[style],span[style*="background"],table,details');
+  const skip=n=>n.classList.contains('dauer')||n.hasAttribute('role')||n.hasAttribute('data-shrmsg')||n.id&&/^crew-/.test(n.id)||n.closest('.shr-ui,.vm-leg,.pdfbox,header,nav,dialog,.tour,.mleg')||n.querySelector('a,button,input,select,textarea,svg,img,.lamp,i[style],span[style*="background"],table,details');
   const run=()=>{t=0;for(const n of document.querySelectorAll('main .note:not(.nseen)')){n.classList.add('nseen');if(skip(n))continue;const x=(n.textContent||'').trim();if(x.length<95)continue;n.classList.add('nclamp');if(/\d/.test(x))n.classList.add('n2');n.title=''}};
   const go=()=>{if(!t)t=setTimeout(run,150)};new MutationObserver(go).observe(document.documentElement,{childList:true,subtree:true});go();
   document.addEventListener('click',e=>{const n=e.target&&e.target.closest&&e.target.closest('.note.nclamp');if(n)n.classList.toggle('nopen')})})();
