@@ -487,6 +487,9 @@ function evalWin(S,d,win,th,now){
   {const hk=root.B&&root.B.evalHook;if(hk&&hk.pre&&!m.past)try{hk.pre(S,m)}catch(e){}}
   const j=judge(m,th);m.lv=j.lv;m.why=j.why;m.nd=j.nd||[];
   const M=mtnCheck(S,idx,th);if(M){m.drift=M;m.lv=Math.max(m.lv,M.lv);m.why=m.why.concat(M.why)}
+  /* Morgenfenster: nehmen Wind oder Böen in der Stunde NACH dem Fenster über den Grenzwert zu, landet ein später Start darin – gelb, an jedem Planungstag (29.12.2026) */
+  if(win==='am'&&!m.past){const i=idx[idx.length-1]+1,g=S.h.wind_gusts_10m?S.h.wind_gusts_10m[i]:null,w=S.h.wind_speed_10m?S.h.wind_speed_10m[i]:null,gx=!noVal(g)&&g>th.gGo&&(m.gust==null||g>m.gust),wx=!noVal(w)&&w>th.wGo&&(m.wind==null||w>m.wind);
+    if(gx||wx){m.after={gust:g,wind:w,t:S.t[i]};m.lv=Math.max(m.lv,1);m.why=m.why.concat([(gx?'Böen nehmen zu: '+Math.round(g):'Bodenwind nimmt zu: '+Math.round(w))+' km/h ab '+zhm(S.t[i],S.tz,true)+' – früh starten'])}}
   /* Webcams am Fahrtag (webcam.js): Nebel auf den Bildern verschärft das Fenster (klare Bilder heben die Nebelwarnung vorher auf, siehe m.noFog) */
   {const hk=root.B&&root.B.evalHook;if(hk&&hk.win&&!m.past)try{hk.win(S,m)}catch(e){}}
   /* Strasi-Ampel (strasiwx.js): zweite Bewertung mit den aus Messstationen gelernten Korrekturen – die Modell-Ampel (m.lv) bleibt unverändert.
@@ -494,6 +497,15 @@ function evalWin(S,d,win,th,now){
   {const sw=root.B&&root.B.strasiWx;if(sw&&!m.past)try{const s=sw(S,m,th,judge);if(s){if(m.lv>j.lv&&s.lv<m.lv){s.lv=m.lv;s.cap=true;const X=root.BWSWX;if(X&&X.text)X.text(s)}s.base=m.lv;{const X=root.BWSWX;if(X&&X.text)X.text(s)}m.strasi=s}}catch(e){}}
   return m;
 }
+/* Wind und Böen NACH dem Start bis zur Landung (David 29.12.2026: Böen in der Planung, nicht erst am Fahrtag). Die Ampel sah bisher nur die Startstunde;
+   nehmen die Böen während der Fahrt zu, zählte das nicht. Quelle ist die Bodenprognose des Startplatzes – für die Landung in der Gegend ein guter Anhalt,
+   bei langen Fahrten nur ein Hinweis (cap = höchste Stufe). → null (nichts über dem Grenzwert oder keine Zunahme) oder { lv, gust, wind, t, txt } */
+function gustSpan(S,t0,t1,th,cap){if(!S||!S.t||!S.t.length||!(t1>t0)||!S.h)return null;const n=S.t.length,h=S.h,G=h.wind_gusts_10m||[],Wd=h.wind_speed_10m||[];
+  const i0=Math.round((t0-S.t[0])/3600000),i1=Math.min(n-1,Math.ceil((t1-S.t[0])/3600000));if(i0<0||i0>=n)return null;
+  let g=null,w=null,ig=-1,iw=-1;for(let i=i0+1;i<=i1;i++){if(!noVal(G[i])&&(g==null||G[i]>g)){g=G[i];ig=i}if(!noVal(Wd[i])&&(w==null||Wd[i]>w)){w=Wd[i];iw=i}}
+  const g0=noVal(G[i0])?null:G[i0],w0=noVal(Wd[i0])?null:Wd[i0],gl=g==null||!(g0==null||g>g0)?0:g>th.gNo?2:g>th.gGo?1:0,wl=w==null||!(w0==null||w>w0)?0:w>th.wNo?2:w>th.wGo?1:0;
+  let lv=Math.max(gl,wl);if(!lv)return null;if(cap!=null)lv=Math.min(lv,cap);const byG=gl>=wl,t=S.t[byG?ig:iw];
+  return{lv,gust:g,wind:w,t,txt:'Bis zur Landung '+(byG?'Böen '+Math.round(g):'Bodenwind '+Math.round(w))+' km/h um '+zhm(t,S.tz,true)+' (Prognose am Startplatz)'}}
 function evalHour(S,t,th){
   if(!S||t>S.t[S.t.length-1]+3600000||t<S.t[0]-3600000)return null;
   const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),h=S.h;
@@ -1266,7 +1278,7 @@ function osmParseApi(j){
 }
 
 root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,fogRule,fogK,thFix,FOG_W,FOG_HN,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,fogRule,fogK,thFix,gustSpan,FOG_W,FOG_HN,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,zOff,dabsState,dabsOff,dabsNote,dabsSet,dabsTemp,dabsOn,dabsAdd,dabsKey,DABS:DBS,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

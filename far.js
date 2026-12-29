@@ -110,6 +110,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
         if(r.dist<P.target*0.8)up(2,'nur '+Math.round(r.dist)+' km');else if(r.dist<P.target)up(1,'nur '+Math.round(r.dist)+' km (Ziel '+P.target+')');
         if(r.dur<P.minH*3600000&&r.dist<P.target)up(1,'kürzer als '+P.minH+' h');
         if(r.sv&&r.sv.lv)up(r.sv.lv,'Start '+S0.n+': '+r.sv.why.join(', '));if(!r.sv)up(1,'Startwetter unbekannt');
+        {const gs=B.gustSpan(S,r.t0!=null?r.t0:j.t,(r.land&&r.land.t)||(r.end&&r.end.t)||0,SET.th,1);if(gs){r.gs=gs;up(gs.lv,gs.txt)}}
         if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
         if(r.mtn)up(1,'Landung im Hochgebirge – nichts Besseres gefunden');
         if(FG.gas.airErr)nm.push('Luftraum Europa nicht geladen – nur CH/IT/AT geprüft');
@@ -300,6 +301,7 @@ function judgeRegion(r,m){
   if(!r.ok){r.lv=2;r.notes=[r.why+' (innerhalb '+RNAME[m]+')'];return}if(r.spWarn)up(1,B.spWarnTxt(r.spWarn));
   const e=r.S?B.evalHour(r.S,r.t0,SET.th):null;r.sv=e;
   if(e&&e.lv)up(e.lv,'Start: '+e.why.join(', '));if(!e)up(1,'Startwetter nicht geprüft');
+  {const gs=B.gustSpan(r.S,r.t0,(r.land&&r.land.t)||(r.end&&r.end.t)||0,SET.th);if(gs){r.gs=gs;up(gs.lv,gs.txt)}}
   if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
   if(r.mtn)up(1,'Landung im Hochgebirge – nichts Besseres gefunden');
   if(m!=='ch')nm.push('Lufträume aus der EU-Datei ('+(m==='fr'?'FR':'DE')+') – Stand prüfen');
