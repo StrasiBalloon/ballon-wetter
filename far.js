@@ -327,9 +327,9 @@ async function runGas(){W.newAct&&W.newAct('runGas');
       for(const[k,tl]of cand)if((k==='fix'||G.slots.includes(k))&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){const j=jobs[i];st.msg='Berechne '+j.s.n+' '+fDH(j.t)+' ('+(i+1)+' von '+jobs.length+') …';if(i%2===0){(ck(),renderGas());(await yieldUI(),ck())}
-      if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';(ck(),renderGas());(await yieldUI(),ck());const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=FAR.gasPot(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000)}
+      if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';(ck(),renderGas());(await yieldUI(),ck());const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=await FAR.gasPotA(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000,ck);renderGas()}
       let r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[j.s.id],goal:G.goal});
-      try{if(gasBlocked(r)){st.msg='Fahrt endet an der Red PZ – prüfe Umfahrung West und Ost ('+j.s.n+' '+fDH(j.t)+') …';(ck(),renderGas());(await yieldUI(),ck());r=gasTactics(F,j,r,POT,st)}}catch(e){}
+      try{if(gasBlocked(r)){st.msg='Fahrt endet an der Red PZ – prüfe Umfahrung West und Ost ('+j.s.n+' '+fDH(j.t)+') …';(ck(),renderGas());(await yieldUI(),ck());r=await gasTactics(F,j,r,POT,st,ck)}}catch(e){}
       r.i=i;r.site=j.s;r.slot=j.slot;r.we=isWeekend(j.t);judgeGas(r,st.surf[j.s.id]);res.push(r)}
     ck();st.res=res;st.sel=null;st.msg='';
   }catch(e){if(JB.c){if(W.jobOf(st)===JB){st.msg='';renderGas()}return}st.err=W.errText(e)}
@@ -339,8 +339,8 @@ async function runGas(){W.newAct&&W.newAct('runGas');
    West = Kaliningrad über die Ostsee umfahren (Korridor nach Osten gesperrt), Ost = durch den Korridor zwischen Kaliningrad und der Ostgrenze (Abstand zur Grenze nur 4 km). */
 function gasBlocked(r){if(!r||!r.ok||!FAR.NOFLY||!(SET.gas.forbid||[]).includes('GB'))return false;const nf=noFlyNear([r.land],120);return!!nf&&nf.km<120}
 const TACT=[{id:'w',n:'westlich um Kaliningrad (über die Ostsee)',set:{walls:[[53.4,56.25,17.2,26.6]]}},{id:'e',n:'östlich an Kaliningrad vorbei (Korridor Suwałki–Litauen, an der engsten Stelle rund 45 km breit)',set:{nfBuf:4,walls:[[54.45,58.6,13.5,19.4]]},must:p=>p.some(q=>q.lat>=54&&q.lat<=55.7&&q.lon>=22.3&&q.lon<=25.5)}];
-function gasTactics(F,j,r0,POT,st){const G=SET.gas,alts=[];let best=r0;
-  for(const T of TACT){const Gs=Object.assign({},G,T.set),pk=j.s.id+'|'+T.id;if(!POT[pk]&&!globalThis.NOPOT)POT[pk]=FAR.gasPot(F,j.s.lat,j.s.lon,j.t,Math.min(F.tv1,j.t+(+G.maxH||72)*36e5),Gs,G.maxFt||16000);
+async function gasTactics(F,j,r0,POT,st,ck){const G=SET.gas,alts=[];let best=r0;
+  for(const T of TACT){const Gs=Object.assign({},G,T.set),pk=j.s.id+'|'+T.id;if(!POT[pk]&&!globalThis.NOPOT)POT[pk]=await FAR.gasPotA(F,j.s.lat,j.s.lon,j.t,Math.min(F.tv1,j.t+(+G.maxH||72)*36e5),Gs,G.maxFt||16000,ck);
     const r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,Gs,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[pk],goal:G.goal});
     if(!r.ok||(T.must&&!T.must(r.path))){alts.push(T.n.split(' (')[0]+': keine Fahrt gefunden');continue}
     alts.push(T.n.split(' (')[0]+': '+Math.round(r.dist)+' km in '+Math.round(r.dur/36e5)+' h');if(gMet(r)>gMet(best)*1.03){best=r;best.tactic=T.n;best.tacId=T.id}}

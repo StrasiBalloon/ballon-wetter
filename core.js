@@ -1005,17 +1005,24 @@ function descend(o,n){
    term(lat,lon,t) = Wert, wenn man hier jetzt endet (z. B. Distanz zum Start, wenn Landung möglich), sonst NaN.
    Die Strahlsuche bewertet ihre Fahrten dann nach dem erreichbaren Endwert statt nach der bisher gemachten Strecke –
    Warten in langsamer Schicht und späteres Wechseln in einen starken Wind wird dadurch nicht mehr zu früh gestrichen. */
-function potential(F,o){
+/* Dieselbe Rechnung in zwei Gangarten (29.12.2026, «Seite reagiert nicht» bei der Gasfahrt über 7 Tage: die Vorausschau blockierte den Bildschirm bis 13 s am Stück):
+   potGen ist der eine Rechenweg; potential() lässt ihn am Stück laufen (Rechen-Helfer, Tests, kurze Fälle), potentialA() in Scheiben von ~40 ms mit Pausen für den Bildschirm.
+   Ergebnis bitgleich. hooks.enter/leave umrahmen jede Scheibe (z. B. Gelände-Schalter nur während der Rechnung setzen), hooks.stop() bricht ab (wirft). */
+function potential(F,o){const g=potGen(F,o);let r=g.next();while(!r.done)r=g.next();return r.value}
+async function potentialA(F,o,hooks){const h=hooks||{},g=potGen(F,o);let r;
+  for(;;){if(h.stop)h.stop();if(h.enter)h.enter();try{const t=Date.now();do{r=g.next()}while(!r.done&&Date.now()-t<40)}finally{if(h.leave)h.leave()}
+    if(r.done)return r.value;await new Promise(z=>setTimeout(z,0))}}
+function* potGen(F,o){
   const T0=Date.now(),stepMs=o.dtH*3600000,dtS=o.dtH*3600,t0=o.t0,t1=Math.max(t0+stepMs,o.t1),nT=Math.max(2,Math.ceil((t1-t0)/stepMs)+1);
   const la0=F.lats[0],la1=F.lats[F.lats.length-1],lo0=F.lons[0],lo1=F.lons[F.lons.length-1],ry=o.res,rx=o.res/Math.cos((la0+la1)/2*R);
   const ny=Math.max(2,Math.floor((la1-la0)/ry)+1),nx=Math.max(2,Math.floor((lo1-lo0)/rx)+1),N=ny*nx,LA=new Float32Array(N),LO=new Float32Array(N),G=new Float32Array(N);
-  for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=y*nx+x;LA[c]=la0+y*ry;LO[c]=lo0+x*rx;G[c]=o.ground?(o.ground(LA[c],LO[c])||0):0}
+  for(let y=0;y<ny;y++){for(let x=0;x<nx;x++){const c=y*nx+x;LA[c]=la0+y*ry;LO[c]=lo0+x*rx;G[c]=o.ground?(o.ground(LA[c],LO[c])||0):0}if((y&15)===15)yield}
   const V=[];for(let k=0;k<nT;k++)V.push(new Float32Array(N).fill(NaN));
   const Q={la0,lo0,ry,rx,ny,nx},ip=(A,lat,lon)=>potIp(Q,A,lat,lon);
   for(let k=nT-1;k>=0;k--){const t=t0+k*stepMs,A=V[k],Nx=k<nT-1?V[k+1]:null;
     for(let c=0;c<N;c++){let b=o.term(LA[c],LO[c],t);
       if(Nx)for(const z of o.levels){if(z<G[c])continue;const w=windF(F,LA[c],LO[c],z,t),m=advance(LA[c],LO[c],w[0],w[1],dtS/2),w2=windF(F,m[0],m[1],z,t+stepMs/2),p=advance(LA[c],LO[c],w2[0],w2[1],dtS);if(o.block&&o.block(p[0],p[1]))continue;const v=ip(Nx,p[0],p[1]);if(v===v&&!(v<=b))b=v}
-      A[c]=b}}
+      A[c]=b;if((c&255)===255)yield}}
   return potMk(Object.assign(Q,{ms:Date.now()-T0,nT,N,t0,stepMs,V}));
 }
 function potIp(Q,A,lat,lon){const la0=Q.la0,lo0=Q.lo0,ry=Q.ry,rx=Q.rx,ny=Q.ny,nx=Q.nx;const fy=(lat-la0)/ry,fx=(lon-lo0)/rx;if(!(fy>=0&&fx>=0&&fy<=ny-1&&fx<=nx-1))return NaN;const y=Math.min(ny-2,Math.floor(fy)),x=Math.min(nx-2,Math.floor(fx)),dy=fy-y,dx=fx-x;
@@ -1238,7 +1245,7 @@ function osmParseApi(j){
 }
 
 root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,zOff,dabsState,dabsOff,dabsNote,dabsSet,dabsTemp,dabsOn,dabsAdd,dabsKey,DABS:DBS,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

@@ -406,11 +406,14 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
 
 /* Vorausschau-Felder je Startort: Gasballon (Landung an Land, Sonne höher als −6°: von der bürgerlichen Morgen- bis zur bürgerlichen Abenddämmerung) und Heissluft-Weitfahrt (Landung an Land vor Sonnenuntergang) */
 function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const na=B.DEM&&B.DEM.noAlp;if(B.DEM)B.DEM.noAlp=1;try{return gasPot0(F,lat0,lon0,t0,t1,s,maxFt)}finally{if(B.DEM)B.DEM.noAlp=na}}
-function gasPot0(F,lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid,wl=s&&s.walls,nb=s&&s.nfBuf;
-  return B.potential(F,{t0,t1,dtH:1,res:0.5,levels,block:(fb&&fb.length)||wl?(a,b)=>!!forbidden(a,b,fb,nb,wl):null,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
-    term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6||smallIsle(a,b))return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
+function gasPotO(lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid,wl=s&&s.walls,nb=s&&s.nfBuf;
+  return{t0,t1,dtH:1,res:0.5,levels,block:(fb&&fb.length)||wl?(a,b)=>!!forbidden(a,b,fb,nb,wl):null,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
+    term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6||smallIsle(a,b))return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}}}
+function gasPot0(F,lat0,lon0,t0,t1,s,maxFt){return B.potential(F,gasPotO(lat0,lon0,t0,t1,s,maxFt))}
+/* wie gasPot, aber in Scheiben mit Pausen für den Bildschirm (bitgleich); der Gelände-Schalter noAlp gilt nur innerhalb der Scheiben */
+function gasPotA(F,lat0,lon0,t0,t1,s,maxFt,stop){let na;return B.potentialA(F,gasPotO(lat0,lon0,t0,t1,s,maxFt),{stop,enter(){if(B.DEM){na=B.DEM.noAlp;B.DEM.noAlp=1}},leave(){if(B.DEM)B.DEM.noAlp=na}})}
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
   return B.potential(F,{t0,t1,dtH:0.5,res:o.res||0.2,levels,block:o.inside?(a,b)=>!o.inside(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
     term:(a,b,t)=>{if(isLand(a,b)===false||smallIsle(a,b)||nearSea(a,b)||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
-root.FAR={ISLAND_MIN_KM,smallIsle,GAS_T,carryT,zCeilT,invTopsF,stabBelow,invBal,wzahl,gasPhase,gasNote,ttOk,T_MISS,tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,isSea,nearSea,COAST_KM,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,pickOk,segTerrOk,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
+root.FAR={ISLAND_MIN_KM,smallIsle,GAS_T,carryT,zCeilT,invTopsF,stabBelow,invBal,wzahl,gasPhase,gasNote,ttOk,T_MISS,tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,isSea,nearSea,COAST_KM,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,pickOk,segTerrOk,gasPotA,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
 })(typeof window!=='undefined'?window:globalThis);
