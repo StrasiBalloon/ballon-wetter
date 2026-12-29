@@ -259,29 +259,77 @@ function rest(st,now){const el=(now-st.t)/1000,p=st.ph;let r=null;if(p&&p.k-p.k0
    Hülle aus dem Sack ziehen, kalt anblasen, aufheizen und aufrichten. Der Stand folgt der Rechnung (Anteil = vergangen / (vergangen + Rest)); steht der Ballon, ist die Rechnung fertig.
    Reines SVG, keine Bilder; die Karte fängt keine Tipps ab (nur das ×). Bei «Bewegung reduzieren» ohne Übergänge. */
 const RIG={el:null,p:0,off:false,doneT:0};
-/* Szene (David 29.12.2026: «realistisch, deutlich echter»): Morgendämmerung, die mit der Rechnung heller wird; Fahrzeug mit Anhänger, Mannschaft an Hüllenmund und Kronenleine,
-   Gebläse mit Käfig, Korb mit Brennerrahmen; die Hülle ist der Blaser-Ballon aus dem Kopfbild (weiss mit Schriftzug, blaues Unterteil, Schweizer Fahne) mit Licht und Schatten,
+/* Szene (David 29.12.2026: «realistisch, deutlich echter», abends: «echt aussehen»): Massstab wie in echt – die Hülle ist riesig gegen Korb, Leute und Fahrzeug (rund 4 Einheiten je Meter);
+   Morgendämmerung mit Dunst über dem Feld, die mit der Rechnung zum Tag wird; Alpen mit Schnee, Emmentaler Hügel mit Hof; Fahrzeug mit Anhänger hinten im Feld, Mannschaft an Hüllenmund und Kronenleine,
+   Gebläse neben dem Korb, Korb aus Weidengeflecht mit Brennerrahmen; weiche Schatten, Falten in der schlaffen Hülle; die Hülle ist der Blaser-Ballon aus dem Kopfbild (weiss mit Schriftzug, blaues Unterteil, Schweizer Fahne) mit Licht und Schatten,
    beim Aufheizen leuchtet sie innen. */
 /* Hüllenform (David 29.12.2026: «an der Ballonform arbeiten»): natürliche Tropfenform – breite, flachere Krone, grösste Breite über der Mitte, leicht geschwungen zum schmalen Hüllenmund, darunter die Schürze */
 const RIGENV=BLASER.replace(/^<svg[^>]*>/,'').replace(/<\/svg>$/,'').replace(/bz([c1-6])/g,'rz$1').replace(/<path d="M6\.300 16\.600h5\.400[\s\S]*$/,'').replace(/<clipPath id="rzc"><path d="[^"]*"\/>/,'<clipPath id="rzc"><path d="M9 .7C13.700 .7 17 3.800 17 7.700C17 10.500 15 12.500 13.300 14.300C12.400 15.300 11.700 16.100 11.400 17H6.600C6.300 16.100 5.600 15.300 4.700 14.300C3 12.500 1 10.500 1 7.700C1 3.800 4.300 .7 9 .7Z"/>')+'<path d="M6.600 16.900h4.800l-.7 1.400H7.300z" fill="url(#rz3)"/><path d="M6.600 16.900h4.800" stroke="#0e4f66" stroke-width=".18"/>';
-const rgMan=(x,c)=>'<g transform="translate('+x+' 128)" fill="'+c+'"><circle cx="0" cy="-19.5" r="2.5"/><path d="M-2.6-16.5h5.2l1 8.5h-1.7l.4 8h-2l-.3-7-.3 7h-2l.4-8h-1.7z"/></g>';
-const RIGSVG='<svg viewBox="0 0 260 150" aria-hidden="true"><defs><linearGradient id="rgs0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16264a"/><stop offset=".62" stop-color="#3d5c8f"/><stop offset=".9" stop-color="#e8a56a"/><stop offset="1" stop-color="#f6c98a"/></linearGradient>'+
-  '<linearGradient id="rgs1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa2e6"/><stop offset=".7" stop-color="#bfe0fb"/><stop offset="1" stop-color="#eef6ff"/></linearGradient>'+
-  '<linearGradient id="rgg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fae5a"/><stop offset="1" stop-color="#3f7d3c"/></linearGradient>'+
-  '<linearGradient id="rgfl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#6fc3ff"/><stop offset=".25" stop-color="#fff6c8"/><stop offset=".6" stop-color="#ffb02e"/><stop offset="1" stop-color="#ff6a1a" stop-opacity="0"/></linearGradient>'+
-  '<radialGradient id="rggl" cx=".5" cy="1" r=".9"><stop offset="0" stop-color="#ffb347" stop-opacity=".85"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>'+
-  '<linearGradient id="rgbk" x1="0" x2="1"><stop offset="0" stop-color="#6b4a2a"/><stop offset=".45" stop-color="#a87a48"/><stop offset="1" stop-color="#5a3c20"/></linearGradient><clipPath id="rgclip"><rect x="0" y="0" width="260" height="150" rx="10"/></clipPath></defs>'+
-  '<g clip-path="url(#rgclip)"><rect width="260" height="150" fill="url(#rgs0)"/><rect class="rg-day" width="260" height="150" fill="url(#rgs1)"/><circle class="rg-sun" cx="206" cy="0" r="9" fill="#fff3c4"/>'+
-  '<path d="M0 108C30 92 55 100 82 96S140 84 170 94S230 88 260 98V150H0z" fill="#2f5f58" opacity=".55"/><path d="M0 118C40 108 70 114 110 110S190 104 260 114V150H0z" fill="#3c7a4c" opacity=".7"/><rect y="124" width="260" height="26" fill="url(#rgg)"/>'+
-  '<path d="M14 128v-3M40 129v-2.5M70 128.5v-3M150 129v-3M190 128.5v-2.5M228 129v-3M246 128v-2.5" stroke="#2f6a33" stroke-width="1" stroke-linecap="round"/>'+
-  '<g class="rg-car"><rect x="5" y="110" width="17" height="11" rx="1.500" fill="#cfd8e2"/><circle cx="13.500" cy="123.500" r="2.600" fill="#222a33"/><path d="M22 119h6" stroke="#56606e" stroke-width="1.200"/><rect x="28" y="108" width="26" height="14" rx="2.500" fill="#e9eef4"/><path d="M30 108l3-7h14l5 7z" fill="#dfe6ee"/><path d="M34.500 107l2-4.500h9.500l3.300 4.500z" fill="#6f8fb3"/><rect x="28" y="116" width="26" height="2.200" fill="#0a5fa8"/><circle cx="34.500" cy="123" r="3.200" fill="#222a33"/><circle cx="48" cy="123" r="3.200" fill="#222a33"/></g>'+
-  '<ellipse class="rg-sh" cx="130" cy="129" rx="10" ry="2.500" fill="#12301c" opacity=".35"/>'+
-  '<g class="rg-crew2">'+rgMan(226,'#233247')+'<path d="M223 113L208 106" stroke="#e8e2d0" stroke-width=".7"/></g>'+
-  '<g class="rg-bag"><path d="M121 128c-2-8 0-13 5-13s7 5 5 13z" fill="#1f4f9a"/><path d="M123.500 116l2.500-3.500 2.500 3.500" stroke="#163a73" stroke-width="1.200" fill="none"/></g>'+
-  '<g class="rg-k"><path d="M-6.200-12L-4.600-21M6.200-12L4.600-21M-2-12L-1.600-21M2-12L1.600-21" stroke="#2a3340" stroke-width=".9"/><rect x="-5.200" y="-22.500" width="10.400" height="1.600" rx=".8" fill="#56606e"/><rect x="-2.600" y="-25" width="5.200" height="3" rx="1" fill="#9aa6b5"/><rect x="-7" y="-12" width="14" height="12" rx="1.800" fill="url(#rgbk)"/><path d="M-7-8.500h14M-7-5h14M-3.500-12v12M0-12v12M3.500-12v12" stroke="#4a3118" stroke-width=".45" opacity=".7"/><rect x="-7.400" y="-12.600" width="14.800" height="1.800" rx=".9" fill="#3b2a18"/></g>'+
-  '<g class="rg-e"><path class="rg-fl" d="M0 1C-4-7-3.200-17 0-29C3.200-17 4-7 0 1Z" fill="url(#rgfl)"/><g class="rg-skin"><g class="rg-env"><g transform="translate(-50.400 -102.480) scale(5.600)">'+RIGENV+'<g clip-path="url(#rzc)"><ellipse class="rg-glow" cx="9" cy="14" rx="6.500" ry="8" fill="url(#rggl)"/></g></g></g></g></g>'+
-  '<g class="rg-fan"><path d="M58 128l3-9h10l3 9z" fill="#3a4350"/><circle cx="66" cy="113" r="8.500" fill="#20262e" stroke="#aab4c0" stroke-width="1.200"/><g class="rg-fb"><path d="M66 113c2-6 5-7 6-5s-2 4-6 5zM66 113c-6-2-7-5-5-6s4 2 5 6zM66 113c-2 6-5 7-6 5s2-4 6-5zM66 113c6 2 7 5 5 6s-4-2-5-6z" fill="#dfe7ef"/></g><circle cx="66" cy="113" r="1.800" fill="#aab4c0"/><path d="M57.500 113h17M66 104.500v17" stroke="#aab4c0" stroke-width=".4" opacity=".7"/><path class="rg-wind" d="M77 108h9M78 113h12M77 118h9" stroke="#dff0ff" stroke-width="1.100" stroke-linecap="round"/></g>'+
-  '<g class="rg-crew1">'+rgMan(121,'#1d2a3d')+'</g></g></svg>';
+/* Figur, 10 Einheiten hoch, Füsse im Ursprung; d = Blickrichtung (1 rechts, -1 links), arm = Arme nach vorn (hält Hüllenmund, Leine, Brenner) */
+const rgMan=(cls,x,s,jk,d,arm)=>'<g class="'+cls+'"><g transform="translate('+x+' 128) scale('+(s*d).toFixed(2)+' '+s+')"><ellipse cx="-.6" cy=".1" rx="2.6" ry=".55" fill="#0d2414" opacity=".35"/>'+
+  '<path d="M-1.150-4.500L-1.500-.3h1.250L0-3.200L.5-.3h1.250L1.150-4.500z" fill="#232c3a"/><path d="M-1.700 0h1.600v-.5h-1.400zM.3 0h1.700l-.25-.5H.4z" fill="#14181f"/>'+
+  '<path d="M-1.350-8q0-.6.6-.6h1.500q.6 0 .6.6l.15 3.700h-3z" fill="'+jk+'"/><path d="M.6-8.400q.5 0 .55.5l.1 3.500h-.7z" fill="#000" opacity=".18"/>'+
+  (arm?'<path d="M.5-8L3.300-6.300L3.700-6.900L1.200-8.500z" fill="'+jk+'"/><circle cx="3.700" cy="-6.500" r=".42" fill="#e6b48c"/>':'<path d="M.7-8.200l.75 3.300h-.75z" fill="'+jk+'"/><circle cx="1.150" cy="-4.700" r=".4" fill="#e6b48c"/>')+
+  '<circle cx="0" cy="-9.300" r=".98" fill="#e6b48c"/><path d="M-1-9.400a1 1 0 0 1 2-.1q-.9-.5-2 .1z" fill="#3a2a1c"/></g></g>';
+const RIGSVG='<svg viewBox="0 0 260 150" aria-hidden="true"><defs>'+
+  '<linearGradient id="rgs0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1836"/><stop offset=".45" stop-color="#2b3f73"/><stop offset=".68" stop-color="#8a6f8f"/><stop offset=".8" stop-color="#e79a63"/><stop offset=".86" stop-color="#f8cf8c"/></linearGradient>'+
+  '<linearGradient id="rgs1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3f86d6"/><stop offset=".5" stop-color="#8fc2f0"/><stop offset=".8" stop-color="#dcedfb"/><stop offset=".86" stop-color="#f3f8fd"/></linearGradient>'+
+  '<radialGradient id="rgsn"><stop offset="0" stop-color="#fffbe8"/><stop offset=".12" stop-color="#fff1b8" stop-opacity=".95"/><stop offset=".4" stop-color="#ffd27a" stop-opacity=".35"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>'+
+  '<linearGradient id="rgal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#93a6c6"/><stop offset="1" stop-color="#b9c7dc"/></linearGradient>'+
+  '<linearGradient id="rgh1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4f7a74"/><stop offset="1" stop-color="#7fa58d"/></linearGradient>'+
+  '<linearGradient id="rgh2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6548"/><stop offset="1" stop-color="#4f8a55"/></linearGradient>'+
+  '<linearGradient id="rgg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8dbd6c"/><stop offset=".3" stop-color="#5fa052"/><stop offset="1" stop-color="#2f6b34"/></linearGradient>'+
+  '<linearGradient id="rgfl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#7fd0ff"/><stop offset=".18" stop-color="#fffbe0"/><stop offset=".55" stop-color="#ffb637"/><stop offset="1" stop-color="#ff5a14" stop-opacity="0"/></linearGradient>'+
+  '<radialGradient id="rggl" cx=".5" cy="1" r=".95"><stop offset="0" stop-color="#ffc35a" stop-opacity=".9"/><stop offset=".5" stop-color="#ff9a3a" stop-opacity=".4"/><stop offset="1" stop-color="#ff9a3a" stop-opacity="0"/></radialGradient>'+
+  '<linearGradient id="rgbk" x1="0" x2="1"><stop offset="0" stop-color="#5d3f22"/><stop offset=".3" stop-color="#b08350"/><stop offset=".62" stop-color="#8f6538"/><stop offset="1" stop-color="#4a301a"/></linearGradient>'+
+  '<pattern id="rgwv" width="1" height=".8" patternUnits="userSpaceOnUse"><path d="M0 .4h1M.5 0v.8" stroke="#3a2513" stroke-width=".16"/></pattern>'+
+  '<linearGradient id="rgvn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3b5d8c"/><stop offset=".5" stop-color="#1d3557"/><stop offset="1" stop-color="#101f36"/></linearGradient>'+
+  '<linearGradient id="rgtr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f6f9"/><stop offset="1" stop-color="#b9c3cf"/></linearGradient>'+
+  '<linearGradient id="rgwr" x1="0" x2="1"><stop offset="0" stop-color="#22304a" stop-opacity="0"/><stop offset=".55" stop-color="#22304a" stop-opacity=".12"/><stop offset="1" stop-color="#22304a" stop-opacity=".5"/></linearGradient>'+
+  '<radialGradient id="rgvg" cx=".5" cy=".45" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></radialGradient>'+
+  '<filter id="rgb1" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="1.300"/></filter><filter id="rgb3" x="-20%" y="-60%" width="140%" height="220%"><feGaussianBlur stdDeviation="3.200"/></filter>'+
+  '<filter id="rgn" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9 1.800" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .08  0 0 0 0 .22  0 0 0 0 .06  0 0 0 -1.600 1"/></filter>'+
+  '<clipPath id="rgclip"><rect x="0" y="0" width="260" height="150" rx="10"/></clipPath></defs>'+
+  '<g clip-path="url(#rgclip)"><rect width="260" height="150" fill="url(#rgs0)"/><rect class="rg-day" width="260" height="150" fill="url(#rgs1)"/>'+
+  '<g class="rg-sun"><circle cx="24" cy="0" r="46" fill="url(#rgsn)"/><circle cx="24" cy="0" r="4.600" fill="#fffdf0"/></g>'+
+  '<g filter="url(#rgb1)" fill="#fff" opacity=".55"><ellipse cx="176" cy="34" rx="26" ry="2.600"/><ellipse cx="196" cy="38.500" rx="17" ry="1.800"/><ellipse cx="92" cy="52" rx="22" ry="1.700"/><ellipse cx="232" cy="60" rx="20" ry="1.500"/></g>'+
+  /* Alpen mit Schnee, davor zwei Hügelzüge (Emmental) mit Waldsaum und Hof */
+  '<path d="M0 104L12 96 20 99 31 88 39 94 50 84 58 91 69 82 80 92 93 86 104 95 118 88 128 96 141 85 150 91 163 80 174 90 188 84 199 93 214 86 226 94 240 88 251 95 260 91V122H0z" fill="url(#rgal)"/>'+
+  '<path d="M31 88l-4 4 3-.4 1.500 1.800 1.800-2 3 1.300zM50 84l-4.500 4 3.200-.3 1.600 2 2-2.300 3 2zM69 82l-4 3.600 3-.3 1.400 1.800 1.800-2.200 3.400 2.700zM141 85l-4.500 3.900 3.200-.4 1.500 2 2-2.300 3 1.900zM163 80l-4.600 4.100 3.200-.4 1.600 2.100 2.100-2.500 3.600 3zM188 84l-4 3.400 2.900-.3 1.400 1.700 1.800-2 3.300 2.200zM214 86l-4 3.400 2.800-.3 1.300 1.600 1.700-1.900 3 2z" fill="#f4f7fb" opacity=".9"/>'+
+  '<path d="M0 110C22 101 44 105 66 102S112 96 138 103S196 98 224 102S250 104 260 101V124H0z" fill="url(#rgh1)"/>'+
+  '<path d="M0 116C26 109 52 113 84 110S142 106 176 111S232 107 260 112V126H0z" fill="url(#rgh2)"/>'+
+  '<path d="M96 109.600q1.500-3 3-.2q1.300-3.200 3 0q1.500-2.800 3 .1q1.400-2.600 2.800.2q1.500-2.400 2.800.3v1.500h-14.600zM150 107.900q1.400-3 2.900-.1q1.400-3.300 3 0q1.500-2.700 2.900.2q1.300-2.300 2.700.4v1.600h-11.500zM236 109.300q1.400-2.900 2.800 0q1.500-3.100 3 .1q1.400-2.500 2.800.3q1.300-2.200 2.600.4v1.400h-11.200z" fill="#21492f"/>'+
+  '<g><path d="M205.500 110.200l6.300-4.700 6.400 4.700z" fill="#5a3826"/><rect x="207" y="110.200" width="9.600" height="3.200" fill="#eadfc8"/><rect x="210.800" y="111.200" width="1.600" height="2.200" fill="#6b4a33"/><path d="M219.500 113.400q-.4-4 2-4.200q2.400.2 2 4.200z" fill="#1f4a2e"/></g>'+
+  '<rect class="rg-mist" x="-10" y="107" width="280" height="12" fill="#fff" filter="url(#rgb3)"/>'+
+  '<rect y="119" width="260" height="31" fill="url(#rgg)"/><g stroke="#fff" opacity=".035" fill="none"><path d="M96 119L-40 150" stroke-width="5"/><path d="M118 119L60 150" stroke-width="6"/><path d="M142 119L150 150" stroke-width="7"/><path d="M166 119L246 150" stroke-width="6"/><path d="M190 119L340 150" stroke-width="5"/></g>'+
+  '<rect y="119" width="260" height="31" filter="url(#rgn)" opacity=".55"/><rect y="118.500" width="260" height="2.400" fill="#cfe6b8" opacity=".35" filter="url(#rgb1)"/>'+
+  /* Fahrzeug mit Anhänger hinten im Feld (kleiner = weiter weg) */
+  '<g class="rg-car"><ellipse cx="30" cy="122.300" rx="25" ry="1.300" fill="#0d2414" opacity=".4" filter="url(#rgb1)"/>'+
+  '<rect x="5.500" y="112.300" width="17" height="8" rx=".9" fill="url(#rgtr)"/><rect x="5.500" y="117.400" width="17" height="1" fill="#0a5fa8"/><path d="M22.500 119.300h4.300" stroke="#3c4654" stroke-width=".7"/><circle cx="13.500" cy="121" r="1.550" fill="#14181f"/><circle cx="13.500" cy="121" r=".6" fill="#8a94a2"/>'+
+  '<path d="M26.800 120.600v-5.600q0-1 .8-1.500l2.600-3.100q.6-.7 1.600-.7h11.800q1 0 1.600.8l2.900 3.600l3.600.8q1.300.4 1.300 1.700v4z" fill="url(#rgvn)"/><path d="M30.700 110.700h5.200v3.300h-7.600zM36.900 110.700h5.300l1.500 3.300h-6.800zM43.500 110.800l2.600 3.200h-1.500z" fill="#a9c6e6" opacity=".85"/><path d="M27 117.300h26" stroke="#7f9cc4" stroke-width=".35" opacity=".7"/><rect x="52.100" y="116.500" width="1" height="1.100" rx=".3" fill="#fff3c0"/>'+
+  '<circle cx="32.500" cy="121" r="1.850" fill="#14181f"/><circle cx="32.500" cy="121" r=".75" fill="#8a94a2"/><circle cx="47.300" cy="121" r="1.850" fill="#14181f"/><circle cx="47.300" cy="121" r=".75" fill="#8a94a2"/></g>'+
+  '<ellipse class="rg-sh" cx="130" cy="129.200" rx="10" ry="2.600" fill="#0d2414" opacity=".42" filter="url(#rgb1)"/>'+
+  '<path class="rg-cl" d="M0 0" stroke="#efe9d6" stroke-width=".45" fill="none" stroke-linecap="round"/>'+rgMan('rg-crew2',0,1,'#d7402f',-1,1)+rgMan('rg-crewA',111,1,'#e2b23a',1,1)+rgMan('rg-pil',85.500,1,'#1f6fb5',1,1)+
+  '<g class="rg-bag"><ellipse cx="114" cy="128.300" rx="5" ry=".8" fill="#0d2414" opacity=".35"/><path d="M110 128q-.9-5.200 3.800-5.400q4.800.2 4 5.400z" fill="#1f4f9a"/><path d="M111.600 123.800q2.200-2.200 4.600 0" stroke="#12305f" stroke-width=".7" fill="none"/><path d="M112 126.500h4.200" stroke="#fff" stroke-width=".5" opacity=".7"/></g>'+
+  /* Korb: Weidengeflecht, Lederrand, gepolsterte Brennerstangen, Doppelbrenner */
+  '<g class="rg-k"><path d="M-3.400-6.800L-2.700-14M3.400-6.800L2.700-14M-1.200-6.800L-.95-14M1.200-6.800L.95-14" stroke="#171b22" stroke-width=".75" stroke-linecap="round"/><rect x="-3.300" y="-14.700" width="6.600" height=".95" rx=".3" fill="#3a424f"/>'+
+  '<rect x="-2.300" y="-16.600" width="1.900" height="2.100" rx=".4" fill="#c3ccd8"/><rect x=".4" y="-16.600" width="1.900" height="2.100" rx=".4" fill="#aab4c2"/><path d="M-2.300-15.900h1.900M.4-15.900h1.900" stroke="#6f7a89" stroke-width=".25"/>'+
+  '<path d="M-4.100-6.700h8.200l-.45 6.200q-.05.5-.6.5h-6.100q-.55 0-.6-.5z" fill="url(#rgbk)"/><path d="M-4.100-6.700h8.200l-.45 6.200q-.05.5-.6.5h-6.100q-.55 0-.6-.5z" fill="url(#rgwv)" opacity=".55"/>'+
+  '<rect x="-4.400" y="-7.500" width="8.800" height="1.200" rx=".6" fill="#3a2414"/><rect x="-4.400" y="-7.500" width="8.800" height=".4" rx=".2" fill="#7a5433" opacity=".7"/><rect x="-3.750" y="-.75" width="7.500" height=".75" rx=".3" fill="#2a1b0f"/>'+
+  '<path d="M-2.600-4.600q.9.800 1.800 0M.8-4.600q.9.800 1.800 0" stroke="#e9dcc0" stroke-width=".3" fill="none"/>'+
+  '<g class="rg-in"><circle cx="-.9" cy="-8.700" r=".95" fill="#e6b48c"/><path d="M-1.900-8.800a1 1 0 0 1 2-.1q-.9-.5-2 .1z" fill="#3a2a1c"/><path d="M-2.300-7.500q0-.8.7-.8h1.400q.7 0 .7.800z" fill="#1f6fb5"/></g></g>'+
+  '<g class="rg-e"><path class="rg-fl" d="M0-1C-2.400-6-1.900-12 0-20C1.900-12 2.400-6 0-1Z" fill="url(#rgfl)"/><g class="rg-skin"><g class="rg-env">'+
+  '<path d="M-8.800-6.200L-2.700 0M8.800-6.200L2.700 0M-3.500-5.500L-.95 0M3.500-5.500L.95 0" stroke="#d9dee6" stroke-width=".3" opacity=".9"/>'+
+  '<g transform="translate(-50.400 -107.480) scale(5.600)">'+RIGENV+'<g clip-path="url(#rzc)"><rect class="rg-wr" x="0" y="0" width="18" height="18" fill="url(#rgwr)"/>'+
+  '<g class="rg-wk" fill="none" stroke="#4f5f7b" stroke-width=".1"><path d="M5.200 2.500C4.700 7 5.400 11 6.800 16M7.300 1.300c-.6 6 .1 10 .7 15.200M10.900 1.400c.7 6-.1 10-.8 15M13 2.800c.6 4.600-.3 9-1.700 13.200M9 1v16"/></g>'+
+  '<ellipse class="rg-glow" cx="9" cy="14" rx="6.500" ry="8.500" fill="url(#rggl)"/></g><ellipse cx="9" cy=".95" rx="2.300" ry=".33" fill="none" stroke="#8d99ab" stroke-width=".09"/></g></g></g></g>'+
+  /* Gebläse vorn neben dem Korb, bläst in den Hüllenmund */
+  '<g class="rg-fan"><ellipse cx="97" cy="131.300" rx="5" ry=".9" fill="#0d2414" opacity=".4"/><path d="M93.500 131.300l1.300-3.600h4.400l1.300 3.600z" fill="#2a313b"/><rect x="94.300" y="125.500" width="2.600" height="2.600" rx=".5" fill="#c7402f"/>'+
+  '<ellipse cx="98.200" cy="125.800" rx="1.700" ry="4.200" fill="#1b2027" stroke="#c4ccd6" stroke-width=".45"/><ellipse class="rg-fb" cx="98.200" cy="125.800" rx="1.250" ry="3.500" fill="#dfe7ef"/><path d="M98.200 121.600v8.400M96.500 125.800h3.400" stroke="#c4ccd6" stroke-width=".22" opacity=".8"/>'+
+  '<path class="rg-wind" d="M101 122.500h6.500M101.500 125.500h8M101 128.300h6.500" stroke="#e9f4ff" stroke-width=".55" stroke-linecap="round"/></g>'+
+  rgMan('rg-crewB',117,1.050,'#2f8f5b',-1,1)+
+  '<g opacity=".5" fill="#1f4f28" filter="url(#rgb1)"><path d="M-2 150q2-9 5-3q1-10 4-2q2-7 4 5zM236 150q2-8 4-2q2-10 5-1q2-8 4 3q2-6 4 2zM120 150q1-5 3-1q1-6 3 1z"/></g>'+
+  '<rect class="rg-dusk" width="260" height="150" fill="#081634"/><rect width="260" height="150" fill="url(#rgvg)"/></g></svg>';
 /* nur die Hauptrechnung: liegt das Ergebnis schon vor (z. B. Alternativen werden im Hintergrund nachgerechnet), bleibt der Bildschirm frei – die Karte lag sonst über der Empfehlung (Prüfung 28.12.2026) */
 const rigOn=k=>{const j=jobState(k);return !!j&&!!j.busy&&!(Array.isArray(j.res)&&j.res.length)};/* nur die vier Fahrreiter; andere Meldungen (Region, Nachladen) lösen die Animation nicht aus – sie blieb sonst über dem Ergebnis stehen */
 function rigFrac(){let f=null;const now=Date.now();for(const k in CALC){if(!rigOn(k))continue;const st=CALC[k],el=(now-st.t)/1000,r=rest(st,now);let x=r!=null&&r>=0?el/(el+r):(st.pc||4)/100;x=Math.max(st.rf||0,Math.min(.96,x));st.rf=x;if(f==null||x<f)f=x}return f}
@@ -289,15 +337,29 @@ function rigFrac(){let f=null;const now=Date.now();for(const k in CALC){if(!rigO
    Beim Heizen hebt sich zuerst die Krone, die Hülle dreht um den Hüllenmund; der Korb bleibt auf der Seite liegen und kippt erst zum Schluss auf, wenn die Hülle fast steht.
    Hülle und Korb drehen darum getrennt: Korb um seine Bodenkante, Hülle um den Brenner. */
 function rigGeo(p){const cl=(v,a,b)=>Math.max(0,Math.min(1,(v-a)/(b-a))),ez=t=>t*t*(3-2*t),D=Math.PI/180;
-  const a=cl(p,0,.14),b=ez(cl(p,.14,.6)),c=ez(cl(p,.6,.95)),sy=.16+.84*a,sx=.06+.72*b+.22*c,L=97*sy,R=44.800*sx;
-  const tilt=Math.asin(Math.max(0,Math.min(1,(R-7)/Math.max(8,.56*L))))/D,al=(90-tilt)*(1-c),be=90*cl(al,10,42),sb=Math.sin(be*D),cb=Math.cos(be*D);
-  const kx=92,ky=128-7*sb,tx=kx+24*sb,ty=ky-24*cb;return{a,b,c,sx,sy,L,R,al,be,kx,ky,tx,ty,sn:Math.sin(al*D)}}
-function rigDraw(p,txt){const e=RIG.el;if(!e)return;const q=s=>e.querySelector(s),G=rigGeo(p);
-  q('.rg-k').style.transform='translate('+G.kx+'px,'+G.ky.toFixed(1)+'px) rotate('+G.be.toFixed(1)+'deg)';q('.rg-e').style.transform='translate('+G.tx.toFixed(1)+'px,'+G.ty.toFixed(1)+'px) rotate('+G.al.toFixed(1)+'deg)';q('.rg-env').style.transform='scale('+G.sx.toFixed(3)+','+G.sy.toFixed(3)+')';
-  const sh=q('.rg-sh');sh.setAttribute('cx',(G.tx+G.L*.55*G.sn).toFixed(1));sh.setAttribute('rx',(8+G.L*.45*G.sn+G.R*.8*(1-G.sn)).toFixed(1));
-  q('.rg-day').style.opacity=(.15+.85*p).toFixed(2);q('.rg-sun').style.transform='translateY('+(132-92*p).toFixed(1)+'px)';q('.rg-crew2').style.transform='translateX('+(-46*G.c).toFixed(1)+'px)';
-  q('.rg-bag').style.opacity=p<.1?1:0;q('.rg-fan').style.opacity=p>=.1&&p<.66?1:0;q('.rg-fl').style.opacity=p>=.56?1:0;q('.rg-glow').style.opacity=p>=.56?1:0;q('.rg-crew2').style.opacity=p<.9?1:0;q('.rg-crew1').style.opacity=p<.97?1:0;
-  e.classList.toggle('heat',p>=.56);e.classList.toggle('fan',p>=.1&&p<.66);e.classList.toggle('up',p>=.95);
+  const a=cl(p,0,.14),b=ez(cl(p,.14,.6)),c=ez(cl(p,.6,.95)),sy=.16+.84*a,sx=.06+.72*b+.22*c,L=102.500*sy,R=44.800*sx;
+  const tilt=Math.asin(Math.max(0,Math.min(1,(R-4)/Math.max(8,.56*L))))/D,al=(90-tilt)*(1-c),be=90*cl(al,10,42),sb=Math.sin(be*D),cb=Math.cos(be*D);
+  const kx=92,ky=128-4.100*sb,tx=kx+14.700*sb,ty=ky-14.700*cb,sn=Math.sin(al*D),cs=Math.cos(al*D);
+  /* Kronenpunkt in der Szene und der Helfer an der Kronenleine: läuft beim Auslegen mit der Krone hinaus, beim Aufrichten kommt er zum Korb zurück */
+  const cx=tx+L*sn,cy=ty-L*cs,mx=Math.min(250,kx+14.700+L+12)-58*c;return{a,b,c,sx,sy,L,R,al,be,kx,ky,tx,ty,sn,cx,cy,mx}}
+/* Bild für den Stand p (0…1) stellen: Lage von Korb, Hülle, Kronenleine, Helfer, Schatten, Licht */
+function rigPose(p){const e=RIG.el;if(!e)return;const q=s=>e.querySelector(s),G=rigGeo(p),o=(s,v)=>{q(s).style.opacity=v};
+  q('.rg-k').style.transform='translate('+G.kx+'px,'+G.ky.toFixed(2)+'px) rotate('+G.be.toFixed(2)+'deg)';q('.rg-e').style.transform='translate('+G.tx.toFixed(2)+'px,'+G.ty.toFixed(2)+'px) rotate('+G.al.toFixed(2)+'deg)';q('.rg-env').style.transform='scale('+G.sx.toFixed(3)+','+G.sy.toFixed(3)+')';
+  const sh=q('.rg-sh');sh.setAttribute('cx',(G.tx+G.L*.55*G.sn).toFixed(1));sh.setAttribute('rx',(6+G.L*.45*G.sn+G.R*.7*(1-G.sn)).toFixed(1));sh.setAttribute('opacity',(.22+.22*G.sn).toFixed(2));
+  /* Kronenleine: von der Krone zur Hand des Helfers, leicht durchhängend */
+  const hx=G.mx-3.700,hy=121.500,dx=hx-G.cx,dy=hy-G.cy,sag=Math.min(9,Math.hypot(dx,dy)*.12);q('.rg-cl').setAttribute('d','M'+G.cx.toFixed(1)+' '+G.cy.toFixed(1)+'Q'+(G.cx+dx*.5).toFixed(1)+' '+(G.cy+dy*.5+sag).toFixed(1)+' '+hx.toFixed(1)+' '+hy.toFixed(1));
+  q('.rg-crew2').style.transform='translateX('+G.mx.toFixed(1)+'px)';
+  o('.rg-day',(.08+.92*p).toFixed(2));o('.rg-dusk',(.42*(1-p)*(1-p)).toFixed(2));o('.rg-mist',(.75*(1-p)).toFixed(2));q('.rg-sun').style.transform='translateY('+(128-74*p).toFixed(1)+'px)';
+  o('.rg-wr',(.25+.75*(1-G.c)).toFixed(2));o('.rg-wk',(.75*(1-G.b)+.2*(1-G.c)).toFixed(2));
+  const heat=p>=.56,fan=p>=.1&&p<.66;o('.rg-bag',p<.1?1:0);o('.rg-fan',fan?1:0);o('.rg-fl',heat?1:0);o('.rg-glow',heat?1:0);
+  o('.rg-crew2',p<.9?1:0);o('.rg-cl',p<.9?.9:0);o('.rg-crewA',p<.62?1:0);o('.rg-crewB',p>=.03&&p<.62?1:0);o('.rg-pil',p<.96?1:0);o('.rg-in',p>=.96?1:0);
+  e.classList.toggle('heat',heat);e.classList.toggle('fan',fan);e.classList.toggle('up',p>=.95)}
+/* weiche Bewegung: das Bild läuft dem Stand der Rechnung in kleinen Schritten nach (ein Bild je Bildschirm-Takt), statt in Sprüngen */
+function rigLoop(t){RIG.raf=0;if(!RIG.el)return;const dt=Math.min(120,t-(RIG.lt||t));RIG.lt=t;const d=RIG.p-RIG.cur;
+  if(Math.abs(d)<.0006){RIG.cur=RIG.p;rigPose(RIG.cur);RIG.lt=0;return}RIG.cur+=d*(1-Math.exp(-dt/520));rigPose(RIG.cur);RIG.raf=requestAnimationFrame(rigLoop)}
+function rigDraw(p,txt,now){const e=RIG.el;if(!e)return;const q=s=>e.querySelector(s);
+  const still=now||typeof requestAnimationFrame==='undefined'||(typeof matchMedia!=='undefined'&&matchMedia('(prefers-reduced-motion:reduce)').matches)||RIG.cur==null;
+  if(still){RIG.cur=p;rigPose(p)}else if(!RIG.raf){RIG.lt=0;RIG.raf=requestAnimationFrame(rigLoop)}
   const ph=p>=1?'Startbereit – Rechnung fertig':p<.14?'Hülle auslegen':p<.6?'Kalt anblasen':p<.95?'Aufheizen und aufrichten':'Gleich startbereit';
   q('.rg-ph').textContent=T0(ph);q('.rg-tx').innerHTML=txt||'';q('.rg-pr i').style.width=Math.round(p*100)+'%'}
 function rigPaint(){if(typeof document==='undefined'||!document.body)return;const f=rigFrac(),now=Date.now();
@@ -305,7 +367,7 @@ function rigPaint(){if(typeof document==='undefined'||!document.body)return;cons
   if(RIG.off)return;let old=null,key=null;for(const k in CALC)if(rigOn(k)&&(old==null||CALC[k].t<old)){old=CALC[k].t;key=k}const st=CALC[key];
   if(!RIG.el){if(now-old<2500&&!(st.ex&&st.ex.s>=LANG))return;clearTimeout(RIG.doneT);RIG.doneT=0;const e=document.createElement('div');e.id='rigov';e.setAttribute('role','status');
     e.innerHTML='<button type="button" class="rg-x" aria-label="'+T0('Animation ausblenden')+'">×</button>'+RIGSVG+'<div class="rg-pr"><i></i></div><b class="rg-ph"></b><div class="rg-tx"></div>';document.body.appendChild(e);
-    e.querySelector('.rg-x').onclick=()=>{RIG.off=true;e.remove();RIG.el=null};RIG.el=e;RIG.p=0;rigDraw(0,'')}
+    e.querySelector('.rg-x').onclick=()=>{RIG.off=true;e.remove();RIG.el=null};RIG.el=e;RIG.p=0;RIG.cur=null;rigDraw(0,'')}
   if(RIG.doneT){clearTimeout(RIG.doneT);RIG.doneT=0;RIG.el.classList.remove('done')}
   RIG.p=Math.max(RIG.p,f);const r=rest(st,now),p=st.ph;rigDraw(RIG.p,(r==null?'':r<12?T0('Noch wenige Sekunden'):T0('Noch etwa '+dTxt(r)))+(p?(r==null?'':' · ')+T0('Start '+p.k+' von '+p.n):''))}
 function dauerTxt(key){const st=CALC[key],now=Date.now();
@@ -352,5 +414,5 @@ if(F0&&!F0._net){const wrapped=function(input,init){let url=typeof input==='stri
 /* Connector im Claude-Artefakt */
 function mcp(m){if(!m||m._net||typeof m.callTool!=='function')return m;const ct=m.callTool.bind(m);
   m.callTool=(srv,tool,a)=>{const url=a&&(a.url||(a.urls&&a.urls[0]));return url?track(url,()=>ct(srv,tool,a)):ct(srv,tool,a)};m._net=1;return m}
-window.BWNET={rig:p=>{if(p!=null&&RIG.el){RIG.p=p;rigDraw(p,'')}return{on:!!RIG.el,p:RIG.p}},isWx,flight,dauer,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),note,mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
+window.BWNET={rig:p=>{if(p!=null&&RIG.el){RIG.p=p;rigDraw(p,'',true)}return{on:!!RIG.el,p:RIG.p,geo:rigGeo(RIG.p)}},isWx,flight,dauer,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),note,mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
 })();
