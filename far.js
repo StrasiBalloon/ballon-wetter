@@ -110,7 +110,7 @@ async function runWeit(){W.newAct&&W.newAct('runWeit');
         if(r.dist<P.target*0.8)up(2,'nur '+Math.round(r.dist)+' km');else if(r.dist<P.target)up(1,'nur '+Math.round(r.dist)+' km (Ziel '+P.target+')');
         if(r.dur<P.minH*3600000&&r.dist<P.target)up(1,'kürzer als '+P.minH+' h');
         if(r.sv&&r.sv.lv)up(r.sv.lv,'Start '+S0.n+': '+r.sv.why.join(', '));if(!r.sv)up(1,'Startwetter unbekannt');
-        {const gs=B.gustSpan(S,r.t0!=null?r.t0:j.t,(r.land&&r.land.t)||(r.end&&r.end.t)||0,SET.th,1);if(gs){r.gs=gs;up(gs.lv,gs.txt)}}
+        {const gs=B.gustSpan(S,r.t0!=null?r.t0:j.t,(r.land&&r.land.t)||(r.end&&r.end.t)||((r.t0||0)+(r.dur||0)),SET.th,1);if(gs){r.gs=gs;up(gs.lv,gs.txt)}}
         if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
         if(r.mtn)up(1,'Landung im Hochgebirge – nichts Besseres gefunden');
         if(FG.gas.airErr)nm.push('Luftraum Europa nicht geladen – nur CH/IT/AT geprüft');
@@ -301,7 +301,7 @@ function judgeRegion(r,m){
   if(!r.ok){r.lv=2;r.notes=[r.why+' (innerhalb '+RNAME[m]+')'];return}if(r.spWarn)up(1,B.spWarnTxt(r.spWarn));
   const e=r.S?B.evalHour(r.S,r.t0,SET.th):null;r.sv=e;
   if(e&&e.lv)up(e.lv,'Start: '+e.why.join(', '));if(!e)up(1,'Startwetter nicht geprüft');
-  {const gs=B.gustSpan(r.S,r.t0,(r.land&&r.land.t)||(r.end&&r.end.t)||0,SET.th);if(gs){r.gs=gs;up(gs.lv,gs.txt)}}
+  {const gs=B.gustSpan(r.S,r.t0,(r.land&&r.land.t)||(r.end&&r.end.t)||((r.t0||0)+(r.dur||0)),SET.th);if(gs){r.gs=gs;up(gs.lv,gs.txt)}}
   if(r.warns.length)up(1,r.warns.length+' Freigabezone(n): '+r.warns.slice(0,3).join(', '));
   if(r.mtn)up(1,'Landung im Hochgebirge – nichts Besseres gefunden');
   if(m!=='ch')nm.push('Lufträume aus der EU-Datei ('+(m==='fr'?'FR':'DE')+') – Stand prüfen');
@@ -333,6 +333,9 @@ async function runGas(){W.newAct&&W.newAct('runGas');
       let r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[j.s.id],goal:G.goal});
       try{if(gasBlocked(r)){st.msg='Fahrt endet an der Red PZ – prüfe Umfahrung West und Ost ('+j.s.n+' '+fDH(j.t)+') …';(ck(),renderGas());(await yieldUI(),ck());r=await gasTactics(F,j,r,POT,st,ck)}}catch(e){}
       r.i=i;r.site=j.s;r.slot=j.slot;r.we=isWeekend(j.t);judgeGas(r,st.surf[j.s.id]);res.push(r)}
+    /* Wind am Landeort: ein Abruf für alle Fahrten, danach neu bewerten */
+    {const okR=res.filter(r=>r.ok&&r.land);if(okR.length){st.msg='Prüfe Wind an der Landung …';(ck(),renderGas());
+      try{const P0=B.parseOM(await W.om(B.urlSurface(okR.map(r=>({lat:+r.land.lat.toFixed(2),lon:+r.land.lon.toFixed(2)})))));ck();okR.forEach((r,k)=>{if(P0[k]){r.LS=P0[k];judgeGas(r,st.surf[r.site.id])}})}catch(e){if(JB.c)throw e}}}
     ck();st.res=res;st.sel=null;st.msg='';
   }catch(e){if(JB.c){if(W.jobOf(st)===JB){st.msg='';renderGas()}return}st.err=W.errText(e)}
   if(JB.c)return;st.busy=false;renderGas();autoHero('#g-head');
@@ -369,6 +372,9 @@ function judgeGas(r,S){
   if(r.tactic)up(r.tacId==='e'?1:0,'Taktik: '+r.tactic);if(r.tacAlt)nm.push(r.tacAlt);
   const gbOn=(G.forbid||[]).includes('GB')&&FAR.NOFLY;if(gbOn){const nf=noFlyNear(r.path,150);r.nfKm=nf?nf.km:null;if(nf&&nf.km<60)up(1,'Red PZ in '+Math.round(nf.km)+' km – Abstand halten');}
   nm.push('Lufträume nur DE, FR, AT, NL, BE, PL, CZ, DK, CH, IT'+(gbOn?'':(G.forbid||[]).length?'; gesperrt und gemieden: '+G.forbid.filter(x=>x!=='GB').join(', ')+' (grobe Umrisse)':'; gesperrte Länder nicht geprüft'));
+  /* Wind und Böen am Landeort zur Landezeit (r.LS = Bodenprognose des Landeorts, ein Abruf für alle Fahrten in runGas; David 29.12.2026).
+     Massstab sind die eigenen Startgrenzen; über der Grenze gelb – nie rot, weil der Landeort Tage voraus nur ein Anhalt ist. Liegt die Landung hinter der Prognose: keine Aussage. */
+  {const lw=r.LS?B.windAt(r.LS,r.land.t,{wGo:G.launchWind,wNo:1e9,gGo:G.launchGust,gNo:1e9}):null;r.lw=lw;if(lw&&lw.lv)up(1,'Landung: '+lw.what+' '+lw.val+' km/h (Prognose am Landeort)')}
   r.lv=lv;r.notes=nm;
 }
 

@@ -26,4 +26,14 @@ ok(B.gustSpan(null, t(8), t(10), th) === null && B.gustSpan(S, t(8), t(8), th) =
   const C = mk(day, () => 12, () => 6), c = B.evalWin(C, 0, 'am', th, now); ok(c.lv === 0 && !c.after, 'ruhiger Morgen ohne Zunahme: grün');
   const P = B.evalWin(S, 0, 'pm', th, now); ok(P && !P.after && !P.why.some(x => /nehmen zu/.test(x)), 'Abendfenster: kein Zusatz (Landung vor Sonnenuntergang liegt im Fenster)');
   const G = mk(day, h => h <= 9 ? 30 : 31, () => 6), g = B.evalWin(G, 0, 'am', th, now); ok(g.lv === 1 && g.why.filter(x => /Böen/.test(x)).length === 2, 'schon im Fenster gelb und danach noch mehr: beides genannt') }
+/* ---------- C windAt: nur Wind und Böen einer Stunde (Eco: Start, Gas: Landung am Landeort) ---------- */
+{ ok(B.windAt(S, t(8), th).lv === 0 && B.windAt(S, t(8), th).what === '', 'Start 8 Uhr, Böen 12 km/h: grün');
+  let w = B.windAt(S, t(10), th); ok(w.lv === 1 && w.what === 'Böen' && w.val === 26 && w.t === t(10), 'Start 10 Uhr, Böen 26 km/h: gelb');
+  w = B.windAt(S, t(11.4), th); ok(w.lv === 2 && w.val === 35, 'Start 11.24 Uhr: Stunde 11, Böen 35 km/h rot');
+  const G = { wGo: 15, wNo: 1e9, gGo: 25, gNo: 1e9 }; w = B.windAt(S, t(12), G); ok(w.lv === 1 && w.val === 40, 'Gas-Landung: Böen 40 km/h über der Startgrenze 25 – gelb, nie rot');
+  ok(B.windAt(S, t(8), G).lv === 0, 'Gas-Landung in ruhiger Stunde: nichts');
+  ok(B.windAt(S, t(40), th) === null && B.windAt(null, t(8), th) === null, 'Landung hinter der Prognose oder ohne Daten: keine Aussage');
+  const far = await import('node:fs').then(f => f.readFileSync(R + 'far.js', 'utf8')), eco = await import('node:fs').then(f => f.readFileSync(R + 'eco.js', 'utf8'));
+  ok(/function judgeGas\(r,S\)\{[\s\S]*?B\.windAt\(r\.LS,r\.land\.t,\{wGo:G\.launchWind,wNo:1e9,gGo:G\.launchGust,gNo:1e9\}\)[\s\S]*?r\.lv=lv;r\.notes=nm;/.test(far) && !/function judgeNight[\s\S]*?windAt[\s\S]*?function judgeRegion/.test(far), 'Gas: Landewind steckt in judgeGas (Startgrenzen, höchstens gelb)');
+  ok(/B\.windAt\(S0,r\.t0,SET\.th\)/.test(eco) && /B\.gustSpan\(S0,r\.t0,[^;]*SET\.th,1\)/.test(eco) && !/\(a\.spWarn\?1:0\)-\(b\.spWarn\?1:0\)/.test(eco), 'Eco: Wind am Start und bis zur Landung in der Ampel, Rangliste sortiert nach der Ampel') }
 console.log(bad ? bad + ' von ' + n + ' FEHLER' : 'alle ' + n + ' Tests zu Böen in der Planung bestanden'); process.exit(bad ? 1 : 0);

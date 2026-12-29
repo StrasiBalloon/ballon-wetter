@@ -19,6 +19,8 @@ const store=new Map([['bw2set',JSON.stringify({src:'firecrawl',srcV:2})]]);/* Z�
 globalThis.location={hash:''};globalThis.addEventListener=()=>{};
 globalThis.fetch=async f=>({ok:true,json:async()=>JSON.parse(fs.readFileSync('../'+f,'utf8'))});
 const calls=[];let failOvp=false;
+/* Gas: Wind am Landeort – ein Bodenwetter-Abruf für die Landeorte aller Fahrten (auf 2 Stellen gerundet), kann noch laufen, wenn der nächste Testschritt zählt */
+const GASLAND=/latitude=-?\d+(\.\d{1,2})?,-?\d+(\.\d{1,2})?,[^&]*&longitude=[^&]*&hourly=[^&]*&daily=sunrise/;
 /* atEnd: Höhe des Abschnitts = Zielhöhe (Gasballon: gasSim fährt den ganzen Schritt auf der neuen Höhe, Sprünge wie Prallhöhe am Morgen oder Abendentscheid) */
 globalThis.CHKDIR=(name,F,paths,atEnd)=>{const B0=globalThis.B;let n=0,bad=0,mx=0,ex='';for(const P of paths){if(!P||P.length<2)continue;for(let k=1;k<P.length;k++){const a=P[k-1],b=P[k];const d=B0.dist(a.lat,a.lon,b.lat,b.lon);if(d<0.3)continue;
    const za=a.alt!=null?a.alt:(a.ft||0)*0.3048,zb=b.alt!=null?b.alt:(b.ft||0)*0.3048,w=B0.windF(F,(a.lat+b.lat)/2,(a.lon+b.lon)/2,atEnd?zb:(za+zb)/2,(a.t+b.t)/2);if(!w||Math.hypot(w[0],w[1])<1)continue;
@@ -84,7 +86,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      calls.slice(c2).forEach(u=>globalThis.XC.add(u));ok(okR.every(r=>r.path.every(p=>inside(p.lat,p.lon))),'… alle Fahrwege innerhalb der Grenze')}
    globalThis.BW.SET.far.mode='weit';
    const c1=calls.length;await F.runGas();const g=F.FG.gas;
-   ok(g.res&&g.res.length>=20&&!g.err&&calls.length-c1<=4,'Gasballon: '+(g.res?g.res.length:0)+' Starts, '+(g.res?g.res.filter(r=>r.ok).length:0)+' mit Landung, '+(calls.length-c1)+' Abrufe'+(g.err?' FEHLER '+g.err:''));
+   ok(g.res&&g.res.length>=20&&!g.err&&calls.length-c1<=5,'Gasballon: '+(g.res?g.res.length:0)+' Starts, '+(g.res?g.res.filter(r=>r.ok).length:0)+' mit Landung, '+(calls.length-c1)+' Abrufe'+(g.err?' FEHLER '+g.err:''));
    const b=g.res&&g.res.filter(r=>r.ok).sort((a,b)=>b.dist-a.dist)[0];if(b)console.log('  bester Gas:',b.site.n,Math.round(b.dist),'km',Math.round(b.dur/36e5),'h Ende',b.land.lat.toFixed(2),b.land.lon.toFixed(2),b.notes.join(' | '));
    {const gh=document.querySelector('#g-head').innerHTML,n=(gh.match(/<tr class="clk" data-gi=/g)||[]).length,ids=[...gh.matchAll(/<tr class="clk" data-gi="(\d+)"/g)].map(m=>+m[1]);
     ok(!/NaN|undefined/.test(gh)&&/Top 10 – Gasfahrten/.test(gh)&&n>=1&&n<=10&&ids.every(i=>F.FG.gas.res[i].ok&&F.FG.gas.res[i].path.length>1)&&!/Startort × Tag/.test(gh),'Gas: Top 10 ('+n+' Fahrten, alle mit Trajektorie), keine weiteren Listen');
@@ -96,7 +98,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      {const GW=global.window||window,K=GW.BWK,s0=g.sel;GW.BWK=Object.assign({},K||{},{me:()=>({feat:1})});g.sel=b.i;document.querySelector('#g-detail').innerHTML='';await F.gasDetail(b);await wait(2500);const d2=document.querySelector('#g-detail').innerHTML;ok(/data-tripsave="#g-detail"/.test(d2)&&/Red PZ|Lufträume/.test(d2+' Lufträume')&&!/Gordon Bennett/.test(d2),'Gasfahrt: Knopf «Fahrt beobachten» da, kein Gordon-Bennett-Text');GW.BWK=K;g.sel=s0}}}
   W.Q.view='std';W.renderRegion();await wait(50);ok(W.mapR.ov.lines.length>=4&&/Standardfahrt/.test(document.querySelector('#r-foot').innerHTML)&&!/NaN/.test(document.querySelector('#r-foot').innerHTML),'Ansicht Standardfahrt: 4 Modellrouten, keine NaN');W.Q.view='cmp';
   $('#t-region').fire('change',{target:{dataset:{q:'site'},value:'thun'}});await wait(900);
-  ok(/Thun/.test($('#r-traj').innerHTML)&&calls.slice(n0).filter(u=>!globalThis.XC.has(u)&&!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|overpass|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).length===5,'Startplatz Thun: +5 Abrufe'+(globalThis.DBG?JSON.stringify(calls.slice(n0).filter(u=>!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).map(u=>u.slice(0,140))):''));
+  ok(/Thun/.test($('#r-traj').innerHTML)&&calls.slice(n0).filter(u=>!globalThis.XC.has(u)&&!GASLAND.test(u)&&!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|overpass|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).length===5,'Startplatz Thun: +5 Abrufe'+(globalThis.DBG?JSON.stringify(calls.slice(n0).filter(u=>!/past_days=3|geopotential_height_1000hPa|a=series|ensemble-api|a=latest|latitude=(38,|47,47|56,|43.5,|46.5,|49.5,|51.57,)/.test(u)).map(u=>u.slice(0,140))):''));
   $('#t-region').fire('change',{target:{dataset:{q:'site'},value:'gruenenmatt'}});await wait(600);const n1=calls.length;
   ok(/Grünenmatt/.test($('#r-traj').innerHTML),'Startplatz Grünenmatt: +'+(n1-n0-5)+' Abruf (Talfeld wiederverwendet)');
   $('#t-region').fire('change',{target:{dataset:{th:'wGo'},value:'5'}});ok(globalThis.BW.SET.th.wGo===5&&/mit Einschränkungen|nicht fahrbar/.test($('#r-head').innerHTML),'Grenzwert geändert -> Urteil ändert');

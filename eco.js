@@ -116,6 +116,8 @@ async function runFine(){await run();const F=window.BWF;if(!(F&&F.fineAlong&&ST.
   /* feines Gelände entlang der Fahrten: Teil der Rechnung, Abbrechen möglich */
   const J=W.jobStart(ST);ST.busy=true;let n=0;try{n=await F.fineAlong(ST.res,t=>{if(J.c)return;ST.msg=t;render()})}catch(e){}
   if(J.c)return;ST.busy=false;if(n)await run();else render()}
+/* Ampelstufe einer Eco-Fahrt: Wind/Böen (r.lv, falls gesetzt), sonst nur die Startphase */
+const elv=r=>r.lv!=null?r.lv:(r.spWarn?1:0);
 async function run(){W.newAct&&W.newAct('eco');
   if(ST.busy)return;ST.busy=true;const JB=W.jobStart(ST),ck=()=>W.jobLive(JB);ST.err='';ST.res=null;ST.sel=null;ST.rp=null;ST.msg='Lade Wind- und Temperaturfeld …';(ck(),render());
   try{
@@ -135,9 +137,15 @@ async function run(){W.newAct&&W.newAct('eco');
         if(r&&r.ok)r.score=r.kmkg}
       else r=ecoSim(F,O);
       r.i=i;r.site={id:'eco',n:E.name,lat:E.lat,lon:E.lon,elev0:E.elev};res.push(r)}
+    /* Wind und Böen am Start und bis zur Landung (Bodenprognose des Startplatzes; David 29.12.2026) – bisher wertete Eco gar kein Bodenwetter.
+       Start: gelb/rot nach den eigenen Grenzwerten. Bis zur Landung: höchstens gelb, weil der Landeort weit weg liegt. */
+    if(res.some(r=>r.ok)){ST.msg='Prüfe Wind am Start …';(ck(),render());let S0=null;try{S0=B.parseOM(await W.om(B.urlSurface([{lat:E.lat,lon:E.lon}])))[0]||null}catch(e){if(JB.c)throw e}ck();
+      for(const r of res){if(!r.ok)continue;const nt=[],w0=B.windAt(S0,r.t0,SET.th),gs=B.gustSpan(S0,r.t0,(r.end&&r.end.t)||r.t0+r.dur,SET.th,1);let lv=r.spWarn?1:0;
+        if(w0&&w0.lv){lv=Math.max(lv,w0.lv);nt.push('Start: '+w0.what+' '+w0.val+' km/h')}if(gs){lv=Math.max(lv,gs.lv);nt.push(gs.txt)}
+        r.w0=w0;r.gs=gs;if(nt.length){r.lv=lv;r.notes=nt.concat(r.notes||[])}}}
     ck();ST.res=res;ST.S=S;ST.msg='';
     /* beste Fahrt gleich anzeigen: Karte, Fahrtverlauf, Vertikalprofil mit Wolken und Lufträumen, Wetter unterwegs */
-    const okR=res.filter(r=>r.ok).sort((a,b)=>(a.spWarn?1:0)-(b.spWarn?1:0)||b.score-a.score);ST.sel=okR.length?okR[0].i:null;
+    const okR=res.filter(r=>r.ok).sort((a,b)=>elv(a)-elv(b)||b.score-a.score);ST.sel=okR.length?okR[0].i:null;
   }catch(e){if(JB.c){if(W.jobOf(ST)===JB){ST.msg='';render()}return}ST.err=W.errText?W.errText(e):String(e.message||e)}
   if(JB.c)return;ST.busy=false;render();
   if(ST.sel!=null){const m=$('#e-maptitle');if(m&&m.scrollIntoView)m.scrollIntoView({behavior:'smooth',block:'start'})}
@@ -160,9 +168,9 @@ function render0(){
       '</div><div class="note">Geeicht: '+E.ref.h+' h bis leer.</div></details>';
   const run='<button id="e-run" class="pri"'+(ST.busy?' disabled':'')+'>Eco Flight berechnen</button>'+(ST.busy?W.stopBtn('e-stop'):'');
   let h='<div class="card fl-in">'+(Z?Z.wizard('eco',[['Ballon',Z.load('eco')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('eco')]],run):s2+s3+run)+(window.BWNET&&window.BWNET.flight?window.BWNET.flight(ST.msg,'eco'):'')+(ST.err?W.errBox(ST.err,'#e-run'):'')+'</div>';
-  if(ST.res){const ok=ST.res.filter(r=>r.ok&&!r.adjOf).sort((a,b)=>(a.spWarn?1:0)-(b.spWarn?1:0)||b.score-a.score),bst=ok[0];/* Startphase gelb hinter gleichwertigen */
+  if(ST.res){const ok=ST.res.filter(r=>r.ok&&!r.adjOf).sort((a,b)=>elv(a)-elv(b)||b.score-a.score),bst=ok[0];/* Startphase gelb hinter gleichwertigen */
     const R=E.score==='ratio';
-    {const bB=bst,sl=ST.sel!=null?ST.res.find(x=>x.i===ST.sel):null,hs=sl&&sl.ok?sl:bB,isB=hs===bB;h+='<div class="card fl-res fl-hero"><h2>'+(isB?'Beste Fahrt':hs&&hs.adjOf?'Gewählte Fahrt (angepasst)':'Gewählte Fahrt')+' (Wertung: Luftlinie pro kg Gas)</h2>'+(hs?'<div class="hero l'+(hs.spWarn?1:0)+' clk" data-ei="'+hs.i+'" tabindex="0" role="button"><div class="big">'+(isB?'':'Gewählte Fahrt: ')+'Start '+fDH(hs.t0)+' – '+(R?hs.kmkg.toFixed(2)+' km/kg · ':'')+f0(hs.dist)+' km in '+hm(hs.dur)+'</div><div class="note">Landung '+fDH(hs.end.t)+' '+esc(window.BWF.placeAt(hs.end.lat,hs.end.lon))+' · verbraucht '+f0(hs.kg)+' kg Gas ('+f0(hs.fuelUsed)+' l'+(R?' + '+E.launchKg+' kg Start':'')+'), Rest '+f0(hs.fuelLeft)+' l · Ø '+f0(hs.avgLh)+' l/h · '+(hs.byFuel?'Ende durch Gasvorrat':E.night?'Ende: beste Landung (Gas reicht weiter)':'Ende durch Tageslicht/Landung')+(hs.warns.length?'<br>Freigabezonen: '+esc(hs.warns.slice(0,3).join(', ')):'')+'</div></div>':'<div class="box l2">Keine mögliche Fahrt.</div>');}
+    {const bB=bst,sl=ST.sel!=null?ST.res.find(x=>x.i===ST.sel):null,hs=sl&&sl.ok?sl:bB,isB=hs===bB;h+='<div class="card fl-res fl-hero"><h2>'+(isB?'Beste Fahrt':hs&&hs.adjOf?'Gewählte Fahrt (angepasst)':'Gewählte Fahrt')+' (Wertung: Luftlinie pro kg Gas)</h2>'+(hs?'<div class="hero l'+elv(hs)+' clk" data-ei="'+hs.i+'" tabindex="0" role="button"><div class="big">'+(isB?'':'Gewählte Fahrt: ')+'Start '+fDH(hs.t0)+' – '+(R?hs.kmkg.toFixed(2)+' km/kg · ':'')+f0(hs.dist)+' km in '+hm(hs.dur)+'</div><div class="note">Landung '+fDH(hs.end.t)+' '+esc(window.BWF.placeAt(hs.end.lat,hs.end.lon))+' · verbraucht '+f0(hs.kg)+' kg Gas ('+f0(hs.fuelUsed)+' l'+(R?' + '+E.launchKg+' kg Start':'')+'), Rest '+f0(hs.fuelLeft)+' l · Ø '+f0(hs.avgLh)+' l/h · '+(hs.byFuel?'Ende durch Gasvorrat':E.night?'Ende: beste Landung (Gas reicht weiter)':'Ende durch Tageslicht/Landung')+(hs.warns.length?'<br>Freigabezonen: '+esc(hs.warns.slice(0,3).join(', ')):'')+'</div></div>':'<div class="box l2">Keine mögliche Fahrt.</div>');}
     const okE=ST.res.filter(r=>window.BWF.goodR(r)).sort((a,b)=>b.score-a.score);
     const FLx=window.BWFL,lvE=r=>r.lv!=null?r.lv:(r.spWarn?1:0),SU=setup(),T0=x=>window.BWT?window.BWT(x):x;
     h+='</div><div class="fl-res fl-list">'+window.BWF.top10({all:ST.res,title:'Eco Flight (Luftlinie pro kg Gas)',rankTxt:'meiste km pro kg Gas',rows:okE,attr:r=>'data-ei="'+r.i+'"',
@@ -173,7 +181,7 @@ function render0(){
   }
   if(ST.err&&ST.res)h+='<div class="box l2 fl-res fl-hero">'+esc(ST.err)+'</div>';
   el.innerHTML=h;el.querySelectorAll('tr[data-ei]').forEach(x=>x.classList.toggle('sel',ST.sel!=null&&+x.dataset.ei===ST.sel));
-  if(window.BWFL){const sl=ST.res&&(ST.sel!=null?ST.res.find(x=>x.i===ST.sel):null)||(ST.res||[]).filter(r=>r.ok&&!r.adjOf).sort((a,b)=>(a.spWarn?1:0)-(b.spWarn?1:0)||b.score-a.score)[0];
+  if(window.BWFL){const sl=ST.res&&(ST.sel!=null?ST.res.find(x=>x.i===ST.sel):null)||(ST.res||[]).filter(r=>r.ok&&!r.adjOf).sort((a,b)=>elv(a)-elv(b)||b.score-a.score)[0];
     window.BWFL.sync('eco',{res:ST.res,busy:ST.busy,sel:sl&&sl.ok?{lv:sl.lv!=null?sl.lv:(sl.spWarn?1:0),label:(sl.site&&sl.site.n||E.name||'')+', '+fDH(sl.t0),key:'e'+sl.i+'|'+sl.t0,why:window.BWFL.reason(sl,sl.lv!=null?sl.lv:(sl.spWarn?1:0))}:null})}
   if(ST.rp)detail(ST.rp,ST.rp.rpTitle);/* in der Luft neu geplant – bleibt, bis eine Fahrt gewählt oder neu gerechnet wird */
   else if(ST.sel!=null){const r=ST.res&&ST.res[ST.sel];if(r)detail(r)}

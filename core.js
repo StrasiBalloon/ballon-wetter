@@ -506,6 +506,11 @@ function gustSpan(S,t0,t1,th,cap){if(!S||!S.t||!S.t.length||!(t1>t0)||!S.h)retur
   const g0=noVal(G[i0])?null:G[i0],w0=noVal(Wd[i0])?null:Wd[i0],gl=g==null||!(g0==null||g>g0)?0:g>th.gNo?2:g>th.gGo?1:0,wl=w==null||!(w0==null||w>w0)?0:w>th.wNo?2:w>th.wGo?1:0;
   let lv=Math.max(gl,wl);if(!lv)return null;if(cap!=null)lv=Math.min(lv,cap);const byG=gl>=wl,t=S.t[byG?ig:iw];
   return{lv,gust:g,wind:w,t,txt:'Bis zur Landung '+(byG?'Böen '+Math.round(g):'Bodenwind '+Math.round(w))+' km/h um '+zhm(t,S.tz,true)+' (Prognose am Startplatz)'}}
+/* Nur Wind und Böen einer Stunde gegen zwei Grenzen (gelb ab wGo/gGo, rot ab wNo/gNo) – für Reiter, die sonst kein Bodenwetter werten (Eco: Start; Gas: Landung).
+   → null (ausserhalb der Prognose, keine Werte) oder { lv, wind, gust, t, what:'Böen'|'Bodenwind'|'', val } */
+function windAt(S,t,th){if(!S||!S.t||!S.t.length||!S.h||t>S.t[S.t.length-1]+3600000||t<S.t[0]-3600000)return null;const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),g=S.h.wind_gusts_10m?S.h.wind_gusts_10m[i]:null,w=S.h.wind_speed_10m?S.h.wind_speed_10m[i]:null;
+  if(noVal(g)&&noVal(w))return null;const gl=noVal(g)?0:g>th.gNo?2:g>th.gGo?1:0,wl=noVal(w)?0:w>th.wNo?2:w>th.wGo?1:0,lv=Math.max(gl,wl),byG=gl>=wl;
+  return{lv,wind:noVal(w)?null:w,gust:noVal(g)?null:g,t:S.t[i],what:lv?(byG?'Böen':'Bodenwind'):'',val:lv?Math.round(byG?g:w):null}}
 function evalHour(S,t,th){
   if(!S||t>S.t[S.t.length-1]+3600000||t<S.t[0]-3600000)return null;
   const i=clamp(Math.round((t-S.t[0])/3600000),0,S.t.length-1),h=S.h;
@@ -1278,7 +1283,7 @@ function osmParseApi(j){
 }
 
 root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,fogRule,fogK,thFix,gustSpan,FOG_W,FOG_HN,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,fogRule,fogK,thFix,gustSpan,windAt,FOG_W,FOG_HN,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,zOff,dabsState,dabsOff,dabsNote,dabsSet,dabsTemp,dabsOn,dabsAdd,dabsKey,DABS:DBS,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);
