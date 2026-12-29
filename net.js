@@ -259,18 +259,39 @@ function rest(st,now){const el=(now-st.t)/1000,p=st.ph;let r=null;if(p&&p.k-p.k0
    Hülle aus dem Sack ziehen, kalt anblasen, aufheizen und aufrichten. Der Stand folgt der Rechnung (Anteil = vergangen / (vergangen + Rest)); steht der Ballon, ist die Rechnung fertig.
    Reines SVG, keine Bilder; die Karte fängt keine Tipps ab (nur das ×). Bei «Bewegung reduzieren» ohne Übergänge. */
 const RIG={el:null,p:0,off:false,doneT:0};
-const RIGSVG='<svg viewBox="0 0 240 124" aria-hidden="true"><path d="M0 112H240" stroke="#5c8f6a" stroke-width="3"/><path class="rg-gr" d="M0 113h240v11H0z"/>'+
-  '<g class="rg-bag"><path d="M58 112c-2-9 0-15 6-15s8 6 6 15z" fill="#8a6a43"/><path d="M61 98l3-4 3 4" stroke="#6b4f2e" stroke-width="1.4" fill="none"/></g>'+
-  '<g class="rg-fan"><rect x="34" y="100" width="12" height="12" rx="2" fill="#56606e"/><g class="rg-fb"><path d="M40 101v10M35 106h10" stroke="#dfe7ef" stroke-width="2" stroke-linecap="round"/></g><path class="rg-wind" d="M48 102h7M48 106h9M48 110h7" stroke="#9fc4e3" stroke-width="1.3" stroke-linecap="round"/></g>'+
-  '<g class="rg-b"><g class="rg-env"><path d="M-7 0C-30-22-34-44-34-52C-34-72-18-86 0-86C18-86 34-72 34-52C34-44 30-22 7 0Z" fill="#fff" stroke="#c9d6e2" stroke-width=".8"/><path d="M-3 0C-12-25-12-70 0-86C12-70 12-25 3 0Z" fill="#0a5fa8"/><path d="M-7 0C-30-22-34-44-34-52C-34-66-27-78-17-83C-25-65-24-30-5.5 0Z" fill="#0a5fa8"/><path d="M7 0C30-22 34-44 34-52C34-66 27-78 17-83C25-65 24-30 5.5 0Z" fill="#0a5fa8"/></g>'+
-  '<path class="rg-fl" d="M0 1C-3-4-2-8 0-12C2-8 3-4 0 1Z" fill="#ffa51f"/><path d="M-6 0L-5 5M6 0L5 5" stroke="#9fb6cc" stroke-width=".8"/><rect x="-6" y="5" width="12" height="9" rx="1.5" fill="#7a5230"/></g></svg>';
+/* Szene (David 29.12.2026: «realistisch, deutlich echter»): Morgendämmerung, die mit der Rechnung heller wird; Fahrzeug mit Anhänger, Mannschaft an Hüllenmund und Kronenleine,
+   Gebläse mit Käfig, Korb mit Brennerrahmen; die Hülle ist der Blaser-Ballon aus dem Kopfbild (weiss mit Schriftzug, blaues Unterteil, Schweizer Fahne) mit Licht und Schatten,
+   beim Aufheizen leuchtet sie innen. */
+const RIGENV=BLASER.replace(/^<svg[^>]*>/,'').replace(/<\/svg>$/,'').replace(/bz([c1-6])/g,'rz$1').replace(/<path d="M6\.300 16\.600h5\.400[\s\S]*$/,'');
+const rgMan=(x,c)=>'<g transform="translate('+x+' 128)" fill="'+c+'"><circle cx="0" cy="-19.5" r="2.5"/><path d="M-2.6-16.5h5.2l1 8.5h-1.7l.4 8h-2l-.3-7-.3 7h-2l.4-8h-1.7z"/></g>';
+const RIGSVG='<svg viewBox="0 0 260 150" aria-hidden="true"><defs><linearGradient id="rgs0" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16264a"/><stop offset=".62" stop-color="#3d5c8f"/><stop offset=".9" stop-color="#e8a56a"/><stop offset="1" stop-color="#f6c98a"/></linearGradient>'+
+  '<linearGradient id="rgs1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa2e6"/><stop offset=".7" stop-color="#bfe0fb"/><stop offset="1" stop-color="#eef6ff"/></linearGradient>'+
+  '<linearGradient id="rgg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fae5a"/><stop offset="1" stop-color="#3f7d3c"/></linearGradient>'+
+  '<linearGradient id="rgfl" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#6fc3ff"/><stop offset=".25" stop-color="#fff6c8"/><stop offset=".6" stop-color="#ffb02e"/><stop offset="1" stop-color="#ff6a1a" stop-opacity="0"/></linearGradient>'+
+  '<radialGradient id="rggl" cx=".5" cy="1" r=".9"><stop offset="0" stop-color="#ffb347" stop-opacity=".85"/><stop offset="1" stop-color="#ffb347" stop-opacity="0"/></radialGradient>'+
+  '<linearGradient id="rgbk" x1="0" x2="1"><stop offset="0" stop-color="#6b4a2a"/><stop offset=".45" stop-color="#a87a48"/><stop offset="1" stop-color="#5a3c20"/></linearGradient><clipPath id="rgclip"><rect x="0" y="0" width="260" height="150" rx="10"/></clipPath></defs>'+
+  '<g clip-path="url(#rgclip)"><rect width="260" height="150" fill="url(#rgs0)"/><rect class="rg-day" width="260" height="150" fill="url(#rgs1)"/><circle class="rg-sun" cx="206" cy="0" r="9" fill="#fff3c4"/>'+
+  '<path d="M0 108C30 92 55 100 82 96S140 84 170 94S230 88 260 98V150H0z" fill="#2f5f58" opacity=".55"/><path d="M0 118C40 108 70 114 110 110S190 104 260 114V150H0z" fill="#3c7a4c" opacity=".7"/><rect y="124" width="260" height="26" fill="url(#rgg)"/>'+
+  '<path d="M14 128v-3M40 129v-2.5M70 128.5v-3M150 129v-3M190 128.5v-2.5M228 129v-3M246 128v-2.5" stroke="#2f6a33" stroke-width="1" stroke-linecap="round"/>'+
+  '<g class="rg-car"><rect x="6" y="108" width="26" height="14" rx="2.5" fill="#e9eef4"/><path d="M8 108l3-7h14l5 7z" fill="#dfe6ee"/><path d="M12.500 107l2-4.500h9.500l3.300 4.500z" fill="#6f8fb3"/><rect x="6" y="116" width="26" height="2.200" fill="#0a5fa8"/><circle cx="12.500" cy="123" r="3.200" fill="#222a33"/><circle cx="26" cy="123" r="3.200" fill="#222a33"/><path d="M32 119h5" stroke="#56606e" stroke-width="1.200"/><rect x="37" y="110" width="17" height="11" rx="1.500" fill="#cfd8e2"/><circle cx="46" cy="123.500" r="2.600" fill="#222a33"/></g>'+
+  '<ellipse class="rg-sh" cx="130" cy="129" rx="10" ry="2.500" fill="#12301c" opacity=".35"/>'+
+  '<g class="rg-crew2">'+rgMan(214,'#233247')+'<path d="M211 113L196 118" stroke="#e8e2d0" stroke-width=".7"/></g>'+
+  '<g class="rg-bag"><path d="M97 128c-2-8 0-13 5-13s7 5 5 13z" fill="#1f4f9a"/><path d="M99.500 116l2.500-3.500 2.500 3.500" stroke="#163a73" stroke-width="1.200" fill="none"/></g>'+
+  '<g class="rg-b"><g class="rg-skin"><g class="rg-env"><g transform="translate(-50.400 -92.960) scale(5.600)">'+RIGENV+'<g clip-path="url(#rzc)"><ellipse class="rg-glow" cx="9" cy="13.500" rx="6.500" ry="8" fill="url(#rggl)"/></g></g></g></g>'+
+  '<path class="rg-fl" d="M0-4C-4.500-12-3.500-22 0-34C3.500-22 4.500-12 0-4Z" fill="url(#rgfl)"/>'+
+  '<path d="M-6.500 0L-5.500 7M6.500 0L5.500 7M-2 0L-1.800 7M2 0L1.800 7" stroke="#2a3340" stroke-width=".9"/><rect x="-3" y="-4.500" width="6" height="3.600" rx="1" fill="#8d99a8"/><rect x="-7" y="7" width="14" height="12" rx="1.800" fill="url(#rgbk)"/><path d="M-7 10.500h14M-7 14h14M-3.500 7v12M0 7v12M3.500 7v12" stroke="#4a3118" stroke-width=".45" opacity=".7"/><rect x="-7.400" y="6.400" width="14.800" height="1.800" rx=".9" fill="#3b2a18"/></g>'+
+  '<g class="rg-fan"><path d="M58 128l3-9h10l3 9z" fill="#3a4350"/><circle cx="66" cy="113" r="8.500" fill="#20262e" stroke="#aab4c0" stroke-width="1.200"/><g class="rg-fb"><path d="M66 113c2-6 5-7 6-5s-2 4-6 5zM66 113c-6-2-7-5-5-6s4 2 5 6zM66 113c-2 6-5 7-6 5s2-4 6-5zM66 113c6 2 7 5 5 6s-4-2-5-6z" fill="#dfe7ef"/></g><circle cx="66" cy="113" r="1.800" fill="#aab4c0"/><path d="M57.500 113h17M66 104.500v17" stroke="#aab4c0" stroke-width=".4" opacity=".7"/><path class="rg-wind" d="M77 108h9M78 113h12M77 118h9" stroke="#dff0ff" stroke-width="1.100" stroke-linecap="round"/></g>'+
+  '<g class="rg-crew1">'+rgMan(103,'#1d2a3d')+'</g></g></svg>';
 /* nur die Hauptrechnung: liegt das Ergebnis schon vor (z. B. Alternativen werden im Hintergrund nachgerechnet), bleibt der Bildschirm frei – die Karte lag sonst über der Empfehlung (Prüfung 28.12.2026) */
 const rigOn=k=>{const j=jobState(k);return !!j&&!!j.busy&&!(Array.isArray(j.res)&&j.res.length)};/* nur die vier Fahrreiter; andere Meldungen (Region, Nachladen) lösen die Animation nicht aus – sie blieb sonst über dem Ergebnis stehen */
 function rigFrac(){let f=null;const now=Date.now();for(const k in CALC){if(!rigOn(k))continue;const st=CALC[k],el=(now-st.t)/1000,r=rest(st,now);let x=r!=null&&r>=0?el/(el+r):(st.pc||4)/100;x=Math.max(st.rf||0,Math.min(.96,x));st.rf=x;if(f==null||x<f)f=x}return f}
 function rigDraw(p,txt){const e=RIG.el;if(!e)return;const q=s=>e.querySelector(s),cl=(v,a,b)=>Math.max(0,Math.min(1,(v-a)/(b-a))),ez=t=>t*t*(3-2*t);
-  const a=cl(p,0,.14),b=ez(cl(p,.14,.6)),c=ez(cl(p,.6,.93)),ang=90*(1-c),sy=.12+.88*a,sx=.07+.93*b,lift=Math.max(0,34*sx-9)*Math.sin(ang*Math.PI/180);
-  q('.rg-b').style.transform='translate(70px,'+(98-lift).toFixed(1)+'px) rotate('+ang.toFixed(1)+'deg)';q('.rg-env').style.transform='scale('+sx.toFixed(3)+','+sy.toFixed(3)+')';
-  q('.rg-bag').style.opacity=p<.16?1:0;q('.rg-fan').style.opacity=p>=.12&&p<.66?1:0;q('.rg-fl').style.opacity=p>=.58?1:0;e.classList.toggle('heat',p>=.58);e.classList.toggle('fan',p>=.12&&p<.66);
+  const a=cl(p,0,.14),b=ez(cl(p,.14,.6)),c=ez(cl(p,.6,.93)),ang=90*(1-c),sn=Math.sin(ang*Math.PI/180),sy=.14+.86*a,sx=.06+.94*b,py=108+10*sn-Math.max(0,42*sx-10)*sn,len=87*sy;
+  q('.rg-b').style.transform='translate(92px,'+py.toFixed(1)+'px) rotate('+ang.toFixed(1)+'deg)';q('.rg-env').style.transform='scale('+sx.toFixed(3)+','+sy.toFixed(3)+')';
+  const sh=q('.rg-sh');sh.setAttribute('cx',(92+len*.5*sn).toFixed(1));sh.setAttribute('rx',(8+len*.5*sn+34*sx*(1-sn)).toFixed(1));
+  q('.rg-day').style.opacity=(.15+.85*p).toFixed(2);q('.rg-sun').style.transform='translateY('+(132-92*p).toFixed(1)+'px)';
+  q('.rg-bag').style.opacity=p<.1?1:0;q('.rg-fan').style.opacity=p>=.1&&p<.68?1:0;q('.rg-fl').style.opacity=p>=.56?1:0;q('.rg-glow').style.opacity=p>=.56?1:0;q('.rg-crew2').style.opacity=p<.72?1:0;q('.rg-crew1').style.opacity=p<.97?1:.0;
+  e.classList.toggle('heat',p>=.56);e.classList.toggle('fan',p>=.1&&p<.68);e.classList.toggle('up',p>=.93);
   const ph=p>=1?'Startbereit – Rechnung fertig':p<.14?'Hülle auslegen':p<.6?'Kalt anblasen':p<.93?'Aufheizen und aufrichten':'Gleich startbereit';
   q('.rg-ph').textContent=T0(ph);q('.rg-tx').innerHTML=txt||'';q('.rg-pr i').style.width=Math.round(p*100)+'%'}
 function rigPaint(){if(typeof document==='undefined'||!document.body)return;const f=rigFrac(),now=Date.now();
@@ -325,5 +346,5 @@ if(F0&&!F0._net){const wrapped=function(input,init){let url=typeof input==='stri
 /* Connector im Claude-Artefakt */
 function mcp(m){if(!m||m._net||typeof m.callTool!=='function')return m;const ct=m.callTool.bind(m);
   m.callTool=(srv,tool,a)=>{const url=a&&(a.url||(a.urls&&a.urls[0]));return url?track(url,()=>ct(srv,tool,a)):ct(srv,tool,a)};m._net=1;return m}
-window.BWNET={rig:()=>({on:!!RIG.el,p:RIG.p}),isWx,flight,dauer,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),note,mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
+window.BWNET={rig:p=>{if(p!=null&&RIG.el){RIG.p=p;rigDraw(p,'')}return{on:!!RIG.el,p:RIG.p}},isWx,flight,dauer,hint,classify,mcp,running:()=>RUN.size,log:()=>LOG.slice(),note,mark:()=>{WX={t:0,stale:null}},wx:()=>({t:WX.t,stale:WX.stale})};
 })();
