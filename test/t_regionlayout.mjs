@@ -44,7 +44,7 @@ const geo = p => p.evaluate(() => {
   return { secW: S.width, secL: S.left, secR: S.right, docW: document.documentElement.scrollWidth, vw: innerWidth,
     lift: ll ? { w: L.width, l: L.left, r: L.right, top: L.top + scrollY, sw: ll.scrollWidth, cw: ll.clientWidth, txt: ll.textContent } : null,
     wins: W ? { top: W.top + scrollY, w: W.width } : null, rec: rec ? rec.top + scrollY : null, hero: hero ? hero.top + scrollY : null,
-    sites: si ? { top: SI.top + scrollY, w: SI.width, n: si.querySelectorAll('.sitec').length, lamps: si.querySelectorAll('.sitec .lamp').length, best: si.querySelectorAll('.sitec.best').length, sel: si.querySelectorAll('.sitec.sel').length, txt: si.textContent, over: [...si.querySelectorAll('.sitec')].some(b => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().right > S.right + 1) } : null,
+    sites: si ? { top: SI.top + scrollY, w: SI.width, n: si.querySelectorAll('.sitec').length, lamps: si.querySelectorAll('.sitec .lamp').length, best: si.querySelectorAll('.sitec.best').length, sel: si.querySelectorAll('.sitec.sel').length, txt: si.textContent, over: [...si.querySelectorAll('.sitec')].some(b => b.scrollWidth > b.clientWidth + 1 || (getComputedStyle(b.parentElement).overflowX === 'visible' /* Handy: Karten zum seitlichen Wischen (30.12.2026) */ && b.getBoundingClientRect().right > S.right + 1)) } : null,
     nSurf: (BW.ST.surf || []).length };
 });
 
@@ -61,7 +61,12 @@ const clipCheck = () => { const sec = document.querySelector('#t-region'), clipp
   let g = await geo(p);
   ok(g.sites && g.sites.n === g.nSurf && g.sites.n >= 3 && g.sites.lamps === g.sites.n, 'Startplätze im Vergleich in der Trajektorie: ' + (g.sites && g.sites.n) + ' Kacheln mit Ampel (Startplätze ' + g.nSurf + ')');
   ok(g.sites && g.sites.best === 1 && g.sites.sel === 1, 'bester Startplatz markiert, gewählter hervorgehoben');
-  ok(g.sites && !/km\/h|hPa|mm\b|°C/.test(g.sites.txt), 'Kacheln ohne Wetterwerte (Wind, Druck, Niederschlag, Temperatur)');
+  /* seit 30.12.2026 (David, nach seiner zweiten App): jede Startplatz-Karte zeigt eine kleine Karte mit drei Fahrhöhen und die Bodenwerte des Fensters */
+  { const c = await p.evaluate(() => [...document.querySelectorAll('#r-sites .sitex')].map(b => ({ map: !!b.querySelector('svg.mmap'), lines: b.querySelectorAll('svg.mmap polyline').length, img: b.querySelectorAll('svg.mmap image').length, dir: (b.querySelector('.scdir') || {}).textContent || '', t: [...b.querySelectorAll('.sct')].map(x => x.textContent), over: b.scrollWidth > b.clientWidth + 1 })));
+    const cm = c.filter(x => x.map); /* Bergstart einer anderen Gruppe: ohne geladenes Windfeld keine Karte, nur die Bodenwerte */
+    ok(c.length === g.sites.n && cm.length >= 3 && cm.every(x => x.lines === 3 && x.img >= 1 && x.img <= 12), 'Startplatz-Karten mit kleiner Karte (' + cm.length + ' von ' + c.length + '): 3 Fahrhöhen, ' + cm.map(x => x.img).join('/') + ' Kacheln');
+    ok(cm.every(x => /Richtung [A-Z]+ · \d/.test(x.dir)), 'Richtung und Distanz unter der Karte («' + (c[0] && c[0].dir) + '»)');
+    ok(c.every(x => x.t.length === 5 && /Bodenwind\d/.test(x.t[0]) && /Böen\d/.test(x.t[1]) && /2000 ft[\d–]/.test(x.t[2]) && /Regen[\d–]/.test(x.t[3]) && /Temperatur-?\d/.test(x.t[4])) && c.every(x => !x.over), 'fünf Werte je Karte: ' + (c[0] && c[0].t.join(' | '))) }
   ok(g.sites && g.sites.top < g.wins.top && g.sites.w > g.secW * 0.9, 'Vergleich volle Breite, oberhalb der Fensterliste');
   ok(g.lift && g.lift.w > g.secW * 0.9 && g.lift.r <= g.secR + 1 && g.lift.sw <= g.lift.cw + 1, 'Tragkraft-Hinweis volle Breite, nichts abgeschnitten (' + (g.lift ? Math.round(g.lift.w) + ' von ' + Math.round(g.secW) + ' px' : 'fehlt') + ')');
   ok(g.lift && g.rec != null && g.lift.top > g.rec && g.lift.top < (g.hero || 1e9) && g.lift.top < g.wins.top, 'Tragkraft-Hinweis oben bei der Empfehlung (vor «Bestes Fenster» und Fensterliste)');
@@ -86,6 +91,7 @@ const clipCheck = () => { const sec = document.querySelector('#t-region'), clipp
     ok(got.s === want && got.q === want, 'Tipp auf ein Feld wählt das Fenster (' + want + ' → ' + got.q + ')');
     { const st = await p.evaluate(async () => { const sl = document.querySelector('#r-slots'), nav = document.querySelector('nav'); document.querySelector('#r-trajcard').scrollIntoView({ block: 'start' }); await new Promise(r => setTimeout(r, 300)); const a = sl.getBoundingClientRect(), n = nav.getBoundingClientRect(), hit = document.elementFromPoint(a.left + 40, a.top + a.height / 2); const o = { top: a.top, navB: n.bottom, hit: !!(hit && hit.closest('#r-slots')), y: scrollY }; window.scrollTo(0, 0); return o });
       ok(st.y > 200 && st.hit && Math.abs(st.top - st.navB) <= 3, 'Zeitleiste bleibt beim Blättern unter der Reiterleiste stehen und ist antippbar (oben ' + Math.round(st.top) + ', Reiter bis ' + Math.round(st.navB) + ')') }
+    if (SHOTS) { await p.evaluate(() => document.querySelector('#r-sites').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await p.screenshot({ path: '/tmp/region-sites-1180.png' }); await p.evaluate(() => window.scrollTo(0, 0)) }
     if (SHOTS) { await p.screenshot({ path: '/tmp/region-slots-1180.png' }); await p.evaluate(() => document.querySelector('#r-traj .steer').scrollIntoView({ block: 'center' })); await p.waitForTimeout(300); await p.screenshot({ path: '/tmp/region-steer-1180.png' }); await p.evaluate(() => window.scrollTo(0, 0)) } }
   const ww = await p.evaluate(() => BW.whyW(['Bodenwind 16 km/h', 'Nebel-/Hochnebelgefahr (Taupunktabstand 0.0 °C)', 'Niederschlag 1.5 mm', 'Sicht 3.8 km', 'Böen 30 km/h', 'Gewitterneigung (CAPE 400 J/kg)']));
   ok(ww === 'Bodenwind, Nebelgefahr, Niederschlag, Sicht, Böen, Gewitter', 'Kürzung der Fenster-Gründe: «' + ww + '»');
@@ -148,6 +154,7 @@ const clipCheck = () => { const sec = document.querySelector('#t-region'), clipp
 /* 2. Handy 390 hell, 3. Tablet hoch 820×1180 */
 for (const [vp, dark, nm, file] of [[{ width: 390, height: 844 }, false, 'thomas', 'region-handy-hell'], [{ width: 820, height: 1180 }, false, 'thomas', 'region-tablet-hoch-hell']]) {
   const { ctx, p, ERR } = await open(vp, dark, nm); const g = await geo(p);
+  if (g.sites && g.sites.over) console.log('   über:', await p.evaluate(() => [...document.querySelectorAll('#r-sites .sitec')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.clientWidth + '<' + b.scrollWidth + ' ' + [...b.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > b.getBoundingClientRect().right + 1).map(e => e.className || e.tagName).slice(0, 5).join(',')).join(' | ')));
   ok(g.sites && g.sites.n === g.nSurf && !g.sites.over, file + ': Startplatz-Kacheln vollständig (' + (g.sites && g.sites.n) + ')');
   ok(g.lift && g.lift.r <= g.vw + 1 && g.lift.sw <= g.lift.cw + 1, file + ': Tragkraft-Hinweis vollständig lesbar');
   ok(g.docW <= g.vw, file + ': kein seitliches Überlaufen (' + g.docW + ' ≤ ' + g.vw + ')');
