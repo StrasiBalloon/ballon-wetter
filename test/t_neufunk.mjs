@@ -24,6 +24,14 @@ ok(B.steerRange(() => null, 0) === null && B.steerRange(() => { throw 1 }, 0) ==
 s = B.steerRange(z => to(z < 400 ? 10 : 190, 4), 0);
 ok(s.span === 180, 'A7 Gegenläufig: 180°');
 
+/* Obergrenze (Region FL100, übrige Reiter max. Fahrthöhe) */
+s = B.steerRange(z => to(z < 1500 ? 90 : 150, 5), 500, 3048);
+ok(s.span === 60 && Math.round(s.top) === 3048 && s.list.some(x => x.ft === 4000) && s.list[s.list.length - 1].ft === Math.round(2548 / 0.3048), 'A8 bis FL100: Drehung oberhalb 3000 ft über Grund zählt mit (' + s.span + '°, ' + s.n + ' Höhen)');
+ok(B.steerRange(z => to(z < 1000 ? 90 : 150, 5), 500).span === 60 && B.steerRange(z => to(z < 2000 ? 90 : 150, 5), 500).span === 0, 'A9 ohne Obergrenze wie bisher nur bis 3000 ft über Grund');
+s = B.steerRange(z => to(z > 5000 ? 200 : 90, 5), 600, 4000);
+ok(s.span === 0 && s.top === 4000 && s.list.every(x => 600 + x.ft * 0.3048 <= 4001), 'A10 nichts oberhalb der max. Fahrthöhe');
+s = B.steerRange(z => to(90, 5), 600, 900); ok(s && s.top <= 901 && s.n >= 3, 'A11 Obergrenze knapp über dem Startplatz: nur die Höhen darunter');
+
 /* B */
 const day = '2027-06-15', mk = (T, cc, cape) => { const S = { daily: { time: [day], sunrise: [day + 'T05:30'], sunset: [day + 'T21:20'] }, hIdx: {}, t: [], h: { temperature_2m: [], cloud_cover: [], cape: [] } };
   for (let h = 0; h < 24; h++) { S.hIdx[day + 'T' + String(h).padStart(2, '0') + ':00'] = h; S.t.push(Date.parse(day + 'T00:00:00Z') + h * H); S.h.temperature_2m.push(T(h)); S.h.cloud_cover.push(cc(h)); S.h.cape.push(cape(h)) } return S };

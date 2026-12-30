@@ -70,6 +70,10 @@ for (const t of TABS) { if (!READY[t]) continue; const id = ID[t];
   ok(Math.abs(L0.p0.lat - L0.lat) < 1e-9 && Math.abs(L0.p0.lon - L0.lon) < 1e-9 && L0.p0.t === L0.t0 && (!(kt > 1e12) || Math.abs(kt - L0.t0) <= 60000), t + ': Bahn beginnt am Start der gewählten Fahrt (' + new Date(L0.t0).toISOString().slice(11, 16) + ' UTC)');
   ok(Math.abs(L0.pmin - L0.dur) <= 4, t + ': Bahn endet zur Fahrtdauer (' + Math.round(L0.pmin) + ' von ' + L0.dur + ' min)');
   /* nach oben durchgehen (David 29.12.2026, Weitfahrt auf FL 195): der Bereich reicht mindestens 2500 m über die Fahrthöhe oder bis zur obersten Stufe (300 hPa, rund 9 km) – vorher war bei 500 hPa Schluss */
+  /* Steuerbereich am Start bis zur eingestellten max. Fahrthöhe (David 30.12.2026) */
+  if (t !== 'region') { const sb = await ev(() => { const e = [...document.querySelectorAll('.steer')].find(x => x.getClientRects().length && !x.closest('#r-traj')); return e ? { txt: e.textContent, n: document.querySelectorAll('.lyhost').length ? [...document.querySelectorAll('.steer')].filter(x => x.getClientRects().length && !x.closest('#r-traj')).length : 0, max: { far: BW.SET.far.maxAlt, eco: BW.SET.eco && BW.SET.eco.maxAlt, gas: BW.SET.gas.maxFt * 0.3048 } } : null });
+    const mx = sb && (t === 'gas' ? sb.max.gas : t === 'eco' ? sb.max.eco : sb.max.far), m = sb && /Steuerbereich\s*250\sft\s–\s*(.+?)\s*m:\s*\d+°/.exec(sb.txt), got = m ? +m[1].replace(/\D/g, '') : null;
+    ok(sb && sb.n === 1 && got != null && got <= mx + 1 && got > 500, t + ': Steuerbereich bis höchstens zur max. Fahrthöhe (' + (sb ? sb.n + '× ' + sb.txt.slice(0, 60) : 'fehlt') + ', max. ' + Math.round(mx || 0) + ' m)') }
   if (t !== 'region') ok(L0.pz != null && (L0.zMax >= L0.pz + 2500 || L0.zMax >= 8500), t + ': Höhen nach oben durchgehbar (Fahrthöhe ' + Math.round(L0.pz) + ' m, Bereich bis ' + Math.round(L0.zMax) + ' m)');
   const c0 = CALLS.length, zl = L0.zMin + 250, zh = L0.zMax - 50;
   await ev(([id, z]) => BWLAY.setZ(id, z), [id, zl]); await wait(500); const Ll = await look(id);

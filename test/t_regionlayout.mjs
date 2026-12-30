@@ -73,16 +73,16 @@ const clipCheck = () => { const sec = document.querySelector('#t-region'), clipp
   ok(wr.length && wr.every(t => !/\d+(?:[.,]\d+)?\s*(km\/h|mm|km|°C|%)/.test(t.replace(/Fahrt nach.*/, ''))), 'Fenster-Gründe ohne Wetterzahlen (z. B. «' + wr.find(t => /[a-z]/.test(t) && !/keine Beanstandung/.test(t)) + '»)');
   ok(await p.evaluate(() => /\d+\s*kg/.test(document.querySelector('#t-region .liftline').textContent)), 'Tragkraft-Zeile behält ihre Zahlen (kg)');
   /* Zeitleiste und Steuerbereich (David 30.12.2026) */
-  { const z = await p.evaluate(() => { const q = s => document.querySelector(s), sl = q('#r-slots'), b = [...document.querySelectorAll('#r-slots .slot')], st = q('#r-traj .steer'), r = e => e.getBoundingClientRect();
+  { const z = await p.evaluate(() => { const q = s => document.querySelector(s), sl = q('#r-slots'), b = [...document.querySelectorAll('#r-slots .tslot')], st = q('#r-traj .steer'), r = e => e.getBoundingClientRect();
       return { vis: !!sl && getComputedStyle(sl).display !== 'none' && r(sl).height > 30, n: b.length, sel: b.filter(x => x.classList.contains('sel')).length, bars: b.length ? b[0].querySelectorAll('.slotb i').length : 0, cur: b.length ? b[0].querySelectorAll('.slotb i.cur').length : 0, nSurf: BW.ST.surf.length,
         wins: document.querySelectorAll('#r-wins .win:not(.past)').length, top: sl ? r(sl).top : 0, wtop: r(q('#r-wins')).top, same: b.every(x => { const w = document.querySelector('#r-wins .win[data-d="' + x.dataset.slot.split('|')[0] + '"][data-w="' + x.dataset.slot.split('|')[1] + '"]'); return w && ['l0', 'l1', 'l2'].some(c => x.classList.contains(c) && w.querySelector('.lamp') && true) }),
         steer: st ? st.textContent : '', svg: !!(st && st.querySelector('svg path')), day: (q('#r-wins') || document.body).textContent.match(/Thermik[^·<]*/) } });
     ok(z.vis && z.n >= 4 && z.sel === 1, 'Zeitleiste sichtbar: ' + z.n + ' Fenster, eines gewählt');
-    ok(z.bars === Math.min(8, z.nSurf) && z.cur === 1, 'je Startplatz ein Farbbalken (' + z.bars + '), der gewählte hervorgehoben');
+    ok(z.bars === 1 && z.cur === 1, 'ein Balken je Fenster: der gewählte Startplatz');
     ok(z.top < z.wtop && z.same, 'Zeitleiste über der Fensterliste, jedes Feld hat sein Fenster in der Liste');
-    ok(/Steuerbereich 250–3000 ft: \d+°/.test(z.steer) && z.svg, 'Steuerbereich in der Trajektorie mit Keil («' + z.steer.slice(0, 70) + '»)');
-    const want = await p.evaluate(() => { const b = [...document.querySelectorAll('#r-slots .slot')].find(x => !x.classList.contains('sel')); b.click(); return b.dataset.slot }); await p.waitForTimeout(600); await p.idle();
-    const got = await p.evaluate(() => ({ s: (document.querySelector('#r-slots .slot.sel') || { dataset: {} }).dataset.slot, q: (w => w && w.dataset.d + '|' + w.dataset.w)(document.querySelector('#r-wins .win.sel')) }));
+    ok(/Steuerbereich 250 ft – FL100: \d+°/.test(z.steer) && z.svg, 'Steuerbereich in der Trajektorie mit Keil («' + z.steer.slice(0, 70) + '»)');
+    const want = await p.evaluate(() => { const b = [...document.querySelectorAll('#r-slots .tslot')].find(x => !x.classList.contains('sel')); b.click(); return b.dataset.slot }); await p.waitForTimeout(600); await p.idle();
+    const got = await p.evaluate(() => ({ s: (document.querySelector('#r-slots .tslot.sel') || { dataset: {} }).dataset.slot, q: (w => w && w.dataset.d + '|' + w.dataset.w)(document.querySelector('#r-wins .win.sel')) }));
     ok(got.s === want && got.q === want, 'Tipp auf ein Feld wählt das Fenster (' + want + ' → ' + got.q + ')');
     { const st = await p.evaluate(async () => { const sl = document.querySelector('#r-slots'), nav = document.querySelector('nav'); document.querySelector('#r-trajcard').scrollIntoView({ block: 'start' }); await new Promise(r => setTimeout(r, 300)); const a = sl.getBoundingClientRect(), n = nav.getBoundingClientRect(), hit = document.elementFromPoint(a.left + 40, a.top + a.height / 2); const o = { top: a.top, navB: n.bottom, hit: !!(hit && hit.closest('#r-slots')), y: scrollY }; window.scrollTo(0, 0); return o });
       ok(st.y > 200 && st.hit && Math.abs(st.top - st.navB) <= 3, 'Zeitleiste bleibt beim Blättern unter der Reiterleiste stehen und ist antippbar (oben ' + Math.round(st.top) + ', Reiter bis ' + Math.round(st.navB) + ')') }

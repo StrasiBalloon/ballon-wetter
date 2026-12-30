@@ -506,12 +506,15 @@ function gustSpan(S,t0,t1,th,cap){if(!S||!S.t||!S.t.length||!(t1>t0)||!S.h)retur
   const g0=noVal(G[i0])?null:G[i0],w0=noVal(Wd[i0])?null:Wd[i0],gl=g==null||!(g0==null||g>g0)?0:g>th.gNo?2:g>th.gGo?1:0,wl=w==null||!(w0==null||w>w0)?0:w>th.wNo?2:w>th.wGo?1:0;
   let lv=Math.max(gl,wl);if(!lv)return null;if(cap!=null)lv=Math.min(lv,cap);const byG=gl>=wl,t=S.t[byG?ig:iw];
   return{lv,gust:g,wind:w,t,txt:'Bis zur Landung '+(byG?'Böen '+Math.round(g):'Bodenwind '+Math.round(w))+' km/h um '+zhm(t,S.tz,true)+' (Prognose am Startplatz)'}}
-/* Steuerbereich (David 30.12.2026, aus seiner zweiten App): die Spanne der Fahrtrichtungen zwischen 250 und 3000 ft über dem Startplatz.
+/* Steuerbereich (David 30.12.2026, aus seiner zweiten App): die Spanne der Fahrtrichtungen von 250 ft über dem Startplatz bis 3000 ft über Grund – oder bis top.
    windZ(z) → [u,v] in m/s auf Höhe z (m ü. M.); Höhen mit weniger als 2 kt Wind zählen nicht. → null oder { span (Grad), from, to (Kurs, im Uhrzeigersinn), n, list:[{ft,hd,kmh}] } */
 const STEER_FT=[250,500,750,1000,1500,2000,2500,3000];
-function steerRange(windZ,elev){const L=[];for(const ft of STEER_FT){let w=null;try{w=windZ((elev||0)+ft*0.3048)}catch(e){}if(!w||noVal(w[0])||noVal(w[1]))continue;const sp=Math.hypot(w[0],w[1]);if(sp<1.03)continue;L.push({ft,hd:heading(w[0],w[1]),kmh:sp*3.6})}
+function steerRange(windZ,elev,top){const L=[],e0=elev||0,Z=STEER_FT.map(ft=>({ft,z:e0+ft*0.3048}));
+  /* mit Obergrenze top (m ü. M., David 30.12.2026: Region bis FL100, übrige Reiter bis zur eingestellten max. Fahrthöhe): über 3000 ft Grund weiter in 1000-ft-Schritten, die Obergrenze selbst zählt mit */
+  if(top!=null&&isFinite(top)){let ft=4000;for(;e0+ft*0.3048<top-150;ft+=1000)Z.push({ft,z:e0+ft*0.3048});if(top>Z[Z.length-1].z+1)Z.push({ft:Math.round((top-e0)/0.3048),z:top});while(Z.length>1&&Z[Z.length-1].z>top+1)Z.pop()}
+  for(const q of Z){const ft=q.ft;let w=null;try{w=windZ(q.z)}catch(e){}if(!w||noVal(w[0])||noVal(w[1]))continue;const sp=Math.hypot(w[0],w[1]);if(sp<1.03)continue;L.push({ft,hd:heading(w[0],w[1]),kmh:sp*3.6})}
   if(!L.length)return null;const H=L.map(x=>x.hd).sort((a,b)=>a-b);let gap=-1,gi=0;for(let i=0;i<H.length;i++){const g=i<H.length-1?H[i+1]-H[i]:H[0]+360-H[i];if(g>gap){gap=g;gi=i}}
-  const from=H[(gi+1)%H.length],to=H[gi];return{span:Math.round(360-gap),from,to,n:L.length,list:L}}
+  const from=H[(gi+1)%H.length],to=H[gi];return{span:Math.round(360-gap),from,to,n:L.length,list:L,top:Z[Z.length-1].z}}
 /* Thermikzeit, eine Schätzung (30.12.2026): Thermik gilt als wahrscheinlich, sobald sich der Boden seit dem Morgenminimum um THERM_DT °C erwärmt hat
    und weniger als THERM_CC % Bewölkung herrscht, oder CAPE THERM_CAPE J/kg erreicht. → { from, to } (Zeitstempel der ersten und letzten solchen Stunde
    zwischen Sonnenauf- und -untergang) oder { none:true }; null ohne Daten. Geht nicht in die Ampel ein. */
