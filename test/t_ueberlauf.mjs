@@ -117,7 +117,9 @@ const CHECK = (onlyB) => {
   if (!onlyB) { const ctl = all.filter(e => /^(BUTTON|SELECT|INPUT|TEXTAREA)$/.test(e.tagName) && !(e.tagName === 'INPUT' && /^(checkbox|radio|hidden)$/.test(e.type)) && !e.closest('.vmap,.leaflet-container,.flnav'));
     const boxes = ctl.map(e => ({ e, r: vr(e), t: 'c' }));
     for (const e of all) { if (e.closest('.vmap,.leaflet-container,.flnav') || /^(BUTTON|SELECT|OPTION|TEXTAREA)$/.test(e.tagName) || e.closest('button,select,label.lyc')) continue;
-      for (const c of e.childNodes) { if (c.nodeType !== 3 || !c.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(c); for (const q of rg.getClientRects()) if (q.width > 1 && q.height > 1) boxes.push({ e, r: q, t: 't' }) } }
+      for (const c of e.childNodes) { if (c.nodeType !== 3 || !c.textContent.trim()) continue; const rg = document.createRange(); rg.selectNodeContents(c); /* abgeschnittener Text zählt nicht: eine auf zwei Zeilen gekürzte Notiz (.nclamp) meldet über Range auch ihre unsichtbaren Zeilen – nur der sichtbare Teil wird geprüft (30.12.2026) */
+        let cl = null; for (let n = e; n && n !== root.parentElement; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { cl = n.getBoundingClientRect(); break } }
+        for (const q0 of rg.getClientRects()) { const q = cl ? { left: Math.max(q0.left, cl.left), right: Math.min(q0.right, cl.right), top: Math.max(q0.top, cl.top), bottom: Math.min(q0.bottom, cl.bottom) } : q0, qw = q.right - q.left, qh = q.bottom - q.top; if (qw > 1 && qh > 1) boxes.push({ e, r: q, t: 't' }) } } }
     const seen = new Set();
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j]; if (a.t === 't' && b.t === 't') continue; if (a.e === b.e || a.e.contains(b.e) || b.e.contains(a.e)) continue;
       const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
