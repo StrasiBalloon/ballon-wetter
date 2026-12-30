@@ -19,6 +19,14 @@ const LVN=['Go','mit Einschränkungen','nicht fahrbar'];
 /* R-03: fehlen Ampelwerte (nd = Liste aus B.evalWin/evalHour) und ist die Stufe nicht Rot, zeigt die Ampel den eigenen Zustand «Daten fehlen» (grau mit ?), nie Grün */
 const isNd=(lv,nd)=>!!(nd&&nd.length&&lv<2),lvT=(lv,nd)=>isNd(lv,nd)?'Daten fehlen':LVN[lv];
 const sBadge=e=>window.BWSW?window.BWSW.badge(e):'',sNote=e=>window.BWSW?window.BWSW.note(e):'';
+/* Höhe der Reiterleiste für die klebende Zeitleiste */
+const navH=()=>{try{const n=document.querySelector('nav');if(n&&n.offsetHeight)document.documentElement.style.setProperty('--navh',n.offsetHeight+'px')}catch(e){}};try{addEventListener('resize',navH)}catch(e){}
+/* Modelle einig? (strasiwx-calc agree) – ein Wort je Fenster; ohne Strasi-Daten (ausserhalb Europas, noch nicht geladen) nichts */
+const agrOf=e=>e&&!e.past&&e.strasi&&e.strasi.agree||null,agrTxt=e=>{const a=agrOf(e);return a?(a.lv===2?'Modelle stark uneinig':a.lv===1?'Modelle uneinig':'Modelle einig'):''};
+/* Steuerbereich als Keil (Norden oben) mit einem Satz */
+function steerHtml(sr){const c=20,r=16,pt=d=>{const a=d*Math.PI/180;return(c+r*Math.sin(a)).toFixed(1)+' '+(c-r*Math.cos(a)).toFixed(1)},wide=Math.max(sr.span,6),a0=sr.span<6?sr.from-3:sr.from,a1=a0+wide;
+  const svg='<svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-opacity=".35"/><path d="M20 1v5" stroke="currentColor" stroke-width="1.5"/><path d="M20 20L'+pt(a0)+'A'+r+' '+r+' 0 '+(wide>180?1:0)+' 1 '+pt(a1)+'Z" fill="var(--acc)" fill-opacity=".55" stroke="var(--acc)"/></svg>';
+  return'<div class="steer">'+svg+'<span><b>Steuerbereich</b> 250–3000 ft: <b>'+sr.span+'°</b> · '+(sr.span<6?'alle Höhen nach '+B.rose(sr.from):'Fahrt nach '+B.rose(sr.from)+' bis '+B.rose(sr.to))+'</span></div>'}
 const lamp=(lv,past,nd)=>'<span class="lamp l'+(past?'x':isNd(lv,nd)?'nd':lv)+'" title="'+(past?'vorbei':lvT(lv,nd))+'" role="img" aria-label="'+(past?'vorbei':lvT(lv,nd))+'"></span>';
 const chip=(lv,past,nd)=>past?'<span class="chip lx">vorbei</span>':'<span class="chip l'+(isNd(lv,nd)?'nd':lv)+'"><i class="dot"></i>'+lvT(lv,nd)+'</span>';
 /* Zahl gerundet oder «–», wenn der Wert fehlt (nie «0») */
@@ -923,7 +931,9 @@ function flSync(){const F=window.BWFL;if(!F)return;try{const S=ST.surf&&S1(Q.sit
   F.sync('region',{res:ST.surf||null,hold:true,auto:!!ST.winPick,sel:e&&!e.past?{lv:e.lv,label:S.n.split(' (')[0]+', '+fDay(e.start)+' '+(Q.win==='am'?'Morgen':'Abend'),key:'r'+S.id+'|'+Q.day+'|'+Q.win,tz:B.zoneAt(S)||null,why:e.why.length?whyW(e.why):(e.lv?'Vorbehalt':'keine Beanstandung')}:null})}catch(x){}}
 function outsideBox(){return''}
 function renderFog(){const el=$('#r-fog');if(!el)return;if(!ST.surf||!window.BWFOG){el.innerHTML='';return}const S=S1(Q.site);
-  try{el.innerHTML=S?window.BWFOG.html(S,B.evalWin(S,Q.day||0,Q.win,SET.th)):''}catch(e){el.innerHTML='<div class="card"><h2>Nebel</h2><div class="box l1">Nebelauswertung fehlgeschlagen: '+esc(e.message||String(e))+'</div></div>'}}
+  /* Thermikzeit des gewählten Tages (Schätzung aus Erwärmung, Bewölkung und CAPE; core thermik) – steht im Wetter, nicht in der Fensterliste (Regel 15.12.2026) */
+  const thk=()=>{try{const tk=B.thermik(S,Q.day||0);return!tk?'':'<p class="note" id="r-thermik">'+(tk.none?'keine Thermik erwartet':'Thermik '+fHM(tk.from)+'–'+fHM(tk.to)+' (Schätzung)')+'</p>'}catch(e){return''}};
+  try{el.innerHTML=S?window.BWFOG.html(S,B.evalWin(S,Q.day||0,Q.win,SET.th))+thk():''}catch(e){el.innerHTML='<div class="card"><h2>Nebel</h2><div class="box l1">Nebelauswertung fehlgeschlagen: '+esc(e.message||String(e))+'</div></div>'}}
 /* Gründe der Fenster in der Trajektorie: nur Worte, keine Wetterzahlen (Regel David 15.12.2026 – Zahlen im Reiter Wetter und im Tooltip).
    Eigene Kürzung NUR für Fenster-Gründe (e.why); Tragkraft- und andere Sicherheitszeilen laufen nie hier durch. */
 const WHYW=[[/Nebel auf Webcams sichtbar/,'Nebel auf Webcams sichtbar'],[/Startplatz im Nebel/,'Startplatz im Nebel'],[/Nebel|Hochnebel|Taupunkt/,'Nebelgefahr'],[/Gewitter|CAPE/,'Gewitter'],[/Böen/,'Böen'],[/Bodenwind/,'Bodenwind'],[/Niederschlag|Regen|Schnee/,'Niederschlag'],[/Sicht/,'Sicht'],[/tiefe Wolken|Wolken/,'tiefe Wolken'],
@@ -945,12 +955,18 @@ function renderHead(){
   const all=[];for(const s of ST.surf)for(let d=0;d<nd;d++)for(const w of['am','pm']){if(!inReg(d))continue;const e=B.evalWin(s,d,w,th);if(e&&!e.past)all.push({s,d,w,e})}
   const own=S.g==='Eig'||S.g==='Fav',rank=(a,b)=>a.e.lv-b.e.lv||a.e.start-b.e.start||a.e.wind-b.e.wind,tal=all.filter(x=>own?x.s.id===S.id:x.s.g==='Tal').sort(rank)[0],berg=own?null:all.filter(x=>x.s.g==='Berg').sort(rank)[0];
   const line=x=>fDay(x.e.start)+' '+(x.w==='am'?'Morgen':'Abend')+' '+wHr(x.e)+(B.Z.utc?' UTC':' Uhr')+' · '+esc(x.s.n);
+  navH();
   let h='';
+  /* Zeitleiste (David 30.12.2026, aus seiner zweiten App): alle Fenster nebeneinander, je Startplatz ein Farbbalken – ein Tipp wählt das Fenster */
+  {const SL=ST.surf.slice(0,8),ch=[];for(let d=0;d<nd;d++){if(!inReg(d))continue;for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);if(!e||e.past)continue;
+      const bars=SL.map(x=>{const y=x.id===S.id?e:B.evalWin(x,d,w,th);return'<i class="'+(y&&!y.past?'l'+y.lv:'lx')+(x.id===S.id?' cur':'')+'"></i>'}).join(''),ag=agrOf(e);
+      ch.push('<button type="button" class="slot l'+e.lv+(d===Q.day&&w===Q.win?' sel':'')+'" data-slot="'+d+'|'+w+'"'+(d===Q.day&&w===Q.win?' aria-pressed="true"':'')+' title="'+esc(SL.map(x=>{const y=x.id===S.id?e:B.evalWin(x,d,w,th);return x.n.split(' (')[0]+': '+(y&&!y.past?['Go','Vorbehalt','No-Go'][y.lv]:'–')}).join(' · '))+'"><small>'+fDay(e.start)+'</small><b>'+(w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b><span class="slotb">'+bars+'</span>'+(ag&&ag.lv?'<em>'+esc(agrTxt(e))+'</em>':'')+'</button>')}}
+    if(ch.length>1)h+='<div class="fl-res fl-slots" id="r-slots" role="group" aria-label="Fenster"><div class="slots">'+ch.join('')+'</div>'+'</div>'}
   /* hat man unten ein anderes Fenster gewählt, zeigt die Kopfkarte dieses – das beste bleibt als Hinweis mit Knopf darunter */
   const sel=ST.winPick?all.find(x=>x.s.id===Q.site&&x.d===Q.day&&x.w===Q.win):null;
-  if(sel&&tal&&!(sel.s.id===tal.s.id&&sel.d===tal.d&&sel.w===tal.w)){h+='<div class="hero l'+sel.e.lv+' fl-res fl-hero"><div class="big">Gewähltes Fenster: '+line(sel)+' '+lamp(sel.e.lv,0,sel.e.nd)+sBadge(sel.e)+'</div><div class="note">'+(sel.e.why.length?esc(whyW(sel.e.why)):'keine Beanstandung im Modell')+sNote(sel.e)+
+  if(sel&&tal&&!(sel.s.id===tal.s.id&&sel.d===tal.d&&sel.w===tal.w)){h+='<div class="hero l'+sel.e.lv+' fl-res fl-hero"><div class="big">Gewähltes Fenster: '+line(sel)+' '+lamp(sel.e.lv,0,sel.e.nd)+sBadge(sel.e)+'</div><div class="note">'+(sel.e.why.length?esc(whyW(sel.e.why)):'keine Beanstandung im Modell')+(agrOf(sel.e)?' · '+esc(agrTxt(sel.e)):'')+sNote(sel.e)+
       '<br>'+(tal.e.lv<2?'Bestes Fenster: ':'Am wenigsten schlecht: ')+line(tal)+' '+lamp(tal.e.lv)+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Bestes Fenster anzeigen</button></div></div>'}
-  else if(tal){h+='<div class="hero l'+tal.e.lv+' fl-res fl-hero"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv,0,tal.e.nd)+sBadge(tal.e)+'</div><div class="note">'+(tal.e.why.length?esc(whyW(tal.e.why)):'keine Beanstandung im Modell')+sNote(tal.e)+
+  else if(tal){h+='<div class="hero l'+tal.e.lv+' fl-res fl-hero"><div class="big">'+(tal.e.lv===0?'Bestes Fenster':tal.e.lv===1?'Bestes Fenster (mit Vorbehalt)':own?'Kein fahrbares Fenster':'Kein fahrbares Fenster im Tal')+': '+line(tal)+' '+lamp(tal.e.lv,0,tal.e.nd)+sBadge(tal.e)+'</div><div class="note">'+(tal.e.why.length?esc(whyW(tal.e.why)):'keine Beanstandung im Modell')+(agrOf(tal.e)?' · '+esc(agrTxt(tal.e)):'')+sNote(tal.e)+
       (berg&&berg.e.lv<tal.e.lv?'<br>Besser in den Bergen: '+line(berg)+' '+lamp(berg.e.lv):'')+'</div><div class="row" style="margin-top:6px"><button data-go="'+tal.s.id+'|'+tal.d+'|'+tal.w+'">Dieses Fenster anzeigen</button></div></div>'}
   /* Startplätze im Vergleich (Wunsch David 15.12.2026, aus dem Reiter Wetter hierher): alle Startplätze für das gewählte Fenster mit Ampel und kurzem Grund,
      der beste markiert; Antippen wählt den Startplatz. Nur die geladenen Bodendaten (ST.surf) – kein Abruf, keine Wetterwerte (die stehen im Reiter Wetter). */
@@ -968,7 +984,7 @@ function renderHead(){
       /* gewähltes Fenster: sagt das Nebelmodell «Startplatz im Nebel», ist das Fenster nie grün (Ampel und Nebelkarte widersprachen sich sonst) */
       if(e&&!e.past&&d===Q.day&&w===Q.win&&window.BWFOG&&window.BWFOG.siteNow){const fs=window.BWFOG.siteNow(S,e);if(fs&&fs.lv===2&&!fs.above&&!e.noFog){if(e.lv<1)e.lv=1;if(!e.why.some(x=>/im Nebel/.test(x)))e.why=e.why.concat(['Startplatz im Nebel laut Nebelmodell – siehe Nebel unten'])}}
       if(!e){h+='<div class="note" style="margin-top:6px">'+(w==='am'?'Morgen':'Abend')+': keine Daten</div>';continue}
-      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"'+(e.why.length?' title="'+whyT(e.why)+'"':'')+'><span><b>'+(w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b><small>'+(e.why.length?esc(whyW(e.why)):(e.lv?'Vorbehalt':'keine Beanstandung'))+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd):'')+'</small></span>'+lamp(e.lv,e.past,e.nd)+sBadge(e)+'</button>'}
+      h+='<button class="win'+(d===Q.day&&w===Q.win?' sel':'')+'" data-d="'+d+'" data-w="'+w+'"'+(e.why.length?' title="'+whyT(e.why)+'"':'')+'><span><b>'+(w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b><small>'+(e.why.length?esc(whyW(e.why)):(e.lv?'Vorbehalt':'keine Beanstandung'))+(e.drift?' · Fahrt nach '+B.rose(e.drift.hd):'')+(agrOf(e)&&agrOf(e).lv?' · '+esc(agrTxt(e)):'')+'</small></span>'+lamp(e.lv,e.past,e.nd)+sBadge(e)+'</button>'}
     h+='</div>';
   }
   h+='</div>'+(S.mtn?'<div class="note" style="margin-top:6px">Bergstart: sicherer Sektor '+esc(S.mtn.ok||'')+(S.hzErr?' (Geländedaten fehlen)':'')+'</div>':'')+(S.mtn&&S.mtn.risk?'<div class="note"><b>Gefahrenrichtungen '+esc(S.n)+':</b> '+esc(S.mtn.risk)+(S.mtn.chk&&!(SET.mtn&&SET.mtn[S.id])?' · Sektor ist ein Vorschlag – bitte unter „Grenzwerte & Einstellungen“ prüfen.':'')+'</div>':'')+'</div>';
@@ -998,6 +1014,7 @@ function renderTraj0(){
   const wind=prim?(a,b,z,t)=>B.windF(prim.F,a,b,z,t):hasP?(a,b,z,t)=>B.windS(P,t,z):null;
   const cmp=calc.length>=2?B.compare(avail,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur,4):null,av0=avail.filter(m=>m.id!=='strasi'),cmpV=av0.filter(m=>!m.ref).length>=2?(av0.length===avail.length?cmp:B.compare(av0,S.lat,S.lon,cOffs.map(o=>S.elev+10+o),t0,Q.dur,4)):null;
   let h='<h2>Trajektorien ab '+esc(S.n)+' · '+fDay(t0)+' '+fHM(t0)+'</h2>',sbox='';
+  if(wind){try{const sr=B.steerRange(z=>wind(S.lat,S.lon,z,t0),S.elev);if(sr)h+=steerHtml(sr)}catch(e){}}
   /* Standardfahrt: bestehende Konten (Einrichtung schon erledigt) sehen einmal ein dezentes Angebot – keine Sperre */
   if(!SET.stdMode&&SET.setup&&(SET.setup.done||SET.setup.skipped)&&(!SET.stdOffer||ST.stdOfferNow)){if(!SET.stdOffer){SET.stdOffer=Date.now();ST.stdOfferNow=true;saveSet()}
     h+='<div class="note stdoffer" id="r-stdoffer">'+esc('Neu: Deine Standardfahrt einrichten – selbst eintragen oder aus deinen nachgerechneten Fahrten lernen.')+' <a href="profil.html#stdfahrt">'+esc('Einrichten')+'</a> · <button type="button" class="lnk" data-stdoffx="1">'+esc('Nein danke')+'</button></div>'}
@@ -1190,6 +1207,7 @@ function bindRegion(){
     else if(t.dataset.wald){const v=parseFloat(t.value);const i=+t.dataset.wald;if(v===v&&(i===0?(v>45.5&&v<48):(v>5.9&&v<10.6))){SET.wald[+t.dataset.wald]=v;saveSet();ST.fields={};loadRegion()}}
     else if(t.dataset.auto){MD.auto=SET.auto=t.checked;saveSet();if(mapR)mapR.details(false)}});
   el.addEventListener('click',e=>{
+    const sl=e.target.closest('[data-slot]');if(sl){const q=sl.dataset.slot.split('|');ST.winPick=1;Q.day=+q[0];Q.win=q[1];Q.hour=null;renderRegion();return}
     const w=e.target.closest('.win');if(w){ST.winPick=1;Q.day=+w.dataset.d;Q.win=w.dataset.w;Q.hour=null;renderRegion();return}
     const g=e.target.closest('[data-go]');if(g){const a=g.dataset.go.split('|');Q.site=a[0];Q.day=+a[1];Q.win=a[2];Q.hour=null;renderRegion();ensureSite();$('#r-traj').scrollIntoView({behavior:'smooth',block:'start'});return}
     const r=e.target.closest('tr[data-site],.sitec[data-site]');if(r){Q.site=r.dataset.site;Q.hour=null;renderRegion();ensureSite();return}

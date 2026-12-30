@@ -75,6 +75,12 @@ function paired(P, F, o) { P = P || {}; const ids = Object.keys(F); for (const i
   if (o.rain != null && ids.every(id => num(F[id].p))) for (const id of ids) { P[id][2] += fcRain(F[id]) === !!o.rain ? 1 : 0; P[id][3]++ }
   if ((o.fog != null || o.low != null) && ids.every(id => num(F[id].sp) || num(F[id].cl))) for (const id of ids) { P[id][4] += !!fcFog(F[id]) === !!(o.fog || o.low) ? 1 : 0; P[id][5]++ }
   for (const id of ids) P[id] = P[id].map(v => Math.round(v * 1000) / 1000); return P }
+/* Sind sich die Modelle für dieses Fenster einig? (David 30.12.2026, aus seiner zweiten App.) mods wie bei apply; verglichen werden Bodenwind, Böen und trocken/nass.
+   → null (weniger als zwei Modelle) oder { lv: 0 einig | 1 uneinig | 2 stark uneinig, n, dw, dg (Spanne km/h), wet (Modelle mit Niederschlag) }.
+   Schwellen wie dort: einig bis 3 kt Wind und 5 kt Böen und gleich bei trocken/nass; stark ab 5 kt Wind, 8 kt Böen oder 0,3 mm bei nur einem Teil der Modelle. */
+function agree(mods) { const W = (mods || []).map(x => x && x.win).filter(w => w && num(w.wind)); if (W.length < 2) return null;
+  const sp = k => { const a = W.map(w => w[k]).filter(num); return a.length < 2 ? 0 : Math.max.apply(null, a) - Math.min.apply(null, a) }, dw = sp('wind'), dg = sp('gust'), P = W.map(w => w.precip).filter(num), wet = P.filter(p => p >= 0.1).length, mixed = wet > 0 && wet < P.length, pmax = P.length ? Math.max.apply(null, P) : 0;
+  const lv = dw >= 5 * KT || dg >= 8 * KT || (mixed && pmax >= 0.3) ? 2 : dw > 3 * KT || dg > 5 * KT || mixed ? 1 : 0; return { lv, n: W.length, dw: Math.round(dw), dg: Math.round(dg), wet } }
 /* ---- Eigene Strasi-Prognose für ein Fenster. mods: [{ id, name, win (winOf), K (combine für dieses Modell und diesen Vorlauf) }]
    Je Merkmal: Modellwert um den gelernten Fehler korrigieren, dann nach Güte gewichtet mitteln. → { v:{wind,…}, R:{wind:{best,bp,worst,wp},…}, n, learned } ---- */
 function blend(mods) { const L = (mods || []).filter(x => x && x.win && x.K), out = { v: {}, R: {}, n: L.length, learned: L.some(x => x.K.n >= NMIN), cmp: L.length ? Math.round(L.reduce((a, x) => a + x.K.n, 0) / L.length) : 0 };
@@ -172,6 +178,6 @@ function apply(m, th, K, judge, lang, mods, day) { if (!m || !K || !K.st || !K.s
   return text(out) }
 /* Text neu setzen (auch nachdem Gebirge oder Webcams die Stufe angehoben haben: out.cap) */
 function text(o) { const T = TX[o.lang] || TX.de, w = o.why.concat(o.cap ? [T.cap] : []).join('. '); o.same = o.lv === o.base; o.txt = o.same ? (o.learn && !w ? T.learning(T.name[o.lv]) : T.same(T.name[o.lv], w)) : T.diff(T.name[o.lv], T.name[o.base], w); o.lamp = T.lamp; o.stand = T.stand; o.hint = T.hint; return o }
-const API = { MODELS, LEADS, FC_H, NMIN, bucketOf, winOf, blend, explain, paired, KT, DECAY, N0, EU, inEU, TILE, tileOf, dist, visM, obsOf, S0, learn, combine, crit, apply, text, TX, fcRain, fcFog, fcVis, fogLv, CAMMIN };
+const API = { MODELS, LEADS, FC_H, NMIN, bucketOf, winOf, blend, explain, paired, KT, DECAY, N0, EU, inEU, TILE, tileOf, dist, visM, obsOf, S0, learn, combine, crit, apply, agree, text, TX, fcRain, fcFog, fcVis, fogLv, CAMMIN };
 if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.BWSWX = API;
 })(typeof window !== 'undefined' ? window : globalThis);

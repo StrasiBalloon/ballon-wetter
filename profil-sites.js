@@ -70,6 +70,18 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||t.id!=='ps-imp'||
     $('#ps-im').textContent=N.length?add.slice(0,room).length+' Startplätze übernommen'+(N.length-add.length?', '+(N.length-add.length)+' doppelt übersprungen':'')+(add.length>room?', '+(add.length-room)+' über der Obergrenze':'')+'.':'Keine Startplätze in der Datei gefunden.';t.value=''})});
 let ST=null;document.addEventListener('input',e=>{const t=e.target;if(!t||t.id!=='ps-q')return;clearTimeout(ST);const q=t.value.trim();const c=coord(q);if(c){setPos(c.lat,c.lon);return}if(q.length<3){$('#ps-res').innerHTML='';return}
   ST=setTimeout(async()=>{$('#ps-res').innerHTML='<p class="note">suche …</p>';try{const L=await search(q);window.__PSR=L;$('#ps-res').innerHTML=L.length?L.map((r,i)=>'<button type="button" class="pshit" data-psr="'+i+'"><b>'+esc(r.n)+'</b> <span class="note">'+esc(r.sub)+(r.elev!=null?' · '+alt(r.elev):'')+'</span></button>').join(''):'<p class="note">Nichts gefunden.</p>'}catch(er){$('#ps-res').innerHTML='<p class="note">Ortssuche nicht erreichbar – bitte Koordinaten eingeben.</p>'}},400)});
-window.BWPS={draw,list,save,coord,parseImport};
+/* Startplätze als Link teilen (David 30.12.2026): der Link trägt Name, Koordinaten, Höhe und Bergstart der eigenen Plätze – sonst nichts, kein Konto.
+   Wer ihn angemeldet öffnet, wird gefragt und bekommt die Plätze dazu (Doppelte nach Koordinaten übersprungen, wie beim Import). */
+const b64e=t=>btoa(unescape(encodeURIComponent(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),b64d=t=>decodeURIComponent(escape(atob(t.replace(/-/g,'+').replace(/_/g,'/'))));
+function shareLink(){const L=list().map(s=>{const o={n:s.n,lat:+(+s.lat).toFixed(5),lon:+(+s.lon).toFixed(5)};if(s.elev!=null)o.elev=s.elev;if(s.berg)o.berg=1;return o});return location.origin+location.pathname+'#plaetze='+b64e(JSON.stringify(L))}
+function takeLink(hash,ask){const m=/^#plaetze=([A-Za-z0-9_-]+)$/.exec(hash||'');if(!m)return null;let N=[];try{N=parseImport('link.json',b64d(m[1]))}catch(e){return{n:0,add:0}}
+  const L=list(),same=(a,b)=>Math.abs(a.lat-b.lat)<1e-4&&Math.abs(a.lon-b.lon)<1e-4,add=N.filter(x=>!L.some(y=>same(x,y))).slice(0,Math.max(0,MAX-L.length));
+  if(add.length&&(ask||confirm)(add.length+' Startplätze aus dem Link übernehmen?\n\n'+add.map(x=>x.n).slice(0,12).join('\n')))save(L.concat(add));else if(add.length)return{n:N.length,add:0,no:true};return{n:N.length,add:add.length}}
+document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('#ps-share');if(!b)return;const o=$('#ps-sh'),u=shareLink();if(!list().length){o.textContent='Noch keine Startplätze.';return}
+  const done=t=>{o.textContent=t};if(navigator.share)navigator.share({title:'Balloon Manager – Startplätze',url:u}).then(()=>done('Geteilt.')).catch(()=>{});
+  else if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(()=>done('Link kopiert.')).catch(()=>done(u));else done(u)});
+/* erst nach der Anmeldung (profil.html ruft fromLink); wer nicht angemeldet ist, bekommt den Link nach dem Anmelden beim nächsten Besuch des Profils */
+function fromLink(){try{let h=location.hash;if(!/^#plaetze=/.test(h)){h=sessionStorage.getItem('bwPl')||''}try{sessionStorage.removeItem('bwPl')}catch(e){}const r=takeLink(h);if(r){history.replaceState(null,'',location.pathname+'#startplaetze');const o=$('#ps-sh');if(o)o.textContent=r.add?r.add+' Startplätze übernommen.':r.no?'Nichts übernommen.':r.n?'Alle Startplätze aus dem Link sind schon vorhanden.':'Der Link enthält keine Startplätze.'}}catch(e){}}
+window.BWPS={draw,list,save,coord,parseImport,shareLink,takeLink,fromLink};
 draw();
 })();

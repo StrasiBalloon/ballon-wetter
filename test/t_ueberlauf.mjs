@@ -108,7 +108,7 @@ const CHECK = (onlyB) => {
   /* (b) Text über einer Karte */
   const maps = [...root.querySelectorAll('.vmap,.leaflet-container')].filter(m => vis(m) && m.getBoundingClientRect().width > 50);
   for (const m of maps) { const Mr = m.getBoundingClientRect();
-    for (const e of all) { if (!own(e) || m.contains(e) || e.contains(m) || e.closest('.flnav')) continue; const r = vr(e); const w = Math.min(r.right, Mr.right) - Math.max(r.left, Mr.left), h = Math.min(r.bottom, Mr.bottom) - Math.max(r.top, Mr.top);
+    for (const e of all) { if (!own(e) || m.contains(e) || e.contains(m) || e.closest('.flnav,.fl-slots' /* Zeitleiste klebt oben wie die Reiterleiste (David 30.12.2026) */)) continue; const r = vr(e); const w = Math.min(r.right, Mr.right) - Math.max(r.left, Mr.left), h = Math.min(r.bottom, Mr.bottom) - Math.max(r.top, Mr.top);
       if (w > 2 && h > 2) Bv.push(sel(e) + ' überdeckt Karte ' + nm(m) + ' «' + txt(e) + '»') } }
   /* (d) Text und Bedienelemente überlappen sich nicht (Meldung David 16.12.2026: in der Abspielleiste der Wetterkarte lief der Hinweis «geglättet»
      unter den ▶-Knopf). Geprüft an Knöpfen, Auswahlfeldern, Eingaben und den Textzeilen (Range-Rechtecke, also die echte Schrift) ausserhalb von Karten;

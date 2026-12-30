@@ -26,6 +26,7 @@
 <p class="note">Sprache, Einheiten und Zeiten gelten sofort auf allen Geräten, die Währung nach «Speichern».</p></div>
 <div class="card" id="startplaetze"><h2>Startplätze</h2><p class="note">Gelten in allen Reitern und auf allen Geräten.</p>
 <div id="ps-list"></div><p><button type="button" id="ps-add">+ Startplatz hinzufügen</button></p><div id="ps-form" hidden></div>
+<p><button type="button" class="sec" id="ps-share">Startplätze als Link teilen</button> <span class="note" id="ps-sh"></span></p>
 <details><summary>Import und Export</summary><p><button type="button" class="sec" id="ps-exj">Export JSON</button> <button type="button" class="sec" id="ps-exg">Export GPX</button> <button type="button" class="sec" id="ps-exc">Export CSV</button></p>
 <label>Import (JSON, GPX-Wegpunkte oder CSV «name;lat;lon;elev_m»)<input type="file" id="ps-imp" accept=".json,.gpx,.csv,.txt,application/json,application/gpx+xml,text/csv"></label><p class="note" id="ps-im"></p></details></div>
 <div class="card" id="ballone"><h2>Ballone</h2><p class="note">Gelten für Tragkraft und alle Rechnungen.</p>
@@ -53,7 +54,7 @@ let OWN='',ME=null;function fill(me){f.vorname.value=me.vorname||'';f.name.value
   if(me.uname&&me.unameAt&&Date.now()-me.unameAt<30*864e5)$('#p-unw').textContent='Username wieder änderbar ab '+new Date(me.unameAt+30*864e5).toLocaleDateString(LOC());f.mails.checked=me.mails!==false;f.cur.value=me.cur||'CHF';ME=me;window.__ME=me;window.__TPL=(window.SITES_TPL_BLASER||[]).map(x=>({id:x.id,n:x.n,lat:x.lat,lon:x.lon,elev:x.elev0!=null?x.elev0:null,berg:x.g==='Berg'||undefined,grp:x.g==='Berg'?'Berge / Voralpen':'Tal (Vorlage Blaser Ballooning Team)',fav:x.id==='hasle'||undefined,tpl:'blaser'}));if(window.BWPS)window.BWPS.draw();if(window.BWPB)window.BWPB.draw();{const h=location.hash.slice(1);if(h&&document.getElementById(h))setTimeout(()=>document.getElementById(h).scrollIntoView(),200)}$('#em').textContent=me.email||'–';
   $('#pl').textContent=me.admin?'Admin':me.team?'Blaser Ballooning Team':(me.planName||me.plan||'–')+(me.until?' · bis '+new Date(me.until).toLocaleDateString(LOC()):'')}
 BMForm.unameWatch($('#p-un'),$('#p-uno'),'');$('#p-un').addEventListener('focus',()=>{},{once:true});
-fetch('/api/me',{cache:'no-store'}).then(r=>r.json()).then(me=>{if(!me||!me.login){location.href='/login.html';return}fill(me)}).catch(()=>msg('Server nicht erreichbar'));
+fetch('/api/me',{cache:'no-store'}).then(r=>r.json()).then(me=>{if(!me||!me.login){try{if(/^#plaetze=/.test(location.hash))sessionStorage.setItem('bwPl',location.hash)}catch(e){}location.href='/login.html';return}fill(me);if(window.BWPS&&BWPS.fromLink)BWPS.fromLink()}).catch(()=>msg('Server nicht erreichbar'));
 f.onsubmit=async e=>{e.preventDefault();const d={vorname:f.vorname.value,name:f.name.value,tel:f.tel.value,ort:f.ort.value,plz:f.plz.value,land:f.land.value,strasse:f.strasse.value,uname:f.uname.value,show:(f.querySelector('[name=show]:checked')||{}).value,mails:f.mails.checked,cur:f.cur.value};
   if(f.neu.value||f.alt.value){d.alt=f.alt.value;d.neu=f.neu.value}msg('Speichere …','note');
   try{const r=await fetch('/api/auth/profile',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(d)}),j=await r.json();

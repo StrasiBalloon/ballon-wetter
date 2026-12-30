@@ -36,7 +36,7 @@ function kOf(c,id,b){const q=id+b;if(!c.KM)c.KM={};return c.KM[q]||(c.KM[q]=C.co
 B.strasiWx=(S,m,th,judge)=>{const k=S&&key(S._raw||S),c=k&&K[k];if(!c||!c.K||!c.st)return null;
   const lead=(m.start-Date.now())/H,b=C.bucketOf(Math.max(lead,0));if(b<0)return null;
   const F=FM[k]&&FM[k].F,times=(m.idx||[]).map(i=>S.t[i]),mods=F?C.MODELS.filter(x=>F[x[0]]).map(x=>({id:x[0],name:x[1],win:C.winOf(F[x[0]],times),K:kOf(c,x[0],b)})):[];
-  return C.apply(m,th,c.K,judge,lang(),mods,b+1)};
+  const r=C.apply(m,th,c.K,judge,lang(),mods,b+1);if(r)r.agree=C.agree(mods);return r};
 const hm=t=>{try{return new Date(t).toLocaleTimeString(lang()==='de'?'de-CH':lang()==='fr'?'fr-CH':'en-GB',{hour:'2-digit',minute:'2-digit'})}catch(e){return''}};
 /* kleine Ampel neben der Modell-Ampel */
 function badge(e){const s=e&&e.strasi;if(!s||e.past)return'';return'<span class="slamp l'+s.lv+(s.same?'':' dif')+'" data-noi18n title="'+esc(s.lamp+': '+s.txt+' · '+s.src)+'" role="img" aria-label="'+esc(s.lamp+': '+s.txt)+'">S</span>'}
