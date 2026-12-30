@@ -23,7 +23,7 @@ const T={
     {t:'Rundgang in 2 Minuten',x:'Ich zeige dir kurz, wo was ist. Du kannst jederzeit abbrechen und den Rundgang später unter «Hilfe» wieder starten.'},
     {s:'#tabs',t:'Die Reiter',x:'Jeder Reiter ist ein Werkzeug. Für den Anfang reichen zwei: «Region» für die Fahrt an deinem Startplatz und «Tragkraft». Ein Schloss heisst: im Paket nicht enthalten.'},
     {tab:'region',s:'#t-region [data-flbar]',fl:'in',t:'Schritt für Schritt',x:'Jede Planung läuft gleich: Art, Ballon, Startplatz, Eckdaten, Zeitraum – dann rechnet die App und führt dich über Wetter und Luftraum zur Entscheidung. Unten «Weiter →», oben springst du direkt zu einem Schritt.'},
-    {s:'#net',t:'Ladebalken',x:'Hier fährt ein Ballon, solange Daten geladen oder Fahrten gerechnet werden. Ist er am Ziel, ist alles da.'},
+    {s:'#net',t:'Ladebalken',x:'Der Balken füllt sich, solange Daten geladen oder Fahrten gerechnet werden. Ist er voll, ist alles da.'},
     {s:'[data-tab=fahrten]',t:'Meine Fahrten',x:'Fahrten, die du «beobachten» lässt, stehen hier. Am Fahrtag startest du von hier das Cockpit.'},
     {s:'[data-tab=setup]',t:'Deine Grenzwerte',x:'Unter «Einstellungen» legst du einmal fest, bis wohin Wind, Böen und Sicht für dich grün sind. Alle Ampeln rechnen damit.'},
     {s:'#acct',t:'Dein Konto',x:'Über dein Icon erreichst du «Mein Profil» mit Startplätzen, Ballonen, Sprache und Einheiten, dein Paket und das Abmelden.'},
@@ -86,7 +86,7 @@ const T={
   gas:[
     {t:'Gasballon',x:'Langstrecke mit dem Gasballon über bis zu 72 Stunden: Ballast, Nacht, Meer, Lufträume und Sperrgebiete werden berücksichtigt. Gerechnet wird mit dem Temperaturprofil: am Tag auf Prallhöhe, Sand bei Sonnenuntergang, nachts gern oben auf einer Inversion. Die gewählte Fahrt zeigt den Sand je Phase. Die Sand-Annahmen sind vorläufig.'},
     {s:'#t-gas [data-wz]',fl:'in',t:'1 · Eingaben Schritt für Schritt',x:'Ballon und Besatzung, Startorte und Startzeiten (Sonnenuntergang, Nacht, Sonnenaufgang), Eckdaten mit Ballast und Ziel (Strecke oder Dauer), Zeitraum.'},
-    {s:'#g-run',fl:'in',t:'2 · Rechnen',x:'Rechnet alle Startorte und -zeiten. Beim Gasballon fährt im Ladebalken der Blaser-Gasballon.'},
+    {s:'#g-run',fl:'in',t:'2 · Rechnen',x:'Rechnet alle Startorte und -zeiten.'},
     {s:'#g-map',fl:'res',t:'3 · Trajektorie: Empfehlung, Karte, Rangliste',x:'Ampel, Karte mit Route und Lufträumen (das Sperrgebiet Red PZ immer ganz) und die Rangliste mit Strecke, Dauer, Go/No-Go, Start, Landegebiet, Luftraum und Ballast als Ampel. Mit dem Zahnrad «Spalten» stellst du die Tabelle ein.'},
     {s:'#g-detail',fl:'res',t:'4 · Gewählte Fahrt',x:'Ballast, Sicherheit, Briefing als PDF, GPX, «Teilen» und «Fahrt beobachten». Vertikalprofil mit «Fahrt bearbeiten» und die Lufträume stehen im Schritt Luftraum.'},
     {s:'#t-gas [data-flnav]',fl:'res',t:'5 · Weiter zum Wetter',x:'«Weiter → Wetter» öffnet die Wetterdetails dieser Gasfahrt: Wetter unterwegs, Steuerplan, Wind und Wolken je Höhe, METAR/TAF.'},

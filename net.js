@@ -226,12 +226,10 @@ function rig(e){for(const b of e.querySelectorAll('.rwb')){const w=document.crea
   const d=e.querySelector('.bfd');if(d){d.setAttribute('d',bfL(0,1));const sv=document.createElementNS('http://www.w3.org/2000/svg','svg');sv.setAttribute('class','bfs');sv.setAttribute('viewBox','0 0 100 40');sv.setAttribute('preserveAspectRatio','none');sv.appendChild(d);
     const tw=document.createElement('div'),ti=document.createElement('div');tw.className='bftw';ti.className='bfti';ti.appendChild(sv);tw.appendChild(ti);const first=e.querySelector('.bfobj,.bfx,.bfa,.bfw');e.insertBefore(tw,first||null)}}
 function bar(e,pc,cls,tip){if(typeof document.createElementNS!=='function')return;/* Server-Lauf ohne echtes DOM: kein Ladebalken */const was=e.hidden,idle=/idle/.test(cls);if(!e.setAttribute||!e.querySelector||typeof requestAnimationFrame!=='function'){e.hidden=false;e.className=cls;e.textContent=tip;return}
-  if(was&&idle&&SC)return;e.hidden=false;place();
-  const fresh=!SC||!e.querySelector('.bfw')||AN.restart||(!idle&&AN.done);
-  if(fresh){AN.restart=false;AN.done=false;stopAnims();AN.gas=typeof CALC!=='undefined'&&!!CALC.gas;newScene(e);rig(e);AN.t0=0;AN.ts=0;AN.mode=''}
-  e.className=cls+' bflight';e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');if(!AN.done)e.setAttribute('aria-valuenow',Math.round(curT()*100));
-  const d=e.querySelector('.bfd');if(d)d.setAttribute('stroke',/bad/.test(cls)?'#ffb38a':(SC.ink||'#fff'));e.title=(statTxt()?statTxt()+'\n':'')+(SC.bg.quiet?SC.bg.n:'Aufgabe '+SC.task[0]+': '+SC.task[1]+'\n'+SC.bg.n+', '+SC.wx)+'\n'+tip;
-  if(idle){if(AN.mode!=='end'&&!AN.done)animate(e,'end')}else if(fresh||AN.mode!=='load')animate(e,'load')}
+  /* Die Ballon-Szene im Ladebalken ist draussen (David 30.12.2026: «die Animation, die beim Berechnen erscheint, entfernen») – es bleibt ein schlichter, ruhiger Fortschrittsbalken */
+  if(was&&idle)return;e.hidden=false;place();stopAnims();
+  e.className=cls+' bflight plain';e.setAttribute('role','progressbar');e.setAttribute('aria-label','Daten werden geladen');const v=Math.max(0,Math.min(100,Math.round(+pc||0)));e.setAttribute('aria-valuenow',v);
+  let b=e.querySelector('.bpl');if(!b||e.children.length!==1){e.textContent='';b=document.createElement('i');b.className='bpl';e.appendChild(b)}b.style.width=v+'%';e.title=(statTxt()?statTxt()+'\n':'')+tip}
 /* Rechnungen in den Reitern melden ihren Stand hierher – angezeigt wird er im selben Balken oben, nicht mehr als Text im Reiter */
 const CALC={};let calcT=0;
 /* ---------- Dauer einer Rechnung (Wunsch David 27.12.2026: «Hinweis, wenn die Rechenzeit lange geht») ----------
