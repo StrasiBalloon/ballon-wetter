@@ -623,6 +623,32 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
   .wxtl-opt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.wxsm{display:flex;flex-direction:column;align-items:stretch;gap:2px;font-size:12px}.wxsm select{width:100%;margin:0}
   .wxdays{padding-bottom:2px}.wxdays button{margin:0}
   .wxtl #x-sl{margin:4px 0 2px;min-height:28px}}
+
+/* ===== Linie 30.12.2026 (David: Layout wie in seiner zweiten App – ruhiger Kopf, grosse runde Karten mit feiner Linie, Serifen-Titel, Pillen-Knöpfe, mehr Luft).
+   Nur das Kleid: keine Struktur, keine Ampelfarben, keine Grenzwerte. Die Ampelfarben bleiben, darum bleibt der Hauptknopf blau (Bernstein wäre neben Gelb missverständlich).
+   Schrift ohne Download: Serifen des Geräts (iPhone/Mac: Iowan Old Style, Windows: Palatino Linotype, sonst Georgia). ===== */
+:root{--rad:18px;--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,"Times New Roman",serif}
+header .bt,main h2,main h3,.phead h2,.hero>b:first-child,.hero .hl,.tour-welc h2,.flart b,dialog h2,.modal h2{font-family:var(--serif);font-weight:600;letter-spacing:0}
+main h2{font-size:18px}header .bt{font-weight:600}
+.card,.hero,.box{box-shadow:none}.card,.hero{border-radius:var(--rad)}.box{border-radius:12px}
+main button,main select,main input[type=text],main input[type=number],main input[type=search],main input[type=date],main input[type=time],main textarea{border-radius:12px}
+.flnav button,.actrow button,main button.pri,.tour-b button{border-radius:999px;padding-left:18px;padding-right:18px}
+@media(prefers-color-scheme:dark){
+  :root{--bg:#0a1424;--card:#101c2e;--line:#22324a;--mut:#a3b3c6}
+  body{background:radial-gradient(1100px 520px at 18% -8%,#16305a 0%,rgba(22,48,90,0) 62%),linear-gradient(#0a1424,#0b1728);background-attachment:fixed;background-color:#0a1424}
+  header{background:transparent;border-bottom:1px solid rgba(255,255,255,.07)}header .logo{box-shadow:none}
+  header .bt{font-size:21px;font-weight:500}header .bs{color:rgba(255,255,255,.6)}
+  nav{background:rgba(10,20,36,.86);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid rgba(255,255,255,.07);box-shadow:none}
+  .card,.hero{border-color:rgba(255,255,255,.1)}.card{background:linear-gradient(rgba(255,255,255,.035),rgba(255,255,255,.015)),var(--card)}
+  .flnav{background:rgba(10,20,36,.9);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid rgba(255,255,255,.07)}
+  main button{border-color:rgba(255,255,255,.14)}main select,main input[type=text],main input[type=number],main input[type=search],main input[type=date],main input[type=time],main textarea{border-color:rgba(255,255,255,.2)}
+  .phead{background:linear-gradient(rgba(255,255,255,.05),rgba(255,255,255,.02)),var(--card);border:1px solid rgba(255,255,255,.1);box-shadow:none}.phead::after{display:none}
+}
+.phead{border-radius:var(--rad)}.phead h1,.phead h2,.phead b{font-family:var(--serif);font-weight:600;letter-spacing:0}
+@media(max-width:640px){main .card{padding:14px 14px}main .hero{padding:12px 14px}
+  /* Kopf auf dem Handy in einer Zeile: Marke, Hilfe, Sprache, Konto – der Ladebalken darunter */
+  header{row-gap:6px}header .brand{flex:1 1 0;min-width:0}header .brand>div{min-width:0}header .bt{font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}header .ver{display:none}
+  #stat{order:99}header #lang{max-width:86px;margin-left:0!important}header #acct{margin-left:0!important}}
 </style>
 </head>
 <body>
