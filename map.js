@@ -245,7 +245,11 @@ class VMap{
   setOverlay(ov,bounds,fitKey){if(ov&&window.BWT&&window.BWI&&window.BWI.lang!=='de'){for(const l of ov.lines||[])if(l.label&&!l.__t){l.label=window.BWT(l.label);l.__t=1}for(const k of ov.marks||[])if(k.label&&!k.__t){k.label=window.BWT(k.label);k.__t=1}}
     this.ov=ov||{lines:[],marks:[]};if(window.BWKW)try{window.BWKW.onOverlay(this)}catch(e){}
     if(bounds){const v=this.bounds(),out=bounds.minLat<v.minLat||bounds.maxLat>v.maxLat||bounds.minLon<v.minLon||bounds.maxLon>v.maxLon;
-      if(fitKey!==this._fitKey||out||this._pendFit){this._fitKey=fitKey;this.fit(bounds);return}this.fitB=bounds}
+      /* David 31.12.2026: der Ausschnitt folgt der Trajektorie in beide Richtungen – wird sie (z. B. mit dem Höhenregler) deutlich kleiner als der Ausschnitt, zoomt die Karte hinein.
+         Nur wenn sich der Inhalt wirklich geändert hat, damit ein von Hand gewählter Ausschnitt beim blossen Neuzeichnen bleibt. */
+      const bk=[bounds.minLat,bounds.maxLat,bounds.minLon,bounds.maxLon].map(x=>(+x).toFixed(4)).join(','),chg=bk!==this._bKey;this._bKey=bk;
+      const fw=(bounds.maxLon-bounds.minLon)/Math.max(v.maxLon-v.minLon,1e-9),fh=(my(bounds.maxLat)-my(bounds.minLat))/Math.max(my(v.maxLat)-my(v.minLat),1e-9),small=chg&&Math.max(fw,fh)<0.45;
+      if(fitKey!==this._fitKey||out||small||this._pendFit){this._fitKey=fitKey;this.fit(bounds);return}this.fitB=bounds}
     this.draw();
   }
   zoomAt(px,py,f){const p=this.inv(px,py),ns=clamp(this.s*f,8,60000);this.s=ns;this.c={lat:imy(my(p.lat)+(py-this.H/2)/ns),lon:p.lon-(px-this.W/2)/ns};
@@ -288,7 +292,7 @@ class VMap{
     const gup=e=>{if(this._grab){const g=this._grab.g;this._grab=null;try{g.up()}catch(x){}}};
     cv.addEventListener('pointerup',e=>{gup();up(e)});cv.addEventListener('pointercancel',e=>{gup();up(e)});
     cv.addEventListener('dblclick',e=>{const p=pos(e);this.zoomAt(p[0],p[1],2)});
-    this.host.querySelector('.vm-ctl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.z==='r'){if(this.fitB)this.fit(this.fitB)}else this.zoomAt(this.W/2,this.H/2,b.dataset.z==='i'?1.8:1/1.8)});
+    this.host.querySelector('.vm-ctl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.z==='r'){if(this.fitB)this.fit(this.fitB)}else{/* + und −: um die Trajektorie zoomen, nicht um die zufällige Kartenmitte (David 31.12.2026) */const f=this.fitB;if(f){this.c={lat:imy((my(f.maxLat)+my(f.minLat))/2),lon:(f.minLon+f.maxLon)/2}}this.zoomAt(this.W/2,this.H/2,b.dataset.z==='i'?1.8:1/1.8)}});
     this.more.addEventListener('click',()=>this.details(true));
   }
   /* Mouseover / Antippen: nächste Messstation oder nächster Wegpunkt einer Trajektorie (bis 14 px) */

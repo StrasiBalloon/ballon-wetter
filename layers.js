@@ -140,7 +140,8 @@ function mapFor(box,id){const card=box.closest('.lycard')||box.parentNode;if(!ca
 const LMP={};
 function repaint(){for(const id in LMP)try{const x=LMP[id];if(x.box.isConnected)paintMap(x.box,id,x.o)}catch(e){}}
 function paintMap(box,id,o){if(!box||!window.VMap)return;LMP[id]={box,o};const m=mapFor(box,id);if(!m||!m.host.getClientRects().length)return;
-  const all=[];for(const l of o.lines)for(const q of l.pts)all.push(q);if(o.start)all.push(o.start);const b=window.boundsOf?window.boundsOf(all,0.07,0.15):null,fk=o.key||'';
+  /* Ausschnitt = die gewählte Bahn (David 31.12.2026: der Ausschnitt folgt der Trajektorie, hinein wie hinaus); ohne gewählte Bahn alle Linien */
+  const all=[],hasSel=o.lines.some(l=>l.sel&&l.pts&&l.pts.length>1);for(const l of o.lines)if(!hasSel||l.sel)for(const q of l.pts)all.push(q);if(o.start)all.push(o.start);const b=window.boundsOf?window.boundsOf(all,0.07,0.15):null,fk=o.key||'';
   /* Gasballon: Sperrgebiet Red PZ (Gordon Bennett) auch auf der Karte neben den Schichten (Wunsch David 16.12.2026); lädt nofly.json bei Bedarf einmal nach */
   const F=window.FAR;if(o.nofly&&F){if(F.NOFLY)m.nofly=F.NOFLY;else if(window.BWNOFLY&&!o._nfw){o._nfw=1;window.BWNOFLY().then(j=>{if(j&&j.rows)repaint()})}}else m.nofly=null;
   /* beim Ziehen (ST[id].live): Karte nur neu, wenn sich der feste Teil ändert (sonst bleibt sie stehen, kein Einpassen); gewählte Bahn und ihr Landepunkt auf die Zieh-Ebene */

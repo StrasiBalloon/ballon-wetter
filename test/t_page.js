@@ -73,6 +73,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    W.Q.view='cmp';W.renderRegion();await wait(50);ok(W.mapR.ov.lines.some(l=>l.label==='Strasi')&&W.mapR.ov.lines.length>=5&&/Strasi-Prognose/.test(((document.querySelector('#r-sbox')||{}).innerHTML||'')+document.querySelector('#r-traj').innerHTML),'Strasi als Modelllinie auf der Karte und Prognose für den Zeitpunkt (Prognose jetzt im Reiter Wetter, #r-sbox)');
    {const mp=W.mapR,st=globalThis.MapData.stations[0],h1=mp._tipHtml({k:'st',st},true),ln=mp.ov.lines[0],h2=mp._tipHtml({k:'pt',l:ln,i:Math.min(5,ln.pts.length-1)},false);
     ok(/Koppigen/.test(h1)&&/wetterstationen\/#KOP/.test(h1)&&/km\/h/.test(h2)&&/nach \d+ min/.test(h2)&&!/NaN|undefined/.test(h1+h2),'Karten-Tooltip: Station mit Link, Wegpunkt mit Zeit und Fahrt');
+    mp.c={lat:st.lat,lon:st.lon};mp.draw();/* seit 31.12.2026 folgt der Ausschnitt der Bahn – die Station kann ausserhalb liegen, darum hier in die Mitte holen */
     const hit=mp._hitAt(mp.X(st.lon)+3,mp.Y(st.lat)-2);ok(hit&&hit.k==='st'&&hit.st.name==='Koppigen','Mouseover trifft die Station')}
    W.SET.useStrasi=false;W.applyStrasi();ok(!W.S1('hasle').strasi,'Strasi abschaltbar');W.SET.useStrasi=true;W.applyStrasi()}
   {const F=globalThis.BWF,c0=calls.length;await F.runWeit();const st=F.FG.weit,F0w=()=>F.FG.weit.F;
