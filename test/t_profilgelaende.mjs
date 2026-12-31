@@ -1,6 +1,6 @@
 /* Vertikalprofil einer gespeicherten Standardfahrt (Meldung David 17.12.2026, iPad, «Was ist hier los mit dem Gelände», Lützelflüh → Zell LU, Höhe in ft, dunkel):
    a) Gelände-Hülle (B.terrMax) sieht nicht wie ein zweites Gelände aus: schraffiert, gestrichelt, in der Legende erklärt; das Gelände unter dem Fahrweg bleibt voll grün.
-   b) Gespeicherter Fahrweg (BWP.enc, Meine Fahrten/Crew-Link) behält die Phasenwechsel (Ende tief, Ende Steigen, Ende oben) – nicht nur alle 10 min einen Punkt.
+   b) Gespeicherter Fahrweg (BWP.enc, Favoriten/Crew-Link) behält die Phasenwechsel (Ende tief, Ende Steigen, Ende oben) – nicht nur alle 10 min einen Punkt.
    c) Die Fahrlinie liegt im Bild nie unter dem Gelände unter dem Fahrweg.
    d) Höhe in ft: y-Achse glatt (2k, 4k … ft), keine zweite, umgerechnete Beschriftung («12'008 ft»).
    e) km-Beschriftung unter dem Streifen (und Zeit- und Höhenachse) im Dunkelmodus lesbar (Kontrast ≥ 4.5:1).

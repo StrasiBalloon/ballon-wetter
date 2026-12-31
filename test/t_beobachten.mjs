@@ -1,5 +1,5 @@
 /* «Fahrt beobachten» auch für Region (Auftrag David 16.12.2026, 07:07): Schritt 9 Entscheidung → Go → «Fahrt beobachten» → Meldung «wird beobachtet»
-   im Schritt, Eintrag «Standardfahrt ab <Startplatz>, <Tag> <Fenster>» in «Meine Fahrten». Wetter erfunden (test/mock.js), Kartenkacheln gesperrt.
+   im Schritt, Eintrag «Standardfahrt ab <Startplatz>, <Tag> <Fenster>» in «Favoriten». Wetter erfunden (test/mock.js), Kartenkacheln gesperrt.
    Aufruf: NODE_PATH=$(npm root -g) node test/t_beobachten.mjs   Bild: /tmp/beobachten-region.png */
 import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
 const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
@@ -57,13 +57,13 @@ await p.screenshot({ path: '/tmp/beobachten-region.png' });
 /* gespeichert: Art region, Fenster und Standardfahrt-Werte */
 const tr = await ev(async () => (await (await fetch('/api/trips', { cache: 'no-store' })).json()).trips.filter(t => t.kind === 'region'));
 ok(tr.length === 1 && tr[0].watch && tr[0].set.reg && ['am', 'pm'].includes(tr[0].set.reg.win) && tr[0].set.reg.dur > 0 && tr[0].set.std && tr[0].set.std.top > 0 && tr[0].site.g && tr[0].sum.ok && tr[0].path, 'Region: gespeichert mit Startplatz, Fenster, Dauer, Modell, Standardfahrt-Werten und Stand (' + (tr[0] ? tr[0].site.n + ' · ' + tr[0].set.reg.win + ' · ' + tr[0].set.reg.dur + ' min · ' + tr[0].set.reg.model : '–') + ')');
-/* nach dem Beobachten: Link «In Meine Fahrten ansehen» (Auftrag David 16.12.2026) → Reiter «Meine Fahrten», Eintrag unter «Heute» oder «Beobachtet» */
-ok(/In Meine Fahrten ansehen/.test(msg) && await ev(() => !!document.querySelector('#t-region .fldecmsg a[href="#fahrten"]')), 'Meldung mit Link «In Meine Fahrten ansehen»');
+/* nach dem Beobachten: Link «In Favoriten ansehen» (Auftrag David 16.12.2026) → Reiter «Favoriten», Eintrag unter «Heute» oder «Beobachtet» */
+ok(/In Favoriten ansehen/.test(msg) && await ev(() => !!document.querySelector('#t-region .fldecmsg a[href="#fahrten"]')), 'Meldung mit Link «In Favoriten ansehen»');
 await p.locator('#t-region .fldecmsg a[href="#fahrten"]').click(); await wait(2500);
 const li = await ev(() => ({ tab: !document.querySelector('#t-fahrten').hidden, h: (document.querySelector('#mf-heute') || {}).textContent || '', b: (document.querySelector('#mf-beob') || {}).textContent || '' }));
-ok(rn && li.tab && (li.h.includes(rn.title) || li.b.includes(rn.title)), 'Meine Fahrten: Reiter offen, Eintrag «' + (rn && rn.title) + '» unter ' + (li.h.includes(rn && rn.title) ? '«Heute»' : '«Beobachtet»'));
+ok(rn && li.tab && (li.h.includes(rn.title) || li.b.includes(rn.title)), 'Favoriten: Reiter offen, Eintrag «' + (rn && rn.title) + '» unter ' + (li.h.includes(rn && rn.title) ? '«Heute»' : '«Beobachtet»'));
 await p.goto(H + '/fahrten.html'); await wait(3500);
-ok(await ev(() => !document.querySelector('#t-fahrten').hidden && /#fahrten/.test(location.hash)), 'alte Seite fahrten.html leitet in den Reiter «Meine Fahrten» weiter');
+ok(await ev(() => !document.querySelector('#t-fahrten').hidden && /#fahrten/.test(location.hash)), 'alte Seite fahrten.html leitet in den Reiter «Favoriten» weiter');
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Beobachten-Tests fehlgeschlagen' : 'alle ' + n + ' Beobachten-Tests bestanden'); process.exit(bad ? 1 : 0);

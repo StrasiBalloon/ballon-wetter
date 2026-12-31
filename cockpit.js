@@ -1,4 +1,4 @@
-/* Balloon Manager – Cockpit: Vollbild-Anzeige in der Luft mit dem GPS des Geräts. Gestartet am Fahrtag aus «Meine Fahrten» (meine.js) oder als «Cockpit ohne Plan»;
+/* Balloon Manager – Cockpit: Vollbild-Anzeige in der Luft mit dem GPS des Geräts. Gestartet am Fahrtag aus «Favoriten» (meine.js) oder als «Cockpit ohne Plan»;
    vor dem Start eine kurze Liste (Briefing, Gas/Ballast, Crew-Link, Checklisten), Aufzeichnung erst beim Abheben, Landung → «Fahrt beenden?», «Neu planen in der Luft».
    Instrumente (Höhe, Steigen, Fahrt, Kurs, Fahrzeit, Strecke), Soll/Ist gegen die geplante Fahrt, Karte mit Spur und Vorausblick,
    Aufzeichnung (GPX, Liste bwTracks) und IST-Wind aus der Drift des Ballons im Vergleich zum Modellwind.
@@ -244,7 +244,7 @@ function render(){if(!S.open)return;const f=S.fix,now=Date.now(),mo=motion(S.fx)
       tile('Fahrzeit',rec?hmm(now-S.rec.t0):'–',rec?'seit Start der Aufzeichnung':'Aufzeichnung aus')+
       tile('Strecke',rec?nf(S.rec.dist,1):'–',rec?'km gefahren':'km')}});
   part('Plan',()=>{const el=$('#ck-plan');if(el){let h='';
-    if(!S.plan)h='<span class="note">Ohne Plan – starte das Cockpit in «Meine Fahrten» bei einer beobachteten Fahrt, dann steht hier Soll/Ist.</span>';
+    if(!S.plan)h='<span class="note">Ohne Plan – starte das Cockpit in «Favoriten» bei einer beobachteten Fahrt, dann steht hier Soll/Ist.</span>';
     else if(!f)h='<span class="note">Soll/Ist erscheint mit der ersten GPS-Position.</span>';
     else{const x=crossTrack(S.plan.path,f.lat,f.lon);if(x){const dz=f.alt!=null&&x.alt!=null?f.alt-x.alt:null,dm=x.t!=null?(now-x.t)/60000:null,lv=x.d>10?2:x.d>3?1:0;
       h='<div class="ck-pl l'+lv+'"><small>Querabstand zur Bahn</small><b>'+nf(x.d,x.d<10?1:0)+' km</b><span>'+(x.d<0.05?'auf der Bahn':x.side+' der Bahn')+(x.off?' · ausserhalb des Plans':'')+'</span></div>'+
@@ -272,7 +272,7 @@ const hms=ms=>{const s=Math.max(0,Math.floor(ms/1000));return Math.floor(s/3600)
 function renderRec(){const el=$('#ck-recst');if(!el)return;const rec=S.rec&&S.rec.on,f=S.fix,now=Date.now();let h;
   if(rec)h='<div class="ck-rec on" role="status"><b>● Aufzeichnung läuft</b><span class="ck-rect">'+hms(now-S.rec.t0)+'</span><span class="ck-recs">seit '+clk(S.rec.t0)+(S.rec.auto&&S.rec.auto!=='hand'?' · Abheben erkannt':' · von Hand')+' · '+nf(S.rec.dist,1)+' km</span><button type="button" class="ck-stop" data-ck="rec">■ Aufzeichnung stoppen</button></div>';
   else if(S.arm){const z=f&&f.alt!=null&&S.base!=null?f.alt-S.base:null;h='<div class="ck-rec arm" role="status"><b>Bereit – Aufzeichnung beginnt beim Abheben</b><span class="ck-recs">'+(S.base!=null?'Boden '+nf(S.base)+' m'+(z!=null?' · jetzt '+sg(z)+' m':''):f?'Boden wird bestimmt …':'Warte auf GPS …')+'</span><button type="button" class="pri" data-ck="rec">● Jetzt von Hand starten</button></div>'}
-  else h='<div class="ck-rec off" role="status"><b>Aufzeichnung aus</b>'+(S.done?'<span class="ck-recs">'+esc(doneTxt(S.done))+' <a href="#fahrten" data-ck="close">Meine Fahrten</a></span>':'')+'<button type="button" class="pri" data-ck="rec">● Aufzeichnung starten</button><button type="button" data-ck="arm">Beim Abheben starten</button></div>';
+  else h='<div class="ck-rec off" role="status"><b>Aufzeichnung aus</b>'+(S.done?'<span class="ck-recs">'+esc(doneTxt(S.done))+' <a href="#fahrten" data-ck="close">Favoriten</a></span>':'')+'<button type="button" class="pri" data-ck="rec">● Aufzeichnung starten</button><button type="button" data-ck="arm">Beim Abheben starten</button></div>';
   el.innerHTML=h;
   const ld=$('#ck-land');if(ld){ld.hidden=!(rec&&S.land.ask);if(!ld.hidden)ld.innerHTML='<b>Gelandet? Seit '+Math.round(cfg().land.t/60)+' min still.</b> Fahrt beenden?<div class="row"><button type="button" class="pri" data-ck="endyes">Fahrt beenden</button><button type="button" data-ck="endno">Weiter aufzeichnen</button></div>'}
   const gp=$('#ck-gap');if(gp){gp.hidden=!S.gap;if(S.gap)gp.innerHTML=esc(S.gap)+' <button type="button" class="ck-sm" data-ck="gapx">OK</button>'}}
@@ -339,7 +339,7 @@ function recBegin(L){const t0=L&&L.t0||Date.now();S.rec={on:true,t0,title:recTit
   for(const f of S.fx)if(f.t>=t0&&!(f.acc>100))recAdd(f);
   if(!S.rec.pts.length){const f=S.fix;if(f&&f.t>Date.now()-10000)recAdd(f)}
   save();say(L&&L.why!=='hand'?'Abheben erkannt ('+(L.why==='fahrt'?'Fahrt '+nf(L.kmh)+' km/h':'+'+nf(L.dz)+' m über Boden')+') – Aufzeichnung läuft seit '+clk(t0)+'.':'Aufzeichnung läuft – Seite offen und Bildschirm an lassen.');updBadge();render()}
-/* Aufzeichnung abschliessen: Spur in bwTracks (höchstens 20; passt der Speicher nicht, fallen die ältesten weg). Gehört sie zu einer Fahrt aus «Meine Fahrten»,
+/* Aufzeichnung abschliessen: Spur in bwTracks (höchstens 20; passt der Speicher nicht, fallen die ältesten weg). Gehört sie zu einer Fahrt aus «Favoriten»,
    kommen Kurzwerte (keine Spur) an den Server – die Fahrt steht dann unter «Gefahren». */
 function finish(){const r=S.rec;if(!r)return null;r.on=false;r.t1=r.pts.length?r.pts[r.pts.length-1].t:Date.now();S.rec=null;S.arm=false;S.land={ask:false,no:0};if(r.pts.length<2){save();updBadge();return null}const st=trackStats(r.pts);
   const pl=S.plan&&S.plan.path&&S.plan.path.length>1?S.plan.path:null,pe=pl?pl[pl.length-1]:null,le=r.pts[r.pts.length-1];
@@ -349,7 +349,7 @@ function finish(){const r=S.rec;if(!r)return null;r.on=false;r.t1=r.pts.length?r
   if(tr.trip)flown(tr);try{root.BWMF&&root.BWMF.reload&&root.BWMF.reload()}catch(e){}return tr}
 async function flown(tr){try{const r=await fetch('/api/trips',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'flown',id:tr.trip,trk:encTrk(tr.pts),fl:{t0:tr.t0,t1:tr.t1,dist:tr.dist,maxAlt:tr.maxAlt,n:tr.pts.length,dev:tr.dev,end:{lat:tr.pts[tr.pts.length-1].lat,lon:tr.pts[tr.pts.length-1].lon}}})});const j=await r.json();tr.sent=!!j.ok}catch(e){tr.sent=false}
   try{root.BWMF&&root.BWMF.reload&&root.BWMF.reload()}catch(e){}}
-const doneTxt=tr=>'Fahrt gespeichert: '+nf(tr.dist,1)+' km, '+hmm(tr.t1-tr.t0)+' h'+(tr.dev!=null?', Landung '+nf(tr.dev,1)+' km vom Plan':'')+'. Sie steht in «Meine Fahrten» unter «Gefahren».';
+const doneTxt=tr=>'Fahrt gespeichert: '+nf(tr.dist,1)+' km, '+hmm(tr.t1-tr.t0)+' h'+(tr.dev!=null?', Landung '+nf(tr.dev,1)+' km vom Plan':'')+'. Sie steht in «Favoriten» unter «Gefahren».';
 /* Fahrt beenden (Landung bestätigt oder von Hand): Aufzeichnung abschliessen und – falls live – auch die Live-Fahrt */
 function endFlight(){if(LV.on&&!LV.ending){liveEnd().then(r=>{say(r.ok?(S.done?doneTxt(S.done):'Fahrt beendet.'):r.error);render()});return}const tr=finish();
   say(tr?doneTxt(tr)+' «GPX speichern» legt die Spur als Datei ab.':'Zu wenige Punkte – keine Spur gespeichert.');render()}
@@ -495,11 +495,11 @@ root.BWC.recToggle=()=>recToggle();root.BWC.recOn=()=>!!(S.rec&&S.rec.on);
 root.BWC.liveStart=liveStart;root.BWC.liveEnd=liveEnd;root.BWC.liveLink=liveLink;root.BWC.LV=LV;root.BWC.lvState=lvState;root.BWC.lvFlush=lvFlush;root.BWC.lvVis=lvVis;
 /* Akkustand (Battery-API, nicht in jedem Browser) – geht als Bordwert mit */
 try{if(navigator.getBattery)navigator.getBattery().then(b=>{const u=()=>{LV.bat=Math.round(b.level*100)};u();b.addEventListener&&b.addEventListener('levelchange',u)}).catch(()=>{})}catch(e){}
-/* «Fahrt starten» im Fahrtdetail gibt es nicht mehr (16.12.2026): gestartet wird aus «Meine Fahrten» (start) oder mit «Cockpit ohne Plan» */
+/* «Fahrt starten» im Fahrtdetail gibt es nicht mehr (16.12.2026): gestartet wird aus «Favoriten» (start) oder mit «Cockpit ohne Plan» */
 if(LV.on)setTimeout(()=>{const go=()=>{ul('Live fortgesetzt','nach Neuladen · '+rid(LV.ride)+' · Warteschlange '+LV.q.length);LV.hidAt=0;lvStart();updBadge();lvFlush()};if(trackOn())go();else setTimeout(()=>{if(trackOn())go()},4000)},2500);
 
 /* ---------- öffnen / schliessen ---------- */
-/* Start am Fahrtag – nur aus «Meine Fahrten» (mit Plan der beobachteten Fahrt) oder «Cockpit ohne Plan» (o = {}):
+/* Start am Fahrtag – nur aus «Favoriten» (mit Plan der beobachteten Fahrt) oder «Cockpit ohne Plan» (o = {}):
    o = {trip, title, site, t0, kind (alpen|weit|eco|gas|region|hot), plan:[{lat,lon,t,alt}]}. Das Cockpit öffnet sich «Bereit»: die Aufzeichnung beginnt beim Abheben. */
 function start(o){o=o||{};const run=S.rec&&S.rec.on;
   if(run&&(S.trip&&S.trip.id||null)!==(o.trip||null)){open('');say('Es läuft schon eine Aufzeichnung («'+(S.rec.title||'Fahrt')+'») – erst beenden.');return false}
@@ -519,7 +519,7 @@ function updBadge(){let b=$('#ck-badge');const on=!S.open&&((S.rec&&S.rec.on)||L
 document.addEventListener('click',e=>{const t=e.target;const b=t&&t.closest&&t.closest('[data-cockpit]');if(!b)return;e.preventDefault();open(b.getAttribute('data-cockpit')||'')});
 /* nach dem Neuladen: laufende Aufzeichnung (letzter Punkt jünger als 30 min) gleich wieder öffnen */
 {const r=S.rec;if(r&&r.on){const l=r.pts[r.pts.length-1],tl=l?l.t:r.t0;if(Date.now()-tl<30*60000)setTimeout(()=>open(''),1500);else finish()}else if(S.arm)setTimeout(()=>open(''),1500)}
-/* Stand für «Meine Fahrten»: läuft eine Fahrt (Cockpit offen, bereit oder Aufzeichnung)? */
+/* Stand für «Favoriten»: läuft eine Fahrt (Cockpit offen, bereit oder Aufzeichnung)? */
 function state(){return{open:S.open,arm:S.arm,rec:!!(S.rec&&S.rec.on),t0:S.rec&&S.rec.on?S.rec.t0:null,trip:S.trip?S.trip.id:null,title:S.trip?S.trip.title:S.rec&&S.rec.title||'',live:!!LV.on}}
 root.BWC.flown=flown;root.BWC.open=open;root.BWC.close=close;root.BWC.start=start;root.BWC.state=state;root.BWC.finish=finish;root.BWC.endFlight=endFlight;root.BWC.replan=replan;root.BWC.crewLink=crewLink;root.BWC.tracks=()=>{const L=ls.get(LTR,[]);return Array.isArray(L)?L:[]};root.BWC.delTrack=id=>{const L=root.BWC.tracks().filter(x=>x&&x.id!==id&&x.trip!==id);ls.set(LTR,L);if(S.last&&(S.last.id===id||S.last.trip===id))S.last=null;if(S.done&&(S.done.id===id||S.done.trip===id))S.done=null;return L.length};root.BWC.S=S;
 })();

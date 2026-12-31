@@ -47,6 +47,26 @@ function siteCard(x,th,best){const e=x.e,s=x.s,t0=e.start,dur=Math.max(60,Math.m
     '<span class="schd"><b>'+esc(s.n.split(' (')[0])+'</b>'+(s.g==='Berg'?' <span class="note">'+esc('Berg')+'</span>':'')+(x===best?' <span class="chip l0">'+esc('bester')+'</span>':'')+'<span class="scv">'+lamp(e.lv,e.past,e.nd)+sBadge(e)+'</span></span>'+
     '<small class="scwhy">'+esc(e.why.length?whyW(e.why):(e.lv?'Vorbehalt':'keine Beanstandung'))+(s.g==='Berg'&&e.drift?' · '+esc('Fahrt nach')+' '+B.rose(e.drift.hd):'')+'</small>'+map+dir+
     '<span class="scts">'+tile('Bodenwind',uw(e.wind),cl(e.wind,th.wGo,th.wNo))+tile('Böen',uw(e.gust),cl(e.gust,th.gGo,th.gNo))+tile('Wind in 2000 ft',uw(w2))+tile('Regen',e.precip==null?'–':(Math.round(e.precip*10)/10).toFixed(1)+' mm',e.precip==null?'':e.precip>=0.1?' l1':' l0')+tile('Temperatur',T==null?'–':(window.U?window.U.fmt('temp',T,{dec:0}):Math.round(T)+' °C'))+'</span></button>'}
+/* Reiter «Favoriten» (David 31.12.2026): Übersicht der Favoriten-Startplätze – je Startplatz die nächsten Tage mit zwei Balken (Morgen, Abend) und das beste Fenster.
+   Nur aus dem schon geladenen Bodenwetter (ST.surf), kein Abruf. Ohne Favoriten: die ersten vier Startplätze mit dem Hinweis auf den Stern. */
+function favHtml(){const th=SET.th;if(ST.surfErr&&!ST.surf)return'<p class="note">'+esc(errText(ST.surfErr))+'</p>';if(!ST.surf)return'<p class="note">Lade Wetter der Startplätze …</p>';
+  let L=ST.surf.filter(s=>s.fav&&s.daily&&s.daily.time);const none=!L.length;if(none)L=ST.surf.filter(s=>s.daily&&s.daily.time).slice(0,4);
+  if(!L.length)return'<p class="note">Noch keine Startplätze. Lege sie im Profil an.</p>';
+  const uw=v=>v==null||!isFinite(v)?'–':(window.U?window.U.fmt('wind',v/3.6):Math.round(v)+' km/h');
+  return'<div class="favg">'+L.map(S=>{const nd=Math.min(5,S.daily.time.length);let best=null;const D=[];
+    for(let d=0;d<nd;d++){const E={am:B.evalWin(S,d,'am',th),pm:B.evalWin(S,d,'pm',th)},any=E.am||E.pm;if(!any||(!E.am||E.am.past)&&(!E.pm||E.pm.past))continue;
+      for(const w of['am','pm']){const e=E[w];if(e&&!e.past&&(!best||e.lv<best.e.lv))best={e,d,w}}D.push({d,E,t:any.start})}
+    if(!best)return'';const e=best.e,
+      cell=(x,w)=>{const y=x.E[w];if(!y)return'<span></span>';return'<button type="button" class="tslot '+(y.past?'lx':'l'+y.lv)+'" data-favgo="'+esc(S.id)+'|'+x.d+'|'+w+'"'+(y.past?' disabled':'')+' title="'+esc(fDay(y.start)+' '+(w==='am'?'Morgen':'Abend')+' '+wHr(y)+(y.past?'':' · '+['Go','Vorbehalt','No-Go'][y.lv]))+'"><i class="'+(y.past?'lx':'l'+y.lv)+'"></i></button>'};
+    /* Raster: Spalten = Tage, Zeilen = Morgen und Abend */
+    const grid='<div class="favm" style="grid-template-columns:auto repeat('+D.length+',minmax(30px,1fr))"><span></span>'+D.map(x=>'<small title="'+esc(fDay(x.t))+'">'+esc(fDay(x.t).split(',')[0].replace('.',''))+'</small>').join('')+
+      '<b>'+esc('Morgen')+'</b>'+D.map(x=>cell(x,'am')).join('')+'<b>'+esc('Abend')+'</b>'+D.map(x=>cell(x,'pm')).join('')+'</div>';
+    return'<div class="favc l'+e.lv+'" data-favsite="'+esc(S.id)+'"><button type="button" class="favh" data-favgo="'+esc(S.id)+'|'+best.d+'|'+best.w+'"><span>'+esc(S.n.split(' (')[0])+'</span>'+lamp(e.lv,e.past,e.nd)+'</button>'+
+      '<div class="favb"><b>'+fDay(e.start)+' '+(best.w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b>'+(e.why.length?' · '+esc(whyW(e.why)):'')+'</div>'+
+      '<div class="favv">'+esc('Bodenwind')+' '+uw(e.wind)+' · '+esc('Böen')+' '+uw(e.gust)+'</div>'+grid+'</div>'}).join('')+'</div>'+
+    (none?'<p class="note">Markiere Startplätze mit dem Stern als Favorit – dann stehen nur sie hier.</p>':'')}
+document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('[data-favgo]');if(!b)return;const a=b.dataset.favgo.split('|');if(!S1(a[0]))return;
+  Q.site=a[0];Q.day=+a[1];Q.win=a[2];Q.hour=null;ST.winPick=1;try{renderRegion();ensureSite()}catch(e){}try{if(window.BWFL)window.BWFL.go('region','res')}catch(e){}});
 /* Höhe der Reiterleiste für die klebende Zeitleiste */
 const navH=()=>{try{const n=document.querySelector('nav');if(n&&n.offsetHeight)document.documentElement.style.setProperty('--navh',n.offsetHeight+'px')}catch(e){}};try{addEventListener('resize',navH)}catch(e){}
 /* Modelle einig? (strasiwx-calc agree) – ein Wort je Fenster; ohne Strasi-Daten (ausserhalb Europas, noch nicht geladen) nichts */
@@ -805,7 +825,8 @@ async function loadRegion(){newAct('region');
   /* noch kein Startplatz im Konto: Hinweis statt Rechnung */
   if(!sites().length){const h=$('#r-head');if(h)h.innerHTML='<div class="card"><h2>Noch kein Startplatz</h2><p>Lege unter «Mein Profil» deine Startplätze an – mit Suche, Koordinaten, GPS oder auf der Karte. Sie gelten in allen Reitern und auf jedem Gerät.</p><p><a class="btn pri" href="profil.html#startplaetze">Startplatz anlegen</a></p></div>';stat('');return}
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
-  try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();return}
+  try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();try{window.BWMF&&window.BWMF.render()}catch(x){}return}
+  try{window.BWMF&&window.BWMF.render()}catch(x){}/* Favoriten-Übersicht */
   renderRegion();ensureSite();
 }
 /* ---------- Messstationen (ballonfrieden.ch: MeteoSchweiz, DWD, GeoSphere, Météo-France, Südtirol) ---------- */
@@ -1376,7 +1397,7 @@ function regSum(S,fd,o){const th=SET.th,dur=+o.dur||90;let e=null;
 const winTitle=(S,t0,w)=>'Standardfahrt ab '+String(S.n).split(' (')[0]+', '+String(fDay(t0)).replace(/^([^\d\s,.]+)\.?,?\s*/,'$1. ')+' '+(w==='am'?'Morgen':'Abend');
 function regionNow(){const c=trajCtx();if(!c||!c.ev)return null;const am=c.avail.filter(m=>m.id!=='strasi'&&!m.ref),pm=am.find(m=>m.id===Q.model)||am[0];
   const o={t0:c.t0,win:Q.win,dur:Q.dur,model:pm?pm.id:null,std:Object.assign({},SET.std)},r=regSum(c.S,c.fd,o);r.o=o;r.title=winTitle(c.S,c.t0,Q.win);return r}
-/* Standardfahrt im gespeicherten Fenster neu rechnen (Meine Fahrten, Überwachung tools/watch.js). Bergstartplatz: Sektor und Gelände wie in der App –
+/* Standardfahrt im gespeicherten Fenster neu rechnen (Favoriten, Überwachung tools/watch.js). Bergstartplatz: Sektor und Gelände wie in der App –
    gespeichert beim Beobachten (o.mtn, o.hz), sonst die aktuelle Einstellung (mtnCfg). Strasi-Bodenkorrektur nur, wenn sie für diesen Platz geladen ist (in der App; headless nicht). */
 /* Bergstartplatz der Standardfahrt: gespeicherter Sektor (o.mtn) vor der aktuellen Einstellung, gespeichertes Gelände (o.hz) vor dem eingebauten/geladenen */
 function regMtn(S,o){if(S.g!=='Berg')return S;const m=o&&o.mtn&&o.mtn.sec?Object.assign({},mtnCfg(S.id)||{},o.mtn):mtnCfg(S.id);if(m){S.mtn=m;const hz=o&&Array.isArray(o.hz)&&o.hz.length?o.hz:m.hz||ST.hz[S.id+S.lat+S.lon];if(hz)S.hz=hz}return S}
@@ -1387,7 +1408,7 @@ async function regionTrip(o){const s=Object.assign({},o.site),P=B.parseOM(await 
   for(let i=0;i<240&&ST.fields[g.id]&&ST.fields[g.id].busy;i++)await new Promise(r=>setTimeout(r,500));
   if(ST.fields[g.id]&&!Object.keys(ST.fields[g.id].m||{}).some(k=>ST.fields[g.id].m[k]&&!ST.fields[g.id].m[k].err&&B.fieldCovers(ST.fields[g.id].m[k],o.t0,o.t0+(+o.dur||90)*60000)))delete ST.fields[g.id];
   await loadFields(g);return regSum(S,ST.fields[g.id],o)}
-window.BW={steerHtml,errBox,favStar,farSites,jobStart,jobLive,jobOf,jobCancel,stopBtn,regMtn,loadStations,whyW,regionRide,regionAir,regionNow,regionTrip,regSum,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={steerHtml,favHtml,errBox,favStar,farSites,jobStart,jobLive,jobOf,jobCancel,stopBtn,regMtn,loadStations,whyW,regionRide,regionAir,regionNow,regionTrip,regSum,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});

@@ -1,4 +1,4 @@
-/* «Meine Fahrten»: jede Fahrt ansehen und einzeln löschen (Auftrag David 16.12.2026, 14:32).
+/* «Favoriten»: jede Fahrt ansehen und einzeln löschen (Auftrag David 16.12.2026, 14:32).
    Prüft: jede Stufe (Heute, Läuft, Beobachtet, Gefahren, Abgesagt/Archiv, Spontanfahrt, Geteilt, Nachgerechnet) hat «Ansehen» und «Löschen» (laufende: Hinweis statt Löschen);
    Ansicht #fahrten&f=<id> mit Karte (Plan + Spur aus dem Konto), Eckdaten, Plan gegen Ist, Wetterstand, GPX/KML; Zurück; Löschen mit Rückfrage auf der Seite (kein Browser-Dialog)
    entfernt alle Schlüssel (Fahrt, Spur, wxsnap, Teilen-Link, verknüpfte Live-Fahrt); fremdes Konto darf nicht löschen; laufende Fahrt geschützt; Handy und Desktop, hell und dunkel.
@@ -87,11 +87,11 @@ for (const [w, h, cs] of [[390, 844, 'light'], [390, 844, 'dark'], [1280, 900, '
 await p.setViewportSize({ width: 390, height: 844 }); await p.emulateMedia({ colorScheme: 'light' });
 await p.goBack(); await wait(1200);
 ok(await ev(() => location.hash === '#fahrten' && !!document.querySelector('#mf-gef') && !document.querySelector('.mf-vw')), 'Zurück (Browser) führt zur Liste');
-/* Karte antippen öffnet die Ansicht, «← Meine Fahrten» führt zurück */
+/* Karte antippen öffnet die Ansicht, «← Favoriten» führt zurück */
 await p.locator('#mf-beob .mf-card h3').first().click(); await wait(900);
 ok(await ev(id => location.hash === '#fahrten&f=' + id && /Noch nicht gefahren/.test(document.querySelector('#mf-main').innerText), ids.beob), 'ganze Karte antippbar → Ansicht (beobachtet: «Noch nicht gefahren»)');
 await ev(() => document.querySelector('[data-mfback]').click()); await wait(900);
-ok(await ev(() => !document.querySelector('.mf-vw') && !!document.querySelector('#mf-beob')), '«← Meine Fahrten» zurück zur Liste');
+ok(await ev(() => !document.querySelector('.mf-vw') && !!document.querySelector('#mf-beob')), '«← Favoriten» zurück zur Liste');
 /* Spontanspur, Nachrechnung, geteilte Fahrt: eigene Ansicht */
 for (const [vid, re] of [['Ltsp1', /Spontanfahrt gestern[\s\S]*Strecke\s+9[.,]4 km/], ['Nn1abc', /Nachrechnung Test[\s\S]*Windfehler\s+6[.,]2 km\/h/], ['Sabcabc0000000000000000000000000000a1', /Gefahren ab Hasle[\s\S]*Momentaufnahme öffnen/]]) {
   await ev(id => { location.hash = '#fahrten&f=' + id }, vid); await wait(900); ok(await ev(re => new RegExp(re).test(document.querySelector('#mf-main').innerText), re.source), 'Ansicht ' + vid[0] + ': ' + re.source.slice(0, 40)) }

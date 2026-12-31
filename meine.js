@@ -1,4 +1,4 @@
-/* Balloon Manager – Reiter «Meine Fahrten» (Auftrag David 16.12.2026): der Fahrtag gehört hierher, nicht in die Planung.
+/* Balloon Manager – Reiter «Favoriten» (Auftrag David 16.12.2026): der Fahrtag gehört hierher, nicht in die Planung.
    Karten nach Stufe: Heute (oben, hervorgehoben, «Cockpit starten»; darunter Spontanfahrten von heute) · Läuft (Cockpit offen oder Aufzeichnung) ·
    Beobachtet (Ampel, letzter Stand, Abweichung zum gespeicherten Plan, «Jetzt neu rechnen») · Gefahren (Spur, Vergleich mit dem Plan, Nachrechnen) ·
    Abgesagt/Archiv (eingeklappt). Dazu «Cockpit ohne Plan», Geteilte Fahrten (zurückziehen), Nachgerechnete Fahrten und Konto löschen – alles,
@@ -90,8 +90,13 @@ function cardSpontan(x){if(x.run)return'<div class="mf-card mf-run"><h3>Spontanf
 const sec=(open,h,n,body,note)=>open+'<h2>'+h+(n!=null?' <span class="mf-n">'+n+'</span>':'')+'</h2>'+(note?'<p class="note">'+note+'</p>':'')+body+'</section>';
 function html(){const m=me();if(!m)return'<div class="card"><p class="note">Bitte anmelden – dann stehen hier deine Fahrten.</p></div>';
   const G=groups(MF.trips||[],tracks(),state(),Date.now());let h='<div class="mf-top"><button type="button" class="pri" data-mfck="">Cockpit ohne Plan</button><button type="button" class="sec" data-mfre="1">Aktualisieren</button><span class="note" role="status">'+esc(MF.msg||MF.err||(MF.busy&&!MF.trips?'Lade …':''))+'</span></div>';
-  h+=sec('<section class="mf-sec" id="mf-heute">','Heute',G.heute.length+G.spontan.length,(G.heute.map(cardHeute).join('')||'<p class="note">Heute steht keine beobachtete Fahrt an.</p>')+G.spontan.map(cardSpontan).join(''));
-  if(G.lauf.length)h+=sec('<section class="mf-sec" id="mf-lauf">','Läuft',G.lauf.length,G.lauf.map(cardLauf).join(''));
+  /* Reihenfolge (David 31.12.2026, Reiter heisst jetzt «Favoriten»): was heute ansteht oder läuft zuoberst, dann die Favoriten-Startplätze, dann Beobachtet, Gefahren und der Rest.
+     Steht heute nichts an, rückt «Heute» mit seinem Hinweis hinter die Startplätze. */
+  const heute=sec('<section class="mf-sec" id="mf-heute">','Heute',G.heute.length+G.spontan.length,(G.heute.map(cardHeute).join('')||'<p class="note">Heute steht keine beobachtete Fahrt an.</p>')+G.spontan.map(cardSpontan).join('')),
+    lauf=G.lauf.length?sec('<section class="mf-sec" id="mf-lauf">','Läuft',G.lauf.length,G.lauf.map(cardLauf).join('')):'',now=G.heute.length+G.spontan.length>0;
+  let fav='';try{fav=root.BW&&root.BW.favHtml?root.BW.favHtml():''}catch(e){}
+  const favS=fav?sec('<section class="mf-sec" id="mf-fav">','Startplätze',null,fav):'';
+  h+=(now?heute:'')+lauf+favS+(now?'':heute);
   h+=sec('<section class="mf-sec" id="mf-beob">','Beobachtet',G.beob.length,G.beob.map(cardBeob).join('')||'<p class="note">Keine. In einem Fahrreiter eine Fahrt rechnen, im Schritt «Entscheidung» Go wählen und «Fahrt beobachten» antippen.</p>',
     'Beobachtete Fahrten werden alle 12 Stunden mit dem neusten Wetter neu gerechnet. '+(MF.mail?'Bei einer wesentlichen Änderung kommt eine E-Mail (nicht mehr fahrbar oder wieder fahrbar, Landeort über 30 km verschoben, neue Luftraumwarnung), am Vorabend eine Erinnerung.':'')+' Am Fahrtag steht die Fahrt oben unter «Heute».');
   h+=sec('<section class="mf-sec" id="mf-gef">','Gefahren',G.gef.length,G.gef.map(cardGef).join('')||'<p class="note">Noch keine. Nach der Landung steht die Fahrt hier – mit Spur, Vergleich mit dem Plan und «Nachrechnen».</p>');
@@ -109,7 +114,7 @@ function render(){paintTab();const el=document.getElementById('mf-main'),s=docum
   const vid=viewId();if(vid){const k='v|'+vid+'|'+MF.del+'|'+(MF.trips?MF.trips.length:'-')+'|'+(MF.trk[vid]===undefined?'?':'!')+'|'+(MF.nach?1:0)+(MF.shr?1:0);if(el.dataset.k===k)return;el.dataset.k=k;el.innerHTML=viewHtml(vid);viewMap(vid);try{window.scrollTo(0,0)}catch(e){}return}
   el.dataset.k='';el.innerHTML=html();const f=el.querySelector('#mf-delf');if(f)f.onsubmit=delAcct}
 function paintTab(){const b=document.querySelector('#tabs button[data-tab="fahrten"]');if(!b)return;const n=MF.trips||tracks().length?count(groups(MF.trips||[],tracks(),state(),Date.now())):0,x=b.querySelector('.mf-badge');
-  if(x){x.hidden=!n;x.textContent=n?String(n):''}b.title=n?(n===1?'Eine Fahrt heute oder laufend':n+' Fahrten heute oder laufend'):'Meine Fahrten'}
+  if(x){x.hidden=!n;x.textContent=n?String(n):''}b.title=n?(n===1?'Eine Fahrt heute oder laufend':n+' Fahrten heute oder laufend'):'Favoriten'}
 /* Startseite: «Heute HH:MM <Startplatz> → Cockpit starten» */
 function bar(){if(!MF.trips)return'';const G=groups(MF.trips,tracks(),state(),Date.now());const r=G.lauf[0];if(r)return'<div class="mf-todaybar"><b>Läuft: '+esc(r.title)+'</b><button type="button" class="pri" data-mfopen="1">Cockpit öffnen</button></div>';
   const t=G.heute[0];if(!t)return'';return'<div class="mf-todaybar"><b>Heute '+esc(hm(t.t0,z(t)))+' '+esc(t.site&&t.site.n||'')+'</b><span class="note">'+esc(t.title)+'</span><button type="button" class="pri" data-mfck="'+esc(t.id)+'">→ Cockpit starten</button></div>'}
@@ -125,7 +130,7 @@ function ballOf(t){const S=t.set||{},id=t.kind==='gas'?S.gas&&S.gas.ball:t.kind=
 /* Spur zur Fahrt: zuerst dieses Gerät, sonst aus dem Konto (einmal laden) */
 function trkOf(id){const L=trackOf(id);if(L&&L.pts&&L.pts.length>1)return L.pts;const v=MF.trk[id];if(v===undefined){MF.trk[id]=null;fetch('/api/trips?trk='+encodeURIComponent(id),{cache:'no-store'}).then(r=>r.json()).then(j=>{MF.trk[id]=j&&j.trk&&C()&&C().decTrk?C().decTrk(j.trk):[];render()}).catch(()=>{MF.trk[id]=[];render()});return null}return v&&v.length>1?v:null}
 const statsOf=p=>{if(!p||p.length<2)return null;let d=0,mx=null;for(let i=0;i<p.length;i++){if(i){const b=B();d+=b&&b.dist?b.dist(p[i-1].lat,p[i-1].lon,p[i].lat,p[i].lon):0}if(p[i].alt!=null)mx=mx==null?p[i].alt:Math.max(mx,p[i].alt)}return{t0:p[0].t,t1:p[p.length-1].t,dist:d,maxAlt:mx,end:p[p.length-1],start:p[0]}};
-function vHead(back,title,sub){return'<div class="mf-vw"><div class="mf-top"><button type="button" class="sec" data-mfback="1">← Meine Fahrten</button><span class="note">'+esc(back||'')+'</span></div><h2 class="mf-vt">'+esc(title)+'</h2>'+(sub?'<div class="note">'+sub+'</div>':'')}
+function vHead(back,title,sub){return'<div class="mf-vw"><div class="mf-top"><button type="button" class="sec" data-mfback="1">← Favoriten</button><span class="note">'+esc(back||'')+'</span></div><h2 class="mf-vt">'+esc(title)+'</h2>'+(sub?'<div class="note">'+sub+'</div>':'')}
 const row=(n,a,b,c)=>'<tr><th>'+n+'</th><td>'+a+'</td>'+(b!==undefined?'<td>'+b+'</td>':'')+(c!==undefined?'<td>'+c+'</td>':'')+'</tr>';
 const STN={heute:'Heute',lauf:'Läuft',beob:'Beobachtet',gef:'Gefahren',arch:'Abgesagt/Archiv'};
 function viewHtml(id){

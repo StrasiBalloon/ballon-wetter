@@ -143,7 +143,7 @@ const MSG={login:'Bitte zuerst anmelden.',verify:'Bitte zuerst deine E-Mail-Adre
   gone:'Diese Fahrt gibt es nicht mehr – sie wurde gelöscht oder ist abgelaufen.',owner:'Nur der Pilot dieser Fahrt kann das ändern.',
   ended:'Die Fahrt ist beendet – es werden keine Punkte mehr angenommen.',token:'Das Geräte-Token ist ungültig – in «Fahrt verwalten › Erweitert» ein neues erzeugen.',
   locked:'Zu viele Fehlversuche – bitte in 15 Minuten nochmals versuchen.',store:'Der Speicher ist gerade nicht erreichbar – bitte später nochmals versuchen.',
-  trip:'Die gespeicherte Fahrt gibt es nicht mehr – bitte in «Meine Fahrten» neu wählen.',maxact:'Zu viele offene Fahrten – bitte zuerst eine beenden oder löschen.',
+  trip:'Die gespeicherte Fahrt gibt es nicht mehr – bitte in «Favoriten» neu wählen.',maxact:'Zu viele offene Fahrten – bitte zuerst eine beenden oder löschen.',
   nopos:'Noch keine Position – eine Landung kann erst nach dem ersten Punkt gemeldet werden.',early:'Nachrechnen geht erst, wenn die Fahrt beendet ist.',
   action:'Das kennt der Server nicht – bitte die Seite neu laden (veraltete Version).',other:'Das hat nicht geklappt – bitte die Seite neu laden und nochmals versuchen.'};
 /* Text zu einer Antwort ({code, reason}), einem Code oder einem Fehlerobjekt; übersetzt, wenn die App eine andere Sprache zeigt */

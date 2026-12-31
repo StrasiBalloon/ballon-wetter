@@ -1,5 +1,5 @@
-/* «Meine Fahrten» und Cockpit-Ablauf im Browser (Auftrag David 16.12.2026): Planung ohne Cockpit/«Fahrt starten»/«Neu planen in der Luft»,
-   Reiter Meine Fahrten mit Stufen und Zahl, Leiste «Heute …» auf der Startseite, Cockpit aus «Cockpit starten» mit Startliste und Crew-Link,
+/* «Favoriten» und Cockpit-Ablauf im Browser (Auftrag David 16.12.2026): Planung ohne Cockpit/«Fahrt starten»/«Neu planen in der Luft»,
+   Reiter Favoriten mit Stufen und Zahl, Leiste «Heute …» auf der Startseite, Cockpit aus «Cockpit starten» mit Startliste und Crew-Link,
    GPS-Attrappe: Stillstand → keine Aufzeichnung; Abheben → «Aufzeichnung läuft»; Landung → «Fahrt beenden?» → «Gefahren»;
    «Neu planen in der Luft» im Cockpit rechnet (Wetter erfunden: test/mock.js); Hinweis nach Hintergrund; Bilder Handy 390 px und Tablet, hell und dunkel.
    Alles mit Attrappen: Server test/track_srv.mjs (echte Functions, KV im Speicher), GPS und Wetter erfunden, Kartenkacheln gesperrt.
@@ -51,16 +51,20 @@ const plan = await ev(async () => { const F = window.BWF, now = Date.now(), path
 ok(!plan.err && plan.btn.some(b => /PDF/.test(b)) && plan.btn.some(b => /^Teilen$/.test(b)) && !plan.btn.some(b => /Crew/.test(b)) && plan.btn.some(b => /GPX/.test(b)), 'Fahrtdetail: Briefing als PDF, GPX und «Teilen» bleiben, «Link für die Crew» ist entfallen (28.12.2026) (' + plan.btn.filter(b => /PDF|GPX|Crew|beobachten|Teilen/.test(b)).join(', ') + ')' + (plan.err ? ' ' + plan.err : ''));
 ok(plan.ck === 0 && !plan.btn.some(b => /Cockpit|Fahrt starten/.test(b)) && !/Neu planen in der Luft/.test(plan.txt), 'Planung ohne «Cockpit», «▶ Fahrt starten» und «Neu planen in der Luft»');
 
-/* ---------- 2 Reiter Meine Fahrten: Stufen und Zahl ---------- */
+/* ---------- 2 Reiter Favoriten: Stufen und Zahl ---------- */
 let mf = null; for (let i = 0; i < 20; i++) { mf = await ev(() => { const b = document.querySelector('#tabs button[data-tab="fahrten"]'), x = b && b.querySelector('.mf-badge'); return { first: document.querySelector('#tabs button').dataset.tab, badge: x && !x.hidden ? x.textContent : '', n: (window.BWMF.MF.trips || []).length } }); if (mf.n >= 3) break; await wait(500) }
-ok(mf.first === 'fahrten' && mf.badge === '1', 'Reiter «Meine Fahrten» vorne in der Reiterleiste, Zahl ' + mf.badge + ' (eine Fahrt heute)');
+ok(mf.first === 'fahrten' && mf.badge === '1', 'Reiter «Favoriten» vorne in der Reiterleiste, Zahl ' + mf.badge + ' (eine Fahrt heute)');
 await ev(() => document.querySelector('#tabs button[data-tab="fahrten"]').click()); await wait(800);
 const st = await ev(() => { const t = s => (document.querySelector(s) || {}).textContent || ''; return { heute: t('#mf-heute'), beob: t('#mf-beob'), arch: t('#mf-arch'), go: !!document.querySelector('#mf-heute .mf-today [data-mfck]'), order: [...document.querySelectorAll('#mf-main section, #mf-main details')].map(x => x.id).join(','), archOpen: document.querySelector('#mf-arch').open } });
 ok(/Gasfahrt ab Hasle/.test(st.heute) && st.go && /Cockpit starten/.test(st.heute), 'Heute: Fahrt hervorgehoben mit «Cockpit starten»');
 ok(/Weitfahrt ab Hasle/.test(st.beob) && /Jetzt neu rechnen/.test(st.beob) && /fahrbar mit Vorbehalt/.test(st.beob), 'Beobachtet: Ampel, Stand und «Jetzt neu rechnen»');
 ok(/Alpenüberquerung abgesagt/.test(st.arch) && /Abgesagt/.test(st.arch) && !st.archOpen, 'Abgesagt/Archiv eingeklappt mit der abgesagten Fahrt');
-ok(/^mf-heute,mf-beob,mf-gef,mf-arch,shr,mf-nach,mf-konto$/.test(st.order), 'Reihenfolge: Heute, Beobachtet, Gefahren, Archiv, Geteilte, Nachgerechnete, Konto löschen (' + st.order + ')');
+ok(/^mf-heute,mf-fav,mf-beob,mf-gef,mf-arch,shr,mf-nach,mf-konto$/.test(st.order), 'Reihenfolge: Heute (weil heute eine Fahrt ansteht), Startplätze, Beobachtet, Gefahren, Archiv, Geteilte, Nachgerechnete, Konto löschen (' + st.order + ')');
 await p.screenshot({ path: '/tmp/mf-fahrten-390.png', fullPage: false });
+/* Reiter heisst «Favoriten» (David 31.12.2026); dieser Nutzer hat keine Startplätze – die Übersicht selbst prüft t_regionlayout.mjs */
+{ const fv = await ev(() => ({ h1: document.querySelector('#t-fahrten h1').textContent, tab: document.querySelector('#tabs button[data-tab="fahrten"] span').textContent, note: (document.querySelector('#mf-fav') || {}).textContent || '' }));
+  ok(fv.h1 === 'Favoriten' && fv.tab === 'Favoriten', 'Reiter und Titel heissen «Favoriten»');
+  ok(/Startplätze/.test(fv.note) && /Noch keine Startplätze|Lade Wetter/.test(fv.note), 'ohne Startplätze: Hinweis statt leerer Übersicht') }
 
 /* ---------- 3 Startseite (Schritt «Art»): Leiste «Heute HH:MM Hasle → Cockpit starten» ---------- */
 await p.goto(H + '/'); await wait(4500);
@@ -138,7 +142,7 @@ ok(!fin.rec && !fin.arm && fin.tr && fin.tr.trip === ids.a && fin.tr.dist > 1 &&
 ok(fin.flown && fin.flown.dist > 1 && fin.flown.dev != null && fin.flown.end, 'Server: Kurzwerte der gefahrenen Fahrt (Strecke, Landung, Abstand zum Plan ' + (fin.flown && fin.flown.dev) + ' km), keine Spur');
 await ev(() => BWC.close()); await ev(() => document.querySelector('#tabs button[data-tab="fahrten"]').click()); await wait(1500);
 const g = await ev(() => ({ gef: (document.querySelector('#mf-gef') || {}).textContent || '', heute: (document.querySelector('#mf-heute') || {}).textContent || '', badge: (document.querySelector('#tabs button[data-tab="fahrten"] .mf-badge') || {}).hidden }));
-ok(/Gasfahrt ab Hasle/.test(g.gef) && /Landung [\d.]+ km vom geplanten Landeort/.test(g.gef) && /Nachrechnen/.test(g.gef) && !/Gasfahrt ab Hasle/.test(g.heute) && g.badge, 'Meine Fahrten: Fahrt unter «Gefahren» mit Vergleich und «Nachrechnen», nicht mehr unter Heute, Zahl weg');
+ok(/Gasfahrt ab Hasle/.test(g.gef) && /Landung [\d.]+ km vom geplanten Landeort/.test(g.gef) && /Nachrechnen/.test(g.gef) && !/Gasfahrt ab Hasle/.test(g.heute) && g.badge, 'Favoriten: Fahrt unter «Gefahren» mit Vergleich und «Nachrechnen», nicht mehr unter Heute, Zahl weg');
 await ev(() => document.querySelector('#mf-gef [data-mfmap]').click()); await wait(800);
 ok(await ev(() => !document.querySelector('#mf-gef .mf-map').hidden && !!document.querySelector('#mf-gef .mf-map canvas')), 'Gefahren: Spur und Plan auf der Karte');
 
@@ -154,7 +158,7 @@ ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join
 for (const [w, h, cs] of [[390, 844, 'light'], [390, 844, 'dark'], [820, 1180, 'light'], [820, 1180, 'dark']]) {
   await p.setViewportSize({ width: w, height: h }); await p.emulateMedia({ colorScheme: cs }); await ev(() => { window.BWMF.render(); window.scrollTo(0, 0) }); await wait(700);
   const ovf = await ev(() => document.documentElement.scrollWidth - window.innerWidth);
-  ok(ovf <= 1, 'Meine Fahrten ' + w + ' px ' + cs + ': nichts ragt seitlich hinaus (' + ovf + ' px)');
+  ok(ovf <= 1, 'Favoriten ' + w + ' px ' + cs + ': nichts ragt seitlich hinaus (' + ovf + ' px)');
   await p.screenshot({ path: '/tmp/mf-fahrten-' + w + '-' + cs + '.png' });
   if (HILFE && w === 390 && cs === 'light') await p.screenshot({ path: R + 'hilfe/fahrten.jpg', type: 'jpeg', quality: 80 });
   await ev(() => BWC.start({})); await wait(700);
@@ -162,4 +166,4 @@ for (const [w, h, cs] of [[390, 844, 'light'], [390, 844, 'dark'], [820, 1180, '
   ok(o2 <= 1, 'Cockpit-Startliste ' + w + ' px ' + cs + ': passt in die Breite (' + o2 + ' px)');
   await p.screenshot({ path: '/tmp/mf-cockpit-' + w + '-' + cs + '.png' }); await ev(() => BWC.close()); await wait(300) }
 await br.close(); srv.kill();
-console.log(bad ? bad + ' von ' + n + ' Tests «Meine Fahrten» fehlgeschlagen' : 'alle ' + n + ' Tests «Meine Fahrten» bestanden'); process.exit(bad ? 1 : 0);
+console.log(bad ? bad + ' von ' + n + ' Tests «Favoriten» fehlgeschlagen' : 'alle ' + n + ' Tests «Favoriten» bestanden'); process.exit(bad ? 1 : 0);

@@ -438,16 +438,16 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
   /* Live-Fahrt: Analyse-Motor auf dem sendenden Gerät (live.js) */
   {const L=globalThis.BWLV,C=globalThis.BWC,E=window.BW.SET.eco,lat=E.lat,lon=E.lon,D0=Date.now,tt=globalThis.B.sunTimes(D0()+864e5,lat,lon).rise+36e5,src=require('fs').readFileSync('../index.html','utf8');
    ok(/<button data-tab="live" hidden>/.test(src)&&/if\(t==='live'\)return!!ME\.track/.test(require('fs').readFileSync('../konto.js','utf8')),'Live-Cockpit: Reiter ohne Freischaltung verborgen und gesperrt');
-   /* D-12 (Entscheid David 17.12.2026): rot nur für Wetter und Luftraum – Live-Reiter ruhig (blau, ohne Pulsieren), Zahl «Meine Fahrten» blau, Webcam «älter als 1 h» gelb, GPS im Cockpit bleibt rot */
+   /* D-12 (Entscheid David 17.12.2026): rot nur für Wetter und Luftraum – Live-Reiter ruhig (blau, ohne Pulsieren), Zahl «Favoriten» blau, Webcam «älter als 1 h» gelb, GPS im Cockpit bleibt rot */
    {const lv=(src.match(/#tabs button\[data-tab=live\]\.lv-on[^{]*\{[^}]*\}/g)||[]).join(' '),wc=require('fs').readFileSync('../webcam.js','utf8');
     ok(lv&&/var\(--acc\)/.test(lv)&&!/animation|#e53935|#b3261e|207,46,34|#cf2e22/.test(lv)&&!/@keyframes (lvblink|lvring)/.test(src)&&/\.mf-badge\{[^}]*background:var\(--b1w,var\(--b1\)\)/.test(src)
       &&/\.bwcam-b\.old\{background:#f2c200/.test(wc)&&!/style="color:#cf2e22"><b>Vorsicht: Aufnahme/.test(wc)&&/class="box l1 bwcam-old"><b>Vorsicht: Aufnahme/.test(wc)&&/\.ck-gps\.l2\{border-left-color:var\(--no\)/.test(src),
-      'rot nur Wetter/Luftraum: Live-Reiter blau ohne Pulsieren, Abzeichen «Meine Fahrten» blau, Webcam «älter als 1 h» gelb, GPS-Hinweis im Cockpit bleibt rot')}
+      'rot nur Wetter/Luftraum: Live-Reiter blau ohne Pulsieren, Abzeichen «Favoriten» blau, Webcam «älter als 1 h» gelb, GPS-Hinweis im Cockpit bleibt rot')}
    {const b=document.querySelector('#tabs button[data-tab="live"]');b.classList={on:new Set(),toggle(c,v){v?this.on.add(c):this.on.delete(c)},add(){},remove(){}};globalThis.BWK={me:()=>({track:true})};const F0=globalThis.fetch;
     globalThis.fetch=async u=>({ok:true,json:async()=>({live:/live=1/.test(u)?2:0})});await L.beacon();const on=b.classList.on.has('lv-on');globalThis.fetch=async u=>({ok:true,json:async()=>({live:0})});await L.beacon();
     ok(on&&!b.classList.on.has('lv-on'),'Live-Hinweis: an bei laufender Fahrt, aus ohne');globalThis.fetch=F0;delete globalThis.BWK}
-   /* «Fahrt starten» gehört seit 16.12.2026 nicht mehr zur Planung: gestartet wird aus «Meine Fahrten» (Cockpit starten), live senden im Cockpit */
-   ok(!/data-ck="live"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&/data-ck="start"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&!/data-livestart/.test(require('fs').readFileSync('../far.js','utf8'))&&/data-mfck/.test(require('fs').readFileSync('../meine.js','utf8')),'ein Sender: im Cockpit «Live senden»; Start nur aus «Meine Fahrten», nicht im Fahrtdetail');
+   /* «Fahrt starten» gehört seit 16.12.2026 nicht mehr zur Planung: gestartet wird aus «Favoriten» (Cockpit starten), live senden im Cockpit */
+   ok(!/data-ck="live"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&/data-ck="start"/.test(require('fs').readFileSync('../cockpit.js','utf8'))&&!/data-livestart/.test(require('fs').readFileSync('../far.js','utf8'))&&/data-mfck/.test(require('fs').readFileSync('../meine.js','utf8')),'ein Sender: im Cockpit «Live senden»; Start nur aus «Favoriten», nicht im Fahrtdetail');
    let r=null,err='';Date.now=()=>tt;try{r=await L.recalc({type:'hot'},{t:tt,la:lat,lo:lon,a:1000})}catch(e){err=String(e&&e.stack||e)}finally{Date.now=D0}
    ok(r&&r.ok&&r.path.length>5&&r.site.lat===lat,'ohne Plan neu gerechnet ab erstem Punkt (Heissluft, gemockte Modelle) '+(err.split('\n')[0]||(r&&Math.round(r.dist)+' km')));
    if(r){const ST=L.ST;Object.assign(ST,{ride:{type:'hot',title:'T',status:'live',plan:[]},src:L.fromCalc(r),MF:null,M:null,X:null});

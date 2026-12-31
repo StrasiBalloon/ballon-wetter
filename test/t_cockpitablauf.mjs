@@ -1,5 +1,5 @@
 /* Cockpit-Ablauf ohne Browser (Auftrag David 16.12.2026): Abheben/Landen erkennen mit erfundenen GPS-Spuren, Hinweis nach Hintergrund,
-   Crew-Links (WhatsApp/SMS/Mail korrekt kodiert), Stufen in «Meine Fahrten», Erinnerung am Vorabend/Fahrtag, Server-Aktionen «absagen» und «gefahren»,
+   Crew-Links (WhatsApp/SMS/Mail korrekt kodiert), Stufen in «Favoriten», Erinnerung am Vorabend/Fahrtag, Server-Aktionen «absagen» und «gefahren»,
    und dass die Planung kein Cockpit mehr enthält. Alles mit Attrappen (Server test/track_srv.mjs mit KV im Speicher).
    Aufruf: node test/t_cockpitablauf.mjs */
 import fs from 'node:fs'; import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
@@ -55,7 +55,7 @@ ok(CR.norm('+41 00 000 00 00') === '41000000000' && CR.norm('0041 00 000 00 00')
 { const src = fs.readFileSync(R + 'crew.js', 'utf8') + fs.readFileSync(R + 'cockpit.js', 'utf8'); ok(!/console\.(log|info|warn)\([^)]*(crew|tel|mail)/i.test(src) && !/BWU\.add\([^)]*(crew|tel)/i.test(src) && !/crew/.test(fs.readFileSync(R + 'tools/watch.js', 'utf8')), 'Crew-Daten werden nirgends protokolliert (kein console/Nutzerprotokoll, nicht in der Überwachung)');
   ok(!/crew/.test(src.slice(src.indexOf('function save(){'), src.indexOf('function save(){') + 400)), 'Cockpit speichert keine Crew im Gerätezustand') }
 
-/* ---------- Stufen in «Meine Fahrten» ---------- */
+/* ---------- Stufen in «Favoriten» ---------- */
 { const now = Date.UTC(2026, 11, 17, 6), site = { n: 'Hasle', lat: 46.996, lon: 7.66 }, T = (id, o) => Object.assign({ id, title: id, kind: 'weit', site, t0: now + 3 * 36e5, t1: now + 6 * 36e5, sum: { ok: true, lv: 0 } }, o);
   const trips = [T('heute'), T('beob', { t0: now + 2 * 864e5 }), T('abg', { cancel: true }), T('arch', { arch: true, t0: now - 5 * 864e5 }), T('vorbei', { t0: now - 2 * 864e5 }), T('gef', { flown: { t0: now - 36e5, t1: now, dist: 12 } }), T('lauf'), T('spur')];
   const G = MF.groups(trips, [{ id: 't1', trip: 'spur', t0: now - 2 * 36e5, t1: now - 36e5, dist: 10, pts: [] }, { id: 't2', trip: null, t0: now - 36e5, t1: now - 30 * 60000, dist: 4, pts: [], title: 'Spontanfahrt' }, { id: 't3', trip: null, t0: now - 3 * 864e5, t1: now - 3 * 864e5 + 36e5, dist: 8, pts: [] }], { rec: true, trip: 'lauf', t0: now - 600000 }, now);

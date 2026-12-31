@@ -21,7 +21,7 @@ async function save(sel){const msg=$('#crew-'+sel.slice(1)),say=t=>{if(msg)msg.t
     say('Speichere …');const j=await post('/api/trips',{action:'save',watch:true,trip});
     if(!j.ok)return say(j.reason||'Speichern nicht möglich');
     try{window.BWMF&&window.BWMF.mbSnap&&window.BWMF.mbSnap(j.id,trip)}catch(_){}/* meteoblue-Momentaufnahme (wxsnap.js), nur mit geladenen mbRows */
-    if(msg)msg.innerHTML=(adj?'Deine angepasste Fahrt wird beobachtet:':'Die Fahrt wird beobachtet:')+' Sie wird alle 12 Stunden neu gerechnet; bei einer wesentlichen Änderung bekommst du eine E-Mail. Am Fahrtag startest du dort das Cockpit. <a href="#fahrten" data-mfgo="1">In Meine Fahrten ansehen</a>';try{window.BWMF&&window.BWMF.reload()}catch(_){}}
+    if(msg)msg.innerHTML=(adj?'Deine angepasste Fahrt wird beobachtet:':'Die Fahrt wird beobachtet:')+' Sie wird alle 12 Stunden neu gerechnet; bei einer wesentlichen Änderung bekommst du eine E-Mail. Am Fahrtag startest du dort das Cockpit. <a href="#fahrten" data-mfgo="1">In Favoriten ansehen</a>';try{window.BWMF&&window.BWMF.reload()}catch(_){}}
   catch(e){say('Server nicht erreichbar')}}
 document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-tripsave]');if(b){save(b.dataset.tripsave)}});
 
@@ -35,7 +35,7 @@ function snapOf(sel){
   const r=window.BWF&&window.BWF.DETget&&window.BWF.DETget(sel);if(!r||!r.path||r.path.length<2||!r.site)return null;
   const P=thin(r.path,1200),e=r.path[r.path.length-1],t1=(r.land&&r.land.t)||(r.end&&r.end.t)||e.t,alt=q=>q.alt!=null?q.alt:(q.ft||0)*0.3048,F=r.F||{};
   const msgs=boxes($(sel)).concat((r.warns||[]).map(x=>({l:1,x:String(x)})),(r.notes||[]).map(x=>({l:0,x:String(x)}))).filter(m=>!PRIV.test(m.x));
-  /* in «Meine Fahrten» (#tv-detail) zählt die Art der gespeicherten Fahrt – sonst meldete der Server «Diese Art Fahrt lässt sich nicht teilen» (Bild David 29.12.2026) */
+  /* in «Favoriten» (#tv-detail) zählt die Art der gespeicherten Fahrt – sonst meldete der Server «Diese Art Fahrt lässt sich nicht teilen» (Bild David 29.12.2026) */
   return{kind:sel==='#tv-detail'?(window.BWTVK||''):SHK[sel],title:r.title||((r.site.n||'')+' '+fDT(r.t0,zO(r))),site:r.site.n||'',tz:B.zcalc?B.zcalc(zO(r)):(zO(r)||B.TZ||'Europe/Zurich'),t0:r.t0,t1,
     pts:P.map(q=>{const g=q.g!=null?q.g:B.elev?B.elev(q.lat,q.lon):null;return[q.lat,q.lon,Math.round(alt(q)),q.t].concat(g!=null&&isFinite(g)?[Math.round(g)]:[])}),
     lv:r.lv==null?(r.ok?0:2):r.lv,nd:msgs.some(m=>/Daten fehlen|Geländedaten fehlen/i.test(m.x)),msgs,
@@ -131,7 +131,7 @@ function whyHtml(v0,v1,one){const a=one?null:(v0.sum||{}).wx,b=(v1.sum||{}).wx,n
   return h+'<style>.wy{margin:8px 0;padding:8px 10px;border-radius:10px;background:rgba(127,142,163,.09)}.wyh{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:4px}.wyr{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) 14px minmax(0,1fr);gap:6px;align-items:center;padding:4px 0;border-top:1px solid rgba(127,142,163,.18);font-size:13px}.wyn{font-weight:600}.wyc{display:flex;gap:4px;align-items:center;flex-wrap:wrap}.wyc.old{opacity:.65}.wsy{width:22px;height:22px;flex:none;color:#12365f}.wsl{font-size:10px;font-weight:700;opacity:.7}.wya{opacity:.5}.wyg{font-size:13px;padding:3px 0}.wyg.gone{opacity:.6;text-decoration:line-through}.wynew,.wyoff{display:inline-block;font-size:10px;font-weight:700;border-radius:99px;padding:1px 7px;margin-right:6px;text-decoration:none;background:#cf2e22;color:#fff}.wyoff{background:#18864b}.dotg{display:inline-block;width:12px;height:12px;border-radius:50%;background:#aab4c0;margin-right:2px}</style>'}
 function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.vers&&t.vers.length?t.vers:[{at:t.created,sum:t.sum,path:t.path,by:'save'}]),v0=vs[0],v1=vs[vs.length-1],C=compare(v0.sum,v1.sum),one=vs.length<2;
   const past=t.t0<Date.now(),who=b=>b==='auto'?'automatisch':b==='user'?'von dir':'gespeichert';
-  ov.innerHTML='<div class="card"><div class="row" style="margin-bottom:8px"><a class="btnlink" href="#fahrten" id="tv-back">← Meine Fahrten</a><button id="tv-close">zur App</button></div><h2>'+esc(t.title)+'</h2><div class="note">Start '+fDT(t.t0)+' ab '+esc(t.site.n)+' · gespeichert '+fDT(t.created)+(t.last?' · zuletzt neu gerechnet '+fDT(t.last):'')+'</div>'+
+  ov.innerHTML='<div class="card"><div class="row" style="margin-bottom:8px"><a class="btnlink" href="#fahrten" id="tv-back">← Favoriten</a><button id="tv-close">zur App</button></div><h2>'+esc(t.title)+'</h2><div class="note">Start '+fDT(t.t0)+' ab '+esc(t.site.n)+' · gespeichert '+fDT(t.created)+(t.last?' · zuletzt neu gerechnet '+fDT(t.last):'')+'</div>'+
     (t.locked?'<div class="box l1" style="margin:10px 0">Mit Höhenflug wieder bearbeitbar. <a href="abo.html">Pakete</a></div>':'')+'<div class="row" style="margin:10px 0"'+(t.locked?' hidden':'')+'><button class="pri" id="tv-run"'+(TV.busy||past||t.locked?' disabled':'')+'>Jetzt mit dem neusten Wetter neu rechnen</button><span class="note" id="tv-msg">'+esc(TV.msg||(past?'Die Startzeit ist vorbei – neu rechnen ist nicht mehr möglich.':''))+'</span></div>'+
     '<div class="box l'+C.all+'" style="margin:8px 0">'+dot(C.all)+'<b>Gesamtbewertung: '+(one?word(v1.sum):C.all===2?(good(v1.sum)?'fahrbar, aber deutlich verändert – Plan neu prüfen':'nicht fahrbar'):C.all===1?(C.ch===1?'fahrbar, spürbar verändert':'fahrbar mit Vorbehalt'):'fahrbar, Plan stabil')+'</b>'+
       (one?'<div class="note">Noch keine Neuberechnung. Nach dem ersten Lauf steht hier der Vergleich mit der gespeicherten Fassung.</div>':'<div class="note">Neuster Stand ('+fDT(v1.at)+', '+who(v1.by)+') gegenüber der gespeicherten Fassung ('+fDT(v0.at)+').</div>')+'</div>'+
@@ -153,7 +153,7 @@ function tvDraw(){const t=TV.t,ov=$('#tripview');if(!t||!ov)return;const vs=(t.v
         lines.push({pts:p,color:last?'#008bd2':PAL[Math.max(0,PAL.length-(vs.length-1-i))]||PAL[0],width:last?3.8:1.8,label:last?'Neu '+fDT(v.at):(i===0?'Gespeichert':'')})});
       if(!all.length)return;const pn=lines[lines.length-1].pts,p0=lines[0].pts,e1=pn[pn.length-1],e0=p0[p0.length-1],marks=[{lat:pn[0].lat,lon:pn[0].lon,label:'Start',color:'#18864b'},{lat:e1.lat,lon:e1.lon,label:'Landung neu',color:'#c0392b',kind:'land'}];
       if(lines.length>1)marks.push({lat:e0.lat,lon:e0.lon,label:'Landung gespeichert',color:'#8fa3b5',kind:'land'});
-      const M=new window.VMap($('#trip-map'),{eu:true});window.BWTVMAP=M;/* für das Fahrtbriefing-PDF aus «Meine Fahrten»: die Karte fehlte dort */M.setOverlay({lines,marks},window.boundsOf(all,0.3,0.2),'trip')}catch(err){}},300)}
+      const M=new window.VMap($('#trip-map'),{eu:true});window.BWTVMAP=M;/* für das Fahrtbriefing-PDF aus «Favoriten»: die Karte fehlte dort */M.setOverlay({lines,marks},window.boundsOf(all,0.3,0.2),'trip')}catch(err){}},300)}
 async function tvRun(){const t=TV.t;if(!t||TV.busy||t.locked)return;const A=window.BWA,S=W.SET,P=S.A,tzT=B.zoneOf(t),zd=x=>B.zday(x,tzT),d=Math.round((Date.parse(zd(t.t0))-Date.parse(zd(Date.now())))/864e5);
   if(d<0||t.t0<Date.now()){TV.msg='Die Startzeit ist vorbei.';return tvDraw()}if(d>7){TV.msg='Der Start liegt noch ausserhalb der Prognose (über 7 Tage) – später nochmals.';return tvDraw()}
   /* mit den Einstellungen der gespeicherten Fahrt rechnen – deine aktuellen Einstellungen danach unverändert zurücklegen */
@@ -183,7 +183,7 @@ async function tripView(n){const m=/#trip=([a-f0-9]+)/.exec(location.hash);if(!m
   try{const j=await(await fetch('/api/trips',{cache:'no-store'})).json(),t=(j.trips||[]).find(x=>x.id===m[1]);let ov=$('#tripview');if(!ov){ov=document.createElement('div');ov.id='tripview';ov.style.cssText='position:fixed;inset:0;z-index:9000;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:var(--bg,#f2f6fa);padding:10px 10px 90px';document.body.appendChild(ov);
       /* die Seite dahinter darf nicht mitscrollen – sonst hängt die Ansicht auf dem iPhone am Ende fest */
       document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden'}
-    if(!t){ov.innerHTML='<div class="card"><h2>Fahrt nicht gefunden</h2><p class="note">Sie wurde gelöscht oder ist abgelaufen.</p><a class="btnlink" href="/#fahrten">← Meine Fahrten</a></div>';return}
+    if(!t){ov.innerHTML='<div class="card"><h2>Fahrt nicht gefunden</h2><p class="note">Sie wurde gelöscht oder ist abgelaufen.</p><a class="btnlink" href="/#fahrten">← Favoriten</a></div>';return}
     TV.t=t;TV.msg='';tvDraw();
     /* neuer Wetterlauf seit der letzten Fassung (älter als 3 Stunden): beim Öffnen von selbst neu rechnen und neu bewerten */
     {const vs=t.vers||[],at=Math.max(t.last||0,vs.length?vs[vs.length-1].at:t.created||0);TV.auto=TV.auto||{};

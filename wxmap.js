@@ -58,7 +58,7 @@ M.stepMin=[15,30,60].includes(+saved0.stepMin)?+saved0.stepMin:30;M.speed=[0.5,1
 const persist=()=>{try{localStorage.setItem(LSk,JSON.stringify({lay:M.lay,op:M.op,model:M.model,hs:M.hs,stepMin:M.stepMin,speed:M.speed}))}catch(e){};try{if(W.SET){W.SET.wxStep={min:M.stepMin,speed:M.speed};W.saveSet&&W.saveSet()}}catch(e){}};
 try{const ws=W.SET&&W.SET.wxStep;if(ws){if([15,30,60].includes(+ws.min))M.stepMin=+ws.min;if([0.5,1,2].includes(+ws.speed))M.speed=+ws.speed}}catch(e){}
 
-/* ---------- Fahrten: gerechnet (Detail in einem Reiter) oder gespeichert (Meine Fahrten, eigene Live-Fahrten) ---------- */
+/* ---------- Fahrten: gerechnet (Detail in einem Reiter) oder gespeichert (Gespeicherte Fahrten, eigene Live-Fahrten) ---------- */
 const SEL=[['#a-detail','Alpenüberquerung'],['#w-detail','Weitfahrt'],['#g-detail','Gasballon'],['#e-detail2','Eco Flight']];
 /* dazu die Region-Fahrt (app.js regionRide), damit «Fahrt einblenden» und der Ausschnitt auch in Region wirken */
 const routes=()=>{const o=[];const g=window.BWF&&window.BWF.DETget;if(g)for(const[s,n]of SEL){const r=g(s);if(r&&r.path&&r.path.length>1)o.push({s,n,r})}try{const rr=W.regionRide&&W.regionRide();if(rr)o.unshift({s:'region',n:'Region',r:rr})}catch(e){}return o};
@@ -316,7 +316,7 @@ function hsDraw(){const el=$('#x-hs');if(!el)return;el.innerHTML=M.hs.length>1?M
   const a=$('#x-hadd');if(a)a.disabled=M.hs.length>=MAXH}
 function routeOpts(){const s=$('#x-route');if(!s)return;const R=routes(),SV=M.saved;
   s.innerHTML='<option value="">keine</option>'+(R.length?'<optgroup label="Gerechnet (dieser Besuch)">'+R.map(x=>'<option value="'+x.s+'"'+(x.s===M.route?' selected':'')+'>'+esc(x.n+' · '+((x.r.title||'').split(' · ').slice(-3).join(' · ')||W.fDH(x.r.t0)))+'</option>').join('')+'</optgroup>':'')+
-    (SV?(SV.length?'<optgroup label="Meine Fahrten (neueste '+SV.length+')">'+SV.map(x=>'<option value="'+esc(x.key)+'"'+(x.key===M.route?' selected':'')+'>'+esc(x.n+' · '+(x.t0&&W.fDH?W.fDH(x.t0):'')+' · '+x.typ+' · '+x.src)+'</option>').join('')+'</optgroup>':'<option disabled>keine gespeicherten Fahrten</option>'):'<option disabled>'+(M.savedBusy?'lade Meine Fahrten …':'Meine Fahrten: Auswahl öffnen lädt')+'</option>');
+    (SV?(SV.length?'<optgroup label="Gespeicherte Fahrten (neueste '+SV.length+')">'+SV.map(x=>'<option value="'+esc(x.key)+'"'+(x.key===M.route?' selected':'')+'>'+esc(x.n+' · '+(x.t0&&W.fDH?W.fDH(x.t0):'')+' · '+x.typ+' · '+x.src)+'</option>').join('')+'</optgroup>':'<option disabled>keine gespeicherten Fahrten</option>'):'<option disabled>'+(M.savedBusy?'lade Gespeicherte Fahrten …':'Gespeicherte Fahrten: Auswahl öffnen lädt')+'</option>');
   s.value=M.route}
 function modelOpts(){const s=$('#x-model');if(!s)return;const L=modelsFor(gridOf());if(!L.some(m=>m[0]===M.model))M.model='auto';s.innerHTML=L.map(m=>'<option value="'+m[0]+'">'+esc(m[1])+'</option>').join('');s.value=M.model}
 /* Gruppe «Modelle» der Bedienleiste: Schalter je Modell, Alle, Nur gewähltes, Mittel aus allen mit Streuung (modelle.js) */
