@@ -1023,15 +1023,16 @@ function zLimFl(z,hi,F,lat,lon,t){const n=zFl(z,hi);if(n==null)return null;const
   return(n<0?'FL'+fl+'?':'FL'+fl)+(pz!=null?' (heute ≈ '+q(pz)+' m / '+q(Math.round(pz/0.3048/10)*10)+' ft)':'')}
 /* Zonen, die die Höhenspanne lo..hi am Ort schneiden: {hard:Zone|null, warn:[Zonen]}; Puffer nur für harte Zonen.
    F,t (optional): Windfeld und Zeit für FL-Grenzen (ohne: Normatmosphäre ±300 m). */
+const NOHIT=Object.freeze({hard:null,warn:EMPTY});/* gemeinsames Ergebnis «nichts getroffen» – nur lesen */
 function zoneHit(idx,lat,lon,lo,hi,ground,margin,F,t){
-  const zl=zonesAt(idx,lat,lon);let hard=null;const warn=[];ZMN=0;
-  for(const z of zl){if(z._d&&zOff(z,t))continue;let fl=z.fa?ground+z.f:z.f,ch=z.ca?ground+z.c:z.c;let nf=z._flf,nc=z._flc;if(nf===undefined)nf=zFl(z,false);if(nc===undefined)nc=zFl(z,true);
+  const zl=zonesAt(idx,lat,lon);if(zl===EMPTY)return NOHIT;let hard=null,warn=EMPTY;ZMN=0;
+  for(let zi=0;zi<zl.length;zi++){const z=zl[zi],bi=z.bi;/* Rechenzeit (31.12.2026): zuerst das Rechteck der Zone – dieselbe Prüfung, mit der inZ ohnehin beginnt */if(lat<bi[0]||lat>bi[1]||lon<bi[2]||lon>bi[3])continue;if(z._d&&zOff(z,t))continue;let fl=z.fa?ground+z.f:z.f,ch=z.ca?ground+z.c:z.c;let nf=z._flf,nc=z._flc;if(nf===undefined)nf=zFl(z,false);if(nc===undefined)nc=zFl(z,true);
     /* die genaue FL-Höhe nur, wo sie über Treffer oder Nicht-Treffer entscheidet: liegt die Spanne mehr als 500 m von der Normatmosphären-Grenze weg, ist das Ergebnis klar */
     if(nf!=null){if(hi<fl-FL_SKIP)continue;if(hi<=fl+FL_SKIP)fl=zLimP(z.f,false,nf,flZm(F,lat,lon,t,nf<0?-nf:nf))}
     if(nc!=null){if(lo>ch+FL_SKIP)continue;if(lo>=ch-FL_SKIP)ch=zLimP(z.c,true,nc,flZm(F,lat,lon,t,nc<0?-nc:nc))}
     if(hi<fl||lo>ch)continue;
-    if(z.sev==='hard'){if(inZ(z,lat,lon,margin)){hard=z;break}}else if(inZ(z,lat,lon,0))warn.push(z)}
-  return{hard,warn};
+    if(z.sev==='hard'){if(inZ(z,lat,lon,margin)){hard=z;break}}else if(inZ(z,lat,lon,0)){if(warn===EMPTY)warn=[];warn.push(z)}}
+  return hard===null&&warn===EMPTY?NOHIT:{hard,warn};
 }
 
 /* ---------- Alpenüberquerung: Strahlsuche über die Höhenwahl ----------
@@ -1180,11 +1181,14 @@ function segFull(o,F,pl,n,a,lat,lon,dt){const wk=o.wk==null?15:o.wk,lo=Math.min(
 /* G2-01: zweiter Lauf, wenn die Startphase Fahrten verworfen hat und keine zulässige Fahrt übrig ist – Klassen b/c gelten dann als befahrbar, die Fahrt
    kommt aber nur als «nicht beurteilbar» (nb, ok=false) zurück. Ein Weg ganz ohne Erleichterung hat alle Regeln erfüllt und bleibt zulässig. */
 function simulate(o){const f0=DEM.fcR;try{return simulate1(o)}finally{DEM.fcR=f0}}
-function simulate1(o){const r=simulate0(o,false);if(r.ok)return spFinish(r,r,r.SP);if(!r.spFail){delete r._best;return r}const q=simulate0(o,true);if(!q.ok){delete q._best;return relaxNo(r,q)}return spFinish(q,r,q.SP)}
+/* Rechenzeit (31.12.2026): der zweite Lauf unterscheidet sich vom ersten nur dort, wo die Startphase eine Verwerfung der Klassen b oder c gesehen hat.
+   Gab es nur Klasse a (Bahn unter dem Gelände selbst), rechnet er Schritt für Schritt dasselbe und liefert dasselbe – er entfällt. */
+function simulate1(o){const r=simulate0(o,false);if(r.ok)return spFinish(r,r,r.SP);if(!r.spFail||o.noRelax/* nur zulässige Ergebnisse gefragt (Alternativen, alps.js altPass) */){delete r._best;return r}if(r.SP&&r.SP.cnt&&!r.SP.cnt.b&&!r.SP.cnt.c&&!r.SP.nodem){PERF.skip2++;delete r._best;return r}const q=simulate0(o,true);if(!q.ok){delete q._best;return relaxNo(r,q)}return spFinish(q,r,q.SP)}
 /* zweiter Lauf erfolglos: Ergebnis des ersten Laufs, die Meldung sagt dazu, dass es auch mit der Erleichterung nicht ginge */
 function relaxNo(r,q){if(q.why&&q.why!==r.why&&r.SP&&r.SP.fail&&r.SP.fail.cls!=='a')r.why+=' · auch mit Gelände-Hülle ausser Acht: '+q.why;return r}
+const PERF={s0:0,s2:0,skip2:0};/* Zähler für tools/perf_alpen.js: Läufe, zweite Läufe, eingesparte zweite Läufe */
 function simulate0(o,relax){
-  o.nodem=0;o.nodemAt=null;
+  PERF.s0++;if(relax)PERF.s2++;o.nodem=0;o.nodemAt=null;
   const F=o.F,dt=600,pl=o.plain,sunSet=o.sunSet,tLim=Math.min(o.t0+o.maxH*3600000,sunSet-o.sunBuf*60000),N=Math.floor((tLim-o.t0)/600000);
   const root={lat:o.lat,lon:o.lon,alt:o.elev+10,t:o.t0,par:null,pen:0,d:pl.d(o.lat,o.lon),mx:o.elev+10};root.s=root.d;
   let beam=[root];const cand=[];let best=root,pruneT=0,pruneZ=0,pruneC=0,pruneS=0,pruneO=0;let died=null;
@@ -1216,9 +1220,10 @@ function simulate0(o,relax){
         const hit=zoneHit(o.idx,lat,lon,Math.min(n.alt,a),Math.max(n.alt,a),g,o.margin,F,n.t+dt*1000);
         if(hit.hard){pruneZ++;continue}
         const exc=a-(tm+rq);let pen=n.pen+(hit.warn.length?3:0)+(a>4500?(a-4500)/1000*0.3:0)+(k>=3&&exc>300?(exc-300)/1000*0.25:0);
-        const d=pl.d(lat,lon),pv=o.pot?o.pot.at(lat,lon,n.t+dt*1000):NaN,nd={lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:d+pen,sp:(pv===pv?Math.min(d,Math.max(0,-pv)):d)+pen,mx:Math.max(n.mx,a),sx,wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat,en:es?es.en:null,r:es?es.r:n.r};
+        /* Rechenzeit (31.12.2026): den Knoten nur anlegen, wenn er seine Zelle gewinnt – gleiche Rechnung, weniger Abfall für die Speicherbereinigung */
+        const d=pl.d(lat,lon),pv=o.pot?o.pot.at(lat,lon,n.t+dt*1000):NaN,s1=d+pen,sp1=(pv===pv?Math.min(d,Math.max(0,-pv)):d)+pen;
         const key=((Math.round(lat*30)+10000)*20000+Math.round(lon*22)+10000)*100+Math.round(a/600)+50,old=nx.get(key);/* gleiche Zellen wie früher der Text «lat|lon|höhe», ohne Zeichenketten */
-        if(!old||nd.sp+nd.s<old.sp+old.s)nx.set(key,nd);
+        if(!old||sp1+s1<old.sp+old.s)nx.set(key,{lat,lon,alt:a,t:n.t+dt*1000,par:n,pen,d,s:s1,sp:sp1,mx:Math.max(n.mx,a),sx,wn:hit.warn.length?hit.warn.map(z=>z.n):null,tw,rq,tm,mt:!flat,en:es?es.en:null,r:es?es.r:n.r});
       }
     }
     if(!nx.size){if(k>3&&(pruneT||pruneC>pC0||pruneO>pO0))died={min:(k-1)*10,alt:Math.max.apply(null,beam.map(b=>b.alt)),T:pruneT-pT0,C:pruneC-pC0,O:pruneO-pO0};break}
@@ -1312,6 +1317,6 @@ function osmParseApi(j){
 
 root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,fogRule,fogK,thFix,gustSpan,windAt,steerRange,thermik,FOG_W,FOG_HN,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
-  DEM,FCR,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,zOff,dabsState,dabsOff,dabsNote,dabsSet,dabsTemp,dabsOn,dabsAdd,dabsKey,DABS:DBS,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
+  DEM,FCR,PERF,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,zOff,dabsState,dabsOff,dabsNote,dabsSet,dabsTemp,dabsOn,dabsAdd,dabsKey,DABS:DBS,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

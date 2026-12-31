@@ -40,7 +40,7 @@ function summary(r) {
 (async () => {
   const H = await boot({ wait: 2500 }), { W, A } = H, P = W.SET.A, St = A.A;
   if (WKN) W.awN = WKN;
-  Object.assign(P, { sites: ['lausanne', 'fribourg', 'thun', 'hasle', 'buochs', 'ebnat', 'gossau', 'toblach', 'filzmoos'], days: +arg('--days') || 7, north: true, maxH: 5, ceil: 6000, model: 'best_match' });
+  Object.assign(P, { sites: ['lausanne', 'fribourg', 'thun', 'hasle', 'buochs', 'ebnat', 'gossau', 'toblach', 'filzmoos'], days: +arg('--days') || 7, north: true, maxH: 5, ceil: +process.env.PERF_CEIL || 6000, model: 'best_match' });
   /* Wetter vorab laden (wie im Browser aus dem Speicher) – gemessen wird nur die Rechnung */
   St.busy = false; await A.run(); if (St.err) throw new Error(St.err);
   const nCalls = H.calls.length;
@@ -56,6 +56,7 @@ function summary(r) {
   console.log('Wetter: ' + wxName + ' · ' + R.length + ' Starts, ' + ok + ' erreichen Italien, ' + R.filter(x => x.ok && x.lv === 0).length + ' grün, ' + R.filter(x => x.ok && x.lv === 1).length + ' gelb, ' + R.filter(x => !(x.ok && x.lv < 2)).length + ' rot, ' + R.filter(x => x.nb).length + ' nicht beurteilbar');
   console.log('Laufzeit Rechnung: ' + (dt / 1000).toFixed(2) + ' s (CPU gesamt ' + (cpuMs / 1000).toFixed(2) + ' s, Hauptfaden aktiv ' + (mainMs / 1000).toFixed(2) + ' s' + (WKN ? ', ' + WKN + ' Rechen-Helfer' : '') + ') · längste Blockade: ' + lag + ' ms · Abrufe beim 2. Lauf: ' + (H.calls.length - nCalls));
   if (process.env.PERF_CNT) console.log('Zähler: ' + JSON.stringify(CNT));
+  if (process.env.PERF_CNT && H.B.PERF) console.log('Läufe: ' + JSON.stringify(H.B.PERF));
   if (process.env.PERF_CNT) console.log('längste Blockade nach Meldung: ' + lagMsg);
   console.log('Fortschritt: ' + [...msgs].slice(0, 6).join(' | '));
   if (arg('--dump')) fs.writeFileSync(arg('--dump'), JSON.stringify({ wx: wxName, n: R.length, res: R.map(summary), rank: A.ranked().map(x => x.i) }));

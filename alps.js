@@ -96,12 +96,12 @@ function awSync(w,K,ceil){const m={},tr=[];if(w.st.K!==K){w.st.K=K;w.st.pot={}}/
   w.st.z=w.st.z||{};if(w.st.z[ceil]!==K.zones[ceil]){m.zones={[ceil]:K.zones[ceil]};w.st.z[ceil]=K.zones[ceil]}
   return awSend(w,m,tr)}
 /* Starts I mit Maximalhöhe ceil rechnen. Vorausschau je Tag wie auf der Seite vom ersten Start in I, der sie braucht – zuerst (parallel), dann an alle Helfer. */
-async function awSims(K,I,ceil,prog){const ws=awStart();await Promise.all(ws.map(w=>awSync(w,K,ceil)));
+async function awSims(K,I,ceil,prog,ex){const ws=awStart();await Promise.all(ws.map(w=>awSync(w,K,ceil)));
   K.pq=K.pq||{};const DK=I.map(i=>K.dkOf(i,ceil)),U=[...new Set(DK)],need=[];for(const dk of U)if(!K.pq[dk])need.push(K.potA(I[DK.indexOf(dk)],ceil));
   if(need.length){let k=0;await Promise.all(ws.map(async w=>{while(k<need.length){const q=need[k++],d=await awSend(w,{job:'pot',key:q.dk,a:q.a});K.pq[q.dk]=d.Q}}))}
   await Promise.all(ws.map(w=>{const m={};for(const dk of U)if(!w.st.pot[dk]){m[dk]=K.pq[dk];w.st.pot[dk]=1}return Object.keys(m).length?awSend(w,{pots:m}):null}));
   const out=new Array(I.length);let k=0,done=0;
-  await Promise.all(ws.map(async w=>{while(k<I.length){const j=k++,o=Object.assign(K.simO(I[j],ceil),{potKey:DK[j]});out[j]=(await awSend(w,{job:'sim',o})).r;done++;if(prog)prog(done)}}));
+  await Promise.all(ws.map(async w=>{while(k<I.length){const j=k++,o=Object.assign(K.simO(I[j],ceil),{potKey:DK[j]},ex);out[j]=(await awSend(w,{job:'sim',o})).r;done++;if(prog)prog(done)}}));
   return out}
 let awT=0;function awProg(){const t=msNow();if(t-awT<100)return;awT=t;if(window.BWNET&&window.BWNET.flight)window.BWNET.flight(A.msg,'alps')}
 function nearPlace(lat,lon){let b=null,bd=1e9;for(const l of MD.labels){if(l.k!=='pl'||l.r>2)continue;const d=B.dist(lat,lon,l.lat,l.lon);if(d<bd){bd=d;b=l}}
@@ -220,7 +220,7 @@ async function runPyr(){W.newAct&&W.newAct('alpen');
           return{dk,a:{t0:Math.min(...L),t1:Math.min(starts[i].ss,Math.max(...L)+W.hotMaxH(P.maxH)*36e5),dtH:.5,res:.1,levels:lv,clr:P.clr}}},
         potOf=a=>B.potential(F,{t0:a.t0,t1:a.t1,dtH:a.dtH,res:a.res,levels:a.levels,ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+a.clr,term:(la,lo)=>-plain.d(la,lo)}),
         simO=(i,ceil)=>{const S=starts[i].S;return{climb:SET.th&&SET.th.mRateNo,cloud:W.cloudOpt(),shear:W.shearLim(),lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110}},
-        sim=(i,ceil,ix)=>{const q=potA(i,ceil);if(!POTA[q.dk])POTA[q.dk]=potOf(q.a);return B.simulate(Object.assign(simO(i,ceil),{pot:POTA[q.dk],F,plain,idx:ix,ens}))};
+        sim=(i,ceil,ix,ex)=>{const q=potA(i,ceil);if(!POTA[q.dk])POTA[q.dk]=potOf(q.a);return B.simulate(Object.assign(simO(i,ceil),{pot:POTA[q.dk],F,plain,idx:ix,ens},ex))};
       const WK=awUse()?{F,plain,potA,dkOf,simO,zones:AZz,n:starts.length,ens}:null;let R1=null;
       if(WK)try{R1=await awSims(WK,starts.map((_,i)=>i),P.ceil,k=>{A.msg='Berechne Start '+(n0+k)+' von '+nT+' ('+T.n+') …';awProg()})}catch(e){if(JB.c)throw e;awFail(e)}
       const part=[];for(let i=0;i<starts.length;i++){if(!R1)ck(),await slice('Berechne '+starts[i].S.n+' · Start '+(n0+i+1)+' von '+nT+' …');
@@ -280,7 +280,7 @@ async function run(){if(isPyr())return runPyr();if(gebId()!=='alpen')return runG
         return{dk,a:{t0:Math.min(...T),t1:Math.min(starts[i].ss,Math.max(...T)+W.hotMaxH(P.maxH)*36e5),dtH:0.5,res:0.1,levels:lv,clr:P.clr}}},
       potOf=a=>B.potential(F,{t0:a.t0,t1:a.t1,dtH:a.dtH,res:a.res,levels:a.levels,ground:(la,lo)=>(B.terrMax(la,lo)||B.elev(la,lo,false)||500)+a.clr,term:(la,lo)=>-plain.d(la,lo)}),
       simO=(i,ceil)=>{const S=starts[i].S;return{climb:SET.th&&SET.th.mRateNo,cloud:W.cloudOpt(),shear:W.shearLim(),lat:S.lat,lon:S.lon,elev:S.elev0,t0:starts[i].t,maxH:W.hotMaxH(P.maxH),ceil,clr:P.clr,wk:P.wk,margin:P.margin,desc:P.desc,sunSet:starts[i].ss,sunBuf:P.sunBuf,K:110}};
-    const sim=(i,ceil,ix)=>{const q=potA(i,ceil);if(!POTA[q.dk])POTA[q.dk]=potOf(q.a);return B.simulate(Object.assign(simO(i,ceil),{pot:POTA[q.dk],F,plain,idx:ix,ens}))};
+    const sim=(i,ceil,ix,ex)=>{const q=potA(i,ceil);if(!POTA[q.dk])POTA[q.dk]=potOf(q.a);return B.simulate(Object.assign(simO(i,ceil),{pot:POTA[q.dk],F,plain,idx:ix,ens},ex))};
     /* Rechen-Helfer (alpw.js): gleiche Rechnung parallel neben der Seite; klappt etwas nicht, rechnet die Seite selbst (gleiches Ergebnis) */
     const AZ={},AZz={},azOf=c=>{if(!AZ[c]){AZz[c]=B.prepZones(ZR,P.cat,P.margin,c);AZ[c]=_sim(AZz[c])}return AZ[c]};AZz[P.ceil]=zones;
     const WK=awUse()?{F,plain,potA,dkOf,simO,zones:AZz,n:starts.length,ens}:null;let R1=null;
@@ -321,13 +321,24 @@ async function altPass({res,WK,sim,azOf,JB,ck,ix}){
       const altOf=(r,c,a)=>{if(!a.ok)return false;if(r.ok&&!(c-a.needMax>=TIGHT||c-a.needMax>P.ceil-r.needMax+100))return false;
         r.alt={ceil:c,dur:a.dur,dflown:a.dflown,maxAlt:a.maxAlt,needMax:a.needMax,end:a.end,path:a.path,warns:a.warns};return true};
       let done=false;
+      /* Rechenzeit (David 31.12.2026): für Starts, die mit der eingestellten Höhe NICHT über die Berge kommen, zuerst die grösste Alternative (bis +1500 m) rechnen.
+         Geht es auch damit nicht, entfallen die kleineren Stufen – vorher wurden an Tagen mit vielen roten Starts je Start drei aussichtslose Fahrten gerechnet
+         (über die Hälfte der ganzen Rechenzeit). Geht es mit der grössten, wird wie bisher die kleinste Stufe gesucht, mit der es gelingt.
+         Annahme dabei: was mit +1500 m nicht geht, geht auch mit +500 m nicht. Knappe zulässige Fahrten (r.ok) laufen unverändert Stufe für Stufe. */
+      const cm=CS[CS.length-1],low=CS.slice(0,-1),top=r=>!r.ok&&CS.length>1;
+      /* Alternativen zählen nur, wenn sie zulässig sind (altOf: a.ok) – der zweite Lauf «nicht beurteilbar» (core.js simulate1) bringt dafür nichts und entfällt */
+      const NR={noRelax:true};
       /* mit Rechen-Helfern Höhe für Höhe: wer mit c nicht über die Berge kommt, wird mit der nächsten Höhe gerechnet – dieselbe Reihenfolge wie unten */
-      if(WK&&!AW.off&&todo.length)try{let need=todo.slice(),k0=0;const tot=todo.length;
-        for(const c of CS){if(!need.length)break;azOf(c);const R2=await awSims(WK,need.map(ix),c,k=>{A.msg='Rechne Alternativen mit grösserer Maximalhöhe: '+(k0+k)+' von '+tot+' …';awProg()});
-          const nx=[];need.forEach((r,j)=>{if(!altOf(r,c,R2[j]))nx.push(r)});k0+=need.length-nx.length;need=nx}
+      if(WK&&!AW.off&&todo.length)try{let k0=0;const tot=todo.length,msg=k=>{A.msg='Rechne Alternativen mit grösserer Maximalhöhe: '+Math.min(tot,k0+k)+' von '+tot+' …';awProg()},TM=new Map();
+        const T=todo.filter(top);if(T.length){azOf(cm);const Rm=await awSims(WK,T.map(ix),cm,msg,NR);T.forEach((r,j)=>{if(Rm[j]&&Rm[j].ok)TM.set(r,Rm[j]);else k0++})}
+        let need=todo.filter(r=>!top(r)||TM.has(r));
+        for(const c of CS){if(!need.length)break;const now=need.filter(r=>!(c===cm&&TM.has(r)));need.filter(r=>c===cm&&TM.has(r)).forEach(r=>{altOf(r,cm,TM.get(r));k0++});
+          if(!now.length){need=[];break}azOf(c);const R2=await awSims(WK,now.map(ix),c,msg,NR);
+          const nx=[];now.forEach((r,j)=>{if(!altOf(r,c,R2[j]))nx.push(r)});k0+=now.length-nx.length;need=nx}
         done=true}catch(e){if(JB.c)throw e;awFail(e);for(const r of todo)r.alt=null}
       if(!done)for(let q=0;q<todo.length;q++){const r=todo[q];ck(),await slice('Rechne Alternativen mit grösserer Maximalhöhe: '+(q+1)+' von '+todo.length+' …');
-        for(const c of CS){if(altOf(r,c,sim(ix(r),c,azOf(c))))break}}}
+        if(top(r)){const am=sim(ix(r),cm,azOf(cm),NR);if(!am.ok)continue;let hit=false;for(const c of low){if(altOf(r,c,sim(ix(r),c,azOf(c),NR))){hit=true;break}}if(!hit)altOf(r,cm,am);continue}
+        for(const c of CS){if(altOf(r,c,sim(ix(r),c,azOf(c),NR)))break}}}
 }
 /* Fahrt nach der Überquerung mit dem Windfeld FS weiterführen, so weit wie möglich auf der Zielseite (side) */
 function farOn(r,plain,FS,idx,side){
