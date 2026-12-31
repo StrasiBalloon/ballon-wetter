@@ -66,7 +66,7 @@ function ecoSim0(F,o,relax){
         if(i===0&&B.startStep){const st=B.startStep(F,SPe,n,a,dt,'max');/* G2-07: Gelände-Hülle wie Alpen/Weit, nicht die vier Eckpunkte */if(!st||st.out)continue;p=[st.lat,st.lon];sx=st.sx}
         else{const w2=B.windF(F,mid[0],mid[1],a,t+dt*500);p=B.advance(n.lat,n.lon,w2[0],w2[1],dt)}
         if(B.fieldOutside(F,p[0],p[1]))continue;
-        const es=B.ensStep&&B.DEM&&B.DEM.mt&&B.DEM.mt.size?B.ensStep(o,n,a,dt,p[0],p[1]):null;if(es)B.DEM.fcR=Math.max(es.r,n.r||0);
+        const es=B.ensStep&&B.DEM&&B.DEM.mt&&B.DEM.mt.size?B.ensStep(o,n,a,dt,p[0],p[1],i===0&&B.startStep&&SPe?{a,climb:SPe.climb}:null):null;if(es)B.DEM.fcR=Math.max(es.r,n.r||0);
         if(o.cloud&&((B.cloudCol?B.cloudBlockC(n.cc||(n.cc=B.cloudCol(F,n.lat,n.lon,t)),i===0?o.elev:n.alt,a,o.cloud):B.cloudBlock(F,n.lat,n.lon,i===0?o.elev:n.alt,a,t,o.cloud))||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
         const g=terr(p[0],p[1]);if(g==null||i>0&&a<g+o.clr)continue;
         /* G-R-06: erster Schritt ab dem Boden mit der Startphasen-Regel (B.startPhase, Gelände wie im Eco: höchster der vier Eckpunkte) */

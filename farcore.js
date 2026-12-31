@@ -375,7 +375,7 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
         else{const w1=B.windCol?(n.wc||(n.wc=B.windCol(F,n.lat,n.lon,t)))(z):B.windF(F,n.lat,n.lon,z,t),m=B.advance(n.lat,n.lon,w1[0],w1[1],dt/2),w2=B.windF(F,m[0],m[1],z,t+dt*500);p=B.advance(n.lat,n.lon,w2[0],w2[1],dt)}
         if(B.fieldOutside(F,p[0],p[1]))continue;
         if(o.inside&&!o.inside(p[0],p[1]))continue;
-        const es=B.ensStep&&B.DEM&&B.DEM.mt&&B.DEM.mt.size?B.ensStep(o,n,z,dt,p[0],p[1]):null;if(es)B.DEM.fcR=Math.max(es.r,n.r||0);
+        const es=B.ensStep&&B.DEM&&B.DEM.mt&&B.DEM.mt.size?B.ensStep(o,n,z,dt,p[0],p[1],i===0&&!o.air&&B.startStep&&SPw?{a,climb:SPw.climb}:null):null;if(es)B.DEM.fcR=Math.max(es.r,n.r||0);
         if(o.cloud&&((B.cloudCol?B.cloudBlockC(n.cc||(n.cc=B.cloudCol(F,n.lat,n.lon,t)),i===0?elev0:n.alt,a,o.cloud):B.cloudBlock(F,n.lat,n.lon,i===0?elev0:n.alt,a,t,o.cloud))||B.cloudF(F,p[0],p[1],a,t+dt*1000)>=o.cloud.cov))continue;
         const g=terr(p[0],p[1]);if(g==null||(i>0||o.air)&&a<g+o.clr)continue;
         /* G-R-06: erster Schritt ab dem Boden mit der Startphasen-Regel (B.startPhase, wie in der Alpenrechnung); o.air = Start in der Luft (Fortsetzung) */

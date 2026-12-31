@@ -74,4 +74,14 @@ B.DEM.noFc = 1; B.DEM.fcR = null;
 const SG2 = JSON.stringify(PTS.map(p => [p, [p[0] + 0.05, p[1] + 0.07]]).map(([a, b]) => { const L = []; B.segEnv(a[0], a[1], b[0], b[1], (T1, M, f0, f1) => { L.push([T1, M, +f0.toFixed(6), +f1.toFixed(6)]) }); return [L, B.envBound(a[0], a[1], b[0], b[1])] }));
 ok(JSON.stringify(old()) === JSON.stringify(O0) && SG2 === SG, 'DEM.noFc = 1 (interner Rückfall): terrMax, segEnv und envBound bitgleich zum Stand ohne feines Gelände');
 B.DEM.noFc = 0; B.DEM.mt.clear(); ok(JSON.stringify(old()) === JSON.stringify(O0), 'Kacheln entfernt: wieder bitgleich');
+/* Startphase: Korridor höchstens 2 km (Entscheid David 31.12.2026). Tal N–S, Start auf der Achse (600 m), Kreten 1600 m ab 3 km; im Umkreis von 2 km höchstens rund 1200 m. */
+{ const had = B.DEM.mt.size; if (!had) { put(46, 6); put(46, 7); B.DEM.ver++ } const f0 = B.DEM.fcR, run = (alt, r) => { B.DEM.fcR = r; const S = B.startCfg({ lat: 46.5, lon: 7.5, elev: 600, clr: 150, t0: 0, climb: 3 }, 600, 3); S.relax = false;
+    const okk = B.startPhase(S, { lat: 46.52, lon: 7.5, alt, t: 600000 }, alt, 46.56, 7.5, 600, 'max'); return { ok: okk, f: S.fail, r: B.DEM.fcR } };
+  const hi = run(1700, 8000), mid = run(1550, 8000), lo = run(1000, 8000), nul = run(1550, null), rs = B.FCR.RS; B.FCR.RS = 1e9; const vor = run(1550, 8000); B.FCR.RS = rs;
+  ok(hi.ok, 'Startphase: über den Kreten (1700 m) zulässig');
+  ok(mid.ok && mid.r === 8000, 'Startphase: 1550 m im Tal zulässig, obwohl die Modelle ±8 km streuen (Kreten 1600 m liegen ausserhalb von 2 km) – Korridor danach unverändert ' + mid.r);
+  ok(!vor.ok && vor.f.cls === 'b' && Math.round(vor.f.T) >= 1600, 'Gegenprobe ohne Begrenzung: dieselbe Bahn wäre «unter dem höchsten Punkt im Korridor» (' + Math.round(vor.f.T) + ' m)');
+  ok(nul.ok && nul.r === null, 'Startphase: auch ohne Modellstreuung (Ersatz 4 km) gilt 2 km');
+  ok(!lo.ok && lo.f && lo.f.cls !== 'a', 'Startphase: 1000 m bleibt unzulässig – unter dem höchsten Punkt im 2-km-Korridor (' + (lo.f ? lo.f.cls + ', ' + Math.round(lo.f.T) + ' m' : '') + ')');
+  B.DEM.noFc = 1; const off = run(1550, 8000); B.DEM.noFc = 0; ok(off.r === 8000, 'ohne feines Gelände greift die Begrenzung nicht ein'); B.DEM.fcR = f0; if (!had) { B.DEM.mt.clear(); B.DEM.ver++ } }
 console.log(bad ? bad + ' von ' + n + ' Tests «Korridor-Hülle» fehlgeschlagen' : 'alle ' + n + ' Tests «Korridor-Hülle» bestanden'); process.exit(bad ? 1 : 0);

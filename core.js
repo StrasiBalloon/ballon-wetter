@@ -380,7 +380,7 @@ function shear(S,i){const p=siteProfile(S,i),hd=[0,300,600,1000,1500].map(a=>{co
 /* ---------- Go / Achtung / No-Go ---------- */
 /* Temperatur-DIFFERENZ in Texten (Taupunktabstand, Spread, Inversion): Wortverbinder vor «°C» – U.text rechnet das in °F nur ×9/5 um, ohne +32 (units.js) */
 const DC=' \u2060°C';
-const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1,fv:2,mClr:300,mRateGo:1.5,mRateNo:3,mHiGo:30,mHiNo:45,mOut:25};
+const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1,fv:3,mClr:300,mRateGo:3,mRateNo:5,mHiGo:30,mHiNo:45,mOut:25};
 /* ---------- Bergstartplätze: fahrbare Richtung (Fahrtrichtung = wohin der Ballon fährt, im Uhrzeigersinn von–bis) ---------- */
 const MTN0={
   /* Räbloch (früher als «Schangnau» geführt – derselbe Platz, David 16.12.2026) */
@@ -441,7 +441,8 @@ const noVal=v=>v==null||(typeof v==='number'&&!isFinite(v));
    strasiwx-calc.js führt dieselbe Regel (fogLv) – t_nebelregel.mjs prüft, dass beide gleich urteilen. */
 const FOG_W=12,FOG_HN=2;
 /* gespeicherte Grenzwerte: die alte Vorgabe 1,5 °C wird einmal auf die neue 1,0 °C gesetzt (Merker fv); ein selbst gewählter anderer Wert bleibt */
-function thFix(st){const o=Object.assign({},TH0,st||{});if(st&&st.fv!==2&&st.spread===1.5)o.spread=1;o.fv=2;return o}
+/* fv 3 (David 31.12.2026: «die Steigrate kann auch 5 m/s sein»): «Berg: nötiges Steigen» gelb ab 3, rot ab 5 m/s statt 1,5 / 3 – wer noch die alten Vorgaben hat, bekommt die neuen */
+function thFix(st){const o=Object.assign({},TH0,st||{}),fv=st&&+st.fv||0;if(st&&fv<2&&st.spread===1.5)o.spread=1;if(st&&fv<3){if(st.mRateNo===3)o.mRateNo=5;if(st.mRateGo===1.5)o.mRateGo=3}o.fv=3;return o}
 /* Gelernt (m.fogK, 0 bis 1, aus /api/camfog über strasiwx.js): zeigten die Webcams der Gegend bei den letzten Nebelwarnungen meist keinen Nebel,
    rechnet die Regel mit grösserem Taupunktabstand (+FOG_LS °C je Anteil) und weniger tiefer Decke – begrenzt (Anteil höchstens CAM_KMAX): ein klarer Nebelfall bleibt gelb. raw = ohne Gelerntes. */
 const FOG_LS=1.5,FOG_LC=0.3,CAM_KMAX=0.5,CAM_MIN=5,CAM_FA=0.6,CAM_N0=12;
@@ -683,7 +684,7 @@ function terrSafe(P,o){o=o||{};const rHit=o.rHit||100,rHull=o.rHull||400,st=(o.s
    Mindestabstand über Grund wie bisher (o.clr, Überhöhung wk × Kammwind, Startphase): unverändert, nur die Hülle darunter ist fein.
    Fehlen m-Kacheln (nicht geladen, ausserhalb, offline) oder Nachbarkacheln für den Rand: genau das bisherige Verhalten (terrMax, segEnv, envBound, terr4 wie vorher).
    DEM.noFc = 1 schaltet ab (interner Rückfall, Vergleiche). DEM.fcR = Radius für die laufende Prüfung (Meter), null = FC.RFB. */
-const FCR={R0:400,RFB:4000,RCAP:10000,LV:[400,600,800,1000,1500,2000,3000,4000,6000,8000,10000],MC:400};
+const FCR={R0:400,RFB:4000,RCAP:10000,RS:2000,LV:[400,600,800,1000,1500,2000,3000,4000,6000,8000,10000],MC:400};
 DEM.mt=new Map();DEM.fcR=null;DEM.noFc=0;
 const fcOn=()=>DEM.mt.size>0&&!DEM.noFc;
 /* Feld für Radius r (eine der Stufen FCR.LV): Maximum über ±wy Zellen (Breite) und ±wx Zellen (Länge, am polnahen Rand gerechnet = eher mehr), Nachbarkacheln für den Rand;
@@ -729,8 +730,11 @@ function fcBound(a,b,c,d){const Lr=fcLv(DEM.fcR),M=FCR.MC,BQ=20,NB=M/BQ;let m=-1
   return m}
 /* Modellstreuung je Rechenpunkt: dieselbe Höhe in den übrigen Modellfeldern o.ens nachfahren (Positionen en je Modell); r = grösster Abstand zur Bahn (Meter), mind. FCR.R0.
    Ohne o.ens (nur ein Modell): null = Ersatz FCR.RFB. */
-function ensStep(o,n,z,dt,lat,lon){const E=o&&o.ens;if(!E||!E.length)return null;const P=n.en||E.map(()=>[n.lat,n.lon]),en=[];let r=0;
-  for(let k=0;k<E.length;k++){const p=P[k];let q=p;try{const w=windF(E[k],p[0],p[1],z,n.t+dt*500);q=advance(p[0],p[1],w[0],w[1],dt)}catch(e){}if(!(q[0]===q[0]))q=p;en.push(q);const d=dist(lat,lon,q[0],q[1])*1000;if(d>r)r=d}
+/* st = {a, climb} im Startschritt: die Modelle fahren denselben Steigverlauf in denselben START_NS Teilschritten wie startStep. Vorher fuhren sie mit dem Wind der mittleren
+   Höhe – das ergab schon mit ein und demselben Modell eine scheinbare Streuung von 2–3 km, die als Korridorbreite weitergetragen wurde (gefunden 31.12.2026 am Fall Toblach). */
+function ensStep(o,n,z,dt,lat,lon,st){const E=o&&o.ens;if(!E||!E.length)return null;const P=n.en||E.map(()=>[n.lat,n.lon]),en=[];let r=0;
+  const up=st&&st.a>n.alt,al=st?f=>up?Math.min(st.a,n.alt+st.climb*dt*f):n.alt+(st.a-n.alt)*f:null,h=dt/START_NS;
+  for(let k=0;k<E.length;k++){const p=P[k];let q=p;try{if(st){let la=p[0],lo=p[1];for(let j=0;j<START_NS;j++){const w=windF(E[k],la,lo,al((j+0.5)/START_NS),n.t+j*h*1000+h*500),g=advance(la,lo,w[0],w[1],h);la=g[0];lo=g[1]}q=[la,lo]}else{const w=windF(E[k],p[0],p[1],z,n.t+dt*500);q=advance(p[0],p[1],w[0],w[1],dt)}}catch(e){}if(!(q[0]===q[0]))q=p;en.push(q);const d=dist(lat,lon,q[0],q[1])*1000;if(d>r)r=d}
   return{en,r:Math.min(FCR.RCAP,Math.max(FCR.R0,r))}}
 /* Korridorbreite entlang einer fertigen Bahn aus den nachgefahrenen Modellbahnen (Detailansicht «Steuerplan in anderen Modellen»): je Punkt grösster Abstand zum Modellpunkt
    zur gleichen Zeit, mind. FCR.R0 – für terrSafe mit wachsendem Korridor */
@@ -1111,7 +1115,11 @@ function replay(F,lat,lon,segs,tEnd){let t=segs[0].t0;const dt=600,pts=[{lat,lon
    mode '4': Eco – statt terrMax der höchste der vier Eckpunkte (terr4), wie sonst im Eco. */
 const START_R0=1.5;
 function startCfg(o,alt0,climb){const g=elev(o.lat,o.lon,false);return{lat:o.lat,lon:o.lon,elev:o.elev,alt0,gS:g==null?o.elev:g,clr:o.clr,t0:o.t0,climb:climb||o.climb||TH0.mRateNo||3,fail:null,failA:null,cnt:{a:0,b:0,c:0},relax:false,cur:null}}
-function startPhase(S,n,a,lat,lon,dt,mode){
+/* Entscheid David 31.12.2026: in der Startphase ist der Gelände-Korridor höchstens FCR.RS = 2 km breit. Vorher galt auch hier die volle Modellstreuung (bis 10 km) –
+   ein Talstart (Toblach: Gipfel 2923 m im Umkreis von 6 km) war damit fast immer «nicht beurteilbar». Weniger Sicherheitsrand, dafür wird die Startphase beurteilt.
+   Gilt nur mit feinem Gelände (sonst spielt DEM.fcR keine Rolle) und nur für die Startphasen-Prüfung; nach der Startphase bleibt der Korridor wie bisher. */
+function startPhase(S,n,a,lat,lon,dt,mode){const f0=DEM.fcR;if(DEM.mt.size&&!DEM.noFc)DEM.fcR=Math.min(f0==null?FCR.RFB:f0,FCR.RS);try{return startPhase0(S,n,a,lat,lon,dt,mode)}finally{DEM.fcR=f0}}
+function startPhase0(S,n,a,lat,lon,dt,mode){
   const up=a>n.alt,altAt=f=>up?Math.min(a,n.alt+S.climb*dt*f):n.alt+(a-n.alt)*f,tAt=f=>(n.t-S.t0)/1000+dt*f,dL=(la,lo)=>dist(S.lat,S.lon,la,lo);
   const pt=f=>[n.lat+(lat-n.lat)*f,n.lon+(lon-n.lon)*f];
   /* G2-01/03: jede Verwerfung bekommt eine Klasse – a «nicht fahrbar» (Bahn unter dem Modellgelände selbst bzw. am Hang in Startnähe),
@@ -1196,7 +1204,7 @@ function simulate0(o,relax){
         let p,sx=null;if(k<=3){const st=startStep(F,SP,n,a,dt,'max');if(!st){pruneT++;continue}if(st.out){pruneO++;continue}p=[st.lat,st.lon];sx=st.sx}
         else{const w=(n.wc||(n.wc=windCol(F,n.lat,n.lon,n.t+dt*500)))((n.alt+a)/2);p=advance(n.lat,n.lon,w[0],w[1],dt)}const lat=p[0],lon=p[1];
         if(!pl.inside(lat,lon)){pruneO++;continue}
-        const es=fcOn()?ensStep(o,n,(n.alt+a)/2,dt,lat,lon):null;if(es)DEM.fcR=Math.max(es.r,n.r||0);
+        const es=fcOn()?ensStep(o,n,(n.alt+a)/2,dt,lat,lon,k<=3?{a,climb:SP.climb}:null):null;if(es)DEM.fcR=Math.max(es.r,n.r||0);
         if(o.cloud&&(cloudBlockC(n.cc||(n.cc=cloudCol(F,n.lat,n.lon,n.t)),n.alt,a,o.cloud)||cloudF(F,lat,lon,a,n.t+dt*1000)>=o.cloud.cov)){pruneC=(pruneC||0)+1;continue}
         const g=elev(lat,lon,false);if(g==null){noDem(o,[lat,lon]);continue}
         const flat=pl.isFlat(lat,lon),tm=flat?g:(terrMax(lat,lon)||g);
