@@ -188,29 +188,52 @@ function cloudS(S,t,z){const f=clamp((t-S.t[0])/3600000,0,S.t.length-1.001),i=f|
    rows[iy][ix] = geparste Open-Meteo-Punkte. Je Punkt und Stunde eine Tabelle u,v auf festen MSL-Höhen (DZ-Schritte).
    valid[i] = 1, wenn alle Punkte zur Stunde i ein Profil mit mindestens einer Druckfläche haben. */
 const DZ=100,NZ=71;
+/* Stützpunkte eines Profils (Höhe Z, Werte U und – falls vorhanden – V, je n Stück) aufsteigend nach Höhe ordnen, gleiche Höhen in der bisherigen Reihenfolge –
+   wie vorher Array.sort((a,b)=>a[0]-b[0]). Fast immer liegen sie schon richtig (Druckflächen von unten nach oben): dann geschieht nichts. */
+function sort3(Z,U,V,n){let s=true;for(let j=1;j<n;j++)if(Z[j]<Z[j-1]){s=false;break}if(s)return;
+  const p=[];for(let j=0;j<n;j++)p.push([Z[j],U[j],V?V[j]:0]);p.sort((a,b)=>a[0]-b[0]);for(let j=0;j<n;j++){Z[j]=p[j][0];U[j]=p[j][1];if(V)V[j]=p[j][2]}}
 function buildField(rows,lats,lons,pl){
   const S0=rows[0][0],nh=S0.t.length,F={t0:S0.t[0],nh,tEnd:S0.t[nh-1],lats,lons,tab:[],e:[],valid:new Uint8Array(nh).fill(1)};
+  const NS=AGL.length+pl.length+8,ZS=new Float64Array(NS),US=new Float64Array(NS),VS=new Float64Array(NS);
   rows.forEach((row,iy)=>{F.tab[iy]=[];F.e[iy]=[];row.forEach((S,ix)=>{
-    const tb=new Float32Array(nh*NZ*2);F.e[iy][ix]=S.elev||0;
-    for(let i=0;i<nh;i++){const p=buildProfile(S,i,pl);if(!p.npl||p.length<2)F.valid[i]=0;
-      for(let k=0;k<NZ;k++){const w=profAt(p,k*DZ);tb[(i*NZ+k)*2]=w[0];tb[(i*NZ+k)*2+1]=w[1]}}
+    const tb=new Float32Array(nh*NZ*2),el=S.elev||0,H=S.h;F.e[iy][ix]=el;
+    /* Rechenzeit (31.12.2026): die Datenreihen je Punkt einmal heraussuchen (vorher je Stunde und Höhe über zusammengesetzte Namen), die Stützpunkte in festen
+       Zahlenfeldern halten statt in vielen kleinen Listen, nur sortieren, wenn sie nicht schon aufsteigend liegen, und die NZ festen Höhen in EINEM Durchgang durch
+       das Profil legen (vorher suchte profAt/scal für jede Höhe wieder von unten). Dieselben Stützpunkte in derselben Reihenfolge, dieselbe Formel (uv, profAt, scal) –
+       das Feld ist bitgleich (test/t_feldgleich.mjs vergleicht mit dem alten Weg über buildProfile/profAt/scal). */
+    const AG=[],PG=[];for(const a of AGL){const sp=H['wind_speed_'+a+'m'],dr=H['wind_direction_'+a+'m'];if(sp&&dr)AG.push([a,sp,dr])}
+    const GEO=pl.map(q=>H['geopotential_height_'+q+'hPa']);pl.forEach((q,n)=>{const g=GEO[n],sp=H['wind_speed_'+q+'hPa'],dr=H['wind_direction_'+q+'hPa'];if(g&&sp&&dr)PG.push([g,sp,dr])});
+    for(let i=0;i<nh;i++){let n=0,top=0,npl=0;
+      for(let a=0;a<AG.length;a++){const q=AG[a],sp=q[1][i],dr=q[2][i];if(sp!=null&&dr!=null){const m=sp/3.6;ZS[n]=el+q[0];US[n]=-m*Math.sin(dr*R);VS[n]=-m*Math.cos(dr*R);n++;top=q[0]}}
+      const minG=el+Math.max(60,top+50);
+      for(let a=0;a<PG.length;a++){const q=PG[a],g=q[0][i],sp=q[1][i],dr=q[2][i];if(g!=null&&sp!=null&&dr!=null&&g>minG){const m=sp/3.6;ZS[n]=g;US[n]=-m*Math.sin(dr*R);VS[n]=-m*Math.cos(dr*R);n++;npl++}}
+      if(!npl||n<2)F.valid[i]=0;if(!n)continue;
+      sort3(ZS,US,VS,n);
+      const o=i*NZ*2,z0=ZS[0];let j=1;
+      for(let k=0;k<NZ;k++){const z=k*DZ;let u,v;if(z<=z0){u=US[0];v=VS[0]}else{while(j<n&&!(z<=ZS[j]))j++;
+          if(j<n){const w=(z-ZS[j-1])/((ZS[j]-ZS[j-1])||1);u=US[j-1]+(US[j]-US[j-1])*w;v=VS[j-1]+(VS[j]-VS[j-1])*w}else{u=US[n-1];v=VS[n-1]}}
+        tb[o+k*2]=u;tb[o+k*2+1]=v}}
     F.tab[iy][ix]=tb;
     /* Wolkenbedeckung je Höhe (aus cloud_cover_<p>hPa, falls abgefragt) */
-    if(pl.some(q=>S.h['cloud_cover_'+q+'hPa'])){F.cl=F.cl||[];F.cl[iy]=F.cl[iy]||[];const cb=new Uint8Array(nh*NZ);
-      for(let i=0;i<nh;i++){const pts=[];for(const q of pl){const g=S.h['geopotential_height_'+q+'hPa'],c=S.h['cloud_cover_'+q+'hPa'];if(g&&c&&g[i]!=null&&c[i]!=null)pts.push([g[i],c[i]])}
-        if(pts.length){pts.sort((a,b)=>a[0]-b[0]);for(let k=0;k<NZ;k++)cb[i*NZ+k]=Math.round(scal(pts,k*DZ))}}
-      F.cl[iy][ix]=cb}
+    {const CC=pl.map(q=>H['cloud_cover_'+q+'hPa']);if(CC.some(c=>c)){F.cl=F.cl||[];F.cl[iy]=F.cl[iy]||[];const cb=new Uint8Array(nh*NZ),L=[];pl.forEach((q,n)=>{if(GEO[n]&&CC[n])L.push([GEO[n],CC[n]])});
+      for(let i=0;i<nh;i++){let n=0;for(let a=0;a<L.length;a++){const g=L[a][0][i],c=L[a][1][i];if(g!=null&&c!=null){ZS[n]=g;US[n]=c;n++}}
+        if(n){sort3(ZS,US,null,n);const o=i*NZ,z0=ZS[0];let j=1;
+          for(let k=0;k<NZ;k++){const z=k*DZ;let v;if(z<=z0)v=US[0];else{while(j<n&&!(z<=ZS[j]))j++;v=j<n?US[j-1]+(US[j]-US[j-1])*((z-ZS[j-1])/((ZS[j]-ZS[j-1])||1)):US[n-1]}cb[o+k]=Math.round(v)}}}
+      F.cl[iy][ix]=cb}}
     /* Lufttemperatur je Höhe (Eco Flight): bodennah aus temperature_2m/80m/120m/180m, darüber aus temperature_<p>hPa */
-    if(pl.some(q=>S.h['temperature_'+q+'hPa'])){F.tt=F.tt||[];F.tt[iy]=F.tt[iy]||[];const tb2=new Int16Array(nh*NZ),el=S.elev||0;
+    {const TT=pl.map(q=>H['temperature_'+q+'hPa']);if(TT.some(c=>c)){F.tt=F.tt||[];F.tt[iy]=F.tt[iy]||[];const tb2=new Int16Array(nh*NZ),L=[],LA=[];pl.forEach((q,n)=>{if(GEO[n]&&TT[n])L.push([GEO[n],TT[n]])});
+      for(const a of [2,80,120,180]){const v=H['temperature_'+a+'m'];if(v)LA.push([a,v])}
       /* F.ttv[i]=0: zu dieser Stunde fehlt an mindestens einem Punkt das Temperaturprofil (Datenlücke) – die Gas-Rechnung fällt dann ehrlich zurück */
       if(!F.ttv)F.ttv=new Uint8Array(nh).fill(1);
-      for(let i=0;i<nh;i++){const pts=[];for(const a of [2,80,120,180]){const v=S.h['temperature_'+a+'m'];if(v&&v[i]!=null)pts.push([el+a,v[i]])}
-        const top=pts.length?pts[pts.length-1][0]:el;for(const q of pl){const g=S.h['geopotential_height_'+q+'hPa'],c=S.h['temperature_'+q+'hPa'];if(g&&c&&g[i]!=null&&c[i]!=null&&g[i]>top+50)pts.push([g[i],c[i]])}
-        if(pts.length<2)F.ttv[i]=0;if(pts.length){pts.sort((a,b)=>a[0]-b[0]);for(let k=0;k<NZ;k++)tb2[i*NZ+k]=Math.round(scal(pts,k*DZ)*10)}}
-      F.tt[iy][ix]=tb2}
+      for(let i=0;i<nh;i++){let n=0;for(let a=0;a<LA.length;a++){const v=LA[a][1][i];if(v!=null){ZS[n]=el+LA[a][0];US[n]=v;n++}}
+        const top=n?ZS[n-1]:el;for(let a=0;a<L.length;a++){const g=L[a][0][i],c=L[a][1][i];if(g!=null&&c!=null&&g>top+50){ZS[n]=g;US[n]=c;n++}}
+        if(n<2)F.ttv[i]=0;
+        if(n){sort3(ZS,US,null,n);const o=i*NZ,z0=ZS[0];let j=1;
+          for(let k=0;k<NZ;k++){const z=k*DZ;let v;if(z<=z0)v=US[0];else{while(j<n&&!(z<=ZS[j]))j++;v=j<n?US[j-1]+(US[j]-US[j-1])*((z-ZS[j-1])/((ZS[j]-ZS[j-1])||1)):US[n-1]}tb2[o+k]=Math.round(v*10)}}}
+      F.tt[iy][ix]=tb2}}
     /* C-01 (17.12.2026): Höhe der Druckflächen je Punkt und Stunde (m MSL, NaN = fehlt) – für Luftraumgrenzen in FL (B.presZ) */
     {const ps=pl.filter(q=>S.h['geopotential_height_'+q+'hPa']).sort((a,b)=>b-a);if(ps.length>=2){if(!F.gpl)F.gpl=ps;if(F.gpl===ps||F.gpl.join()===ps.join()){F.gp=F.gp||[];F.gp[iy]=F.gp[iy]||[];
-      const gb=new Float32Array(nh*ps.length).fill(NaN);for(let i=0;i<nh;i++)ps.forEach((q,j)=>{const v=S.h['geopotential_height_'+q+'hPa'][i];if(v!=null&&isFinite(v))gb[i*ps.length+j]=v});F.gp[iy][ix]=gb}}}
+      const gb=new Float32Array(nh*ps.length).fill(NaN),GA=ps.map(q=>S.h['geopotential_height_'+q+'hPa']),np=ps.length;for(let i=0;i<nh;i++)for(let j=0;j<np;j++){const v=GA[j][i];if(v!=null&&isFinite(v))gb[i*np+j]=v}F.gp[iy][ix]=gb}}}
   })});
   let a=-1,b=-1;for(let i=0;i<nh;i++)if(F.valid[i]){if(a<0)a=i;b=i}
   F.tv0=a<0?Infinity:F.t0+a*3600000;F.tv1=b<0?-Infinity:F.t0+b*3600000;

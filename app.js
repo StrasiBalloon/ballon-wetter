@@ -533,10 +533,19 @@ const acct=()=>{try{return localStorage.getItem('bwAcct')||''}catch(e){return''}
 const OMDB={max:60e6,keep:6*3600000};
 function omDb(){return OMDB.db||(OMDB.db=new Promise((ok,no)=>{try{const r=indexedDB.open('bwom',1);r.onupgradeneeded=()=>r.result.createObjectStore('c');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);setTimeout(()=>no('timeout'),3000)}catch(e){no(e)}}).catch(e=>{OMDB.db=null;throw e}))}
 async function omDbGet(url){try{const db=await omDb();const v=await new Promise(ok=>{const q=db.transaction('c').objectStore('c').get(url);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)});return v&&v.a===acct()?v:null}catch(e){return null}}
-async function omDbSet(url,v){try{const db=await omDb();const os=db.transaction('c','readwrite').objectStore('c');v.a=acct();os.put(v,url);
-    /* Aufräumen: fremdes Konto, älter als die Notfall-Obergrenze, danach die ältesten, bis die Summe unter der Grenze liegt */
-    const L=[];await new Promise(ok=>{const q=os.openCursor();q.onsuccess=()=>{const c=q.result;if(!c)return ok();const x=c.value||{};if(x.a!==v.a||Date.now()-x.t>OMDB.keep)c.delete();else L.push({k:c.key,t:x.t,n:(x.txt||'').length});c.continue()};q.onerror=()=>ok()});
-    let sum=L.reduce((a,x)=>a+x.n,0);for(const x of L.sort((a,b)=>a.t-b.t)){if(sum<=OMDB.max)break;os.delete(x.k);sum-=x.n}}catch(e){}}
+/* Aufräumen ohne die abgelegten Antworten wieder einzulesen (31.12.2026, Rechenzeit): vorher ging jedes Speichern mit einem Zeiger über ALLE abgelegten Antworten
+   (je 1–4 MB) und las sie ein, nur um Alter, Grösse und Konto zu erfahren – im Chrome-Profil 0,3–1 s Hauptfaden je gespeichertem Windfeld, bei jedem Reiter.
+   Jetzt führt ein kleiner Verzeichnis-Eintrag (Schlüssel OMDB.ix) Alter, Grösse und Konto je Antwort; er wird in derselben Transaktion mitgeschrieben.
+   Regeln unverändert: fremdes Konto und älter als die Notfall-Obergrenze weg, danach die ältesten, bis die Summe unter der Grenze liegt.
+   Fehlt das Verzeichnis (Bestand von früher), wird es einmal aus dem Bestand aufgebaut. */
+OMDB.ix='\u0001verzeichnis';
+async function omDbSet(url,v){try{const db=await omDb();const os=db.transaction('c','readwrite').objectStore('c');v.a=acct();
+    let X=await new Promise(ok=>{const q=os.get(OMDB.ix);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)});
+    if(!X||!X.i){X={i:{}};await new Promise(ok=>{const q=os.openCursor();q.onsuccess=()=>{const c=q.result;if(!c)return ok();if(c.key!==OMDB.ix){const x=c.value||{};X.i[c.key]={t:x.t,n:(x.txt||'').length,a:x.a}}c.continue()};q.onerror=()=>ok()})}
+    os.put(v,url);X.i[url]={t:v.t,n:(v.txt||'').length,a:v.a};
+    const now=Date.now(),L=[];for(const k of Object.keys(X.i)){const x=X.i[k];if(x.a!==v.a||now-x.t>OMDB.keep){os.delete(k);delete X.i[k]}else L.push({k,t:x.t,n:x.n})}
+    let sum=L.reduce((a,x)=>a+x.n,0);for(const x of L.sort((a,b)=>a.t-b.t)){if(sum<=OMDB.max)break;os.delete(x.k);delete X.i[x.k];sum-=x.n}
+    os.put(X,OMDB.ix)}catch(e){}}
 /* gespeicherte Antwort: {t: Abruf beim Anbieter, s: Notfall-Vermerk, j} aus localStorage (bw2c|t|[!why|]json) oder IndexedDB */
 async function omCacheGet(url){const s=LS.get('bw2c|'+url);if(s){const i=s.indexOf('|'),t=+s.slice(0,i);let r=s.slice(i+1),st=null;if(r[0]==='!'){const k=r.indexOf('|');st=r.slice(1,k);r=r.slice(k+1)}try{return{t,s:st,j:JSON.parse(r)}}catch(e){}}
   if(typeof indexedDB==='undefined')return null;const v=await omDbGet(url);if(!v)return null;try{return{t:v.t,s:v.s||null,j:JSON.parse(v.txt)}}catch(e){return null}}
@@ -1180,8 +1189,17 @@ function meanWind(wind,lo,hi,t){if(hi<lo){const x=lo;lo=hi;hi=x}if(hi-lo<1)retur
 function uniLayer(wind,zLo,zHi,t){const st=50,Z=[],U=[];for(let z=zLo;z<=zHi+1;z+=st){Z.push(z);U.push(wind(z,t))}
   /* T-02: Richtung und Tempo je Höhe einmal rechnen statt in der dreifachen Schleife immer wieder (gleiche Werte, gleiches Ergebnis) */
   const ang=(a,b)=>Math.abs(((a-b+540)%360)-180),HD=U.map(w=>B.heading(w[0],w[1])),SP=U.map(w=>Math.hypot(w[0],w[1])*3.6);let best=null;
-  for(let i=0;i<Z.length;i++){if(SP[i]<5)continue;let su=0,sv=0;
-    for(let j=i;j<Z.length;j++){if(SP[j]<5)break;su+=U[j][0];sv+=U[j][1];const mh=B.heading(su,sv);let okk=true;for(let k=i;k<=j;k++)if(ang(HD[k],mh)>20){okk=false;break}if(!okk)break;
+  /* Rechenzeit (31.12.2026): «weicht keine Höhe der Schicht mehr als 20° vom Mittelwind ab?» prüfte für jede Unter- und Obergrenze wieder alle Höhen dazwischen
+     (bei der Tabelle bis 6000 m rund 450 000 Vergleiche je Spalte, bei jedem Neuzeichnen). Jetzt genügen die beiden äussersten Richtungen der Schicht (am weitesten
+     links und rechts von der untersten Höhe aus): liegen beide innerhalb, liegen es alle dazwischen; liegt eine ausserhalb, ist die Schicht zu Ende – wie vorher.
+     Spannen die Richtungen mehr als 40° auf, kann kein Mittelwind allen auf 20° nahe sein. Nur im Grenzfall (eine der beiden auf ein Millionstel Grad an 20°)
+     wird wie früher jede Höhe geprüft. Ergebnis gleich (test/t_schichtgleich.mjs gegen den alten Weg). */
+  for(let i=0;i<Z.length;i++){if(SP[i]<5)continue;let su=0,sv=0,rmin=0,rmax=0,kmin=i,kmax=i;
+    for(let j=i;j<Z.length;j++){if(SP[j]<5)break;su+=U[j][0];sv+=U[j][1];const mh=B.heading(su,sv);
+      const r=((HD[j]-HD[i]+540)%360)-180;if(r<rmin){rmin=r;kmin=j}if(r>rmax){rmax=r;kmax=j}
+      if(rmax-rmin>40.000001)break;
+      const a1=ang(HD[kmin],mh),a2=ang(HD[kmax],mh);if(a1>20||a2>20)break;
+      if(a1>19.999999||a2>19.999999){let okk=true;for(let k=i;k<=j;k++)if(ang(HD[k],mh)>20){okk=false;break}if(!okk)break}
       if(Z[j]-Z[i]>=500&&(!best||Z[j]-Z[i]>best.hi-best.lo))best={lo:Z[i],hi:Z[j]}}}
   if(!best)return null;const w=meanWind(wind,best.lo,best.hi,t);return Object.assign(best,{w})}
 function mwCells(o){let any=false;const td=o.cols.map(c=>{const L=uniLayer(o.wind,o.rows[o.rows.length-1].z,o.rows[0].z,c.t),cl=c.sel?'selc ':'';if(!L)return'<td class="'+cl+'mw">–</td>';any=true;
@@ -1408,7 +1426,7 @@ async function regionTrip(o){const s=Object.assign({},o.site),P=B.parseOM(await 
   for(let i=0;i<240&&ST.fields[g.id]&&ST.fields[g.id].busy;i++)await new Promise(r=>setTimeout(r,500));
   if(ST.fields[g.id]&&!Object.keys(ST.fields[g.id].m||{}).some(k=>ST.fields[g.id].m[k]&&!ST.fields[g.id].m[k].err&&B.fieldCovers(ST.fields[g.id].m[k],o.t0,o.t0+(+o.dur||90)*60000)))delete ST.fields[g.id];
   await loadFields(g);return regSum(S,ST.fields[g.id],o)}
-window.BW={steerHtml,favHtml,errBox,favStar,farSites,jobStart,jobLive,jobOf,jobCancel,stopBtn,regMtn,loadStations,whyW,regionRide,regionAir,regionNow,regionTrip,regSum,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
+window.BW={uniLayer,omStore:{OMDB,set:omDbSet,get:omDbGet},steerHtml,favHtml,errBox,favStar,farSites,jobStart,jobLive,jobOf,jobCancel,stopBtn,regMtn,loadStations,whyW,regionRide,regionAir,regionNow,regionTrip,regSum,zeitApply,withTz,runTxt,renderTraj:()=>renderTraj(),trajCtx,ballLbl,initSites,SITE_TPL,startFix,strasiSite,dataStatus,thBox,pkApply,PK,PKM,dayIn:(P,d,tz)=>FIXT!=null?dayOfT(FIXT,null,tz||pTz(P))===d:P.when!=='day'||d===(+P.dayOff||0),withStart,omStale,fleet,scrape,meanWind,uniLayer,mwCells,donateBox,newAct,limitBox,ppUrl,proxyOK,regGrid,inClaude,shearLim,LIFT,LSRC,liftSet,liftKey,liftLoad,liftFor,liftWxR,pickBox,pkRegister,pkApply,PK,saveFile,gpxName,parseLL,custFromInput,setCust,altPairs,uConv,o2Kg,liftWx,FLEET0,CYL0,GASV,ballOf,cylOf,liftCalc,tplChecks,occMax,legacyHint,isaP,hotEnd,hotMaxH,outsideBox,renderKeys,cloudOpt,omWeight,fbar,fpass,isWE,sortRows,sth,sortNote,sortRender,applyStrasi,runStrasi,lamp,ST,Q,A,SET,sites,om,errText,esc,fT,fHM,fDay,fDH,hm,p2,chip,LVN,rN,airTable,S1,HASLE,MODELS,fetchField,loadProfile,loadSurface,renderRegion,loadRegion,bindRegion,stat,LS,saveSet,
   set MCP(v){MCP=v},get MCP(){return MCP},set DL(v){DL=v},get DL(){return DL},set mapR(v){mapR=v},get mapR(){return mapR},set mapA(v){mapA=v},get mapA(){return mapA},mem};
 /* Quellen-Auswahl im Kopf (nur in Claude sinnvoll) */
 document.addEventListener('change',e=>{const s=e.target;if(!s||s.id!=='src2')return;SET.src=s.value;saveSet();ST.fcNoted=0;stat('Quelle: '+s.options[s.selectedIndex].text+' – Seite neu laden.')});
