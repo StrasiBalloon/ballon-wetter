@@ -1091,6 +1091,49 @@ function potIp(Q,A,lat,lon){const la0=Q.la0,lo0=Q.lo0,ry=Q.ry,rx=Q.rx,ny=Q.ny,nx
     let s=0,w=0;const q=(v,ww)=>{if(ww>0&&v===v){s+=v*ww;w+=ww}};q(A[y*nx+x],(1-dy)*(1-dx));q(A[y*nx+x+1],(1-dy)*dx);q(A[(y+1)*nx+x],dy*(1-dx));q(A[(y+1)*nx+x+1],dy*dx);return w>0.15?s/w:NaN}
 /* Ergebnis von potential() aus seinen Daten Q (auch im Rechen-Helfer alpw.js aus den übertragenen Feldern) */
 function potMk(Q){const nT=Q.nT,t0=Q.t0,stepMs=Q.stepMs,V=Q.V;return{ms:Q.ms,nT,N:Q.N,t0,stepMs,Q,at(lat,lon,t){const k=Math.min(nT-1,Math.max(0,Math.ceil((t-t0)/stepMs-0.01)));return potIp(Q,V[k],lat,lon)}}}
+/* Vorausschau nach Bedarf (31.12.2026, David: «es muss schneller gerechnet werden … aber nicht deswegen ungenauer»).
+   Dieselbe Rechnung wie potGen, Zelle für Zelle bitgleich – aber nur für die Zellen und Zeiten, die eine Fahrt wirklich braucht: der Wert einer Zelle hängt
+   nur von den Zellen ab, die der Wind von dort einen Zeitschritt später erreicht. Vom Startplatz aus ist das ein Kegel; der Rest des Rasters (bei der Gasfahrt
+   über Europa oft mehr als die Hälfte) wurde bisher mitgerechnet und nie gelesen.
+   o wie bei potential(). Statt o.term gehen o.termS(la,lo) (ortsfester Teil, einmal je Zelle gleich beim Anlegen – Land, Insel, Gebirge, Entfernung) und
+   o.termT(la,lo,t) (zeitabhängige Sperre: false = jetzt keine Landung, z. B. Nacht). Gelände und ortsfester Teil entstehen sofort (hooks.enter/leave wie bei potentialA),
+   die Windkorrektur B.CORR wird beim Anlegen festgehalten – so ist gleichgültig, WANN eine Zelle gerechnet wird.
+   at() rechnet Fehlendes nach; warmS(seeds) bzw. warmA(seeds,stop) (in Scheiben von ~40 ms mit Pausen für den Bildschirm) rechnen den Kegel ab den Startpunkten vor;
+   fill() rechnet alles (Vergleich mit potential in test/t_potbedarf.mjs). */
+function potLazy(F,o,hooks){
+  const T0=Date.now(),h=hooks||{},stepMs=o.dtH*3600000,dtS=o.dtH*3600,t0=o.t0,t1=Math.max(t0+stepMs,o.t1),nT=Math.max(2,Math.ceil((t1-t0)/stepMs)+1);
+  const la0=F.lats[0],la1=F.lats[F.lats.length-1],lo0=F.lons[0],lo1=F.lons[F.lons.length-1],ry=o.res,rx=o.res/Math.cos((la0+la1)/2*R);
+  const ny=Math.max(2,Math.floor((la1-la0)/ry)+1),nx=Math.max(2,Math.floor((lo1-lo0)/rx)+1),N=ny*nx,LA=new Float32Array(N),LO=new Float32Array(N),G=new Float32Array(N),S=o.termS?new Float64Array(N):null;
+  const C0={on:CORR.on,k:CORR.k,dd:CORR.dd},LV=o.levels,V=[],D=[],Q={la0,lo0,ry,rx,ny,nx},ST={n:0,warm:0,all:N*nT};let cs=null,inW=false;
+  /* Umgebung wie beim Anlegen: Windkorrektur von damals, Gelände-Schalter des Aufrufers */
+  const cin=()=>{cs={on:CORR.on,k:CORR.k,dd:CORR.dd};Object.assign(CORR,C0);if(h.enter)h.enter()},cout=()=>{try{if(h.leave)h.leave()}finally{Object.assign(CORR,cs);cs=null}};
+  cin();try{for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){const c=y*nx+x;LA[c]=la0+y*ry;LO[c]=lo0+x*rx;G[c]=o.ground?(o.ground(LA[c],LO[c])||0):0;if(S)S[c]=o.termS(LA[c],LO[c])}}finally{cout()}
+  const row=k=>V[k]||(D[k]=new Uint8Array(N),V[k]=new Float32Array(N).fill(NaN));
+  const kOf=t=>Math.min(nT-1,Math.max(0,Math.ceil((t-t0)/stepMs-0.01)));
+  const term=(c,t)=>S?(S[c]===S[c]&&(!o.termT||o.termT(LA[c],LO[c],t))?S[c]:NaN):o.term(LA[c],LO[c],t);
+  /* Ziele einer Zelle: je Höhenstufe der Punkt, den der Wind in einem Zeitschritt erreicht (Mittelpunktsverfahren wie potGen; windCol = windF, test/t_perfgleich.mjs) */
+  const tg=(k,c)=>{const P=[];if(k>=nT-1)return P;const t=t0+k*stepMs,la=LA[c],lo=LO[c],g=G[c],col=windCol(F,la,lo,t);
+    for(let i=0;i<LV.length;i++){const z=LV[i];if(z<g)continue;const w=col(z),m=advance(la,lo,w[0],w[1],dtS/2),w2=windF(F,m[0],m[1],z,t+stepMs/2),p=advance(la,lo,w2[0],w2[1],dtS);if(o.block&&o.block(p[0],p[1]))continue;P.push(p[0],p[1])}return P};
+  /* erste noch nicht gerechnete Eckzelle, die potIp an diesem Punkt liest (−1: alle da oder Punkt ausserhalb) */
+  const miss=(k,lat,lon)=>{const fy=(lat-la0)/ry,fx=(lon-lo0)/rx;if(!(fy>=0&&fx>=0&&fy<=ny-1&&fx<=nx-1))return-1;const y=Math.min(ny-2,Math.floor(fy)),x=Math.min(nx-2,Math.floor(fx)),i=y*nx+x,d=D[k];
+    if(!d)return i;return!d[i]?i:!d[i+1]?i+1:!d[i+nx]?i+nx:!d[i+nx+1]?i+nx+1:-1};
+  /* eine Zelle samt allem, wovon sie abhängt (Tiefensuche mit eigenem Stapel, höchstens nT tief; jede Zelle wird genau einmal gerechnet) */
+  function* gen(k0,c0){row(k0);if(D[k0][c0])return;const st=[{k:k0,c:c0,P:tg(k0,c0),i:0}];
+    while(st.length){const f=st[st.length-1],k=f.k,P=f.P;let dep=-1;
+      if(k<nT-1){row(k+1);for(;f.i<P.length;f.i+=2){dep=miss(k+1,P[f.i],P[f.i+1]);if(dep>=0)break}}
+      if(dep>=0){st.push({k:k+1,c:dep,P:tg(k+1,dep),i:0});continue}
+      let b=term(f.c,t0+k*stepMs);
+      if(k<nT-1){const Nx=V[k+1];for(let i=0;i<P.length;i+=2){const v=potIp(Q,Nx,P[i],P[i+1]);if(v===v&&!(v<=b))b=v}}
+      V[k][f.c]=b;D[k][f.c]=1;st.pop();ST.n++;if(inW)ST.warm++;if((ST.n&63)===0)yield}}
+  const solve=(k,c)=>{const own=!cs;if(own)cin();try{const g=gen(k,c);while(!g.next().done);}finally{if(own)cout()}};
+  function* warm(seeds){for(const s of seeds||[]){const k=kOf(s.t);for(;;){const m=miss(k,s.lat,s.lon);if(m<0)break;yield*gen(k,m)}}}
+  const P={ms:Date.now()-T0,nT,N,t0,stepMs,lazy:true,stat:ST,Q:Object.assign(Q,{nT,N,t0,stepMs,V}),
+    at(lat,lon,t){const k=kOf(t);for(;;){const m=miss(k,lat,lon);if(m<0)break;solve(k,m)}return potIp(Q,row(k),lat,lon)},
+    warmS(seeds){cin();inW=true;try{const g=warm(seeds);while(!g.next().done);}finally{inW=false;cout()}return P},
+    async warmA(seeds,stop){const g=warm(seeds);let r;for(;;){if(stop)stop();cin();inW=true;try{const t=Date.now();do{r=g.next()}while(!r.done&&Date.now()-t<40)}finally{inW=false;cout()}if(r.done)return P;await new Promise(z=>setTimeout(z,0))}},
+    fill(){for(let k=nT-1;k>=0;k--){row(k);for(let c=0;c<N;c++)if(!D[k][c])solve(k,c)}return P}};
+  return P;
+}
 /* Auswahl für die Strahlsuche: 60 % nach Bewertung, der Rest so, dass verschiedene Taktiken (Höhenband × Richtung) überleben */
 function diversePick(arr,K,sc,band,sc2){if(arr.length<=K)return arr.sort((a,b)=>sc(b)-sc(a));
   const S=new Set(),out=[],seen=new Map(),add=c=>{if(S.has(c))return false;S.add(c);out.push(c);const b=band(c);seen.set(b,(seen.get(b)||0)+1);return true};
@@ -1317,7 +1360,7 @@ function osmParseApi(j){
 }
 
 root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
-  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,fogRule,fogK,thFix,gustSpan,windAt,steerRange,thermik,FOG_W,FOG_HN,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
+  profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potLazy,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,fogRule,fogK,thFix,gustSpan,windAt,steerRange,thermik,FOG_W,FOG_HN,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,FCR,PERF,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,zOff,dabsState,dabsOff,dabsNote,dabsSet,dabsTemp,dabsOn,dabsAdd,dabsKey,DABS:DBS,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});
 })(typeof window!=='undefined'?window:globalThis);

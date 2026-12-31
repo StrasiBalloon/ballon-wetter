@@ -63,8 +63,10 @@ const FORBID={
   UA:[[51.5,23.6],[51.6,24.0],[51.9,25.0],[51.6,26.0],[51.4,27.8],[51.5,29.2],[51.3,30.2],[51.5,30.6],[52.1,31.8],[52.3,31.8],[52.3,33.8],[51.6,34.2],[51.2,35.4],[50.4,35.6],[50.0,37.6],[49.0,40.1],[47.3,38.3],[46.1,38.2],[45.2,36.6],[44.4,33.4],[45.4,29.7],[46.4,30.0],[47.2,29.1],[48.3,27.5],[48.0,26.6],[47.7,25.0],[47.95,23.2],[48.4,22.2],[49.0,22.6],[50.4,24.0]]};
 function inPoly(R,lat,lon){let c=false;for(let i=0,j=R.length-1;i<R.length;j=i++){const a=R[i],b=R[j];if(((a[0]>lat)!==(b[0]>lat))&&lon<(b[1]-a[1])*(lat-a[0])/(b[0]-a[0])+a[1])c=!c}return c}
 /* Offizielles Sperrgebiet Gordon Bennett 2026 (Ostgrenze entlang Strassen, Kaliningrad): Zeilenraster 0,05° mit rund 11 km Sicherheitsabstand, aus nofly.json */
-let NOFLY=null;function setNoFly(j){NOFLY=j&&j.rows?j:null}
+/* NFB: Umriss des Sperrgebiets (kleinste/grösste Länge aller Zeilen) – Punkte weit westlich davon (fast ganz Westeuropa) fallen ohne Zeilensuche heraus; Ergebnis gleich */
+let NOFLY=null,NFB=null;function setNoFly(j){NOFLY=j&&j.rows?j:null;NFB=null;if(NOFLY){let a=Infinity,b=-Infinity;for(const row of NOFLY.rows)if(row)for(const iv of row){if(iv[0]<a)a=iv[0];if(iv[1]>b)b=iv[1]}NFB={a,b,n:NOFLY.rows.length}}}
 function inNoFly(lat,lon,buf){if(!NOFLY)return false;const d=NOFLY.d,b=buf!=null?buf:(NOFLY.bufKm||10),n=Math.ceil(b/111/d),ext=b/111/Math.max(0.2,Math.cos(lat*Math.PI/180)),r0=Math.round((lat-NOFLY.lat0)/d);
+  if(NFB&&(lon<NFB.a-ext||lon>NFB.b+ext||r0+n<0||r0-n>=NFB.n))return false;
   for(let r=r0-n;r<=r0+n;r++){const row=NOFLY.rows[r];if(!row)continue;for(const iv of row)if(lon>=iv[0]-ext&&lon<=iv[1]+ext)return true}return false}
 /* list: gesperrte Gebiete; buf: Abstand zum Sperrgebiet in km; walls: zusätzliche gesperrte Kästen [lat0,lat1,lon0,lon1] für Umfahrungs-Taktiken */
 function forbidden(lat,lon,list,buf,walls){if(walls)for(const w of walls)if(lat>=w[0]&&lat<=w[1]&&lon>=w[2]&&lon<=w[3])return'W';if(!list||!list.length)return null;if(NOFLY&&list.includes('GB'))return inNoFly(lat,lon,buf)?'GB':null;for(const k of list){if(FORBID[k]&&inPoly(FORBID[k],lat,lon))return k;if(k==='RU'&&inPoly(FORBID.RUK,lat,lon))return k}return null}
@@ -405,15 +407,24 @@ function longSim0(F,lat0,lon0,elev0,t0,o,relax){
 }
 
 /* Vorausschau-Felder je Startort: Gasballon (Landung an Land, Sonne höher als −6°: von der bürgerlichen Morgen- bis zur bürgerlichen Abenddämmerung) und Heissluft-Weitfahrt (Landung an Land vor Sonnenuntergang) */
-function gasPot(F,lat0,lon0,t0,t1,s,maxFt){const na=B.DEM&&B.DEM.noAlp;if(B.DEM)B.DEM.noAlp=1;try{return gasPot0(F,lat0,lon0,t0,t1,s,maxFt)}finally{if(B.DEM)B.DEM.noAlp=na}}
-function gasPotO(lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid,wl=s&&s.walls,nb=s&&s.nfBuf;
+function gasPot(F,lat0,lon0,t0,t1,s,maxFt){if(potLz())return B.potLazy(F,gasPotO(lat0,lon0,t0,t1,s,maxFt),noAlpH());const na=B.DEM&&B.DEM.noAlp;if(B.DEM)B.DEM.noAlp=1;try{return gasPot0(F,lat0,lon0,t0,t1,s,maxFt)}finally{if(B.DEM)B.DEM.noAlp=na}}
+function gasPotO(lat0,lon0,t0,t1,s,maxFt){const levels=GLEV.filter(f=>f<=(maxFt||16000)).map(f=>f*FT),fb=s&&s.forbid&&s.forbid.slice(),wl=s&&s.walls,nb=s&&s.nfBuf;
+  /* term = termS (ortsfest: Land, Insel, Gebirge, Entfernung) + termT (Sonne) – dasselbe Ergebnis, für die Vorausschau nach Bedarf (B.potLazy) getrennt */
   return{t0,t1,dtH:1,res:0.5,levels,block:(fb&&fb.length)||wl?(a,b)=>!!forbidden(a,b,fb,nb,wl):null,ground:(a,b)=>(B.elev?B.elev(a,b)||0:0)+300,
-    term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6||smallIsle(a,b))return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}}}
+    term:(a,b,t)=>{if(isLand(a,b)===false||sunElev(a,b,t)<=-6||smallIsle(a,b))return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)},
+    termS:(a,b)=>isLand(a,b)===false||smallIsle(a,b)?NaN:landVal(B.dist(lat0,lon0,a,b),a,b),termT:(a,b,t)=>!(sunElev(a,b,t)<=-6)}}
+/* Vorausschau nach Bedarf (B.potLazy, bitgleich); globalThis.POTFULL = alter Weg über das ganze Raster (Vergleich in Tests und tools/perf_fahrt.js) */
+const potLz=()=>!!B.potLazy&&!globalThis.POTFULL,noAlpH=()=>{let na;return{enter(){if(B.DEM){na=B.DEM.noAlp;B.DEM.noAlp=1}},leave(){if(B.DEM)B.DEM.noAlp=na}}};
 function gasPot0(F,lat0,lon0,t0,t1,s,maxFt){return B.potential(F,gasPotO(lat0,lon0,t0,t1,s,maxFt))}
-/* wie gasPot, aber in Scheiben mit Pausen für den Bildschirm (bitgleich); der Gelände-Schalter noAlp gilt nur innerhalb der Scheiben */
-function gasPotA(F,lat0,lon0,t0,t1,s,maxFt,stop){let na;return B.potentialA(F,gasPotO(lat0,lon0,t0,t1,s,maxFt),{stop,enter(){if(B.DEM){na=B.DEM.noAlp;B.DEM.noAlp=1}},leave(){if(B.DEM)B.DEM.noAlp=na}})}
+/* wie gasPot, aber in Scheiben mit Pausen für den Bildschirm (bitgleich); der Gelände-Schalter noAlp gilt nur innerhalb der Scheiben.
+   seeds: Startpunkte [{lat,lon,t}] – von dort wird der Bedarf vorgerechnet (ohne Angabe: Startort zur ersten Zeit) */
+async function gasPotA(F,lat0,lon0,t0,t1,s,maxFt,stop,seeds){
+  if(!potLz())return B.potentialA(F,gasPotO(lat0,lon0,t0,t1,s,maxFt),Object.assign({stop},noAlpH()));
+  const p=B.potLazy(F,gasPotO(lat0,lon0,t0,t1,s,maxFt),noAlpH());await p.warmA(seeds&&seeds.length?seeds:[{lat:lat0,lon:lon0,t:t0}],stop);return p}
 function hotPot(F,lat0,lon0,t0,t1,o){const levels=[];for(let a=600;a<=o.maxAlt;a+=600)levels.push(a);
-  return B.potential(F,{t0,t1,dtH:0.5,res:o.res||0.2,levels,block:o.inside?(a,b)=>!o.inside(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
-    term:(a,b,t)=>{if(isLand(a,b)===false||smallIsle(a,b)||nearSea(a,b)||(o.inside&&!o.inside(a,b)))return NaN;if(o.sunBuf!=null&&t>B.sunTimes(t,a,b).set-o.sunBuf*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)}})}
+  const sb=o.sunBuf,ins=o.inside,O={t0,t1,dtH:0.5,res:o.res||0.2,levels,block:ins?(a,b)=>!ins(a,b):null,ground:(a,b)=>{const g=B.terrMax?B.terrMax(a,b):null;return(g==null?(B.elev(a,b)||400):g)+(o.clr||300)},
+    term:(a,b,t)=>{if(isLand(a,b)===false||smallIsle(a,b)||nearSea(a,b)||(ins&&!ins(a,b)))return NaN;if(sb!=null&&t>B.sunTimes(t,a,b).set-sb*60000)return NaN;return landVal(B.dist(lat0,lon0,a,b),a,b)},
+    termS:(a,b)=>isLand(a,b)===false||smallIsle(a,b)||nearSea(a,b)||(ins&&!ins(a,b))?NaN:landVal(B.dist(lat0,lon0,a,b),a,b),termT:(a,b,t)=>!(sb!=null&&t>B.sunTimes(t,a,b).set-sb*60000)};
+  return potLz()?B.potLazy(F,O):B.potential(F,O)}
 root.FAR={ISLAND_MIN_KM,smallIsle,GAS_T,carryT,zCeilT,invTopsF,stabBelow,invBal,wzahl,gasPhase,gasNote,ttOk,T_MISS,tier,TOT,MAXM,moonIllum,moonAlt,sunElev,moonNight,setLand,isLand,isSea,nearSea,COAST_KM,LAND,GAS0,GLEV,rho,maxBallast,fixMass,mass0,carry,rateK,ceilFt,gasSim,longSim,pickOk,segTerrOk,gasPotA,gasPot,hotPot,hiMtn,forbidden,FORBID,setNoFly,inNoFly,get NOFLY(){return NOFLY}};
 })(typeof window!=='undefined'?window:globalThis);

@@ -35,10 +35,14 @@ const GTV=['temperature_2m','temperature_80m','temperature_120m','temperature_18
 const GPLV=[950,925,850,700,600,500];
 async function grid(G,pl,agl,extra,fd,model,label,noCloud){
   const lab=label||(G===GGRID?'Gasballon':G===WGRID?'Weitfahrt':G===CGRID?'Weitfahrt Schweiz':G===RGRID.fr?'Weitfahrt Frankreich':G===RGRID.de?'Weitfahrt Deutschland':'');
-  const rows=[];for(let y=0;y<G.lats.length;y+=3){const la=G.lats.slice(y,y+3),pts=[];for(const a of la)for(const b of G.lons)pts.push([a,b]);
-    const vars=(agl?B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat():[]).concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa'].concat(noCloud?[]:['cloud_cover_'+p+'hPa'])).flat()).concat(extra||(G===GGRID&&!model?GTV:[]));
-    const S=B.parseOM(await W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'}),undefined,lab));
-    if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig'};for(let k=0;k<la.length;k++)rows.push(S.slice(k*G.lons.length,(k+1)*G.lons.length))}
+  /* 31.12.2026: die Zeilenpakete werden gleichzeitig angefordert statt eines nach dem anderen – dieselben Abrufe, dieselben Daten, dieselbe Reihenfolge der Zeilen;
+     die Warteschlange hinter W.om lässt (wie beim feinen Alpenfeld) zwei Abrufe zugleich zu. Vorher wartete jedes Paket, bis das vorige da war. */
+  const vars=(agl?B.AGL.map(a=>['wind_speed_'+a+'m','wind_direction_'+a+'m']).flat():[]).concat(pl.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa'].concat(noCloud?[]:['cloud_cover_'+p+'hPa'])).flat()).concat(extra||(G===GGRID&&!model?GTV:[]));
+  const jobs=[];for(let y=0;y<G.lats.length;y+=3){const la=G.lats.slice(y,y+3),pts=[];for(const a of la)for(const b of G.lons)pts.push([a,b]);
+    jobs.push(W.om('https://api.open-meteo.com/v1/forecast?'+B.qs({latitude:pts.map(p=>p[0]).join(','),longitude:pts.map(p=>p[1]).join(','),hourly:vars.join(','),models:model&&model!=='best_match'?model:undefined,forecast_days:fd||8,wind_speed_unit:'kmh',timezone:'GMT'}),undefined,lab).then(j=>{const S=B.parseOM(j);
+      if(S.length!==pts.length)throw{code:'parse',message:'Windfeld unvollständig'};const out=[];for(let k=0;k<la.length;k++)out.push(S.slice(k*G.lons.length,(k+1)*G.lons.length));return out}))}
+  /* der erste Fehler bricht wie bisher sofort ab; die übrigen Abrufe laufen aus (ihre Fehler sind damit behandelt, ihre Antworten bleiben im Speicher) */
+  for(const j of jobs)j.catch(()=>{});const parts=await Promise.all(jobs),rows=[];for(const q of parts)for(const r of q)rows.push(r);
   return B.buildField(rows,G.lats,G.lons,pl);
 }
 /* Gasvorrat und Verbrauch je Höhe für die Heissluft-Weitfahrt (nur wenn „Fahrzeit aus dem Gasvorrat begrenzen“ an ist) */
@@ -329,7 +333,7 @@ async function runGas(){W.newAct&&W.newAct('runGas');
       for(const[k,tl]of cand)if((k==='fix'||G.slots.includes(k))&&tl>now&&tl>=F.tv0&&tl<F.tv1-12*3600000&&tl<now+G.days*864e5)jobs.push({s,t:tl,slot:k})}
     jobs.sort((a,b)=>a.t-b.t);const res=[],POT={};
     for(let i=0;i<jobs.length;i++){const j=jobs[i];st.msg='Berechne '+j.s.n+' '+fDH(j.t)+' ('+(i+1)+' von '+jobs.length+') …';if(i%2===0){(ck(),renderGas());(await yieldUI(),ck())}
-      if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';(ck(),renderGas());(await yieldUI(),ck());const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=await FAR.gasPotA(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000,ck);renderGas()}
+      if(!POT[j.s.id]){st.msg='Vorausschau für '+j.s.n+' …';(ck(),renderGas());(await yieldUI(),ck());const T=jobs.filter(q=>q.s.id===j.s.id).map(q=>q.t);POT[j.s.id]=await FAR.gasPotA(F,j.s.lat,j.s.lon,Math.min(...T),Math.min(F.tv1,Math.max(...T)+(+G.maxH||72)*36e5),G,G.maxFt||16000,ck,T.map(t=>({lat:j.s.lat,lon:j.s.lon,t})));renderGas()}
       let r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,G,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[j.s.id],goal:G.goal});
       try{if(gasBlocked(r)){st.msg='Fahrt endet an der Red PZ – prüfe Umfahrung West und Ost ('+j.s.n+' '+fDH(j.t)+') …';(ck(),renderGas());(await yieldUI(),ck());r=await gasTactics(F,j,r,POT,st,ck)}}catch(e){}
       r.i=i;r.site=j.s;r.slot=j.slot;r.we=isWeekend(j.t);judgeGas(r,st.surf[j.s.id]);res.push(r)}
@@ -346,6 +350,7 @@ function gasBlocked(r){if(!r||!r.ok||!FAR.NOFLY||!(SET.gas.forbid||[]).includes(
 const TACT=[{id:'w',n:'westlich um Kaliningrad (über die Ostsee)',set:{walls:[[53.4,56.25,17.2,26.6]]}},{id:'e',n:'östlich an Kaliningrad vorbei (Korridor Suwałki–Litauen, an der engsten Stelle rund 45 km breit)',set:{nfBuf:4,walls:[[54.45,58.6,13.5,19.4]]},must:p=>p.some(q=>q.lat>=54&&q.lat<=55.7&&q.lon>=22.3&&q.lon<=25.5)}];
 async function gasTactics(F,j,r0,POT,st,ck){const G=SET.gas,alts=[];let best=r0;
   for(const T of TACT){const Gs=Object.assign({},G,T.set),pk=j.s.id+'|'+T.id;if(!POT[pk]&&!globalThis.NOPOT)POT[pk]=await FAR.gasPotA(F,j.s.lat,j.s.lon,j.t,Math.min(F.tv1,j.t+(+G.maxH||72)*36e5),Gs,G.maxFt||16000,ck);
+    if(POT[pk]&&POT[pk].warmA)await POT[pk].warmA([{lat:j.s.lat,lon:j.s.lon,t:j.t}],ck);
     const r=FAR.gasSim(F,j.s.lat,j.s.lon,j.t,Gs,{K:60,idx:st.idx,cloud:W.cloudOpt(),pot:globalThis.NOPOT?null:POT[pk],goal:G.goal});
     if(!r.ok||(T.must&&!T.must(r.path))){alts.push(T.n.split(' (')[0]+': keine Fahrt gefunden');continue}
     alts.push(T.n.split(' (')[0]+': '+Math.round(r.dist)+' km in '+Math.round(r.dur/36e5)+' h');if(gMet(r)>gMet(best)*1.03){best=r;best.tactic=T.n;best.tacId=T.id}}

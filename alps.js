@@ -123,6 +123,11 @@ async function gebLoad(id){if(!GEBD[id])GEBD[id]=fetch('gebirge/'+id+'.json').th
 function crestSide(C,lat,lon){if(!C||C.length<2)return 0;let bd=1e9,sg=0;const k=Math.cos(lat*Math.PI/180);
   for(let i=1;i<C.length;i++){const ax=C[i-1][0]*k,ay=C[i-1][1],bx=C[i][0]*k,by=C[i][1],px=lon*k,py=lat,dx=bx-ax,dy=by-ay,L=dx*dx+dy*dy||1e-12,t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/L)),qx=ax+t*dx-px,qy=ay+t*dy-py,d=qx*qx+qy*qy;
     if(d<bd){bd=d;const c=dx*(py-ay)-dy*(px-ax);sg=c>0?1:c<0?-1:0}}return sg}
+/* Wetter an den Landeorten in Paketen zu 8 Orten (31.12.2026): die Pakete werden gleichzeitig angefordert statt eines nach dem anderen (die Warteschlange hinter W.om
+   lässt zwei Abrufe zugleich zu) und in derselben Reihenfolge abgelegt. Schlägt eines fehl, bleiben wie bisher die Pakete davor und A.landErr nennt den Fehler. */
+async function landLoad(pts){const jobs=[];for(let i=0;i<pts.length;i+=8){const ch=pts.slice(i,i+8);jobs.push(W.om(B.urlLanding(ch)).then(j=>({ch,Pm:B.parseOM(j)})))}
+  for(const j of jobs)j.catch(()=>{});
+  try{for(const j of jobs){const{ch,Pm}=await j;Pm.forEach((x,k)=>{if(ch[k])A.land.push({lat:ch[k][0],lon:ch[k][1],P:x})})}}catch(e){A.landErr=W.errText(e)}}
 async function runGeb(){const id=gebId();W.newAct&&W.newAct('alpen');
   if(A.busy)return;A.busy=true;const JB=W.jobStart(A),ck=()=>W.jobLive(JB);A.res=null;A.err='';A.msg='Lade Gebirge …';A.foehn=null;A.land=[];A.landErr=null;A.gebMiss=null;(ck(),render());
   try{const D=await gebLoad(id),bb=D.bb,c=P.cust&&isFinite(+P.cust.lat)&&isFinite(+P.cust.lon)?P.cust:null;
@@ -154,7 +159,7 @@ async function runGeb(){const id=gebId();W.newAct&&W.newAct('alpen');
     for(const r of res)if(r.ok)coastCut(r,plain);
     A.msg='Lade Nebel- und Bodenwinddaten für die Landeorte …';(ck(),render());
     const pts=[];for(const r of res)if(r.ok){const la=+r.end.lat.toFixed(1),lo=+r.end.lon.toFixed(1);if(!pts.some(p=>p[0]===la&&p[1]===lo))pts.push([la,lo])}
-    try{for(let i=0;i<pts.length;i+=8){const ch=pts.slice(i,i+8),Pm=B.parseOM(await W.om(B.urlLanding(ch)));Pm.forEach((x,k)=>{if(ch[k])A.land.push({lat:ch[k][0],lon:ch[k][1],P:x})})}}catch(e){A.landErr=W.errText(e)}
+    await landLoad(pts);
     for(const r of res)judge(r);
     ck();A.res=res;{const v=ranked().filter(x=>x.ok&&x.lv<2&&x.path&&x.path.length>1);A.sel=v.length?v[0].i:null}A.msg='';
   }catch(e){if(JB.c){if(W.jobOf(A)===JB){A.msg='';render()}return}A.msg='';A.err=e&&e.code?W.errText(e):(e&&e.message)||String(e)}
@@ -233,7 +238,7 @@ async function runPyr(){W.newAct&&W.newAct('alpen');
       for(const r of part)if(r.ok)coastCut(r,plain);res.push(...part)}
     say('Lade Nebel- und Bodenwinddaten für die Landeorte …');ck();
     REFS=[].concat(...GR.map(g=>g.T.refs));const pts=[];for(const r of res)if(r.ok){const la=+r.end.lat.toFixed(1),lo=+r.end.lon.toFixed(1);if(!pts.some(p=>p[0]===la&&p[1]===lo))pts.push([la,lo])}REFS.forEach(p=>pts.push([p[0],p[1]]));
-    try{for(let i=0;i<pts.length;i+=8){const ch=pts.slice(i,i+8),Pm=B.parseOM(await W.om(B.urlLanding(ch)));Pm.forEach((x,k)=>{if(ch[k])A.land.push({lat:ch[k][0],lon:ch[k][1],P:x})})}}catch(e){A.landErr=W.errText(e)}
+    await landLoad(pts);
     for(const r of res)judge(r);
     ck();A.res=res;{const v=ranked().filter(x=>x.ok&&x.lv<2&&x.path&&x.path.length>1);A.sel=v.length?v[0].i:null}A.msg='';W.saveSet();
   }catch(e){if(JB.c){if(W.jobOf(A)===JB){A.msg='';render()}return}A.msg='';A.err=e&&e.code?W.errText(e):(e&&e.message)||String(e)}
@@ -307,7 +312,7 @@ async function run(){if(isPyr())return runPyr();if(gebId()!=='alpen')return runG
     A.msg='Lade Nebel- und Bodenwinddaten für die Landeorte …';(ck(),render());
     const pts=[];for(const r of res)if(r.ok){const la=+r.end.lat.toFixed(1),lo=+r.end.lon.toFixed(1);if(!pts.some(p=>p[0]===la&&p[1]===lo))pts.push([la,lo])}
     REFS.forEach(p=>pts.push([p[0],p[1]]));A.land=[];A.landErr=null;
-    try{for(let i=0;i<pts.length;i+=8){const ch=pts.slice(i,i+8),Pm=B.parseOM(await W.om(B.urlLanding(ch)));Pm.forEach((x,k)=>{if(ch[k])A.land.push({lat:ch[k][0],lon:ch[k][1],P:x})})}}catch(e){A.landErr=W.errText(e)}
+    await landLoad(pts);
     for(const r of res)judge(r);
     ck();A.res=res;{const v=ranked().filter(x=>x.ok&&x.lv<2&&x.path&&x.path.length>1);A.sel=v.length?v[0].i:null}A.msg='';
   }catch(e){if(JB.c){if(W.jobOf(A)===JB){A.msg='';render()}return}A.msg='';A.err=e&&e.code?W.errText(e):(e&&e.message)||String(e)}

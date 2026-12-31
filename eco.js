@@ -131,7 +131,9 @@ async function run(){W.newAct&&W.newAct('eco');
     const res=[];for(let i=0;i<T.length;i++){if(i%2===0){ST.msg='Berechne Start '+(i+1)+' von '+T.length+' …';(ck(),render());await new Promise(r=>setTimeout(r,0))}
       const t0=T[i],su=B.sunTimes(t0,E.lat,E.lon);if(t0<F.tv0||t0>=F.tv1){res.push({ok:false,t0,why:'ausserhalb der Prognose'});continue}
       const O={ens,climb:SET.th&&SET.th.mRateNo,lat:E.lat,lon:E.lon,elev:E.elev,t0,night:!!E.night,tLand:E.night?t0+18*36e5:su.set-(E.sunBuf||30)*60000+20*60000,sunBuf:E.sunBuf,maxAlt:E.maxAlt,clr:E.clr,kmh:E.kmh,V:S.b.vol,m0:S.m0,fuelL:S.fuelL,resL:S.resL,launchKg:+E.launchKg||0,idx,cloud:W.cloudOpt(),shear:W.shearLim(),K:90};
-      try{const pk=new Date(t0).toISOString().slice(0,10)+'|'+E.lat+'|'+E.lon+'|'+(E.night?1:0);POTE[pk]=POTE[pk]||FAR.hotPot(F,E.lat,E.lon,Math.floor(t0/864e5)*864e5,O.tLand+36e5,{maxAlt:E.maxAlt,clr:E.clr,sunBuf:E.night?null:(E.sunBuf||30)});O.pot=POTE[pk]}catch(_){}
+      try{/* Vorausschau gilt nur für dieses Windfeld und diese Einstellungen (31.12.2026: vorher blieb sie nach neuer Prognose oder anderer Höchsthöhe bis zum Neuladen der Seite stehen) */
+        if(POTE.F!==F){for(const k of Object.keys(POTE))delete POTE[k];Object.defineProperty(POTE,'F',{value:F,enumerable:false,configurable:true,writable:true})}
+        const pk=new Date(t0).toISOString().slice(0,10)+'|'+E.lat+'|'+E.lon+'|'+(E.night?1:0)+'|'+E.maxAlt+'|'+E.clr+'|'+(E.night?'':(E.sunBuf||30));POTE[pk]=POTE[pk]||FAR.hotPot(F,E.lat,E.lon,Math.floor(t0/864e5)*864e5,O.tLand+36e5,{maxAlt:E.maxAlt,clr:E.clr,sunBuf:E.night?null:(E.sunBuf||30)});O.pot=POTE[pk]}catch(_){}
       let r;if(E.score==='ratio'){/* Dinkelbach: maximiere Strecke − λ·kg, λ = bestes km/kg der Vorrunde */
         let lam=0.4;for(let it=0;it<4;it++){const q=ecoSim(F,Object.assign({},O,{lam,K:70}));if(!q.ok){if(!r)r=q;break}if(!r||!r.ok||q.kmkg>r.kmkg)r=q;if(Math.abs(q.kmkg-lam)<0.01)break;lam=q.kmkg}
         if(r&&r.ok)r.score=r.kmkg}
