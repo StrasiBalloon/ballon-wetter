@@ -1119,7 +1119,7 @@ function startPhase(S,n,a,lat,lon,dt,mode){
      Die Regel selbst bleibt; S.relax (zweiter Lauf) lässt b und c durch und merkt sie (S.cur), damit die Fahrt als «nicht beurteilbar» gezeigt werden kann.
      Für die Meldung zählt die knappste Verwerfung, bei der der Ballon schon mit voller Rate stieg (lim) – nicht die mit dem höchsten Bedarf. */
   S.cur=null;
-  const fail=(cls,h,f,T,M,al)=>{const q=pt(f),d=dL(q[0],q[1]),tt=Math.max(1,tAt(f)),e={cls,h,d,rate:(h-S.alt0)/tt,T:T==null?h:T,M:M==null?h:M,al,lim:up&&al<a-1,min:tt/60};S.cnt[cls]++;
+  const fail=(cls,h,f,T,M,al)=>{const q=pt(f),d=dL(q[0],q[1]),tt=Math.max(1,tAt(f)),e={cls,h,d,rate:(h-S.alt0)/tt,T:T==null?h:T,M:M==null?h:M,al,lim:up&&al<a-1,min:tt/60};/* fein = Hülle aus dem feinen Gelände (30/90 m) im Korridor ±r: dann ist nicht das Gelände grob, sondern die Bahn nur auf ±r bekannt (31.12.2026) */if(DEM.mt.size&&!DEM.noFc){e.fq=q;e.fr=DEM.fcR}S.cnt[cls]++;
     const bt=x=>!x||(e.lim&&!x.lim)||(e.lim===x.lim&&(e.lim?e.rate<x.rate:e.rate>x.rate));if(bt(S.fail))S.fail=e;if(cls==='a'&&bt(S.failA))S.failA=e;
     /* Entscheid David 13.12.: Klasse c (über der Hülle, Abstand zu klein) ist gelb zulässig; Klasse b nur im zweiten Lauf (nicht beurteilbar) */
     /* gelb zulässig nur, wo die Hülle aus feinem Gelände mit echten Höchstwerten stammt (dem_alpen, zx): über dem Modellgelände (dem.json) liegt der Hohgant 102 m über der Hülle */
@@ -1151,10 +1151,12 @@ function startWhy(S){const f=S.relax?S.failA:S.fail;if(!f)return'Startphase: kei
   if(f.cls==='a')return'Gelände in Windrichtung steigt schneller als der Ballon: Modellgelände '+Math.round(f.M)+' m nach '+f.d.toFixed(1)+' km, Bahn dort höchstens '+Math.round(f.al)+' m'+c;
   return nbText(f)+c}
 /* G2-01/03: Text für «Startphase mit den vorhandenen Geländedaten nicht beurteilbar» (Klassen b und c) – nennt Hülle, Bahn und Abstand, keinen Geländeanstieg */
-function nbText(f){if(f.cls==='g')return'Gelände nur grob bekannt (Punktraster 0,25° im Gebirge) – Geländeabstand nicht beurteilbar, nicht geprüft'+(f.d!=null?' (ab '+f.d.toFixed(0)+' km)':'');return'Startphase mit den vorhandenen Geländedaten nicht beurteilbar (Gelände nur grob bekannt): '+(f.cls==='b'?'mögliche Gipfel in der Umgebung (Gelände-Hülle) bis '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Bahn dort '+Math.round(f.al)+' m, Modellgelände '+Math.round(f.M)+' m':
+function nbText(f){if(f.cls==='g')return'Gelände nur grob bekannt (Punktraster 0,25° im Gebirge) – Geländeabstand nicht beurteilbar, nicht geprüft'+(f.d!=null?' (ab '+f.d.toFixed(0)+' km)':'');if(f.r)return'Startphase nicht beurteilbar: Bahn nur auf ±'+(f.r/1000).toFixed(f.r<1000?1:0)+' km bekannt ('+'Wettermodelle streuen'+'), '+(f.cls==='b'?'höchster Punkt in diesem Korridor '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Bahn dort '+Math.round(f.al)+' m':
+  'Bahn '+Math.round(f.al)+' m über dem höchsten Punkt im Korridor '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Abstand '+Math.round(f.al-f.T)+' m statt verlangt '+Math.round(f.h-f.T)+' m');
+  return'Startphase mit den vorhandenen Geländedaten nicht beurteilbar (Gelände nur grob bekannt): '+(f.cls==='b'?'mögliche Gipfel in der Umgebung (Gelände-Hülle) bis '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Bahn dort '+Math.round(f.al)+' m, Modellgelände '+Math.round(f.M)+' m':
   'Bahn '+Math.round(f.al)+' m über der Gelände-Hülle '+Math.round(f.T)+' m nach '+f.d.toFixed(1)+' km, Abstand '+Math.round(f.al-f.T)+' m statt verlangt '+Math.round(f.h-f.T)+' m nicht nachweisbar')}
 /* Ergebnis des zweiten Laufs (S.relax) als «nicht beurteilbar» kennzeichnen: nie ok, nie vorausgewählt; nb = knappste Stelle des Wegs (Klasse, Hülle, Bahn, Abstand, nötiges Steigen) */
-function nbMark(q,r,S){q.ok=false;q.nb=Object.assign({},q.nbx,{climb:S.climb});delete q.nbx;q.why=nbText(q.nb)+' – nötig '+Math.max(0,q.nb.rate).toFixed(1)+' m/s Steigen, eingestellt '+S.climb.toFixed(1)+' m/s';q.whyStrict=r.why;return q}
+function nbMark(q,r,S){q.ok=false;q.nb=Object.assign({},q.nbx,{climb:S.climb});delete q.nbx;{const f=q.nb;if(f.fq){const lv=fcLv(f.fr);if(fcHull(f.fq[0],f.fq[1],lv)!=null)f.r=lv;delete f.fq;delete f.fr}}q.why=nbText(q.nb)+' – nötig '+Math.max(0,q.nb.rate).toFixed(1)+' m/s Steigen, eingestellt '+S.climb.toFixed(1)+' m/s';q.whyStrict=r.why;return q}
 function nbWorst(c,cls){let w=null;for(let n=c;n;n=n.par)if(n.sx&&(!cls||n.sx.cls===cls)&&(!w||n.sx.h-n.sx.al>w.h-w.al))w=n.sx;return w}
 /* Punkt in feinem Gelände mit echten Höchstwerten (Alpen-Raster dem_alpen, geladen)? */
 function zxAt(lat,lon){for(const g of DEM.grids){const y=Math.round((lat-g.lat0)/g.dlat),x=Math.round((lon-g.lon0)/g.dlon);if(y<0||x<0||y>=g.ny||x>=g.nx)continue;const v=g.z[y*g.nx+x];if(v<-900)continue;return!!g.zx}return false}

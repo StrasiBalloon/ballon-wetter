@@ -85,4 +85,9 @@ if (PS) {
   const evil = '#plaetze=' + Buffer.from(JSON.stringify([{ n: '<img src=x onerror=alert(1)>', lat: 999, lon: 8 }, { n: 'ok', lat: 'a', lon: 1 }])).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   r = PS.takeLink(evil); ok(r.add === 0, 'D9 ungültige Koordinaten werden verworfen');
 }
+/* E «nicht beurteilbar»: mit feinem Gelände ist nicht das Gelände grob, sondern die Bahn ungenau – der Text sagt, was zutrifft (31.12.2026) */
+{ const f = { cls: 'b', T: 2923, M: 1808, al: 2730, d: 7.2, h: 3223 }, a = B.nbText(Object.assign({ r: 6000 }, f)), b = B.nbText(f), c = B.nbText(Object.assign({ r: 400 }, f, { cls: 'c', al: 3000 }));
+  ok(/±6 km/.test(a) && /höchster Punkt in diesem Korridor 2923 m/.test(a) && !/grob/.test(a), 'E1 feines Gelände: Korridor ±6 km und höchster Punkt genannt, nichts von «grob»');
+  ok(/grob/.test(b) && /Gelände-Hülle/.test(b), 'E2 ohne feines Gelände: Text wie bisher');
+  ok(/±0\.4 km/.test(c) && /Abstand 77 m statt verlangt 300 m/.test(c), 'E3 Klasse c mit Korridor: Abstand genannt') }
 console.log('\n' + (n - bad) + ' von ' + n + ' bestanden'); process.exit(bad ? 1 : 0);
