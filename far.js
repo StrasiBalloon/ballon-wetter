@@ -1164,8 +1164,17 @@ function layRoute(r,wx,sel,el){const h=el&&el.querySelector('.lyhost');if(!h||!w
       plan:{end:en,dist:r.dist!=null?r.dist:B.dist(st.lat,st.lon,en.lat,en.lon)},place:(a,b)=>placeTxt(a,b),fT:fDH};
     const route={pts:r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:q.alt!=null?q.alt:q.ft*FT})),color:'#5b657380',width:2.4,label:(r.title||'Fahrt')+' (geplant)'},
       fan=[0,0.25,0.5,0.75,1].map(f=>{const z=Math.round((zMin+(zMax-zMin)*f)/50)*50;return{pts:BWLAY.pathFull(full,z),z,color:'#008bd270',width:2,dash:[3,5],t0:t0l,label:Math.round(z)+' m'}}),
-      onPick=(z,p)=>{try{const e=p[p.length-1],d=B.dist(st.lat,st.lon,e.lat,e.lon);BWLAY.paintMap(h,id,{nofly:gas&&(SET.gas.forbid||[]).includes('GB'),lines:[route].concat(fan,[{pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',kw:1,t0:t0l,sel:1}]),
+      onPick=(z,p)=>{try{laySet(z)}catch(e){}try{const e=p[p.length-1],d=B.dist(st.lat,st.lon,e.lat,e.lon);BWLAY.paintMap(h,id,{nofly:gas&&(SET.gas.forbid||[]).includes('GB'),lines:[route].concat(fan,[{pts:p,z,color:'#008bd2',width:4.6,label:Math.round(z)+' m',kw:1,t0:t0l,sel:1}]),
         marks:[{lat:st.lat,lon:st.lon,label:'Start '+fDH(t0l),color:'#18864b'},{lat:e.lat,lon:e.lon,label:'Landung '+fHM(e.t)+' · '+Math.round(d)+' km',color:'#c62828'}],start:st,key:id+'|'+t0l})}catch(e){}};
+    /* Fahrthöhe hier neu festlegen (David 31.12.2026): die im Regler gewählte Höhe wird die Höhe der ganzen Fahrt (edit.js setAll) – Luftraum und Entscheidung rechnen danach mit ihr */
+    const fA=m=>window.U&&window.U.fmt?window.U.fmt('alt',m):Math.round(m)+' m',laySet=z=>{const card=h.parentNode,box=card.parentNode;let sb=box.querySelector(':scope>.layset');
+      if(!window.BWED||!window.BWED.ED[sel]){if(sb)sb.remove();return}
+      if(!sb){sb=document.createElement('div');sb.className='layset';sb.style.gridColumn='1/-1';box.insertBefore(sb,card);
+        sb.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-layset]');if(!b||b.disabled)return;const zz=+sb.dataset.z;b.disabled=true;let k='';try{k=window.BWED.setAll(sel,zz,wF)}catch(e){}
+          if(k!=='ok'){b.disabled=false;const n=sb.querySelector('.note');if(n)n.textContent=k==='out'?'Mit dieser Höhe verlässt die Fahrt das geladene Windfeld – nicht übernommen.':'Diese Höhe lässt sich nicht übernehmen.'}})}
+      const same=Math.abs(z-pz)<50;sb.dataset.z=String(z);
+      sb.innerHTML='<button type="button" class="pri" data-layset'+(same?' disabled':'')+'>'+(same?'Fahrthöhe '+fA(pz):'Fahrt auf '+fA(z)+' legen')+'</button> <span class="note">'+(same?'Höhe im Regler wählen, dann hier für die ganze Fahrt übernehmen.':'geplant '+fA(pz)+' · Fahrzeit bleibt, Luftraum und Wetter rechnen danach mit der neuen Höhe.')+'</span>'};
+    try{laySet(clamp(pz,zMin,zMax))}catch(e){}
     /* Steuerbereich am Start, bis zur eingestellten max. Fahrthöhe des Reiters (David 30.12.2026) – begrenzt durch die oberste geladene Höhenstufe */
     try{const mx=gas?(+SET.gas.maxFt||10000)*FT:/^#e-/.test(sel)?+(SET.eco&&SET.eco.maxAlt):+SET.far.maxAlt,tp=Math.min(mx||0,top);const card=h.parentNode,box=card.parentNode;let sb=box.querySelector(':scope>.steer');if(sb)sb.remove();
       if(tp>eS+100&&window.BW&&window.BW.steerHtml){const sr=B.steerRange(z=>wF(st.lat,st.lon,z,st.t),eS,tp);if(sr){const d=document.createElement('div');d.innerHTML=window.BW.steerHtml(sr,window.U&&window.U.fmt?window.U.fmt('alt',sr.top):Math.round(sr.top)+' m');sb=d.firstChild;sb.style.gridColumn='1/-1';box.insertBefore(sb,card)}}}catch(e){}

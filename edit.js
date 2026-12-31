@@ -21,18 +21,20 @@ function planFrom(path,slotMin){
 }
 /* Bahn im Windfeld nachfahren: Höhe strebt der Soll-Höhe des Abschnitts zu (Steigen 2 m/s, Sinken 2,5 m/s), am Ende Abstieg mit Wind */
 function fly(F,plan,o){
-  o=o||{};const dt=150,t0=plan.t0,slot=plan.slot,n=plan.alts.length,tEnd=t0+n*slot,up=o.up||UP,dn=o.dn||DN;
+  o=o||{};const dt=150,t0=plan.t0,slot=plan.slot,n=plan.alts.length,tEnd=plan.end>t0?Math.min(plan.end,t0+n*slot):t0+n*slot/* plan.end: Fahrzeit der Vorlage genau halten (setAll) statt auf ganze Abschnitte zu runden */,up=o.up||UP,dn=o.dn||DN;
+  /* o.wind: Windfunktion statt des Rechenfelds – für Höhen über dessen oberster Druckfläche (far.js windAbove), sonst hält B.windF dort den obersten Wert fest */
+  const WF=o.wind||((a,b,z,t)=>B.windF(F,a,b,z,t));
   let lat=plan.start.lat,lon=plan.start.lon,t=t0,z=plan.start.elev+10,out=false,k=0;const pts=[{lat,lon,t,alt:z}];
   while(t<tEnd-1){const step=Math.min(dt,(tEnd-t)/1000),i=Math.min(n-1,Math.floor((t-t0)/slot)),tg=plan.alts[i];
     z+=clamp(tg-z,-dn*step,up*step);
-    const w1=B.windF(F,lat,lon,z,t),m=B.advance(lat,lon,w1[0],w1[1],step/2),w2=B.windF(F,m[0],m[1],z,t+step*500),p=B.advance(lat,lon,w2[0],w2[1],step);
+    const w1=WF(lat,lon,z,t),m=B.advance(lat,lon,w1[0],w1[1],step/2),w2=WF(m[0],m[1],z,t+step*500),p=B.advance(lat,lon,w2[0],w2[1],step);
     if(B.fieldOutside(F,p[0],p[1])){out=true;break}
     lat=p[0];lon=p[1];t+=step*1000;k++;if(k%2===0)pts.push({lat,lon,t,alt:z})}
   if(pts[pts.length-1].t!==t)pts.push({lat,lon,t,alt:z});
   const tFlight=t;
   /* Abstieg: Wind der jeweiligen Höhe, bis Boden */
   let guard=0;
-  while(guard++<400){const g=B.elev(lat,lon,false)||0;if(z<=g+3)break;const step=60,w1=B.windF(F,lat,lon,z,t),p=B.advance(lat,lon,w1[0],w1[1],step);
+  while(guard++<400){const g=B.elev(lat,lon,false)||0;if(z<=g+3)break;const step=60,w1=WF(lat,lon,z,t),p=B.advance(lat,lon,w1[0],w1[1],step);
     if(B.fieldOutside(F,p[0],p[1]))break;lat=p[0];lon=p[1];t+=step*1000;z=Math.max(B.elev(lat,lon,false)||0,z-dn*step);pts.push({lat,lon,t,alt:z,desc:true})}
   const g=B.elev(lat,lon,false)||0;if(!pts[pts.length-1].desc||pts[pts.length-1].alt>g+3)pts.push({lat,lon,t:t+Math.max(30000,(z-g)/dn*1000),alt:g,desc:true});
   for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],s=(b.t-a.t)/1000||1;pts[i].u=(b.lon-a.lon)*111320*Math.cos(pts[i].lat*Math.PI/180)/s;pts[i].v=(b.lat-a.lat)*111320/s;pts[i].ft=pts[i].alt/FT}
@@ -94,7 +96,7 @@ function recompute(st){
   /* unverändert: die geplante Bahn selbst prüfen (nicht ihre Nachbildung aus den gemittelten Abschnittshöhen) */
   if(!changedOf(st)){const pts=st.r.path.map(q=>({lat:q.lat,lon:q.lon,t:q.t,alt:altOf(q),ft:altOf(q)/FT,u:q.u,v:q.v,desc:q.desc})),fl=pts.filter(q=>!q.desc);
     st.res={pts,out:false,tFlight:(fl[fl.length-1]||pts[pts.length-1]).t,end:pts[pts.length-1]}}
-  else st.res=fly(st.F,plan);
+  else st.res=fly(st.F,plan,st.wind?{wind:st.wind}:null);
   st.chk=check(st.F,plan,st.res,{idx:st.idx,ceil:st.ceil});
 }
 function pathOut(st){return st.res.pts.map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:p.alt,ft:p.alt/FT,u:p.u,v:p.v,desc:p.desc}))}
@@ -247,10 +249,23 @@ function mount(sel){
 }
 function apply(st){
   const r=st.r,BFx=BF(),res=st.res,pts=pathOut(st),s=stats(st),e=pts[pts.length-1],R=Object.assign({},r,{path:pts,t0:st.plan.t0,land:{lat:e.lat,lon:e.lon,t:e.t},end:{lat:e.lat,lon:e.lon,t:e.t},dflown:s.dist,dist:s.dist,dur:e.t-st.plan.t0,maxAlt:s.max,
-    title:String(r.title||'Fahrt').replace(/ · angepasst$/,'')+' · angepasst',key:String(r.key||'ed').split('|ed')[0]+'|ed'+Date.now()});
+    title:String(r.title||'Fahrt').replace(/ · angepasst$/,'').replace(/ · \d+ km$/,' · '+Math.round(s.dist)+' km')/* die Distanz im Titel gehört zur neuen Bahn */+' · angepasst',key:String(r.key||'ed').split('|ed')[0]+'|ed'+Date.now()});
   R.src=Object.assign({},r.src||{},{path:pts,t0:st.plan.t0,dist:s.dist});
+  /* Bewertung der angepassten Fahrt für den Ablauf (flow.js sysOf): die Rangliste hat nur die ursprüngliche Fahrt bewertet. Hier zählt die Prüfung je Abschnitt
+     (Gelände, Luftraum, Wolken, Höhenlimit) – und mindestens «Vorbehalt», weil Landung, Landewind und Gas für die neue Bahn nicht neu bewertet sind (31.12.2026). */
+  {const C=st.chk||[],mx=C.reduce((m,c)=>Math.max(m,c.lv||0),0),w=C.find(c=>(c.lv||0)===mx&&c.txt&&c.txt.length);
+    R._ed={lv:Math.max(1,mx),why:'Angepasste Fahrt: '+(mx&&w?fHM(w.t0)+' '+w.txt[0]:'Landung, Landewind und Gas selbst prüfen')}}
+  try{const T={'#w-detail':'#w-maptitle','#g-detail':'#g-maptitle','#a-detail':'#a-maptitle','#e-detail2':'#e-maptitle'}[st.sel],el=T&&$(T);
+    if(el)el.innerHTML='<span class="seltag">Angepasst</span>'+esc(String(R.title).replace(/ · angepasst$/,'')+(/ km$/.test(String(R.title).replace(/ · angepasst$/,''))?'':' · '+Math.round(s.dist)+' km')+' in '+hm(R.dur))}catch(x){}
   const M=mapOf(st.sel);if(M&&BFx&&BFx.showPath)try{BFx.showPath(M,R,Math.round(s.dist)+' km',R.site&&R.site.lat!=null?R.site:{lat:pts[0].lat,lon:pts[0].lon,n:'Start'})}catch(x){}
   if(BFx&&BFx.routeDetail)BFx.routeDetail(R,st.sel);
 }
-root.BWED={rt,rtHtml,section,mount,planFrom,fly,check,capPlan,resize,ED,SLOT,stats:s=>stats(s)};
+/* Die ganze Fahrt auf eine Höhe legen (David 31.12.2026, im Schritt Wetter › Höhenwind): alle Abschnitte auf z, Bahn im selben Windfeld neu, dann wie «Übernehmen» –
+   die gezeigte Fahrt ist danach diese, und Wetter, Luftraum und Entscheidung rechnen mit ihr. Fahrzeit bleibt. → 'ok' | 'out' (verlässt das Windfeld: nichts geändert) | '' (nicht möglich) */
+function setAll(sel,z,wind){const st=ED[sel];if(!st||!isFinite(z))return'';st.wind=wind||null;const v=clamp(r50(z),100,9000),old=st.plan.alts.slice(),ob=st.base.slice(),oc=st.cap;
+  const fl=st.r.path.filter(q=>!q.desc),tF=(fl.length>1?fl[fl.length-1]:st.r.path[st.r.path.length-1]).t;
+  st.plan.alts=st.plan.alts.map(()=>v);st.plan.end=tF;st.base=st.plan.alts.slice();st.cap=v;recompute(st);
+  if(st.res.out||!changedOf(st)){const out=st.res.out;st.plan.alts=old;delete st.plan.end;st.wind=null;st.base=ob;st.cap=oc;recompute(st);return out?'out':''}
+  apply(st);return'ok'}
+root.BWED={rt,rtHtml,section,mount,planFrom,fly,check,capPlan,resize,setAll,ED,SLOT,stats:s=>stats(s)};
 })(typeof window!=='undefined'?window:globalThis);

@@ -88,7 +88,10 @@ const T0=x=>window.BWT?window.BWT(x):x;
 /* Eine Empfehlung für die ganze Fahrt (David 27.12.2026: «Sicherheit geben, nicht zusätzliche Unsicherheit»): Früher zählte hier nur die Bahn, in Schritt 9
    aber Bahn, Wetter und Luftraum – dieselbe Fahrt stand oben auf «Go» und am Ende auf «No-Go». Jetzt gilt überall das Schwerste der drei Teile (sysOf);
    darunter je Teil ein Punkt mit Grund, antippbar zum Schritt. Die Ampel der Rangliste bleibt die der Bahn (Wetter entlang der Fahrt gibt es erst für die gewählte Fahrt). */
-function sysOf(t){const i=FL[t].info||{},tr={lv:i.lv||0,why:recWhy(t)},wx=wxOf(t),a=airOf(t);return{tr,wx,a,sys:Math.max(tr.lv||0,wx.lv||0,a.lv||0)}}
+/* Trajektorie-Teil: die Bewertung der Rangliste – ausser die gezeigte Fahrt ist angepasst (edit.js apply: Höhe neu gelegt, Abschnitte verstellt); dann gilt deren Prüfung */
+const adjOf=t=>{if(t==='region')return null;const r=trip(t);return r&&r._ed&&/\|ed\d/.test(r.key||'')?r:null};
+function trOf(t){const i=FL[t].info||{},r=adjOf(t);return r?{lv:r._ed.lv,why:r._ed.why,adj:1}:{lv:i.lv||0,why:recWhy(t)}}
+function sysOf(t){const tr=trOf(t),wx=wxOf(t),a=airOf(t);return{tr,wx,a,sys:Math.max(tr.lv||0,wx.lv||0,a.lv||0)}}
 function recHtml(t){const f=FL[t],i=f.info;if(!i)return'';const S=sysOf(t),a=S.a,sys=S.sys;
   const part=(n,k,x)=>'<button type="button" class="flrecp" data-fl9="'+k+'">'+lampH(x.lv==null?1:x.lv)+'<b>'+n+'</b><span>'+(k===7&&x.n!=null?'<i>'+(x.n?x.n+' Lufträume berührt':'Keine Lufträume berührt')+'</i> · ':'')+esc(x.lv==null&&!x.why?'noch nicht geprüft':(x.why||'keine Beanstandung'))+'</span></button>';
   return'<div class="hero l'+sys+' flrec"><div class="big">'+lampH(sys)+' Empfehlung: <b>'+esc(DECT[sys]||'')+'</b></div>'+
@@ -105,11 +108,11 @@ function airHtml(t){const a=airOf(t),r=a.r,cov=r&&r._airCov||{},isGas=t==='gas';
     h+='<h3>DABS / Aktivierungen</h3>'+(D.length?'<ul class="fldabs">'+D.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<div class="note">'+(r?'Keine DABS-Meldung entlang der Fahrt (nur Schweiz). Aktivierungen anderer Länder: NOTAM/AUP prüfen.':'Erst eine Fahrt wählen.')+'</div>')}
   return h+'</div>'}
 /* Schritt 9: Entscheidung */
-const decKey=t=>t+'|'+((FL[t].info&&FL[t].info.key)||'');
+const decKey=t=>{const r=adjOf(t);return t+'|'+((FL[t].info&&FL[t].info.key)||'')+(r?'|'+r.key:'')};/* eine Entscheidung gilt für die gezeigte Fahrt – nach dem Anpassen neu entscheiden */
 function decOf(t){const S=BW().SET||{},d=S.flDec;return d&&d.k===decKey(t)?d.v:null}
 /* Go gegen die Systemempfehlung (Auftrag David 16.12.2026): Warnung mit den Gründen – rot bei No-Go, leichter bei «mit Vorbehalt». Nicht blockierend;
    sie wird mit der Entscheidung abgelegt (SET.flDec.warn) und beim Beobachten mitgespeichert (fahrten.js). */
-function decWarn(t){const f=FL[t],i=f&&f.info;if(!i)return null;const tr={lv:i.lv||0,why:recWhy(t)},wx=wxOf(t),a=airOf(t),sys=Math.max(tr.lv||0,wx.lv||0,a.lv||0);if(!sys)return null;
+function decWarn(t){const f=FL[t],i=f&&f.info;if(!i)return null;const tr=trOf(t),wx=wxOf(t),a=airOf(t),sys=Math.max(tr.lv||0,wx.lv||0,a.lv||0);if(!sys)return null;
   const why=[['Trajektorie',tr],['Wetter',wx],['Luftraum',a]].filter(x=>(x[1].lv||0)>=sys&&x[1].why).map(x=>x[0]+': '+String(x[1].why).slice(0,160));return{lv:sys,why}}
 function decWarnHtml(w){if(!w)return'';return'<div class="box l'+w.lv+' fldecw" role="alert"><b>'+(w.lv===2?'⚠ Go gegen die Systemempfehlung «No-Go»':'Go trotz Vorbehalt der Systemempfehlung')+'</b>'+
   (w.why.length?'<ul>'+w.why.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'<div class="note">'+(w.lv===2?'Bitte die Gründe nochmals prüfen. ':'')+'Die Entscheidung liegt beim verantwortlichen Piloten; die Warnung wird beim Beobachten mit der Fahrt gespeichert.</div></div>'}
