@@ -21,7 +21,8 @@ const isNd=(lv,nd)=>!!(nd&&nd.length&&lv<2),lvT=(lv,nd)=>isNd(lv,nd)?'Daten fehl
 const sBadge=e=>window.BWSW?window.BWSW.badge(e):'',sNote=e=>window.BWSW?window.BWSW.note(e):'';
 /* Startplatz-Karten der Region (David 30.12.2026, nach seiner zweiten App): kleine Karte mit drei Fahrhöhen, Richtung und Distanz, darunter die Bodenwerte des Fensters.
    Wind je Startplatz aus dem schon geladenen Feld seiner Gruppe (erstes Modell, das die Zeit deckt), sonst aus dem Höhenprofil – kein Abruf. */
-const SCARD=[[500,'#3fbf7f'],[1000,'#f2a33a'],[2000,'#4aa8f0']];
+/* Höhen in ft über Meer (David 31.12.2026: 2000–10000 ft); was unter 250 ft über dem Startplatz läge, entfällt */
+const SCARD=[[2000,'#3fbf7f'],[4000,'#f2a33a'],[6000,'#4aa8f0'],[8000,'#b07cf0'],[10000,'#e8607a']];
 function siteWindFn(x,t0,t1){try{const g=groupOf(x),fd=ST.fields[g.id];if(fd)for(const m of modelsAt(g)){const F=fd.m[m[0]];if(m[0]!=='mb'&&F&&!F.err&&B.fieldCovers(F,t0,t1))return(a,b,z,t)=>B.windF(F,a,b,z,t)}
   const P=ST.prof[x.id];if(P&&P.t&&t0<=P.t[P.t.length-1])return(a,b,z,t)=>B.windS(P,t,z)}catch(e){}return null}
 /* Kartenausschnitt als SVG mit OpenStreetMap-Kacheln (höchstens rund ein Dutzend), Linien obenauf; ohne Netz bleibt der ruhige Grund mit den Linien */
@@ -36,7 +37,7 @@ function miniMap(start,lines){const W=320,H=180,all=[start];lines.forEach(l=>l.p
   return'<svg class="mmap" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="'+W+'" height="'+H+'" class="mmbg"/><g class="mmt">'+im+'</g>'+ln+'<circle cx="'+X(start)+'" cy="'+Y(start)+'" r="6.5" fill="#f2a33a" stroke="#fff" stroke-width="2.5"/><text x="'+(W-5)+'" y="'+(H-5)+'" text-anchor="end" class="mmat">© OpenStreetMap</text></svg>'}
 function siteCard(x,th,best){const e=x.e,s=x.s,t0=e.start,dur=Math.max(60,Math.min(+Q.dur||60,120)),wf=siteWindFn(s,t0,t0+dur*60000),uw=v=>v==null||!isFinite(v)?'–':(window.U?window.U.fmt('wind',v/3.6):Math.round(v)+' km/h'),cl=(v,go,no)=>v==null?'':v>=no?' l2':v>go?' l1':' l0';
   let map='',dir='',w2=null;
-  if(wf){try{const lines=SCARD.map((h,i)=>({pts:B.traj(wf,s.lat,s.lon,s.elev+h[0]*0.3048,t0,dur,5),c:h[1],main:i===1})),m=lines[1].pts,E=m[m.length-1],d=B.dist(s.lat,s.lon,E.lat,E.lon);
+  if(wf){try{const lines=SCARD.filter(h=>h[0]*0.3048>=s.elev+75).map((h,i)=>({pts:B.traj(wf,s.lat,s.lon,h[0]*0.3048,t0,dur,5),c:h[1],main:i===0})),m=lines[0].pts,E=m[m.length-1],d=B.dist(s.lat,s.lon,E.lat,E.lon);
       if(lines.every(l=>l.pts.length>1&&l.pts.every(p=>isFinite(p.lat)&&isFinite(p.lon)))){map=miniMap({lat:s.lat,lon:s.lon},lines);
         let pl='';try{pl=window.BWF&&window.BWF.placeTxt?window.BWF.placeTxt(E.lat,E.lon):''}catch(er){}
         dir='<div class="scdir">'+esc('Richtung')+' <b>'+B.rose(B.bearing(s.lat,s.lon,E.lat,E.lon))+'</b> · '+(window.U?window.U.fmt('dist',d):Math.round(d)+' km')+(pl&&!/°/.test(pl)?' · '+esc(pl):'')+'</div>'}
@@ -985,11 +986,11 @@ function renderHead(){
   navH();
   let h='';
   /* Zeitleiste (David 30.12.2026, aus seiner zweiten App): alle Fenster nebeneinander, je Startplatz ein Farbbalken – ein Tipp wählt das Fenster */
-  {const SL=ST.surf.slice(0,8),ch=[];for(let d=0;d<nd;d++){if(!inReg(d))continue;for(const w of['am','pm']){const e=B.evalWin(S,d,w,th);if(!e||e.past)continue;
-      /* ein Balken = der gewählte Startplatz (David 30.12.2026: viele Balken verwirren); ist ein anderer Startplatz in diesem Fenster besser, steht das als Wort da */
-      const oth=SL.filter(x=>x.id!==S.id).map(x=>B.evalWin(x,d,w,th)).filter(y=>y&&!y.past),better=oth.some(y=>y.lv<e.lv),ag=agrOf(e);
-      ch.push('<button type="button" class="tslot l'+e.lv+(d===Q.day&&w===Q.win?' sel':'')+'" data-slot="'+d+'|'+w+'"'+(d===Q.day&&w===Q.win?' aria-pressed="true"':'')+'><small>'+fDay(e.start)+'</small><b>'+(w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b><span class="slotb"><i class="l'+e.lv+' cur"></i></span>'+(better?'<em>'+esc('anderer Startplatz besser')+'</em>':ag&&ag.lv?'<em>'+esc(agrTxt(e))+'</em>':'')+'</button>')}}
-    if(ch.length>1)h+='<div class="fl-res fl-slots" id="r-slots" role="group" aria-label="Fenster"><div class="tslots">'+ch.join('')+'</div>'+'</div>'}
+  /* je Tag ein Feld mit zwei Balken – Morgen und Abend – für den gewählten Startplatz (David 31.12.2026) */
+  {const ch=[];let nb=0;for(let d=0;d<nd;d++){if(!inReg(d))continue;const E=['am','pm'].map(w=>[w,B.evalWin(S,d,w,th)]).filter(x=>x[1]);if(!E.length||E.every(x=>x[1].past))continue;
+      ch.push('<span class="tday'+(d===Q.day?' sel':'')+'"><small>'+fDay(E[0][1].start)+'</small><span class="tpair">'+E.map(x=>{const w=x[0],e=x[1],on=d===Q.day&&w===Q.win,ag=agrOf(e);if(!e.past)nb++;
+        return'<button type="button" class="tslot '+(e.past?'lx':'l'+e.lv)+(on?' sel':'')+'" data-slot="'+d+'|'+w+'"'+(e.past?' disabled':'')+(on?' aria-pressed="true"':'')+' title="'+esc((w==='am'?'Morgen':'Abend')+' '+wHr(e)+(e.past?'':' · '+['Go','Vorbehalt','No-Go'][e.lv])+(ag&&ag.lv?' · '+agrTxt(e):''))+'"><i class="'+(e.past?'lx':'l'+e.lv)+'"></i><b>'+(w==='am'?'Morgen':'Abend')+'</b></button>'}).join('')+'</span></span>')}
+    if(nb>1)h+='<div class="fl-res fl-slots" id="r-slots" role="group" aria-label="Fenster"><div class="tslots">'+ch.join('')+'</div></div>'}
   /* hat man unten ein anderes Fenster gewählt, zeigt die Kopfkarte dieses – das beste bleibt als Hinweis mit Knopf darunter */
   const sel=ST.winPick?all.find(x=>x.s.id===Q.site&&x.d===Q.day&&x.w===Q.win):null;
   if(sel&&tal&&!(sel.s.id===tal.s.id&&sel.d===tal.d&&sel.w===tal.w)){h+='<div class="hero l'+sel.e.lv+' fl-res fl-hero"><div class="big">Gewähltes Fenster: '+line(sel)+' '+lamp(sel.e.lv,0,sel.e.nd)+sBadge(sel.e)+'</div><div class="note">'+(sel.e.why.length?esc(whyW(sel.e.why)):'keine Beanstandung im Modell')+(agrOf(sel.e)?' · '+esc(agrTxt(sel.e)):'')+sNote(sel.e)+
@@ -1001,7 +1002,7 @@ function renderHead(){
   {const L=ST.surf.map(s=>({s,e:B.evalWin(s,Q.day||0,Q.win,th)})).filter(x=>x.e&&!x.e.past).sort((a,b)=>(a.s.g==='Tal'?0:1)-(b.s.g==='Tal'?0:1)||a.e.lv-b.e.lv||a.e.wind-b.e.wind);
     if(L.length>1){const lo=Math.min.apply(null,L.map(x=>x.e.lv)),best=L.find(x=>x.e.lv===lo),why=e=>{const w=e.why.length?whyW(e.why):(e.lv?'Vorbehalt':'keine Beanstandung');return w.length>48?w.slice(0,46)+'…':w};
       h+='<div class="card fl-res fl-sites" id="r-sites"><h2>'+esc('Startplätze')+' <span class="note">· '+fDay(L[0].e.start)+' '+(Q.win==='am'?'Morgen':'Abend')+'</span></h2><div class="sitesg">'+
-        L.map(x=>siteCard(x,th,best)).join('')+'</div><div class="note scleg">'+SCARD.map(h=>'<i style="background:'+h[1]+'"></i>'+h[0]+' ft').join(' ')+' · '+esc('Marken alle 15 min')+'</div></div>'}}
+        L.map(x=>siteCard(x,th,best)).join('')+'</div><div class="note scleg">'+SCARD.map(h=>'<i style="background:'+h[1]+'"></i>'+h[0]+' ft').join(' ')+' '+esc('über Meer')+' · '+esc('Marken alle 15 min')+'</div></div>'}}
   {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+[...new Set(ST.surf.map(s=>s.grp||'Meine Startplätze'))].map(g=>'<optgroup label="'+esc(g)+'">'+ST.surf.filter(s=>(s.grp||'Meine Startplätze')===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'+favStar(Q.site)+' <a href="profil.html#startplaetze" class="note">im Profil bearbeiten</a><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
     const wz=Z?Z.wizard('region',[['Ballon',Z.load('reg')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button type="button" class="pri" data-flgo="res">Fenster ansehen →</button>'):s2;
     h='<div class="card fl-in">'+wz+'</div>'+h}
