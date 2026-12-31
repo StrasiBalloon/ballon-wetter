@@ -380,7 +380,7 @@ function shear(S,i){const p=siteProfile(S,i),hd=[0,300,600,1000,1500].map(a=>{co
 /* ---------- Go / Achtung / No-Go ---------- */
 /* Temperatur-DIFFERENZ in Texten (Taupunktabstand, Spread, Inversion): Wortverbinder vor «°C» – U.text rechnet das in °F nur ×9/5 um, ohne +32 (units.js) */
 const DC=' \u2060°C';
-const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1,fv:3,mClr:300,mRateGo:3,mRateNo:5,mHiGo:30,mHiNo:45,mOut:25};
+const TH0={wGo:14,wNo:22,gGo:22,gNo:32,pGo:0.05,pNo:0.3,visGo:5,visNo:1.5,capeGo:300,capeNo:800,spread:1,fv:4,mClr:300,mRateGo:1.5,mRateNo:5,mHiGo:30,mHiNo:45,mOut:25};
 /* ---------- Bergstartplätze: fahrbare Richtung (Fahrtrichtung = wohin der Ballon fährt, im Uhrzeigersinn von–bis) ---------- */
 const MTN0={
   /* Räbloch (früher als «Schangnau» geführt – derselbe Platz, David 16.12.2026) */
@@ -441,8 +441,9 @@ const noVal=v=>v==null||(typeof v==='number'&&!isFinite(v));
    strasiwx-calc.js führt dieselbe Regel (fogLv) – t_nebelregel.mjs prüft, dass beide gleich urteilen. */
 const FOG_W=12,FOG_HN=2;
 /* gespeicherte Grenzwerte: die alte Vorgabe 1,5 °C wird einmal auf die neue 1,0 °C gesetzt (Merker fv); ein selbst gewählter anderer Wert bleibt */
-/* fv 3 (David 31.12.2026: «die Steigrate kann auch 5 m/s sein»): «Berg: nötiges Steigen» gelb ab 3, rot ab 5 m/s statt 1,5 / 3 – wer noch die alten Vorgaben hat, bekommt die neuen */
-function thFix(st){const o=Object.assign({},TH0,st||{}),fv=st&&+st.fv||0;if(st&&fv<2&&st.spread===1.5)o.spread=1;if(st&&fv<3){if(st.mRateNo===3)o.mRateNo=5;if(st.mRateGo===1.5)o.mRateGo=3}o.fv=3;return o}
+/* fv 3/4 (David 31.12.2026: «die Steigrate kann auch 5 m/s sein»): «Berg: nötiges Steigen» rot ab 5 m/s statt 3 – wer noch die alte Vorgabe hat, bekommt die neue.
+   Gelb bleibt bei 1,5 m/s: fv 3 hatte während rund zwei Stunden auch Gelb auf 3 m/s gesetzt (mein Fehler, die Gelände-Warnung am Bergstart fiel damit weg) – fv 4 nimmt das zurück. */
+function thFix(st){const o=Object.assign({},TH0,st||{}),fv=st&&+st.fv||0;if(st&&fv<2&&st.spread===1.5)o.spread=1;if(st&&fv<3&&st.mRateNo===3)o.mRateNo=5;if(st&&fv===3&&st.mRateGo===3&&st.mRateNo===5)o.mRateGo=1.5;o.fv=4;return o}
 /* Gelernt (m.fogK, 0 bis 1, aus /api/camfog über strasiwx.js): zeigten die Webcams der Gegend bei den letzten Nebelwarnungen meist keinen Nebel,
    rechnet die Regel mit grösserem Taupunktabstand (+FOG_LS °C je Anteil) und weniger tiefer Decke – begrenzt (Anteil höchstens CAM_KMAX): ein klarer Nebelfall bleibt gelb. raw = ohne Gelerntes. */
 const FOG_LS=1.5,FOG_LC=0.3,CAM_KMAX=0.5,CAM_MIN=5,CAM_FA=0.6,CAM_N0=12;

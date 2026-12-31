@@ -90,8 +90,9 @@ if (PS) {
   ok(/±6 km/.test(a) && /höchster Punkt in diesem Korridor 2923 m/.test(a) && !/grob/.test(a), 'E1 feines Gelände: Korridor ±6 km und höchster Punkt genannt, nichts von «grob»');
   ok(/grob/.test(b) && /Gelände-Hülle/.test(b), 'E2 ohne feines Gelände: Text wie bisher');
   ok(/±0\.4 km/.test(c) && /Abstand 77 m statt verlangt 300 m/.test(c), 'E3 Klasse c mit Korridor: Abstand genannt') }
-/* F «Berg: nötiges Steigen» 3 / 5 m/s (David 31.12.2026); alte Vorgaben wandern mit, eigene Werte bleiben */
-ok(B.TH0.mRateNo === 5 && B.TH0.mRateGo === 3, 'F1 Vorgabe gelb ab 3, rot ab 5 m/s');
-ok(B.thFix({ mRateNo: 3, mRateGo: 1.5, fv: 2 }).mRateNo === 5 && B.thFix({ mRateNo: 3, mRateGo: 1.5 }).mRateGo === 3, 'F2 alte Vorgaben werden umgestellt');
-ok(B.thFix({ mRateNo: 2.5, mRateGo: 1, fv: 2 }).mRateNo === 2.5 && B.thFix({ mRateNo: 3, mRateGo: 1.5, fv: 3 }).mRateNo === 3, 'F3 eigene Werte und bewusst wieder gesetzte 3 m/s bleiben');
+/* F «Berg: nötiges Steigen» rot ab 5 m/s (David 31.12.2026), gelb bleibt bei 1,5; alte Vorgaben wandern mit, eigene Werte bleiben */
+ok(B.TH0.mRateNo === 5 && B.TH0.mRateGo === 1.5, 'F1 Vorgabe gelb ab 1,5, rot ab 5 m/s');
+ok(B.thFix({ mRateNo: 3, mRateGo: 1.5, fv: 2 }).mRateNo === 5 && B.thFix({ mRateNo: 3, mRateGo: 1.5 }).mRateGo === 1.5, 'F2 alte Vorgabe rot 3 → 5, gelb bleibt');
+ok(B.thFix({ mRateNo: 2.5, mRateGo: 1, fv: 2 }).mRateNo === 2.5 && B.thFix({ mRateNo: 3, mRateGo: 1.5, fv: 4 }).mRateNo === 3, 'F3 eigene Werte und bewusst wieder gesetzte 3 m/s bleiben');
+ok(B.thFix({ mRateNo: 5, mRateGo: 3, fv: 3 }).mRateGo === 1.5 && B.thFix({ mRateNo: 5, mRateGo: 3, fv: 4 }).mRateGo === 3, 'F4 die kurz verteilte Gelb-Grenze 3 m/s wird zurückgenommen, ein später selbst gesetzter Wert bleibt');
 console.log('\n' + (n - bad) + ' von ' + n + ' bestanden'); process.exit(bad ? 1 : 0);

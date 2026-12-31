@@ -20,7 +20,7 @@ e=ev({temperature_2m:mk(null)});ok(e.lv>=1&&e.nd&&e.nd.includes('Taupunktabstand
 {const S=B.parseOM(J({wind_speed_10m:mk(null),wind_gusts_10m:mk(null),precipitation:mk(null),visibility:mk(null),cape:mk(null)}))[0];
  const g=B.evalHour(S,S.t[9],{wGo:20,wNo:26,gGo:30,gNo:39,pGo:0.2,pNo:1,visGo:5,visNo:2,capeGo:500,capeNo:800,spread:-99,nd:false});ok(g.lv===0&&!(g.nd&&g.nd.length),'Gasballon (th.nd=false): Verhalten unverändert wie auf main')}
 ok(B.judge({wind:30,gust:null,precip:0,vis:20000,cape:0,spread:5},B.TH0).lv===2,'fehlende Böen senken eine rote Ampel nicht');
-ok(JSON.stringify(B.TH0)===TH0&&TH0==='{"wGo":14,"wNo":22,"gGo":22,"gNo":32,"pGo":0.05,"pNo":0.3,"visGo":5,"visNo":1.5,"capeGo":300,"capeNo":800,"spread":1,"fv":3,"mClr":300,"mRateGo":3,"mRateNo":5,"mHiGo":30,"mHiNo":45,"mOut":25}','Grenzwerte unverändert (ausser Nebel: Taupunktabstand 1,0 statt 1,5 °C, 29.12.2026)');
+ok(JSON.stringify(B.TH0)===TH0&&TH0==='{"wGo":14,"wNo":22,"gGo":22,"gNo":32,"pGo":0.05,"pNo":0.3,"visGo":5,"visNo":1.5,"capeGo":300,"capeNo":800,"spread":1,"fv":4,"mClr":300,"mRateGo":1.5,"mRateNo":5,"mHiGo":30,"mHiNo":45,"mOut":25}','Grenzwerte unverändert (ausser Nebel: Taupunktabstand 1,0 statt 1,5 °C, 29.12.2026)');
 /* Nebel am Landeort */
 {const L=B.parseOM(mock.make(()=>({sp:5,dir:0}))(B.urlLanding([[45.3,8.4]])))[0];ok(B.fogAt(L,10,200).lv===0,'Nebel: Daten vollständig, trocken → frei');
  L.h.relative_humidity_2m=L.h.relative_humidity_2m.map(()=>null);L.h.dew_point_2m=L.h.dew_point_2m.map(()=>null);const f=B.fogAt(L,10,200);ok(f.lv>=1&&/fehlen/.test(f.txt),'Nebel: Feuchte/Taupunkt fehlen → nicht «nebelfrei» ('+f.txt+')')}

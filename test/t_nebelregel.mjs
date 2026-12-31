@@ -30,7 +30,7 @@ ok(C.fcFog({ sp: 1.2, cl: 10, w: 5 }) === false && C.fcFog({ sp: 0.5, cl: 10, w:
   const r3 = B.judge(Object.assign({}, m, { gust: 40 }), th); ok(r3.lv === 2, 'alles andere bleibt: Böen 40 km/h rot');
   ok(C.crit(m, th).fog === 0, 'Strasi: bei klaren Webcams ebenfalls kein Nebel') }
 /* ---------- C gespeicherte Grenzwerte ---------- */
-ok(B.thFix({ spread: 1.5, wGo: 10 }).spread === 1 && B.thFix({ spread: 1.5, wGo: 10 }).wGo === 10 && B.thFix({ spread: 1.5 }).fv === 3, 'gespeicherte alte Vorgabe 1,5 °C → 1,0 °C, übrige Werte bleiben');
+ok(B.thFix({ spread: 1.5, wGo: 10 }).spread === 1 && B.thFix({ spread: 1.5, wGo: 10 }).wGo === 10 && B.thFix({ spread: 1.5 }).fv === 4, 'gespeicherte alte Vorgabe 1,5 °C → 1,0 °C, übrige Werte bleiben');
 ok(B.thFix({ spread: 2 }).spread === 2 && B.thFix({ spread: 1.5, fv: 2 }).spread === 1.5, 'eigener Wert bleibt; nach der Umstellung selbst gewählte 1,5 °C bleiben');
 /* ---------- D /api/camfog ---------- */
 { const A = await import(R + 'lib/auth.js'), F = await import(R + 'functions/api/camfog.js'), store = new Map();
