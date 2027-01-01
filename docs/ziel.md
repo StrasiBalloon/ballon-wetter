@@ -27,6 +27,22 @@ Wunsch David zum Bild aus Toblach: «gezeigt bekommen, wann man absteigen muss»
 
 Annahme, die im Reiter unter «Womit gerechnet wurde» steht: ICON-CH liefert über Open-Meteo nur den 10-m-Wind. Die Richtung im Tal ist damit fein aufgelöst; die Stärke in 100 bis 300 m über Grund ist oft grösser als am Boden. Der Absteigepunkt liegt deshalb eher zu nah am Ziel und ist mit Reserve zu lesen. Eine Eichung aus nachgerechneten Fahrten in Tälern steht aus.
 
+## Startpunkt am Berg: nächster Talboden (1.1.2027 abends)
+
+Die Rückwärtsrechnung kennt kein Gelände am Startpunkt; in den Bergen landet er deshalb oft an einem Hang oder auf einem Grat. Dort kann man nicht aufrüsten.
+
+- Für jeden berechneten Startpunkt sucht die App im Umkreis von 6 km den nächsten Talboden (`ZIEL.valley` in `zielcore.js`).
+- «Am Berg» heisst: das Gelände ist dort rau (über 80 m Unterschied zu den Nachbarpunkten in 300 m Abstand) oder liegt über dem Mittel der Umgebung in 1,5 km.
+- «Talboden» heisst: mindestens 50 m tiefer, flach (höchstens 60 m Unterschied zu den Nachbarn) und mindestens 30 m unter dem Mittel der Umgebung.
+- In flachem Gelände (weniger als 300 m Höhenunterschied im Umkreis) bleibt der Startpunkt, wie er ist.
+- Vom Talboden rechnet die App die Fahrt neu (gleiche Höhe, neue Startzeit und Dauer). Landet sie weiter als 500 m neben dem Ziel, probiert sie auch die anderen Höhen.
+- Die Tabelle kennzeichnet solche Zeilen mit «Tal», die Karte zeigt zusätzlich den ursprünglich berechneten Punkt.
+- Findet die App keinen Talboden, von dem die Fahrt das Ziel auf 2 km erreicht, bleibt der Punkt und trägt das Kennzeichen «am Berg» mit einem Hinweis.
+
+Die Suche läuft nur mit dem feinen Gelände (30 bis 90 m). Die eingebauten groben Raster kennen keine Täler. Fehlt das feine Gelände am Startpunkt, lädt die App es nach; gelingt das nicht, bleibt der Startpunkt unverändert.
+
+Grenzen: Ein Talboden ist noch kein Startplatz. Wald, Siedlung, Leitungen, Zufahrt und Bewilligung prüft die App hier nicht.
+
 ## Rechnung
 
 Dateien: `zielcore.js` (Rechnung, ohne Seite), `ziel.js` (Oberfläche). Tests: `test/t_zielkern.mjs`, `test/t_ziel.mjs`.

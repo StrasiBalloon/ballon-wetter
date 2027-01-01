@@ -7,6 +7,7 @@
    - Zwischenpunkte auf der Karte: die Fahrt führt dort durch; je Abschnitt sucht die Rechnung die Höhe, deren Wind zum nächsten Punkt trägt.
    - Talwind: bodennah (bis 300 m über Grund, gleitend bis 600 m) gilt der feine Bodenwind aus ICON-CH (1–2 km, MeteoSchweiz über Open-Meteo, nur 10-m-Wind
      verfügbar). Das ist eine Annahme: in 100–300 m über Grund ist der Talwind oft stärker als am Boden. Abschaltbar; fehlt ICON-CH, rechnen die Modelle allein.
+   - Startpunkt am Berg: die Rechnung nimmt den nächsten Talboden (ZIEL.valley) und plant von dort neu.
    Ergebnis: je Fahrhöhe ein Startpunkt (Linie = kürzere/längere Fahrt), der Umriss des Startgebiets, die eigenen Startplätze darin, der Ablauf und die Seitenansicht. */
 (function(){
 'use strict';
@@ -47,6 +48,15 @@ async function chField(tgt,half,fd){const n=8,sy=half/n/111.32,sx=sy/Math.cos(tg
 /* Wind mit Talwind-Schicht: bis TAL_LO über Grund der Bodenwind des feinen Felds, bis TAL_HI gleitend zum Modellwind, darüber nur die Modelle */
 const talOf=(base,CH,ground)=>!CH?base:(lat,lon,z,t)=>{const w=base(lat,lon,z,t);if(!w)return w;const g=ground(lat,lon);if(g==null||!isFinite(g))return w;const agl=z-g;if(agl>=TAL_HI)return w;
   const c=CH.at(lat,lon,t);if(!c)return w;const f=(agl<=TAL_LO?1:(TAL_HI-agl)/(TAL_HI-TAL_LO))*c[2];return[w[0]+(c[0]-w[0])*f,w[1]+(c[1]-w[1])*f]};
+
+/* Talboden zum Startpunkt – nur mit feinem Gelände (30 bis 90 m, über /api/dem): die eingebauten groben Raster kennen keine Täler und würden Scheintäler liefern.
+   Feines Gelände wird nur nachgeladen, wo das vorhandene schon Berge zeigt (mindestens 250 m Höhenunterschied im Umkreis von 3 km). */
+async function talPoint(S,ground,say){const c=Math.cos(S.lat*Math.PI/180);let mn=Infinity,mx=-Infinity;
+  for(let a=0;a<=8;a++){const r=a<8?3:0,an=a*Math.PI/4,g=ground(S.lat+r*Math.cos(an)/111.32,S.lon+r*Math.sin(an)/(111.32*c));if(g!=null&&isFinite(g)){if(g<mn)mn=g;if(g>mx)mx=g}}
+  if(!(mx-mn>=250))return null;
+  if(B.vfVal(S.lat,S.lon)==null&&window.BWDEM&&window.BWDEM.around){if(say)say('Lade feines Gelände am Startpunkt …');try{await window.BWDEM.around(S.lat,S.lon,0.07)}catch(e){}}
+  if(B.vfVal(S.lat,S.lon)==null)return null;
+  return ZC.valley(ground,S.lat,S.lon)}
 
 /* ---------- Rechnung ---------- */
 async function run(){if(ST.busy)return;const Q=SET.ziel,T=Q.tgt;if(!T){ST.err='Zuerst ein Ziel wählen.';render();return}
@@ -89,8 +99,16 @@ async function run(){if(ST.busy)return;const Q=SET.ziel,T=Q.tgt;if(!T){ST.err='Z
       if(!mid){cut++;continue}
       /* Streuung: derselbe Startpunkt je Einzelmodell – je näher beisammen, desto verlässlicher die Höhe */
       const per=[];for(const p of parts){if(parts.length<2)break;const r=one(wOf(p.F),z,D);if(r)per.push({id:p.id,lat:r.site.lat,lon:r.site.lon,km:B.dist(mid.site.lat,mid.site.lon,r.site.lat,r.site.lon)})}
-      const km=B.dist(tgt.lat,tgt.lon,mid.site.lat,mid.site.lon);let len=0;for(let k=1;k<mid.path.length;k++)len+=B.dist(mid.path[k-1].lat,mid.path[k-1].lon,mid.path[k].lat,mid.path[k].lon);
-      rows.push({z,pts,r:mid,km,br:B.bearing(tgt.lat,tgt.lon,mid.site.lat,mid.site.lon),ms:len*1000/Math.max(60,mid.dur*60),per,spread:per.length?Math.max.apply(null,per.map(q=>q.km)):null,lv:mid.hit?2:mid.minAgl!=null&&mid.minAgl<150?1:0})}
+      /* Startpunkt am Berg: den nächsten Talboden nehmen (David 1.1.2027) und von dort neu planen – zuerst mit dieser Reisehöhe, sonst mit freien Höhen.
+         Erreicht die Fahrt das Ziel von keinem Talboden auf 2 km, bleibt der berechnete Punkt stehen und wird als «am Berg» gekennzeichnet. */
+      let fl=mid,tal=null,berg=false;const V=await talPoint(mid.site,ground,say);ck();
+      if(V){const site={lat:V.lat,lon:V.lon,elev:V.elev},SO={levels:[z],durMin:d0,durMax:d1,climb:CLIMB,sink:SINK,tol:300},SA=Object.assign({},SO,{levels:L});
+        let q=ZC.solveL(wind,ground,site,tgt,tA,wps.length||z>zA+1?rest:[],SO);
+        if(!q||q.none||q.miss>=500)for(const c of[rest.length?ZC.solveL(wind,ground,site,tgt,tA,rest,SA):null,wps.length?null:ZC.solve(wind,ground,site,tgt,tA,SA)])if(c&&!c.none&&(!q||q.none||(!!c.hit!==!!q.hit?!c.hit:c.miss<q.miss)))q=c;
+        if(q&&!q.none&&q.miss<2000&&!q.hit){q.site=site;fl=q;tal={km:V.km,drop:V.drop,lat:mid.site.lat,lon:mid.site.lon}}else berg=true}
+      const km=B.dist(tgt.lat,tgt.lon,fl.site.lat,fl.site.lon);let len=0;for(let k=1;k<fl.path.length;k++)len+=B.dist(fl.path[k-1].lat,fl.path[k-1].lon,fl.path[k].lat,fl.path[k].lon);
+      rows.push({z,pts,r:fl,tal,berg,km,br:B.bearing(tgt.lat,tgt.lon,fl.site.lat,fl.site.lon),ms:len*1000/Math.max(60,fl.dur*60),per,spread:per.length?Math.max.apply(null,per.map(q=>q.km)):null,
+        lv:fl.hit?2:tal?(fl.miss<500?0:1):berg?1:fl.minAgl!=null&&fl.minAgl<150?1:0})}
     if(!rows.length)throw new Error(cut?'Für diese Fahrtdauer liegt der Startpunkt auf jeder Höhe ausserhalb des Rechengebiets oder unter dem Gelände – bitte eine kürzere Fahrt oder eine andere Höchsthöhe wählen.':'Keine Fahrhöhe zwischen Gelände und Höchsthöhe.');
     const all=[].concat(...rows.map(r=>r.pts)),H=ZC.hull(all);
     /* eigene Startplätze im oder am Startgebiet: bester Plan – mit den festen Abschnitten, sonst mit einer oder zwei freien Höhen */
@@ -166,12 +184,14 @@ function resHtml(){const el=$('#z-res');if(!el)return;const R=ST.res;if(!R){el.i
         '<span class="note">'+(o.r.hit?'Gelände auf Fahrhöhe':'landet '+(o.r.miss<1000?Math.round(o.r.miss/10)*10+' m':fKm(o.r.miss/1000))+' neben dem Ziel')+(c&&c.off?' · Bodenwind weicht ab':'')+'</span></span></button>'}).join('')+'</div>'}
   else h+='<div class="note">Keiner deiner Startplätze liegt im Startgebiet. Die Karte zeigt, wo du starten müsstest.</div>';
   h+='<h3>Startpunkt je Fahrhöhe</h3><div class="tw"><table class="ztab"><tr><th>Höhe</th><th>Start</th><th>Wind</th><th>Modelle</th><th></th></tr>'+R.rows.map((r,i)=>{const on=S.k==='row'&&S.i===i,pl=place(r.r.site.lat,r.r.site.lon);
-      return'<tr data-zrow="'+i+'" tabindex="0" role="button" aria-pressed="'+on+'"'+(on?' class="sel"':'')+'><td><span class="zdot" style="background:'+COL[i%COL.length]+'"></span><b>'+fA(r.z)+'</b></td><td>'+fKm(r.km)+' '+rose(r.br)+(pl?' <span class="note zpl">'+esc(pl)+'</span>':'')+'</td><td>'+fW(r.ms)+'</td><td>'+(r.spread!=null?'± '+fKm(r.spread):'–')+'</td><td>'+W.lamp(r.lv)+'</td></tr>'}).join('')+'</table></div>';
+      return'<tr data-zrow="'+i+'" tabindex="0" role="button" aria-pressed="'+on+'"'+(on?' class="sel"':'')+'><td><span class="zdot" style="background:'+COL[i%COL.length]+'"></span><b>'+fA(r.z)+'</b></td><td>'+fKm(r.km)+' '+rose(r.br)+(r.tal?' <span class="ztag">Tal</span>':r.berg?' <span class="ztag b">am Berg</span>':'')+(pl?' <span class="note zpl">'+esc(pl)+'</span>':'')+'</td><td>'+fW(r.ms)+'</td><td>'+(r.spread!=null?'± '+fKm(r.spread):'–')+'</td><td>'+W.lamp(r.lv)+'</td></tr>'}).join('')+'</table></div>';
   /* gewählte Fahrt: Ablauf mit «wann absteigen», Seitenansicht, Bodenwind */
   const cur=S.k==='own'?R.own[S.i]:R.rows[S.i],r=cur&&cur.r;
   if(r){const site=S.k==='own'?cur.site:r.site,c=CH&&(S.k==='own'?CH.own[S.i]:CH.rows[S.i]),pl=S.k==='own'?site.n:place(site.lat,site.lon),off=R.wps.map((w,i)=>({i,d:ZC.passDist(r,w)})).filter(q=>q.d>700);
     h+='<div class="zsel"><div><b>Start '+esc(fHM(r.t0))+'</b>'+(pl?' · <span'+(S.k==='own'?' data-noi18n':'')+'>'+esc(pl)+'</span>':'')+' · '+site.lat.toFixed(4)+', '+site.lon.toFixed(4)+' · '+fA(site.elev)+'</div>'+
       stepsHtml(r,R)+sideSvg(r,R)+
+      (S.k==='row'&&cur.tal?'<div class="ztal">Startpunkt ins Tal verlegt: '+fKm(cur.tal.km)+' vom berechneten Punkt, '+fA(cur.tal.drop)+' tiefer.'+(r.miss>=150?' <span>Von dort landet die Fahrt '+(r.miss<1000?Math.round(r.miss/10)*10+' m':fKm(r.miss/1000))+' neben dem Ziel.</span>':'')+'</div>':
+        S.k==='row'&&cur.berg?'<div class="box l1 zwarn">Der Startpunkt liegt am Berg. Von keinem Talboden in der Nähe erreicht die Fahrt das Ziel auf 2 km – andere Höhe oder Fahrtdauer wählen.</div>':'')+
       (r.minAgl!=null?'<div class="note">über Grund mindestens '+fA(Math.max(0,r.minAgl))+'</div>':'')+
       off.map(q=>'<div class="box l1 zwarn">Zwischenpunkt '+(q.i+1)+' wird um '+fKm(q.d/1000)+' verfehlt – kein Wind führt genau dorthin.</div>').join('')+
       (c||chT?'<div class="zwind"><span class="note">Bodenwind ICON-CH</span> '+(c?'Start '+chTxt(c):'')+(c&&chT?' · ':'')+(chT?'Ziel '+chTxt(chT):'')+'</div>':'')+
@@ -185,6 +205,7 @@ function resHtml(){const el=$('#z-res');if(!el)return;const R=ST.res;if(!R){el.i
       R.talAsk?'<div>Bodenwind ICON-CH als Feld nicht verfügbar – der Anflug ist mit den Modellen gerechnet.</div>':'<div>Talwind ausgeschaltet – der Anflug ist mit den Modellen gerechnet.</div>')+
     (R.wps.length?'<div>'+R.wps.map((w,i)=>'Zwischenpunkt '+(i+1)+': '+fA(w.z)).join(' · ')+'</div>':R.app?'<div>Anflug: die letzten '+R.app+' min auf '+fA(R.zA)+'.</div>':'')+
     '<div>'+(R.ch?(R.ch.none?'Bodenwind ICON-CH: für diesen Ort oder diese Zeit nicht verfügbar.':'Bodenwind ICON-CH geladen.'):'Bodenwind ICON-CH wird geladen …')+'</div>'+
+    (R.rows.some(r=>r.tal)?'<div>Startpunkte am Berg sind auf den nächsten Talboden verlegt (flach und tiefer als die Umgebung, bis 6 km entfernt).</div>':'')+
     '<div>Rechengebiet ± '+fKm(R.ext)+' um das Ziel, Steigen und Sinken je '+CLIMB+' m/s.</div>'+(R.cut?'<div>'+R.cut+' Höhen ohne Startpunkt – ausserhalb des Gebiets oder unter dem Gelände.</div>':'')+
     (R.errs.length?'<div>Nicht dabei:</div>'+errList(R.errs):'')+
     '<div>Planungshilfe: Luftraum, Wolken, Böen und Landefeld prüfst du für den gewählten Start im Reiter «Region».</div></div></details></div>';
@@ -200,7 +221,7 @@ function draw(){const M=W.mapZ;if(!M)return;const T=SET.ziel.tgt,R=ST.res,mc=$('
     R.rows.forEach((r,i)=>{const on=S.k==='row'&&S.i===i,c=COL[i%COL.length];if(r.pts.length>1)lines.push({pts:r.pts,color:c,width:on?4:2.4,label:fA(r.z),ticks:r.pts.filter(p=>p.d===R.D).map(p=>({lat:p.lat,lon:p.lon}))});else marks.push({lat:r.r.site.lat,lon:r.r.site.lon,kind:'dot',color:c,label:fA(r.z)});pts=pts.concat(r.pts)});
     const cur=S.k==='own'?R.own[S.i]:R.rows[S.i];
     if(cur&&cur.r){lines.push({pts:cur.r.path.map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:p.alt})),color:SELC,width:4});
-      if(S.k==='row'){marks.push({lat:cur.r.site.lat,lon:cur.r.site.lon,color:'#18864b',label:'Start '+fHM(cur.r.t0)});(cur.per||[]).forEach(q=>marks.push({lat:q.lat,lon:q.lon,kind:'dot',color:'#777',label:(R.mods.find(m=>m.id===q.id)||{n:q.id}).n}))}
+      if(S.k==='row'){marks.push({lat:cur.r.site.lat,lon:cur.r.site.lon,color:'#18864b',label:'Start '+fHM(cur.r.t0)});if(cur.tal)marks.push({lat:cur.tal.lat,lon:cur.tal.lon,kind:'dot',color:'#777',label:'berechnet'});(cur.per||[]).forEach(q=>marks.push({lat:q.lat,lon:q.lon,kind:'dot',color:'#777',label:(R.mods.find(m=>m.id===q.id)||{n:q.id}).n}))}
       /* Höhenwechsel auf der Karte: wo abgestiegen bzw. gestiegen wird */
       ZC.events(cur.r,R.tgt).forEach(e=>{if(e.k==='ab'||e.k==='auf')marks.push({lat:e.lat,lon:e.lon,kind:'dot',color:SELC,label:(e.k==='ab'?'▼ ':'▲ ')+fA(e.z)+' '+fHM(e.t)});else if(e.k==='ldg'&&e.km>=1)marks.push({lat:e.lat,lon:e.lon,kind:'dot',color:SELC,label:'▼ '+fHM(e.t)})})}
     R.own.forEach((o,i)=>{marks.push({lat:o.site.lat,lon:o.site.lon,color:o.lv===0?'#18864b':o.lv===1?'#b97a00':'#c62828',label:o.site.n+(S.k==='own'&&S.i===i?' · Start '+fHM(o.r.t0):'')});pts.push(o.site)});

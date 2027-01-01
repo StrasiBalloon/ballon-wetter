@@ -17,7 +17,7 @@ const want = process.argv.slice(2);
 let files = fs.readdirSync(T).filter(f => /^t_.*\.(m?js)$/.test(f) && !SKIP.has(f) && (!want.length || want.some(w => f.startsWith(w)))).sort();
 /* Aufteilen auf mehrere GitHub-Jobs (SHARD=i/n, i ab 1): die ganze Suite dauerte am Stück ~58 min und lief in die Grenze von 60 min.
    Verteilung nach ungefährer Dauer (gemessen auf GitHub 17.12.2026 mittags, Sekunden; nicht genannte ~10 s), jeder Test landet genau einmal. */
-const DUR = { 't_ziel.mjs': 110, 't_ablauf.mjs': 201, 't_ansicht.mjs': 140, 't_artsprung.mjs': 52, 't_balloons.mjs': 27, 't_dark.mjs': 130, 't_fahrtansicht.mjs': 39, 't_flow.mjs': 180, 't_gaswx.mjs': 78, 't_hoehenganz.mjs': 173, 't_hoehenkarte.mjs': 81,
+const DUR = { 't_ziel.mjs': 140, 't_favverwaltung.mjs': 45, 't_ablauf.mjs': 201, 't_ansicht.mjs': 140, 't_artsprung.mjs': 52, 't_balloons.mjs': 27, 't_dark.mjs': 130, 't_fahrtansicht.mjs': 39, 't_flow.mjs': 180, 't_gaswx.mjs': 78, 't_hoehenganz.mjs': 173, 't_hoehenkarte.mjs': 81,
   't_i18n_mix.mjs': 36, 't_kartelage.mjs': 81, 't_kartenwahl.mjs': 77, 't_kartenwind.mjs': 161, 't_layers.mjs': 89, 't_luftprofil.mjs': 107, 't_meinefahrten.mjs': 37, 't_modelle.mjs': 168, 't_modellkarte.mjs': 88, 't_page.js': 131,
   't_perfgleich.mjs': 92, 't_potbedarf.mjs': 150, 't_regionlayout.mjs': 54, 't_remind_once.mjs': 26, 't_scale.mjs': 160, 't_schichten.mjs': 143, 't_setup.mjs': 38, 't_sitepick.mjs': 78, 't_sites.mjs': 48, 't_spalten.mjs': 330, 't_stdfahrt_ui.mjs': 55,
   't_sync.mjs': 62, 't_ueberlauf.mjs': 570, 't_verfolgen.mjs': 58, 't_watch.js': 73, 't_webcams.mjs': 33, 't_wettercheck.mjs': 164, 't_wxarch.mjs': 25, 't_ziehen.mjs': 97 };

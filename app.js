@@ -49,9 +49,15 @@ function siteCard(x,th,best){const e=x.e,s=x.s,t0=e.start,dur=Math.max(60,Math.m
     '<span class="scts">'+tile('Bodenwind',uw(e.wind),cl(e.wind,th.wGo,th.wNo))+tile('Böen',uw(e.gust),cl(e.gust,th.gGo,th.gNo))+tile('Wind in 2000 ft',uw(w2))+tile('Regen',e.precip==null?'–':(Math.round(e.precip*10)/10).toFixed(1)+' mm',e.precip==null?'':e.precip>=0.1?' l1':' l0')+tile('Temperatur',T==null?'–':(window.U?window.U.fmt('temp',T,{dec:0}):Math.round(T)+' °C'))+'</span></button>'}
 /* Reiter «Favoriten» (David 31.12.2026): Übersicht der Favoriten-Startplätze – je Startplatz die nächsten Tage mit zwei Balken (Morgen, Abend) und das beste Fenster.
    Nur aus dem schon geladenen Bodenwetter (ST.surf), kein Abruf. Ohne Favoriten: die ersten vier Startplätze mit dem Hinweis auf den Stern. */
-function favHtml(){const th=SET.th;if(ST.surfErr&&!ST.surf)return'<p class="note">'+esc(errText(ST.surfErr))+'</p>';if(!ST.surf)return'<p class="note">Lade Wetter der Startplätze …</p>';
+/* Favoriten direkt im Reiter verwalten (David 1.1.2027: «Die Favoriten-Verwaltung muss noch einfacher sein» – «Direkt im Reiter»): Stern an jeder Karte (ein Tipp
+   entfernt den Favoriten), die übrigen Startplätze als Knöpfe mit Stern (ein Tipp macht sie zum Favoriten), ein neuer Ort über die Suche – ohne Umweg über «Mein Profil». */
+function favManage(){const own=Array.isArray(SET.sites)?SET.sites.filter(s=>s&&!s.only&&isFinite(+s.lat)&&isFinite(+s.lon)):[],rest=own.filter(s=>!s.fav);
+  return'<div class="favmg">'+(rest.length?'<div class="favmr"><span class="note">Weitere Startplätze</span>'+rest.slice(0,40).map(s=>'<button type="button" class="favadd" data-favtog="'+esc(String(s.id))+'" aria-pressed="false" title="Als Favorit speichern"><i aria-hidden="true">☆</i> <span data-noi18n>'+esc(String(s.n||'').split(' (')[0])+'</span></button>').join('')+'</div>':'')+
+    '<div class="favmr"><button type="button" class="'+(ST.favAdd?'sec':'pri')+'" data-favnew="1" aria-expanded="'+!!ST.favAdd+'">'+(ST.favAdd?'Fertig':'+ Ort hinzufügen')+'</button>'+(own.length?'<a class="note" href="profil.html#startplaetze">umbenennen oder löschen im Profil</a>':'')+'</div>'+
+    (ST.favAdd?'<div class="favnew">'+pickBox('fav')+'</div>':'')+'</div>'}
+function favHtml(){const th=SET.th;if(ST.surfErr&&!ST.surf)return'<p class="note">'+esc(errText(ST.surfErr))+'</p>'+favManage();if(!ST.surf)return'<p class="note">Lade Wetter der Startplätze …</p>'+favManage();
   let L=ST.surf.filter(s=>s.fav&&s.daily&&s.daily.time);const none=!L.length;if(none)L=ST.surf.filter(s=>s.daily&&s.daily.time).slice(0,4);
-  if(!L.length)return'<p class="note">Noch keine Startplätze. Lege sie im Profil an.</p>';
+  if(!L.length)return'<p class="note">Noch keine Startplätze. Füge hier deinen ersten Ort hinzu.</p>'+favManage();
   const uw=v=>v==null||!isFinite(v)?'–':(window.U?window.U.fmt('wind',v/3.6):Math.round(v)+' km/h');
   return'<div class="favg">'+L.map(S=>{const nd=Math.min(5,S.daily.time.length);let best=null;const D=[];
     for(let d=0;d<nd;d++){const E={am:B.evalWin(S,d,'am',th),pm:B.evalWin(S,d,'pm',th)},any=E.am||E.pm;if(!any||(!E.am||E.am.past)&&(!E.pm||E.pm.past))continue;
@@ -61,10 +67,10 @@ function favHtml(){const th=SET.th;if(ST.surfErr&&!ST.surf)return'<p class="note
     /* Raster: Spalten = Tage, Zeilen = Morgen und Abend */
     const grid='<div class="favm" style="grid-template-columns:auto repeat('+D.length+',minmax(30px,1fr))"><span></span>'+D.map(x=>'<small title="'+esc(fDay(x.t))+'">'+esc(fDay(x.t).split(',')[0].replace('.',''))+'</small>').join('')+
       '<b>'+esc('Morgen')+'</b>'+D.map(x=>cell(x,'am')).join('')+'<b>'+esc('Abend')+'</b>'+D.map(x=>cell(x,'pm')).join('')+'</div>';
-    return'<div class="favc l'+e.lv+'" data-favsite="'+esc(S.id)+'"><button type="button" class="favh" data-favgo="'+esc(S.id)+'|'+best.d+'|'+best.w+'"><span>'+esc(S.n.split(' (')[0])+'</span>'+lamp(e.lv,e.past,e.nd)+'</button>'+
+    return'<div class="favc l'+e.lv+'" data-favsite="'+esc(S.id)+'"><div class="favhd"><button type="button" class="favh" data-favgo="'+esc(S.id)+'|'+best.d+'|'+best.w+'"><span>'+esc(S.n.split(' (')[0])+'</span>'+lamp(e.lv,e.past,e.nd)+'</button>'+favStar(S.id)+'</div>'+
       '<div class="favb"><b>'+fDay(e.start)+' '+(best.w==='am'?'Morgen':'Abend')+' '+wHr(e)+'</b>'+(e.why.length?' · '+esc(whyW(e.why)):'')+'</div>'+
       '<div class="favv">'+esc('Bodenwind')+' '+uw(e.wind)+' · '+esc('Böen')+' '+uw(e.gust)+'</div>'+grid+'</div>'}).join('')+'</div>'+
-    (none?'<p class="note">Markiere Startplätze mit dem Stern als Favorit – dann stehen nur sie hier.</p>':'')}
+    (none?'<p class="note">Markiere Startplätze mit dem Stern als Favorit – dann stehen nur sie hier.</p>':'')+favManage()}
 document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('[data-favgo]');if(!b)return;const a=b.dataset.favgo.split('|');if(!S1(a[0]))return;
   Q.site=a[0];Q.day=+a[1];Q.win=a[2];Q.hour=null;ST.winPick=1;try{renderRegion();ensureSite()}catch(e){}try{if(window.BWFL)window.BWFL.go('region','res')}catch(e){}});
 /* Höhe der Reiterleiste für die klebende Zeitleiste */
@@ -801,7 +807,7 @@ function favStar(id){const e=(Array.isArray(SET.sites)?SET.sites:[]).find(x=>x&&
   return' <button type="button" class="favstar'+(f?' on':'')+'" data-favtog="'+esc(String(id))+'" aria-pressed="'+f+'" title="'+esc(f?'Favorit entfernen':'Als Favorit speichern')+'" aria-label="'+esc(f?'Favorit entfernen':'Als Favorit speichern')+'">'+(f?'★':'☆')+'</button>'}
 document.addEventListener('click',ev=>{const b=ev.target&&ev.target.closest&&ev.target.closest('[data-favtog]');if(!b)return;ev.preventDefault();
   const e=(Array.isArray(SET.sites)?SET.sites:[]).find(x=>x&&String(x.id)===b.dataset.favtog);if(!e)return;e.fav=!e.fav;saveSet();
-  if(ST.surf)ST.surf.forEach(x=>{if(x.id===String(e.id)){x.fav=e.fav;x.grp=e.fav?'Favoriten':'Meine Startplätze'}});try{render()}catch(_){}
+  if(ST.surf)ST.surf.forEach(x=>{if(x.id===String(e.id)){x.fav=e.fav;x.grp=e.fav?'Favoriten':'Meine Startplätze'}});try{render()}catch(_){}favDraw();
   if(window.BW&&window.BW.stat)window.BW.stat(e.fav?'«'+e.n+'» ist jetzt Favorit.':'«'+e.n+'» ist kein Favorit mehr.')});
 function pickBox(key,open){const P=PK[key];if(!P)return'';if(window.BWSITE)return window.BWSITE.box(key);const C=P.cur(),m=PKM[key],map=P.map&&P.map(),pick=map&&map.onPick;
   return'<details class="cust"'+(open||pick||m?' open':'')+'><summary><b>Eigener Startplatz</b> – Google-Maps-Link, Koordinaten oder Klick auf die Karte</summary><div class="row" style="margin:6px 0">'+
@@ -816,7 +822,19 @@ function pkApply(key,lat,lon,n){const P=PK[key];if(!P)return;const map=P.map&&P.
 function pkInput(key){const raw=(document.querySelector('#pk-ll-'+key)||{}).value||'',v=parseLL(raw);
   if(!v||Math.abs(v[0])>90||Math.abs(v[1])>180){stat(/goo\.gl|maps\.app/i.test(raw)?'Kurzlink kann nicht aufgelöst werden – bitte den langen Link aus der Adresszeile von Google Maps einfügen':'Koordinaten nicht lesbar – Google-Maps-Link oder z. B. 47.0161, 7.6503');return}
   pkApply(key,v[0],v[1],(document.querySelector('#pk-n-'+key)||{}).value)}
+/* Reiter Favoriten, «+ Ort hinzufügen»: der gewählte Ort wird Startplatz und gleich Favorit; steht er schon in der Liste, wird er nur zum Favoriten.
+   Danach schliesst die Suche, das Wetter der Startplätze lädt neu und die neue Karte erscheint (der Stern daran nimmt den Favoriten wieder weg). */
+const favDraw=()=>{try{window.BWMF&&window.BWMF.render(true)}catch(e){}};
+function favPlace(n,lat,lon){if(!Array.isArray(SET.sites))SET.sites=sites().filter(s=>s.id!=='cust').map(s=>({id:s.id,n:s.n,lat:s.lat,lon:s.lon,elev:s.elev0!=null?s.elev0:null,fav:!!s.fav}));
+  const ex=SET.sites.find(s=>s&&Math.abs(+s.lat-lat)<1e-4&&Math.abs(+s.lon-lon)<1e-4);
+  if(ex){ex.fav=true;ST.favLast=ex}
+  else{if(SET.sites.length>=300){stat('Die Liste der Startplätze ist voll (300).');return}const nm=String(n||'').trim(),o={id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:(nm&&!/^(Eigener )?Startplatz$/.test(nm)?nm:'Startplatz '+lat.toFixed(3)+', '+lon.toFixed(3)).slice(0,80),lat,lon,elev:null,fav:true};SET.sites.push(o);ST.favLast=o}
+  ST.favAdd=false;ST.surf=null;setTimeout(()=>{try{loadRegion()}catch(e){}},0)}
+if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-favnew]');if(!b)return;ST.favAdd=!ST.favAdd;ST.favLast=null;favDraw();
+  if(ST.favAdd)setTimeout(()=>{const q=document.querySelector('#sb-q-fav');if(q)try{q.focus()}catch(x){}},60)});
 function pkRegister(key,o){PK[key]=o;const map=o.map&&o.map();if(map&&!map._pkHook){map._pkHook=1;const prev=map.onMark;map.onMark=q=>{if(prev)try{prev(q)}catch(e){}PKM[key]=q;o.render()}}}
+/* cur: der eben hinzugefügte Ort – so trägt die Ortssuche (site.js) Höhe und Zeitzone gleich in den neuen Startplatz ein */
+pkRegister('fav',{map:()=>null,cur:()=>ST.favLast||null,set:favPlace,del:()=>{},render:favDraw});
 if(typeof document!=='undefined'&&document.addEventListener){
   document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-pk]');if(!b)return;const a=b.dataset.pk.split('|'),key=a[1],P=PK[key];if(!P)return;
     if(a[0]==='set')pkInput(key);

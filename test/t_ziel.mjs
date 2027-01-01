@@ -1,6 +1,7 @@
 /* Reiter «Ziel» im echten Browser (1.1.2027): Rückwärtsplanung «Landeort angeben – Startplatz finden», dazu das neu geordnete Benutzer-Menü
    mit «Nachrechnen» (kein Reiter in der Leiste mehr) und das zusammengelegte Fenster «Rückmeldung / Etwas funktioniert nicht».
-   Seit 1.1.2027 abends: Ablauf «wann absteigen», Anflug tief im Tal, Seitenansicht, Zwischenpunkte auf der Karte, Talwind-Schicht aus ICON-CH.
+   Seit 1.1.2027 abends: Ablauf «wann absteigen», Anflug tief im Tal, Seitenansicht, Zwischenpunkte auf der Karte, Talwind-Schicht aus ICON-CH,
+   Startpunkt am Berg → nächster Talboden.
    Wetter erfunden (test/mock.js): unten 9 km/h, darüber 28 km/h aus NW/NNW. Der Bodenwind des feinen Modells (ICON-CH) kommt in Teil B aus einer
    anderen Richtung – dann muss die Talwind-Warnung stehen. Kartenkacheln gesperrt.
    Aufruf: NODE_PATH=$(npm root -g) node test/t_ziel.mjs [--shots]   Bilder: /tmp/ziel-*.png */
@@ -158,6 +159,28 @@ const calc = async p => { await p.click('#z-run'); for (let i = 0; i < 120 && !(
   if (SHOTS) await p.screenshot({ path: '/tmp/ziel-breit.png', fullPage: true });
   ok(!ERR.length, 'keine Skriptfehler (breit)' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
   await p.context().close(); CHMODE = 'same'; }
+
+/* ===== B2: Startpunkt am Berg → nächster Talboden (erfundenes Gelände: nordwestlich des Ziels Bergketten mit flachen Talböden, sonst Ebene) ===== */
+{ const { p, ERR } = await open({ width: 390, height: 844 }, 'david');
+  await p.evaluate(() => { const c0 = Math.cos(46.95 * Math.PI / 180);
+    /* ab 6 km nördlich des Ziels: Täler in Nord-Süd-Richtung alle 6 km, Talboden 800 m breit auf 600 m, Hänge 450 m je km bis 1700 m */
+    B.elev = (lat, lon) => { const y = (lat - 46.95) * 111.32, x = (lon - 7.45) * 111.32 * c0; if (y < 6) return 500 + Math.max(0, y - 5) * 100; const d = Math.abs(((x % 6) + 6) % 6 - 3); return d <= 0.4 ? 600 : Math.min(1700, 600 + (d - 0.4) * 450) };
+    B.vfVal = () => 1;/* feines Gelände gilt als geladen */
+    BW.SET.ziel.wps = []; BW.SET.ziel.tal = true; BW.pkApply('ziel', 46.95, 7.45, 'Testziel'); BW.SET.ziel.day = 1; BW.SET.ziel.hm = '09:00'; BW.SET.ziel.dur = 60; BW.SET.ziel.maxAlt = 3000; BW.SET.ziel.app = 30; BW.saveSet(); location.hash = '#ziel' }); await p.waitForTimeout(900);
+  await calc(p);
+  const s = await p.evaluate(() => { const R = BWZ.ST.res; if (!R) return { err: BWZ.ST.err }; const c0 = Math.cos(46.95 * Math.PI / 180), fl = (lat, lon) => { const y = (lat - 46.95) * 111.32, x = (lon - 7.45) * 111.32 * c0; return y >= 6 && Math.abs(((x % 6) + 6) % 6 - 3) <= 0.41 };
+    return { err: BWZ.ST.err, rows: R.rows.map((r, i) => ({ i, z: r.z, tal: r.tal && { km: r.tal.km, drop: r.tal.drop }, berg: !!r.berg, el: r.r.site.elev, floor: fl(r.r.site.lat, r.r.site.lon), miss: r.r.miss, lv: r.lv, land: r.r.land.t, legs: r.r.legs.map(l => l.z), y: (r.r.site.lat - 46.95) * 111.32 })), tA: R.tA, tags: [...document.querySelectorAll('#z-res .ztab .ztag')].map(x => x.textContent), src: document.querySelector('#z-res details.more').textContent } });
+  const T = (s.rows || []).filter(r => r.tal), M = (s.rows || []).filter(r => !r.tal && r.y >= 6.5);
+  ok(!s.err && T.length >= 2 && T.every(r => r.floor && Math.abs(r.el - 600) < 2 && r.tal.km <= 3.2 && r.tal.drop >= 50), 'Startpunkte in den Bergen liegen auf dem nächsten Talboden: ' + T.map(r => r.z + ' m → ' + r.tal.km.toFixed(1) + ' km, ' + Math.round(r.tal.drop) + ' m tiefer').join(' | ') + (s.err ? ' – FEHLER: ' + s.err : ''));
+  ok(T.every(r => r.miss < 2000 && Math.abs(r.land - s.tA) < 120000) && T.some(r => r.miss < 500), 'von dort neu geplant: Landung höchstens ' + Math.round(Math.max(0, ...T.map(r => r.miss))) + ' m neben dem Ziel, zur Ankunftszeit (' + T.map(r => r.legs.join(' → ')).join(' | ') + ')');
+  ok(M.every(r => r.floor || r.berg), 'kein Startpunkt bleibt unbemerkt am Hang: die übrigen liegen schon im Tal oder sind als «am Berg» gekennzeichnet (' + M.map(r => r.z + (r.berg ? ' am Berg' : ' Tal')).join(', ') + ')');
+  ok(s.tags.filter(t => t === 'Tal').length === T.length && /auf den nächsten Talboden verlegt/.test(s.src), 'Tabelle kennzeichnet die verlegten Startpunkte mit «Tal»; «Womit gerechnet wurde» nennt es');
+  if (T.length) { await p.click('#z-res tr[data-zrow="' + T[0].i + '"]'); await p.waitForTimeout(400);
+    const d = await p.evaluate(() => ({ tx: (document.querySelector('#z-res .ztal') || {}).textContent || '', mk: BW.mapZ.ov.marks.map(m => m.label), docW: document.documentElement.scrollWidth, vw: innerWidth }));
+    ok(/Startpunkt ins Tal verlegt: [\d.]+ km vom berechneten Punkt, [\d'’]+ m tiefer/.test(d.tx.replace(/\s+/g, ' ')) && d.mk.includes('berechnet') && d.mk.some(x => /^Start \d\d:\d\d/.test(x)) && d.docW <= d.vw + 1, 'gewählte Fahrt: «Startpunkt ins Tal verlegt: …», Karte zeigt den Start im Tal und den berechneten Punkt (' + d.tx.replace(/\s+/g, ' ').trim().slice(0, 90) + ')');
+    if (SHOTS) await p.screenshot({ path: '/tmp/ziel-tal.png', fullPage: true }) }
+  ok(!ERR.length, 'keine Skriptfehler (Berge)' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
+  await p.context().close(); }
 
 /* ===== C: Paket – in «Aufwind» und «Startwiese» ist der Reiter gesperrt (Angebot statt Inhalt); Nutzer ohne Admin ===== */
 { const { p } = await open({ width: 1180, height: 820 }, 'david');

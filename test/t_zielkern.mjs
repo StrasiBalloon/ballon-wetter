@@ -100,6 +100,21 @@ const W2={lat:TGT.lat,lon:TGT.lon-5/(111.32*Math.cos(TGT.lat*rad))};
 /* 15: eine Höhe ohne Anflug – «absteigen zur Landung» ist der einzige Abstieg */
 {const r=Z.seek(wTal,flat,TGT,T0,2400,60,{}),E=Z.events(r,TGT),ld=E.find(e=>e.k==='ldg');
   ok(E.map(e=>e.k).join(',')==='start,ldg,land'&&Math.abs((r.land.t-ld.t)/1000-600)<45,'eine Höhe: absteigen zur Landung '+Math.round((r.land.t-ld.t)/60000)+' min vor der Ankunft (1200 m mit 2 m/s), '+ld.km.toFixed(1)+' km vor dem Ziel')}
+/* ---- Startpunkt am Berg → nächster Talboden (1.1.2027) ---- */
+{const c0=Math.cos(TGT.lat*rad),kmY=la=>(la-TGT.lat)*111.32,kmX=lo=>(lo-TGT.lon)*111.32*c0,P=(x,y)=>[TGT.lat+y/111.32,TGT.lon+x/(111.32*c0)];
+  /* Tal entlang der x-Achse: Talboden 600 m breit auf 1200 m, Hänge 400 m je km bis 2400 m */
+  const vT=(la,lo)=>{const y=Math.abs(kmY(la));return y<=0.3?1200:Math.min(2400,1200+(y-0.3)*400)};
+  let p=P(2,1.5),v=Z.valley(vT,p[0],p[1]);
+  ok(v&&Math.abs(kmY(v.lat))<=0.31&&Math.abs(v.elev-1200)<1&&v.km>1.1&&v.km<1.6&&Math.abs(v.drop-480)<5&&Math.abs(kmX(v.lon)-2)<0.35,'Startpunkt am Hang (1680 m): nächster Talboden '+(v?v.km.toFixed(1):'?')+' km entfernt, '+Math.round(v?v.drop:0)+' m tiefer, gerade hinunter');
+  p=P(2,0.1);ok(Z.valley(vT,p[0],p[1])===null,'Startpunkt schon auf dem Talboden: bleibt');
+  ok(Z.valley(()=>500,TGT.lat,TGT.lon)===null&&Z.valley(()=>null,TGT.lat,TGT.lon)===null,'flaches Land oder kein Gelände: nichts wird verlegt');
+  /* Hochfläche auf dem Berg (flach, aber höher als die Umgebung): wird ins Tal verlegt */
+  const vP=(la,lo)=>{const y=Math.abs(kmY(la)-3);return y<=0.5?2200:vT(la,lo)<2200&&Math.abs(kmY(la))<3?Math.min(2200,vT(la,lo)):Math.max(1200,2200-(y-0.5)*500)};
+  p=P(0,3);v=Z.valley(vP,p[0],p[1]);ok(v&&v.elev<=1260&&v.drop>900,'flache Hochfläche auf 2200 m: Talboden '+(v?v.km.toFixed(1):'?')+' km entfernt auf '+Math.round(v?v.elev:0)+' m');
+  /* hoch gelegenes Seitental (flacher Boden auf 1600 m, Hänge links und rechts, Haupttal 4 km weiter auf 1200 m): bleibt */
+  const vS=(la,lo)=>{const x=kmX(lo),y=kmY(la);if(y<0.3)return 1200;const side=1600+Math.max(0,Math.abs(x)-0.3)*450;return Math.min(2600,y<4?Math.min(side,1200+(y-0.3)*110+Math.max(0,Math.abs(x)-0.3)*450):side)};
+  p=P(0,5);ok(Z.valley(vS,p[0],p[1])===null,'Boden eines hoch gelegenen Seitentals (1600 m): ist selbst ein Talboden und bleibt');
+  p=P(1.2,5);v=Z.valley(vS,p[0],p[1]);ok(v&&Math.abs(kmX(v.lon))<=0.31&&v.km<1.3&&Math.abs(v.elev-1600)<1,'Hang über dem Seitental: nächster Talboden ist der des Seitentals ('+(v?v.km.toFixed(1):'?')+' km), nicht das ferne Haupttal')}
 /* 9: Rechenaufwand bleibt klein (14 Höhen, zwei Höhen nacheinander) */
 {const t=Date.now(),r=Z.solve(wTurn,flat,{lat:46.70,lon:12.05,elev:1200},TGT,T0,{levels:L,durMin:30,durMax:120});ok(r&&r.n<2500&&Date.now()-t<4000,'Suche für einen Startplatz: '+r.n+' Fahrten in '+(Date.now()-t)+' ms')}
 console.log('\n'+(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests bestanden'));process.exit(bad?1:0);

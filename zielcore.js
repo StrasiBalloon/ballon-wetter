@@ -85,6 +85,25 @@ function events(r,tgt){const at=t=>{let b=r.path[0];for(const p of r.path)if(Mat
   E.push({k:'land',t:r.land.t,lat:r.land.lat,lon:r.land.lon});return E}
 /* kleinster Abstand der Fahrt zu einem Punkt (m) – wie genau ein Zwischenpunkt getroffen wird */
 function passDist(r,p){let d=Infinity;for(const q of r.path)d=Math.min(d,km(q.lat,q.lon,p.lat,p.lon));return d*1000}
+/* Startpunkt am Berg → nächster Talboden (David 1.1.2027: «Wenn der Startplatz auf einem Berg liegt, das nächste Tal nehmen – gerade in den Bergen
+   wichtig, dass man einen Startplatz im Tal hat»). Das Gelände wird im Umkreis (6 km, alle 300 m) abgetastet.
+   «Am Berg» ist ein Punkt, wenn das Gelände im Umkreis mindestens 300 m Höhenunterschied hat UND der Punkt am Hang liegt (über 80 m Unterschied zu den
+   Nachbarn) oder höher als seine Umgebung in 1.5 km (Kuppe, Rücken, Hochfläche). Ein flacher Punkt, der tiefer liegt als seine Umgebung, ist ein Talboden –
+   auch in einem hoch gelegenen Seitental – und bleibt.
+   Talboden = flache Stelle (höchstens 60 m Unterschied zu den Nachbarn), tiefer als ihre Umgebung in 1.5 km und mindestens 50 m unter dem Punkt; gewählt wird
+   die nächste. Ergebnis {lat,lon,elev,km,drop} oder null (kein Berg, kein Gelände, kein Talboden in Reichweite). */
+function valley(ground,lat,lon,o){o=o||{};const R0=o.km||6,st=o.step||0.3,n=Math.round(R0/st),c=Math.cos(lat*R),N=2*n+1,E=new Float32Array(N*N);let mn=Infinity,mx=-Infinity;
+  for(let iy=0;iy<N;iy++)for(let ix=0;ix<N;ix++){const dy=(iy-n)*st,dx=(ix-n)*st;let e=NaN;if(dx*dx+dy*dy<=R0*R0+1e-9){const g=ground(lat+dy/111.32,lon+dx/(111.32*c));if(g!=null&&isFinite(g)){e=g;if(g<mn)mn=g;if(g>mx)mx=g}}E[iy*N+ix]=e}
+  const g0=E[n*N+n];if(g0!==g0||!(mx-mn>=(o.relief||300)))return null;
+  /* Hangmass (Unterschied in der 3×3-Umgebung) und Lage zur Umgebung (Punkt minus Mittel eines Rings in 1.5 km; positiv = höher als die Umgebung) */
+  const k=Math.max(2,Math.round(1.5/st)),kd=Math.round(k*0.7071),RING=[[k,0],[-k,0],[0,k],[0,-k],[kd,kd],[kd,-kd],[-kd,kd],[-kd,-kd]];
+  const rough=(iy,ix)=>{let lo=Infinity,hi=-Infinity;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const y=iy+a,x=ix+b;if(y<0||x<0||y>=N||x>=N)return NaN;const q=E[y*N+x];if(q!==q)return NaN;if(q<lo)lo=q;if(q>hi)hi=q}return hi-lo};
+  const tpi=(iy,ix)=>{let sum=0,m=0;for(const r of RING){const y=iy+r[0],x=ix+r[1];if(y<0||x<0||y>=N||x>=N)continue;const q=E[y*N+x];if(q===q){sum+=q;m++}}return m>=5?E[iy*N+ix]-sum/m:NaN};
+  const r0=rough(n,n),t0=tpi(n,n);if(!(r0>(o.steep||80)||t0>(o.top||40)))return null;
+  let best=null;
+  for(let iy=1;iy<N-1;iy++)for(let ix=1;ix<N-1;ix++){const e=E[iy*N+ix];if(e!==e||e>g0-(o.drop||50))continue;const rr=rough(iy,ix);if(!(rr<=(o.flat||60)))continue;const t=tpi(iy,ix);if(!(t<=-(o.low||30)))continue;
+    const dy=(iy-n)*st,dx=(ix-n)*st,d=Math.hypot(dx,dy);if(!best||d<best.km)best={lat:lat+dy/111.32,lon:lon+dx/(111.32*c),elev:e,km:d,drop:g0-e}}
+  return best}
 /* Bester Plan von einem Startplatz. o: levels [m ü. M., aufsteigend], durMin/durMax (min, ganze Fahrt), climb, sink, elevEnd (= Höhe des Ziels).
    Gesucht wird in zwei Stufen: jede Höhe allein über alle Dauern; dann die besten Höhen paarweise nacheinander (beide Reihenfolgen), Anteil und Dauer verfeinert.
    Ein Plan mit Gelände auf Fahrhöhe (hit) zählt nur, wenn es keinen ohne gibt. */
@@ -122,6 +141,6 @@ function hullDist(H,lat,lon){if(!H||!H.length)return Infinity;if(inHull(H,lat,lo
   return d}
 /* Fahrhöhen zwischen Boden und Höchsthöhe: unten ab 150 m über dem höheren von Ziel und Startgelände, Schritt so, dass es höchstens nMax Stufen sind */
 function levels(elev,zMax,step,nMax){const z0=Math.ceil((elev+150)/step)*step,L=[];let st=step;while((zMax-z0)/st+1>(nMax||14))st+=step;for(let z=z0;z<=zMax+1e-6;z+=st)L.push(z);return L}
-const ZIEL={back,fly,plan,seek,seekL,solve,solveL,legTo,chain,events,passDist,hull,inHull,hullDist,levels};
+const ZIEL={back,fly,plan,seek,seekL,solve,solveL,legTo,chain,events,passDist,valley,hull,inHull,hullDist,levels};
 root.ZIEL=ZIEL;if(typeof module!=='undefined'&&module.exports)module.exports=ZIEL;
 })(typeof window!=='undefined'?window:globalThis);

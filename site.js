@@ -55,9 +55,9 @@ function box(key){const P=W.PK&&W.PK[key],C=P&&P.cur(),m=W.PKM&&W.PKM[key];if(PI
     (PICK[key]?'<div class="sbpick"><div class="note">Auf die Karte tippen – oder auf einen deiner Startplätze (grüne Punkte). Esc bricht ab.</div><div class="sbmap" id="sb-m-'+key+'"></div></div>':'')+
     '<div id="sb-r-'+key+'" class="sbres"></div>'+
     (m?'<div class="row" style="margin:4px 0"><button class="pri" data-pk="mark|'+key+'">Kartenpunkt '+m.lat.toFixed(4)+', '+m.lon.toFixed(4)+' übernehmen</button></div>':'')+
-    '<div class="sbfav">'+(key==='reg'||key==='alp'||key==='far'?[]:favs().slice(0,24)).map(x=>'<button type="button" class="chip sbc" data-sbfav="'+key+'|'+x.i+'">'+(x.f.fav?'★ ':'')+esc(String(x.f.n||'').split(' (')[0])+'</button>').join('')+
+    '<div class="sbfav">'+(key==='reg'||key==='alp'||key==='far'||key==='fav'?[]:favs().slice(0,24)).map(x=>'<button type="button" class="chip sbc" data-sbfav="'+key+'|'+x.i+'">'+(x.f.fav?'★ ':'')+esc(String(x.f.n||'').split(' (')[0])+'</button>').join('')+
       recent(C).map(x=>'<button type="button" class="chip sbc" title="zuletzt gewählt (in allen Reitern)" data-sbrec="'+key+'|'+x.i+'">⟲ '+esc(x.f.n)+'</button>').join('')+
-      (key==='reg'||key==='alp'||key==='far'?'':' <a class="note" href="profil.html#startplaetze">im Profil bearbeiten</a>')+'</div>'+
+      (key==='reg'||key==='alp'||key==='far'||key==='fav'?'':' <a class="note" href="profil.html#startplaetze">im Profil bearbeiten</a>')+'</div>'+
     (C&&key==='far'&&my().some(f=>same(f,C))?'':C?'<div class="note sbact">Aktiv: <b>'+esc(C.n)+'</b> · '+(+C.lat).toFixed(4)+'°, '+(+C.lon).toFixed(4)+'°'+(C.elev!=null?' · '+Math.round(C.elev)+' m':'')+(my().some(f=>same(f,C))?' <span class="favstar on" title="in deinen Startplätzen">★</span>':' <button type="button" class="favstar" data-sbstar="'+key+'" title="Als Favorit speichern" aria-label="Als Favorit speichern">☆</button>')+' <button type="button" data-pk="del|'+key+'">entfernen</button></div>':
       '<div class="note">Ort, Flugplatz (ICAO), Dezimal 47.019, 7.656 · 47°01′08″N 7°39′22″E · LV95 2\'614\'500 / 1\'208\'300 · UTM 32T 412345 5208765</div>')+'</div>'}
 /* Karte zum Wählen direkt im Schritt «Startplatz» (Bug David 15.12.2026 14:35: der Knopf schaltete auf die Trajektorien-Karte, die erst in Schritt 6 sichtbar ist).
@@ -100,7 +100,7 @@ function apply(key,r){if(!r)return;const n=r.n||'Startplatz';W.pkApply(key,r.lat
   const ip=$('#sb-q-'+key);if(ip)ip.value='';RES[key]=[];
   /* Karte des Reiters auf den neuen Startplatz stellen (Region macht das selbst beim Neuladen) */
   try{const map=key!=='reg'&&P&&P.map&&P.map();if(map&&window.boundsOf){map.setOverlay({lines:[],marks:[{lat:r.lat,lon:r.lon,label:'Start '+n,color:'#18864b'}]},window.boundsOf([{lat:r.lat-0.7,lon:r.lon-1},{lat:r.lat+0.7,lon:r.lon+1}],0,0),'site|'+r.lat+'|'+r.lon)}}catch(e){}
-  if(W.stat)W.stat('Startplatz: '+n+' – '+(key==='reg'?'Wetter wird geladen …':'jetzt im letzten Schritt neu berechnen.'))}
+  if(W.stat)W.stat('Startplatz: '+n+' – '+(key==='reg'||key==='fav'?'Wetter wird geladen …':'jetzt im letzten Schritt neu berechnen.'))}
 document.addEventListener('input',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.sbq)return;const k=t.dataset.sbq;clearTimeout(TM[k]);TM[k]=setTimeout(()=>run(k,t.value),parseCoord(t.value)?50:400)});
 document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t||!t.dataset||!t.dataset.sbq)return;e.preventDefault();const k=t.dataset.sbq;clearTimeout(TM[k]);
   const c=parseCoord(t.value);if(c&&(!RES[k]||!RES[k][0]||RES[k][0].lat!==c.lat))run(k,t.value).then(()=>apply(k,RES[k]&&RES[k][0]));else if(RES[k]&&RES[k][0])apply(k,RES[k][0]);else run(k,t.value)});
