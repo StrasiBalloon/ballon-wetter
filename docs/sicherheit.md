@@ -8,7 +8,8 @@ Stand Dezember 2026. Das Repository ist öffentlich: Hier stehen keine Schlüsse
 |---|---|---|
 | Einstiegsseite `/de/` `/en/` `/fr/`, `/landing/*`, Impressum, Datenschutz, Nutzungsbedingungen | – | öffentlich, indexierbar (gewollt) |
 | `index.html` (App) | nur mit Sitzung (eigenes Login) bzw. Cloudflare Access | unverändert; ohne Sitzung → Einstiegsseite |
-| App-Programmteile (`app.js`, `far.js`, … 30 Dateien), `i18n.json` | öffentlich lesbar | nur mit Sitzung, sonst 404 (sobald das eigene Login aktiv ist) |
+| App-Programmteile (`app.js`, `far.js`, … 30 Dateien) | öffentlich lesbar | nur mit Sitzung, sonst 404 (sobald das eigene Login aktiv ist) |
+| Übersetzung der Oberfläche (`i18n.js`, `i18n.json`) | öffentlich lesbar | öffentlich lesbar – Anmeldung, Anleitung und Tracking-Ansicht brauchen sie ohne Sitzung (enthält nur Texte der Oberfläche) |
 | `track.html`, `core.js`, `map.js`, `track.js` | öffentlich | bleiben öffentlich – nötig für Ansichts-Links ohne Konto; Daten nur mit gültigem Schlüssel |
 | `track-admin.js` | – | nur für den Betreiber, sonst 404 |
 | `docs/`, `test/`, `tools/`, `lib/`, `functions/`, `server-php/`, `.github/`, `README.md`, `CLAUDE.md`, `schluessel.js` | **öffentlich auslieferbar** (Quellcode der Server-Logik, Tests, Notizen) | nie ausgeliefert, 404 wie ein unbekannter Pfad – auch auf der Hauptseite mit Access |

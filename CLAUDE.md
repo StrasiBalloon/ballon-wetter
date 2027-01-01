@@ -1,6 +1,7 @@
 # Balloon Manager – Arbeitsregeln
 
 - Neue Arbeit nur auf `dev`. Nach `main` nur, wenn David ausdrücklich «freigeben» sagt.
+  - Dauerfreigabe (David, 01.01.2027): Der tägliche automatische Fehlerlauf bringt seine eigenen, getesteten Korrekturen auf `dev` und gleich auch auf `main`. Das gilt nur für Commits «Automatischer Fehlerlauf: …» samt «Changelog»; alle andere Arbeit auf `dev` braucht weiter das ausdrückliche «freigeben».
 - Antworten auf Deutsch (Schweizer «ss»).
 - Keine Schlüssel oder Passwörter ins Repository. Das Repository ist öffentlich, und die GitHub-Actions-Protokolle auch.
 
