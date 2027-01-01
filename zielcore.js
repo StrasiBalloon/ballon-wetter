@@ -48,6 +48,43 @@ function seek(wind,ground,tgt,tArr,z,D,o){o=o||{};const cl=o.climb||2,sk=o.sink|
     r.site=site;r.z=z;if(!best||r.miss<best.miss)best=r;if(r.miss<(o.tol||40))break;
     lat+=tgt.lat-r.land.lat;lon+=tgt.lon-r.land.lon}
   return best&&best.miss<(o.maxMiss||1500)?best:null}
+/* ---- Fahrt in Abschnitten (2.1.2027, David: «gezeigt bekommen, wann man absteigen muss», Zwischenpunkte, Talwind nutzen statt aus grosser Höhe absteigen) ----
+   Ein Abschnitt = Fahrhöhe z für min Minuten; der erste enthält das Steigen, nach dem letzten sinkt der Ballon zum Ziel. */
+/* Rückwärts von P (Zeit tP) zu einem Zwischenpunkt Wp: auf welcher Höhe führt der Wind von Wp nach P, und wie lange dauert das?
+   Je Höhe die Rückwärtsbahn, gewählt wird die, die dem Zwischenpunkt am nächsten kommt (Gelände auf der Strecke zählt nur, wenn es keine freie Höhe gibt). */
+function legTo(wind,ground,P,tP,Wp,levels,maxMin){let best=null;const gW=ground?ground(Wp.lat,Wp.lon):null;
+  for(const z of levels){if(gW!=null&&isFinite(gW)&&z<gW+50)continue;const b=back(wind,P.lat,P.lon,z,tP,maxMin,1);let bd=Infinity,bi=-1,hit=false;
+    for(let i=2;i<b.length;i++){const d=km(b[i].lat,b[i].lon,Wp.lat,Wp.lon);if(d<bd){bd=d;bi=i}}
+    if(bi<0)continue;if(ground)for(let i=2;i<=bi;i+=2){const g=ground(b[i].lat,b[i].lon);if(g!=null&&isFinite(g)&&z<g+30){hit=true;break}}
+    const c={z,min:b[bi].min,miss:bd*1000,hit,t:b[bi].t,edge:!!b.cut&&bi===b.length-1};
+    if(!best||(c.hit!==best.hit?!c.hit:c.miss<best.miss-1))best=c}
+  return best}
+/* Kette rückwärts über alle Zwischenpunkte (wps in Flugrichtung): liefert die festen Abschnitte ab dem ersten Zwischenpunkt, in Flugrichtung */
+function chain(wind,ground,tgt,tArr,wps,levels,maxMin){let P={lat:tgt.lat,lon:tgt.lon},tP=tArr,used=0;const legs=[];
+  for(let i=wps.length-1;i>=0;i--){const c=legTo(wind,ground,P,tP,wps[i],levels,Math.max(10,maxMin-used));if(!c)return null;legs.unshift({z:c.z,min:c.min,wp:i,miss:c.miss,hit:c.hit});used+=c.min;P={lat:wps[i].lat,lon:wps[i].lon};tP=c.t}
+  return{legs,used,t:tP}}
+/* Startpunkt für eine Fahrt in Abschnitten: erste Strecke frei (first {z,min}), danach die festen Abschnitte rest. Wie seek(): Schätzung rückwärts, dann den
+   Startpunkt um den Landefehler verschieben, bis die Vorwärtsfahrt das Ziel trifft. */
+function seekL(wind,ground,tgt,tArr,first,rest,o){o=o||{};const cl=o.climb||2,O=Object.assign({},o,{elevEnd:tgt.elev}),legs=[first].concat(rest||[]);
+  let lat=tgt.lat,lon=tgt.lon,t=tArr;for(let i=legs.length-1;i>=0;i--){const b=back(wind,lat,lon,legs[i].z,t,legs[i].min,2);if(b.cut)return null;const e=b[b.length-1];lat=e.lat;lon=e.lon;t=e.t}
+  let best=null;
+  for(let it=0;it<7;it++){const g=ground?ground(lat,lon):null,el=g==null||!isFinite(g)?tgt.elev:g;if(first.z<el+(o.minUp!=null?o.minUp:100)||first.min<(first.z-el)/cl/60+2)break;
+    const site={lat,lon,elev:el},r=plan(wind,ground,site,tgt,tArr,legs.map(l=>({z:l.z,min:l.min})),O);if(!r)break;
+    r.site=site;r.z=first.z;if(!best||r.miss<best.miss)best=r;if(r.miss<(o.tol||40))break;lat+=tgt.lat-r.land.lat;lon+=tgt.lon-r.land.lon}
+  return best&&best.miss<(o.maxMiss||1500)?best:null}
+/* Eigener Startplatz mit festen Abschnitten danach: erste Höhe und Dauer so, dass die Landung dem Ziel am nächsten kommt */
+function solveL(wind,ground,site,tgt,tArr,rest,o){const L=o.levels.filter(z=>z>=site.elev+(o.minUp!=null?o.minUp:100)),sk=o.sink||2,cl=o.climb||2,O=Object.assign({},o,{elevEnd:tgt.elev});if(!L.length)return null;
+  const d0=Math.max(15,o.durMin||30),d1=Math.max(d0,o.durMax||90),sumR=rest.reduce((a,l)=>a+l.min,0),zl=rest.length?rest[rest.length-1].z:null;let best=null,n=0;
+  for(const z of L)for(let D=d0;D<=d1+1e-6;D+=5){const m1=D-sumR-Math.max(0,((zl==null?z:zl)-tgt.elev)/sk)/60;if(m1<(z-site.elev)/cl/60+2)continue;
+    const r=plan(wind,ground,site,tgt,tArr,[{z,min:m1}].concat(rest.map(l=>({z:l.z,min:l.min}))),O);n++;if(r&&(!best||(!!r.hit!==!!best.hit?!r.hit:r.miss<best.miss)))best=r}
+  if(!best)return{n,none:true};best.n=n;best.kind=1+rest.length;return best}
+/* Was wann zu tun ist: Start, jeder Höhenwechsel (ab = absteigen, auf = steigen), Beginn des Abstiegs zur Landung (ldg), Landung – mit Ort und Abstand zum Ziel.
+   «Wann muss ich absteigen?» ist der Eintrag ab bzw. ldg. */
+function events(r,tgt){const at=t=>{let b=r.path[0];for(const p of r.path)if(Math.abs(p.t-t)<Math.abs(b.t-t))b=p;return b},E=[{k:'start',t:r.t0,lat:r.path[0].lat,lon:r.path[0].lon,z:r.legs[0].z}];let m=0;
+  for(let i=0;i<r.legs.length;i++){m+=r.legs[i].min;const t=r.t0+m*60000,p=at(t),nx=r.legs[i+1];E.push({k:nx?(nx.z<r.legs[i].z?'ab':'auf'):'ldg',t,lat:p.lat,lon:p.lon,from:r.legs[i].z,z:nx?nx.z:null,km:km(p.lat,p.lon,tgt.lat,tgt.lon)})}
+  E.push({k:'land',t:r.land.t,lat:r.land.lat,lon:r.land.lon});return E}
+/* kleinster Abstand der Fahrt zu einem Punkt (m) – wie genau ein Zwischenpunkt getroffen wird */
+function passDist(r,p){let d=Infinity;for(const q of r.path)d=Math.min(d,km(q.lat,q.lon,p.lat,p.lon));return d*1000}
 /* Bester Plan von einem Startplatz. o: levels [m ü. M., aufsteigend], durMin/durMax (min, ganze Fahrt), climb, sink, elevEnd (= Höhe des Ziels).
    Gesucht wird in zwei Stufen: jede Höhe allein über alle Dauern; dann die besten Höhen paarweise nacheinander (beide Reihenfolgen), Anteil und Dauer verfeinert.
    Ein Plan mit Gelände auf Fahrhöhe (hit) zählt nur, wenn es keinen ohne gibt. */
@@ -85,6 +122,6 @@ function hullDist(H,lat,lon){if(!H||!H.length)return Infinity;if(inHull(H,lat,lo
   return d}
 /* Fahrhöhen zwischen Boden und Höchsthöhe: unten ab 150 m über dem höheren von Ziel und Startgelände, Schritt so, dass es höchstens nMax Stufen sind */
 function levels(elev,zMax,step,nMax){const z0=Math.ceil((elev+150)/step)*step,L=[];let st=step;while((zMax-z0)/st+1>(nMax||14))st+=step;for(let z=z0;z<=zMax+1e-6;z+=st)L.push(z);return L}
-const ZIEL={back,fly,plan,seek,solve,hull,inHull,hullDist,levels};
+const ZIEL={back,fly,plan,seek,seekL,solve,solveL,legTo,chain,events,passDist,hull,inHull,hullDist,levels};
 root.ZIEL=ZIEL;if(typeof module!=='undefined'&&module.exports)module.exports=ZIEL;
 })(typeof window!=='undefined'?window:globalThis);

@@ -16,6 +16,17 @@ Ergebnis:
 
 «Diesen Start in Region prüfen» übergibt den Startpunkt an den Reiter Region. Dort stehen Wetter, Luftraum und Ampel.
 
+## Fahrt in Abschnitten: wann absteigen, Zwischenpunkte, Talwind (Ergänzung vom 1.1.2027 abends)
+
+Wunsch David zum Bild aus Toblach: «gezeigt bekommen, wann man absteigen muss», Zwischenpunkte auf der Karte, «die Talwinde nutzen – ein Absteigen aus grosser Höhe macht da wenig Sinn».
+
+- **Anflug im Tal** (Vorgabe 30 min, wählbar direkt/15/30/45/60 min): die Fahrt fährt oben an, steigt rechtzeitig ab und fährt die letzten Minuten auf der Anflughöhe (Vorgabe 300 m über dem Ziel, unter «Weitere Einstellungen» 150 bis 600 m). Reisehöhen bis zur Anflughöhe fahren die ganze Strecke tief.
+- **Ablauf**: zur gewählten Fahrt steht, was wann zu tun ist – Start, «absteigen auf …» mit Uhrzeit, Ort und Abstand zum Ziel, «absteigen zur Landung», Landung. Dasselbe zeigen die Seitenansicht (Gelände, Fahrhöhe, Höhenwechsel) und eine Marke auf der Karte.
+- **Zwischenpunkte** (höchstens 3): Karte antippen, «Als Zwischenpunkt setzen». Die Fahrt führt dort durch, der vom Ziel entfernteste Punkt zuerst. Rückwärts vom Ziel sucht die Rechnung je Abschnitt die Höhe, deren Wind vom Zwischenpunkt zum nächsten Punkt trägt (`ZIEL.chain`). Der Höhenwechsel liegt am Zwischenpunkt. Mit Zwischenpunkten bestimmt der letzte Punkt den Anflug; «Anflug im Tal» ist dann gesperrt. Trifft kein Wind den Punkt auf 700 m genau, steht das als Hinweis da.
+- **Talwind in der Rechnung**: bis 300 m über Grund gilt der Bodenwind aus ICON-CH (feines Feld 17 × 17 Punkte, ± 16 bis 30 km um das Ziel), bis 600 m gleitend zum Modellwind, darüber nur die Modelle. Am Rand des feinen Felds klingt er über zwei Maschen aus. Abschaltbar unter «Weitere Einstellungen».
+
+Annahme, die im Reiter unter «Womit gerechnet wurde» steht: ICON-CH liefert über Open-Meteo nur den 10-m-Wind. Die Richtung im Tal ist damit fein aufgelöst; die Stärke in 100 bis 300 m über Grund ist oft grösser als am Boden. Der Absteigepunkt liegt deshalb eher zu nah am Ziel und ist mit Reserve zu lesen. Eine Eichung aus nachgerechneten Fahrten in Tälern steht aus.
+
 ## Rechnung
 
 Dateien: `zielcore.js` (Rechnung, ohne Seite), `ziel.js` (Oberfläche). Tests: `test/t_zielkern.mjs`, `test/t_ziel.mjs`.
@@ -36,7 +47,7 @@ Die groben Modelle lösen Talwinde nicht auf. Zwei Dinge helfen:
 
 ## Grenzen
 
-- Die Rechnung fährt nicht durch ein feines Talwindfeld: ICON-CH gibt es über Open-Meteo nur am Boden, nicht in der Höhe. Der Talwind ist deshalb Warnung, nicht Teil der Bahn.
+- ICON-CH gibt es über Open-Meteo nur am Boden, nicht in der Höhe. Bodennah rechnet die Fahrt damit (siehe oben); die Stärke in der Talwind-Schicht ist eine Annahme.
 - Luftraum, Wolken, Böen und Landefeld prüft der Reiter nicht selbst, sondern der Reiter Region für den gewählten Start.
 - Nicht geprüft mit echtem Wetter (Sandbox ohne Netz zu Open-Meteo): Verfügbarkeit von ICON-CH im Tarif, Verhalten in engen Tälern.
 

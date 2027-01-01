@@ -5,7 +5,8 @@
    - ein Startplatz in der falschen Richtung wird NICHT schöngerechnet (grosser Abstand bleibt gross);
    - Gelände auf Fahrhöhe wird erkannt und eine höhere Fahrt vorgezogen;
    - ausserhalb des Windfelds gibt es kein Ergebnis statt eines falschen;
-   - Umriss der Startfläche (Hülle), Fahrhöhen-Stufen.
+   - Umriss der Startfläche (Hülle), Fahrhöhen-Stufen;
+   - Fahrt in Abschnitten (2.1.2027): Anflug tief im Talwind, Zwischenpunkte, «wann absteigen», Gelände zwischen Zwischenpunkt und Ziel.
    Aufruf: node test/t_zielkern.mjs */
 import fs from 'fs';import vm from 'vm';import path from 'path';import {fileURLToPath} from 'url';
 const R=path.join(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -65,6 +66,40 @@ const flat=()=>1200,L=Z.levels(1200,3600,100,14);
   ok(gain>300,'… die reine Rückwärtsbahn läge bis '+Math.round(gain)+' m daneben (Steigen und Sinken durch andere Windschichten)');
   ok(Z.seek(wTurn,()=>2500,TGT,T0,2000,60,{})===null,'… Fahrhöhe unter dem Gelände am Startpunkt: kein Startpunkt');
   ok(Z.seek((la,lo)=>Math.abs(lo-TGT.lon)>0.05?null:from(270,8),flat,TGT,T0,2000,60,{})===null,'… Rückwärtsbahn verlässt das Windfeld: kein Startpunkt')}
+/* ---- Fahrt in Abschnitten (2.1.2027): oben anfahren, rechtzeitig absteigen, im Talwind zum Ziel – wie im Bild von David (Toblach) ---- */
+/* Höhenwind aus NNW 4 m/s, darunter (unter 1900 m) Talwind aus West 2 m/s */
+const wTal=(lat,lon,z)=>z>=1900?from(340,4):from(270,2),LW=[];for(let z=1300;z<=3000;z+=100)LW.push(z);
+/* 10: Anflug tief – 30 min auf 1500 m im Talwind, vorher 2400 m */
+{const D=75,A=30,zA=1500,m1=D-A-(zA-1200)/2/60,r=Z.seekL(wTal,flat,TGT,T0,{z:2400,min:m1},[{z:zA,min:A}],{});
+  ok(r&&r.miss<60&&Math.abs(r.land.t-T0)<90000&&Math.abs(r.dur-D)<3,'Anflug tief: Fahrt 2400 m → 1500 m landet '+Math.round(r?r.miss:-1)+' m neben dem Ziel, zur Zeit, nach '+D+' min');
+  const E=Z.events(r,TGT),ab=E.find(e=>e.k==='ab'),ld=E.find(e=>e.k==='ldg');
+  ok(E.map(e=>e.k).join(',')==='start,ab,ldg,land'&&ab.from===2400&&ab.z===1500&&Math.abs(ab.t-(r.t0+m1*60000))<1000,'Ablauf: Start, absteigen auf 1500 m, absteigen zur Landung, Landung – «absteigen» '+Math.round((T0-ab.t)/60000)+' min vor der Ankunft');
+  const br=B.bearing(TGT.lat,TGT.lon,ab.lat,ab.lon);ok(ab.km>3&&ab.km<6&&br>272&&br<300,'Absteigepunkt liegt '+ab.km.toFixed(1)+' km vor dem Ziel: westlich (Talwind, 30 min) und etwas nördlich, weil das Sinken noch durch den Höhenwind führt (Richtung '+Math.round(br)+'° vom Ziel)');
+  const lo=r.path.filter(p=>p.t>ab.t+8*60000&&p.t<ld.t),dx=lo[lo.length-1].lon-lo[0].lon,dy=lo[lo.length-1].lat-lo[0].lat;
+  ok(lo.length>20&&lo.every(p=>Math.abs(p.alt-1500)<2)&&dx>0&&Math.abs(dy)<Math.abs(dx)*0.1,'nach dem Absteigen fährt der Ballon auf 1500 m mit dem Talwind nach Osten zum Ziel');
+  ok(Math.abs((ld.t-r.land.t)/1000+(1500-1200)/2)<45&&ld.km<0.6,'«Absteigen zur Landung» '+Math.round((r.land.t-ld.t)/1000)+' s und '+Math.round(ld.km*1000)+' m vor dem Ziel (300 m mit 2 m/s)');
+  /* eigener Startplatz mit demselben Anflug */
+  const q=Z.solveL(wTal,flat,{lat:r.site.lat,lon:r.site.lon,elev:1200},TGT,T0,[{z:zA,min:A}],{levels:LW.filter(z=>z>=1400&&z%200===0),durMin:45,durMax:105});
+  ok(q&&!q.none&&q.miss<400&&q.legs.length===2&&q.legs[1].z===zA&&q.legs[0].z>=1900,'eigener Startplatz mit Anflug im Tal: '+q.legs.map(l=>l.z).join(' → ')+' m, Landung '+Math.round(q.miss)+' m neben dem Ziel')}
+/* 11: Zwischenpunkt im Tal, 5 km westlich des Ziels */
+const W2={lat:TGT.lat,lon:TGT.lon-5/(111.32*Math.cos(TGT.lat*rad))};
+{const c=Z.chain(wTal,flat,TGT,T0,[W2],LW,110);
+  ok(c&&c.legs.length===1&&c.legs[0].z<1900&&c.legs[0].miss<300&&Math.abs(c.legs[0].min-5000/2/60)<3,'Zwischenpunkt im Tal: Abschnitt zum Ziel auf '+(c&&c.legs[0].z)+' m im Talwind, '+Math.round(c.legs[0].min)+' min, '+Math.round(c.legs[0].miss)+' m am Punkt vorbei');
+  const D=90,rest=c.legs,m1=D-c.used-(rest[0].z-1200)/2/60,r=Z.seekL(wTal,flat,TGT,T0,{z:2400,min:m1},rest,{});
+  ok(r&&r.miss<60&&Z.passDist(r,W2)<700,'Fahrt über den Zwischenpunkt: Landung '+Math.round(r?r.miss:-1)+' m neben dem Ziel, am Zwischenpunkt '+Math.round(Z.passDist(r,W2))+' m vorbei');
+  const ab=Z.events(r,TGT).find(e=>e.k==='ab');ok(ab&&B.dist(ab.lat,ab.lon,W2.lat,W2.lon)<1.2,'abgestiegen wird beim Zwischenpunkt ('+Math.round(B.dist(ab.lat,ab.lon,W2.lat,W2.lon)*1000)+' m davor)')}
+/* 12: zwei Zwischenpunkte – der erste oben (NNW des zweiten), der zweite im Tal */
+{const e=Z.back(wTal,W2.lat,W2.lon,2400,T0-40*60000,20,1).pop(),W1={lat:e.lat,lon:e.lon},c=Z.chain(wTal,flat,TGT,T0,[W1,W2],LW,120);
+  ok(c&&c.legs.length===2&&c.legs[0].z>=1900&&c.legs[1].z<1900&&c.legs.every(l=>l.miss<400)&&c.legs[0].wp===0&&c.legs[1].wp===1,'zwei Zwischenpunkte: erst '+(c&&c.legs[0].z)+' m (Höhenwind), dann '+(c&&c.legs[1].z)+' m (Talwind); Abstände '+c.legs.map(l=>Math.round(l.miss)+' m').join(', '));
+  ok(Math.abs(c.legs[0].min-20)<4&&Math.abs(c.used-(c.legs[0].min+c.legs[1].min))<1e-6,'… Dauer der Abschnitte passt ('+c.legs.map(l=>Math.round(l.min)+' min').join(' + ')+')')}
+/* 13: Zwischenpunkt, den kein Wind erreicht (östlich des Ziels, im Lee): Abstand wird ehrlich gemeldet */
+{const c=Z.chain(wTal,flat,TGT,T0,[{lat:TGT.lat,lon:TGT.lon+0.08}],LW,90);ok(c&&c.legs[0].miss>4000,'Zwischenpunkt im Lee: bleibt '+(c?(c.legs[0].miss/1000).toFixed(1):'?')+' km entfernt – kein Scheintreffer')}
+/* 14: Gelände – Zwischenpunkt hinter einem Rücken: die Höhe unter dem Rücken wird nicht gewählt, solange eine freie passt */
+{const ridge=(lat,lon)=>Math.abs(lon-(TGT.lon-0.03))<0.008?1750:1200,c=Z.chain(wTal,ridge,TGT,T0,[W2],LW,110);
+  ok(c&&!c.legs[0].hit&&c.legs[0].z>=1780&&c.legs[0].z<1900,'Rücken (1750 m) zwischen Zwischenpunkt und Ziel: Abschnitt auf '+(c&&c.legs[0].z)+' m, darüber hinweg und noch im Talwind')}
+/* 15: eine Höhe ohne Anflug – «absteigen zur Landung» ist der einzige Abstieg */
+{const r=Z.seek(wTal,flat,TGT,T0,2400,60,{}),E=Z.events(r,TGT),ld=E.find(e=>e.k==='ldg');
+  ok(E.map(e=>e.k).join(',')==='start,ldg,land'&&Math.abs((r.land.t-ld.t)/1000-600)<45,'eine Höhe: absteigen zur Landung '+Math.round((r.land.t-ld.t)/60000)+' min vor der Ankunft (1200 m mit 2 m/s), '+ld.km.toFixed(1)+' km vor dem Ziel')}
 /* 9: Rechenaufwand bleibt klein (14 Höhen, zwei Höhen nacheinander) */
 {const t=Date.now(),r=Z.solve(wTurn,flat,{lat:46.70,lon:12.05,elev:1200},TGT,T0,{levels:L,durMin:30,durMax:120});ok(r&&r.n<2500&&Date.now()-t<4000,'Suche für einen Startplatz: '+r.n+' Fahrten in '+(Date.now()-t)+' ms')}
 console.log('\n'+(bad?bad+' von '+n+' Tests fehlgeschlagen':'alle '+n+' Tests bestanden'));process.exit(bad?1:0);

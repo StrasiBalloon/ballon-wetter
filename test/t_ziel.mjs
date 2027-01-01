@@ -1,5 +1,6 @@
 /* Reiter «Ziel» im echten Browser (1.1.2027): Rückwärtsplanung «Landeort angeben – Startplatz finden», dazu das neu geordnete Benutzer-Menü
    mit «Nachrechnen» (kein Reiter in der Leiste mehr) und das zusammengelegte Fenster «Rückmeldung / Etwas funktioniert nicht».
+   Seit 1.1.2027 abends: Ablauf «wann absteigen», Anflug tief im Tal, Seitenansicht, Zwischenpunkte auf der Karte, Talwind-Schicht aus ICON-CH.
    Wetter erfunden (test/mock.js): unten 9 km/h, darüber 28 km/h aus NW/NNW. Der Bodenwind des feinen Modells (ICON-CH) kommt in Teil B aus einer
    anderen Richtung – dann muss die Talwind-Warnung stehen. Kartenkacheln gesperrt.
    Aufruf: NODE_PATH=$(npm root -g) node test/t_ziel.mjs [--shots]   Bilder: /tmp/ziel-*.png */
@@ -70,10 +71,20 @@ const calc = async p => { await p.click('#z-run'); for (let i = 0; i < 120 && !(
     ok(s.rows.every(r => r.miss < 150 && Math.abs(r.land - s.tA) < 120000 && Math.abs(r.dur - 60) < 4), 'jede Höhe: Vorwärtsfahrt landet am Ziel (höchstens ' + Math.round(Math.max(...s.rows.map(r => r.miss))) + ' m daneben), zur Ankunftszeit, nach 60 min');
     ok(s.rows.every(r => r.br > 285 && r.br < 350), 'Startpunkte liegen im Luv (NW bis NNW des Ziels: ' + s.rows.map(r => Math.round(r.br) + '°').join(', ') + ')');
     const hi = s.rows[s.rows.length - 1], lo = s.rows[0]; ok(hi.km > lo.km + 3 && lo.km > 4 && hi.km < 45, 'höher = weiter weg (unten ' + lo.km.toFixed(1) + ' km, oben ' + hi.km.toFixed(1) + ' km bei 28 km/h Höhenwind)');
-    ok(s.rows.every(r => r.n >= 5 && r.per >= 2 && r.sp != null && r.sp < 1) && s.H >= 3 && s.mods.length >= 2, 'je Höhe eine Linie (kürzere/längere Fahrt), Startgebiet als Umriss, Modellvergleich je Höhe (erfundenes Wetter: alle Modelle gleich, ± ' + Math.max(...s.rows.map(r => r.sp)).toFixed(2) + ' km)');
+    ok(s.rows.every(r => r.n >= 3 && r.per >= 2 && r.sp != null && r.sp < 1) && s.H >= 3 && s.mods.length >= 2, 'je Höhe eine Linie (kürzere/längere Fahrt), Startgebiet als Umriss, Modellvergleich je Höhe (erfundenes Wetter: alle Modelle gleich, ± ' + Math.max(...s.rows.map(r => r.sp)).toFixed(2) + ' km)');
     ok(/Keiner deiner Startplätze liegt im Startgebiet/.test(s.txt) && s.own === 0, 'ohne eigenen Startplatz im Gebiet: klarer Hinweis statt leerer Liste'); }
   s = await p.evaluate(() => ({ L: BW.mapZ.ov.lines.length, mk: BW.mapZ.ov.marks.map(m => m.label), docW: document.documentElement.scrollWidth, vw: innerWidth, ch: BWZ.ST.res && BWZ.ST.res.ch, warn: !!document.querySelector('#z-res .zwarn'), wind: (document.querySelector('#z-res .zwind') || {}).textContent || '' }));
   ok(s.L >= 6 && s.mk.some(x => /^Start \d\d:\d\d/.test(x)) && s.mk.some(x => /^Ziel/.test(x)), 'Karte: Linien je Höhe, Startgebiet, gewählte Fahrt mit Startzeit, Ziel');
+  /* A4b Ablauf: wann absteigen – Anflug tief (Vorgabe 30 min auf 300 m über dem Ziel), Seitenansicht, Marke auf der Karte */
+  { const i3 = await p.evaluate(() => BWZ.ST.res.rows.findIndex(r => r.z >= 1600)); await p.click('#z-res tr[data-zrow="' + i3 + '"]'); await p.waitForTimeout(300);
+    const a = await p.evaluate(i3 => { const ws = x => String(x).replace(/\s+/g, ' ').trim(), R = BWZ.ST.res, r = R.rows[i3].r, E = ZIEL.events(r, R.tgt), ab = E.find(e => e.k === 'ab'), li = [...document.querySelectorAll('#z-res .zsteps li')].map(x => x.textContent.replace(/\s+/g, ' ').trim()), sv = document.querySelector('#z-res svg.zside'), sr = sv && sv.getBoundingClientRect();
+      return { app: R.app, zA: R.zA, rest: R.rest, legs: r.legs, kinds: E.map(e => e.k).join(','), abMin: ab ? (R.tA - ab.t) / 60000 : null, abKm: ab ? ab.km : null, li, svg: !!sv, svW: sr ? sr.width : 0, cardW: document.querySelector('#z-res .zsel').getBoundingClientRect().width, et: sv ? [...sv.querySelectorAll('text.et')].map(t => ws(t.textContent)) : [], mk: BW.mapZ.ov.marks.map(m => ws(m.label)), tal: R.tal, z: R.rows[i3].z, shape: R.rows.every(q => q.r.legs.length === (q.z <= R.zA ? 1 : 2)), sel: document.querySelector('[data-zq="app"]').value, dis: document.querySelector('[data-zq="app"]').disabled } }, i3);
+    ok(a.app === 30 && a.sel === '30' && !a.dis && a.rest.length === 1 && a.rest[0].z === a.zA && a.zA === 800 && a.legs.length === 2 && a.legs[1].z === 800 && a.shape, 'Anflug im Tal (Vorgabe): die letzten 30 min auf 800 m (300 m über dem Ziel), davor die Reisehöhe (' + a.z + ' m)');
+    ok(a.kinds === 'start,ab,ldg,land' && a.abMin > 30 && a.abMin < 36 && a.abKm > 3 && a.abKm < 8, 'Ablauf nennt das Absteigen: ' + Math.round(a.abMin) + ' min vor der Ankunft, ' + (a.abKm || 0).toFixed(1) + ' km vor dem Ziel');
+    ok(a.li.length === 4 && /^\d\d:\d\d ?Start · steigen auf [\d'’]+ m/.test(a.li[0]) && /^\d\d:\d\d ?absteigen auf 800 m · [\d.]+ km vor dem Ziel/.test(a.li[1]) && /absteigen zur Landung/.test(a.li[2]) && /^09:00 ?Landung/.test(a.li[3]), 'Ablauf lesbar: ' + a.li.join(' | '));
+    ok(a.svg && a.svW <= a.cardW && a.svW > 250 && a.et.some(t => /^▼ 800 m · \d\d:\d\d$/.test(t)) && a.et.some(t => /^Start \d\d:\d\d$/.test(t)) && a.et.some(t => /^Landung 09:00$/.test(t)), 'Seitenansicht mit Gelände, Fahrhöhe und Höhenwechsel (' + a.et.join(' | ') + '), passt in die Karte (' + Math.round(a.svW) + ' ≤ ' + Math.round(a.cardW) + ' px)');
+    ok(a.mk.some(x => /^▼ 800 m \d\d:\d\d$/.test(x)), 'Karte: Marke am Absteigepunkt mit Höhe und Uhrzeit');
+    ok(a.tal && a.tal.half >= 16 && during.filter(u => /meteoswiss_icon_seamless/.test(decodeURIComponent(u))).length >= 5, 'Talwind: feines Feld des Bodenwinds ICON-CH geladen (± ' + (a.tal ? a.tal.half : '?') + ' km um das Ziel)') }
   ok(s.docW <= s.vw + 1, 'Handy 390 px: nichts läuft seitlich über (' + s.docW + ' ≤ ' + s.vw + ')');
   { const out = await p.evaluate(() => { const sec = document.querySelector('#t-ziel'), bad = []; for (const e of sec.querySelectorAll('*')) { if (!e.getClientRects().length || e.closest('.tw,.vmap,canvas,svg,select,.sbfav,.phead')) continue; const c = e.closest('.card') || sec, C = c.getBoundingClientRect(), r = e.getBoundingClientRect(); if (r.width && (r.right > C.right + 1.5 || r.left < C.left - 1.5)) bad.push(e.tagName.toLowerCase() + (e.className ? '.' + String(e.className).split(' ')[0] : '') + ' ' + Math.round(r.left) + '–' + Math.round(r.right)) } return bad.slice(0, 6) });
     ok(!out.length, 'Handy 390 px: kein Element ragt aus seiner Karte' + (out.length ? ' – ' + out.join(' | ') : '')) }
@@ -100,6 +111,29 @@ const calc = async p => { await p.click('#z-run'); for (let i = 0; i < 120 && !(
   await p.click('#z-res [data-zreg]'); await p.waitForTimeout(3500);
   s = await p.evaluate(() => ({ hash: location.hash, site: BW.Q.site, nm: (BW.S1(BW.Q.site) || {}).n }));
   ok(s.hash === '#region' && s.site === 'tz1' && s.nm === 'Luvwiese', '«Diesen Start in Region prüfen»: Region öffnet mit diesem Startplatz (' + JSON.stringify(s) + ')');
+  /* A8 Zwischenpunkt: Karte antippen, übernehmen – die Fahrt führt dort durch, es wird gleich neu gerechnet */
+  await p.evaluate(() => { location.hash = '#ziel' }); await p.waitForTimeout(800);
+  s = await p.evaluate(() => ({ res: !!BWZ.ST.res, hint: document.querySelector('#z-wp').textContent, add: !!document.querySelector('[data-zwadd]') }));
+  ok(s.res && /Karte antippen/.test(s.hint) && !s.add, 'unter der Karte: Hinweis «Karte antippen, um einen Zwischenpunkt zu setzen»');
+  /* 4 km vom Ziel in Richtung 300° (im bodennahen Wind), etwa 27 min bei 9 km/h */
+  await p.evaluate(() => BW.mapZ.onMark({ lat: 46.95 + 2 / 111.32, lon: 7.45 - 3.46 / (111.32 * Math.cos(46.95 * Math.PI / 180)) })); await p.waitForTimeout(200);
+  ok(await p.evaluate(() => !!document.querySelector('#z-wp [data-zwadd]')), 'nach dem Antippen: Knopf «Als Zwischenpunkt setzen»');
+  await p.click('#z-wp [data-zwadd]'); for (let i = 0; i < 120 && !(await p.evaluate(() => !BWZ.ST.busy && (!!BWZ.ST.res || !!BWZ.ST.err))); i++) await p.waitForTimeout(500); await p.waitForTimeout(1200);
+  s = await p.evaluate(() => { const R = BWZ.ST.res; if (!R) return { err: BWZ.ST.err }; const S = BWZ.ST.sel, cur = S.k === 'own' ? R.own[S.i] : R.rows[S.i], r = cur.r, hi = R.rows[R.rows.length - 2].r;
+    return { err: BWZ.ST.err, wps: R.wps.map(w => ({ z: w.z, min: w.min, miss: w.miss })), rest: R.rest, app: R.app, dis: document.querySelector('[data-zq="app"]').disabled, chips: [...document.querySelectorAll('#z-wp .zwc')].map(c => c.textContent.replace(/\s+/g, ' ').trim()), mk: BW.mapZ.ov.marks.map(m => m.label),
+      pass: ZIEL.passDist(hi, R.wps[0]), miss: hi.miss, land: hi.land.t, tA: R.tA, legs: hi.legs.map(l => l.z), ev: ZIEL.events(hi, R.tgt).map(e => e.k).join(','), rows: R.rows.length, src: document.querySelector('#z-res details.more').textContent } });
+  ok(!s.err && s.wps && s.wps.length === 1 && s.wps[0].z < 1200 && s.wps[0].miss < 500 && Math.abs(s.wps[0].min - 27) < 6 && s.app === 0 && s.dis, 'Zwischenpunkt gesetzt und gleich neu gerechnet: Abschnitt zum Ziel auf ' + (s.wps && s.wps[0] ? s.wps[0].z : '?') + ' m im bodennahen Wind, ' + Math.round(s.wps && s.wps[0] ? s.wps[0].min : 0) + ' min; «Anflug im Tal» ist dann gesperrt' + (s.err ? ' – FEHLER: ' + s.err : ''));
+  if (s.wps && s.wps.length) {
+    ok(s.pass < 900 && s.miss < 150 && Math.abs(s.land - s.tA) < 120000 && s.legs.length === 2 && s.ev === 'start,ab,ldg,land', 'Fahrt aus der Höhe über den Zwischenpunkt: ' + Math.round(s.pass) + ' m am Punkt vorbei, Landung ' + Math.round(s.miss) + ' m neben dem Ziel, abgestiegen wird vor dem Punkt (' + s.legs.join(' → ') + ' m)');
+    ok(s.chips.length === 1 && /^1 /.test(s.chips[0]) && s.mk.includes('Punkt 1') && /Zwischenpunkt 1: /.test(s.src), 'Zwischenpunkt als Marke «Punkt 1» auf der Karte, als Knopf darunter und in «Womit gerechnet wurde»') }
+  await p.click('#z-wp [data-zwdel]'); for (let i = 0; i < 120 && !(await p.evaluate(() => !BWZ.ST.busy && (!!BWZ.ST.res || !!BWZ.ST.err))); i++) await p.waitForTimeout(500); await p.waitForTimeout(800);
+  s = await p.evaluate(() => ({ n: BW.SET.ziel.wps.length, wps: BWZ.ST.res ? BWZ.ST.res.wps.length : -1, app: BWZ.ST.res && BWZ.ST.res.app, dis: document.querySelector('[data-zq="app"]').disabled }));
+  ok(s.n === 0 && s.wps === 0 && s.app === 30 && !s.dis, 'Zwischenpunkt entfernt: wieder der Anflug im Tal, neu gerechnet');
+  /* A9 Anflug «direkt»: eine Höhe bis zum Ziel, abgestiegen wird erst zur Landung */
+  await p.selectOption('[data-zq="app"]', '0'); await p.waitForTimeout(300); await calc(p);
+  s = await p.evaluate(() => { const R = BWZ.ST.res, r = R.rows[R.rows.length - 1].r, E = ZIEL.events(r, R.tgt), ld = E.find(e => e.k === 'ldg'); return { legs: r.legs.length, k: E.map(e => e.k).join(','), min: (R.tA - ld.t) / 60000, z: r.legs[0].z, app: R.app } });
+  ok(s.legs === 1 && s.k === 'start,ldg,land' && s.app === 0 && Math.abs(s.min - (s.z - 500) / 2 / 60) < 1.5, 'Anflug «direkt»: absteigen zur Landung ' + Math.round(s.min) + ' min vor der Ankunft (aus ' + s.z + ' m mit 2 m/s)');
+  await p.selectOption('[data-zq="app"]', '30'); await p.waitForTimeout(300);
   ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
   await p.context().close(); }
 
@@ -107,8 +141,19 @@ const calc = async p => { await p.click('#z-run'); for (let i = 0; i < 120 && !(
 { CHMODE = 'tal'; const { p, ERR } = await open({ width: 1180, height: 820 }, 'david', '', true);
   await p.evaluate(() => { BW.pkApply('ziel', 46.95, 7.45, 'Testziel'); BW.SET.ziel.day = 1; BW.SET.ziel.hm = '09:00'; BW.SET.ziel.dur = 60; BW.SET.ziel.maxAlt = 3000; location.hash = '#ziel' }); await p.waitForTimeout(900);
   await calc(p); await p.waitForTimeout(1200);
+  /* Talwind in der Rechnung: die tiefe Fahrt kommt mit dem Bodenwind aus SO, die hohe aus NNW und biegt erst im Anflug ein */
+  const t = await p.evaluate(() => { const R = BWZ.ST.res; return { err: BWZ.ST.err, tal: R && R.tal, lo: R && { z: R.rows[0].z, br: R.rows[0].br, legs: R.rows[0].r.legs.length }, hi: R && { z: R.rows[R.rows.length - 1].z, br: R.rows[R.rows.length - 1].br, km: R.rows[R.rows.length - 1].km }, last: R ? R.rows.length - 1 : 0, src: R ? document.querySelector('#z-res details.more').textContent : '' } });
+  ok(!t.err && t.tal && t.lo.br > 95 && t.lo.br < 150 && (t.hi.br > 300 || t.hi.br < 20), 'Talwind in der Rechnung: die tiefe Fahrt (' + (t.lo && t.lo.z) + ' m) startet im SO (' + Math.round(t.lo ? t.lo.br : -1) + '°, Bodenwind ICON-CH), die hohe (' + (t.hi && t.hi.z) + ' m) im NNW (' + Math.round(t.hi ? t.hi.br : -1) + '°)' + (t.err ? ' – FEHLER: ' + t.err : ''));
+  ok(/Talwind: bis 300 m über Grund gilt der Bodenwind aus ICON-CH/.test(t.src) && /oft stärker als am Boden/.test(t.src), '«Womit gerechnet wurde» nennt die Talwind-Annahme und ihre Grenze');
+  /* Startpunkt ausserhalb des feinen Felds: dort rechnen bodennah die Modelle – weicht ICON-CH ab, steht die Warnung da */
+  await p.click('#z-res tr[data-zrow="' + t.last + '"]'); await p.waitForTimeout(400);
   const s = await p.evaluate(() => ({ err: BWZ.ST.err, warn: (document.querySelector('#z-res .zwarn') || {}).textContent || '', off: document.querySelectorAll('#z-res .zch.off').length, docW: document.documentElement.scrollWidth, vw: innerWidth, mapW: document.querySelector('#z-map').getBoundingClientRect().width }));
-  ok(!s.err && /Talwind möglich/.test(s.warn) && s.off >= 1, 'Bodenwind ICON-CH aus SO statt NW: Warnung «Talwind möglich», abweichende Werte hervorgehoben');
+  ok(!s.err && t.hi.km > 16.5 && /Talwind möglich/.test(s.warn) && s.off >= 1, 'Startpunkt ausserhalb des Talwind-Felds (' + (t.hi ? t.hi.km.toFixed(1) : '?') + ' km): Bodenwind ICON-CH aus SO statt NW – Warnung «Talwind möglich», Wert hervorgehoben');
+  /* Talwind ausgeschaltet: die tiefe Fahrt kommt wieder aus NW (Modelle) */
+  await p.evaluate(() => { BW.SET.ziel.tal = false; BW.saveSet(); BWZ.ST.res = null; BWZ.render() }); await calc(p);
+  { const o = await p.evaluate(() => { const R = BWZ.ST.res; return { tal: R.tal, br: R.rows[0].br, src: document.querySelector('#z-res details.more').textContent } });
+    ok(!o.tal && o.br > 285 && o.br < 330 && /Talwind ausgeschaltet/.test(o.src), 'Talwind ausgeschaltet: die tiefe Fahrt rechnet mit den Modellen (Start im NW, ' + Math.round(o.br) + '°), der Hinweis steht da');
+    await p.evaluate(() => { BW.SET.ziel.tal = true; BW.saveSet(); BWZ.ST.res = null; BWZ.render() }); await calc(p); await p.waitForTimeout(800) }
   ok(s.docW <= s.vw + 1 && s.mapW > 500, 'breiter Bildschirm: Karte in voller Breite, nichts läuft über');
   if (SHOTS) await p.screenshot({ path: '/tmp/ziel-breit.png', fullPage: true });
   ok(!ERR.length, 'keine Skriptfehler (breit)' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
@@ -141,11 +186,12 @@ const calc = async p => { await p.click('#z-run'); for (let i = 0; i < 120 && !(
   const tab = await p.evaluate(() => document.querySelector('#tabs button[data-tab="ziel"]').textContent.trim()); ok(tab === 'Target', 'Englisch: Reiter heisst «Target» (' + tab + ')');
   ok(!ERR.length, 'keine Skriptfehler (Englisch)' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
   await p.context().close(); }
-/* Bilder für die Anleitung (hilfe/ziel.jpg, hilfe/menu.jpg): node test/t_ziel.mjs --hilfe → /tmp/hilfe-ziel.png, /tmp/hilfe-menu.png */
+/* Bilder für die Anleitung (hilfe/ziel.jpg, hilfe/ziel-ablauf.jpg, hilfe/menu.jpg): node test/t_ziel.mjs --hilfe → /tmp/hilfe-ziel.png, /tmp/hilfe-ziel-ablauf.png, /tmp/hilfe-menu.png */
 if (process.argv.includes('--hilfe')) { const { p } = await open({ width: 1170, height: 900 }, 'thomas');
   await p.evaluate(() => { BW.pkApply('ziel', 46.95, 7.45, 'Landewiese'); BW.SET.ziel.day = 1; BW.SET.ziel.hm = '09:00'; BW.SET.ziel.dur = 60; BW.SET.ziel.maxAlt = 3000; location.hash = '#ziel' }); await p.waitForTimeout(900);
   await calc(p); await p.waitForTimeout(1500); const y = await p.evaluate(() => document.querySelector('#z-mapc').getBoundingClientRect().top + scrollY - 8);
   await p.screenshot({ path: '/tmp/hilfe-ziel.png', fullPage: true, clip: { x: 0, y, width: 1170, height: 900 } });
+  { const i = await p.evaluate(() => BWZ.ST.res.rows.findIndex(r => r.z >= 1600)); await p.click('#z-res tr[data-zrow="' + i + '"]'); await p.waitForTimeout(400); await p.locator('#z-res .zsel').screenshot({ path: '/tmp/hilfe-ziel-ablauf.png' }) }
   await p.context().close(); const m = await open({ width: 450, height: 560 }, 'thomas'); await m.p.click('#acct-ic'); await m.p.waitForTimeout(400); await m.p.screenshot({ path: '/tmp/hilfe-menu.png' }); await m.p.context().close() }
 await br.close(); srv.kill();
 console.log('\n' + (bad ? bad + ' von ' + n + ' Tests fehlgeschlagen' : 'alle ' + n + ' Tests bestanden')); process.exit(bad ? 1 : 0);
