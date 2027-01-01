@@ -25,7 +25,11 @@ const FG={weit:{},gas:{},night:{},ch:{},fr:{},de:{},bw:{}};window.BWF={rankCols:
 
 /* ---------- Daten ---------- */
 const FINEW=!(window.claude&&window.claude.use),rngW=(a,b,s)=>{const r=[];for(let x=a;x<=b+1e-9;x+=s)r.push(+x.toFixed(3));return r};
-const WGRID=FINEW?{lats:rngW(43.5,51.5,0.5),lons:rngW(2,14,0.75)}:{lats:[43.5,44.5,45.5,46.5,47.5,48.5,49.5,50.5,51.5],lons:[2,3.5,5,6.5,8,9.5,11,12.5,14]},WPL=[950,925,900,850,800,700,600];
+const WGRID=FINEW?{lats:rngW(43.5,51.5,0.5),lons:rngW(2,14,0.75)}:{lats:[43.5,44.5,45.5,46.5,47.5,48.5,49.5,50.5,51.5],lons:[2,3.5,5,6.5,8,9.5,11,12.5,14]},
+  /* Druckflächen des Weitfahrt-/Nacht-/Regionsfelds. Bis 31.12.2026 endete das Feld bei 600 hPa (≈ 4200 m / 13 800 ft): darüber hielt B.windF den obersten Wind fest –
+     «Höhe durchgehen» bewegte die Bahn ab dort nicht mehr (Video David 1.1.2027, Start Toblach), und eine Fahrt mit Höchsthöhe über 4200 m rechnete oben mit dem
+     Wind von 600 hPa. Jetzt bis 400 hPa (≈ 7200 m) wie beim Alpen- und Eco-Feld; darunter ändert sich nichts (die Stützpunkte bis 600 hPa sind dieselben). */
+  WPL=[950,925,900,850,800,700,600,500,400];
 /* Gasballon-Feld Europa: auf der eigenen Seite 1,5° × 2° (17 × 22 Punkte), im Claude-Artefakt grob 3° × 3,5° */
 const GGRID=FINEW?{lats:rngW(38,62,1.5),lons:rngW(-10,32,2)}:{lats:[38,41,44,47,50,53,56,59,62],lons:[-10,-6.5,-3,0.5,4,7.5,11,14.5,18,21.5,25,28.5,32]},GPL=[1000,975,950,925,900,850,800,700,600,500];
 /* Gas: Temperatur je Druckfläche und bodennah, damit die Rechnung Prallhöhe, Sonnenuntergang und Inversionen kennt (Vorschlag 16.12.2026). Nur das Gas-Feld

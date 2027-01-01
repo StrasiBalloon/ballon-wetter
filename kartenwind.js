@@ -72,7 +72,11 @@ function fanLines(m,main,c){const p=main.pts,p0=p[0],t0=tOf(p0,main),tE=tOf(p[p.
 
 /* ---------- Höhe durchgehen ---------- */
 const ft=()=>!!(U()&&U().unit('alt')==='ft');
-function hRange(c,main){const p=main.pts,g=B.elev(p[0].lat,p[0].lon,false)||0,st=ft()?152.4:100,lo=Math.ceil((g+100)/st)*st,top=Math.max.apply(null,p.map(q=>zOf(q)||main.z||0)),mx=c.levels&&c.levels.length?Math.max.apply(null,c.levels.map(x=>x.z)):c.zMax||6000;return{st,lo,hi:Math.max(lo+st*5,Math.floor(Math.max(mx,top)/st)*st),top}}
+/* Oberste Höhe, bis zu der das Windfeld eigene Daten hat: die oberste Druckfläche am Start, höchstens die Tabellenhöhe des Felds (7000 m). Darüber hält B.windF
+   den obersten Wert fest – die Bahn bliebe beim Durchgehen stehen (Video David 1.1.2027). Der Regler endet deshalb dort; null = unbekannt (dann wie bisher). */
+function fTop(F,lat,lon,t){try{const G=F&&F.blend?F.blend[0].F:F,pT=G&&G.gpl&&G.gpl[G.gpl.length-1];if(!pT||t==null)return null;const z=B.presZ(F,lat,lon,t,pT);return z!=null&&isFinite(z)?Math.min(z,7000):null}catch(e){return null}}
+function hRange(c,main){const p=main.pts,g=B.elev(p[0].lat,p[0].lon,false)||0,st=ft()?152.4:100,lo=Math.ceil((g+100)/st)*st,top=Math.max.apply(null,p.map(q=>zOf(q)||main.z||0)),mx=c.levels&&c.levels.length?Math.max.apply(null,c.levels.map(x=>x.z)):c.zMax||6000,
+    cov=fTop(c.F,p[0].lat,p[0].lon,tOf(p[0],main));return{st,lo,hi:Math.max(lo+st*5,Math.floor(Math.min(Math.max(mx,top),cov==null?Infinity:cov)/st)*st),top,cov}}
 function hLine(m,main,c,z){const p=main.pts,p0=p[0],t0=tOf(p0,main),tE=tOf(p[p.length-1],main);if(t0==null)return null;const F=c.F,dur=Math.max(30,Math.min(c.maxMin||360,(tE-t0)/60000));
   let pts=B.traj((a,b,h,t)=>B.windF(F,a,b,h,t),p0.lat,p0.lon,z,t0,dur,dur>240?10:dur>90?5:2);const cut=pts.findIndex(q=>(!F.single&&B.fieldOutside(F,q.lat,q.lon))||(F.tv1&&t0+q.min*60000>F.tv1+3600000));if(cut===0)return null;const kurz=cut>0;if(kurz)pts=pts.slice(0,cut);
   pts=pts.map(q=>({lat:q.lat,lon:q.lon,min:q.min,alt:z}));if(pts.length<2)return null;const e=pts[pts.length-1],why=judge(c,z,pts,t0),hill=pts.some(q=>{const g=B.elev(q.lat,q.lon,false);return g!=null&&g>z-50});if(hill)why.unshift('Gelände');
