@@ -205,10 +205,10 @@ document.addEventListener('click',e=>{const t=e.target;if(!t||!t.closest)return;
   if(t.closest('[data-nstop]')){W.jobCancel(N,'nach');render();return}
   const c=t.closest('[data-ncorr]');if(c){const R=N.res;if(c.dataset.ncorr==='on'&&R){SET.corr={on:true,k:+R.tot.k.toFixed(3),dd:+R.tot.dd.toFixed(1),src:R.set.name+', '+MODELS.find(m=>m[0]===N.model)[1]};B.CORR.k=SET.corr.k;B.CORR.dd=SET.corr.dd;B.CORR.on=true}else{SET.corr=null;B.CORR.on=false;B.CORR.k=1;B.CORR.dd=0}W.saveSet();render();return}
   const r=t.closest('[data-ni]');if(r&&N.res){N.sel=+r.dataset.ni;render()}});
-/* Nur für den Admin sichtbar (david@strasmann.eu, Server-Variable ADMIN); im privaten Claude-Artefakt immer */
-async function showTab(){const b=document.querySelector('[data-tab="nach"]');if(!b)return;let ok=!!(window.claude&&window.claude.use);
-  if(!ok)try{const P=await W.proxyOK();ok=!!(P&&P.admin&&P.user)}catch(e){}
-  b.hidden=!ok;if(!ok){const s=$('#t-nach');if(s)s.hidden=true;if(location.hash==='#nach')location.hash='#region'}}
+/* Kein Reiter in der Leiste mehr (David 1.1.2027: «den Nachrechnen Reiter setzen wir zum User»): «Nachrechnen» steht im Benutzer-Menü und bei den gefahrenen Fahrten
+   in «Favoriten». Der Knopf bleibt unsichtbar im Dokument, damit #nach, die Tour und die Verweise weiter denselben Weg nehmen.
+   Nur im privaten Claude-Artefakt (kein Konto, also kein Menü) steht er noch in der Leiste. */
+function showTab(){const b=document.querySelector('[data-tab="nach"]');if(b)b.hidden=!(window.claude&&window.claude.use)}
 function boot(){showTab();if(!$('#n-map'))return;W.mapN=new window.VMap($('#n-map'),{eu:true});W.mapN.fit({minLat:48,maxLat:62,minLon:2,maxLon:36});render()}
 window.BWN={lay:layNach,parseKML,parseIGC,parseTrack,N,run,render,boot,parseGPX,clean,drift,stats,replay,histField,loadGBR,archCmp,cmpHtml,cmpMods};
 if(document.readyState!=='loading')setTimeout(boot,0);else document.addEventListener('DOMContentLoaded',boot);

@@ -1,0 +1,90 @@
+/* Balloon Manager – Reiter «Ziel» (Rückwärtsplanung, David 1.1.2027: «wir geben das Ziel an und er sagt mir, wo ich starten muss»).
+   Reine Rechnung ohne Seite und ohne Netz – läuft im Browser (window.ZIEL) und in Node (Tests).
+   back()  : Rückwärtsbahn auf gleichbleibender Höhe – wo muss der Ballon x Minuten vor der Ankunft sein? (Mittelpunktsverfahren wie B.traj, nur gegen den Wind)
+   fly()   : Vorwärtsfahrt vom Startplatz: Steigen, Abschnitte auf Fahrhöhe (mit Höhenwechsel), Sinken bis zum Boden – liefert den Landepunkt
+   solve() : bester Plan von einem Startplatz zum Ziel (eine Höhe oder zwei Höhen nacheinander), Landung zur gewünschten Zeit; Mass ist der Abstand Landepunkt–Ziel
+   hull()  : Umriss der Startfläche (konvexe Hülle der Rückwärtspunkte)
+   wind(lat,lon,z,t) → [u,v] in m/s oder null (ausserhalb des Windfelds); ground(lat,lon) → m ü. M. oder null. Höhen in m ü. M., Zeiten in ms. */
+(function(root){
+'use strict';
+const B=root.B,R=Math.PI/180;
+const km=(a,b,c,d)=>B.dist(a,b,c,d);
+function back(wind,lat,lon,z,tEnd,durMin,stepMin){const st=stepMin||2,dt=st*60;let la=lat,lo=lon;const p=[{lat:la,lon:lo,min:0,t:tEnd}];
+  for(let m=st;m<=durMin+1e-6;m+=st){const t=tEnd-(m-st)*60000,w1=wind(la,lo,z,t);if(!w1){p.cut=true;break}
+    const mid=B.advance(la,lo,-w1[0],-w1[1],dt/2),w2=wind(mid[0],mid[1],z,t-dt*500);if(!w2){p.cut=true;break}
+    const n=B.advance(la,lo,-w2[0],-w2[1],dt);la=n[0];lo=n[1];p.push({lat:la,lon:lo,min:m,t:tEnd-m*60000})}
+  return p}
+/* Vorwärtsfahrt. st {lat,lon,elev}; legs [{z,min}] – die Minuten zählen ab dem Abheben (das Steigen auf die erste Höhe ist im ersten Abschnitt enthalten);
+   danach sinkt der Ballon bis zum Boden. o: climb, sink (m/s, Vorgabe 2), dt (s, Vorgabe 30), elevEnd (Bodenhöhe, falls das Gelände fehlt).
+   Ergebnis: path [{lat,lon,alt,t,g}], land {lat,lon,alt,t}, dur (min), minAgl (kleinster Abstand zum Gelände auf Fahrhöhe), out (Windfeld verlassen), hit (Gelände auf Fahrhöhe). */
+function fly(wind,ground,st,t0,legs,o){o=o||{};const dt=o.dt||30,cl=o.climb||2,sk=o.sink||2,fb=o.elevEnd!=null?o.elevEnd:st.elev;
+  const gnd=(a,b)=>{const g=ground?ground(a,b):null;return g==null||!isFinite(g)?fb:g},total=legs.reduce((a,l)=>a+l.min*60,0);
+  let lat=st.lat,lon=st.lon,alt=st.elev,t=t0,s=0,li=0,lt=0,minAgl=Infinity,hit=false,out=false,land=null;const path=[{lat,lon,alt,t,g:st.elev}];
+  for(let k=0;k<2880;k++){const cruise=s<total-1e-6;let tgt=-1e9;
+    if(cruise){while(li<legs.length-1&&lt>=legs[li].min*60-1e-6){lt-=legs[li].min*60;li++}tgt=legs[li].z}
+    const dz=tgt>alt?Math.min(cl*dt,tgt-alt):-Math.min(sk*dt,alt-tgt),w1=wind(lat,lon,alt,t);if(!w1){out=true;break}
+    const mid=B.advance(lat,lon,w1[0],w1[1],dt/2),w2=wind(mid[0],mid[1],alt+dz/2,t+dt*500);if(!w2){out=true;break}
+    const n=B.advance(lat,lon,w2[0],w2[1],dt),a1=alt+dz,g=gnd(n[0],n[1]);
+    if(!cruise&&a1<=g){/* gelandet: den letzten Schritt anteilig bis zum Boden */
+      const f=alt-a1>1e-6?Math.max(0,Math.min(1,(alt-g)/(alt-a1))):1;land={lat:lat+(n[0]-lat)*f,lon:lon+(n[1]-lon)*f,alt:g,t:t+dt*1000*f};path.push({lat:land.lat,lon:land.lon,alt:g,t:land.t,g});break}
+    lat=n[0];lon=n[1];alt=a1;t+=dt*1000;s+=dt;if(cruise)lt+=dt;
+    /* Abstand zum Gelände: auf Fahrhöhe immer, im Steigen ab der 3. Minute (am Startplatz selbst ist er naturgemäss 0) */
+    if(cruise&&(Math.abs(alt-tgt)<1||s>180)){const agl=alt-g;if(agl<minAgl)minAgl=agl;if(agl<(o.minAgl!=null?o.minAgl:30))hit=true}
+    path.push({lat,lon,alt,t,g})}
+  if(!land&&!out){const e=path[path.length-1];land={lat:e.lat,lon:e.lon,alt:e.alt,t:e.t};out=true}
+  return{path,land,dur:land?(land.t-t0)/60000:null,minAgl:isFinite(minAgl)?minAgl:null,out,hit}}
+/* Plan ausführen, Startzeit so legen, dass die Landung auf tArr fällt (der Wind ändert sich in wenigen Minuten kaum: einmal schätzen, einmal nachziehen) */
+function plan(wind,ground,site,tgt,tArr,legs,o){const D=legs.reduce((a,l)=>a+l.min,0)+Math.max(0,(legs[legs.length-1].z-tgt.elev)/((o&&o.sink)||2))/60;
+  let t0=tArr-D*60000,r=fly(wind,ground,site,t0,legs,o);if(!r.land||r.out)return null;
+  const sh=tArr-r.land.t;if(Math.abs(sh)>45000){t0+=sh;r=fly(wind,ground,site,t0,legs,o);if(!r.land||r.out)return null}
+  r.t0=t0;r.legs=legs;r.miss=km(r.land.lat,r.land.lon,tgt.lat,tgt.lon)*1000;return r}
+/* Startpunkt für EINE Höhe: von wo muss ein Ballon abheben, der auf z fährt und nach D Minuten (ganze Fahrt, mit Steigen und Sinken) zur Zeit tArr am Ziel landet?
+   Erste Schätzung ist die Rückwärtsbahn auf z; dann wird der Startpunkt um den Landefehler verschoben, bis die Vorwärtsfahrt das Ziel trifft (Steigen und Sinken
+   gehen durch andere Windschichten – die reine Rückwärtsbahn liegt deshalb oft einige hundert Meter daneben). Ergebnis wie plan(), dazu site {lat,lon,elev}; null = nicht möglich. */
+function seek(wind,ground,tgt,tArr,z,D,o){o=o||{};const cl=o.climb||2,sk=o.sink||2,O=Object.assign({},o,{elevEnd:tgt.elev}),b=back(wind,tgt.lat,tgt.lon,z,tArr,D,2);if(b.cut)return null;
+  let lat=b[b.length-1].lat,lon=b[b.length-1].lon,best=null;
+  for(let it=0;it<7;it++){const g=ground?ground(lat,lon):null,el=g==null||!isFinite(g)?tgt.elev:g;if(z<el+(o.minUp!=null?o.minUp:100))break;
+    const site={lat,lon,elev:el},r=plan(wind,ground,site,tgt,tArr,[{z,min:Math.max((z-el)/cl/60+2,D-Math.max(0,(z-tgt.elev)/sk)/60)}],O);if(!r)break;
+    r.site=site;r.z=z;if(!best||r.miss<best.miss)best=r;if(r.miss<(o.tol||40))break;
+    lat+=tgt.lat-r.land.lat;lon+=tgt.lon-r.land.lon}
+  return best&&best.miss<(o.maxMiss||1500)?best:null}
+/* Bester Plan von einem Startplatz. o: levels [m ü. M., aufsteigend], durMin/durMax (min, ganze Fahrt), climb, sink, elevEnd (= Höhe des Ziels).
+   Gesucht wird in zwei Stufen: jede Höhe allein über alle Dauern; dann die besten Höhen paarweise nacheinander (beide Reihenfolgen), Anteil und Dauer verfeinert.
+   Ein Plan mit Gelände auf Fahrhöhe (hit) zählt nur, wenn es keinen ohne gibt. */
+function solve(wind,ground,site,tgt,tArr,o){const L=o.levels.filter(z=>z>=site.elev+(o.minUp!=null?o.minUp:100)),sk=o.sink||2,cl=o.climb||2,O=Object.assign({},o,{elevEnd:tgt.elev});if(!L.length)return null;
+  const d0=Math.max(15,o.durMin||30),d1=Math.max(d0,o.durMax||90),Ds=[];for(let d=d0;d<=d1+1e-6;d+=5)Ds.push(d);if(Ds[Ds.length-1]<d1-1e-6)Ds.push(d1);
+  /* Reisezeit aus der ganzen Fahrtdauer: abzüglich Sinken aus der letzten Höhe; mindestens so lang wie das Steigen */
+  const cruise=(D,zEnd,zUp)=>Math.max((zUp-site.elev)/cl/60+2,D-Math.max(0,(zEnd-tgt.elev)/sk)/60);
+  const better=(a,b)=>!b||(!!a.hit!==!!b.hit?!a.hit:a.miss<b.miss);
+  let best=null,n=0;const single=[];
+  for(const z of L){let bz=null;for(const D of Ds){const r=plan(wind,ground,site,tgt,tArr,[{z,min:cruise(D,z,z)}],O);n++;if(r&&better(r,bz))bz=r}if(bz){bz.kind=1;single.push(bz);if(better(bz,best))best=bz}}
+  if(!best)return{n,none:true};
+  const one=best;
+  if(best.miss>(o.tol||300)&&L.length>1){
+    /* Kandidaten für zwei Höhen: die drei besten Einzelhöhen und ihre Nachbarn */
+    const top=single.slice().sort((a,b)=>a.miss-b.miss).slice(0,3).map(r=>r.legs[0].z),S=new Set();for(const z of top){const i=L.indexOf(z);[i-2,i-1,i,i+1,i+2].forEach(j=>{if(j>=0&&j<L.length)S.add(L[j])})}
+    const C=[...S].sort((a,b)=>a-b),two=(za,zb,D,f)=>{const c=cruise(D,zb,za),m1=Math.max(3,c*f),m2=Math.max(3,c-m1);n++;return plan(wind,ground,site,tgt,tArr,[{z:za,min:m1},{z:zb,min:m2}],O)};
+    let b2=null,par=null;
+    for(const za of C)for(const zb of C){if(za===zb)continue;for(const D of Ds.filter((_,i)=>i%2===0||Ds.length<4))for(const f of[0.25,0.5,0.75]){const r=two(za,zb,D,f);if(r&&better(r,b2)){b2=r;par={za,zb,D,f}}}}
+    if(b2){/* verfeinern: Anteil und Dauer abwechselnd in kleiner werdenden Schritten */
+      let sf=0.125,sd=5;for(let it=0;it<7;it++){let imp=false;
+        for(const[df,dd]of[[sf,0],[-sf,0],[0,sd],[0,-sd]]){const f=Math.max(0.08,Math.min(0.92,par.f+df)),D=Math.max(d0,Math.min(d1,par.D+dd));if(f===par.f&&D===par.D)continue;const r=two(par.za,par.zb,D,f);if(r&&better(r,b2)){b2=r;par={za:par.za,zb:par.zb,D,f};imp=true}}
+        if(!imp){sf/=2;sd/=2}}
+      b2.kind=2;if(better(b2,best)&&b2.miss<best.miss*0.8)best=b2}}
+  best.n=n;best.one={z:one.legs[0].z,miss:one.miss,dur:one.dur};return best}
+/* konvexe Hülle (Andrew) von Punkten {lat,lon}; gerechnet in km um den Schwerpunkt, zurück als [{lat,lon}] im Umlaufsinn */
+function hull(P){if(!P||P.length<3)return(P||[]).slice();const la0=P.reduce((a,p)=>a+p.lat,0)/P.length,c=Math.cos(la0*R),Q=P.map(p=>({x:p.lon*c,y:p.lat,p})).sort((a,b)=>a.x-b.x||a.y-b.y);
+  const cr=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x),lo=[],up=[];
+  for(const q of Q){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q)}
+  for(let i=Q.length-1;i>=0;i--){const q=Q[i];while(up.length>=2&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q)}
+  lo.pop();up.pop();return lo.concat(up).map(q=>({lat:q.p.lat,lon:q.p.lon}))}
+function inHull(H,lat,lon){if(!H||H.length<3)return false;return B.pip(H.map(p=>[p.lon,p.lat]),lat,lon)}
+/* Abstand eines Punkts zur Hülle in km (0 = innen): kleinster Abstand zu einer Kante */
+function hullDist(H,lat,lon){if(!H||!H.length)return Infinity;if(inHull(H,lat,lon))return 0;const c=Math.cos(lat*R)*111.32;let d=Infinity;
+  for(let i=0;i<H.length;i++){const a=H[i],b=H[(i+1)%H.length],ax=(a.lon-lon)*c,ay=(a.lat-lat)*111.32,bx=(b.lon-lon)*c,by=(b.lat-lat)*111.32,dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/l)):0,x=ax+dx*t,y=ay+dy*t;d=Math.min(d,Math.hypot(x,y))}
+  return d}
+/* Fahrhöhen zwischen Boden und Höchsthöhe: unten ab 150 m über dem höheren von Ziel und Startgelände, Schritt so, dass es höchstens nMax Stufen sind */
+function levels(elev,zMax,step,nMax){const z0=Math.ceil((elev+150)/step)*step,L=[];let st=step;while((zMax-z0)/st+1>(nMax||14))st+=step;for(let z=z0;z<=zMax+1e-6;z+=st)L.push(z);return L}
+const ZIEL={back,fly,plan,seek,solve,hull,inHull,hullDist,levels};
+root.ZIEL=ZIEL;if(typeof module!=='undefined'&&module.exports)module.exports=ZIEL;
+})(typeof window!=='undefined'?window:globalThis);

@@ -19,7 +19,7 @@
 | Format, Gitter, Lesen, Löschen | `lib/wxarch.js` |
 | Lauf (holt und schreibt) | `tools/wxarch.js`, GitHub-Lauf `.github/workflows/wetterarchiv.yml` |
 | Lesen für Nachrechnen, Status | `functions/api/wxarch.js` |
-| Anzeige im Reiter Nachrechnen | `nach.js` (`archCmp`, Tabelle «Alle Modelle im Vergleich») |
+| Anzeige in «Nachrechnen» (Benutzer-Menü, Gruppe Fahrten) | `nach.js` (`archCmp`, Tabelle «Alle Modelle im Vergleich») |
 | Status für den Betreiber | `wxarch-admin.js` (nur nach Admin-Prüfung ausgeliefert), Karte in `admin.html` |
 | Tests (mit Attrappen) | `test/t_wxarch.mjs`, Teil in `test/t_page.js` |
 

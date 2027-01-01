@@ -211,7 +211,7 @@ if(typeof document!=='undefined'&&document.addEventListener){
     if(t.closest('[data-mfre]')){MF.msg='';load();loadMore();return}
     const mp=t.closest('[data-mfmap]');if(mp){showMap(mp.dataset.mfmap);return}
     const g=t.closest('[data-mfgpx]');if(g){gpx(g.dataset.mfgpx);return}
-    if(t.closest('[data-mfnach]')){const b=document.querySelector('#tabs button[data-tab="nach"]');if(b){b.hidden=false;b.click()}return}
+    if(t.closest('[data-mfnach]')){/* «Nachrechnen» ist kein Reiter in der Leiste mehr (Benutzer-Menü, David 1.1.2027): der unsichtbare Knopf öffnet die Ansicht auf demselben Weg wie bisher */const b=document.querySelector('#tabs button[data-tab="nach"]');if(b)b.click();return}
     const sd=t.closest('[data-mfshrdel]');if(sd){if(!confirm('Link zurückziehen? Wer ihn hat, sieht die Fahrt danach nicht mehr.'))return;post('/api/share',{action:'del',id:sd.dataset.mfshrdel}).then(j=>{MF.msg=j.ok?'Zurückgezogen.':(j.reason||'Fehler');loadMore()}).catch(()=>{MF.msg='Server nicht erreichbar';render()});return}
     if(t.closest('[data-mfgo]')){const b=document.querySelector('#tabs button[data-tab="fahrten"]');if(b&&location.pathname==='/'){e.preventDefault();b.click()}}});
   /* nach dem Anmelden laden, dann alle 5 min; Ansicht und Zahl am Reiter jede halbe Minute (Zeit «läuft seit», Wechsel auf «Heute» um Mitternacht) */

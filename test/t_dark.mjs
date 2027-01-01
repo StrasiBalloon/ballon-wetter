@@ -46,7 +46,7 @@ await p.setInputFiles('#ps-imp', { name: 'p.csv', mimeType: 'text/csv', buffer: 
 await p.goto(H + '/#region'); for (let i = 0; i < 240 && !(await p.evaluate(() => { const c = window.BW && window.BW.trajCtx && window.BW.trajCtx(); return !!(c && c.avail.length && document.querySelector('#r-lay svg')) })); i++) await p.waitForTimeout(500);
 ok(!!(await p.$('#r-lay svg')), 'Region mit Schichten-Baustein geladen');
 ok(await p.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), 'dunkles Design aktiv');
-const TABS = ['region', 'wetter', 'alpen', 'weit', 'eco', 'gas', 'nach', 'lift', 'live', 'setup'];
+const TABS = ['region', 'ziel', 'wetter', 'alpen', 'weit', 'eco', 'gas', 'nach', 'lift', 'live', 'setup'];
 for (const t of TABS) {
   await p.evaluate(t => { const b = document.querySelector('#tabs button[data-tab="' + t + '"]'); if (b) { b.hidden = false; b.click() } }, t); await p.waitForTimeout(t === 'region' ? 2500 : 1500);
   /* alle Assistenten-Schritte und Aufklapper zeigen, damit auch verborgene Teile geprüft werden */

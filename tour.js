@@ -26,7 +26,7 @@ const T={
     {s:'#net',t:'Ladebalken',x:'Der Balken füllt sich, solange Daten geladen oder Fahrten gerechnet werden. Ist er voll, ist alles da.'},
     {s:'[data-tab=fahrten]',t:'Favoriten',x:'Fahrten, die du «beobachten» lässt, stehen hier. Am Fahrtag startest du von hier das Cockpit.'},
     {s:'[data-tab=setup]',t:'Deine Grenzwerte',x:'Unter «Einstellungen» legst du einmal fest, bis wohin Wind, Böen und Sicht für dich grün sind. Alle Ampeln rechnen damit.'},
-    {s:'#acct',t:'Dein Konto',x:'Über dein Icon erreichst du «Mein Profil» mit Startplätzen, Ballonen, Sprache und Einheiten, dein Paket und das Abmelden.'},
+    {s:'#acct',t:'Dein Menü',x:'Über dein Icon erreichst du alles Persönliche, in Gruppen: «Fahrten» mit Favoriten und Nachrechnen, «Konto» mit «Mein Profil» (Startplätze, Ballone, Sprache, Einheiten) und deinem Paket, «Hilfe» mit Tutorial und Rückmeldung – und das Abmelden.'},
     {s:'#help-fab',t:'Hilfe',x:'Der Knopf «Hilfe» oben öffnet Suche, häufige Fragen, alle Touren und den direkten Draht zu uns. Wenn etwas nicht klappt – bitte melden.'},
     {mina:1,t:'Mina, KI-Co-Pilotin',x:'Ab «Aufwind» unten rechts: Mina beantwortet Fragen zur Rechnung des Reiters und ändert auf Wunsch Startzeit, Startplatz, Ballon, Personen oder Flaschen – jede Änderung mit «zurück». Sie rechnet nicht selbst; entscheiden tust du.'},
     {t:'Los geht’s',x:'Am besten rechnest du jetzt deine erste Fahrt – mit deinem Ballon und deinem Startplatz. Das Angebot dazu erscheint gleich.'}],
@@ -93,8 +93,14 @@ const T={
     {s:'#g-detail',fl:'res',t:'4 · Gewählte Fahrt',x:'Ballast, Sicherheit, Briefing als PDF, GPX, «Teilen» und «Fahrt beobachten». Vertikalprofil mit «Fahrt bearbeiten» und die Lufträume stehen im Schritt Luftraum.'},
     {s:'#t-gas [data-flnav]',fl:'res',t:'5 · Weiter zum Wetter',x:'«Weiter → Wetter» öffnet die Wetterdetails dieser Gasfahrt: Wetter unterwegs, Steuerplan, Wind und Wolken je Höhe, METAR/TAF.'},
     {s:'#t-gas [data-flbar]',fl:'res',t:'6 · Luftraum und Entscheidung',x:'Nach dem Wetter folgen «Luftraum» (Vertikalprofil mit «Fahrt bearbeiten» und alle Lufträume der Fahrt) und «Entscheidung»: Systemempfehlung, dann tippst du selbst Go oder No-Go. Go gegen die Empfehlung zeigt eine Warnung. Sperrgebiete der Schweiz (LS-R, LS-D) erscheinen nur, wenn das Tagesbulletin DABS sie zur Zeit deiner Fahrt als aktiv nennt; für spätere Tage steht «Aktivierung noch offen».'}],
+  ziel:[
+    {t:'Ziel: rückwärts planen',x:'Du gibst an, wo und wann du landen willst. Die App rechnet zurück und zeigt, von wo du starten musst.'},
+    {s:'#z-head',t:'1 · Landeort, Zeit, Dauer',x:'Ziel suchen oder auf der Karte wählen, dann Ankunftstag, Ankunftszeit, Fahrtdauer und höchste Fahrhöhe. «Startgebiet berechnen» lädt den Höhenwind der Modelle rund um das Ziel.'},
+    {s:'#z-map',t:'2 · Karte',x:'Je Fahrhöhe eine farbige Linie: Von jedem Punkt darauf landest du auf dieser Höhe am Ziel, der Punkt markiert die gewählte Fahrtdauer. Gestrichelt ist das Startgebiet, kräftig die gewählte Fahrt.'},
+    {s:'#z-res',t:'3 · Hier starten',x:'Zuerst deine eigenen Startplätze im Startgebiet, mit Startzeit, Höhe und Abstand der Landung zum Ziel. Darunter der Startpunkt je Fahrhöhe. «Modelle» zeigt, wie weit die Wettermodelle auseinanderliegen – je kleiner, desto verlässlicher.'},
+    {s:'#z-res',t:'4 · Bodenwind und Prüfung',x:'Der Bodenwind aus dem feinen Modell ICON-CH zeigt Talwinde an Start und Ziel. Weicht er von der Rechnung ab, steht eine Warnung da. «Diesen Start in Region prüfen» führt weiter zu Wetter, Luftraum und Ampel.'}],
   nach:[
-    {t:'Nachrechnen',x:'Vergleicht deine echte Spur (GPX) mit der damaligen Prognose. Daraus lernt das Strasi-Modell und korrigiert künftig den Wind.'},
+    {t:'Nachrechnen',x:'Vergleicht deine echte Spur (GPX) mit der damaligen Prognose. Daraus lernt das Strasi-Modell und korrigiert künftig den Wind. Du öffnest es über dein Icon oben rechts unter «Fahrten» oder bei einer gefahrenen Fahrt in «Favoriten».'},
     {s:'#n-main',t:'Spur laden und vergleichen',x:'GPX-, KML- oder IGC-Datei wählen oder eine gespeicherte Fahrt nehmen. Die Tabelle zeigt je Höhe, wie der Wind wirklich war. Bei Fahrten der letzten 30 Tage folgt der Vergleich aller Modelle gegen deine Spur, das beste mit ★.'},
     {s:'#n-map',t:'Karte',x:'Echte Spur und Prognose übereinander.'}],
   lift:[
@@ -113,7 +119,7 @@ const T={
     {s:'#annahmen',t:'Annahmen & Grenzen',x:'Aufklappen: was das Tool annimmt (Modelle, Gelände, Lufträume, Fahrphysik) und wo seine Grenzen liegen. Es ist eine Planungshilfe – die Entscheidung liegt beim Piloten.'},
     {s:'#set-log',t:'Log (nur Admin)',x:'Aufklappen: Änderungsprotokoll der App, durchsuchbar. Nur für den Admin sichtbar.'}]
 };
-const NAME={start:'Erste Fahrt',app:'Rundgang',fahrten:'Favoriten',region:'Region',wetter:'Wetter',alpen:'Bergüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',live:'Live-Cockpit',setup:'Einstellungen'};
+const NAME={start:'Erste Fahrt',app:'Rundgang',fahrten:'Favoriten',region:'Region',ziel:'Ziel',wetter:'Wetter',alpen:'Bergüberquerung',weit:'Weitfahrt',eco:'Eco Flight',gas:'Gasballon',nach:'Nachrechnen',lift:'Tragkraft',live:'Live-Cockpit',setup:'Einstellungen'};
 const LS={get(){try{return JSON.parse(localStorage.getItem('bwTour')||'{}')||{}}catch(e){return{}}},set(o){try{localStorage.setItem('bwTour',JSON.stringify(o))}catch(e){}}};
 const cur=()=>{const s=[...document.querySelectorAll('main section[id^="t-"]')].find(x=>!x.hidden);return s?s.id.slice(2):'region'};
 const vis=el=>{if(!el)return false;const r=el.getBoundingClientRect();return r.width>2&&r.height>2};

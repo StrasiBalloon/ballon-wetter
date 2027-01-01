@@ -204,7 +204,7 @@ ok(al&&al.locked&&we&&!we.locked,'Aufwind: frühere Alpen-Fahrt bleibt lesbar (g
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'watch',id:al.id,on:true}}),env});ok(t.status===403,'gesperrte Fahrt: Beobachten abgelehnt');
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'update',id:al.id,sum:{ok:true}}}),env});ok(t.status===403,'gesperrte Fahrt: Neurechnen abgelehnt');
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cg,body:{action:'archive',id:al.id,on:true}}),env});ok(t.status===200,'gesperrte Fahrt: archivieren möglich (Daten bleiben)')}
-for(const [f,c,want] of [['/alps.js',cg,404],['/eco.js',cg,404],['/far.js',cg,200],['/alps.js',cu,200]]){const y=await route(f,{cookie:c});ok(y.r.status===want,f+(c===cu?' Team':' Aufwind')+' → '+want)}
+for(const [f,c,want] of [['/alps.js',cg,404],['/eco.js',cg,404],['/far.js',cg,200],['/alps.js',cu,200],/* Reiter «Ziel» (1.1.2027): nur mit Paket, das ihn enthält; der Rechenkern ist für alle Angemeldeten da */['/ziel.js',cg,404],['/ziel.js',cu,200],['/zielcore.js',cg,200]]){const y=await route(f,{cookie:c});ok(y.r.status===want,f+(c===cu?' Team':' Aufwind')+' → '+want)}
 setU('gast@example.org',u=>{u.until=0;u.trial=false;u.plan='std'});
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:tp}}),env});let tj=await t.json();const tid=tj.id;ok(tj.ok&&tid,'Team speichert Fahrt');
 t=await trips.onRequestPost({request:rq('/api/trips',{cookie:cu,body:{action:'save',trip:tp}}),env});tj=await t.json();ok(tj.ok&&tj.updated&&tj.id===tid,'gleiche Fahrt nochmals → aktualisiert statt doppelt');

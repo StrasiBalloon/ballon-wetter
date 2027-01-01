@@ -57,7 +57,10 @@ s = await pt.evaluate(async () => { const me = await (await fetch('/api/me')).js
   return { grp: !document.querySelector('#fb-wg').hidden && g.href, grpm: gm && !gm.hidden && gr.width > 20 && !!gm.querySelector('svg') && /Beta-Gruppe/.test(gm.title) && gm.href, me: me.wa, vis: !document.querySelector('#fb-wa').hidden, href: a && a.href, tgt: a && a.target, rel: a && a.rel, menu: m && !m.hidden && m.href } });
 ok(s.me === 'https://wa.me/41790000001', '/api/me liefert den Chat-Link für angemeldete Nutzer');
 ok(s.vis && /^https:\/\/wa\.me\/41790000001\?text=Balloon%20Manager/.test(s.href) && s.tgt === '_blank' && /noopener/.test(s.rel), 'Rückmeldungs-Fenster: Knopf «Per WhatsApp schreiben» mit vorbereitetem Text');
-ok(/^https:\/\/wa\.me\/41790000001\?text=/.test(s.menu || ''), 'Konto-Menü: «Per WhatsApp schreiben» sichtbar');
+/* Seit dem 1.1.2027 hat das Konto-Menü keinen eigenen WhatsApp-Eintrag mehr (ein Weg je Thema): der Chat steht im Rückmelde-Fenster und im Hilfe-Fenster */
+ok(!s.menu && !(await pt.evaluate(() => !!document.querySelector('#acct-menu [data-wa]'))), 'Konto-Menü: kein eigener WhatsApp-Eintrag mehr');
+{ const hp = await pt.evaluate(() => { window.BWFB.close(); window.BWHELP.open(); const a = document.querySelector('#help-pan [data-wa]'); const r = { vis: !!a && !a.hidden, href: a && a.href }; window.BWHELP.close(); return r });
+  ok(hp.vis && /^https:\/\/wa\.me\/41790000001\?text=/.test(hp.href || ''), 'Hilfe-Fenster: «Per WhatsApp schreiben» sichtbar') }
 ok(s.grp === 'https://chat.whatsapp.com/TestGruppe0123456789' && s.grpm === s.grp, 'Rückmeldungs-Fenster: «Beta-Gruppe auf WhatsApp»; Kopfzeile: WhatsApp-Zeichen neben dem Konto');
 const anon = await (await br.newContext()).newPage(); await anon.goto(H + '/index.html'); await anon.waitForTimeout(1500);
 const am = await anon.evaluate(async () => (await (await fetch('/api/me')).json()).wa); ok(!am, 'ohne Anmeldung kein Link');

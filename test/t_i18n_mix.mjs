@@ -26,12 +26,12 @@ for (const lang of ['en', 'fr']) {
   const de = arr => p.evaluate(a => a.filter(s => window.BWI.mixed(s.replace(/[A-ZÄÖÜ][a-zäöüß]+(?:\s[A-ZÄÖÜ][a-zäöüß]+)*/g, m => /[äöüß]/.test(m) ? m : ''))), arr);
   /* Einrichtungs-Angebot (neues Konto) übersetzt, dann «Später» */
   if (await p.$('#ein-ask')) { const ea = await grab('#ein-ask'), de2 = ea.filter(isGerman); ok(ea.length >= 4 && !de2.length, lang + ': Einrichtungs-Angebot übersetzt (' + ea.join(' | ') + ')' + (de2.length ? ' – DEUTSCH: ' + de2.join(' | ') : '')); await p.click('#ein-ask [data-einx="later"]') }
-  /* Konto-Menü mit «Hilfe & Tutorial» */
-  await p.click('#acct-ic'); await p.click('#acct .acct-help>summary'); const menu = await grab('#acct-menu'); const dm = menu.filter(isGerman);
+  /* Konto-Menü in Gruppen (Fahrten, Konto, Hilfe) */
+  await p.click('#acct-ic'); const menu = await grab('#acct-menu'); const dm = menu.filter(isGerman);
   ok(menu.length >= 6 && !dm.length, lang + ': Konto-Menü vollständig übersetzt (' + menu.join(' | ') + ')' + (dm.length ? ' – DEUTSCH: ' + dm.join(' | ') : ''));
   await p.keyboard.press('Escape'); await p.evaluate(() => { const m = document.getElementById('acct-menu'); if (m) m.hidden = true });
   /* Einführung «Erste Fahrt»: Angebot und erste Schritte */
-  await p.evaluate(() => { const b = document.querySelector('[data-tour="start"]'); if (b) b.click() }); await p.waitForTimeout(800); let tour = [];
+  await p.evaluate(() => window.BWTOUR.start('start')); await p.waitForTimeout(800); let tour = [];
   for (let i = 0; i < 4; i++) { tour = tour.concat(await grab('.tour-box'), await grab('.tour-offer')); const nx = await p.$('.tour-box [data-tnext], .tour-box .tour-next, .tour-box button.pri'); if (!nx) break; await nx.click().catch(() => {}); await p.waitForTimeout(500) }
   const dt = tour.filter(isGerman);
   ok(tour.length >= 3 && !dt.length, lang + ': Einführung übersetzt (' + tour.length + ' Texte)' + (dt.length ? ' – DEUTSCH: ' + dt.slice(0, 8).join(' | ') : ''));

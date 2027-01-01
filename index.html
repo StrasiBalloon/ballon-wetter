@@ -383,7 +383,7 @@ header #lang{margin-left:auto;order:19}header:not(:has(#lang)) #acct{margin-left
 #acct .acct-wg{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:#1a7f4b;color:#fff;margin-right:10px;box-shadow:0 0 0 2px rgba(255,255,255,.45)}#acct .acct-wg[hidden]{display:none}#acct .acct-wg svg{width:20px;height:20px}#acct .acct-wg:hover{background:#156b3f}#acct .acct-wg:focus-visible{outline:2px solid #fff;outline-offset:2px}
 #acct .acct-av{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:#fff;color:#1d4f96;font-weight:800;font-size:15px;box-shadow:0 0 0 2px rgba(255,255,255,.45)}
 #acct .acct-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:9500;min-width:230px;background:#fff;color:#1b2a3a;border-radius:12px;box-shadow:0 10px 30px rgba(0,20,60,.28);padding:8px;display:flex;flex-direction:column;gap:2px}
-#acct .acct-menu[hidden]{display:none}#acct .acct-help>summary{list-style:none;cursor:pointer;color:#1b2a3a;border-radius:8px;padding:9px 10px;font-weight:600}#acct .acct-help>summary::-webkit-details-marker{display:none}#acct .acct-help>summary::after{content:' ▸';color:var(--b1t,#008bd2)}#acct .acct-help[open]>summary::after{content:' ▾'}#acct .acct-help>summary:hover{background:#eef4fa}#acct .acct-help>a,#acct .acct-help>button{padding-left:22px;font-weight:500}
+#acct .acct-menu[hidden]{display:none}#acct .acct-g{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#52627a;padding:9px 10px 2px;margin-top:2px;border-top:1px solid #e3e8ef}#acct .acct-hd+.acct-g{border-top:0;margin-top:0;padding-top:4px}
 #acct .acct-hd{display:flex;gap:10px;align-items:center;padding:6px 6px 10px;border-bottom:1px solid #e3e8ef;margin-bottom:4px}
 #acct .acct-hd .acct-av{background:#1d4f96;color:#fff;box-shadow:none}
 #acct .acct-hd b{display:block;font-size:14px}
@@ -602,6 +602,12 @@ nav button.wxl0 span,nav button.wxl2 span{color:#fff}nav button.wxl1 span{color:
 
 /* Rückmeldung (feedback.js) */
 .fbwa{margin:10px 0 4px}.wabtn{display:inline-flex;align-items:center;gap:6px;background:#1a7f4b;color:#fff;border-radius:8px;padding:7px 12px;text-decoration:none;font-weight:600}.wabtn:hover{background:#156b3f;color:#fff}
+.zgrid{margin-top:10px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}.zgrid label{margin:0;min-width:0}.zgrid select,.zgrid input{width:100%;box-sizing:border-box}@media(max-width:760px){.zgrid{grid-template-columns:1fr 1fr}.ztab .zpl{display:none}.ztab td,.ztab th{padding-left:6px;padding-right:6px}}.zsum{margin:2px 0 8px}.zres h3{margin:14px 0 6px;font-size:15px}.zown{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.zcard{display:flex;gap:10px;align-items:flex-start;text-align:left;margin:0;padding:10px 12px;border:1px solid var(--line,#ccd5de);border-radius:12px;background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;min-height:44px}.zcard.on{border-color:#c2185b;box-shadow:0 0 0 2px rgba(194,24,91,.25)}.zcard .zc1{display:flex;flex-direction:column;gap:2px;min-width:0}.zcard .lamp{margin-top:3px;flex:none}
+.ztab td,.ztab th{white-space:nowrap}.ztab tr[data-zrow]{cursor:pointer}.ztab tr.sel td{background:rgba(194,24,91,.10)}.zdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+.zsel{margin-top:10px;padding:10px 12px;border-left:4px solid #c2185b;background:rgba(194,24,91,.06);border-radius:0 10px 10px 0;display:grid;gap:4px}.zch.off{color:var(--warn,#b97a00);font-weight:700}.zwarn{margin:6px 0 0}
+.zleg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px}.zleg .zl{display:inline-block;width:26px;height:0;vertical-align:middle;margin-right:5px}.zmsg{margin-top:8px}.zmapc[hidden]{display:none}
+.fbseg{display:flex;gap:0;margin:2px 0 10px;border:1px solid var(--line,#ccd5de);border-radius:10px;overflow:hidden}.fbseg[hidden]{display:none}.fbseg button{flex:1;margin:0;border:0;border-radius:0;background:transparent;color:inherit;padding:9px 8px;font-size:14px;font-weight:600;min-height:40px}.fbseg button.on{background:var(--b1w,var(--b1,#0072ad));color:#fff}.fbalt{margin-top:10px;padding-top:6px;border-top:1px solid var(--line,#e3e8ef)}.fbalt:not(:has(.fbwa:not([hidden]))){display:none}
 .fbov{position:fixed;inset:0;z-index:9995;background:rgba(8,22,44,.55);display:flex;align-items:flex-start;justify-content:center;padding:6vh 10px 10px;overflow:auto}.fbov[hidden]{display:none}
 .fbcard{max-width:520px;width:100%;margin:0}.fbcard textarea{font:inherit;font-size:15px;min-height:130px}.fbcnt{text-align:right;margin-top:2px}.fbtrip{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13.5px}.fbtrip[hidden]{display:none}
 
@@ -691,6 +697,7 @@ section[data-stage=res] .fl-slots{order:2}
 <nav id="tabs">
   <button data-tab="fahrten"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1L3.2 9.6l6.1-.8z"/></svg><span>Favoriten</span><b class="mf-badge" hidden></b></button>
   <button data-tab="region" class="on"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z"/><path d="M4 21h16" stroke="currentColor" stroke-width="2" fill="none"/></svg><span>Region</span></button>
+  <button data-tab="ziel"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg><span>Ziel</span></button>
   <button data-tab="wetter"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><span>Wetter</span></button>
   <button data-tab="alpen"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M2 20 9 7l4 7 3-4 6 10z"/><path d="M8.2 8.6 9 7l1.3 2.4-1 .8z" fill="#fff" opacity=".85"/></svg><span>Bergüberquerung</span></button>
   <button data-tab="weit"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M3 17c3-6 7-9 12-10" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="m13 4 6 3-4 5z"/><circle cx="4" cy="18" r="2.2"/></svg><span>Weitfahrt</span></button>
@@ -709,6 +716,11 @@ section[data-stage=res] .fl-slots{order:2}
     <div id="r-head" class="flhd"></div>
     <div class="card lygrid0 fl-res flmap" id="r-trajcard"><div id="r-traj"></div><div id="r-map"></div><div id="r-foot"></div></div>
     <div data-flnav="1" class="row flnav"></div>
+  </section>
+  <section id="t-ziel" hidden><div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg><div class="ptx"><h1>Ziel</h1><p>Landeort angeben – Startplatz finden.</p></div></div>
+    <div id="z-head"></div>
+    <div class="card zmapc" id="z-mapc" hidden><h2>Karte</h2><div id="z-map"></div><div class="zleg note" id="z-leg"></div></div>
+    <div id="z-res"></div>
   </section>
   <section id="t-wetter" hidden>
     <div class="phead"><svg class="ico pico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8c3-3 6 3 9 0s6 3 9 0M3 14c3-3 6 3 9 0s6 3 9 0M3 20c3-3 6 3 9 0s6 3 9 0"/></svg><div class="ptx"><h1>Wetter</h1><p>Alle Wetterdetails deiner Fahrt – und die Wetterkarte.</p></div></div>
@@ -781,6 +793,7 @@ section[data-stage=res] .fl-slots{order:2}
 <script src="setup.js"></script>
 <script src="eco.js"></script>
 <script src="nach.js"></script>
+<script src="zielcore.js"></script><script src="ziel.js"></script>
 <script src="fog.js"></script>
 <script src="praxis.js"></script>
 <script src="crew.js"></script><script src="cockpit.js"></script><script src="edit.js"></script>
