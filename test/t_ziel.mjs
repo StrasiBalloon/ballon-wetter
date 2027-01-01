@@ -221,7 +221,10 @@ const calc = async p => { await p.click('#z-run'); for (let i = 0; i < 120 && !(
     const d = await p.evaluate(() => { const sv = document.querySelector('#z-res svg.zside'), fl = sv.querySelector('path.fl').getAttribute('d').match(/-?[\d.]+,-?[\d.]+/g).map(q => q.split(',').map(Number)), tr = sv.querySelector('path.tr').getAttribute('d').match(/-?[\d.]+,-?[\d.]+/g).map(q => q.split(',').map(Number)).slice(1, -1);
       let under = 0; const dbg = []; for (let k = 1; k < fl.length - 1; k++) if (fl[k][1] > tr[k][1] + 0.6) { under++; if (dbg.length < 4) dbg.push(k + ':' + fl[k].join('/') + ' vs ' + tr[k].join('/')) } return { dbg, under, n: fl.length, tx: ((document.querySelector('#z-res .ztal') || {}).textContent || '').replace(/\s+/g, ' '), idea: document.querySelector('#z-ans').textContent.replace(/\s+/g, ' ') } });
     ok(d.under === 0 && d.n > 20 && /Anflug höher als eingestellt: auf [\d'’]+ m, weil tiefer Gelände im Weg ist/.test(d.tx), 'Seitenansicht: die Fahrlinie liegt nirgends unter dem Gelände (' + d.n + ' Punkte); Hinweis: ' + d.tx.trim() + (d.under ? ' – UNTER: ' + d.dbg.join(' | ') : ''));
-    if (SHOTS) await p.screenshot({ path: '/tmp/ziel-berg.png', fullPage: true }) }
+    if (SHOTS) { await p.screenshot({ path: '/tmp/ziel-berg.png', fullPage: true });
+      /* zwei Bildschirme, wie man sie am Handy sieht: Karte und Ablauf, je mit der Idee der Fahrt oben */
+      await p.evaluate(() => { const m = document.querySelector('#z-mapc'); scrollTo(0, m.getBoundingClientRect().top + scrollY - 150) }); await p.waitForTimeout(500); await p.screenshot({ path: '/tmp/ziel-berg-karte.png' });
+      await p.evaluate(() => { const m = document.querySelector('#z-res .ztab'); scrollTo(0, m.getBoundingClientRect().top + scrollY - 190) }); await p.waitForTimeout(500); await p.screenshot({ path: '/tmp/ziel-berg-ablauf.png' }); await p.evaluate(() => scrollTo(0, 0)) } }
   ok(/Keine Fahrt führt durch Gelände/.test(s.src || ''), '«Womit gerechnet wurde» nennt die Regel');
   /* Höchste Fahrhöhe zu tief: alles führt durch den Rücken → klare Meldung statt einer Fahrt durch den Berg */
   await setup(900); await p.waitForTimeout(600); await p.click('#z-run'); for (let i = 0; i < 90 && await p.evaluate(() => BWZ.ST.busy); i++) await p.waitForTimeout(500); await p.waitForTimeout(400);
