@@ -27,6 +27,19 @@ Wunsch David zum Bild aus Toblach: «gezeigt bekommen, wann man absteigen muss»
 
 Annahme, die im Reiter unter «Womit gerechnet wurde» steht: ICON-CH liefert über Open-Meteo nur den 10-m-Wind. Die Richtung im Tal ist damit fein aufgelöst; die Stärke in 100 bis 300 m über Grund ist oft grösser als am Boden. Der Absteigepunkt liegt deshalb eher zu nah am Ziel und ist mit Reserve zu lesen. Eine Eichung aus nachgerechneten Fahrten in Tälern steht aus.
 
+## Wo starten – Karte und Raten (1.1.2027, 22 Uhr)
+
+Meldung David: «Es ist nicht ganz ersichtlich, wo man starten soll» und «Ich will auch die Steig- bzw. Sinkraten eingeblendet haben in m/s».
+
+- Über der Karte steht die Antwort in einer Zeile: Startzeit, Ort, Koordinaten, Fahrhöhen.
+- Auf der Karte ist der gewählte Start ein grosses grünes Dreieck mit dem Schild «Start hh:mm».
+- Jede andere Fahrhöhe hat einen farbigen Punkt am Startpunkt, daneben steht die Höhe. Die Farbe ist dieselbe wie in der Tabelle.
+- Punkt oder Linie antippen wählt diese Höhe, ein eigener Startplatz lässt sich ebenso antippen.
+- Die Linie je Höhe (Start bei kürzerer bis längerer Fahrt) ist nur noch dünn und trägt kein Schild.
+- Schilder am rechten Kartenrand stehen links vom Punkt, damit sie nicht abgeschnitten werden.
+- Im Ablauf steht an jedem Höhenwechsel die Rate in m/s (↑ steigen, ↓ sinken), in der Seitenansicht an der Flanke.
+- Die Rate ist aus der gerechneten Bahn gemessen (`events` in `zielcore.js`, Feld `vs`). Gerechnet wird fest mit 2 m/s Steigen und Sinken.
+
 ## Startpunkt am Berg: nächster Talboden (1.1.2027 abends)
 
 Die Rückwärtsrechnung kennt kein Gelände am Startpunkt; in den Bergen landet er deshalb oft an einem Hang oder auf einem Grat. Dort kann man nicht aufrüsten.

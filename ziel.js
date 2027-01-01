@@ -154,9 +154,11 @@ function render0(){const el=$('#z-head');if(!el)return;const Q=SET.ziel,T=Q.tgt,
 const rose=d=>B.rose(d),errList=E=>(E||[]).map(e=>'<div class="note"><span data-noi18n>'+esc(e[0])+'</span>: <span>'+esc(e[1])+'</span></div>').join('');
 function chTxt(c){if(!c)return'';return'<span class="zch'+(c.off?' off':'')+'">aus '+rose(c.dd)+' '+fW(c.ms)+(c.gu!=null&&c.gu>c.ms+1.5?' <span class="note">Böen '+fW(c.gu)+'</span>':'')+'</span>'}
 /* Ablauf: was wann zu tun ist – vor allem, wann und wo abgestiegen wird */
+/* Steig- bzw. Sinkrate eines Höhenwechsels, immer in m/s (David 1.1.2027: «Steig- bzw. Sinkraten eingeblendet haben in m/s») */
+const fVs=v=>v?(v>0?'↑ ':'↓ ')+Math.abs(v).toFixed(1)+' m/s':'';
 function stepsHtml(r,R){const E=ZC.events(r,R.tgt);return'<ol class="zsteps">'+E.map(e=>{const pl=e.k==='ab'||e.k==='auf'?place(e.lat,e.lon):'';
     const tx=e.k==='start'?'<span>Start</span> · <span>steigen auf '+fA(e.z)+'</span>':e.k==='ab'?'<b>absteigen auf '+fA(e.z)+'</b>':e.k==='auf'?'<b>steigen auf '+fA(e.z)+'</b>':e.k==='ldg'?'<b>absteigen zur Landung</b>':'<span>Landung</span>';
-    return'<li class="zs-'+e.k+'"><time>'+esc(fHM(e.t))+'</time><span class="zst">'+tx+(e.km!=null&&e.km>=0.3?' · <span>'+fKm(e.km)+' vor dem Ziel</span>':'')+(pl?' · <span class="note">'+esc(pl)+'</span>':'')+'</span></li>'}).join('')+'</ol>'}
+    return'<li class="zs-'+e.k+'"><time>'+esc(fHM(e.t))+'</time><span class="zst">'+tx+(e.vs?' <span class="zvs">'+fVs(e.vs)+'</span>':'')+(e.km!=null&&e.km>=0.3?' · <span>'+fKm(e.km)+' vor dem Ziel</span>':'')+(pl?' · <span class="note">'+esc(pl)+'</span>':'')+'</span></li>'}).join('')+'</ol>'}
 /* Seitenansicht: Gelände unter der Fahrt, Fahrhöhe, Höhenwechsel mit Uhrzeit */
 function sideSvg(r,R){const P=r.path;if(!P||P.length<3)return'';const host=$('#z-res'),W0=Math.max(300,Math.min(900,((host&&host.clientWidth)||720)-46)),H0=200,ml=54,mr=10,mt=36,mb=24,X=[0];
   for(let i=1;i<P.length;i++)X.push(X[i-1]+B.dist(P[i-1].lat,P[i-1].lon,P[i].lat,P[i].lon));
@@ -173,7 +175,10 @@ function sideSvg(r,R){const P=r.path;if(!P||P.length<3)return'';const host=$('#z
   E.forEach(e=>{const i=ix(e.t),xe=x(X[i]),ye=y(P[i].alt),top=e.k==='start'||e.k==='land'?13:27,an=e.k==='start'?'start':e.k==='land'||e.k==='ldg'?'end':xe<W0*0.25?'start':xe>W0*0.75?'end':'middle';
     /* «absteigen zur Landung» nur beschriften, wenn es der einzige Abstieg ist – sonst drängen sich die Texte am rechten Rand (die Uhrzeit steht im Ablauf) */
     const tx=e.k==='start'?'Start '+fHM(e.t):e.k==='land'?'Landung '+fHM(e.t):e.k==='ldg'?(multi?'':'▼ '+fHM(e.t)):(e.k==='ab'?'▼ ':'▲ ')+fA(e.z)+' · '+fHM(e.t);
-    ev+='<line class="ev" x1="'+n1(xe)+'" x2="'+n1(xe)+'" y1="'+(tx?top+4:n1(ye-14))+'" y2="'+n1(ye)+'"/><circle class="ec" cx="'+n1(xe)+'" cy="'+n1(ye)+'" r="3.2"/>'+(tx?'<text class="et" x="'+n1(xe)+'" y="'+top+'" text-anchor="'+an+'">'+esc(tx)+'</text>':'')});
+    ev+='<line class="ev" x1="'+n1(xe)+'" x2="'+n1(xe)+'" y1="'+(tx?top+4:n1(ye-14))+'" y2="'+n1(ye)+'"/><circle class="ec" cx="'+n1(xe)+'" cy="'+n1(ye)+'" r="3.2"/>'+(tx?'<text class="et" x="'+n1(xe)+'" y="'+top+'" text-anchor="'+an+'">'+esc(tx)+'</text>':'');
+    /* Rate an der Flanke: Mitte des Höhenwechsels; beim Steigen rechts unter der Linie, beim Sinken links darunter (dort ist Luft) */
+    if(e.vs){const up=e.vs>0;let j=i;while(j<P.length-1&&(up?P[j+1].alt>P[j].alt+0.5:P[j+1].alt<P[j].alt-0.5))j++;
+      if(j>i){const xm=(x(X[i])+x(X[j]))/2,ym=(y(P[i].alt)+y(P[j].alt))/2,right=up?xm<W0*0.72:xm<W0*0.22;ev+='<text class="vs" x="'+n1(xm+(right?7:-7))+'" y="'+n1(ym+(up===right?12:-5))+'" text-anchor="'+(right?'start':'end')+'">'+fVs(e.vs)+'</text>'}}});
   return'<svg class="zside" viewBox="0 0 '+W0+' '+H0+'" width="'+W0+'" height="'+H0+'" role="img" aria-label="Seitenansicht">'+ax+'<path class="tr" d="'+terr+'"/><path class="fl" d="'+line+'"/>'+ev+'</svg>'}
 function resHtml(){const el=$('#z-res');if(!el)return;const R=ST.res;if(!R){el.innerHTML='';return}
   const S=ST.sel||{k:'row',i:0},CH=R.ch&&!R.ch.none?R.ch:null,chT=CH&&CH.tgt,OP=W.ST.open||{};
@@ -218,18 +223,28 @@ function draw(){const M=W.mapZ;if(!M)return;const T=SET.ziel.tgt,R=ST.res,mc=$('
   const lines=[],marks=[],tg={lat:+T.lat,lon:+T.lon},WP=wpsFlight();let pts=[tg].concat(WP),key='z|'+tg.lat+','+tg.lon+'|'+WP.length;
   if(R){const S=ST.sel||{k:'row',i:0};
     if(R.H.length>2)lines.push({pts:R.H.concat([R.H[0]]),color:'#555',width:1.6,dash:[6,5]});
-    R.rows.forEach((r,i)=>{const on=S.k==='row'&&S.i===i,c=COL[i%COL.length];if(r.pts.length>1)lines.push({pts:r.pts,color:c,width:on?4:2.4,label:fA(r.z),ticks:r.pts.filter(p=>p.d===R.D).map(p=>({lat:p.lat,lon:p.lon}))});else marks.push({lat:r.r.site.lat,lon:r.r.site.lon,kind:'dot',color:c,label:fA(r.z)});pts=pts.concat(r.pts)});
+    /* Wo starten? (David 1.1.2027: «nicht ganz ersichtlich, wo man starten soll») – je Höhe EIN deutlicher Startpunkt mit der Höhe daneben, der gewählte Start gross und grün
+       mit Schild «Start hh:mm». Die Linie je Höhe (kürzere bis längere Fahrt) ist nur noch dünne Nebensache. Punkt oder Linie antippen wählt diese Höhe. */
+    R.rows.forEach((r,i)=>{const on=S.k==='row'&&S.i===i,c=COL[i%COL.length];if(r.pts.length>1)lines.push({pts:r.pts,color:c,width:1.5,zrow:i});
+      if(!on)marks.push({lat:r.r.site.lat,lon:r.r.site.lon,kind:'dot',r:6.5,color:c,label:fA(r.z),flip:true,pick:true,zrow:i});pts=pts.concat(r.pts);pts.push(r.r.site)});
     const cur=S.k==='own'?R.own[S.i]:R.rows[S.i];
     if(cur&&cur.r){lines.push({pts:cur.r.path.map(p=>({lat:p.lat,lon:p.lon,t:p.t,alt:p.alt})),color:SELC,width:4});
-      if(S.k==='row'){marks.push({lat:cur.r.site.lat,lon:cur.r.site.lon,color:'#18864b',label:'Start '+fHM(cur.r.t0)});if(cur.tal)marks.push({lat:cur.tal.lat,lon:cur.tal.lon,kind:'dot',color:'#777',label:'berechnet'});(cur.per||[]).forEach(q=>marks.push({lat:q.lat,lon:q.lon,kind:'dot',color:'#777',label:(R.mods.find(m=>m.id===q.id)||{n:q.id}).n}))}
+      if(S.k==='row'){marks.push({lat:cur.r.site.lat,lon:cur.r.site.lon,color:'#18864b',big:true,pill:true,flip:true,label:'Start '+fHM(cur.r.t0)});if(cur.tal)marks.push({lat:cur.tal.lat,lon:cur.tal.lon,kind:'dot',color:'#777',label:'berechnet',flip:true});(cur.per||[]).forEach(q=>marks.push({lat:q.lat,lon:q.lon,kind:'dot',color:'#777',label:(R.mods.find(m=>m.id===q.id)||{n:q.id}).n}))}
       /* Höhenwechsel auf der Karte: wo abgestiegen bzw. gestiegen wird */
-      ZC.events(cur.r,R.tgt).forEach(e=>{if(e.k==='ab'||e.k==='auf')marks.push({lat:e.lat,lon:e.lon,kind:'dot',color:SELC,label:(e.k==='ab'?'▼ ':'▲ ')+fA(e.z)+' '+fHM(e.t)});else if(e.k==='ldg'&&e.km>=1)marks.push({lat:e.lat,lon:e.lon,kind:'dot',color:SELC,label:'▼ '+fHM(e.t)})})}
-    R.own.forEach((o,i)=>{marks.push({lat:o.site.lat,lon:o.site.lon,color:o.lv===0?'#18864b':o.lv===1?'#b97a00':'#c62828',label:o.site.n+(S.k==='own'&&S.i===i?' · Start '+fHM(o.r.t0):'')});pts.push(o.site)});
+      ZC.events(cur.r,R.tgt).forEach(e=>{if(e.k==='ab'||e.k==='auf')marks.push({lat:e.lat,lon:e.lon,kind:'dot',color:SELC,label:(e.k==='ab'?'▼ ':'▲ ')+fA(e.z)+' '+fHM(e.t),flip:true});else if(e.k==='ldg'&&e.km>=1)marks.push({lat:e.lat,lon:e.lon,kind:'dot',color:SELC,label:'▼ '+fHM(e.t),flip:true})})}
+    R.own.forEach((o,i)=>{const on=S.k==='own'&&S.i===i;marks.push({lat:o.site.lat,lon:o.site.lon,color:o.lv===0?'#18864b':o.lv===1?'#b97a00':'#c62828',label:on?'Start '+fHM(o.r.t0)+' · '+o.site.n:o.site.n,big:on,pill:on,flip:true,zown:i});pts.push(o.site)});
     key+='|'+R.tA+'|'+R.D+'|'+R.rows.length}
-  WP.forEach((w,k)=>marks.push({lat:w.lat,lon:w.lon,kind:'dot',color:WPC,label:'Punkt '+(k+1)}));
-  marks.push({lat:tg.lat,lon:tg.lon,kind:'land',color:'#c62828',label:/^Ziel\b/.test(short(T.n))?short(T.n):'Ziel '+short(T.n)});
+  WP.forEach((w,k)=>marks.push({lat:w.lat,lon:w.lon,kind:'dot',color:WPC,label:'Punkt '+(k+1),flip:true}));
+  marks.push({lat:tg.lat,lon:tg.lon,kind:'land',color:'#c62828',label:/^Ziel\b/.test(short(T.n))?short(T.n):'Ziel '+short(T.n),flip:true});
   try{M.resize();M.setOverlay({lines,marks},R?window.boundsOf(pts,0.06,0.25):WP.length?window.boundsOf(pts,0.08,0.4):window.boundsOf([{lat:tg.lat-0.25,lon:tg.lon-0.35},{lat:tg.lat+0.25,lon:tg.lon+0.35}],0,0),key)}catch(e){}
-  const lg=$('#z-leg');if(lg)lg.innerHTML=R?'<span><i class="zl" style="border-top:2px dashed #555"></i> Startgebiet</span><span><i class="zl" style="border-top:3px solid '+COL[0]+'"></i> Startpunkte je Höhe, Punkt = '+R.D+' min</span><span><i class="zl" style="border-top:4px solid '+SELC+'"></i> gewählte Fahrt</span>':''}
+  ansHtml();
+  const lg=$('#z-leg');if(lg){const ds=R?[].concat(...R.rows.map(r=>r.pts.map(p=>p.d))):[],d0=ds.length?Math.min(...ds):0,d1=ds.length?Math.max(...ds):0;
+    lg.innerHTML=R?'<span><i class="zlt"></i> Start</span><span><i class="zld" style="background:'+COL[0]+'"></i> Start bei anderer Höhe</span>'+(d1>d0?'<span><i class="zl" style="border-top:2px solid '+COL[0]+'"></i> '+d0+'–'+d1+' min Fahrt</span>':'')+
+      '<span><i class="zl" style="border-top:2px dashed #555"></i> Startgebiet</span><span><i class="zl" style="border-top:4px solid '+SELC+'"></i> gewählte Fahrt</span>':''}}
+/* Antwort in einer Zeile direkt über der Karte: wann und wo starten */
+function ansHtml(){const el=$('#z-ans');if(!el)return;const R=ST.res,S=ST.sel||{k:'row',i:0},cur=R&&(S.k==='own'?R.own[S.i]:R.rows[S.i]),r=cur&&cur.r;if(!r){el.innerHTML='';el.hidden=true;return}
+  const site=S.k==='own'?cur.site:r.site,pl=S.k==='own'?site.n:place(site.lat,site.lon);el.hidden=false;
+  el.innerHTML='<i class="zlt"></i><span><b>Start '+esc(fHM(r.t0))+'</b>'+(pl?' · <span'+(S.k==='own'?' data-noi18n':'')+'>'+esc(pl)+'</span>':'')+' · <span class="zco">'+site.lat.toFixed(4)+', '+site.lon.toFixed(4)+'</span> · '+r.legs.map(l=>fA(l.z)).join(' → ')+'</span>'}
 
 /* ---------- Bedienung ---------- */
 const reset=()=>{ST.res=null;ST.sel=null;ST.err='';ST.errs=null};
@@ -253,6 +268,9 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'&&e.key!==' ')return;c
 function boot(){const h=$('#z-map');if(!h||!window.VMap)return;try{W.mapZ=new window.VMap(h,{eu:true})}catch(e){return}
   /* Karte antippen = möglicher Zwischenpunkt (wird erst mit «Als Zwischenpunkt setzen» übernommen) */
   W.mapZ.onMark=q=>{if(!SET.ziel.tgt||!q)return;ST.pend={lat:+(+q.lat).toFixed(5),lon:+(+q.lon).toFixed(5)};wpHtml()};
+  const pick=s=>{const c=ST.sel||{k:'row',i:0};if(!ST.res||(c.k===s.k&&c.i===s.i))return false;ST.sel=s;resHtml();draw();return true};
+  W.mapZ.onLinePick=l=>l&&l.zrow!=null?pick({k:'row',i:l.zrow}):false;
+  W.mapZ.onMarkPick=m=>m&&m.zrow!=null?pick({k:'row',i:m.zrow}):m&&m.zown!=null?pick({k:'own',i:m.zown}):false;
   W.pkRegister('ziel',{map:()=>null,cur:()=>SET.ziel.tgt||null,set:(n,lat,lon)=>{SET.ziel.tgt={n:String(n||'Ziel').replace(/^(Eigener )?Startplatz\b/,'Ziel'),lat,lon};SET.ziel.wps=[];ST.pend=null;reset()},del:()=>{SET.ziel.tgt=null;SET.ziel.wps=[];ST.pend=null;reset()},render});
   render()}
 window.BWZ={ST,run,render,draw,tArr,mySites,wpsFlight};

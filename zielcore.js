@@ -80,8 +80,12 @@ function solveL(wind,ground,site,tgt,tArr,rest,o){const L=o.levels.filter(z=>z>=
   if(!best)return{n,none:true};best.n=n;best.kind=1+rest.length;return best}
 /* Was wann zu tun ist: Start, jeder Höhenwechsel (ab = absteigen, auf = steigen), Beginn des Abstiegs zur Landung (ldg), Landung – mit Ort und Abstand zum Ziel.
    «Wann muss ich absteigen?» ist der Eintrag ab bzw. ldg. */
-function events(r,tgt){const at=t=>{let b=r.path[0];for(const p of r.path)if(Math.abs(p.t-t)<Math.abs(b.t-t))b=p;return b},E=[{k:'start',t:r.t0,lat:r.path[0].lat,lon:r.path[0].lon,z:r.legs[0].z}];let m=0;
-  for(let i=0;i<r.legs.length;i++){m+=r.legs[i].min;const t=r.t0+m*60000,p=at(t),nx=r.legs[i+1];E.push({k:nx?(nx.z<r.legs[i].z?'ab':'auf'):'ldg',t,lat:p.lat,lon:p.lon,from:r.legs[i].z,z:nx?nx.z:null,km:km(p.lat,p.lon,tgt.lat,tgt.lon)})}
+function events(r,tgt){const P=r.path,at=t=>{let b=P[0];for(const p of P)if(Math.abs(p.t-t)<Math.abs(b.t-t))b=p;return b};
+  /* vs: Steig- bzw. Sinkrate des Höhenwechsels, der bei t beginnt – aus der gerechneten Bahn gemessen (grösster Schritt des Wechsels), m/s, + steigen, − sinken */
+  const vs=(t,up)=>{let b=0;for(let i=1;i<P.length;i++)if(Math.abs(P[i].t-t)<Math.abs(P[b].t-t))b=i;let v=0,idle=0;
+    for(let i=Math.max(1,b);i<P.length;i++){const dt=(P[i].t-P[i-1].t)/1000;if(!(dt>0))continue;const q=(P[i].alt-P[i-1].alt)/dt;if(up?q>0.05:q<-0.05){if(Math.abs(q)>Math.abs(v))v=q}else if(v||++idle>4)break}return v};
+  const E=[{k:'start',t:r.t0,lat:P[0].lat,lon:P[0].lon,z:r.legs[0].z,vs:vs(r.t0,true)}];let m=0;
+  for(let i=0;i<r.legs.length;i++){m+=r.legs[i].min;const t=r.t0+m*60000,p=at(t),nx=r.legs[i+1],k=nx?(nx.z<r.legs[i].z?'ab':'auf'):'ldg';E.push({k,t,lat:p.lat,lon:p.lon,from:r.legs[i].z,z:nx?nx.z:null,km:km(p.lat,p.lon,tgt.lat,tgt.lon),vs:vs(t,k==='auf')})}
   E.push({k:'land',t:r.land.t,lat:r.land.lat,lon:r.land.lon});return E}
 /* kleinster Abstand der Fahrt zu einem Punkt (m) – wie genau ein Zwischenpunkt getroffen wird */
 function passDist(r,p){let d=Infinity;for(const q of r.path)d=Math.min(d,km(q.lat,q.lon,p.lat,p.lon));return d*1000}

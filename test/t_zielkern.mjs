@@ -73,6 +73,9 @@ const wTal=(lat,lon,z)=>z>=1900?from(340,4):from(270,2),LW=[];for(let z=1300;z<=
 {const D=75,A=30,zA=1500,m1=D-A-(zA-1200)/2/60,r=Z.seekL(wTal,flat,TGT,T0,{z:2400,min:m1},[{z:zA,min:A}],{});
   ok(r&&r.miss<60&&Math.abs(r.land.t-T0)<90000&&Math.abs(r.dur-D)<3,'Anflug tief: Fahrt 2400 m → 1500 m landet '+Math.round(r?r.miss:-1)+' m neben dem Ziel, zur Zeit, nach '+D+' min');
   const E=Z.events(r,TGT),ab=E.find(e=>e.k==='ab'),ld=E.find(e=>e.k==='ldg');
+  ok(Math.abs(E[0].vs-2)<1e-6&&Math.abs(ab.vs+2)<1e-6&&Math.abs(ld.vs+2)<1e-6&&E[3].vs==null,'Raten je Höhenwechsel aus der Bahn: steigen '+E[0].vs.toFixed(1)+' m/s, absteigen '+ab.vs.toFixed(1)+' m/s, zur Landung '+ld.vs.toFixed(1)+' m/s');
+  {const q=Z.fly(wTal,flat,{lat:r.site.lat,lon:r.site.lon,elev:1200},r.t0,[{z:2400,min:20},{z:1500,min:20}],{climb:3,sink:1.5,elevEnd:1200});q.t0=r.t0;q.legs=[{z:2400,min:20},{z:1500,min:20}];const F=Z.events(q,TGT);
+    ok(Math.abs(F[0].vs-3)<1e-6&&Math.abs(F[1].vs+1.5)<1e-6&&Math.abs(F[2].vs+1.5)<1e-6,'andere Raten werden so angezeigt, wie gerechnet: '+F.slice(0,3).map(e=>e.vs.toFixed(1)).join(' / ')+' m/s')}
   ok(E.map(e=>e.k).join(',')==='start,ab,ldg,land'&&ab.from===2400&&ab.z===1500&&Math.abs(ab.t-(r.t0+m1*60000))<1000,'Ablauf: Start, absteigen auf 1500 m, absteigen zur Landung, Landung – «absteigen» '+Math.round((T0-ab.t)/60000)+' min vor der Ankunft');
   const br=B.bearing(TGT.lat,TGT.lon,ab.lat,ab.lon);ok(ab.km>3&&ab.km<6&&br>272&&br<300,'Absteigepunkt liegt '+ab.km.toFixed(1)+' km vor dem Ziel: westlich (Talwind, 30 min) und etwas nördlich, weil das Sinken noch durch den Höhenwind führt (Richtung '+Math.round(br)+'° vom Ziel)');
   const lo=r.path.filter(p=>p.t>ab.t+8*60000&&p.t<ld.t),dx=lo[lo.length-1].lon-lo[0].lon,dy=lo[lo.length-1].lat-lo[0].lat;
