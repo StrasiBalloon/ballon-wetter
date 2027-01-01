@@ -87,6 +87,11 @@ function events(r,tgt){const P=r.path,at=t=>{let b=P[0];for(const p of P)if(Math
   const E=[{k:'start',t:r.t0,lat:P[0].lat,lon:P[0].lon,z:r.legs[0].z,vs:vs(r.t0,true)}];let m=0;
   for(let i=0;i<r.legs.length;i++){m+=r.legs[i].min;const t=r.t0+m*60000,p=at(t),nx=r.legs[i+1],k=nx?(nx.z<r.legs[i].z?'ab':'auf'):'ldg';E.push({k,t,lat:p.lat,lon:p.lon,from:r.legs[i].z,z:nx?nx.z:null,km:km(p.lat,p.lon,tgt.lat,tgt.lon),vs:vs(t,k==='auf')})}
   E.push({k:'land',t:r.land.t,lat:r.land.lat,lon:r.land.lon});return E}
+/* Führt die Bahn durch Gelände? (David 1.1.2027: «Klar sollte sein, dass es nie durch den Berg gehen kann».) Jeder Bahnpunkt und zwei Zwischenpunkte je Schritt
+   werden gegen das Gelände geprüft – auch im Steigen nach dem Start und im Sinken zur Landung. Start- und Landepunkt liegen am Boden; tol (5 m) fängt Rundung dort ab. */
+function thru(r,ground,tol){const P=r&&r.path,m=tol!=null?tol:5;if(!P||P.length<2)return false;
+  for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i];for(const f of[1/3,2/3,1]){if(f===1&&i===P.length-1)break;
+    const g=ground(a.lat+(b.lat-a.lat)*f,a.lon+(b.lon-a.lon)*f);if(g!=null&&isFinite(g)&&a.alt+(b.alt-a.alt)*f<g-m)return true}}return false}
 /* kleinster Abstand der Fahrt zu einem Punkt (m) – wie genau ein Zwischenpunkt getroffen wird */
 function passDist(r,p){let d=Infinity;for(const q of r.path)d=Math.min(d,km(q.lat,q.lon,p.lat,p.lon));return d*1000}
 /* Startpunkt am Berg → nächster Talboden (David 1.1.2027: «Wenn der Startplatz auf einem Berg liegt, das nächste Tal nehmen – gerade in den Bergen
@@ -145,6 +150,6 @@ function hullDist(H,lat,lon){if(!H||!H.length)return Infinity;if(inHull(H,lat,lo
   return d}
 /* Fahrhöhen zwischen Boden und Höchsthöhe: unten ab 150 m über dem höheren von Ziel und Startgelände, Schritt so, dass es höchstens nMax Stufen sind */
 function levels(elev,zMax,step,nMax){const z0=Math.ceil((elev+150)/step)*step,L=[];let st=step;while((zMax-z0)/st+1>(nMax||14))st+=step;for(let z=z0;z<=zMax+1e-6;z+=st)L.push(z);return L}
-const ZIEL={back,fly,plan,seek,seekL,solve,solveL,legTo,chain,events,passDist,valley,hull,inHull,hullDist,levels};
+const ZIEL={back,fly,plan,seek,seekL,solve,solveL,legTo,chain,events,passDist,thru,valley,hull,inHull,hullDist,levels};
 root.ZIEL=ZIEL;if(typeof module!=='undefined'&&module.exports)module.exports=ZIEL;
 })(typeof window!=='undefined'?window:globalThis);

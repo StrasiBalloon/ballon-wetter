@@ -69,6 +69,14 @@ const flat=()=>1200,L=Z.levels(1200,3600,100,14);
 /* ---- Fahrt in Abschnitten (2.1.2027): oben anfahren, rechtzeitig absteigen, im Talwind zum Ziel – wie im Bild von David (Toblach) ---- */
 /* Höhenwind aus NNW 4 m/s, darunter (unter 1900 m) Talwind aus West 2 m/s */
 const wTal=(lat,lon,z)=>z>=1900?from(340,4):from(270,2),LW=[];for(let z=1300;z<=3000;z+=100)LW.push(z);
+/* 9b: nie durch den Berg – eine Bahn auf 1500 m durch einen 1700 m hohen Rücken wird erkannt, dieselbe Bahn über flachem Land und eine auf 2000 m nicht */
+{const w=()=>from(270,5),ridge=(la,lo)=>{const x=(lo-TGT.lon)*111.32*Math.cos(TGT.lat*rad);return x>-9&&x<-7?1700:1200},st={lat:TGT.lat,lon:TGT.lon-18/(111.32*Math.cos(TGT.lat*rad)),elev:1200};
+  const lo=Z.fly(w,ridge,st,T0,[{z:1500,min:50}],{elevEnd:1200}),hi=Z.fly(w,ridge,st,T0,[{z:2000,min:50}],{elevEnd:1200}),fl=Z.fly(w,flat,st,T0,[{z:1500,min:50}],{elevEnd:1200});
+  ok(Z.thru(lo,ridge)===true&&lo.hit===true,'durch den Berg: Fahrt auf 1500 m durch einen 1700 m hohen Rücken wird erkannt');
+  ok(Z.thru(hi,ridge)===false&&!hi.hit&&Z.thru(fl,flat)===false&&!fl.hit,'frei: dieselbe Fahrt auf 2000 m über den Rücken und auf 1500 m über flachem Land');
+  /* ein schmaler Grat zwischen zwei Bahnpunkten (30 s = 150 m bei 5 m/s) wird über die Zwischenpunkte trotzdem gefunden */
+  const thin=(la,lo)=>{const x=(lo-TGT.lon)*111.32*Math.cos(TGT.lat*rad);return Math.abs(x+8.03)<0.03?1700:1200},q=Z.fly(w,flat,st,T0,[{z:1500,min:50}],{elevEnd:1200});
+  ok(Z.thru(q,thin)===true,'ein 60 m schmaler Grat zwischen zwei Bahnpunkten wird gefunden')}
 /* 10: Anflug tief – 30 min auf 1500 m im Talwind, vorher 2400 m */
 {const D=75,A=30,zA=1500,m1=D-A-(zA-1200)/2/60,r=Z.seekL(wTal,flat,TGT,T0,{z:2400,min:m1},[{z:zA,min:A}],{});
   ok(r&&r.miss<60&&Math.abs(r.land.t-T0)<90000&&Math.abs(r.dur-D)<3,'Anflug tief: Fahrt 2400 m → 1500 m landet '+Math.round(r?r.miss:-1)+' m neben dem Ziel, zur Zeit, nach '+D+' min');

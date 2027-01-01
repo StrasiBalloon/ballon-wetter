@@ -40,6 +40,23 @@ Meldung David: «Es ist nicht ganz ersichtlich, wo man starten soll» und «Ich 
 - Im Ablauf steht an jedem Höhenwechsel die Rate in m/s (↑ steigen, ↓ sinken), in der Seitenansicht an der Flanke.
 - Die Rate ist aus der gerechneten Bahn gemessen (`events` in `zielcore.js`, Feld `vs`). Gerechnet wird fest mit 2 m/s Steigen und Sinken.
 
+## Nie durch den Berg, und die Idee der Fahrt (1.1.2027, 22.30 Uhr)
+
+Meldung David mit Bild (Fahrt auf 5'000 ft durch einen 5'600 ft hohen Berg): «Klar sollte sein, dass es nie durch den Berg gehen kann» und «Die Idee der Fahrt sollte immer gut sichtbar sein».
+
+Regel: Die App bietet keine Fahrt an, die durch Gelände führt.
+
+- Eine Fahrt gilt als «durch Gelände», wenn sie auf Fahrhöhe näher als 30 m ans Gelände kommt (`hit` aus `fly`) oder wenn die Bahn irgendwo unter dem Gelände liegt (`ZIEL.thru`).
+- `thru` prüft jeden Bahnpunkt und zwei Zwischenpunkte je Schritt, auch im Steigen nach dem Start und im Sinken zur Landung.
+- Führt der tiefe Anflug durch Gelände, legt die App ihn höher (tiefste freie Anflughöhe). Hilft das nicht, steigt sie ohne tiefen Anflug direkt ab. Die gewählte Fahrt sagt das («Anflug höher als eingestellt …»).
+- Ist die Höhe auch so nicht frei, entfällt sie. Unter der Tabelle steht «Gelände im Weg – nicht fahrbar: …».
+- Eigene Startplätze, von denen jede Fahrt durch Gelände führt, erscheinen nicht als Karte, sondern als Hinweis.
+- Ist keine Höhe frei, kommt statt eines Ergebnisses die Meldung «Bis … führt jede Fahrt durch Gelände (auf dem Weg bis …)».
+
+Die Idee der Fahrt steht in einer grünen Zeile über der Karte: Start → Fahrhöhe → Höhenwechsel mit Uhrzeit → Landung, darunter der Ort. Die Zeile bleibt beim Scrollen unter den Reitern stehen.
+
+Grenzen: Geprüft wird das Gelände der App (fein 30 bis 90 m, wo geladen, sonst die groben Raster). Hindernisse wie Leitungen und Seilbahnen sind nicht enthalten. 30 m über Grund sind eine Rechengrenze, keine Empfehlung.
+
 ## Startpunkt am Berg: nächster Talboden (1.1.2027 abends)
 
 Die Rückwärtsrechnung kennt kein Gelände am Startpunkt; in den Bergen landet er deshalb oft an einem Hang oder auf einem Grat. Dort kann man nicht aufrüsten.

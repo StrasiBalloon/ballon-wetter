@@ -58,6 +58,8 @@ async function talPoint(S,ground,say){const c=Math.cos(S.lat*Math.PI/180);let mn
   if(B.vfVal(S.lat,S.lon)==null)return null;
   return ZC.valley(ground,S.lat,S.lon)}
 
+/* Meldung aus der Planung (kein Ladefehler): wird ohne den Vorsatz «Fehler beim Laden» gezeigt */
+const planErr=m=>{const e=new Error(m);e.plan=true;return e};
 /* ---------- Rechnung ---------- */
 async function run(){if(ST.busy)return;const Q=SET.ziel,T=Q.tgt;if(!T){ST.err='Zuerst ein Ziel wählen.';render();return}
   try{W.newAct&&W.newAct('ziel')}catch(e){}
@@ -65,7 +67,7 @@ async function run(){if(ST.busy)return;const Q=SET.ziel,T=Q.tgt;if(!T){ST.err='Z
   try{
     try{if(window.BWF&&window.BWF.ensureDemAround)await window.BWF.ensureDemAround(T.lat,T.lon,say)}catch(e){}ck();
     const g0=B.elev(T.lat,T.lon),tgt={lat:+T.lat,lon:+T.lon,elev:g0!=null?g0:(T.elev!=null?+T.elev:500),n:T.n};
-    const tA=tArr();if(!isFinite(tA))throw new Error('Ankunftszeit nicht lesbar.');if(tA<Date.now())throw new Error('Die Ankunft liegt in der Vergangenheit – bitte einen späteren Tag oder eine spätere Zeit wählen.');
+    const tA=tArr();if(!isFinite(tA))throw planErr('Ankunftszeit nicht lesbar.');if(tA<Date.now())throw planErr('Die Ankunft liegt in der Vergangenheit – bitte einen späteren Tag oder eine spätere Zeit wählen.');
     const D=+Q.dur||60,d0=Math.max(20,D-30),d1=D+30,f=d1<=75?1:d1<=135?2:3,Ds=[];for(let d=d0;d<=d1+1e-6;d+=10)Ds.push(d);if(!Ds.includes(D))Ds.push(D);Ds.sort((a,b)=>a-b);
     const zMax=Math.max(+Q.maxAlt||3000,tgt.elev+400),RG=W.regGrid(),lats=RG.dy.map(d=>+(tgt.lat+d*f).toFixed(4)),lons=RG.dx.map(d=>+(tgt.lon+d*f).toFixed(4));
     const pl=zMax>3900?[950,925,900,850,800,700,600,500,400]:B.PL_REG,fd=tA-Date.now()<2*864e5?3:8;/* nur zwei Längen: so trifft ein anderer Ankunftstag meist die schon geladenen Daten */
@@ -83,12 +85,14 @@ async function run(){if(ST.busy)return;const Q=SET.ziel,T=Q.tgt;if(!T){ST.err='Z
     if(!parts.length)parts=ids.map(id=>({F:flds[id],id,share:1,corr:null}));{const sw=parts.reduce((a,p)=>a+p.share,0);parts.forEach(p=>p.share/=sw)}
     const F0=parts[0].F,FB={blend:parts,elev:tgt.elev,near:{lat:tgt.lat,lon:tgt.lon},bucket:window.Strasi&&window.Strasi.bucket,lats:F0.lats,lons:F0.lons,tv0:Math.max.apply(null,parts.map(p=>p.F.tv0)),tv1:Math.min.apply(null,parts.map(p=>p.F.tv1)),single:false};
     const ground=(lat,lon)=>B.elev(lat,lon),mOf=F=>(lat,lon,z,t)=>B.fieldOutside(F0,lat,lon)||t<F.tv0-1||t>F.tv1+3600000?null:B.windF(F,lat,lon,z,t),wOf=F=>talOf(mOf(F),CH,ground),wind=wOf(FB);
-    const step=isFt()?152.4:100,L=ZC.levels(tgt.elev,zMax,step,10),O={climb:CLIMB,sink:SINK},rows=[];let cut=0;
+    const step=isFt()?152.4:100,L=ZC.levels(tgt.elev,zMax,step,10),O={climb:CLIMB,sink:SINK},rows=[],blocked=[];let cut=0;
+    /* Nie durch den Berg (David 1.1.2027): eine Fahrt, die auf Fahrhöhe ans Gelände kommt (unter 30 m) oder irgendwo unter dem Gelände läge, wird nicht angeboten. */
+    const bad=r=>!!(r&&(r.hit||ZC.thru(r,ground)));
     /* feste Abschnitte vor dem Ziel: über die Zwischenpunkte – oder, ohne Zwischenpunkte, der Anflug tief im Tal */
     const A=+Q.app||0,zA=Math.round((tgt.elev+(+Q.appAgl||300))/step)*step;let rest=[],wpInfo=[];
     if(wps.length){say('Suche die Höhen über die Zwischenpunkte …');await new Promise(r=>setTimeout(r,0));const Lw=[];for(let z=Math.ceil((tgt.elev+100)/step)*step;z<=zMax+1e-6&&Lw.length<45;z+=step)Lw.push(z);
-      const c=ZC.chain(wind,ground,tgt,tA,wps,Lw,d1-10);if(!c)throw new Error('Ein Zwischenpunkt liegt ausserhalb des Rechengebiets.');
-      if(c.used>D-12)throw new Error('Die Strecke über die Zwischenpunkte dauert schon '+Math.round(c.used)+' min – bitte eine längere Fahrtdauer wählen.');
+      const c=ZC.chain(wind,ground,tgt,tA,wps,Lw,d1-10);if(!c)throw planErr('Ein Zwischenpunkt liegt ausserhalb des Rechengebiets.');
+      if(c.used>D-12)throw planErr('Die Strecke über die Zwischenpunkte dauert schon '+Math.round(c.used)+' min – bitte eine längere Fahrtdauer wählen.');
       rest=c.legs.map(l=>({z:l.z,min:l.min}));wpInfo=c.legs.map(l=>({lat:wps[l.wp].lat,lon:wps[l.wp].lon,z:l.z,min:l.min,miss:l.miss,hit:l.hit}))}
     else if(A>0&&zA<zMax-step)rest=[{z:zA,min:A}];
     const sumR=rest.reduce((a,l)=>a+l.min,0),sinkL=rest.length?Math.max(0,(rest[rest.length-1].z-tgt.elev)/SINK)/60:0;
@@ -97,33 +101,40 @@ async function run(){if(ST.busy)return;const Q=SET.ziel,T=Q.tgt;if(!T){ST.err='Z
     for(let i=0;i<L.length;i++){say('Fahrhöhe '+(i+1)+' von '+L.length+' wird gerechnet …');await new Promise(r=>setTimeout(r,0));ck();const z=L[i],pts=[];let mid=null;
       for(const d of Ds){const r=one(wind,z,d);if(r){pts.push({lat:r.site.lat,lon:r.site.lon,d});if(d===D)mid=r}}
       if(!mid){cut++;continue}
+      /* Gelände im Weg: zuerst den Anflug höher legen (tiefste freie Anflughöhe), sonst ohne tiefen Anflug direkt absteigen. Hilft beides nicht, entfällt die Höhe. */
+      let restZ=rest,appUp=null;
+      if(bad(mid)&&!wps.length&&rest.length&&z>zA+1){
+        for(let zz=zA+step;zz<z-1;zz+=step){const m1=D-A-Math.max(0,(zz-tgt.elev)/SINK)/60;if(m1<3)break;const c=ZC.seekL(wind,ground,tgt,tA,{z,min:m1},[{z:zz,min:A}],O);if(c&&!bad(c)){mid=c;restZ=[{z:zz,min:A}];appUp={z:zz};break}}
+        if(bad(mid)){const c=ZC.seek(wind,ground,tgt,tA,z,D,O);if(c&&!bad(c)){mid=c;restZ=[];appUp={direct:true}}}}
       /* Streuung: derselbe Startpunkt je Einzelmodell – je näher beisammen, desto verlässlicher die Höhe */
       const per=[];for(const p of parts){if(parts.length<2)break;const r=one(wOf(p.F),z,D);if(r)per.push({id:p.id,lat:r.site.lat,lon:r.site.lon,km:B.dist(mid.site.lat,mid.site.lon,r.site.lat,r.site.lon)})}
       /* Startpunkt am Berg: den nächsten Talboden nehmen (David 1.1.2027) und von dort neu planen – zuerst mit dieser Reisehöhe, sonst mit freien Höhen.
          Erreicht die Fahrt das Ziel von keinem Talboden auf 2 km, bleibt der berechnete Punkt stehen und wird als «am Berg» gekennzeichnet. */
       let fl=mid,tal=null,berg=false;const V=await talPoint(mid.site,ground,say);ck();
       if(V){const site={lat:V.lat,lon:V.lon,elev:V.elev},SO={levels:[z],durMin:d0,durMax:d1,climb:CLIMB,sink:SINK,tol:300},SA=Object.assign({},SO,{levels:L});
-        let q=ZC.solveL(wind,ground,site,tgt,tA,wps.length||z>zA+1?rest:[],SO);
-        if(!q||q.none||q.miss>=500)for(const c of[rest.length?ZC.solveL(wind,ground,site,tgt,tA,rest,SA):null,wps.length?null:ZC.solve(wind,ground,site,tgt,tA,SA)])if(c&&!c.none&&(!q||q.none||(!!c.hit!==!!q.hit?!c.hit:c.miss<q.miss)))q=c;
-        if(q&&!q.none&&q.miss<2000&&!q.hit){q.site=site;fl=q;tal={km:V.km,drop:V.drop,lat:mid.site.lat,lon:mid.site.lon}}else berg=true}
+        let q=ZC.solveL(wind,ground,site,tgt,tA,wps.length||z>zA+1?restZ:[],SO);
+        if(!q||q.none||q.miss>=500||bad(q))for(const c of[restZ.length?ZC.solveL(wind,ground,site,tgt,tA,restZ,SA):null,wps.length?null:ZC.solve(wind,ground,site,tgt,tA,SA)])if(c&&!c.none&&(!q||q.none||(bad(c)!==bad(q)?!bad(c):c.miss<q.miss)))q=c;
+        if(q&&!q.none&&q.miss<2000&&!bad(q)){q.site=site;fl=q;tal={km:V.km,drop:V.drop,lat:mid.site.lat,lon:mid.site.lon}}else berg=true}
+      if(bad(fl)){blocked.push({z,top:Math.max.apply(null,fl.path.map(p=>p.g!=null&&isFinite(p.g)?p.g:-1e9))});continue}
       const km=B.dist(tgt.lat,tgt.lon,fl.site.lat,fl.site.lon);let len=0;for(let k=1;k<fl.path.length;k++)len+=B.dist(fl.path[k-1].lat,fl.path[k-1].lon,fl.path[k].lat,fl.path[k].lon);
-      rows.push({z,pts,r:fl,tal,berg,km,br:B.bearing(tgt.lat,tgt.lon,fl.site.lat,fl.site.lon),ms:len*1000/Math.max(60,fl.dur*60),per,spread:per.length?Math.max.apply(null,per.map(q=>q.km)):null,
-        lv:fl.hit?2:tal?(fl.miss<500?0:1):berg?1:fl.minAgl!=null&&fl.minAgl<150?1:0})}
-    if(!rows.length)throw new Error(cut?'Für diese Fahrtdauer liegt der Startpunkt auf jeder Höhe ausserhalb des Rechengebiets oder unter dem Gelände – bitte eine kürzere Fahrt oder eine andere Höchsthöhe wählen.':'Keine Fahrhöhe zwischen Gelände und Höchsthöhe.');
+      rows.push({z,pts,r:fl,tal,berg,appUp,km,br:B.bearing(tgt.lat,tgt.lon,fl.site.lat,fl.site.lon),ms:len*1000/Math.max(60,fl.dur*60),per,spread:per.length?Math.max.apply(null,per.map(q=>q.km)):null,
+        lv:tal?(fl.miss<500?0:1):berg?1:fl.minAgl!=null&&fl.minAgl<150?1:0})}
+    if(!rows.length&&blocked.length)throw planErr('Bis '+fA(zMax)+' führt jede Fahrt durch Gelände (auf dem Weg bis '+fA(Math.max.apply(null,blocked.map(b=>b.top)))+') – bitte eine grössere Höchste Fahrhöhe oder eine andere Fahrtdauer wählen.');
+    if(!rows.length)throw planErr(cut?'Für diese Fahrtdauer liegt der Startpunkt auf jeder Höhe ausserhalb des Rechengebiets oder unter dem Gelände – bitte eine kürzere Fahrt oder eine andere Höchsthöhe wählen.':'Keine Fahrhöhe zwischen Gelände und Höchsthöhe.');
     const all=[].concat(...rows.map(r=>r.pts)),H=ZC.hull(all);
     /* eigene Startplätze im oder am Startgebiet: bester Plan – mit den festen Abschnitten, sonst mit einer oder zwei freien Höhen */
     say('Prüfe deine Startplätze …');await new Promise(r=>setTimeout(r,0));ck();
-    const near=mySites().map(s=>({s,d:ZC.hullDist(H,s.lat,s.lon)})).filter(x=>x.d<=8&&!B.fieldOutside(F0,x.s.lat,x.s.lon)).sort((a,b)=>a.d-b.d).slice(0,6),own=[];
+    const near=mySites().map(s=>({s,d:ZC.hullDist(H,s.lat,s.lon)})).filter(x=>x.d<=8&&!B.fieldOutside(F0,x.s.lat,x.s.lon)).sort((a,b)=>a.d-b.d).slice(0,6),own=[],ownBad=[];
     for(const x of near){const e=B.elev(x.s.lat,x.s.lon),site={lat:x.s.lat,lon:x.s.lon,elev:e!=null?e:(x.s.elev!=null?x.s.elev:tgt.elev),n:x.s.n},SO={levels:L,durMin:d0,durMax:d1,climb:CLIMB,sink:SINK,tol:300};
       let r=rest.length?ZC.solveL(wind,ground,site,tgt,tA,rest,SO):null;if(!r||r.none||(!wps.length&&r.miss>=500)){const q=wps.length?null:ZC.solve(wind,ground,site,tgt,tA,SO);if(q&&!q.none&&(!r||r.none||q.miss<r.miss))r=q}
-      if(r&&!r.none)own.push({site,r,lv:r.hit?2:r.miss<500?0:r.miss<2000?1:2})}
+      if(r&&!r.none){if(bad(r))ownBad.push(site.n);else own.push({site,r,lv:r.miss<500?0:r.miss<2000?1:2})}}
     own.sort((a,b)=>a.lv-b.lv||a.r.miss-b.r.miss);
-    const res={tgt,tA,D,d0,d1,rows,H,own,cut,errs,rest,wps:wpInfo,zA,app:wps.length?0:(rest.length?A:0),tal:CH?{half:CH.half}:null,talAsk:Q.tal!==false,
+    const res={tgt,tA,D,d0,d1,rows,H,own,ownBad,blocked,cut,errs,rest,wps:wpInfo,zA,app:wps.length?0:(rest.length?A:0),tal:CH?{half:CH.half}:null,talAsk:Q.tal!==false,
       strasi:X?{n:X.nSt||0,stn:(X.stn||[]).slice(0,4),from:X.from||''}:null,mods:parts.map(p=>({id:p.id,n:(mods.find(m=>m[0]===p.id)||[0,p.id])[1],share:p.share})),ext:Math.round(RG.ext*f),wind,ch:null};
     /* Vorauswahl: ein eigener Startplatz, der passt (das kann man sofort brauchen) – sonst die verlässlichste Höhe */
     ST.res=res;ST.sel=own.length&&own[0].lv<2?{k:'own',i:0}:{k:'row',i:bestRow(res)};ST.busy=false;ST.msg='';render();
     chLoad(res,fd).then(()=>{if(ST.res===res)render()}).catch(()=>{});
-  }catch(e){if(JB.c||(e&&e.cancel))return;ST.busy=false;ST.msg='';ST.err=W.errText?W.errText(e):String(e&&e.message||e);render()}}
+  }catch(e){if(JB.c||(e&&e.cancel))return;ST.busy=false;ST.msg='';ST.err=e&&e.plan?e.message:W.errText?W.errText(e):String(e&&e.message||e);render()}}
 /* Vorauswahl: die Höhe, auf der die Modelle am besten übereinstimmen und das Gelände frei ist; bei Gleichstand die tiefere */
 function bestRow(R){let b=0,bs=Infinity;R.rows.forEach((r,i)=>{const s=(r.lv*100)+(r.spread!=null?r.spread:3)+i*0.05;if(s<bs){bs=s;b=i}});return b}
 /* Bodenwind ICON-CH (1–2 km) am Ziel zur Ankunft und an jedem Startpunkt zur Startzeit; daneben der Bodenwind der Rechnung. Im feinen Talwind-Feld ist das
@@ -186,10 +197,12 @@ function resHtml(){const el=$('#z-res');if(!el)return;const R=ST.res;if(!R){el.i
   /* eigene Startplätze zuerst – das ist die Antwort, die man sofort brauchen kann */
   if(R.own.length){h+='<h3>Deine Startplätze</h3><div class="zown">'+R.own.map((o,i)=>{const on=S.k==='own'&&S.i===i,c=CH&&CH.own[i];
       return'<button type="button" class="zcard l'+o.lv+(on?' on':'')+'" data-zown="'+i+'" aria-pressed="'+on+'">'+W.lamp(o.lv)+'<span class="zc1"><b data-noi18n>'+esc(o.site.n)+'</b><span>Start <b>'+esc(fHM(o.r.t0))+'</b> · '+Math.round(o.r.dur)+' min · '+o.r.legs.map(l=>fA(l.z)).join(' → ')+'</span>'+
-        '<span class="note">'+(o.r.hit?'Gelände auf Fahrhöhe':'landet '+(o.r.miss<1000?Math.round(o.r.miss/10)*10+' m':fKm(o.r.miss/1000))+' neben dem Ziel')+(c&&c.off?' · Bodenwind weicht ab':'')+'</span></span></button>'}).join('')+'</div>'}
-  else h+='<div class="note">Keiner deiner Startplätze liegt im Startgebiet. Die Karte zeigt, wo du starten müsstest.</div>';
+        '<span class="note">landet '+(o.r.miss<1000?Math.round(o.r.miss/10)*10+' m':fKm(o.r.miss/1000))+' neben dem Ziel'+(c&&c.off?' · Bodenwind weicht ab':'')+'</span></span></button>'}).join('')+'</div>'}
+  else if(!(R.ownBad||[]).length)h+='<div class="note">Keiner deiner Startplätze liegt im Startgebiet. Die Karte zeigt, wo du starten müsstest.</div>';
+  if((R.ownBad||[]).length)h+='<div class="note zblk">Gelände im Weg – von hier nicht fahrbar: <span data-noi18n>'+R.ownBad.map(esc).join(', ')+'</span></div>';
   h+='<h3>Startpunkt je Fahrhöhe</h3><div class="tw"><table class="ztab"><tr><th>Höhe</th><th>Start</th><th>Wind</th><th>Modelle</th><th></th></tr>'+R.rows.map((r,i)=>{const on=S.k==='row'&&S.i===i,pl=place(r.r.site.lat,r.r.site.lon);
       return'<tr data-zrow="'+i+'" tabindex="0" role="button" aria-pressed="'+on+'"'+(on?' class="sel"':'')+'><td><span class="zdot" style="background:'+COL[i%COL.length]+'"></span><b>'+fA(r.z)+'</b></td><td>'+fKm(r.km)+' '+rose(r.br)+(r.tal?' <span class="ztag">Tal</span>':r.berg?' <span class="ztag b">am Berg</span>':'')+(pl?' <span class="note zpl">'+esc(pl)+'</span>':'')+'</td><td>'+fW(r.ms)+'</td><td>'+(r.spread!=null?'± '+fKm(r.spread):'–')+'</td><td>'+W.lamp(r.lv)+'</td></tr>'}).join('')+'</table></div>';
+  if((R.blocked||[]).length)h+='<div class="note zblk">Gelände im Weg – nicht fahrbar: <span>'+R.blocked.map(b=>fA(b.z)).join(', ')+'</span></div>';
   /* gewählte Fahrt: Ablauf mit «wann absteigen», Seitenansicht, Bodenwind */
   const cur=S.k==='own'?R.own[S.i]:R.rows[S.i],r=cur&&cur.r;
   if(r){const site=S.k==='own'?cur.site:r.site,c=CH&&(S.k==='own'?CH.own[S.i]:CH.rows[S.i]),pl=S.k==='own'?site.n:place(site.lat,site.lon),off=R.wps.map((w,i)=>({i,d:ZC.passDist(r,w)})).filter(q=>q.d>700);
@@ -197,6 +210,7 @@ function resHtml(){const el=$('#z-res');if(!el)return;const R=ST.res;if(!R){el.i
       stepsHtml(r,R)+sideSvg(r,R)+
       (S.k==='row'&&cur.tal?'<div class="ztal">Startpunkt ins Tal verlegt: '+fKm(cur.tal.km)+' vom berechneten Punkt, '+fA(cur.tal.drop)+' tiefer.'+(r.miss>=150?' <span>Von dort landet die Fahrt '+(r.miss<1000?Math.round(r.miss/10)*10+' m':fKm(r.miss/1000))+' neben dem Ziel.</span>':'')+'</div>':
         S.k==='row'&&cur.berg?'<div class="box l1 zwarn">Der Startpunkt liegt am Berg. Von keinem Talboden in der Nähe erreicht die Fahrt das Ziel auf 2 km – andere Höhe oder Fahrtdauer wählen.</div>':'')+
+      (S.k==='row'&&cur.appUp?'<div class="ztal">'+(cur.appUp.direct?'Ohne tiefen Anflug: im Tal ist Gelände im Weg.':'Anflug höher als eingestellt: auf '+fA(cur.appUp.z)+', weil tiefer Gelände im Weg ist.')+'</div>':'')+
       (r.minAgl!=null?'<div class="note">über Grund mindestens '+fA(Math.max(0,r.minAgl))+'</div>':'')+
       off.map(q=>'<div class="box l1 zwarn">Zwischenpunkt '+(q.i+1)+' wird um '+fKm(q.d/1000)+' verfehlt – kein Wind führt genau dorthin.</div>').join('')+
       (c||chT?'<div class="zwind"><span class="note">Bodenwind ICON-CH</span> '+(c?'Start '+chTxt(c):'')+(c&&chT?' · ':'')+(chT?'Ziel '+chTxt(chT):'')+'</div>':'')+
@@ -209,6 +223,7 @@ function resHtml(){const el=$('#z-res');if(!el)return;const R=ST.res;if(!R){el.i
     (R.tal?'<div>Talwind: bis 300 m über Grund gilt der Bodenwind aus ICON-CH, im Umkreis von '+fKm(R.tal.half)+' um das Ziel. Darüber bis 600 m gleitend die Modelle.</div><div>Der Wind in 100 bis 300 m über Grund ist oft stärker als am Boden – den Absteigepunkt mit Reserve lesen.</div>':
       R.talAsk?'<div>Bodenwind ICON-CH als Feld nicht verfügbar – der Anflug ist mit den Modellen gerechnet.</div>':'<div>Talwind ausgeschaltet – der Anflug ist mit den Modellen gerechnet.</div>')+
     (R.wps.length?'<div>'+R.wps.map((w,i)=>'Zwischenpunkt '+(i+1)+': '+fA(w.z)).join(' · ')+'</div>':R.app?'<div>Anflug: die letzten '+R.app+' min auf '+fA(R.zA)+'.</div>':'')+
+    '<div>Keine Fahrt führt durch Gelände: auf Fahrhöhe bleiben mindestens 30 m über Grund, sonst entfällt die Höhe.</div>'+
     '<div>'+(R.ch?(R.ch.none?'Bodenwind ICON-CH: für diesen Ort oder diese Zeit nicht verfügbar.':'Bodenwind ICON-CH geladen.'):'Bodenwind ICON-CH wird geladen …')+'</div>'+
     (R.rows.some(r=>r.tal)?'<div>Startpunkte am Berg sind auf den nächsten Talboden verlegt (flach und tiefer als die Umgebung, bis 6 km entfernt).</div>':'')+
     '<div>Rechengebiet ± '+fKm(R.ext)+' um das Ziel, Steigen und Sinken je '+CLIMB+' m/s.</div>'+(R.cut?'<div>'+R.cut+' Höhen ohne Startpunkt – ausserhalb des Gebiets oder unter dem Gelände.</div>':'')+
@@ -243,8 +258,11 @@ function draw(){const M=W.mapZ;if(!M)return;const T=SET.ziel.tgt,R=ST.res,mc=$('
       '<span><i class="zl" style="border-top:2px dashed #555"></i> Startgebiet</span><span><i class="zl" style="border-top:4px solid '+SELC+'"></i> gewählte Fahrt</span>':''}}
 /* Antwort in einer Zeile direkt über der Karte: wann und wo starten */
 function ansHtml(){const el=$('#z-ans');if(!el)return;const R=ST.res,S=ST.sel||{k:'row',i:0},cur=R&&(S.k==='own'?R.own[S.i]:R.rows[S.i]),r=cur&&cur.r;if(!r){el.innerHTML='';el.hidden=true;return}
-  const site=S.k==='own'?cur.site:r.site,pl=S.k==='own'?site.n:place(site.lat,site.lon);el.hidden=false;
-  el.innerHTML='<i class="zlt"></i><span><b>Start '+esc(fHM(r.t0))+'</b>'+(pl?' · <span'+(S.k==='own'?' data-noi18n':'')+'>'+esc(pl)+'</span>':'')+' · <span class="zco">'+site.lat.toFixed(4)+', '+site.lon.toFixed(4)+'</span> · '+r.legs.map(l=>fA(l.z)).join(' → ')+'</span>'}
+  /* Die Idee der Fahrt (David 1.1.2027: «sollte immer gut sichtbar sein»): Start → Fahrhöhe → Höhenwechsel mit Uhrzeit → Landung; bleibt beim Scrollen unter den Reitern stehen */
+  const site=S.k==='own'?cur.site:r.site,pl=S.k==='own'?site.n:place(site.lat,site.lon),E=ZC.events(r,R.tgt),ar='<span class="zar" aria-hidden="true">→</span>';el.hidden=false;
+  el.innerHTML='<div class="zidea-in"><div class="zflow"><span class="zfs"><i class="zlt"></i><b>Start '+esc(fHM(r.t0))+'</b></span>'+ar+'<span>'+fA(r.legs[0].z)+'</span>'+
+    E.filter(e=>e.k==='ab'||e.k==='auf').map(e=>ar+'<span class="zfc">'+(e.k==='ab'?'▼':'▲')+' '+esc(fHM(e.t))+' '+fA(e.z)+'</span>').join('')+ar+'<span class="zfs"><b>Landung '+esc(fHM(r.land.t))+'</b></span></div>'+
+    '<div class="zwhere">'+(pl?'<span'+(S.k==='own'?' data-noi18n':'')+'>'+esc(pl)+'</span> · ':'')+'<span class="zco">'+site.lat.toFixed(4)+', '+site.lon.toFixed(4)+'</span></div></div>'}
 
 /* ---------- Bedienung ---------- */
 const reset=()=>{ST.res=null;ST.sel=null;ST.err='';ST.errs=null};
