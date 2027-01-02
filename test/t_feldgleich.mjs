@@ -8,7 +8,7 @@ const require=createRequire(import.meta.url),R=path.join(path.dirname(fileURLToP
 let n=0,bad=0;const ok=(c,t)=>{n++;if(!c){bad++;console.log('FAIL',t)}else console.log('ok  ',t)};
 const c={console,Math,Date,JSON,Float32Array,Float64Array,Int16Array,Uint8Array,Uint8ClampedArray,Map,Set,WeakMap,WeakSet,Array,Object,Number,String,Boolean,RegExp,Error,isFinite,isNaN,parseInt,parseFloat,Infinity,NaN,Intl,Symbol,Promise,setTimeout};
 c.window=c;c.globalThis=c;vm.createContext(c);vm.runInContext(fs.readFileSync(R+'/core.js','utf8'),c,{filename:'core.js'});
-const B=c.B,DZ=100,NZ=71;
+const B=c.B,DZ=100,NZ=B.ZTOP/DZ+1;/* Tabellenhöhe des Felds aus dem Rechenkern (bis 1.1.2027 71 Stufen, seit 2.1.2027 78: 0–7700 m für «Höhe durchgehen» bis FL250) */
 /* ---- alter Weg (Stand vor dem 31.12.2026), unverändert ---- */
 function alt(rows,lats,lons,pl){
   const S0=rows[0][0],nh=S0.t.length,F={t0:S0.t[0],nh,tEnd:S0.t[nh-1],lats,lons,tab:[],e:[],valid:new Uint8Array(nh).fill(1)};

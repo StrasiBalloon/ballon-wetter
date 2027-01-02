@@ -8,6 +8,9 @@
       Luftraum nach den Regeln der App, soweit die Daten vorliegen) grau gestrichelt. Ohne Windfeld: Schalter aus, «Höhenvergleich: Daten fehlen».
    3. «Höhe durchgehen» (David 26.12.2026): Regler unter der Karte (in der grossen Karte darauf). Zu jeder Höhe erscheint die Bahn, die der Ballon auf
       dieser konstanten Höhe ab demselben Start und über dieselbe Dauer nähme, mit Ziel, Strecke, Richtung und Tempo. Gleiches Windfeld wie 2.
+      Seit 2.1.2027 reicht der Regler immer bis FL250, egal welche Höchsthöhe abgefragt wurde (David: «… soll immer, egal was abgefragt wurde, bis FL250 gehen.
+      Aber es muss natürlich auch der Wind entsprechend abgerufen werden»). Über der obersten Druckfläche des Reiter-Felds lädt die Karte dafür EINMAL ein
+      oberes Windfeld (500/400/300 hPa, dasselbe Raster) nach – erst dann, wenn der Regler dorthin geht. Die Rechnung des Reiters bleibt unverändert.
    Reine Darstellung: Rechenkern und Gas-Rechnung unverändert. */
 (function(){
 'use strict';
@@ -74,16 +77,31 @@ function fanLines(m,main,c){const p=main.pts,p0=p[0],t0=tOf(p0,main),tE=tOf(p[p.
 const ft=()=>!!(U()&&U().unit('alt')==='ft');
 /* Oberste Höhe, bis zu der das Windfeld eigene Daten hat: die oberste Druckfläche am Start, höchstens die Tabellenhöhe des Felds (7000 m). Darüber hält B.windF
    den obersten Wert fest – die Bahn bliebe beim Durchgehen stehen (Video David 1.1.2027). Der Regler endet deshalb dort; null = unbekannt (dann wie bisher). */
-function fTop(F,lat,lon,t){try{const G=F&&F.blend?F.blend[0].F:F,pT=G&&G.gpl&&G.gpl[G.gpl.length-1];if(!pT||t==null)return null;const z=B.presZ(F,lat,lon,t,pT);return z!=null&&isFinite(z)?Math.min(z,7000):null}catch(e){return null}}
-function hRange(c,main){const p=main.pts,g=B.elev(p[0].lat,p[0].lon,false)||0,st=ft()?152.4:100,lo=Math.ceil((g+100)/st)*st,top=Math.max.apply(null,p.map(q=>zOf(q)||main.z||0)),mx=c.levels&&c.levels.length?Math.max.apply(null,c.levels.map(x=>x.z)):c.zMax||6000,
-    cov=fTop(c.F,p[0].lat,p[0].lon,tOf(p[0],main));return{st,lo,hi:Math.max(lo+st*5,Math.floor(Math.min(Math.max(mx,top),cov==null?Infinity:cov)/st)*st),top,cov}}
-function hLine(m,main,c,z){const p=main.pts,p0=p[0],t0=tOf(p0,main),tE=tOf(p[p.length-1],main);if(t0==null)return null;const F=c.F,dur=Math.max(30,Math.min(c.maxMin||360,(tE-t0)/60000));
+const ZTAB=()=>B.ZTOP||7000,FL250=7620;
+function fTop(F,lat,lon,t){try{const G=F&&F.blend?F.blend[0].F:F,pT=G&&G.gpl&&G.gpl[G.gpl.length-1];if(!pT||t==null)return null;const z=B.presZ(F,lat,lon,t,pT);return z!=null&&isFinite(z)?Math.min(z,ZTAB()):null}catch(e){return null}}
+/* Regler: vom Boden bis FL250 (25 000 ft bzw. 7600 m) – unabhängig von der abgefragten Höchsthöhe. cov = bis dorthin hat das Feld des Reiters eigene Daten. */
+function hRange(c,main){const p=main.pts,g=B.elev(p[0].lat,p[0].lon,false)||0,st=ft()?152.4:100,lo=Math.ceil((g+100)/st)*st,top=Math.max.apply(null,p.map(q=>zOf(q)||main.z||0)),
+    cov=fTop(c.F,p[0].lat,p[0].lon,tOf(p[0],main));return{st,lo,hi:Math.max(lo+st*5,Math.floor(FL250/st+1e-6)*st),top,cov}}
+/* Oberes Windfeld zum Feld des Reiters: 500/400/300 hPa auf demselben Raster, ohne Wolken und Temperatur. Geladen wird es erst, wenn der Regler über cov geht,
+   je Feld einmal (reicht die Zeit einer späteren Fahrt nicht, noch einmal länger). Unterhalb der 500-hPa-Fläche wird es nicht benutzt. */
+const HI=new WeakMap(),DAY=86400000;
+function hiField(m,F,tEnd){const G=F&&F.blend?F.blend[0].F:F;if(!G||!G.lats||!window.BWF||!window.BWF.grid)return{err:true};
+  const fd=Math.max(1,Math.min(16,Math.ceil((tEnd-Math.floor(Date.now()/DAY)*DAY)/DAY)+0));let h=HI.get(F);
+  /* schon da (und lang genug), noch unterwegs, oder eben erst gescheitert (neuer Versuch frühestens nach 30 s) */
+  if(h&&(h.F?h.fd>=fd:!h.err||Date.now()-h.at<30000))return h;
+  h={F:null,err:null,fd,at:Date.now()};HI.set(F,h);
+  h.p=window.BWF.grid({lats:G.lats,lons:G.lons},[500,400,300],false,[],fd,undefined,'Höhenwind bis FL250',true).then(f=>{h.F=f},e=>{h.err=e||true}).then(()=>{try{if(HI.get(F)===h){onOverlay(m);m.draw()}}catch(e){}});return h}
+function hLine(m,main,c,z,F2){const p=main.pts,p0=p[0],t0=tOf(p0,main),tE=tOf(p[p.length-1],main);if(t0==null)return null;const F=F2||c.F,dur=Math.max(30,Math.min(c.maxMin||360,(tE-t0)/60000));
   let pts=B.traj((a,b,h,t)=>B.windF(F,a,b,h,t),p0.lat,p0.lon,z,t0,dur,dur>240?10:dur>90?5:2);const cut=pts.findIndex(q=>(!F.single&&B.fieldOutside(F,q.lat,q.lon))||(F.tv1&&t0+q.min*60000>F.tv1+3600000));if(cut===0)return null;const kurz=cut>0;if(kurz)pts=pts.slice(0,cut);
   pts=pts.map(q=>({lat:q.lat,lon:q.lon,min:q.min,alt:z}));if(pts.length<2)return null;const e=pts[pts.length-1],why=judge(c,z,pts,t0),hill=pts.some(q=>{const g=B.elev(q.lat,q.lon,false);return g!=null&&g>z-50});if(hill)why.unshift('Gelände');
   return{pts,t0,z,color:'#c2185b',width:4.2,kwh:1,kwf:1,why,kurz,km:B.dist(p0.lat,p0.lon,e.lat,e.lon),br:B.bearing(p0.lat,p0.lon,e.lat,e.lon),min:e.min,e}}
 function hShow(m,main,c){const ui=m._kwUi,h=ui&&ui.h;if(!h)return;const r=hRange(c,main);if(h.sl.min!=r.lo||h.sl.max!=r.hi||h.sl.step!=r.st){h.sl.min=r.lo;h.sl.max=r.hi;h.sl.step=r.st}
   if(m._kwH==null){h.sl.value=Math.min(r.hi,Math.max(r.lo,r.top));h.val.textContent=fA(+h.sl.value);h.out.textContent='';h.off.hidden=true;return}
-  m._kwH=Math.min(r.hi,Math.max(r.lo,m._kwH));h.sl.value=m._kwH;h.val.textContent=fA(m._kwH);h.off.hidden=false;const L=hLine(m,main,c,m._kwH);if(!L){h.out.textContent=T('Höhenvergleich: Daten fehlen');return}
+  m._kwH=Math.min(r.hi,Math.max(r.lo,m._kwH));h.sl.value=m._kwH;h.val.textContent=fA(m._kwH);h.off.hidden=false;
+  /* über der obersten Druckfläche des Reiter-Felds: oberes Windfeld nachladen (einmal), bis dahin «Lade …» statt einer Bahn mit festgehaltenem Wind */
+  let F2=null;if(r.cov!=null&&m._kwH>r.cov+1){const p=main.pts,t0=tOf(p[0],main),tE=tOf(p[p.length-1],main),dur=Math.max(30,Math.min(c.maxMin||360,(tE-t0)/60000)),q=hiField(m,c.F,t0+dur*60000+3600000);
+    if(q.F)F2=q.F;else{h.out.textContent=q.err?T('Höhenwind über '+fA(Math.floor(r.cov/r.st)*r.st)+' liess sich nicht laden'):T('Lade Höhenwind bis FL250 …');return}}
+  const L=hLine(m,main,c,m._kwH,F2);if(!L){h.out.textContent=T('Höhenvergleich: Daten fehlen');return}
   let pl='';try{pl=window.BWF&&window.BWF.placeTxt?String(window.BWF.placeTxt(L.e.lat,L.e.lon)||''):''}catch(e){}const hh=Math.floor(L.min/60),mm=String(Math.round(L.min%60)).padStart(2,'0'),es=s=>String(s).replace(/[&<>]/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[x])),fD=k=>U()&&U().unit&&U().unit('dist')?U().fmt('dist',k):Math.round(k)+' km';
   h.out.innerHTML='<b>'+Math.round(L.km)+' km '+T('nach')+' '+es(T(B.rose(L.br)))+'</b> · '+hh+':'+mm+' h · Ø '+fW(L.km*1000/Math.max(60,L.min*60))+(pl?' · '+es(T(pl)):'')+(L.kurz?' · '+T('Windfeld endet hier'):'')+(L.why.length?' · <span class="kwh-w">'+T('Achtung')+': '+L.why.map(x=>es(T(x))).join(', ')+'</span>':'');
   m.ov.lines=m.ov.lines.concat([L]);m.ov.marks=(m.ov.marks||[]).concat([{lat:L.e.lat,lon:L.e.lon,label:fA(m._kwH)+' · '+hm(L.t0+L.min*60000),color:'#c2185b',kwf:1}])}

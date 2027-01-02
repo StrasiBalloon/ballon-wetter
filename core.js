@@ -187,7 +187,9 @@ function cloudS(S,t,z){const f=clamp((t-S.t[0])/3600000,0,S.t.length-1.001),i=f|
 /* ---------- Räumliches Windfeld ----------
    rows[iy][ix] = geparste Open-Meteo-Punkte. Je Punkt und Stunde eine Tabelle u,v auf festen MSL-Höhen (DZ-Schritte).
    valid[i] = 1, wenn alle Punkte zur Stunde i ein Profil mit mindestens einer Druckfläche haben. */
-const DZ=100,NZ=71;
+/* NZ: Tabellenhöhe des Felds. Bis 1.1.2027 71 Stufen (0–7000 m); seit 2.1.2027 78 (0–7700 m), damit «Höhe durchgehen» bis FL250 (7620 m) eigene Werte hat
+   (David 2.1.2027). Die Stufen bis 7000 m sind dieselben wie vorher. */
+const DZ=100,NZ=78;
 /* Stützpunkte eines Profils (Höhe Z, Werte U und – falls vorhanden – V, je n Stück) aufsteigend nach Höhe ordnen, gleiche Höhen in der bisherigen Reihenfolge –
    wie vorher Array.sort((a,b)=>a[0]-b[0]). Fast immer liegen sie schon richtig (Druckflächen von unten nach oben): dann geschieht nichts. */
 function sort3(Z,U,V,n){let s=true;for(let j=1;j<n;j++)if(Z[j]<Z[j-1]){s=false;break}if(s)return;
@@ -1382,7 +1384,7 @@ function osmParseApi(j){
   return out;
 }
 
-root.B={sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
+root.B={ZTOP:(NZ-1)*DZ,sunDay,presZ,siteP,flP,zFl,zLim,zLimFl,FL_MG,FL_ISA_MG,tempCol,MODCOV,modelCovers,DC,startCfg,startPhase,startWhy,dayNoon,spFinish,spWarnTxt,nbText,nbMark,coarseRough,COARSE_RELIEF,nbWorst,relaxNo,startStep,START_NS,noDem,demWhy,segFull,START_R0,pickTop,dayOf,terrStepKm,segSamples,envBound,segCells4,segEnv,APS,apOf,mbAirUrl,mbAirParse,airDay,hPa2m,CORR,windF0,distG,blendWind,flight,PL_MB,mbUrl,mbWebUrl,mbFind,mbParse,R,clamp,uv,heading,dist,bearing,rose,angDiff,advance,pip,TZ,qs,extractJSON,parseOM,AGL,SURF,PL_PROF,PL_REG,PL_ALP,urlSurface,urlProfile,urlField,urlLanding,
   profAt,scal,buildProfile,siteProfile,windS,cloudS,buildField,potential,potentialA,potLazy,potMk,plainFns,diversePick,replay,shearFn,windF,tempF,cloudF,cloudThru,cloudBlock,windCol,cloudCol,cloudBlockC,fieldCovers,fieldOutside,traj,compare,shear,TH0,fogRule,fogK,thFix,gustSpan,windAt,steerRange,thermik,FOG_W,FOG_HN,MTN0,HZ_D,inSec,driftAt,mtnCheck,judge,evalWin,evalHour,sunTimes,fogAt,landingWx,tripWx,
   DEM,FCR,PERF,fcHull,fcCellMax,fcSeg,fcBound,fcLevel,ensStep,ensSpread,gridVal,vfLevel,vfVal,vfRect,hullC,vfPeak,elevV,terrSafe,fineKey,fineTileOf,fineTilePts,elev,terrMax,terr4,gpxMulti,isIt,buildPlain,CATS,prepZones,buildIndex,zonesAt,inZ,pipZ,zoneHit,zOff,dabsState,dabsOff,dabsNote,dabsSet,dabsTemp,dabsOn,dabsAdd,dabsKey,DABS:DBS,descend,simulate,gpx,dp,OSM_LV,osmTile,osmBox,osmUrl,osmParse,osmParseApi};
 Object.assign(root.B,{evalHook:{},Z,TZ0:TZ,zone,zrun,zcalc,zfmtC,zoneAt,zoneOf,zoneLearn,zfmt,zhm,zparts,zms,zinput,zday,zwall,zabbr,zoneGuess,zoneTxt,devTz});Object.defineProperty(root.B,'TZ',{get:()=>zone(),enumerable:true,configurable:true});

@@ -3,6 +3,9 @@
    wo das Feld eigene Daten hat. Geprüft im echten Chrome mit einem Testwind, der sich bis 7 km stetig mit der Höhe ändert (Tempo und Richtung):
    Feld hat 500 und 400 hPa; jede Stufe zwischen 4000 und 6500 m ergibt eine andere Bahn (anderer Endpunkt, andere Strecke, andere Richtung); der Regler reicht bis
    zur Höchsthöhe, aber nicht über die Daten hinaus; die gerechnete Fahrt nutzt oben den Wind von dort. Wetter erfunden (test/mock.js), Kartenkacheln gesperrt.
+   Seit 2.1.2027 (David: «Höhe durchgehen soll immer, egal was abgefragt wurde, bis FL250 gehen. Aber es muss natürlich auch der Wind entsprechend abgerufen werden»):
+   der Regler reicht immer bis FL250 (7600 m bzw. 25 000 ft), auch wenn die Höchsthöhe der Fahrt tiefer liegt. Über der obersten Druckfläche des Reiter-Felds lädt die
+   Karte einmal ein oberes Windfeld (500/400/300 hPa, ohne Wolken und Temperatur) nach; bis es da ist, steht «Lade Höhenwind bis FL250 …» statt einer Bahn.
    Aufruf: NODE_PATH=$(npm root -g) node test/t_hoehenoben.mjs */
 import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
 const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
@@ -54,7 +57,7 @@ if (ready) {
     const sp = z => { const w = B.windF(F, p0.lat, p0.lon, z, t); return Math.hypot(w[0], w[1]) * 3.6 }; return { gpl: G.gpl.join(','), zTop: B.presZ(F, p0.lat, p0.lon, t, pT), s42: sp(4200), s55: sp(5500), s65: sp(6500), max: +m._kwUi.h.sl.max, min: +m._kwUi.h.sl.min, zMax: c.zMax } });
   ok(f && /(^|,)500(,|$)/.test(f.gpl) && /(^|,)400(,|$)/.test(f.gpl), 'Windfeld der Weitfahrt hat die Druckflächen 500 und 400 hPa (' + (f && f.gpl) + ')');
   ok(f && f.zTop > 6800 && f.s55 > f.s42 + 6 && f.s65 > f.s55 + 4, 'Wind im Feld ändert sich auch oben: ' + (f ? Math.round(f.s42) + ' km/h auf 4200 m, ' + Math.round(f.s55) + ' auf 5500 m, ' + Math.round(f.s65) + ' auf 6500 m (oberste Druckfläche auf ' + Math.round(f.zTop) + ' m)' : 'Feld fehlt'));
-  ok(f && f.max >= 6400 && f.max <= Math.min(7000, f.zTop), 'Regler «Höhe durchgehen» reicht bis zur Höchsthöhe und nicht über die Daten hinaus (bis ' + (f && Math.round(f.max)) + ' m)');
+  ok(f && f.max === 7600 && f.zMax === 6500 && B.ZTOP >= 7700, 'Regler «Höhe durchgehen» reicht bis FL250 (' + (f && Math.round(f.max)) + ' m), obwohl die Höchsthöhe der Fahrt ' + (f && f.zMax) + ' m ist; die Feldtabelle reicht bis ' + B.ZTOP + ' m');
   /* 2) jede Stufe eine andere Bahn – wie im Video Schritt für Schritt nach oben */
   const go = z => ev(z => { const m = BW.mapW, h = m._kwUi.h; h.sl.value = z; h.sl.dispatchEvent(new Event('input')); h.sl.dispatchEvent(new Event('change')); const L = m.ov.lines.find(l => l.kwh); return L ? { z: L.z, lat: L.e.lat, lon: L.e.lon, km: L.km, br: L.br, out: h.out.textContent, kurz: !!L.kurz } : null }, z);
   const Z = [3500, 4000, 4500, 5000, 5500, 6000, 6500], S = []; for (const z of Z) { S.push(await go(z)); await wait(150) }
@@ -64,6 +67,26 @@ if (ready) {
     ok(mono, 'mit dem Testwind (oben schneller) wird die Strecke mit jeder Stufe länger');
     const d1 = ((S[6].br - S[2].br + 540) % 360) - 180; ok(Math.abs(d1) > 8, 'die Richtung dreht mit der Höhe weiter (4500 m → 6500 m: ' + Math.round(d1) + '°)');
     ok(new Set(S.map(x => x.out)).size === S.length, 'der Text unter dem Regler ändert sich mit jeder Höhe') }
+  /* 2b) über der obersten Druckfläche des Reiter-Felds (400 hPa ≈ 7200 m): das obere Windfeld wird EINMAL nachgeladen, dann bewegt sich die Bahn bis FL250 weiter */
+  { /* Abrufe des oberen Felds: 300 hPa dabei, aber weder bodennaher Wind noch Wolken oder Temperatur (andere Abrufe der App holen 300 hPa fürs Höhenprofil) */
+    const hi = () => CALLS.filter(u => /wind_speed_300hPa/.test(u) && !/wind_speed_10m|cloud_cover|temperature|wind_speed_850hPa/.test(decodeURIComponent(u))), n0 = hi().length;
+    const a70 = await go(7000); ok(a70 && hi().length === n0 && n0 === 0, '7000 m liegt noch im Feld des Reiters: Bahn sofort, kein zusätzlicher Abruf');
+    const first = await ev(z => { const m = BW.mapW, h = m._kwUi.h; h.sl.value = z; h.sl.dispatchEvent(new Event('input')); h.sl.dispatchEvent(new Event('change')); return { out: h.out.textContent, line: !!m.ov.lines.find(l => l.kwh), val: h.val.textContent } }, 7300);
+    ok(/Lade Höhenwind bis FL250/.test(first.out) && !first.line, 'über der obersten Druckfläche: zuerst «' + first.out + '», keine Bahn mit festgehaltenem Wind');
+    let a73 = null; for (let i = 0; i < 40 && !a73; i++) { await wait(300); a73 = await ev(() => { const m = BW.mapW, L = m.ov.lines.find(l => l.kwh); return L && L.z === 7300 ? { z: L.z, lat: L.e.lat, lon: L.e.lon, km: L.km, br: L.br, out: m._kwUi.h.out.textContent, kurz: !!L.kurz } : null }) }
+    const up = hi(), q = up.length ? new URL(/^http/.test(up[0]) ? up[0] : 'https://x/?' + up[0].split('?')[1]).searchParams : null, hv = q ? (q.get('hourly') || '').split(',') : [];
+    ok(a73 && up.length >= 1 && hv.length === 9 && ['500', '400', '300'].every(p => hv.includes('wind_speed_' + p + 'hPa') && hv.includes('wind_direction_' + p + 'hPa') && hv.includes('geopotential_height_' + p + 'hPa')), 'das obere Windfeld ist geladen: nur Wind und Höhe von 500, 400 und 300 hPa (' + hv.length + ' Grössen, ' + up.length + ' Abrufe), die Bahn erscheint von selbst');
+    const n1 = hi().length, a76 = await go(7600), a73b = await go(7300), a76b = await go(7600);
+    ok(a76 && a73b && hi().length === n1, 'weitere Stufen oben (7600 m, zurück auf 7300 m, wieder 7600 m) laden nichts mehr nach');
+    if (a73 && a76) { const d = (x, y) => Math.hypot((x.lat - y.lat) * 111, (x.lon - y.lon) * 76);
+      ok(d(a70, a73) > 3 && d(a73, a76) > 3 && a73.km > a70.km + 1 && a76.km > a73.km + 1, 'die Bahn bewegt sich bis FL250 weiter: 7000 m ' + Math.round(a70.km) + ' km · 7300 m ' + Math.round(a73.km) + ' km · 7600 m ' + Math.round(a76.km) + ' km');
+      ok(Math.abs(a73b.km - a73.km) < 0.01 && Math.abs(a76b.km - a76.km) < 0.01 && a76.out !== a73.out, 'dieselbe Höhe ergibt dieselbe Bahn; der Text nennt die neue Strecke (' + a76.out.slice(0, 60) + ')');
+      /* Übergang ohne Sprung: knapp unter und knapp über der obersten Druckfläche liegen die Endpunkte nah beisammen */
+      const zc = Math.floor(f.zTop / 100) * 100, lo = await go(zc), hi2 = await go(zc + 100); ok(lo && hi2 && d(lo, hi2) < 12 && d(lo, hi2) > 0.5, 'Übergang vom Feld des Reiters ins obere Feld ohne Sprung (' + zc + ' → ' + (zc + 100) + ' m: ' + (lo && hi2 ? d(lo, hi2).toFixed(1) : '–') + ' km Unterschied am Ziel)') }
+    /* in Fuss endet der Regler auf 25 000 ft */
+    const ftmax = await ev(() => { BW.SET.units = Object.assign({}, BW.SET.units, { alt: 'ft' }); U.set(BW.SET.units); const m = BW.mapW; BWKW.onOverlay(m); m.draw(); const h = m._kwUi.h, r = { max: +h.sl.max, step: +h.sl.step }; h.sl.value = h.sl.max; h.sl.dispatchEvent(new Event('input')); r.val = h.val.textContent.replace(/\s+/g, ' '); r.line = !!m.ov.lines.find(l => l.kwh);
+      BW.SET.units = Object.assign({}, BW.SET.units, { alt: 'm' }); U.set(BW.SET.units); BWKW.onOverlay(m); m.draw(); return r });
+    ok(Math.abs(ftmax.max - 7620) < 0.01 && Math.abs(ftmax.step - 152.4) < 1e-6 && /^25[’']000 ft$/.test(ftmax.val) && ftmax.line, 'in Fuss endet der Regler auf ' + ftmax.val + ' (FL250), mit Bahn') }
   /* 3) die gerechnete Fahrt selbst nutzt oben den Wind von dort: sie steigt über 4200 m und ist schneller als der Wind auf 4200 m */
   const r = await ev(() => { const r = BWF.DETget('#w-detail'); if (!r) return null; const fl = r.path.filter(q => !q.desc), a = fl[0], b = fl[fl.length - 1], alt = q => q.alt != null ? q.alt : q.ft * 0.3048; let top = fl.filter(q => alt(q) > 5000), v = null; if (top.length > 2) { const x = top[0], y = top[top.length - 1]; v = B.dist(x.lat, x.lon, y.lat, y.lon) / Math.max(1e-6, (y.t - x.t) / 3600000) } return { max: Math.max(...r.path.map(alt)), v, n: top.length } });
   ok(r && r.max > 5000 && r.v > 50, 'die gerechnete Fahrt steigt auf ' + (r && Math.round(r.max)) + ' m und fährt dort mit ' + (r && r.v != null ? Math.round(r.v) : '–') + ' km/h (Wind auf 4200 m: ' + (f && Math.round(f.s42)) + ' km/h – vorher rechnete sie oben mit diesem Wert)');
