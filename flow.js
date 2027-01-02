@@ -34,6 +34,8 @@ function fresh(to){START=false;const S=BW().SET||{},c=CFG[to],P=c&&S[c.set];
   try{decSet(to,null)}catch(e){}const f=FL[to];f.v={};f.wzMax=0;f.np=1;/* neue Planung: keine Haken, bis der Nutzer die Schritte selbst durchgeht */if(to==='region'&&BW().ST)BW().ST.winPick=0;CUR=null;try{BW().saveSet()}catch(e){}paint()}
 /* Schritt 1: Art – grosse Karten mit Symbol und einem Satz */
 const ART=[['region','Standardfahrt Region','Deine übliche Fahrt ab deinen Startplätzen, mit Fenstern und Trajektorien.','M12 2a6 6 0 0 0-6 6c0 4 6 11 6 11s6-7 6-11a6 6 0 0 0-6-6zm0 8.2A2.2 2.2 0 1 1 12 5.8a2.2 2.2 0 0 1 0 4.4z'],
+  /* «Ziel» (David 2.1.2027: «Es fehlt noch Ziel hier»): kein Ablauf in neun Schritten – die Karte öffnet den Reiter «Ziel» (Rückwärtsplanung vom Landeort aus) */
+  ['ziel','Ziel','Vom Landeort aus: wo und wann starten, um dort anzukommen.','M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0-18zM12 5a7 7 0 1 0 0 14a7 7 0 0 0 0-14zM12 7.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9zM12 9.3a2.7 2.7 0 1 0 0 5.4a2.7 2.7 0 0 0 0-5.4zM12 10.7a1.3 1.3 0 1 1 0 2.6a1.3 1.3 0 0 1 0-2.6z'],
   ['alpen','Bergüberquerung','Über die Alpen oder die Pyrenäen, mit Höhe, Sauerstoff und Lufträumen.','M2 20 9 7l4 7 3-4 6 10z'],
   ['weit','Weit/Nacht','Weite Fahrt oder Nachtfahrt, gerechnet bis zur Landung vor Sonnenuntergang bzw. bei Nacht.','M3 17c3-6 7-9 12-10l-1-3 7 4-6 5 0-3c-4 1-7 3-9 7z'],
   ['eco','Eco','Lange und weit mit wenig Gas – Dauer und Strecke.','M5 19c0-8 5-14 15-15-1 10-7 15-15 15z'],
@@ -177,7 +179,8 @@ function needHint(s,t){s.querySelectorAll('.flneed').forEach(x=>x.remove());cons
 function go9(t,k){START=false;if(FL[t])FL[t].user=1;if(k===0)return go(t,'art');if(k<5)return go(t,'in',k-1);if(k===5)return go(t,'res');if(k===6)return go(t,'wx');if(k===7)return go(t,'air');return go(t,'dec')}
 /* Art wählen: Eingaben, die zur neuen Art passen, mitnehmen (Zeitraum; Ballon teilen sich die Heissluft-Arten ohnehin) */
 const WHK=['when','dayOff','days','daysN','tStart'];
-function artPick(from,to){if(START){fresh(to);const f=FL[to];f.art=true;f.user=1;showTab(to);try{if(window.BWSTEP&&window.BWSTEP.rerender)window.BWSTEP.rerender()}catch(e){}go(to,'in',0);return}
+function artPick(from,to){if(!FL[to]){START=false;showTab(to);return}/* Reiter ohne Ablauf (Ziel): einfach öffnen */
+  if(START){fresh(to);const f=FL[to];f.art=true;f.user=1;showTab(to);try{if(window.BWSTEP&&window.BWSTEP.rerender)window.BWSTEP.rerender()}catch(e){}go(to,'in',0);return}
   const S=BW().SET||{},a=S[(CFG[from]||{}).set],b=S[(CFG[to]||{}).set];
   if(a&&b&&a!==b&&from!==to)for(const k of WHK)if(a[k]!==undefined&&!(to==='region'&&k==='tStart'))b[k]=a[k];try{BW().saveSet()}catch(e){}
   const f=FL[to];f.art=true;if(f.stage==='art'||!f.has)f.stage=f.has?'res':'in';

@@ -44,7 +44,7 @@ await tap('#t-region [data-flbar] [data-fl9="0"]'); await wait(300);
 const a0 = await stage(); await wait(9000);
 ok(loading, 'A: Region lädt noch, als «Art» angetippt wird');
 ok(a0 === 'art' && await stage() === 'art', 'A: «Art» während des Ladens angetippt – nach dem Laden noch Schritt 1 (war: ' + a0 + ' → ' + await stage() + ')');
-ok(await ev(() => document.querySelectorAll('#t-region [data-flart]').length === 5), 'A: die fünf Art-Karten sind sichtbar');
+ok(await ev(() => document.querySelectorAll('#t-region [data-flart]').length === 6), 'A: die sechs Art-Karten sind sichtbar (seit 2.1.2027 mit «Ziel»)');
 SLOW = 0;
 /* B. Art in der Trajektorie: bleibt bei Schritt 1, auch nach Auto-Aktualisierung (wake nach > 2 h) */
 await tap('#t-region [data-flart="region"]'); await wait(800);
@@ -64,6 +64,13 @@ await tap('#t-region [data-flbar] [data-fl9="4"]'); await wait(500);
 const d0 = await stage();
 await ev(() => { BW.ST.surfAt = Date.now() - 3 * 3600000; document.dispatchEvent(new Event('visibilitychange')) }); await wait(4000);
 ok(d0 === 'in' && await stage() === 'in', 'D: Schritt «Zeitraum» gewählt, Auto-Aktualisierung – bleibt bei den Eingaben');
+/* E. Karte «Ziel» (David 2.1.2027: «Es fehlt noch Ziel hier»): steht bei «Welche Fahrt planst du?» an zweiter Stelle und öffnet den Reiter «Ziel» */
+await ev(() => BWFL.go('region', 'art')); await wait(500);
+const zc = await ev(() => { const c = [...document.querySelectorAll('#t-region [data-flart]')], z = c.find(x => x.dataset.flart === 'ziel'), r = z && z.getBoundingClientRect(); return { order: c.map(x => x.dataset.flart).join(','), name: z && z.querySelector('b').textContent, txt: z && z.querySelector('span').textContent, ico: !!(z && z.querySelector('svg path')), h: r ? r.height : 0 } });
+ok(zc.order === 'region,ziel,alpen,weit,eco,gas' && zc.name === 'Ziel' && /Landeort/.test(zc.txt) && zc.ico && zc.h >= 60, 'E: Karte «Ziel» steht in der Auswahl (' + zc.order + '): ' + zc.txt);
+await tap('#t-region [data-flart="ziel"]'); await wait(900);
+const ze = await ev(() => ({ hash: location.hash, ziel: !document.querySelector('#t-ziel').hidden, region: !document.querySelector('#t-region').hidden, on: (document.querySelector('#tabs button.on') || {}).dataset.tab, head: !!document.querySelector('#z-head') }));
+ok(ze.hash === '#ziel' && ze.ziel && !ze.region && ze.on === 'ziel' && ze.head, 'E: ein Tipp auf die Karte öffnet den Reiter «Ziel»');
 ok(!ERR.length, 'keine Skriptfehler' + (ERR.length ? ': ' + ERR.slice(0, 3).join(' | ') : ''));
 await br.close(); srv.kill();
 console.log(bad ? bad + ' von ' + n + ' Art-Sprung-Tests fehlgeschlagen' : 'alle ' + n + ' Art-Sprung-Tests bestanden'); process.exit(bad ? 1 : 0);

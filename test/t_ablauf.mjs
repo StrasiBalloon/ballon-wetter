@@ -36,7 +36,7 @@ const tab = async t => { await ev(t => { const b = document.querySelector('#tabs
 /* 1. Region ohne Einrichtung: Schritt 1 Art mit fünf Karten */
 const b0 = await bar('region');
 ok(b0.n === 9 && b0.names.join(',') === 'Art,Ballon,Startplatz,Eckdaten,Zeitraum,Trajektorie,Wetter,Luftraum,Entscheidung', '9 Schritte in der Leiste (' + b0.names.join(', ') + ')');
-ok(await stage('region') === 'art' && await ev(() => document.querySelectorAll('#t-region [data-flart]').length === 5), 'Region ohne Einrichtung beginnt bei Schritt 1 «Art» mit 5 Karten');
+ok(await stage('region') === 'art' && await ev(() => document.querySelectorAll('#t-region [data-flart]').length === 6), 'Region ohne Einrichtung beginnt bei Schritt 1 «Art» mit 6 Karten');
 await shot('1-art');
 /* Art wählen: Zeitraum der Region wird mitgenommen, landet bei Schritt 2 */
 await ev(() => { const S = BW.SET; S.reg = Object.assign(S.reg || {}, { when: 'day', dayOff: 2 }); S.A.when = 'days'; S.A.dayOff = 0 });
