@@ -39,6 +39,8 @@ await ev(() => BWLAY.setZ('region', BWLAY.state('region').z + 1000)); await wait
 ok(b.selZ === b.lz && b.selZ !== a.selZ, 'Höhe im Profil gewechselt → kräftige Bahn auf der Karte folgt (' + Math.round(b.selZ) + ' m)');
 const pick = a.fan.find(z => Math.abs(z - b.lz) > 300);
 await ev(z => { const m = BWLAY.LM.region, l = m.ov.lines.find(x => x.z === z && !x.sel); m.onLinePick(l) }, pick); await wait(600); b = await st('region', '.lybox');
+/* auf dem langsamen Testrechner kommt das Neuzeichnen manchmal später als 600 ms (GitHub 2.1.2027, main 52e086c: hier rot, derselbe Stand auf dev grün) – auf den Sprung warten, höchstens 5 s; geprüft wird dasselbe */
+for (let i = 0; i < 22 && !(Math.abs(b.lz - pick) < 60 && Math.abs(b.selZ - b.lz) < 1); i++) { await wait(200); b = await st('region', '.lybox') }
 ok(Math.abs(b.lz - pick) < 60 && Math.abs(b.selZ - b.lz) < 1, 'Linie in der Karte angetippt → Profil springt auf ' + Math.round(pick) + ' m');
 ok(CALLS.length === c0, '0 Zusatzabrufe beim Verschieben (' + (CALLS.length - c0) + ')');
 if (SHOTS) { await ev(() => { const e = document.querySelector('#r-lay'); window.scrollTo(0, e.getBoundingClientRect().top + scrollY - 120) }); await wait(500); await p.screenshot({ path: '/tmp/hoehenwind-karte-region-tablet-dunkel.png' }) }
