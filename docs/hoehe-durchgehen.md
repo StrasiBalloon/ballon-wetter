@@ -4,13 +4,13 @@ Stand 2.1.2027. Auftrag David: «Höhe durchgehen soll immer, egal was abgefragt
 
 ## Was sich ändert
 
-- Der Regler unter der Karte (Weitfahrt, Gasballon, Eco Flight) reicht immer bis FL250: 25 000 ft bzw. 7600 m.
+- Der Regler unter der Karte reicht in allen vier Fahrreitern immer bis FL250 (25 000 ft bzw. 7600 m): Bergüberquerung, Weitfahrt, Eco Flight und Gasballon. Es ist überall derselbe Regler (`kartenwind.js`).
 - Die Höchsthöhe der gerechneten Fahrt spielt für den Regler keine Rolle mehr.
 - Die Rechnung des Reiters (Rangliste, gewählte Fahrt) bleibt unverändert.
 
 ## Wind über dem Feld des Reiters
 
-- Das Windfeld eines Reiters endet bei seiner obersten Druckfläche: Weitfahrt und Eco Flight bei 400 hPa (rund 7200 m), Gasballon bei 500 hPa (rund 5500 m).
+- Das Windfeld eines Reiters endet bei seiner obersten Druckfläche: Bergüberquerung, Weitfahrt und Eco Flight bei 400 hPa (rund 7200 m), Gasballon bei 500 hPa (rund 5500 m).
 - Geht der Regler darüber, lädt die Karte einmal ein oberes Windfeld nach: 500, 400 und 300 hPa auf demselben Raster, nur Wind und Höhe der Druckfläche (9 Grössen, ohne Wolken und Temperatur).
 - Bis es da ist, steht «Lade Höhenwind bis FL250 …». Es wird keine Bahn mit festgehaltenem Wind gezeigt.
 - Das obere Feld wird je Windfeld einmal geladen. Reicht seine Zeit für eine spätere Fahrt nicht, lädt die Karte es länger nach.
@@ -27,4 +27,4 @@ Stand 2.1.2027. Auftrag David: «Höhe durchgehen soll immer, egal was abgefragt
 
 - Die Warnungen «Wolken» und «Scherung» am Regler stützen sich auf das Feld des Reiters. Über dessen oberster Druckfläche sind sie nicht belastbar.
 - Das obere Feld kommt vom Standardmodell von Open-Meteo, nicht aus einem Modellvergleich.
-- Test: `test/t_hoehenoben.mjs` (Weitfahrt), `test/t_kartenwind.mjs` (Gasballon, Eco Flight).
+- Test: `test/t_hoehenoben.mjs` (Weitfahrt im Einzelnen), `test/t_kartenwind.mjs` (bis FL250 in Bergüberquerung, Weitfahrt, Eco Flight und Gasballon; Nachfrage David 2.1.2027: «Auch Berge»).
