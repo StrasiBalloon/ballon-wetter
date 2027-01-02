@@ -693,7 +693,35 @@ section[data-stage=res] .fl-slots{order:2}
 /* Favoriten (31.12.2026): Übersicht der Favoriten-Startplätze über den Fahrten */
 .favg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin:6px 0 4px}
 .favhd{display:flex;align-items:center;gap:4px;min-width:0}.favhd .favh{flex:1;min-width:0}.favhd .favstar{flex:none;min-width:40px;min-height:40px;font-size:24px;margin:-6px -8px -6px 0}
-.favmg{display:grid;gap:8px;margin-top:10px}.favmr{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}.favmr button{margin:0}.favadd{display:inline-flex;align-items:center;gap:5px;min-height:40px;cursor:pointer;margin:0;padding:6px 13px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--fg);font-weight:600;font-size:14px;box-shadow:none}.favadd:hover{border-color:#c9a227}.favadd i{font-style:normal;color:#c9a227;font-size:17px;line-height:1}.favnew{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card)}
+.favmg{display:grid;gap:8px;margin-top:10px}.favmr{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}.favmr button{margin:0}.favmg p{margin:0}
+.favall,.favform{border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card)}
+.favall>summary,.favio>summary,.psmore>summary{cursor:pointer;padding:7px 0}
+.favall[open]>summary{margin-bottom:6px}
+.favio{margin-top:8px}.favio label{display:block;margin:8px 0 0}
+.favform h3{margin:0 0 8px;font-size:16px}
+.favform .pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px 12px;margin:8px 0}
+.favform .pf label,.favio label{font-weight:600;font-size:13.5px}
+.favform .pf input,.favio input{display:block;width:100%;box-sizing:border-box;margin-top:3px}
+.favform label.sw{display:flex;width:auto;height:auto;align-items:center;gap:8px;margin:8px 0;border-radius:0;vertical-align:baseline;font-weight:400}
+.favform label.sw input{flex:none;width:20px;height:20px;margin:0}
+.favform .psmore{margin:6px 0}
+.pstab{display:grid;gap:6px;margin:6px 0}
+.psrow{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.psrow.fav{border-color:#f0c64a}
+.psrow button{margin:0;min-height:40px;padding:6px 10px}
+.psn{flex:1;min-width:0;overflow-wrap:anywhere}
+.psfav{background:none!important;color:#d9a400!important;font-size:22px;padding:4px 6px!important;box-shadow:none!important;border:0!important;min-width:40px}
+.pstag{font-size:11px;background:rgba(127,150,175,.24);color:inherit;border-radius:6px;padding:1px 6px;font-weight:600}
+.pshit{display:block;width:100%;text-align:left;background:none;color:var(--fg);border:1px solid var(--line);margin:4px 0;font-weight:400}
+.psmap{position:relative;overflow:hidden;border-radius:12px;border:1px solid var(--line);background:#e5ecd9;cursor:crosshair;touch-action:manipulation}
+.psmap img{position:absolute;width:256px;height:256px;max-width:none}
+.pspin{position:absolute;transform:translate(-50%,-80%);color:#18864b;font-size:22px;text-shadow:0 0 3px #fff;pointer-events:none}
+.psz{position:absolute;right:6px;top:6px;display:flex;flex-direction:column;gap:4px}
+.psz button{margin:0;min-height:36px;width:36px;padding:0}
+.psatt{position:absolute;right:0;bottom:0;margin:0;font-size:10px;background:rgba(255,255,255,.85);color:#13263a;padding:1px 5px}
+.psoff{display:none;position:absolute;inset:auto 8px 24px 8px;margin:0;background:#fff;color:#13263a;border-radius:8px;padding:8px;font-size:13px}
+.psmap.off .psoff{display:block}
+.psmap.off img{display:none}
 .favc{display:grid;gap:6px;align-content:start;min-width:0;overflow:hidden;padding:11px 14px 11px 12px;border-radius:16px;border:1px solid var(--line);background:var(--card);border-left:5px solid var(--line)}.favc.l0{border-left-color:var(--go)}.favc.l1{border-left-color:var(--warn)}.favc.l2{border-left-color:var(--no)}
 .favc .favh{display:flex;align-items:center;gap:8px;width:100%;padding:0;border:0;background:none;box-shadow:none;color:var(--fg);text-align:left;font-family:var(--serif);font-size:17px;font-weight:700;min-height:32px}.favc .favh .lamp{margin-left:auto;flex:none}
 .favc .favb{font-size:13.5px}.favc .favv{font-size:12.5px;color:var(--mut)}.favm{display:grid;gap:4px 5px;align-items:center;margin-top:2px}.favm small{font-size:11px;color:var(--mut);text-align:center;white-space:nowrap}.favm b{font-size:12px;font-weight:600;padding-right:4px}
@@ -824,6 +852,6 @@ section[data-stage=res] .fl-slots{order:2}
 <script src="synop.js"></script>
 <script src="meteo.js"></script>
 <script src="wxmap.js"></script>
-<script src="ulog.js"></script><script src="feedback.js"></script><script src="fahrten.js"></script><script src="meine.js"></script><script src="widgetsel.js"></script><script src="track.js"></script><script src="live.js"></script><script src="units.js"></script><script src="konto.js"></script><script src="mina.js"></script><script src="sync.js"></script>
+<script src="ulog.js"></script><script src="feedback.js"></script><script src="fahrten.js"></script><script src="meine.js"></script><script src="widgetsel.js"></script><script src="track.js"></script><script src="live.js"></script><script src="units.js"></script><script src="profil-sites.js"></script><script src="konto.js"></script><script src="mina.js"></script><script src="sync.js"></script>
 </body>
 </html>

@@ -49,15 +49,19 @@ function siteCard(x,th,best){const e=x.e,s=x.s,t0=e.start,dur=Math.max(60,Math.m
     '<span class="scts">'+tile('Bodenwind',uw(e.wind),cl(e.wind,th.wGo,th.wNo))+tile('Böen',uw(e.gust),cl(e.gust,th.gGo,th.gNo))+tile('Wind in 2000 ft',uw(w2))+tile('Regen',e.precip==null?'–':(Math.round(e.precip*10)/10).toFixed(1)+' mm',e.precip==null?'':e.precip>=0.1?' l1':' l0')+tile('Temperatur',T==null?'–':(window.U?window.U.fmt('temp',T,{dec:0}):Math.round(T)+' °C'))+'</span></button>'}
 /* Reiter «Favoriten» (David 31.12.2026): Übersicht der Favoriten-Startplätze – je Startplatz die nächsten Tage mit zwei Balken (Morgen, Abend) und das beste Fenster.
    Nur aus dem schon geladenen Bodenwetter (ST.surf), kein Abruf. Ohne Favoriten: die ersten vier Startplätze mit dem Hinweis auf den Stern. */
-/* Favoriten direkt im Reiter verwalten (David 1.1.2027: «Die Favoriten-Verwaltung muss noch einfacher sein» – «Direkt im Reiter»): Stern an jeder Karte (ein Tipp
-   entfernt den Favoriten), die übrigen Startplätze als Knöpfe mit Stern (ein Tipp macht sie zum Favoriten), ein neuer Ort über die Suche – ohne Umweg über «Mein Profil». */
-function favManage(){const own=Array.isArray(SET.sites)?SET.sites.filter(s=>s&&!s.only&&isFinite(+s.lat)&&isFinite(+s.lon)):[],rest=own.filter(s=>!s.fav);
-  return'<div class="favmg">'+(rest.length?'<div class="favmr"><span class="note">Weitere Startplätze</span>'+rest.slice(0,40).map(s=>'<button type="button" class="favadd" data-favtog="'+esc(String(s.id))+'" aria-pressed="false" title="Als Favorit speichern"><i aria-hidden="true">☆</i> <span data-noi18n>'+esc(String(s.n||'').split(' (')[0])+'</span></button>').join('')+'</div>':'')+
-    '<div class="favmr"><button type="button" class="'+(ST.favAdd?'sec':'pri')+'" data-favnew="1" aria-expanded="'+!!ST.favAdd+'">'+(ST.favAdd?'Fertig':'+ Ort hinzufügen')+'</button>'+(own.length?'<a class="note" href="profil.html#startplaetze">umbenennen oder löschen im Profil</a>':'')+'</div>'+
-    (ST.favAdd?'<div class="favnew">'+pickBox('fav')+'</div>':'')+'</div>'}
+/* Die ganze Startplatz-Verwaltung läuft im Reiter «Favoriten» (David 2.1.2027: «… soll unter Favoriten laufen, einfach soll es sein»; davor 1.1.2027 «Direkt im Reiter»):
+   Stern an jeder Karte, darunter EIN Knopf «+ Startplatz hinzufügen» und die Liste aller Startplätze (Stern, ändern, löschen), dazu Teilen, Import und Export.
+   Liste, Formular und Import sind dieselbe Verwaltung wie im Einrichtungsablauf (profil-sites.js) – es gibt keine zweite Stelle mehr. */
+function favManage(){const n=Array.isArray(SET.sites)?SET.sites.length:sites().filter(s=>s.id!=='cust').length,open=ST.favAll!=null?ST.favAll:n<=6;
+  return'<div class="favmg"><p class="favmr"><button type="button" class="pri" id="ps-add">+ Startplatz hinzufügen</button></p><div id="ps-form" class="favform" hidden></div>'+
+    '<details class="favall" id="fav-all"'+(open?' open':'')+'><summary><b>Startplätze verwalten</b> <span class="note" id="fav-n">('+n+')</span></summary><div id="ps-list"></div>'+
+    '<p class="favmr"><button type="button" class="sec" id="ps-share">Startplätze als Link teilen</button> <span class="note" id="ps-sh"></span></p>'+
+    '<details class="favio" id="fav-io"'+(ST.favIo?' open':'')+'><summary>Import und Export</summary><p class="favmr"><button type="button" class="sec" id="ps-exj">Export JSON</button> <button type="button" class="sec" id="ps-exg">Export GPX</button> <button type="button" class="sec" id="ps-exc">Export CSV</button></p>'+
+    '<label>Import (JSON, GPX-Wegpunkte oder CSV «name;lat;lon;elev_m»)<input type="file" id="ps-imp" accept=".json,.gpx,.csv,.txt,application/json,application/gpx+xml,text/csv"></label><p class="note" id="ps-im"></p></details></details></div>'}
+if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('toggle',e=>{const t=e.target;if(t&&t.id==='fav-all')ST.favAll=t.open;else if(t&&t.id==='fav-io')ST.favIo=t.open},true);
 function favHtml(){const th=SET.th;if(ST.surfErr&&!ST.surf)return'<p class="note">'+esc(errText(ST.surfErr))+'</p>'+favManage();if(!ST.surf)return'<p class="note">Lade Wetter der Startplätze …</p>'+favManage();
   let L=ST.surf.filter(s=>s.fav&&s.daily&&s.daily.time);const none=!L.length;if(none)L=ST.surf.filter(s=>s.daily&&s.daily.time).slice(0,4);
-  if(!L.length)return'<p class="note">Noch keine Startplätze. Füge hier deinen ersten Ort hinzu.</p>'+favManage();
+  if(!L.length)return'<p class="note">Noch keine Startplätze. Füge hier deinen ersten Startplatz hinzu.</p>'+favManage();
   const uw=v=>v==null||!isFinite(v)?'–':(window.U?window.U.fmt('wind',v/3.6):Math.round(v)+' km/h');
   return'<div class="favg">'+L.map(S=>{const nd=Math.min(5,S.daily.time.length);let best=null;const D=[];
     for(let d=0;d<nd;d++){const E={am:B.evalWin(S,d,'am',th),pm:B.evalWin(S,d,'pm',th)},any=E.am||E.pm;if(!any||(!E.am||E.am.past)&&(!E.pm||E.pm.past))continue;
@@ -212,7 +216,7 @@ MD.auto=SET.auto!==false;
 const mtnCfg=id=>B.MTN0[id]||SET.mtn&&SET.mtn[id]?Object.assign({},B.MTN0[id],SET.mtn&&SET.mtn[id]):null;
 /* eigener Startplatz (Koordinaten oder Klick auf die Karte) – eigene Gruppe mit eigenem Windfeld */
 const custOK=()=>SET.cust&&isFinite(+SET.cust.lat)&&isFinite(+SET.cust.lon)&&Math.abs(+SET.cust.lat)<=90&&Math.abs(+SET.cust.lon)<=180;
-/* ---------- Startplätze je Nutzer (im Konto, verwaltet unter «Mein Profil») ----------
+/* ---------- Startplätze je Nutzer (im Konto, verwaltet im Reiter «Favoriten», profil-sites.js) ----------
    SET.sites = [{ id, n, lat, lon, elev, berg, grp, fav, note }]; Bergstartplätze (berg) bekommen die Bergregeln (Sektor, Steigen).
    Vorlage «Blaser Ballooning Team» = die bisherigen Plätze (SITES0): Team- und Admin-Konten bekommen sie vorbelegt,
    bestehende Geräte übernehmen sie einmalig samt Favoriten und eigenem Startplatz (Migration, nichts geht verloren). Neue Konten starten leer. */
@@ -261,7 +265,7 @@ function setupOffer(me){if(!me||me.verify||SET.setup&&(SET.setup.done||SET.setup
     document.body.appendChild(ov);const tof=document.querySelector('.tour-offer');if(tof)tof.hidden=true;ov.addEventListener('click',e=>{const x=e.target.closest&&e.target.closest('[data-einx]');if(!x&&e.target!==ov)return;if(tof)tof.hidden=false;SET.setup=Object.assign({},SET.setup,x&&x.dataset.einx==='never'?{skipped:Date.now()}:{later:today});saveSet();ov.remove()});return}
   /* bestehendes Konto: nur ein Hinweis */
   const m=document.querySelector('main')||document.body,b=document.createElement('div');b.id='ein-hint';b.className='box l0';b.style.cssText='margin:8px auto;max-width:1100px;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
-  b.innerHTML='<span style="flex:1">Neu in «Mein Profil»: Startplätze, Ballone, Einheiten.</span><a href="profil.html#einrichtung">Einrichtung</a><button type="button" class="sec" style="margin:0">OK</button>';m.insertBefore(b,m.firstChild);
+  b.innerHTML='<span style="flex:1">Neu in «Mein Profil»: Ballone, Einheiten.</span><a href="profil.html#einrichtung">Einrichtung</a><button type="button" class="sec" style="margin:0">OK</button>';m.insertBefore(b,m.firstChild);
   b.querySelector('button').onclick=()=>{SET.setup=Object.assign({},SET.setup,{hinted:Date.now()});saveSet();b.remove()}}
 const MAXREG=24;/* 24 statt 16: die Liste des Betreibers hat 17 Plätze, sonst fiele einer aus der Region */
 /* only:'weit' = Startplatz nur für die Weitfahrt (David 27.12.2026: Pyrenäen) – erscheint dort als eigene Gruppe (grp) und lädt in der Region kein Wetter */
@@ -822,19 +826,8 @@ function pkApply(key,lat,lon,n){const P=PK[key];if(!P)return;const map=P.map&&P.
 function pkInput(key){const raw=(document.querySelector('#pk-ll-'+key)||{}).value||'',v=parseLL(raw);
   if(!v||Math.abs(v[0])>90||Math.abs(v[1])>180){stat(/goo\.gl|maps\.app/i.test(raw)?'Kurzlink kann nicht aufgelöst werden – bitte den langen Link aus der Adresszeile von Google Maps einfügen':'Koordinaten nicht lesbar – Google-Maps-Link oder z. B. 47.0161, 7.6503');return}
   pkApply(key,v[0],v[1],(document.querySelector('#pk-n-'+key)||{}).value)}
-/* Reiter Favoriten, «+ Ort hinzufügen»: der gewählte Ort wird Startplatz und gleich Favorit; steht er schon in der Liste, wird er nur zum Favoriten.
-   Danach schliesst die Suche, das Wetter der Startplätze lädt neu und die neue Karte erscheint (der Stern daran nimmt den Favoriten wieder weg). */
 const favDraw=()=>{try{window.BWMF&&window.BWMF.render(true)}catch(e){}};
-function favPlace(n,lat,lon){if(!Array.isArray(SET.sites))SET.sites=sites().filter(s=>s.id!=='cust').map(s=>({id:s.id,n:s.n,lat:s.lat,lon:s.lon,elev:s.elev0!=null?s.elev0:null,fav:!!s.fav}));
-  const ex=SET.sites.find(s=>s&&Math.abs(+s.lat-lat)<1e-4&&Math.abs(+s.lon-lon)<1e-4);
-  if(ex){ex.fav=true;ST.favLast=ex}
-  else{if(SET.sites.length>=300){stat('Die Liste der Startplätze ist voll (300).');return}const nm=String(n||'').trim(),o={id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:(nm&&!/^(Eigener )?Startplatz$/.test(nm)?nm:'Startplatz '+lat.toFixed(3)+', '+lon.toFixed(3)).slice(0,80),lat,lon,elev:null,fav:true};SET.sites.push(o);ST.favLast=o}
-  ST.favAdd=false;ST.surf=null;setTimeout(()=>{try{loadRegion()}catch(e){}},0)}
-if(typeof document!=='undefined'&&document.addEventListener)document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-favnew]');if(!b)return;ST.favAdd=!ST.favAdd;ST.favLast=null;favDraw();
-  if(ST.favAdd)setTimeout(()=>{const q=document.querySelector('#sb-q-fav');if(q)try{q.focus()}catch(x){}},60)});
 function pkRegister(key,o){PK[key]=o;const map=o.map&&o.map();if(map&&!map._pkHook){map._pkHook=1;const prev=map.onMark;map.onMark=q=>{if(prev)try{prev(q)}catch(e){}PKM[key]=q;o.render()}}}
-/* cur: der eben hinzugefügte Ort – so trägt die Ortssuche (site.js) Höhe und Zeitzone gleich in den neuen Startplatz ein */
-pkRegister('fav',{map:()=>null,cur:()=>ST.favLast||null,set:favPlace,del:()=>{},render:favDraw});
 if(typeof document!=='undefined'&&document.addEventListener){
   document.addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('[data-pk]');if(!b)return;const a=b.dataset.pk.split('|'),key=a[1],P=PK[key];if(!P)return;
     if(a[0]==='set')pkInput(key);
@@ -850,7 +843,7 @@ function wake(){if(document.hidden)return;const S0=ST.surf&&ST.surf[0],d0=S0&&S0
 if(typeof document!=='undefined'&&document.addEventListener){document.addEventListener('visibilitychange',wake);window.addEventListener&&window.addEventListener('pageshow',e=>{if(e&&e.persisted)wake()});window.addEventListener&&window.addEventListener('focus',wake);setInterval(wake,10*60000)}
 async function loadRegion(){newAct('region');
   /* noch kein Startplatz im Konto: Hinweis statt Rechnung */
-  if(!sites().length){const h=$('#r-head');if(h)h.innerHTML='<div class="card"><h2>Noch kein Startplatz</h2><p>Lege unter «Mein Profil» deine Startplätze an – mit Suche, Koordinaten, GPS oder auf der Karte. Sie gelten in allen Reitern und auf jedem Gerät.</p><p><a class="btn pri" href="profil.html#startplaetze">Startplatz anlegen</a></p></div>';stat('');return}
+  if(!sites().length){const h=$('#r-head');if(h)h.innerHTML='<div class="card"><h2>Noch kein Startplatz</h2><p>Lege im Reiter «Favoriten» deine Startplätze an – mit Suche, Koordinaten, GPS oder auf der Karte. Sie gelten in allen Reitern und auf jedem Gerät.</p><p><a class="btn pri" href="#fahrten">Startplatz anlegen</a></p></div>';stat('');return}
   stat('Lade Wetterdaten …');ST.surfErr=null;renderRegion();
   try{await loadSurface();stat('Open-Meteo · geladen '+fHM(ST.surfAt))}catch(e){ST.surfErr=e;stat(errText(e));renderRegion();try{window.BWMF&&window.BWMF.render()}catch(x){}return}
   try{window.BWMF&&window.BWMF.render()}catch(x){}/* Favoriten-Übersicht */
@@ -1051,7 +1044,7 @@ function renderHead(){
     if(L.length>1){const lo=Math.min.apply(null,L.map(x=>x.e.lv)),best=L.find(x=>x.e.lv===lo),why=e=>{const w=e.why.length?whyW(e.why):(e.lv?'Vorbehalt':'keine Beanstandung');return w.length>48?w.slice(0,46)+'…':w};
       h+='<div class="card fl-res fl-sites" id="r-sites"><h2>'+esc('Startplätze')+' <span class="note">· '+fDay(L[0].e.start)+' '+(Q.win==='am'?'Morgen':'Abend')+'</span></h2><div class="sitesg">'+
         L.map(x=>siteCard(x,th,best)).join('')+'</div><div class="note scleg">'+SCARD.map(h=>'<i style="background:'+h[1]+'"></i>'+h[0]+' ft').join(' ')+' '+esc('über Meer')+' · '+esc('Marken alle 15 min')+'</div></div>'}}
-  {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+[...new Set(ST.surf.map(s=>s.grp||'Meine Startplätze'))].map(g=>'<optgroup label="'+esc(g)+'">'+ST.surf.filter(s=>(s.grp||'Meine Startplätze')===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'+favStar(Q.site)+' <a href="profil.html#startplaetze" class="note">im Profil bearbeiten</a><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
+  {const Z=window.BWSTEP,s2='<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-q="site">'+[...new Set(ST.surf.map(s=>s.grp||'Meine Startplätze'))].map(g=>'<optgroup label="'+esc(g)+'">'+ST.surf.filter(s=>(s.grp||'Meine Startplätze')===g).map(s=>'<option value="'+s.id+'"'+(s.id===Q.site?' selected':'')+'>'+esc(s.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'+favStar(Q.site)+' <a href="#fahrten" class="note">in «Favoriten» bearbeiten</a><span class="note">'+Math.round(S.elev)+' m · '+S.lat.toFixed(4)+'°N '+S.lon.toFixed(4)+'°E</span></div>'+pickBox('reg')+'',s3='<div class="grid2 stepgrid"><label>Fahrtdauer der Trajektorien <select data-q="dur" data-num="1">'+[45,60,90,120,150,180].map(x=>'<option value="'+x+'"'+(x===Q.dur?' selected':'')+'>'+x+' min</option>').join('')+'</select></label><label>Ansicht <select data-q="view"><option value="fan"'+(Q.view==='fan'?' selected':'')+'>Höhenfächer (ein Modell)</option><option value="cmp"'+(Q.view==='cmp'?' selected':'')+'>Modellvergleich (eine Höhe)</option><option value="std"'+(Q.view==='std'?' selected':'')+'>Meine Standardfahrt (alle Modelle)</option></select></label></div><div class="note">Grenzwerte für Wind, Böen und Sicht unter Einstellungen.</div>';
     const wz=Z?Z.wizard('region',[['Ballon',Z.load('reg')],['Startplatz',s2],['Eckdaten',s3],['Zeitraum',Z.when('reg')]],'<button type="button" class="pri" data-flgo="res">Fenster ansehen →</button>'):s2;
     h='<div class="card fl-in">'+wz+'</div>'+h}
   h+='<div class="card fl-res fl-list" id="r-wins"><h2>Fenster – Go/No-Go</h2><div class="days">';

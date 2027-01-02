@@ -1,5 +1,6 @@
-/* Startplätze je Konto (Mein Profil → alle Reiter): neues Konto startet leer (Hinweis in der Region), Anlegen über Koordinaten/Suche mit Höhe,
-   Favorit, Import (CSV/GPX/JSON), Export, Übernahme in die Region (Schnellauswahl + «im Profil bearbeiten»), Vorlage nur für Team/Admin,
+/* Startplätze je Konto (Reiter «Favoriten» → alle Reiter; seit 2.1.2027 läuft die ganze Verwaltung dort, nicht mehr in «Mein Profil»):
+   neues Konto startet leer (Hinweis in der Region), Anlegen über Koordinaten/Suche mit Höhe,
+   Favorit, Import (CSV/GPX/JSON), Export, Übernahme in die Region (Schnellauswahl + «in Favoriten bearbeiten»), Vorlage nur für Team/Admin,
    Migration eines bestehenden Geräts (bisherige Plätze, Favoriten, eigener Startplatz bleiben). Ortssuche/Höhe gemockt. Aufruf: NODE_PATH=$(npm root -g) node test/t_sites.mjs */
 import { spawn } from 'node:child_process'; import { createRequire } from 'node:module';
 const R = new URL('..', import.meta.url).pathname, require = createRequire(import.meta.url), { chromium } = require('playwright');
@@ -22,15 +23,16 @@ const sitesOf = p => p.evaluate(() => (JSON.parse(localStorage.getItem('bw2set')
 /* 1 neues Konto (Pilot, kein Team): leer, Region zeigt Hinweis */
 const A = await dev('thomas'); await A.p.waitForTimeout(6000);
 const s0 = await sitesOf(A.p), head = await A.p.evaluate(() => (document.querySelector('#r-head') || {}).textContent || '');
-ok(Array.isArray(s0) && s0.length === 0 && /Noch kein Startplatz/.test(head) && await A.p.$('a[href="profil.html#startplaetze"]'), 'neues Konto: keine fest eingebauten Plätze, Region zeigt «Noch kein Startplatz» mit Link ins Profil');
-/* 2 im Profil anlegen: Koordinaten → Höhe automatisch, Name, Favorit */
-await A.p.goto(H + '/profil.html#startplaetze'); await A.p.waitForTimeout(1500); await A.p.click('#ps-add');
+ok(Array.isArray(s0) && s0.length === 0 && /Noch kein Startplatz/.test(head) && await A.p.$('#r-head a[href="#fahrten"]') && !(await A.p.$('a[href="profil.html#startplaetze"]')), 'neues Konto: keine fest eingebauten Plätze, Region zeigt «Noch kein Startplatz» mit Link in den Reiter «Favoriten»');
+/* 2 im Reiter «Favoriten» anlegen: Koordinaten → Höhe automatisch, Name, Favorit */
+await A.p.evaluate(() => { const b = document.querySelector('#ein-ask [data-einx="later"]'); if (b) b.click() }); await A.p.click('#r-head a[href="#fahrten"]'); await A.p.waitForTimeout(1500); await A.p.click('#mf-fav #ps-add');
 await A.p.fill('#ps-q', '47.0201, 7.6612'); await A.p.waitForTimeout(800); await A.p.fill('#ps-n', 'Hügelwiese'); await A.p.check('#ps-fv'); await A.p.click('#ps-ok'); await A.p.waitForTimeout(300);
 let L = await sitesOf(A.p); ok(L.length === 1 && L[0].n === 'Hügelwiese' && L[0].elev === 612 && L[0].fav === true && Math.abs(L[0].lat - 47.0201) < 1e-6, 'Startplatz über Koordinaten angelegt, Höhe automatisch (612 m), Favorit');
 /* 3 Suche */
-await A.p.click('#ps-add'); await A.p.fill('#ps-q', 'Talwi'); await A.p.waitForTimeout(900); await A.p.click('[data-psr="0"]'); await A.p.waitForTimeout(400); await A.p.check('#ps-bg'); await A.p.click('#ps-ok'); await A.p.waitForTimeout(300);
+await A.p.click('#mf-fav #ps-add'); await A.p.fill('#ps-q', 'Talwi'); await A.p.waitForTimeout(900); await A.p.click('[data-psr="0"]'); await A.p.waitForTimeout(400); await A.p.click('#ps-more > summary'); await A.p.check('#ps-bg'); await A.p.click('#ps-ok'); await A.p.waitForTimeout(300);
 L = await sitesOf(A.p); ok(L.length === 2 && L[1].n === 'Talwiese' && L[1].berg === true && L[1].elev === 612, 'über die Ortssuche angelegt, als Bergstartplatz');
 /* 4 Import CSV (Doppeltes übersprungen) und GPX */
+await A.p.evaluate(() => { document.querySelector('#fav-all').open = true; document.querySelector('#fav-io').open = true }); await A.p.waitForTimeout(200);
 await A.p.setInputFiles('#ps-imp', { name: 'a.csv', mimeType: 'text/csv', buffer: Buffer.from('name;lat;lon;elev_m\nWaldrand;46.95;7.50;600\nHügelwiese doppelt;47.0201;7.6612;612\n') });
 await A.p.waitForTimeout(400); const im1 = await A.p.textContent('#ps-im');
 await A.p.setInputFiles('#ps-imp', { name: 'b.gpx', mimeType: 'application/gpx+xml', buffer: Buffer.from('<gpx><wpt lat="46.8" lon="7.3"><ele>700</ele><name>Feldkreuz</name></wpt></gpx>') }); await A.p.waitForTimeout(400);
@@ -39,7 +41,7 @@ const ex = await A.p.evaluate(() => window.BWPS.parseImport('x.json', JSON.strin
 /* 5 Region: Schnellauswahl aus dem Profil, Favorit zuerst, Link «im Profil bearbeiten» */
 await A.p.waitForTimeout(3500); await A.p.goto(H + '/'); await A.p.waitForTimeout(6000);
 const sel = await A.p.evaluate(() => { const s = document.querySelector('select[data-q="site"]'); return s ? [...s.options].map(o => o.textContent) : [] });
-ok(sel[0] === 'Hügelwiese' && sel.length === 4 && await A.p.$('a[href="profil.html#startplaetze"]') && !sel.some(x => /Blaser|Hasle/.test(x)), 'Region: Startplätze des Kontos (Favorit zuerst), Link ins Profil, keine Blaser-Plätze');
+ok(sel[0] === 'Hügelwiese' && sel.length === 4 && await A.p.$('a[href="#fahrten"]') && !(await A.p.$('a[href="profil.html#startplaetze"]')) && !sel.some(x => /Blaser|Hasle/.test(x)), 'Region: Startplätze des Kontos (Favorit zuerst), Link «in Favoriten bearbeiten», keine Blaser-Plätze');
 /* 6 zweites Gerät: dieselben Plätze aus dem Konto */
 const B = await dev('thomas'); await B.p.waitForTimeout(7000); const LB = await sitesOf(B.p); ok(LB && LB.length === 4 && LB[0].n === 'Hügelwiese', 'zweites Gerät: dieselben Startplätze aus dem Konto');
 /* 7 Team-Konto: keine Vorlage mehr (David 24.12.2026) – neues Konto startet leer, Plätze kommen mit dem Stern */

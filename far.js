@@ -101,7 +101,7 @@ const sameP=(a,b)=>!!(a&&b&&Math.abs(a.lat-b.lat)<1e-3&&Math.abs(a.lon-b.lon)<1e
 /* Auswahl wie im Reiter Region: Favoriten, eigene Startplätze, sonst der frei gewählte Ort; der Stern macht ihn zum Favoriten */
 function startSel(){const L=W.farSites().filter(x=>x.id!=='cust'),S0=wStart(),i=L.find(x=>sameP(x,S0)),G=[...new Set(L.map(x=>x.grp))];
   return'<div class="row" style="margin-bottom:8px"><label>Startplatz <select data-fstart="1">'+(i?'':'<option value="" selected>'+(S0.none?'– bitte wählen –':esc(S0.n))+'</option>')+
-    G.map(g=>'<optgroup label="'+esc(g)+'">'+L.filter(x=>x.grp===g).map(x=>'<option value="'+esc(x.id)+'"'+(x===i?' selected':'')+'>'+esc(x.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'+(i&&W.favStar?W.favStar(i.id):'')+' <a href="profil.html#startplaetze" class="note">im Profil bearbeiten</a></div>'+W.pickBox('far')}
+    G.map(g=>'<optgroup label="'+esc(g)+'">'+L.filter(x=>x.grp===g).map(x=>'<option value="'+esc(x.id)+'"'+(x===i?' selected':'')+'>'+esc(x.n)+'</option>').join('')+'</optgroup>').join('')+'</select></label>'+(i&&W.favStar?W.favStar(i.id):'')+' <a href="#fahrten" class="note">in «Favoriten» bearbeiten</a></div>'+W.pickBox('far')}
 async function runWeit(){W.newAct&&W.newAct('runWeit');
   const st=FG.weit;if(st.busy)return;st.busy=true;const JB=W.jobStart(st),ck=()=>W.jobLive(JB);st.sel=null;FG.night.sel=null;st.err='';st.res=null;st.msg='Lade Windfeld Mitteleuropa …';(ck(),renderWeit());try{await(W.vecP&&W.vecP())}catch(e){}/* T-01: Ortsnamen */
   try{

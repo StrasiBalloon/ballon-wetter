@@ -109,12 +109,13 @@ function html(){const m=me();if(!m)return'<div class="card"><p class="note">Bitt
   h+='<details class="mf-more" id="mf-konto"'+(MF.open.konto?' open':'')+'><summary>Konto löschen</summary><p class="note">Löscht dein Konto mit allen gespeicherten Fahrten, Nachrechnungen, dem Protokoll und deinen Fehlerberichten. Das lässt sich nicht rückgängig machen. Ein laufender Tarif verfällt ohne Rückerstattung.</p><form id="mf-delf" class="row"><label style="margin:0">Passwort zur Bestätigung<input type="password" name="passwort" autocomplete="current-password" required></label><button type="submit" class="sec" style="margin:0;align-self:flex-end">Konto endgültig löschen</button></form></details>';
   return h}
 function render(){paintTab();const el=document.getElementById('mf-main'),s=document.getElementById('t-fahrten');if(!el||!s||s.hidden)return;
-  /* «+ Ort hinzufügen» ist offen (Suche, Karte zum Wählen): nicht im Halbminutentakt neu zeichnen – nur, wenn die Verwaltung selbst es verlangt (force) */
-  if(arguments[0]!==true&&root.BW&&root.BW.ST&&root.BW.ST.favAdd&&el.querySelector('.favnew'))return;
+  /* Formular «Startplatz hinzufügen/ändern» ist offen (Suche, Karte zum Wählen): nicht im Halbminutentakt neu zeichnen – nur, wenn die Verwaltung selbst es verlangt (force) */
+  if(arguments[0]!==true&&el.querySelector('#ps-form:not([hidden])'))return;
   /* offene Klappteile und Karten merken – die Ansicht wird neu gezeichnet */
   el.querySelectorAll('details.mf-more').forEach(d=>{MF.open[d.id==='shr'?'shr':d.id.slice(3)]=d.open});const pw=el.querySelector('#mf-delf input');if(pw&&pw.value)return;
   const vid=viewId();if(vid){const k='v|'+vid+'|'+MF.del+'|'+(MF.trips?MF.trips.length:'-')+'|'+(MF.trk[vid]===undefined?'?':'!')+'|'+(MF.nach?1:0)+(MF.shr?1:0);if(el.dataset.k===k)return;el.dataset.k=k;el.innerHTML=viewHtml(vid);viewMap(vid);try{window.scrollTo(0,0)}catch(e){}return}
-  el.dataset.k='';el.innerHTML=html();const f=el.querySelector('#mf-delf');if(f)f.onsubmit=delAcct}
+  el.dataset.k='';el.innerHTML=html();const f=el.querySelector('#mf-delf');if(f)f.onsubmit=delAcct;
+  try{root.BWPS&&root.BWPS.draw()}catch(e){}/* Liste der Startplätze (profil-sites.js) */}
 function paintTab(){const b=document.querySelector('#tabs button[data-tab="fahrten"]');if(!b)return;const n=MF.trips||tracks().length?count(groups(MF.trips||[],tracks(),state(),Date.now())):0,x=b.querySelector('.mf-badge');
   if(x){x.hidden=!n;x.textContent=n?String(n):''}b.title=n?(n===1?'Eine Fahrt heute oder laufend':n+' Fahrten heute oder laufend'):'Favoriten'}
 /* Startseite: «Heute HH:MM <Startplatz> → Cockpit starten» */
